@@ -8,7 +8,13 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import { githubApi, newestGreen, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, webBuildInputs } from "./gate-changed.ts";
-import { againVerdict, mayAdvance, releasedBy, workflowsChangedSince } from "./lib/web-release.ts";
+import {
+  againVerdict,
+  mayAdvance,
+  releasedBy,
+  webRange,
+  workflowsChangedSince,
+} from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
@@ -16,6 +22,7 @@ const options = NodeUtil.parseArgs({
   options: {
     // A failed release's tag: cut the next tag at its commit, so production builds it again.
     again: { type: "string" },
+    "connector-sha": { type: "string" },
     "ci-run-id": { type: "string" },
     "dry-run": { type: "boolean" },
     "from-sha": { type: "string" },
@@ -181,17 +188,14 @@ function main(): void {
       return;
     }
     const { main: mainHead, tags } = remote();
-    let source = options["from-sha"] ?? mainHead;
+    const range = webRange(mainHead, options["from-sha"], options["connector-sha"], isAncestor);
+    let { source } = range;
     let ciRunId = options["ci-run-id"];
-    if (!/^[0-9a-f]{40}$/u.test(source)) throw new Error("--from-sha requires a full commit SHA");
-    if (!isAncestor(source, mainHead)) throw new Error(`source ${source} is not on origin/main`);
     if (
       ciRunId !== undefined &&
       mayAdvance(options.rerun === true, releasedBy(source, tags, isAncestor)?.name)
     ) {
-      const newer = git("rev-list", "--first-parent", `${source}..${mainHead}`)
-        .split("\n")
-        .filter(Boolean);
+      const newer = git("rev-list", "--first-parent", range.newer).split("\n").filter(Boolean);
       const newest = newestGreen(githubApi(root), repository, source, ciRunId, newer);
       if (newest.source !== source)
         console.log(`newer: CI of ${newest.source} is green too, releasing it for ${source}`);

@@ -44,7 +44,7 @@ import { type Loan, LOAN_MOST_MS } from "./loan.ts";
 import { takeLine } from "./line.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
-import { partsIn } from "./sign.ts";
+import { partsIn, press } from "./sign.ts";
 import { stoppedIn } from "./stop.ts";
 import { digestOf } from "./update.ts";
 
@@ -1202,6 +1202,60 @@ it("YC-LOANUNNOTED: The first work of a loan the computer can't note is refused 
   const { id } = await runs(session, "echo here");
   expect((await output(session, id)).said).toBe("here");
 });
+
+// witness: apps/server/src/zerops/computer/host/allowed.ts | if (unsaved) state = { ...state, loan: undefined }; →
+it("YC-LOANUNSAVED: A restart after an unsaved change needs a new loan at the computer; breaks: Go on from the page restores the old loan", async () => {
+  const mac = computer("programs");
+  lend(mac.root, always);
+  void mac.start();
+  const session = await mac.link();
+  const { id } = await runs(session, "echo done");
+  expect((await output(session, id)).said).toBe("done");
+  const blocked = NodePath.join(mac.root, "allowed.json.new");
+  NodeFS.mkdirSync(blocked);
+  expect(await lendLess(mac.socket)).toEqual({ kept: false });
+  await mac.stop();
+  void mac.start();
+  const again = await mac.link();
+  expect(await refusal(output(again, id))).toMatchObject({ status: 409, message: OVER_WORDS });
+  const { stopped, loan } = (await stateOf(again)).computer;
+  expect(loan?.over).toBe(0);
+  expect(stopped).toBeDefined();
+  await askJson(again, "POST", "/go-on", { stopped });
+  expect((await stateOf(again)).computer).toMatchObject({ loan: { over: 0 } });
+  await mac.stop();
+  void mac.start();
+  const last = await mac.link();
+  const here = (await stateOf(last)).computer;
+  expect(here.loan?.over).toBe(0);
+  NodeFS.rmdirSync(blocked);
+  press(mac.root, { act: "go-on", stopped: here.stopped!, lends: true });
+  await vi.waitFor(async () => {
+    const now = (await stateOf(last)).computer;
+    expect([now.stopped, now.loan?.kind, now.loan?.over]).toEqual([undefined, "work", undefined]);
+  }, 10_000);
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | by: NodeOS.userInfo().username, at } → by: NodeOS.userInfo().username, at: Date.now() }
+it("YC-LOANPRESS: A loan counts from the press at the computer; breaks: waking the computer lends it another day", async () => {
+  const mac = computer("programs");
+  const hour = 3_600_000;
+  const pressed = NodePath.join(mac.root, "pressed.json");
+  const after = async (hours: number) => {
+    const at = Math.floor(Date.now() / 1000) * 1000 - hours * hour;
+    const session = await restarts(mac, () => {
+      press(mac.root, { act: "lend" });
+      NodeFS.utimesSync(pressed, at / 1000, at / 1000);
+    });
+    await vi.waitFor(() => expect(NodeFS.existsSync(pressed)).toBe(false), 10_000);
+    return { session, at };
+  };
+  const old = await after(25);
+  expect((await stateOf(old.session)).computer.loan?.over).toBe(old.at + LOAN_MOST_MS);
+  expect(await refusal(runs(old.session, "true"))).toMatchObject({ message: OVER_WORDS });
+  const recent = await after(1);
+  expect((await stateOf(recent.session)).computer.loan?.until).toBe(recent.at + LOAN_MOST_MS);
+}, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/allowed.ts | nextStart.lacks("less", true); →
 it("YC-LESSUNSAVED: Less from the page holds at once where the disk refuses it, and the program starts again stopped; breaks: a Mate has the programs back after a restart", async () => {

@@ -46,12 +46,20 @@ export const loanOf = (said: unknown): Loan | undefined => {
   const known = kind === "work" || kind === "always";
   return known && typeof by === "string" && typeof at === "number" ? { kind, by, at } : undefined;
 };
-const usedIn = (root: string): Used | undefined => {
+const usedIn = (root: string): Used | "unreadable" | undefined => {
+  const words = wordsOf(usedFile(root));
+  if (words === undefined) return undefined;
   try {
-    const used = JSON.parse(wordsOf(usedFile(root)) ?? "") as Used;
-    return typeof used.of === "number" && typeof used.seen === "number" ? used : undefined;
+    const used = JSON.parse(words) as Used;
+    return Number.isFinite(used.of) &&
+      Number.isFinite(used.seen) &&
+      Number.isFinite(used.back) &&
+      (used.last === undefined || Number.isFinite(used.last)) &&
+      (used.over === undefined || Number.isFinite(used.over))
+      ? used
+      : "unreadable";
   } catch {
-    return undefined;
+    return "unreadable";
   }
 };
 /** A loan younger than this that nothing was noted of has only just begun. */
@@ -138,8 +146,11 @@ export const makeLoan = (
     if (loan.kind === "always") return;
     const now = wall();
     const used = usedIn(root);
-    const anew = !first || (used !== undefined && used.of < loan.at) || now - loan.at < NEW_MS;
-    if (used?.of === loan.at) {
+    const anew =
+      !first ||
+      (used === undefined && now - loan.at < NEW_MS) ||
+      (used !== undefined && used !== "unreadable" && used.of < loan.at);
+    if (used !== "unreadable" && used?.of === loan.at) {
       ({ last, over } = used);
       back = Math.max(used.back, used.seen - now, 0);
     } else if (loan.at > now + SLACK_MS) over = 0;

@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       sha:
-        description: Full main commit SHA (empty selects the current main head)
+        description: Full main commit SHA (empty selects the connector commit)
         type: string
         required: false
 
@@ -22,12 +22,18 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  connector:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
-    # The next run replaces one still pending, never the one running. Runs start in the order CI
-    # ends, not the order of their commits, so the run that stays may be an older commit's: it
-    # releases the newest main commit whose CI is green by then (newestGreen in scripts/ci-blame.ts),
-    # the replaced run's too. The builds it supersedes are cancelled below.
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/release-connector.yml
+    with:
+      sha: ${{ inputs.sha }}
+
+  release:
+    needs: connector
+    # CI runs finish out of order. The web can advance only as far as the connector commit.
     concurrency:
       group: release-web
       cancel-in-progress: false
@@ -54,11 +60,12 @@ jobs:
       - name: Release the hosted web
         env:
           GH_TOKEN: ${{ github.token }}
+          CONNECTOR_SHA: ${{ needs.connector.outputs.source }}
           RELEASE_MINOR: ${{ inputs.minor }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
           RELEASE_CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          args=()
+          args=(--connector-sha "$CONNECTOR_SHA")
           if [[ "$RELEASE_MINOR" == "true" ]]; then args+=(--minor); fi
           if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA"); fi
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then args+=(--ci-run-id "$RELEASE_CI_RUN_ID"); fi

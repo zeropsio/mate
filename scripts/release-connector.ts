@@ -15,11 +15,16 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
 
 import { build } from "vite-plus";
 
-import { olderVersion, readConnectorLatest } from "@t3tools/shared/connectorReleases";
+import {
+  CONNECTOR_RELEASES,
+  olderVersion,
+  readConnectorLatest,
+} from "@t3tools/shared/connectorReleases";
 
 import { buildComputerTunnels } from "./lib/computer-tunnel.ts";
 import { buildConnectorRelease } from "./lib/connector-release.ts";
@@ -51,6 +56,32 @@ export const nextConnector = (live: string | undefined): string => {
   const [major, minor, patch] = live.split(".").map(Number);
   return `${major}.${minor}.${(patch ?? 0) + 1}`;
 };
+
+export async function waitForConnector(
+  version: string,
+  request: typeof fetch = fetch,
+  pause: (ms: number) => Promise<void> = NodeTimersPromises.setTimeout,
+  now = () => performance.now(),
+): Promise<void> {
+  const url = `${CONNECTOR_RELEASES}/latest/download/latest.json`;
+  const deadline = now() + 600_000;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const start = now();
+    if (start >= deadline) break;
+    const next = Math.min(start + 10_000, deadline);
+    try {
+      const signal = AbortSignal.timeout(Math.ceil(next - start));
+      const answer = await request(url, { signal });
+      const latest = answer.ok ? readConnectorLatest(await answer.json()) : undefined;
+      if (latest && !olderVersion(latest.version, version)) return;
+    } catch {
+      // The public address may still be updating.
+    }
+    const left = next - now();
+    if (left > 0) await pause(left);
+  }
+  throw new Error(`${url} did not serve connector ${version} or newer within ten minutes`);
+}
 
 async function release(out: string | undefined): Promise<void> {
   const root = NodePath.resolve(import.meta.dirname, "..");
@@ -84,7 +115,7 @@ async function release(out: string | undefined): Promise<void> {
   if (live !== undefined) {
     if (ask("git", "merge-base", commit, live.commit) === commit) {
       console.log(`already released: ${PREFIX}${live.version} is of this commit or a newer one`);
-      return;
+      return waitForConnector(live.version);
     }
     const latest = readConnectorLatest(
       JSON.parse(
@@ -106,7 +137,7 @@ async function release(out: string | undefined): Promise<void> {
     const same = await buildConnectorRelease(build, root, live.version, tunnels);
     if (same.latest.program === latest.program) {
       console.log(`nothing new: ${PREFIX}${live.version} is this commit's connector`);
-      return;
+      return waitForConnector(live.version);
     }
   }
 
@@ -142,6 +173,7 @@ async function release(out: string | undefined): Promise<void> {
       `${tag} is this repository's latest release: flag it a pre-release now, Mates read it`,
     );
   }
+  await waitForConnector(version);
   console.log(`RELEASED ${tag} ${commit}`);
 }
 

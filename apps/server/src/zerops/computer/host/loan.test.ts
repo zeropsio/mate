@@ -11,6 +11,7 @@ import { readConnecting } from "./connect.ts";
 import { type Allowed, allowedIn, NOTHING, save } from "./allowed.ts";
 import { LOAN_MOST_MS, LOAN_QUIET_MS, makeLoan } from "./loan.ts";
 import { programRuns, writePid } from "./service.ts";
+import { press, takePressed } from "./sign.ts";
 import { writeSettings } from "./settings.ts";
 import { makeNextStart, makeStop, stoppedIn } from "./stop.ts";
 
@@ -55,6 +56,31 @@ const computer = () => {
   };
 };
 
+// witness: apps/server/src/zerops/computer/host/sign.ts | Math.min(Math.floor(mtimeMs), Date.now()) → Date.now()
+it("YC-PRESSWHEN: The sign records when the person pressed, at most now; breaks: a late read gives the loan more time", () => {
+  const { root } = computer();
+  const file = NodePath.join(root, "pressed.json");
+  press(root, { act: "lend" });
+  NodeFS.utimesSync(file, 1000, 1000);
+  expect(takePressed(root)).toEqual({ act: "lend", at: 1_000_000 });
+  press(root, { act: "lend" });
+  NodeFS.utimesSync(file, 4_000_000_000, 4_000_000_000);
+  const taken = takePressed(root);
+  expect(taken?.at).toBeLessThanOrEqual(Date.now());
+});
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | for the next look, a Stop too.\n    return undefined; → for the next look, a Stop too.\n    NodeFS.rmSync(file, { force: true }); return undefined;
+it("YC-PRESSHELD: A press that can't be read for a moment waits for the next look; breaks: another program holds the file and the person's Stop is lost", () => {
+  const { root } = computer();
+  const file = NodePath.join(root, "pressed.json");
+  press(root, { act: "stop" });
+  NodeFS.chmodSync(file, 0o000);
+  expect(takePressed(root)).toBeUndefined();
+  NodeFS.chmodSync(file, 0o600);
+  expect(takePressed(root)).toMatchObject({ act: "stop" });
+  expect(takePressed(root)).toBeUndefined();
+});
+
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (now >= ends) { → if (!works() && now >= ends) {
 it("YC-LOANNIGHT: A loan for this work ends two hours after the last work, also while the computer sleeps with a run on it; breaks: after a night with the lid closed the Mate still has the computer", () => {
   const mac = computer();
@@ -97,6 +123,30 @@ it("YC-LOANFIRST: The first work of a loan is known to a program that starts aga
   expect(loan.open()).toBe(false);
 });
 
+// witness: apps/server/src/zerops/computer/host/loan.ts | used === undefined && now - loan.at < NEW_MS → now - loan.at < NEW_MS
+it.each(["garbled", "folder", "incomplete"])(
+  "YC-LOANBROKEN: If a new loan's note is unreadable (%s), the two hours count from the yes; breaks: a restart lends the whole day",
+  (how) => {
+    const mac = computer();
+    mac.lends("work");
+    mac.starts().works();
+    const file = NodePath.join(mac.root, "loan-used.json");
+    if (how === "folder") {
+      NodeFS.rmSync(file);
+      NodeFS.mkdirSync(file);
+    } else {
+      NodeFS.writeFileSync(
+        file,
+        how === "garbled" ? "{" : JSON.stringify({ of: START, seen: START }),
+      );
+    }
+    mac.passes(60_000);
+    const loan = mac.starts();
+    mac.passes(LOAN_QUIET_MS - 60_000);
+    expect(loan.now().over).toBe(START + LOAN_QUIET_MS);
+  },
+);
+
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (!first || note(now)) return true; → note(now); return true;
 // witness: apps/server/src/zerops/computer/host/loan.ts | nextStart?.lacks("work", true); →
 it("YC-LOANNOTED: The first work of a loan does not begin where the computer can't note it, and what goes on already has the next start begin stopped; breaks: a full disk and a restart make a whole day of two hours", () => {
@@ -125,8 +175,8 @@ it("YC-LOANNOTED: The first work of a loan does not begin where the computer can
   expect(stoppedIn(mac.root)).toBeUndefined();
 });
 
-// witness: apps/server/src/zerops/computer/host/loan.ts | (used !== undefined && used.of < loan.at) || →
-// witness: apps/server/src/zerops/computer/host/loan.ts | || now - loan.at < NEW_MS; → ;
+// witness: apps/server/src/zerops/computer/host/loan.ts | && used.of < loan.at → && used.of === loan.at
+// witness: apps/server/src/zerops/computer/host/loan.ts | used === undefined && now - loan.at < NEW_MS → false
 // witness: apps/server/src/zerops/computer/host/loan.ts | const NEW_MS = 30 * 60_000; → const NEW_MS = 10 * 60_000;
 it("YC-LOANANEW: A loan nobody worked in yet is lent for its day, also where the program first starts well after the yes, and the note of the loan before counts for nothing; breaks: a computer lent anew is over two hours later though its Mate never came", () => {
   const mac = computer();

@@ -536,10 +536,10 @@ const run = async (root: string): Promise<void> => {
     changed();
     return refused;
   };
-  /** The person lends it once more, for this work from now. */
+  /** The person lends it once more, from the time of the press. */
   let unlent = false;
-  const lendHere = (kind: LoanKind) => {
-    unlent = !allowed.more({ loan: { kind, by: NodeOS.userInfo().username, at: Date.now() } });
+  const lendHere = (kind: LoanKind, at: number) => {
+    unlent = !allowed.more({ loan: { kind, by: NodeOS.userInfo().username, at } });
   };
   /** What was handed out by what the person allowed then: how far the hand reaches, what runs, the apps. */
   let gave = allowed.now();
@@ -577,10 +577,11 @@ const run = async (root: string): Promise<void> => {
     changed();
   };
   /** What the person pressed on this computer itself. */
-  const pressedHere = async (pressed: PressedHere): Promise<void> => {
+  const pressedHere = async (pressed: PressedHere & { readonly at: number }): Promise<void> => {
     if (pressed.act === "stop") await stopAll(true);
-    if (pressed.act === "lend" || (pressed.act === "go-on" && pressed.lends)) lendHere("work");
-    if (pressed.act === "heard" && loan.now().before) lendHere("always");
+    if (pressed.act === "lend" || (pressed.act === "go-on" && pressed.lends))
+      lendHere("work", pressed.at);
+    if (pressed.act === "heard" && loan.now().before) lendHere("always", pressed.at);
     if (pressed.act === "go-on") goOn(pressed.stopped);
     lookAtLoan();
     if (pressed.act === "end-runs") {

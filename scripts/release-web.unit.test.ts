@@ -1,5 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { againVerdict, mayAdvance, releasedBy, workflowsChangedSince } from "./lib/web-release.ts";
+import {
+  againVerdict,
+  webRange,
+  mayAdvance,
+  releasedBy,
+  workflowsChangedSince,
+} from "./lib/web-release.ts";
 
 // witness: scripts/lib/web-release.ts | path.startsWith(".github/workflows/") → path.startsWith(".github/")
 it("GA-STALE-RUN-TAG: A web release cuts no tag at a source whose workflow files differ from main's, and only workflow files stop it; breaks: a CI run that ends after main changed a workflow goes red on GitHub's refusal, or any other change under .github holds the web back", () => {
@@ -57,4 +63,20 @@ it("GA-WEB-RELEASED-ONCE: A web release asks git only about the newest web tag w
   expect(releasedBy("2", tags, contains)?.name).toBe("web-v0.1.3");
   expect(releasedBy("4", tags, contains)).toBeUndefined();
   expect(asked).toEqual(["3", "3"]);
+});
+
+// witness: scripts/lib/web-release.ts | const through = connector ?? main; → const through = main;
+it("GA-WEBCONNECTOR: A web release advances only through the connector commit; breaks: a later green page goes out first", () => {
+  const first = "1".repeat(40);
+  const connector = "2".repeat(40);
+  const main = "3".repeat(40);
+  const contains = (a: string, b: string) => a <= b;
+  expect(webRange(main, first, connector, contains)).toEqual({
+    source: first,
+    newer: `${first}..${connector}`,
+  });
+  expect(webRange(main, undefined, connector, contains).source).toBe(connector);
+  expect(webRange(main, first, undefined, contains).newer).toBe(`${first}..${main}`);
+  expect(() => webRange(main, main, connector, contains)).toThrow(/connector/u);
+  expect(() => webRange(main, first, "abc", contains)).toThrow(/full commit SHA/u);
 });

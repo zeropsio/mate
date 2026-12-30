@@ -4,10 +4,16 @@
 name: Release connector
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      sha:
+        description: The commit a web release by hand names
+        type: string
+        required: false
+    outputs:
+      source:
+        description: The commit that supplied the connector
+        value: ${{ jobs.release.outputs.source }}
   workflow_dispatch:
 
 permissions:
@@ -17,15 +23,16 @@ permissions:
 jobs:
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
-    # A fork may name a branch main as well: only a push to main here starts it, and what it builds is a
-    # commit on main (scripts/connector-source.ts).
+    # The web release passes its event through. Only this repository's push to main or a manual run qualifies.
     # One at a time: two would take the same version. The next run replaces one still pending, and may be an
     # older commit's, since CI ends out of order: the run that stays takes main's newest green commit.
     concurrency:
       group: release-connector
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    outputs:
+      source: ${{ steps.commit.outputs.source }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -40,15 +47,18 @@ jobs:
           run-install: false
 
       - name: Stand on main's newest green commit
+        id: commit
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
           RELEASE_CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           args=()
-          if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA" --ci-run-id "$RELEASE_CI_RUN_ID"); fi
+          if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA"); fi
+          if [[ -n "$RELEASE_CI_RUN_ID" ]]; then args+=(--ci-run-id "$RELEASE_CI_RUN_ID"); fi
           source=$(node scripts/connector-source.ts "${args[@]}")
           git checkout --quiet --detach "$source"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
 
       - name: Install what the connector is built from
         run: vp install --frozen-lockfile --filter=@t3tools/scripts... --filter=t3...

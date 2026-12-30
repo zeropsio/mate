@@ -50,6 +50,8 @@ How mate reaches users. Each step names the file that owns its detail.
   setup. A successful CI run on `main` runs the release cutter automatically. It releases the newest
   `main` commit at or after that run's own whose CI is green by then: CI runs end out of order and
   GitHub keeps one waiting release run, so an older commit's run may replace a newer one's.
+  The web release waits until get.zerops.io serves the connector for that commit so the page offers
+  only lines the connector understands.
   The cutter verifies the chosen commit's run and its jobs by run ID. For a minor release or a chosen
   green `main` commit, run **Release hosted web** on `main` in GitHub
   Actions or use `node scripts/release-web.ts` with `--minor` or `--from-sha <sha>` (`--dry-run`

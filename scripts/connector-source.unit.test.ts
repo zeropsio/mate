@@ -35,4 +35,6 @@ it("GA-CONNECTORSOURCE: A connector is built of main's newest green commit, and 
   expect(source(NEWER, "2")).toBe(NEWER);
   expect(() => source(FOREIGN, "3")).toThrow("not an ancestor");
   expect(connectorSource({ git, api })).toBe(NEWER);
+  // By hand, that commit alone.
+  expect(connectorSource({ git, api, started: { source: OLDER } })).toBe(OLDER);
 });

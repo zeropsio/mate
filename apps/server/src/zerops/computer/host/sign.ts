@@ -188,7 +188,7 @@ const put = (file: string, value: unknown) => {
   NodeFS.writeFileSync(next, JSON.stringify(value), { mode: 0o600 });
   NodeFS.renameSync(next, file);
 };
-const read = <A>(file: string): A | undefined => {
+const read = <A>(file: string | number): A | undefined => {
   try {
     return JSON.parse(NodeFS.readFileSync(file, "utf8")) as A;
   } catch {
@@ -207,12 +207,27 @@ const isPressed = (value: unknown): value is PressedHere => {
   );
 };
 /** What was pressed since the last look, once. */
-export const takePressed = (root: string): PressedHere | undefined => {
+export const takePressed = (root: string): (PressedHere & { readonly at: number }) | undefined => {
   const file = pressedFile(root);
   if (!NodeFS.existsSync(file)) return undefined;
-  const pressed = read(file);
-  NodeFS.rmSync(file, { force: true });
-  return isPressed(pressed) ? pressed : undefined;
+  let opened: number;
+  try {
+    opened = NodeFS.openSync(file, "r");
+  } catch {
+    // Held by another program for a moment: it waits for the next look, a Stop too.
+    return undefined;
+  }
+  try {
+    const { mtimeMs } = NodeFS.fstatSync(opened);
+    const pressed = read(opened);
+    if (isPressed(pressed) && Number.isFinite(mtimeMs)) {
+      return { ...pressed, at: Math.min(Math.floor(mtimeMs), Date.now()) };
+    }
+    return undefined;
+  } finally {
+    NodeFS.closeSync(opened);
+    NodeFS.rmSync(file, { force: true });
+  }
 };
 
 /** The Mates whose program runs on this computer now, by their folders. */

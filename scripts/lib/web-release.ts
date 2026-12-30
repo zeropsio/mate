@@ -52,3 +52,25 @@ export function releasedBy<Tag extends { readonly commit: string }>(
   const newest = ascending.at(-1);
   return newest !== undefined && contains(source, newest.commit) ? newest : undefined;
 }
+
+/** What a web release may take: up to the commit the connector was published from, or main's head without one. */
+export function webRange(
+  main: string,
+  from: string | undefined,
+  connector: string | undefined,
+  contains: (ancestor: string, descendant: string) => boolean,
+) {
+  const through = connector ?? main;
+  const source = from ?? through;
+  const sha = /^[0-9a-f]{40}$/u;
+  if (!sha.test(through)) throw new Error("--connector-sha requires a full commit SHA");
+  if (!sha.test(source)) throw new Error("--from-sha requires a full commit SHA");
+  if (connector !== undefined && !contains(connector, main))
+    throw new Error(`connector commit ${connector} is not on origin/main`);
+  if (!contains(source, through)) {
+    if (connector !== undefined)
+      throw new Error(`The connector commit ${connector} does not include source ${source}.`);
+    throw new Error(`source ${source} is not on origin/main`);
+  }
+  return { source, newer: `${source}..${through}` };
+}

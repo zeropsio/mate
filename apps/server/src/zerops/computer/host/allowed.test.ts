@@ -115,6 +115,40 @@ it.each(["allowed.json.new", "allowed.json"])(
   },
 );
 
+// witness: apps/server/src/zerops/computer/host/allowed.ts | else if (unsaved) less({}); →
+it("YC-LOANHOLD: If saving still fails, Go on leaves the loan over across restarts; breaks: the next start restores Always", () => {
+  const root = said(all);
+  const restore = refuses(root, "allowed.json.new");
+  expect(makeAllowed(root).shorten(Date.now())).toBe(false);
+  const next = makeNextStart(root);
+  const allowed = makeAllowed(root, next);
+  allowed.begin();
+  const stop = makeStop(root, undefined, next);
+  expect(stop.goOn(stop.held()!)).toBeUndefined();
+  expect(stop.held()).toBeUndefined();
+  expect(makeAllowed(root).now().loan).toBeUndefined();
+  restore();
+  makeAllowed(root).begin();
+  expect(allowedIn(root).loan).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/allowed.ts | >= (said?.at ?? 0) → >= 0
+it("YC-LOANCHOSEN: Only a choice saved after the unsaved mark stands at the next start; breaks: a restart forgets the loan made in the terminal", () => {
+  const root = before({ stopped: "1 unsaved" });
+  const first = makeAllowed(root);
+  expect(first.now().loan).toBeUndefined();
+  first.begin();
+  expect(allowedIn(root).loan).toBeUndefined();
+  save(root, all);
+  expect(makeAllowed(root).now()).toEqual(all);
+  const { at } = JSON.parse(NodeFS.readFileSync(NodePath.join(root, "allowed.json"), "utf8"));
+  NodeFS.writeFileSync(NodePath.join(root, "stopped"), `${at} unsaved`);
+  const same = makeAllowed(root);
+  expect(same.now()).toEqual({ ...all, loan: undefined });
+  same.begin();
+  expect(allowedIn(root).loan).toBeUndefined();
+});
+
 // witness: apps/server/src/zerops/computer/host/allowed.ts | state = { ...state, ...change }; → void change;
 // witness: apps/server/src/zerops/computer/host/allowed.ts | nextStart.lacks("less", true);\n    return false; → return false;
 it("YC-MAYLESS: Less holds at once where the disk refuses it, and a start before the disk took it begins stopped; breaks: the person takes the programs back on a full disk and the Mate has them again after a restart", () => {

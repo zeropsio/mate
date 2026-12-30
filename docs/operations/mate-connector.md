@@ -69,8 +69,9 @@ because a Mate's container cannot build it.
 - **The connector is published as one version**: the program and its tunnel for each kind of computer
   (`scripts/release-connector.ts`). Every green commit of main whose connector is another than the live one makes the next
   pre-release `connector-vX.Y.Z` in CI, and get.zerops.io serves it as `mate-connector`
-  (`packages/shared/src/connectorReleases.ts`). No built file is committed. The program names the digests of its own
-  tunnels, so what fits together stays together, and `latest.json` names the program's.
+  (`packages/shared/src/connectorReleases.ts`). The web release waits until get.zerops.io serves the connector for that commit
+  so the page offers only lines the connector understands. No built file is committed. The program names the digests
+  of its own tunnels, so what fits together stays together, and `latest.json` names the program's.
 - **WireGuard and its network are ours to keep safe**, since they are inside our program. The daily dependency audit runs
   `scripts/check-connector-advisories.ts`: govulncheck over the tunnel for macOS, Linux and Windows, so only what it
   really calls counts, and a find opens an issue. Raise the named version in `apps/computer-tunnel/go.mod`, or

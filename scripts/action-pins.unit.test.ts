@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- it reads the repository's workflows.
+import { parse } from "yaml";
 import { expect, it } from "vite-plus/test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -24,4 +25,24 @@ it("GA-ACTIONPINS: Every workflow runs another repository's action at a commit, 
   expect(
     unpinnedActions("x.yml", "      - uses: actions/checkout@v6\n        uses: ./local"),
   ).toEqual(["x.yml:1 actions/checkout@v6"]);
+});
+
+// witness: .github/workflows/release-web.yml | needs: connector → needs: []
+it("GA-CONNECTORORDER: Only a web release or a manual run starts the connector release, and the web waits for it; breaks: the web and connector publish out of order", () => {
+  const workflow = (name: string) =>
+    parse(NodeFS.readFileSync(NodePath.join(workflows, name), "utf8"));
+  const web = workflow("release-web.yml");
+  const connector = workflow("release-connector.yml");
+  expect(web.jobs.release.needs).toBe("connector");
+  expect(web.jobs.connector.uses).toBe("./.github/workflows/release-connector.yml");
+  expect(web.jobs.release.steps).toContainEqual(
+    expect.objectContaining({
+      env: expect.objectContaining({ CONNECTOR_SHA: "${{ needs.connector.outputs.source }}" }),
+      run: expect.stringContaining('--connector-sha "$CONNECTOR_SHA"'),
+    }),
+  );
+  expect(connector.on.workflow_call.outputs.source.value).toBe(
+    "${{ jobs.release.outputs.source }}",
+  );
+  expect(Object.keys(connector.on).sort()).toEqual(["workflow_call", "workflow_dispatch"]);
 });
