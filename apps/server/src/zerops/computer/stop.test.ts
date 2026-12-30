@@ -134,10 +134,19 @@ it("YC-LEFTGOING: A server a run left on is work for everybody who asks, its run
     return runs;
   };
   const crashed = make();
-  const line = "sleep 60 >/dev/null 2>&1 & echo $! > server.pid; exit 3";
+  // It has the run's own output still, and says more there after the run ended.
+  const line = "(sleep 2; echo late; exec sleep 60) & echo $! > server.pid; echo said; exit 3";
   const id = crashed.start({ line, cwd: dir, label: "Server" });
   // Also for one whose link dropped and who asks again.
-  for (const _again of [1, 2]) expect((await read(crashed, id)).end).toEqual({ code: 3 });
+  for (const _again of [1, 2]) {
+    const soon = await Promise.race([
+      read(crashed, id),
+      new Promise((resolve) => setTimeout(() => resolve("still waits"), 5_000)),
+    ]);
+    expect(soon).toMatchObject({ end: { code: 3 }, said: "said\n" });
+  }
+  await until(() => NodeFS.readFileSync(NodePath.join(dir, id), "utf8").includes("late"));
+  expect(await read(crashed, id)).toMatchObject({ end: { code: 3 }, said: "said\nlate\n" });
   expect(anyRuns(dir)).toBe(true);
   const server = Number(NodeFS.readFileSync(NodePath.join(dir, "server.pid"), "utf8"));
   const next = make();

@@ -38,6 +38,8 @@ interface Run {
   readonly file: string;
   /** None for one from before this program started. */
   readonly child?: NodeChildProcess.ChildProcess;
+  /** Open until the run is over: what it left going may print there still. */
+  readonly log?: number;
   /** None where the system has no groups, and for one that did not start or was over before. */
   readonly group?: number | undefined;
   size: number;
@@ -77,6 +79,10 @@ const STOP_WAIT_MS = 6_000;
 /** Often enough that the number of a group that is gone is not another program's yet. */
 const LOOK_EVERY_MS = 2_000;
 const NOTE_EVERY_MS = 60_000;
+/** Once a run ended, what it printed last has come when nothing more did for this long. */
+const QUIET_MS = 100;
+/** What it left going may print without a pause: the end waits no longer than this. */
+const DRAIN_MS = 2_000;
 const RESULT_LOST =
   "The connector on the computer started again while this ran, so its result is not known. What of it still runs there is in computer runs.\n";
 
@@ -286,6 +292,7 @@ export const makeRuns = (options: RunsOptions) => {
   /** The one way a run becomes over: its file says so where the disk takes it, and so does the computer. */
   const finish = (run: Run) => {
     run.over = true;
+    if (run.log !== undefined) NodeFS.closeSync(run.log);
     if (run.last !== undefined) {
       if (saveEnd(run, run.last)) run.size += run.last.length;
       else run.unsaved = true;
@@ -348,6 +355,7 @@ export const makeRuns = (options: RunsOptions) => {
       startedAt: Date.now(),
       file: output,
       child,
+      log,
       group: options.system === "windows" ? undefined : child.pid,
       size: 0,
       over: false,
@@ -356,8 +364,10 @@ export const makeRuns = (options: RunsOptions) => {
     };
     const kept = upTo(KEPT_BYTES);
     let lost = false;
+    let printedAt = 0;
     const add = (kind: number, bytes: Uint8Array) => {
-      if (lost) return;
+      printedAt = Date.now();
+      if (lost || run.over) return;
       const written = kept(kind, bytes, run.size);
       if (written === undefined) return;
       if (!writeWhole(log, written, run.size)) {
@@ -376,7 +386,6 @@ export const makeRuns = (options: RunsOptions) => {
           ...(run.words === undefined ? [] : [`${run.words}\n`]),
         ].join("") || undefined,
       );
-      NodeFS.closeSync(log);
       NodeFS.rmSync(`${run.file}.ps1`, { force: true });
       for (const wake of run.waiting) wake();
       if (!going(run)) return;
@@ -390,9 +399,24 @@ export const makeRuns = (options: RunsOptions) => {
       add(ERR, Buffer.from(`${error.message}\n`));
       end(127);
     });
-    child.on("close", (code, signal) =>
-      end(code ?? 128 + (NodeOS.constants.signals[signal ?? "SIGKILL"] ?? 9)),
-    );
+    const codeOf = (code: number | null, signal: NodeJS.Signals | null) =>
+      code ?? 128 + (NodeOS.constants.signals[signal ?? "SIGKILL"] ?? 9);
+    child.on("close", (code, signal) => end(codeOf(code, signal)));
+    // What it left going can hold its output open for ever, and then no `close` comes.
+    child.on("exit", (code, signal) => {
+      const exitedAt = Date.now();
+      // After a read of its output: a busy connector may have some of it still to take.
+      const ended = () =>
+        setImmediate(() => {
+          const now = Date.now();
+          if (now - printedAt < QUIET_MS && now - exitedAt < DRAIN_MS) {
+            setTimeout(ended, QUIET_MS);
+          } else {
+            end(codeOf(code, signal));
+          }
+        });
+      setTimeout(ended, QUIET_MS);
+    });
     runs.set(id, run);
     note(run);
     if (child.pid !== undefined) options.started?.(child.pid);
@@ -456,14 +480,13 @@ export const makeRuns = (options: RunsOptions) => {
     try {
       const buffer = Buffer.alloc(256 * 1024);
       let at = from;
+      /** Where the run's own end is told while what it left prints on. */
+      let till: number | undefined;
       while (!gone) {
-        if (at < run.size) {
-          const { bytesRead } = await file.read(
-            buffer,
-            0,
-            Math.min(buffer.length, run.size - at),
-            at,
-          );
+        if (run.last !== undefined && (!run.over || run.unsaved)) till ??= run.size;
+        const size = till ?? run.size;
+        if (at < size) {
+          const { bytesRead } = await file.read(buffer, 0, Math.min(buffer.length, size - at), at);
           at += bytesRead;
           if (!to.write(Buffer.from(buffer.subarray(0, bytesRead)))) {
             await new Promise<void>((resolve) => {
@@ -473,12 +496,12 @@ export const makeRuns = (options: RunsOptions) => {
           }
           continue;
         }
-        if (run.over && !run.unsaved) break;
         // What it left goes on: whoever waits for the run itself waits no longer.
-        if (run.last !== undefined) {
-          to.write(run.last.subarray(at - run.size));
+        if (till !== undefined) {
+          to.write(run.last?.subarray(at - till));
           break;
         }
+        if (run.over) break;
         await new Promise<void>((resolve) => {
           wake = resolve;
           if (at < run.size || run.last !== undefined || gone) resolve();
