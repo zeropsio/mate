@@ -409,6 +409,9 @@ function Sidebar({
   const closeMobile = React.useCallback(() => setOpenMobile(false), [setOpenMobile]);
   const swipeClose = useSheetSwipeClose(side, openMobile, closeMobile);
   const sheetBuilt = useSheetBuilt(isMobile, openMobile);
+  // Opened, the sheet itself takes the keys, never its first press: a swipe is no press, so Base UI
+  // would light the Chief's. Tab walks on from the sheet.
+  const popup = React.useRef<HTMLDivElement>(null);
 
   if (collapsible === "none") {
     return (
@@ -441,9 +444,11 @@ function Sidebar({
             data-mobile="true"
             data-sidebar="sidebar"
             data-slot="sidebar"
+            initialFocus={popup}
             // Drawn while closed, so opening it only shows it, but after the first screen: the whole
             // menu's build would hold that up.
             keepMounted={sheetBuilt}
+            ref={popup}
             showCloseButton={false}
             side={side}
             style={

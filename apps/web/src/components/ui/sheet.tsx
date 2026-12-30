@@ -107,7 +107,8 @@ function SheetPopup({
       <SheetViewport side={side} variant={variant}>
         <SheetPrimitive.Popup
           className={cn(
-            "relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover bg-clip-ground text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-260 ease-in-out-strong will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-edge data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden",
+            // Holding the keys itself, a sheet draws no ring round the whole of it.
+            "relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover bg-clip-ground text-popover-foreground shadow-lg/5 outline-none transition-[opacity,translate] duration-260 ease-in-out-strong will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-edge data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden",
             side === "bottom" &&
               "row-start-2 border-t data-ending-style:translate-y-8 data-starting-style:translate-y-8",
             side === "top" &&
