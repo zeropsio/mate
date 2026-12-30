@@ -93,7 +93,9 @@ const registry = (answers: Record<string, Tickets.TicketAdmission>) =>
       Tickets.ZeropsTicketDoor.of({
         refreshKeys: Effect.forkDetach(Effect.void),
         proofHolds: () => Effect.succeed(false),
-        hqSilent: Effect.succeed(false),
+        listen: Effect.succeed("answers"),
+        silent: Effect.succeed(false),
+        answered: Effect.void,
         redeem: (ticket) => {
           const admission = answers[ticket];
           return Effect.succeed(

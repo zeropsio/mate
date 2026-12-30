@@ -40,7 +40,9 @@ it.effect(
             Tickets.ZeropsTicketDoor.of({
               refreshKeys: Effect.forkDetach(Effect.void),
               proofHolds: () => Effect.succeed(false),
-              hqSilent: Effect.succeed(false),
+              listen: Effect.succeed("answers"),
+              silent: Effect.succeed(false),
+              answered: Effect.void,
               redeem: (ticket) =>
                 Effect.succeed(
                   ticket === "opaque-ticket"

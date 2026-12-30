@@ -490,6 +490,13 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             grant,
             client: protocolClient,
             onAdmission: (entry) => SubscriptionRef.set(mateEntry, entry),
+            end: Deferred.fail(
+              disconnected,
+              new ConnectionTransientErrorClass({
+                reason: "mate-access-ended",
+                detail: `${connection.label} ended this connection's access.`,
+              }),
+            ),
           }),
         ),
         Effect.forkScoped,
