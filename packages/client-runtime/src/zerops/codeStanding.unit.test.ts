@@ -8,14 +8,13 @@ import {
 } from "./codeStanding.ts";
 
 // witness: packages/client-runtime/src/zerops/codeStanding.ts | ? `${name} was not deleted.` → ? `${name} is being deleted.`
-it("ZV187: The code page and Git list describe kept code, an open question or the current deletion phase and show no sentence for a project in use; breaks: a failed deletion still reads as running", () => {
+it("ZV187: The code page and Git list describe kept code or the current deletion phase and show no sentence for a project in use; breaks: a failed deletion still reads as running", () => {
   const rows: ReadonlyArray<readonly [CodeStanding, string | undefined]> = [
     [
       { kind: "kept", holds: "code" },
       "Archive has no Mate. Its code is kept and billed as storage.",
     ],
     [{ kind: "kept", holds: "setup" }, "Archive has no Mate. Only its setup is kept."],
-    [{ kind: "asked" }, "Archive has no Mate any more."],
     [{ kind: "deleting", placed: false, phase: "going" }, "Archive is being deleted."],
     [{ kind: "deleting", placed: false, phase: "failed" }, "Archive was not deleted."],
     [
@@ -35,6 +34,18 @@ it("ZV187: The code page and Git list describe kept code, an open question or th
 
 const code = { empty: false, deletingProjectIds: [] } as const;
 const setup = { empty: true, deletingProjectIds: [] } as const;
+
+// witness: packages/client-runtime/src/zerops/codeStanding.ts | return `${name} has no Mate.`; → return `${name} has no Mate any more.`;
+it("ZV-STAGE-ONLY: After removal of a project's only Stage, the open question says the project has no Mate; breaks: the Code page implies the project once had a Mate", () => {
+  const rows = [
+    [{ placed: 1, asked: false }, undefined],
+    [{ placed: 0, asked: true }, "Project has no Mate."],
+  ] as const;
+  for (const [facts, sentence] of rows) {
+    const standing = codeStanding({ ...facts, mates: 0, contents: code, deletion: "none" });
+    expect(codeStandingSentence("Project", standing)).toBe(sentence);
+  }
+});
 
 // witness: packages/client-runtime/src/zerops/codeStanding.ts | facts.contents.empty ? "setup" : "code" → facts.contents.empty ? "code" : "code"
 it("ZV180: A project's standing is decided from HQ's facts in one order: a deletion of the whole project HQ runs, then anything placed in it or still being deleted, then HQ's open question, then HQ not having said what it holds, and what is left is kept, holding code or only its setup; breaks: a project whose Mates are gone reads as never started and is not listed with the code it holds", () => {

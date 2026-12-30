@@ -43,7 +43,7 @@ export function codeStandingSentence(name: string, standing: CodeStanding): stri
         ? `${name} has no Mate. Its code is kept and billed as storage.`
         : `${name} has no Mate. Only its setup is kept.`;
     case "asked":
-      return `${name} has no Mate any more.`;
+      return `${name} has no Mate.`;
     case "deleting":
       return standing.phase === "going"
         ? `${name} is being deleted.`
