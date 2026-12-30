@@ -135,7 +135,7 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "YourTurn":
       return upNextGoes(b);
     case "BoardTaskStopped":
-      return boardTaskStopped(b, input.task);
+      return boardTaskStopped(b, input.task, input.take);
     case "Configure":
       if (JSON.stringify(b.state.timing) !== JSON.stringify(input.timing)) {
         b.emit({ _tag: "CrewConfigured", timing: input.timing });

@@ -8815,10 +8815,13 @@ const workingBoardTask = () => {
 };
 
 /** HQ stopped, or put back, Board task `task`. */
-const hqStopped = (w: CrewWorld, task: string) =>
-  w.tell({ _tag: "BoardTaskStopped", task }, { kind: "engine" });
+const hqStopped = (w: CrewWorld, task: string, take?: number) =>
+  w.tell(
+    { _tag: "BoardTaskStopped", task, ...(take === undefined ? {} : { take }) },
+    { kind: "engine" },
+  );
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | run?.from?.task === task && → run !== null &&
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run != null && holds(run) && → if (run != null &&
 it("CD182: HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed", () => {
   const w = workingBoardTask();
   w.press({ _tag: "pause", runId: w.state.run!.id });
@@ -8851,7 +8854,7 @@ it("CD183: HQ's stop of the Board task a crew has up next drops it, so no run st
   expect([w.state.upNext, w.state.run, heldBoardTasks(w.state)]).toEqual([null, null, []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | run?.from?.task === task && runOn(b.state) !== undefined → run?.from?.task === task
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | holds(run) && runOn(b.state) !== undefined → holds(run)
 it("CD184: HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it", () => {
   const w = workingBoardTask();
   hqStopped(w, "board-7");
@@ -8920,7 +8923,7 @@ it("CD-TAKENUMBER: Every word a crew tells HQ of a Board task, a run's or a stop
 const owedWords = (w: CrewWorld) =>
   Object.values(w.state.effects).filter(({ payload }) => payload.kind === "crew.taskProgress");
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | payload.taskId !== task) continue; → payload.taskId === task) continue;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | payload.taskId !== task || → payload.taskId === task ||
 it("CD-TAKEENDED: HQ's stop of a Board task drops the progress HQ has not heard, a stopped start's or a run's at work, and holds no later brief off; another task's stays; breaks: the old stop reaches HQ after the task is taken again and stops the new take", () => {
   const start = new CrewWorld().apply(home(lead(), poolWriter("backend")));
   start.tell(
@@ -8941,6 +8944,43 @@ it("CD-TAKEENDED: HQ's stop of a Board task drops the progress HQ has not heard,
     hqStopped(w, "task-7");
     expect([owedWords(w), heldBoardTasks(w.state)]).toEqual([[], []]);
   }
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | take === undefined || held.take === undefined || held.take === take; → true;
+it("CD-TAKEOLDER: HQ's stop of an earlier take of a Board task leaves the crew that has the task now at work, its words and its next start with it, and the stop of its own take ends it; breaks: the crew that had the task before stops the one that works on it now", () => {
+  const from = { ...FOR_TASK, take: 42 };
+  const run = new CrewWorld().apply(home(lead(), writer("backend")));
+  run.press({ _tag: "start", ...OPTIONS, from }, OTHER);
+  const start = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  start.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  const next = new CrewWorld().apply(home(lead(), writer("backend")));
+  next.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const holds = () => [run, start, next].map((w) => heldBoardTasks(w.state).length);
+  for (const w of [run, start, next]) hqStopped(w, "task-7", 41);
+  expect([holds(), owedWords(run).length]).toEqual([[1, 1, 1], 1]);
+  for (const w of [run, start, next]) hqStopped(w, "task-7", 42);
+  expect([holds(), owedWords(run).length]).toEqual([[0, 0, 0], 0]);
+
+  // A run begun before HQ numbered its takes is no later one.
+  const unnumbered = workingBoardTask();
+  hqStopped(unnumbered, "board-7", 41);
+  expect(heldBoardTasks(unnumbered.state)).toEqual([]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run.takeEnded === true) return; → void 0;

@@ -248,8 +248,8 @@ export type CrewInput =
       /** Each writer's service as read now: the crew ports left to this crew there. */
       readonly hosts?: Readonly<Record<string, HostRead>>;
     }
-  /** HQ stopped this Board task or put it back on the Board: the crew lets go of it. */
-  | { readonly _tag: "BoardTaskStopped"; readonly task: string }
+  /** HQ stopped this giving of a Board task, or put it back on the Board: the crew lets go of it. */
+  | { readonly _tag: "BoardTaskStopped"; readonly task: string; readonly take?: number }
   /** The wiring's timing for the crew (tests shorten it). */
   | { readonly _tag: "Configure"; readonly timing: CrewTiming };
 

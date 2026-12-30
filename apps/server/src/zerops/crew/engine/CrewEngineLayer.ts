@@ -43,6 +43,8 @@ import {
   type CrewCommand,
   type CrewCommandResult,
   type CrewFiles,
+  type CrewFilesPut,
+  type CrewFilesSaved,
   type CrewLogin,
   type CrewRefusalReason,
   type CrewRunFrom,
@@ -180,7 +182,7 @@ import {
 } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { planUsageReadings } from "./planUsage.ts";
-import { placedFrom } from "./placedFrom.ts";
+import { type BoardGiving, placedFrom } from "./placedFrom.ts";
 import {
   crewFrameContent,
   crewSnapshotOf,
@@ -1688,7 +1690,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               );
           });
 
-        const runCommand = (press: CrewCommand, principal: CrewPressPrincipal, mate?: MateSays) =>
+        const runCommand = (
+          press: CrewCommand,
+          principal: CrewPressPrincipal,
+          mate?: MateSays,
+          giving?: BoardGiving,
+        ) =>
           Effect.gen(function* () {
             if (PRESS_READS.has(press._tag)) {
               return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
@@ -1823,11 +1830,14 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 ? mate?.shown
                 : yield* cardPictures(start, starts);
             const id = yield* commandId("Press");
-            const placed = yield* placedFrom(press, engine.lastDrawn, (task) =>
-              engine.taskTake(task).pipe(
-                Effect.map((held) => held?.take),
-                Effect.mapError((error) => refuse("io", error.message)),
-              ),
+            const placed = yield* placedFrom(
+              press,
+              engine.lastDrawn,
+              (task, conversationId) =>
+                engine
+                  .taskTake(task, conversationId)
+                  .pipe(Effect.mapError((error) => refuse("io", error.message))),
+              giving,
             );
             yield* askAs(
               {
@@ -1904,8 +1914,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           press: CrewCommand,
           principal: CrewPressPrincipal,
           mate?: MateSays,
+          giving?: BoardGiving,
         ) => {
-          const act = runCommand(press, principal, mate);
+          const act = runCommand(press, principal, mate, giving);
           if (press._tag === "removeCrew") return access.remove(act);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
@@ -2169,14 +2180,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           // Read from the crew's record, so a start just committed holds its task at once.
           heldTasks: Effect.map(state, heldBoardTasks),
           // Told to every crew: the crew decides what of its hold, if any, the stop ends.
-          letGoOfTask: (task: string) =>
+          letGoOfTask: (task: string, take?: number) =>
             commandId("BoardTaskStopped").pipe(
               Effect.flatMap((id) =>
                 door.tell({
                   commandId: id,
                   conversationId: ownerId,
                   principal: { kind: "engine" },
-                  command: { _tag: "BoardTaskStopped", task },
+                  command: {
+                    _tag: "BoardTaskStopped",
+                    task,
+                    ...(take === undefined ? {} : { take }),
+                  },
                 }),
               ),
               Effect.map((result) => result._tag !== "Rejected"),
@@ -2675,6 +2690,48 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     }).pipe(Effect.forkIn(scope));
 
     const allFronts = Effect.sync(() => [...fronts.values()]);
+    /** A put of a crew's files with its presses; `giving` only from HQ's own Give, never a client's. */
+    const putFiles = (
+      files: CrewFilesPut,
+      principal: TurnPrincipal,
+      giving?: BoardGiving,
+    ): Effect.Effect<CrewFilesSaved, CrewCommandError> => {
+      const named = files.crewId;
+      const then = files.presses ?? [];
+      const press = ({ front }: WrittenCrew, command: CrewCommand) =>
+        front.service.runWithStartGate(command, principal, undefined, giving);
+      return writeThenPress(
+        {
+          ...(named === undefined
+            ? {}
+            : { named: { id: named, homes: home.list, recorded: recordedIds } }),
+          write: Effect.gen(function* () {
+            const crewId = named ?? nextCrewId(yield* usedCrewIds);
+            const front = yield* frontOf(crewId);
+            if (named === undefined || files.files.length > 0)
+              yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+            return { crewId, front };
+          }),
+          // A put of no files writes nothing: only its presses run.
+          ...(named !== undefined && files.files.length === 0 ? {} : { listCrews }),
+          presses: then,
+          press,
+          takeBack:
+            named === undefined ? (written) => press(written, { _tag: "removeCrew" }) : undefined,
+          ended: startEnded(
+            then,
+            named === undefined
+              ? Effect.sync(() => parseCrewHome("crew", files.files).definition?.name ?? null)
+              : Effect.suspend(() => {
+                  const front = fronts.get(named);
+                  return front === undefined ? Effect.succeed(null) : nameOf(front);
+                }),
+          ),
+        },
+        scope,
+        homeWrites,
+      ).pipe(Effect.map(({ crewId }) => ({ crewId })));
+    };
     const service: CrewEngineService = {
       // The front is served only once its crews' boots (the observer, the sweep) have run.
       booted: Effect.void,
@@ -2717,14 +2774,14 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ),
         ),
       ),
-      letGoOfTask: (task) =>
+      letGoOfTask: (task, take) =>
         Effect.flatMap(allFronts, (all) =>
-          Effect.forEach(all, (front) => front.service.letGoOfTask(task)),
+          Effect.forEach(all, (front) => front.service.letGoOfTask(task, take)),
         ).pipe(Effect.map((recorded) => recorded.every(Boolean))),
       // Through the service's own doors, as a tab's put would go.
       giveTakenTask: makeCrewTakenGive({
         readFiles: (crewId) => service.readFiles(crewId),
-        writeFiles: (files, principal) => service.writeFiles(files, principal),
+        writeFiles: putFiles,
       }),
       updateFacts: Effect.map(
         Effect.flatMap(allFronts, (all) =>
@@ -2738,43 +2795,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       updateChanges: Stream.fromPubSub(updateChanged),
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
       readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
-      writeFiles: (files, principal) => {
-        const named = files.crewId;
-        const then = files.presses ?? [];
-        const press = ({ front }: WrittenCrew, command: CrewCommand) =>
-          front.service.runWithStartGate(command, principal);
-        return writeThenPress(
-          {
-            ...(named === undefined
-              ? {}
-              : { named: { id: named, homes: home.list, recorded: recordedIds } }),
-            write: Effect.gen(function* () {
-              const crewId = named ?? nextCrewId(yield* usedCrewIds);
-              const front = yield* frontOf(crewId);
-              if (named === undefined || files.files.length > 0)
-                yield* front.service.writeFiles({ crewId, files: files.files }, principal);
-              return { crewId, front };
-            }),
-            // A put of no files writes nothing: only its presses run.
-            ...(named !== undefined && files.files.length === 0 ? {} : { listCrews }),
-            presses: then,
-            press,
-            takeBack:
-              named === undefined ? (written) => press(written, { _tag: "removeCrew" }) : undefined,
-            ended: startEnded(
-              then,
-              named === undefined
-                ? Effect.sync(() => parseCrewHome("crew", files.files).definition?.name ?? null)
-                : Effect.suspend(() => {
-                    const front = fronts.get(named);
-                    return front === undefined ? Effect.succeed(null) : nameOf(front);
-                  }),
-            ),
-          },
-          scope,
-          homeWrites,
-        ).pipe(Effect.map(({ crewId }) => ({ crewId })));
-      },
+      writeFiles: (files, principal) => putFiles(files, principal),
       command: (press, principal) =>
         Effect.flatMap(frontOf(press.crewId), (front) => {
           const ended = startEnded([press], nameOf(front));

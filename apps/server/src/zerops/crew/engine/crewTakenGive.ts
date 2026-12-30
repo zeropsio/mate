@@ -35,6 +35,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { TurnPrincipal } from "../../ZeropsTurnAdmission.ts";
+import type { BoardGiving } from "./placedFrom.ts";
 
 /** The crew home's files a give writes: the brief, and the home that names its title. */
 const BRIEF_FILES: ReadonlySet<string> = new Set([CREW_HOME_FILE, CREW_BRIEF_FILE]);
@@ -46,6 +47,8 @@ export interface CrewTakenGiveDoors {
   readonly writeFiles: (
     files: CrewFilesPut,
     principal: TurnPrincipal,
+    /** What HQ gave, for the start among the presses: no client's put names one. */
+    giving?: BoardGiving,
   ) => Effect.Effect<CrewFilesSaved, CrewCommandError>;
 }
 
@@ -87,6 +90,11 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
       const files = renderCrewHome({ ...definition, brief: parseBrief(title, `${text}\n`) }).filter(
         (file) => BRIEF_FILES.has(file.path),
       );
+      const from: BoardGiving = {
+        conversationId: main,
+        task: task.id,
+        ...(task.take === undefined ? {} : { take: task.take }),
+      };
       return yield* doors
         .writeFiles(
           {
@@ -97,16 +105,13 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
               {
                 _tag: "start",
                 ...take.start,
-                from: {
-                  conversationId: main,
-                  task: task.id,
-                  ...(task.take === undefined ? {} : { take: task.take }),
-                },
+                from,
                 goal: title,
               },
             ],
           },
           principal,
+          from,
         )
         .pipe(
           Effect.as(true),

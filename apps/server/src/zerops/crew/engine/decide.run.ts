@@ -2435,32 +2435,37 @@ export const heldBoardTasks = (
  * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
  * works it is stopped as a person's Stop stops it, a start still getting its copies too; a start
  * up next for it is dropped, and the crew forgets any missed turn. A repeated stop changes nothing.
- * The crew drops unsent progress because it could stop the next take.
+ * The crew drops unsent progress because it could stop the next take. A stop that names its take
+ * leaves a hold of another one alone; a hold with no number is an older giving, which it ends.
  */
-export const boardTaskStopped = (b: Builder, task: string): void => {
+export const boardTaskStopped = (b: Builder, task: string, take?: number): void => {
+  const ends = (held: { readonly take?: number | undefined }) =>
+    take === undefined || held.take === undefined || held.take === take;
+  const holds = (run: { readonly from?: CrewRunFrom | undefined } | null | undefined) =>
+    run?.from?.task === task && ends(run.from);
   for (const [id, { kind, payload }] of Object.entries(b.state.effects)) {
-    if (payload.kind !== "crew.taskProgress" || payload.taskId !== task) continue;
+    if (payload.kind !== "crew.taskProgress" || payload.taskId !== task || !ends(payload)) continue;
     const outcome = { kind: "cut", reason: "HQ ended the take" } as const;
     b.emit({ _tag: "EffectOutcomeRecorded", effectId: EffectId.make(id), kind, outcome });
   }
   for (const [id, wake] of Object.entries(b.state.wakes)) {
-    if (wake.word?.taskId === task)
+    if (wake.word?.taskId === task && ends(wake.word))
       b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "HQ ended the take" });
   }
   const starting = b.state.starting;
-  if (starting?.run.from?.task === task) clearStart(b, starting, "stop");
+  if (starting != null && holds(starting.run)) clearStart(b, starting, "stop");
   const run = b.state.run;
-  if (run?.from?.task === task && runOn(b.state) !== undefined) {
+  if (run != null && holds(run) && runOn(b.state) !== undefined) {
     stopRun(b, run.id);
   }
   const ended = b.state.run;
-  if (ended?.from?.task === task && runOn(b.state) === undefined && ended.takeEnded !== true) {
+  if (ended != null && holds(ended) && runOn(b.state) === undefined && ended.takeEnded !== true) {
     b.emit({ _tag: "RunUpdated", set: { takeEnded: true } });
   }
-  if (b.state.upNext?.press.from?.task === task) {
+  if (holds(b.state.upNext?.press)) {
     b.move({ type: "dropNext", matches: true });
   }
-  if (b.state.missedTurn?.from?.task === task) b.emit({ _tag: "TurnMissed", missed: null });
+  if (holds(b.state.missedTurn)) b.emit({ _tag: "TurnMissed", missed: null });
 };
 
 /**

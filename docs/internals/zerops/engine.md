@@ -220,6 +220,8 @@ person's end them.
   Only `none` and `up-next` leave the working turn closed. The frame sets `open` for `starting`, `running`, `paused`,
   `wrapping-up` and `paused-wrapping-up`. During the final pushes, the run reads `finishing` or, after a pause, `paused`.
   A refused push leaves the run open. Delivery of the report and the conversation that ships the work still delay the next crew.
+- A run keeps its Board task only on proof: HQ's own brief to the crew, or the take the conversation it starts from
+  holds then. The number on the press proves nothing. HQ's stop of one take leaves a run of another take at work.
 - Up next also holds its Draft. Up next and setup hold a Board task as waiting. A started run works it.
   A stopped start keeps its Board claim while the crew owes its first word. A proposal stays claimed through a stopped run.
   A Mate update waits for operations and the engine to drain.

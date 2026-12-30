@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 
 import type { TurnPrincipal } from "../../ZeropsTurnAdmission.ts";
 import { makeCrewTakenGive } from "./crewTakenGive.ts";
+import type { BoardGiving } from "./placedFrom.ts";
 
 const crew: CrewDefinition = {
   crew: "crew",
@@ -25,14 +26,18 @@ const owner = ZeropsUserId.make("user-1");
 
 /** A crew's doors that record each put, refusing those whose presses include `refuse`. */
 const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
-  const puts: Array<{ readonly put: CrewFilesPut; readonly principal: TurnPrincipal }> = [];
+  const puts: Array<{
+    readonly put: CrewFilesPut;
+    readonly principal: TurnPrincipal;
+    readonly giving: BoardGiving | undefined;
+  }> = [];
   return {
     puts,
     doors: {
       readFiles: (crewId: string) => Effect.succeed({ crewId, files: had }),
-      writeFiles: (put: CrewFilesPut, principal: TurnPrincipal) =>
+      writeFiles: (put: CrewFilesPut, principal: TurnPrincipal, giving?: BoardGiving) =>
         Effect.gen(function* () {
-          puts.push({ put, principal });
+          puts.push({ put, principal, giving });
           if (hold !== undefined) yield* Deferred.await(hold);
           if (put.presses?.some((press) => press._tag === refuse))
             return yield* Effect.fail(
@@ -47,7 +52,7 @@ const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
 const briefOf = (put: CrewFilesPut) =>
   put.files.find((file) => file.path === CREW_BRIEF_FILE)?.content ?? null;
 
-// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | ...(task.take === undefined ? {} : { take: task.take }), → take: task.take ?? 1,
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts |         task: task.id, → task: "",
 it.effect(
   "CD-TAKEN-GIVE: A Take onto a crew writes the task as the crew's brief and starts its run for that task from the main conversation, in one put the Mate runs, as the owner; breaks: the run reports on no task, or a tab's close between the brief and the start leaves the crew briefed and idle",
   () =>
@@ -62,7 +67,9 @@ it.effect(
         });
         expect(given).toBe(true);
         expect(puts).toHaveLength(1);
-        const { put, principal } = puts[0]!;
+        const { put, principal, giving } = puts[0]!;
+        // The start's proof of its take: no conversation holds the task yet.
+        expect(giving).toStrictEqual({ conversationId: "conv-main", task: "task-1", ...origin });
         expect(principal).toEqual({ kind: "crew", startedBy: owner, askedBy: owner });
         expect(put.crewId).toBe("crew2");
         expect(briefOf(put)).toContain("The footer overlaps on phones.");

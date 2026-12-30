@@ -59,7 +59,7 @@ export interface CrewEngineService {
    * HQ stopped the Board task or put it back: each of the Mate's crews that holds it lets go
    * (`boardTaskStopped`). Whether every crew recorded it.
    */
-  readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
+  readonly letGoOfTask?: (task: string, take?: number) => Effect.Effect<boolean>;
   /** A person's Take onto a crew, from HQ's taken frame: the crew starts on it (`crewTakenGive`). */
   readonly giveTakenTask?: CrewTakenGive;
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
