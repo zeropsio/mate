@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { type AgentCardKind, agentCard, cardsDrawn, cardTitles } from "./agentCards.ts";
+import {
+  type AgentCardKind,
+  agentCard,
+  askKeyOf,
+  cardsDrawn,
+  cardTitles,
+  picturesOfCrewCard,
+} from "./agentCards.ts";
 import { firstLineWords, messagePreviewText } from "./messagePreview.ts";
 
 const fence = (kind: string, json: string) => `\`\`\`${kind}\n${json}\n\`\`\``;
@@ -77,4 +84,20 @@ it("SH-CARDTITLE: An answer quoted in a row says each card by its title and one 
     { kind: "crew-run", why: null },
   ]);
   expect(agentCard("crew-ask", JSON.stringify(crew))?.crew[0]?.kind).toBe("writer");
+});
+
+// witness: packages/shared/src/agentCards.ts | ask === key || ask.startsWith(`${key}.`), → ask !== key,
+it("SH-CARDPICTURES: The pictures a pressed crew card names are read off that card by its key, with or without its place, never off another card of the answer; one that lists something else than pictures says so; breaks: a crew starts with another card's pictures, or with none though its card names them", () => {
+  const first = JSON.stringify({ title: "a", goal: "b", pictures: ["shot-3", "/tmp/a.png"] });
+  const second = JSON.stringify({ title: "c", goal: "d", pictures: ["shot-4"] });
+  const answer = `${fence("crew-run", first)}\n\n${fence("crew-run", second)}`;
+  const key = askKeyOf(second);
+  expect([
+    picturesOfCrewCard(answer, key),
+    picturesOfCrewCard(answer, `${key}.mate-1/r/2/i/7`),
+    picturesOfCrewCard(answer, askKeyOf(first)),
+    picturesOfCrewCard(answer, "other"),
+  ]).toEqual([["shot-4"], ["shot-4"], ["shot-3", "/tmp/a.png"], []]);
+  expect(whyOf("crew-ask", { ...crew, pictures: "shot-3" })).toContain('"pictures" must list');
+  expect(whyOf("crew-ask", { ...crew, pictures: Array(9).fill("shot-3") })).toContain("at most 8");
 });

@@ -9,7 +9,12 @@
  *
  * @module crewCard
  */
-import { type AgentCardKind, agentCard, cardsDrawn } from "@t3tools/shared/agentCards";
+import {
+  type AgentCardKind,
+  agentCard,
+  cardsDrawn,
+  CREW_PICTURES_MAX,
+} from "@t3tools/shared/agentCards";
 import * as Effect from "effect/Effect";
 
 import { currentModelsOf } from "../../spi/providerInstances.ts";
@@ -45,6 +50,7 @@ const CREW_RUN = `A crew run gives a crew you have its work: after one sentence,
 const EITHER_CARD = `For either card:
 - Before you draw it, call crew_card with card set to its JSON: it answers what the card lacks, or that you can draw it.
 - goal is the crew's brief: what it builds and why, then "## Binding decisions" and "## Done when" as lists. When it is about how something looks or feels, write Done when as what a person sees.
+- pictures: the pictures the crew has to see for this work, the person's among them: "pictures":["/path/to/file.png","shot-12"], each by its file or its shot-N, at most ${CREW_PICTURES_MAX}. The lead gets them with the goal, and nobody in the crew can open them otherwise. Say in goal what each one shows; leave it out when there is none.
 - A builder needs a development copy to work in, on a dev service or a dev pool. When this Mate has neither, start development first (zcp's bootstrap workflow) and draw the card only once it is set up.
 - For work a person opens (a page, an app, a game), have the code the crew's pieces land on run at its address before you draw the card, name that address in goal, where the lead and the reviewers open it, and leave it running: each piece shows there once it lands, so the person can open the work at any time of the run. Do now what that needs on the platform, a redeploy above all: once the crew works, it stops every builder. A crew on a dev pool that builds on main has no such address yet: at its first landing it asks you to open its Draft, and each piece shows there from then on.
 - draft: {"number":3} has the crew build on that open Draft of yours and put its work into it, so you describe the same Draft again: each builder's copy starts from that Draft's head. "draft":"main" has it build on main. A card that says neither builds in the newest open Draft this conversation left, where it left one, else on main; the card says which. Name the Draft whenever the work you hand over lives on one, and say "main" only for new work that must not go into this conversation's Draft. New work on top of a Draft that is not accepted yet is offered as "the crew continues that Draft" or "accept it first".
@@ -102,11 +108,16 @@ const refusedNow = ({ changes, offMain, unread }: CrewStartReads): ReadonlyArray
 const lacksWords = ({ name, lacks }: CrewOfCard): string =>
   `"${name}" has no ${lacks.join(" and no ")}, so it can't take a task: draw no crew run for it. Offer a new crew with a crew ask; only the person can add one to this crew, in the Crew tab.`;
 
+/** The pictures a drafted card names; none where it does not read. */
+const picturesOfDraft = (source: string): ReadonlyArray<string> =>
+  (agentCard("crew-ask", source) ?? agentCard("crew-run", source))?.pictures ?? [];
+
 /** What `crew_card` answers to a card its Mate drafted: what it lacks, or that it can be drawn. */
 export const draftedCardText = (
   source: string,
   crews: ReadonlyArray<CrewOfCard>,
   start: CrewStartReads,
+  unreadPictures?: string,
 ): { readonly text: string; readonly isError: boolean } => {
   const kind: AgentCardKind = /"crew"\s*:\s*\[/u.test(source) ? "crew-ask" : "crew-run";
   const lacking = (what: string) => ({
@@ -115,6 +126,8 @@ export const draftedCardText = (
   });
   const why = cardsDrawn(`~~~~~~${kind}\n${source}\n~~~~~~`)[0]?.why;
   if (why != null) return lacking(`${why}.`);
+  if (unreadPictures !== undefined)
+    return lacking(`its pictures can't go with it: ${unreadPictures}`);
   const asked = kind === "crew-run" ? agentCard("crew-run", source)?.crew : undefined;
   const crew =
     kind === "crew-ask"
@@ -169,6 +182,8 @@ const draftedCard = (input: unknown): string | null => {
 export const crewCardTool = (
   crews: Effect.Effect<ReadonlyArray<CrewOfCard>>,
   start: Effect.Effect<CrewStartReads>,
+  /** Why the pictures a card names can't be read; none: they can. */
+  unreadPictures: (named: ReadonlyArray<string>) => Effect.Effect<string | undefined>,
 ): ThreadTool => ({
   name: "crew_card",
   description:
@@ -185,10 +200,11 @@ export const crewCardTool = (
   },
   inEveryRequest: true,
   run: (input) =>
-    Effect.map(Effect.all([crews, start], { concurrency: "unbounded" }), ([now, reads]) => {
+    Effect.gen(function* () {
       const card = draftedCard(input);
-      return card === null
-        ? { text: crewCardText(now, reads), isError: false }
-        : draftedCardText(card, now, reads);
+      const [now, reads] = yield* Effect.all([crews, start], { concurrency: "unbounded" });
+      if (card === null) return { text: crewCardText(now, reads), isError: false };
+      const unread = yield* unreadPictures(picturesOfDraft(card));
+      return draftedCardText(card, now, reads, unread);
     }),
 });

@@ -606,6 +606,13 @@ export const refusalsOf = (state: CrewState, run: Pick<RunRecord, "refusals"> | 
     said,
   }));
 
+/** What a start tells the crew's lead: the task it plans, and the pictures its card names. */
+export interface StartGoal {
+  readonly handle: string;
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
+}
+
 /** A run whose builders' trees are being brought to its Draft: it starts once each is there. */
 export interface StartingRun {
   readonly run: RunRecord;
@@ -614,7 +621,7 @@ export interface StartingRun {
   /** Who pressed Start: the run and the lead's first turn act as them. */
   readonly as: Principal;
   /** For a crew's first run: its lead, and the task it is told to plan as the run starts. */
-  readonly goal: { readonly handle: string; readonly text: string } | null;
+  readonly goal: StartGoal | null;
   /**
    * Of `hosts`, the trees whose builder's copy holds work no Draft has: the start waits on the
    * Mate, asked to land or discard it, until its *startAgain* sends those trees to the code again.
@@ -637,6 +644,8 @@ export interface UpNext {
   readonly at: number;
   readonly as: Principal;
   readonly press: Extract<CrewCommand, { readonly _tag: "start" }>;
+  /** The pictures its card names, kept as it was pressed. */
+  readonly shown?: ReadonlyArray<ChatAttachment>;
 }
 
 /**

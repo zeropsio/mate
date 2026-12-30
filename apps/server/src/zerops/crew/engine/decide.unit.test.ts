@@ -7540,7 +7540,7 @@ const startUpNext = (
     OTHER,
   );
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (otherAtWork !== undefined) return waitUpNext(b, press); → if (otherAtWork === null) return waitUpNext(b, press);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (otherAtWork !== undefined) return waitUpNext(b, press, shown); → if (otherAtWork === null) return waitUpNext(b, press, shown);
 it("CD163: A start given while another of the Mate's crews works waits as the crew's one task up next and starts no run; a second start meanwhile is refused", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
@@ -7553,6 +7553,59 @@ it("CD163: A start given while another of the Mate's crews works waits as the cr
     w.state.upNext?.as,
     second._tag,
   ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | goal.attachments ?? [], → [],
+it("CD-STARTPICTURES: The pictures a crew's card names reach its lead with the goal, as a crew's first run begins, as a crew that rested starts and as one that waited up next takes its turn; breaks: a crew plans a page after a picture nobody in it has seen", () => {
+  const sketch = {
+    type: "image" as const,
+    id: "crew-crew1-lead-1-sketch",
+    name: "sketch.png",
+    mimeType: "image/png",
+    sizeBytes: 4,
+  };
+  const told = (w: CrewWorld) =>
+    w.delivered.flatMap(({ handle, command }) =>
+      handle === "lead" && command._tag === "Send" ? (command.attachments ?? []) : [],
+    );
+  const start = { _tag: "start" as const, ...OPTIONS, goal: "Checkout" };
+  const rested = new CrewWorld();
+  rested.apply(home(lead(), writer("builder")));
+  rested.tell({ _tag: "Press", press: start, door: { refusal: null }, shown: [sketch] }, OTHER);
+  const waited = new CrewWorld();
+  waited.apply(home(lead(), writer("builder")));
+  waited.tell(
+    {
+      _tag: "Press",
+      press: start,
+      door: { refusal: null },
+      shown: [sketch],
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const before = told(waited).length;
+  waited.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  const made = new CrewWorld();
+  made.tell(
+    {
+      _tag: "Press",
+      press: {
+        _tag: "apply",
+        start: { ask: "card-b", from: { conversationId: "mate-thread" }, options: OPTIONS },
+      },
+      door: { refusal: null },
+      home: { ...home(lead(), reader("review")), ask: "card-b" },
+      shown: [sketch],
+    },
+    OTHER,
+  );
+  expect([told(rested), before, told(waited), told(made)]).toEqual([
+    [sketch],
+    0,
+    [sketch],
+    [sketch],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts |   state.upNext?.press.ask === ask || →   false ||
@@ -7625,7 +7678,7 @@ it("CD-FIRSTWAITS: A new crew created and started from its card while another of
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true); →     startPressed(b, upNext.press, upNext.as);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, as, upNext.shown ?? [], true); → startPressed(b, upNext.press, as, []);
 it("CD-TURNWHILEMADE: A new crew's turn that comes while its builders' copies are still being made starts its task then, its lead planning meanwhile; breaks: the turn is missed and the person has to press the card again", () => {
   const w = new CrewWorld();
   createWhileOtherWorks(w);
@@ -7688,7 +7741,7 @@ it("CD-UPNEXTDRAFT: A start up next names, on the crew's frame, the Draft its ru
   expect(crewSnapshotOf(w.state, VIEW).upNext?.draft).toEqual({ number: 14 });
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true); → startPressed(b, upNext.press, b.envelope.principal, true);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, as, upNext.shown ?? [], true); → startPressed(b, upNext.press, b.envelope.principal, [], true);
 it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));

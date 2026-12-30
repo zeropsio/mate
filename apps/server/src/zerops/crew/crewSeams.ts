@@ -70,9 +70,6 @@ export interface CrewRunAsked {
   readonly from?: string;
 }
 
-/** The most pictures one message of the crew's carries: each costs its reader's memory, wanted or not. */
-export const CREW_PICTURES_MAX = 8;
-
 /** `crew_report` (CONCEPT §5): done, a question for the lead or the person, or progress. */
 export interface CrewReportInput {
   readonly status: "done" | "blocked" | "progress";

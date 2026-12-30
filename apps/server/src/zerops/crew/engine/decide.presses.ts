@@ -59,6 +59,7 @@ import {
   leadReplyKey,
   questionKey,
   isCopyUnread,
+  type StartGoal,
 } from "./state.ts";
 import {
   busyWords,
@@ -127,6 +128,7 @@ const startPressed = (
   b: Builder,
   press: StartPress,
   as: Principal,
+  shown: ReadonlyArray<ChatAttachment>,
   whileSettingUp?: true,
 ): void => {
   const input = b.envelope.input;
@@ -139,7 +141,7 @@ const startPressed = (
   const goal =
     lead === undefined || press.goal === undefined
       ? undefined
-      : { handle: lead.handle, text: press.goal };
+      : { handle: lead.handle, text: press.goal, ...withShown(shown) };
   if (goal !== undefined || plannedFor(b.state, press).length > 0) leaveStoppedAsks(b);
   startRun(
     b,
@@ -181,12 +183,12 @@ const leaveStoppedAsks = (b: Builder): void => {
   }
 };
 
+/** A start's pictures as its goal carries them; none: absent. */
+const withShown = (attachments: ReadonlyArray<ChatAttachment>) =>
+  attachments.length === 0 ? {} : { attachments };
+
 /** The crew's new task told to its lead, as the crew's card in its conversation. */
-export const tellGoal = (
-  b: Builder,
-  goal: { readonly handle: string; readonly text: string },
-  as: Principal,
-): void => {
+export const tellGoal = (b: Builder, goal: StartGoal, as: Principal): void => {
   const sent = goalCard(goal.text);
   replaceGoal(b, goal.handle);
   message(
@@ -194,7 +196,7 @@ export const tellGoal = (
     goal.handle,
     sent.text,
     withAsker(as, b.state.run?.askedBy ?? null),
-    [],
+    goal.attachments ?? [],
     undefined,
     sent.card,
   );
@@ -204,7 +206,7 @@ export const tellGoal = (
  * A start given while another of the Mate's crews works waits as this crew's one start up next;
  * a crew that already has one, or works itself, refuses it.
  */
-const waitUpNext = (b: Builder, press: StartPress): void => {
+const waitUpNext = (b: Builder, press: StartPress, shown: ReadonlyArray<ChatAttachment>): void => {
   if (runFrom(b.state.run) !== "none" || b.state.starting !== null) {
     throw wrongState(`the run is ${runFrom(b.state.run)}`);
   }
@@ -214,7 +216,13 @@ const waitUpNext = (b: Builder, press: StartPress): void => {
   }
   b.emit({
     _tag: "UpNextUpdated",
-    upNext: { at: b.now, as: b.envelope.principal, askedBy: askerOf(b.envelope.principal), press },
+    upNext: {
+      at: b.now,
+      as: b.envelope.principal,
+      askedBy: askerOf(b.envelope.principal),
+      press,
+      ...(shown.length === 0 ? {} : { shown }),
+    },
   });
 };
 
@@ -233,7 +241,8 @@ export const upNextGoes = (b: Builder): void => {
     if (!ownsTask(upNext.press) && plannedFor(b.state, upNext.press).length === 0) {
       throw wrongState("the work planned for it is gone");
     }
-    startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true);
+    const as = withAsker(upNext.as, upNext.askedBy ?? null);
+    startPressed(b, upNext.press, as, upNext.shown ?? [], true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
     // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
@@ -317,19 +326,23 @@ export const pressed = (
         );
       }
       // Its lead reads the brief in its prompt; the card names the task it plans.
-      const goal = { handle: lead.handle, text: home.brief.title };
+      const goal = { handle: lead.handle, text: home.brief.title, ...withShown(shown) };
       // The Mate's crews take turns: a crew made while another works is made now, and its first run
       // is its task up next. The conversation is not held for it: the crew at work reports there.
       if (otherAtWork !== undefined) {
         applyHome(b, home, "nextTurn", hosts);
-        return waitUpNext(b, {
-          _tag: "start",
-          ...start.options,
-          ...(start.ask === undefined ? {} : { ask: start.ask }),
-          ...(start.from === undefined ? {} : { from: start.from }),
-          ...(start.draft === undefined ? {} : { draft: start.draft }),
-          goal: goal.text,
-        });
+        return waitUpNext(
+          b,
+          {
+            _tag: "start",
+            ...start.options,
+            ...(start.ask === undefined ? {} : { ask: start.ask }),
+            ...(start.from === undefined ? {} : { from: start.from }),
+            ...(start.draft === undefined ? {} : { draft: start.draft }),
+            goal: goal.text,
+          },
+          shown,
+        );
       }
       const startFirstRun = () =>
         startRun(b, start.options, {
@@ -357,10 +370,10 @@ export const pressed = (
     case "start":
       // A start given again: the turn it missed is behind it, whether it waits or starts.
       if (b.state.missedTurn !== null) b.emit({ _tag: "TurnMissed", missed: null });
-      if (otherAtWork !== undefined) return waitUpNext(b, press);
+      if (otherAtWork !== undefined) return waitUpNext(b, press, shown);
       // Started at once, it is no longer up next.
       if (b.state.upNext !== null) b.emit({ _tag: "UpNextUpdated", upNext: null });
-      return startPressed(b, press, as);
+      return startPressed(b, press, as, shown);
     case "pause": {
       const run = requireRun(b, press.runId);
       if (runTransition(runFrom(run), { type: "pause", reason: "person" }).kind !== "moved") {

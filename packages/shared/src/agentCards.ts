@@ -92,6 +92,20 @@ export const crewFenceBaseOf = (value: unknown): CrewFenceBase | null =>
       ? "main"
       : Option.getOrNull(decodeDraftKey(value));
 
+/** The most pictures one message of a crew carries: each costs its reader's memory, wanted or not. */
+export const CREW_PICTURES_MAX = 8;
+
+/** The pictures a card's run starts with, by the names its Mate gave them, or what is wrong. */
+const picturesOf = (value: unknown): ReadonlyArray<string> | string => {
+  if (value === undefined) return [];
+  const names = Array.isArray(value) ? value.map((name) => text(name)) : [undefined];
+  if (names.includes(undefined))
+    return '"pictures" must list pictures, each by its file or its shot-N';
+  return names.length > CREW_PICTURES_MAX
+    ? `"pictures" lists ${names.length}, at most ${CREW_PICTURES_MAX}`
+    : (names as ReadonlyArray<string>);
+};
+
 const NO_BASE = '"draft" must be {"number": <an open Draft\'s number>} or "main", or be left out';
 
 /** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
@@ -135,6 +149,8 @@ export interface CrewAsk {
   readonly draft: CrewFenceBase;
   /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
   readonly task: string | undefined;
+  /** The pictures its lead gets with the goal, by the names the Mate gave them; none: absent. */
+  readonly pictures?: ReadonlyArray<string>;
 }
 
 /** A crewmate, or what is wrong with it. */
@@ -173,10 +189,13 @@ function crewWorkOf(fields: Fields) {
   if (title === undefined || goal === undefined) return missing({ title, goal })!;
   const draft = crewFenceBaseOf(fields.draft);
   if (draft === null) return NO_BASE;
+  const pictures = picturesOf(fields.pictures);
+  if (typeof pictures === "string") return pictures;
   return {
     title,
     goal,
     draft,
+    ...(pictures.length === 0 ? {} : { pictures }),
     why: text(fields.why, LONGEST_TEXT),
     task: line(fields.task, LONGEST_LINE),
   };
@@ -230,6 +249,8 @@ export interface CrewRunAsk {
   readonly crew: string | undefined;
   /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
   readonly task: string | undefined;
+  /** The pictures its lead gets with the goal, by the names the Mate gave them; none: absent. */
+  readonly pictures?: ReadonlyArray<string>;
 }
 
 /** The work a `crew-run` fence gives the crew. */
@@ -536,6 +557,15 @@ export const cardsOfKind = <Kind extends AgentCardKind>(
         fence.kind === kind ? (agentCard(kind, fence.source) ?? []) : [],
       )
     : [];
+
+/**
+ * The pictures of the crew card an answer holds under `ask`: the key its press names, which is the
+ * card's text's (`askKeyOf`), with the card's place after a dot where it has one.
+ */
+export const picturesOfCrewCard = (answer: string, ask: string): ReadonlyArray<string> =>
+  [...cardsOfKind("crew-ask", answer), ...cardsOfKind("crew-run", answer)].find(
+    ({ key }) => ask === key || ask.startsWith(`${key}.`),
+  )?.pictures ?? [];
 
 /** One of an answer's cards: its kind, and why it did not draw; `null` for one that did. */
 export interface AnsweredCard {

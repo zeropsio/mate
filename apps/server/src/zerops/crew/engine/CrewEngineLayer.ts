@@ -25,6 +25,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Random from "effect/Random";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -44,6 +45,7 @@ import {
   type CrewFiles,
   type CrewLogin,
   type CrewRefusalReason,
+  type CrewRunFrom,
   type CrewSnapshot,
   type CrewTaskPage,
   type CrewTaskPageInput,
@@ -52,7 +54,7 @@ import {
   ThreadId,
   type ZeropsLogin,
 } from "@t3tools/contracts";
-import { crewLacks } from "@t3tools/shared/agentCards";
+import { crewLacks, picturesOfCrewCard } from "@t3tools/shared/agentCards";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
@@ -193,6 +195,7 @@ import {
   isAtWork,
   isOpenTask,
   mateAsksOf,
+  crewmateConversationId,
   leadOf,
   membersInOrder,
   refusalsOf,
@@ -213,6 +216,30 @@ const startsRun = (press: CrewCommand): boolean =>
 /** The crew-run card a start comes from: its key; none for a start no card made. */
 const startAsk = (press: CrewCommand): string | undefined =>
   press._tag === "start" ? press.ask : press._tag === "apply" ? press.start?.ask : undefined;
+
+/** The conversation a start's goal goes to: the lead's, or the one a crew made now gives it. */
+const leadConversation = (
+  state: CrewState,
+  crewId: string,
+  made: CrewDefinition | undefined,
+): ConversationId | undefined => {
+  const lead = made?.members.find((member) => member.kind === "lead");
+  return (
+    leadOf(state)?.conversationId ??
+    (lead === undefined
+      ? undefined
+      : ConversationId.make(crewmateConversationId(crewId, lead.handle, 1)))
+  );
+};
+
+/** A record's words: a long answer's whole text as it is, any other in its item's JSON. */
+const wordsOfRecord = (record: { readonly text: string; readonly plain?: true }): string => {
+  if (record.plain === true) return record.text;
+  return Option.match(decodeSaid(record.text), { onNone: () => "", onSome: ({ text }) => text });
+};
+const decodeSaid = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ text: Schema.String })),
+);
 
 /* ------------------------------------------------------------ the link */
 
@@ -540,6 +567,67 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
 
+    const withFiles = <A, E>(
+      effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
+    ) =>
+      effect.pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(ServerConfig, config),
+      );
+
+    /** Pictures named by their files, kept for the conversation that reads them. */
+    const keepPictures = (
+      conversationId: ConversationId,
+      named: ReadonlyArray<string>,
+      fileOf: (name: string) => CrewPictureFile,
+    ) =>
+      withFiles(
+        readCrewPictures(named, fileOf).pipe(
+          Effect.flatMap((pictures) =>
+            claimMessageAttachments(conversationId, pictures).pipe(
+              Effect.mapError(({ message }) => new CrewPictureUnread({ message })),
+            ),
+          ),
+        ),
+      );
+    /** A picture the Mate names: a shot zcp keeps for it, or any file of its machine's. */
+    const matePicture = (name: string): CrewPictureFile => ({
+      path: keptPictureFile(config.cwd, name) ?? path.resolve(config.cwd, name),
+    });
+
+    /** Why the pictures a card names can't go with its run, for the Mate that drafts it; none: they can. */
+    const unreadPictures = (named: ReadonlyArray<string>) =>
+      withFiles(readCrewPictures(named, matePicture)).pipe(
+        Effect.match({ onFailure: ({ message }) => message, onSuccess: () => undefined }),
+      );
+
+    /**
+     * The pictures the card a start was pressed on names, kept for the lead they go to. One gone
+     * since the card was drawn holds nobody's start: the run begins without them, and says so in
+     * the log.
+     */
+    const cardPictures = (
+      start: { readonly ask?: string; readonly from?: CrewRunFrom },
+      lead: ConversationId,
+    ) =>
+      Effect.gen(function* () {
+        const { ask, from } = start;
+        if (ask === undefined || from === undefined) return undefined;
+        const context = yield* engine.assetContext(ThreadId.make(from.conversationId));
+        const records = context === undefined ? [] : yield* context.recordTexts(['"pictures"']);
+        const named = records.flatMap((record) =>
+          record.words ? picturesOfCrewCard(wordsOfRecord(record), ask) : [],
+        );
+        return named.length === 0 ? undefined : yield* keepPictures(lead, named, matePicture);
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("crew: a card's pictures did not go with its start", {
+            error: error.message,
+          }).pipe(Effect.as(undefined)),
+        ),
+      );
+
     /** One crew's front: its feed, its presses, its tools, its crewmates' workspaces. */
     const makeFront = (crewId: string) =>
       Effect.gen(function* () {
@@ -821,30 +909,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         /* ------------------------------------------------------- directory and tools */
 
-        const withFiles = <A, E>(
-          effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
-        ) =>
-          effect.pipe(
-            Effect.provideService(FileSystem.FileSystem, fileSystem),
-            Effect.provideService(Path.Path, path),
-            Effect.provideService(ServerConfig, config),
-          );
-
-        /** Pictures named by their files, kept for the conversation that reads them. */
-        const keepPictures = (
-          conversationId: ConversationId,
-          named: ReadonlyArray<string>,
-          fileOf: (name: string) => CrewPictureFile,
-        ) =>
-          withFiles(
-            readCrewPictures(named, fileOf).pipe(
-              Effect.flatMap((pictures) =>
-                claimMessageAttachments(conversationId, pictures).pipe(
-                  Effect.mapError(({ message }) => new CrewPictureUnread({ message })),
-                ),
-              ),
-            ),
-          );
         /** The shots of these a call of the conversation took: its record holds the call's answer. */
         const shotsTaken = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
           Effect.gen(function* () {
@@ -862,11 +926,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 }),
             ),
           );
-        /** A picture the Mate names: a shot zcp keeps for it, or any file of its machine's. */
-        const matePicture = (name: string): CrewPictureFile => ({
-          path: keptPictureFile(config.cwd, name) ?? path.resolve(config.cwd, name),
-        });
-
         const { directory, toolHost, memberOfConversation, sessionPacket } =
           makeEngineCrewDirectory({
             state,
@@ -1744,6 +1803,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const claimed = yield* claimAttachments(current, press);
             // Apply from a card can queue the lead's first turn in the same decision.
             if (press._tag === "apply") yield* activation.atApply;
+            const start =
+              press._tag === "apply" ? press.start : press._tag === "start" ? press : null;
+            const starts =
+              start == null ? undefined : leadConversation(current, crewId, definition);
+            const carried =
+              start == null || starts === undefined ? shown : yield* cardPictures(start, starts);
             const id = yield* commandId("Press");
             const placed = yield* placedFrom(press, engine.lastDrawn, (task) =>
               engine.taskTake(task).pipe(
@@ -1769,16 +1834,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? { otherAtWork: true as const }
                   : {}),
                 ...(press._tag === "message" ? yield* mainConversation : {}),
-                ...(shown === undefined ? {} : { shown }),
+                ...(carried === undefined ? {} : { shown: carried }),
               },
               crewPrincipal(principal),
               id,
             ).pipe(
               // A press the crew refused keeps nothing it claimed.
               Effect.tapError(() =>
-                claimed === undefined
-                  ? Effect.void
-                  : withFiles(releaseClaimedAttachments(claimed)).pipe(Effect.ignore),
+                Effect.forEach([claimed, start == null ? undefined : carried], (files) =>
+                  files === undefined
+                    ? Effect.void
+                    : withFiles(releaseClaimedAttachments(files)).pipe(Effect.ignore),
+                ),
               ),
             );
             if (press._tag === "finish") yield* finishSettled(press.runId);
@@ -2415,7 +2482,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     };
 
     yield* policies.verbs
-      .install({ toolsFor: () => [crewCardTool(verbCrews, startReads)] })
+      .install({ toolsFor: () => [crewCardTool(verbCrews, startReads, unreadPictures)] })
       .pipe(Scope.provide(scope));
 
     const activation = crewActivation(

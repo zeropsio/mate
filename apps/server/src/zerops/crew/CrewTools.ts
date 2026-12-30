@@ -27,6 +27,7 @@
  * @module CrewTools
  */
 import { type CrewMemberKind, type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { CREW_PICTURES_MAX } from "@t3tools/shared/agentCards";
 import * as Effect from "effect/Effect";
 import type * as JsonSchema from "effect/JsonSchema";
 import * as Option from "effect/Option";
@@ -35,7 +36,6 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { TEXT_MAX } from "./CrewMemory.ts";
-import { CREW_PICTURES_MAX } from "./crewSeams.ts";
 import type {
   CrewMateHost,
   CrewMateVerb,

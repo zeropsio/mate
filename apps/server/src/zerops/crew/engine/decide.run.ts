@@ -52,7 +52,7 @@ import {
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
-import { CREW_PICTURES_MAX } from "../crewSeams.ts";
+import { CREW_PICTURES_MAX } from "@t3tools/shared/agentCards";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
   answerCard,
