@@ -856,6 +856,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The mode is each conversation's own; a Mate's settings say it where they agree and set it on all.
+    concept: "what a Mate may do without asking, over its open conversations",
+    owner: [`${WEB}/zerops/useMateRunsAs.ts`],
+    answer: ["useMateRunsAs", "MateAccess"],
+    derive: [],
+  },
+  {
     // A handed-over Mate's old key that Zerops still has: its Needs you row presses the Continue of
     // HQ's deletion, whose standing is the act's own.
     concept: "a handed-over Mate's old key: its deletion's press",

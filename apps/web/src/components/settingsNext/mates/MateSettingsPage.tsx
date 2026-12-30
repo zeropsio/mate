@@ -28,7 +28,7 @@ import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
-import { AccessPick } from "~/components/chat/ComposerModelControl";
+import { MateAccessSelect } from "~/components/chat/ComposerModelControl";
 import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
@@ -594,7 +594,7 @@ function LiveMateHowItWorks({
       open={open}
       access={
         access === null || !writable || !connected ? undefined : (
-          <AccessPick name={`${name}’s access`} onPick={access.pick} value={access.mode} />
+          <MateAccessSelect access={access} name={`${name}’s access`} />
         )
       }
       voice={

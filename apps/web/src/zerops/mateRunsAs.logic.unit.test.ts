@@ -12,8 +12,8 @@ const conversation = (id: string, runtimeMode: RuntimeMode, over: object = {}) =
   ...over,
 });
 
-// witness: mateRunsAs.logic.ts | shell.crew === undefined → true
-it("MATE-ACCESS-ALL-CHATS: the setting is about the Mate's open conversations, none of a crew, another Mate or the archive", () => {
+// witness: apps/web/src/zerops/mateRunsAs.logic.ts | shell.crew === undefined → true
+it("CDS-MATEACCESS-CHATS: A Mate's access setting is about its open conversations, none of a crew, another Mate or the archive; breaks: Supervised set for one Mate stops a crew or another Mate to ask", () => {
   const shells = [
     conversation("a", "full-access"),
     conversation("crew", "approval-required", { crew: { crewId: "c" } }),
@@ -23,8 +23,8 @@ it("MATE-ACCESS-ALL-CHATS: the setting is about the Mate's open conversations, n
   expect(accessConversations(shells, HERE).map(({ id }) => id)).toEqual(["a"]);
 });
 
-// witness: mateRunsAs.logic.ts | ? first : null → ? first : first
-it("MATE-ACCESS-ONE-WORD: it says a mode only where every conversation has it", () => {
+// witness: apps/web/src/zerops/mateRunsAs.logic.ts | ? first : null → ? first : first
+it("CDS-MATEACCESS-ONE: A Mate's access is said as one mode only where every conversation has it; breaks: a Mate reads Supervised while one of its chats runs with full access", () => {
   const full = conversation("a", "full-access");
   expect(sharedAccess([full, conversation("b", "full-access")])).toBe("full-access");
   expect(sharedAccess([full, conversation("b", "approval-required")])).toBeNull();

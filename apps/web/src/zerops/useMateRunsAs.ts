@@ -15,7 +15,14 @@ import { threadEnvironment } from "~/state/threads";
 import { useMateCommand } from "./accountEnvironments";
 import { accessConversations, sharedAccess } from "./mateRunsAs.logic";
 
-export function useMateRunsAs(environmentId: EnvironmentId) {
+export interface MateAccess {
+  /** `null` where the conversations do not agree on one. */
+  readonly mode: RuntimeMode | null;
+  readonly pick: (mode: RuntimeMode) => void;
+}
+
+/** `null` until the conversations are read, and where the Mate has none to set. */
+export function useMateRunsAs(environmentId: EnvironmentId): MateAccess | null {
   const read = useEnvironmentConversationsRead(environmentId);
   const shells = useThreadShells();
   const conversations = useMemo(

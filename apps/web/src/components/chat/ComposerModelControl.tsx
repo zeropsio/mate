@@ -30,6 +30,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type EffortOption, EffortScale, ModeToggle } from "./EffortScale";
 import { useTraitsControls } from "./TraitsPicker";
 import { Text } from "~/components/ui/text";
+import type { MateAccess } from "~/zerops/useMateRunsAs";
 
 /** What the traits are read from and written to: the model, the prompt, the draft. */
 export type ComposerTraitsInput = Parameters<typeof useTraitsControls>[0];
@@ -323,25 +324,24 @@ function AccessPopup() {
   );
 }
 
-/**
- * The access as a setting's row has it (`MateHowItWorks`): the same choices and words. `null` where
- * what it sets does not agree on one.
- */
-export function AccessPick(props: {
+/** A Mate's access as its settings' row has it (`MateHowItWorks`): the composer's choices and words. */
+export function MateAccessSelect({
+  access,
+  name,
+}: {
+  readonly access: MateAccess;
   readonly name: string;
-  readonly value: RuntimeMode | null;
-  readonly onPick: (mode: RuntimeMode) => void;
 }) {
   return (
     <Select
       onValueChange={(mode) => {
-        if (mode !== null) props.onPick(mode);
+        if (mode !== null) access.pick(mode);
       }}
-      value={props.value}
+      value={access.mode}
     >
-      <SelectTrigger aria-label={props.name} className="w-auto" size="sm">
+      <SelectTrigger aria-label={name} className="w-auto" size="sm">
         <SelectValue>
-          {props.value === null ? "Mixed" : COMPOSER_ACCESS[props.value].label}
+          {access.mode === null ? "Mixed" : COMPOSER_ACCESS[access.mode].label}
         </SelectValue>
       </SelectTrigger>
       <AccessPopup />
