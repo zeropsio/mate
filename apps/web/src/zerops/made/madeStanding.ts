@@ -4,6 +4,7 @@
  * state is said in. HQ decides every answer (`zeropsio/mate-hq:spec/media.md`); nothing here
  * chooses a payer, a model or a price.
  */
+import { videoPrice } from "@t3tools/shared/madePrice";
 import { usdWords } from "@t3tools/shared/usageFormat";
 import { listSome } from "@t3tools/shared/listWords";
 
@@ -146,8 +147,8 @@ export const payerWords = (offer: CardOffer): string =>
   offer.payer === "own" ? "Your key" : `${offer.organization}’s key`;
 
 /** A video's price, exactly: what HQ will hold the make to. */
-export const videoPrice = (model: VideoModel, seconds: number): number =>
-  Math.round(model.perSecondUsd * seconds * 100) / 100;
+export const videoPriceOf = (model: VideoModel, seconds: number): number =>
+  videoPrice(model.perSecondUsd, seconds);
 
 /** The kind's own word for the card's title, by act. */
 export const MADE_TITLES: Readonly<Record<CardAct, string>> = {

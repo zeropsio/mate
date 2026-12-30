@@ -25,7 +25,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
   adminNamesOf,
-  videoPrice,
+  videoPriceOf,
   keyMakerOf,
   madeStep,
   madeTitle,
@@ -146,7 +146,7 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
   const step = madeStep(offer, kind, keyOpen);
   const asked = wordsAsked(kind, act);
   const wordsId = useId();
-  const price = video === null ? null : videoPrice(video, seconds);
+  const price = video === null ? null : videoPriceOf(video, seconds);
   const ready =
     step.step === "make" &&
     model !== null &&

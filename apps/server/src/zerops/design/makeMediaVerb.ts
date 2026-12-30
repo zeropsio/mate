@@ -8,6 +8,7 @@
  */
 import type { MadeKind, ThreadId } from "@t3tools/contracts";
 import { madeRefusalWords } from "@t3tools/shared/hqMade";
+import { videoPrice } from "@t3tools/shared/madePrice";
 import { usdWords } from "@t3tools/shared/usageFormat";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -113,7 +114,7 @@ export const makeMediaTool = (deps: {
         return answer(`seconds: one of ${(model.seconds ?? []).join(", ")}.`, true);
       const price =
         kind === "video" && seconds !== undefined
-          ? Math.round((model.perSecondUsd ?? 0) * seconds * 100) / 100
+          ? videoPrice(model.perSecondUsd ?? 0, seconds)
           : model.aboutUsd;
       const given = number(input, "price");
       if (kind === "video" && given === undefined)
