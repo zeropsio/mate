@@ -29,7 +29,16 @@ import {
   StampIcon,
   Undo2Icon,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -400,6 +409,24 @@ function HistogramArea({
   return path ? <path className="fill-foreground/10" d={path} /> : null;
 }
 
+/**
+ * A plot's own width: as wide as its box is, read before it is first drawn and again whenever the
+ * box changes, so curve, histogram and handles fill it.
+ */
+function usePlotWidth(box: React.RefObject<SVGSVGElement | null>): number {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    const read = () => setW(Math.round(node.getBoundingClientRect().width));
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [box]);
+  return w;
+}
+
 /** The ink of a channel's own curve. */
 const INK: Readonly<Record<Channel, string>> = {
   RGB: "stroke-foreground",
@@ -429,7 +456,9 @@ function CurveEditor({
   const [channel, setChannel] = useState<Channel>("RGB");
   const box = useRef<SVGSVGElement>(null);
   const held = useRef<number | null>(null);
+  // As tall as it always was, as wide as its box.
   const S = 208;
+  const W = usePlotWidth(box);
   const at = (e: React.PointerEvent): CurvePoint => {
     const r = box.current!.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height];
@@ -451,7 +480,7 @@ function CurveEditor({
   const pathOf = (pts: ReadonlyArray<CurvePoint>) =>
     Array.from(
       curveValues(pts),
-      (v, i) => `${i === 0 ? "M" : "L"}${(i / 255) * S},${(1 - v) * S}`,
+      (v, i) => `${i === 0 ? "M" : "L"}${(i / 255) * W},${(1 - v) * S}`,
     ).join(" ");
   // The other channels' own curves stand faint behind, when they bend.
   const others = [0, 1, 2, 3].filter(
@@ -494,7 +523,7 @@ function CurveEditor({
       <PictureFrame size="control">
         <svg
           aria-label="Curve"
-          className="block touch-none"
+          className="block w-full touch-none"
           height={S}
           onPointerDown={(e) => {
             const [x, y] = at(e);
@@ -536,11 +565,10 @@ function CurveEditor({
             onPoints(points, true);
           }}
           ref={box}
-          viewBox={`0 0 ${S} ${S}`}
-          width={S}
+          viewBox={`0 0 ${W} ${S}`}
         >
-          <HistogramArea channel={channel} height={S} histogram={histogram} size={S} />
-          <path className="stroke-border" d={`M0,${S} L${S},0`} fill="none" strokeDasharray="4 4" />
+          <HistogramArea channel={channel} height={S} histogram={histogram} size={W} />
+          <path className="stroke-border" d={`M0,${S} L${W},0`} fill="none" strokeDasharray="4 4" />
           {others.map((k) => (
             <path
               className={`${INK[CHANNELS[k]!]} opacity-40`}
@@ -554,7 +582,7 @@ function CurveEditor({
           {points.map(([x, y]) => (
             <circle
               className={`fill-background ${INK[channel]}`}
-              cx={x * S}
+              cx={x * W}
               cy={(1 - y) * S}
               key={x.toFixed(4)}
               r={5}
@@ -629,8 +657,9 @@ function LevelsEditor({
       value={Math.round(levels[key] * 255)}
     />
   );
-  const W = 208,
-    H = 64;
+  const plot = useRef<SVGSVGElement>(null);
+  const W = usePlotWidth(plot);
+  const H = 64;
   // Where black, the midtones and white take from, over what is under the layer.
   const mid = levels.inBlack + (levels.inWhite - levels.inBlack) * 0.5 ** levels.gamma;
   return (
@@ -638,10 +667,10 @@ function LevelsEditor({
       <PictureFrame size="control">
         <svg
           aria-label="What is under it"
-          className="block"
+          className="block w-full"
           height={H}
+          ref={plot}
           viewBox={`0 0 ${W} ${H}`}
-          width={W}
         >
           <HistogramArea channel="RGB" height={H} histogram={histogram} size={W} />
           {(
