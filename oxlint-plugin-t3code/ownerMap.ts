@@ -3644,9 +3644,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // The composer and the layout send one message alike: the name it gives its conversation.
-    concept: "what a first message calls its conversation",
+    concept: "the conversation a first message opens, and its name",
     owner: [`${WEB}/components/chat/conversationSend.logic.ts`],
-    answer: ["sendTitle"],
+    answer: ["sendTitle", "opensConversation"],
     derive: [],
   },
   {
