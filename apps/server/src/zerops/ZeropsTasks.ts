@@ -1764,8 +1764,11 @@ export const make = Effect.gen(function* () {
         stop: (frame, crewsLetGo) => {
           if (frame.stopId !== undefined) return taken.stop(frame, sendStopAck, crewsLetGo);
           return Effect.gen(function* () {
-            if (frame.take === undefined && !(yield* taken.stop(frame, sendStopAck, crewsLetGo)))
-              return false;
+            const letGo =
+              frame.take === undefined
+                ? taken.stop(frame, sendStopAck, crewsLetGo)
+                : crewsLetGo(frame.taskId, frame.take);
+            if (!(yield* letGo)) return false;
             yield* tell(yield* endAssignment(frame));
             return true;
           }).pipe(Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }));

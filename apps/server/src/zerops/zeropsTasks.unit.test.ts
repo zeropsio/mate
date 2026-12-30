@@ -475,6 +475,29 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsTasks.ts | : crewsLetGo(frame.taskId, frame.take); → : Effect.succeed(true);
+it.effect(
+  "RH-STOP-CREW: A numbered stop of an automated task has the Mate's crews let go of that giving, and stays owed until they did; breaks: the Board says stopped while a crew works on and spends",
+  () =>
+    Effect.gen(function* () {
+      const { link, rig } = yield* tasks(undefined, engineAt(deskAt(endedView(41, 5))));
+      const asked: unknown[] = [];
+      const stop = (letGo: boolean) =>
+        link.stop({ type: "task-stop", taskId: "task-1", reason: "Stopped", take: 41 }, (...of) =>
+          Effect.sync(() => {
+            asked.push(of);
+            return letGo;
+          }),
+        );
+      assert.deepStrictEqual([yield* stop(false), rig.reports.length], [false, 0]);
+      assert.deepStrictEqual([yield* stop(true), rig.reports.at(-1)?.state], [true, "stopped"]);
+      assert.deepStrictEqual(asked, [
+        ["task-1", 41],
+        ["task-1", 41],
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsTasks.ts | if (told === undefined || unkeptRefusal(told) !== undefined) { → if (told === undefined) {
 // witness: apps/server/src/zerops/ZeropsTasks.ts | ((ended.endedAt ?? 0) >= bootAt || ended.id === due) && → (ended.endedAt ?? 0) >= bootAt &&
 it.live(

@@ -2858,6 +2858,24 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   },
   {
+    id: "page-message-refused",
+    title: "The Board's page, a task whose Mate could not take a follow-up message",
+    view: (
+      <BoardPageAt
+        open={WISHLIST.id}
+        view={board(
+          BOARD_TASKS.map((each) =>
+            each.id === WISHLIST.id
+              ? { ...each, messageRefusal: "The Mate could not take your message." }
+              : each,
+          ),
+          "$9.12 of $50",
+          { live: BOARD_LIVE },
+        )}
+      />
+    ),
+  },
+  {
     id: "page-not-begun",
     title: "The Board's page, a task you took that your Mate could not begin: HQ's word and why",
     view: (
