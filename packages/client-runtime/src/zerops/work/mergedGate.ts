@@ -114,12 +114,19 @@ interface GateAsks {
 
 const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
 
+type AfterMerge = "you" | ReadonlyArray<GatePerson> | null;
+
 /** The gate's one state. Facts only; no words. */
 export type MergedGateState =
   /** HQ has not said of the application's next release. */
   | { readonly g: "unread" }
   /** No changes wait. If the gate is closed for another reason, HQ explains why in `says`. */
-  | { readonly g: "nothing"; readonly runs: string | null; readonly says?: string }
+  | {
+      readonly g: "nothing";
+      readonly runs: string | null;
+      readonly says?: string;
+      readonly afterMerge?: AfterMerge;
+    }
   /**
    * HQ reads what the next release would carry (its gate's `pending`), as after every merge: nothing
    * is known to wait or not. `yours`: whatever it carries, the release is the reader's to make.
@@ -131,6 +138,7 @@ export type MergedGateState =
    */
   | {
       readonly g: "released";
+      readonly afterMerge?: AfterMerge;
       readonly version: string;
       readonly count: number;
       readonly at: string | null;
@@ -241,6 +249,8 @@ export function mergedGateOf(
   const count = release.count;
   const carried = release.commits === undefined ? { count } : { count, commits: release.commits };
   const runs = work?.live?.tag ?? null;
+  const afterMerge = (): AfterMerge =>
+    release.mayRelease ? "you" : (releasersOf(release)?.map(person) ?? null);
   const asks = asksOf(release, reader, person);
   const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
   if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs };
@@ -270,9 +280,10 @@ export function mergedGateOf(
     case "nothing-new":
       // Production runs its latest landed release: the gate says that release, and the changes it took.
       return work?.live == null
-        ? { g: "nothing", runs }
+        ? { g: "nothing", runs, afterMerge: afterMerge() }
         : {
             g: "released",
+            afterMerge: afterMerge(),
             version: work.live.tag,
             count: work.phases.live?.length ?? 0,
             at: work.live.at,
@@ -304,7 +315,7 @@ export function mergedGateOf(
       ? { g: "nothing", runs, says }
       : { g: "noRelease", closed: true, count, runs, says, releasers: null, ...asks };
   }
-  if (!release.refused || count === 0) return { g: "nothing", runs };
+  if (!release.refused || count === 0) return { g: "nothing", runs, afterMerge: afterMerge() };
   const releasers = releasersOf(release)?.map(person) ?? null;
   if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks };
   return { g: "noRelease", count, says: release.says, releasers, runs, ...asks };
@@ -601,6 +612,32 @@ export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseC
     default:
       return null;
   }
+}
+
+export function releaseAfterMerge(gate: MergedGateState | undefined): string | null {
+  let releaser: AfterMerge = null;
+  switch (gate?.g) {
+    case "ready":
+    case "unknown":
+      releaser = "you";
+      break;
+    case "nothing":
+    case "released":
+      releaser = gate.afterMerge ?? null;
+      break;
+    case "noRelease":
+      if (!gate.closed) releaser = gate.releasers;
+      break;
+    case "noProduction":
+      if (gate.first.kind === "yours") releaser = "you";
+      if (gate.first.kind === "theirs") releaser = gate.first.releasers;
+      break;
+    default:
+      return null;
+  }
+  const who = releaser === "you" ? "you" : whoCan(releaser)?.words;
+  const act = gate.g === "noProduction" ? PUT_LIVE : "release it";
+  return who === undefined ? null : `Once it’s merged, ${who} can ${act}.`;
 }
 
 /** `releaserLine` on a merged change's card: who can, never first that the reader cannot. */

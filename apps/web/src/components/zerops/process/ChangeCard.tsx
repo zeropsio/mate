@@ -378,6 +378,7 @@ function usePhaseTips(
 ): ReadonlyArray<PhaseTip> | undefined {
   const app = facts?.app;
   const appProduction = facts?.appProduction;
+  const releaseGate = facts?.releaseGate;
   const links = facts?.links;
   const mainBuilds = links?.kind === "copy" && links.main === "building";
   return useMemo(
@@ -387,12 +388,12 @@ function usePhaseTips(
         : phaseTips(
             process,
             at ?? -1,
-            { number, app, appProduction, mainBuilds },
+            { number, app, appProduction, mainBuilds, releaseGate },
             at === null || model.press === undefined || !("offers" in model.press)
               ? []
               : (model.press.offers ?? []),
           ),
-    [app, appProduction, at, mainBuilds, model.press, number, process],
+    [app, appProduction, at, mainBuilds, model.press, number, process, releaseGate],
   );
 }
 

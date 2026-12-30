@@ -2,6 +2,7 @@ import type { HqWork } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import { mateBarRelease } from "../mateBar.ts";
+import { phaseTips } from "./changeCard.ts";
 import { suggestedChoice } from "./mergeAsk.ts";
 import {
   mergedGateOf,
@@ -231,6 +232,27 @@ const refused: Partial<MergedGateRelease> = {
   says: "Only Ben and Ana release here.",
   releasers: ["u-ben", "u-ana"],
 };
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | releaseAfterMerge(facts.releaseGate) → releaseAfterMerge(undefined)
+it("WSA-RELEASERBEFOREMERGE: Before Merge the Production step names who can release even when nothing else waits, or leaves the name out when unknown", () => {
+  const named = { ...refused, releasers: ["u-1"], says: null };
+  const empty = { ...named, count: 0, merged: false };
+  for (const [offer, reason, expected] of [
+    [open, null, "you"],
+    [named, null, "Reviewer"],
+    [empty, "nothing-new", "Reviewer"],
+    [{ ...named, putLiveByOthers: true }, "first-setup", "Reviewer"],
+    [{ ...empty, releasers: null }, "nothing-new", null],
+  ] as const) {
+    const releaseGate = mergedGateOf({ ...open, ...offer }, work(reason), {
+      ...reader,
+      nameOf: (id) => (id === "u-1" ? "Reviewer" : undefined),
+    });
+    const facts = { number: 7, app: "app", releaseGate };
+    const tips = phaseTips({ mate: { id: "m", name: "mate", tint: "violet" } }, 1, facts, []);
+    expect(tips[3]?.foot?.match(/\b(you|Reviewer) can\b/u)?.[1] ?? null).toBe(expected);
+  }
+});
 
 /** What the gate says, offers and puts in the pill, for Mara. */
 function gateFor(release: Partial<MergedGateRelease>) {

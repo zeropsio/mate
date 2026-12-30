@@ -33,7 +33,12 @@ import {
   type ChangeTrouble,
 } from "./changeNow.ts";
 import { MERGE_ASK_WORDS, mergeAskOrder, type ProcessMergeAsk } from "./mergeAsk.ts";
-import { FIRST_PRESS, releaserSaid, type MergedGateState } from "./mergedGate.ts";
+import {
+  FIRST_PRESS,
+  releaseAfterMerge,
+  releaserSaid,
+  type MergedGateState,
+} from "./mergedGate.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -668,7 +673,7 @@ export function phaseTips(
     readonly app: string;
     /** Main builds what was merged into it: its stop turns. */
     readonly mainBuilds?: boolean | undefined;
-  } & Pick<CardFacts, "appProduction">,
+  } & Pick<CardFacts, "appProduction" | "releaseGate">,
   presses: ReadonlyArray<CardPress>,
 ): ReadonlyArray<PhaseTip> {
   const { app, appProduction } = facts;
@@ -727,7 +732,8 @@ export function phaseTips(
           ? "Putting a version live builds Production with these setup files."
           : `Putting a version live builds main on Production, at ${app}'s own address.`,
       phaseStanding(2, at) === "ahead"
-        ? "Putting a version live takes it here, once it is merged."
+        ? (releaseAfterMerge(facts.releaseGate) ??
+            "Putting a version live takes it here, once it is merged.")
         : "Putting a version live takes it here.",
     );
   };
