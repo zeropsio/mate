@@ -47,7 +47,7 @@ export type ChangeTrouble =
       readonly onceFixed?: true | undefined;
     };
 
-/** A quiet fact beside a press that is the reader's. */
+/** A quiet fact beside the next step. */
 export type ChangeNote =
   | { readonly is: "includes"; readonly drafts: ReadonlyArray<ProcessNamedDraft> }
   | { readonly is: "check-stopped"; readonly by?: ProcessPerson | undefined }
@@ -116,6 +116,7 @@ export type ChangeNow =
       readonly is: "waits-for";
       readonly who: ProcessPerson | ProcessNamedDraft | string;
       readonly trouble?: ChangeTrouble | undefined;
+      readonly note?: ChangeNote | undefined;
     }
   /** Its merge waits for somebody else: whom the reader may ask for it, and who is asked. */
   | {
@@ -308,8 +309,13 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
     // Let it try again is HQ's offer of its own, whether or not it offers the Accept beside it.
     if (acceptor.kind === "reader" || work.mayTryAgain === true)
       return { is: "yours", trouble, note: draftNote(work) };
-    if (acceptor.kind === "person") return { is: "waits-for", who: acceptor.person, trouble };
-    if (acceptor.kind === "role") return { is: "waits-for", who: acceptor.words, trouble };
+    if (acceptor.kind === "person" || acceptor.kind === "role")
+      return {
+        is: "waits-for",
+        who: acceptor.kind === "person" ? acceptor.person : acceptor.words,
+        trouble,
+        note: endedCheckNote(work),
+      };
     if (acceptor.kind === "held") return { is: "waits-for", who: { number: acceptor.by }, trouble };
     return { is: "said", ...saidBy(work), trouble };
   }
@@ -398,10 +404,16 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
   };
 }
 
-function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
-  if (work.step.cell === "D7") return { is: "rule-stopped" };
+function endedCheckNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
   if (work.endedCheck?.is === "stopped") return { is: "check-stopped", by: work.endedCheck.by };
   if (work.endedCheck?.is === "not-checked") return { is: "not-checked", drafts: work.includes };
+  return undefined;
+}
+
+function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
+  if (work.step.cell === "D7") return { is: "rule-stopped" };
+  const ended = endedCheckNote(work);
+  if (ended !== undefined) return ended;
   if (work.changedSinceAccept === true) return { is: "changed-since" };
   return work.includes === undefined ? undefined : { is: "includes", drafts: work.includes };
 }

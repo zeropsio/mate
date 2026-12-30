@@ -354,17 +354,23 @@ const ROWS: {
       ...(offers.length === 0 ? {} : { press: { offers } }),
     };
   },
-  "waits-for": ({ who, trouble }, at) => ({
-    status: wrong(
-      trouble,
+  "waits-for": ({ who, trouble, note }, at) => {
+    const wait = noteOf(
+      typeof who !== "string" && "number" in who
+        ? { is: "waits-for", draft: who }
+        : { is: "turn", who },
       at,
-      typeof who === "string"
-        ? { says: `Waits for ${who}` }
-        : "number" in who
-          ? { says: "Waits for", drafts: [who] }
-          : { who: { face: who, at: "rest" }, says: `Waits for ${who.name}` },
-    ),
-  }),
+    );
+    if (note === undefined) return { status: wrong(trouble, at, wait) };
+    const ended = noteOf(note, at);
+    return {
+      status: wrong(trouble, at, {
+        ...wait,
+        ...ended,
+        says: [wait.says, ended.says].join(". "),
+      }),
+    };
+  },
   // Nobody asked yet, the press beside its Merge says it all: no line repeats it.
   "merge-ask": ({ ask: { asked }, trouble }, at) => ({
     status: wrong(

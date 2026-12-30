@@ -2325,6 +2325,33 @@ it("WSA-NOTCHECKED: A Draft whose Accept's check could not be done says so on it
   expect(seen({ kind: "accepting" }, "building")[0]).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |         note: endedCheckNote(work), →         note: undefined,
+it("WSA-WAITCHECK: A Draft shows how its check ended beside the person or role it waits for; breaks: a colleague sees who can accept it but cannot tell why it returned", () => {
+  if (draft.at !== "draft") throw new Error("expected a Draft");
+  const person = { kind: "person", person: draft.owner } as const;
+  const role = { kind: "role", words: "a merger" } as const;
+  for (const [turn, waits, face] of [
+    [person, `Waits for ${draft.owner.name}`, draft.owner.id],
+    [role, "Waits for a merger", undefined],
+  ] as const) {
+    const work = { ...draft, accepts: [], turn };
+    const viewer = reader(rhea);
+    const card = cardSeen(
+      { ...work, endedCheck: { is: "not-checked" }, includes: [{ number: 2 }] },
+      viewer,
+    );
+    expect([card.says, card.face, card.drafts, card.presses]).toEqual([
+      `${waits}. Couldn’t be checked · includes`,
+      face,
+      [2],
+      [],
+    ]);
+    expect(cardSeen({ ...work, endedCheck: { is: "stopped" } }, viewer).says).toBe(
+      `${waits}. Its check was stopped`,
+    );
+  }
+});
+
 /** The card of an accepted change whose check HQ still has to finish. */
 const checkCard = (
   record: Pick<WorkChangeRecord, "standing" | "previewBuild">,
