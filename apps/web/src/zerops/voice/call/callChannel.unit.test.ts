@@ -346,7 +346,23 @@ describe("a call's line", () => {
     expect(line.told()).toContain("Hotovo.");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over) { → if (item.over || isUnanswered(item)) {
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || item.waits !== undefined) → if (item.over)
+  it("VCH-WAITFIRST: A question or approval replaces progress queued at the same time", async () => {
+    for (const wait of [
+      { text: "Which color?", waits: "request-1", asks: "request-1" },
+      { text: "Confirm on screen.", waits: "request-2" },
+    ]) {
+      const line = onTheLine();
+      await line.begins();
+      line.channel.tell({ kind: "say", passing: true, text: "Checking the build." });
+      line.channel.tell({ kind: "say", ...wait });
+      expect(line.told()).toEqual([wait.text]);
+      await line.pass(6000);
+      expect(line.told()).toEqual([wait.text]);
+    }
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || → if (item.over || isUnanswered(item) ||
   it("VCH-SHAREPROGRESS: A warning about a missing window leaves fresh progress waiting to be said", async () => {
     for (const warning of [SAYS_UNANSWERED.cs, SAYS_UNANSWERED.en]) {
       const line = onTheLine();
@@ -359,7 +375,7 @@ describe("a call's line", () => {
     }
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over) { → if (item.over && item.kind === "know") {
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || → if ((item.over && item.kind === "know") ||
   it("VCH-ENDSAYSALL: A remark along the way is not told beside the end of the work", async () => {
     const line = onTheLine();
     await line.begins();
@@ -369,7 +385,7 @@ describe("a call's line", () => {
     expect(line.told()).toEqual(["Hotovo."]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over) { → if (item.over && item.kind === "say") {
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || → if ((item.over && item.kind === "say") ||
   it("VCH-OVER: Once a work was stopped, on the screen too, nothing it said on its way is told any more", async () => {
     const line = onTheLine();
     await line.begins();
@@ -814,6 +830,41 @@ describe("a call's line", () => {
       expect.objectContaining({ sent: false }),
       expect.objectContaining({ stopped: true }),
     ]);
+  });
+
+  const answeredQuestion = async (text: string, parts: string[]) => {
+    const heard: Array<string | null> = [];
+    const line = onTheLine({
+      asked: () => ({ id: "request-1", text }),
+      answer: async (_choice, _text, question) => {
+        heard.push(question);
+        return { answered: true };
+      },
+    });
+    await line.begins();
+    line.channel.tell({ kind: "say", asks: "request-1", waits: "request-1", text });
+    for (const part of parts) line.mate(part);
+    await line.pass(800);
+    line.you("one");
+    line.thinks();
+    line.calls("answer", { choice: 1 }, "a");
+    await line.pass();
+    return heard;
+  };
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | hearsQuestion(false); → hearsQuestion(true);
+  it("VCH-PREFIX: A statement that starts with the pending question cannot authorize a numbered answer", async () => {
+    for (const parts of [["Ready", " to check the build."], ["Ready to check the build."]]) {
+      expect(await answeredQuestion("Ready?", parts)).toEqual([null]);
+    }
+    expect(await answeredQuestion("Ready?", ["Ready"])).toEqual(["request-1"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | prompted === id → prompted !== id
+  it("VCH-REPHRASED: A numbered answer follows the single question asked in the voice's own words or language", async () => {
+    for (const words of ["What color should I use?", "Jakou barvu mám použít?"]) {
+      expect(await answeredQuestion("Which color?", [words])).toEqual(["request-1"]);
+    }
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | const presents = (text: string) => sameWords(text, prompt); → const presents = (text: string) => text.trim() !== "";
@@ -1348,6 +1399,26 @@ describe("a call's line", () => {
     line.channel.shares(true);
     await line.pass(60_000);
     expect(line.told()).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | for (const turn of walk ?? []) remember(turn.by, turn.text); →
+  it("VCH-WINDOWREPLY: After sharing ends without a new remark the next line remembers the reply", async () => {
+    for (const stop of [false, "lost"] as const) {
+      const first = onTheLine();
+      await first.begins();
+      first.you("Which color?");
+      first.channel.shares(true);
+      first.mate("Blue.");
+      await first.pass(800);
+      first.channel.shares(stop);
+      const left = first.channel.left();
+      expect(left.walk).toBeNull();
+      const next = onTheLine({}, left);
+      next.says({ type: "session.started" });
+      expect(known(next).filter((text) => text.includes("Which color?"))).toEqual([
+        expect.stringContaining("Blue."),
+      ]);
+    }
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | talkOf(said).slice(-TALK_TOLD_CHARS) → walked === "" ? talkOf(said).slice(-TALK_TOLD_CHARS) : ""

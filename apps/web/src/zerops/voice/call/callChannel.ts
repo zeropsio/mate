@@ -446,6 +446,7 @@ export function callChannel({
   // The Mate.
   /** Its first word since theirs, by the page's clock. */
   let answeredAt: number | null = null;
+  let prompted: string | undefined;
   /** The question the Mate has asked aloud, and the one it had by the time they last spoke. */
   let askedAloud: string | null = before?.asked ?? null;
   let heardByThen: string | null = askedAloud;
@@ -780,6 +781,7 @@ export function callChannel({
     if (next.shorter !== true) counted.said += 1;
     const text = next.passing ? next.text + SAY_IN_PASSING[czech ? "cs" : "en"] : next.text;
     give("say", whatOf(next), { ...next, text }, next);
+    prompted = next.asks;
     if (next.asks !== undefined) hands.told(next.asks);
     if (news.length > 0 || step !== null) again(TELLS_WITHIN_MS);
   };
@@ -963,10 +965,25 @@ export function callChannel({
     };
   };
 
+  const hearsQuestion = (finished: boolean) => {
+    if (line === null || line.question === null || line.question.id === askedAloud) return;
+    const { id, text: prompt } = line.question;
+    const presents = (text: string) => sameWords(text, prompt);
+    const sentences = line.text.trim().split(/(?<=[.?!…])\s+/u);
+    if (!finished && !/[.?!…]["”“»]?\s*$/u.test(line.text)) sentences.pop();
+    if (
+      (prompted === id && sentences.some((text) => /\?["”“»]?$/u.test(text))) ||
+      (!sameWords(prompt, "") && (sentences.some(presents) || presents(sentences.join(" "))))
+    )
+      askedAloud = id;
+  };
+
   const mateDone = () => {
     doneTimer?.();
     if (line === null) return;
     const cut = talkedOver && !/[.?!…]["”“»]?\s*$/u.test(line.text);
+    if (!cut) hearsQuestion(true);
+    prompted = undefined;
     line = null;
     talkedOver = false;
     on({ kind: "mate-said", cut });
@@ -1153,6 +1170,7 @@ export function callChannel({
     heardAt = clock.now();
     answeredAt = null;
     if (line !== null) talkedOver = true;
+    prompted = undefined;
     heardByThen = askedAloud;
     if (!speaking) {
       speaking = true;
@@ -1202,15 +1220,7 @@ export function callChannel({
     }
     const glued = /[.?!…]$/u.test(line.text) && /^[^\s.,;:?!…)"”]/u.test(delta);
     line.text += glued ? ` ${delta}` : delta;
-    if (line.question !== null && line.question.id !== askedAloud) {
-      const prompt = line.question.text;
-      const presents = (text: string) => sameWords(text, prompt);
-      if (
-        !sameWords(prompt, "") &&
-        (presents(line.text) || line.text.split(/(?<=[.?!…])\s+/u).some(presents))
-      )
-        askedAloud = line.question.id;
-    }
+    hearsQuestion(false);
     says("mate", glued ? ` ${delta}` : delta);
     on({ kind: "mate-says", id: line.id, words: line.text.trim().split(/\s+/u) });
     mateGoesOn();
@@ -1276,6 +1286,7 @@ export function callChannel({
     const [asks, lost] = [ASK_TO_SEND, SAYS_LOST].map((words) => words[czech ? "cs" : "en"]);
     if (sharing) return letBe(({ text }) => text === asks || text === lost);
     if (!hasRemarks()) {
+      for (const turn of walk ?? []) remember(turn.by, turn.text);
       walk = null;
       if (now !== "lost") return lookAgain();
     }
@@ -1347,6 +1358,7 @@ export function callChannel({
           // Two things at once are told as one: what waits comes after the greeting.
           toldAt = clock.now();
           if (before === null) {
+            prompted = hands.asked()?.id;
             give("say", "greeting", { text: GREET[czech ? "cs" : "en"] });
           } else takesOver(before);
           flush();
@@ -1525,8 +1537,8 @@ export function callChannel({
       if (item.over) {
         step = null;
         stepKnown = null;
-        letBe((each) => each.passing === true);
       }
+      if (item.over || item.waits !== undefined) letBe((each) => each.passing === true);
       if (item.change !== undefined) letBe(({ change }) => change?.of === item.change?.of);
       // Answered on the screen before it was said, a question is not asked any more.
       if (item.settled !== undefined) letBe(({ waits }) => waits === item.settled);
