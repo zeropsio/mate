@@ -10,36 +10,48 @@ import {
 } from "./crew/CrewEditors.logic";
 
 const theo = {
-  fresh: false,
+  known: { handle: "backend" },
+  standing: crewSnapshotFixture().crewmates[1]!,
   name: "Theo",
   seat: "writer",
-  threadId: "thread-theo",
   otherLead: "Ines",
   places: 2,
   personaKept: true,
 } as const;
 
-// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | conversation: input.fresh ? null : input.threadId === null ? "off" : "open", → conversation: input.fresh ? null : "open",
+// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | conversation: fresh ? null : threadId === null ? "off" : "open", → conversation: fresh ? null : "open",
 it("MN495: A crewmate's page opens its conversation only once it has one in this crew, and someone new offers neither a conversation nor a seat before it is added; breaks: Open conversation opens nothing for a crewmate that has not worked here yet, or someone new is offered a seat it does not hold", () => {
   expect(crewmatePage(theo)).toMatchObject({
     conversation: "open",
     seat: { leadTaken: "Ines" },
     add: null,
   });
-  expect(crewmatePage({ ...theo, threadId: null })).toMatchObject({
+  const idle = { ...theo.standing, currentThreadId: null };
+  expect(crewmatePage({ ...theo, standing: idle })).toMatchObject({
     conversation: "off",
     menu: { clear: false },
   });
-  expect(crewmatePage({ ...theo, fresh: true, threadId: null })).toMatchObject({
+  expect(crewmatePage({ ...theo, known: undefined, standing: undefined })).toMatchObject({
     conversation: null,
     menu: null,
     seat: null,
   });
 });
 
-// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | add: input.fresh ? input.name.trim() !== "" : null, → add: input.fresh ? input.name !== "" : null,
+// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | input.known?.handle ?? input.standing?.handle → input.known?.handle
+it("MN-REMOVE-TARGET: Remove targets the builder on the page even before the crew files load; breaks: the menu closes without asking for confirmation", () => {
+  for (const [input, clear] of [
+    [{ ...theo, known: undefined }, true],
+    [theo, true],
+    [{ ...theo, standing: undefined }, false],
+  ] as const) {
+    expect(crewmatePage(input).menu).toEqual({ handle: "backend", clear });
+  }
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | add: fresh ? input.name.trim() !== "" : null, → add: fresh ? input.name !== "" : null,
 it("MN496: Someone new is added only once it has a name: Add to the crew stays off while its name is blank or only spaces; breaks: a crewmate with no name is written to the crew home", () => {
-  const fresh = { ...theo, fresh: true, threadId: null };
+  const fresh = { ...theo, known: undefined, standing: undefined };
   expect(crewmatePage({ ...fresh, name: "" }).add).toBe(false);
   expect(crewmatePage({ ...fresh, name: "   " }).add).toBe(false);
   expect(crewmatePage({ ...fresh, name: "Pax" }).add).toBe(true);

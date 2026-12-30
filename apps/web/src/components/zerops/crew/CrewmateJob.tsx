@@ -119,7 +119,6 @@ export function CrewmateJob({
   readonly onBack: () => void;
   /** A crewmate seated here now has a handle: the page follows it. */
   readonly onOpened: (handle: string) => void;
-  /** *Remove from <crew>*, for a crewmate on the crew home. */
   readonly onRemove: (handle: string) => void;
   /** What of its crew waits on the reader at it, as its crew's card presses it; `null` for nothing. */
   readonly need: ReactNode;
@@ -130,7 +129,6 @@ export function CrewmateJob({
   const org = useOrgPersonaTemplates();
   const known = definition.members.find((member) => member.handle === target.handle);
   const standing = crewmates.find((row) => row.handle === target.handle);
-  const fresh = target.handle === null;
   const mateModel = useMateModel(environmentId);
   const [someoneNew] = useState<CrewmateDraft>(() => ({
     ...emptyCrewmateDraft(false),
@@ -172,10 +170,10 @@ export function CrewmateJob({
     (known === undefined ? undefined : crewTints(definition.members, mateTint).get(known.handle)) ??
     "slate";
   const page = crewmatePage({
-    fresh,
+    known,
+    standing,
     name: draft.displayName,
     seat,
-    threadId: standing?.currentThreadId ?? null,
     otherLead:
       [...definition.members, ...crewmates].find(
         (member) => member.kind === "lead" && member.handle !== target.handle,
@@ -183,6 +181,7 @@ export function CrewmateJob({
     places: places.length,
     personaKept: crewPersonaKept(crewmates),
   });
+  const { menu } = page;
 
   /** Writes the crewmate as `next` and applies it where the crew stands. */
   const apply = async (next: CrewmateDraft, nextSeat: CrewMemberKind) => {
@@ -238,7 +237,7 @@ export function CrewmateJob({
     const next = { ...draft, ...fields };
     setEdits((current) => ({ ...current, ...fields }));
     if (nextSeat !== seat) setSeatPicked(nextSeat);
-    if (!fresh) void apply(next, nextSeat);
+    if (!page.fresh) void apply(next, nextSeat);
   };
 
   const job = draft.howItWorks === "" ? draft.job : `${draft.job}\n${draft.howItWorks}`;
@@ -263,10 +262,10 @@ export function CrewmateJob({
         }}
         onBack={onBack}
         onClear={() => {
-          if (known !== undefined) {
+          if (menu !== null) {
             void commands.send(
-              { _tag: "startFresh", handle: known.handle },
-              CREW_ORIGIN.crewmate(known.handle),
+              { _tag: "startFresh", handle: menu.handle },
+              CREW_ORIGIN.crewmate(menu.handle),
             );
           }
         }}
@@ -295,7 +294,7 @@ export function CrewmateJob({
           )
         }
         onRemove={() => {
-          if (known !== undefined) onRemove(known.handle);
+          if (menu !== null) onRemove(menu.handle);
         }}
         onRunsOn={(runsOn) => change(runsOn)}
         onSeat={(kind) => change({}, kind)}
@@ -305,8 +304,7 @@ export function CrewmateJob({
         place={draft.pinned ? draft.pool || draft.host : null}
         places={places}
         refused={
-          refused ??
-          (known === undefined ? null : commands.errorAt(CREW_ORIGIN.crewmate(known.handle)))
+          refused ?? (menu === null ? null : commands.errorAt(CREW_ORIGIN.crewmate(menu.handle)))
         }
         runsOn={{ login: draft.login, model: draft.model, effort: draft.effort }}
         seat={seat}

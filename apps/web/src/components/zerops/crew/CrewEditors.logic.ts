@@ -194,29 +194,30 @@ export interface CrewmatePageModel {
 }
 
 export function crewmatePage(input: {
-  /** Someone new, not on the crew home yet. */
-  readonly fresh: boolean;
+  readonly known: Pick<CrewMemberSpec, "handle"> | undefined;
+  readonly standing: Pick<Crewmate, "handle" | "currentThreadId"> | undefined;
   /** The name as typed. */
   readonly name: string;
   readonly seat: CrewMemberKind;
-  /** Its conversation in this crew; `null` before its first turn here. */
-  readonly threadId: string | null;
   /** The name of another crewmate who leads this crew; `null` while nobody else does. */
   readonly otherLead: string | null;
   /** The dev services and pools of the project a builder may work in. */
   readonly places: number;
   /** The Mate keeps a crewmate's persona (`crewPersonaKept`). */
   readonly personaKept: boolean;
-}): CrewmatePageModel {
+}) {
+  const handle = input.known?.handle ?? input.standing?.handle;
+  const fresh = handle === undefined;
+  const threadId = input.standing?.currentThreadId ?? null;
   return {
-    fresh: input.fresh,
-    conversation: input.fresh ? null : input.threadId === null ? "off" : "open",
-    menu: input.fresh ? null : { clear: input.threadId !== null },
-    seat: input.fresh ? null : { leadTaken: input.otherLead },
+    fresh,
+    conversation: fresh ? null : threadId === null ? "off" : "open",
+    menu: fresh ? null : { handle, clear: threadId !== null },
+    seat: fresh ? null : { leadTaken: input.otherLead },
     worksIn: input.seat === "writer" && input.places > 1,
     persona: input.personaKept,
-    add: input.fresh ? input.name.trim() !== "" : null,
-  };
+    add: fresh ? input.name.trim() !== "" : null,
+  } as const;
 }
 
 /**
