@@ -581,7 +581,7 @@ const NO_ANSWER: Pressed = {
 
 /** What the computer itself answered; a link that broke on the way is no answer. */
 const bySelf = (error: unknown): ComputerAnswer => {
-  if (error instanceof ComputerAnswer && error.status < 500) return error;
+  if (error instanceof ComputerAnswer && error.status < 500 && !isRefused(error)) return error;
   throw error;
 };
 
@@ -855,6 +855,8 @@ export const layer = Layer.effect(
               askJson<HandsAnswer>(session, "POST", "/hands", asked).catch(
                 (error: unknown): HandsHeard => {
                   if (!(error instanceof ComputerAnswer) || error.status === 503) return "away";
+                  // It never got there, so what held there still does.
+                  if (isRefused(error)) return "away";
                   // Stopped there, or only files.
                   return error.status === 404 ? "too-old" : { held: false };
                 },

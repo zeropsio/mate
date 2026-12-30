@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
+import * as NodeHttp2 from "node:http2";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
@@ -51,6 +52,8 @@ import {
   landsAt,
   makeSilence,
   makePieceReader,
+  NOT_OWN_WORK,
+  NOT_OWN_WORK_WORDS,
   OUT,
   piece,
   readFiles,
@@ -1266,10 +1269,10 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsComputers.ts | (read) => (read === "not-answered" ? { refused: STOP_UNKNOWN } : undefined), → () => undefined,
 it.live(
-  "YC-UNANSWERED: A press that never reached the computer says so; breaks: the page takes it for done while the run goes on, or apps stay allowed there",
+  "YC-UNANSWERED: A press that never reached the computer says so, also where its socket did not know this server; breaks: the page takes it for done while the run goes on, or apps stay allowed there",
   () =>
     Effect.gen(function* () {
-      const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-unanswered-"));
+      const folder = NodeFS.mkdtempSync("/tmp/yu-");
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
       );
@@ -1280,11 +1283,27 @@ it.live(
         { kind: "stop", run: "r1" },
         { kind: "apps", on: false },
       ] as const;
+      let knows = true;
+      const socket = NodeHttp2.createServer().on("stream", (stream) => {
+        stream.respond({ ":status": knows ? 200 : NOT_OWN_WORK });
+        stream.end(knows ? JSON.stringify({ held: true }) : NOT_OWN_WORK_WORDS);
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
       const said = yield* Effect.gen(function* () {
         const service = yield* ZeropsComputers;
-        return yield* Effect.forEach(acts, (act) =>
-          service.act({ computer: kept.id, act, readsAnswer: true }),
+        const press = (act: ZeropsComputerAct) =>
+          service.act({ computer: kept.id, act, readsAnswer: true });
+        const away = yield* Effect.forEach(acts, press);
+        yield* Effect.promise(
+          () => new Promise<void>((resolve) => socket.listen(paths.socket(kept.id), resolve)),
         );
+        expect(yield* press({ kind: "go-ahead", on: true })).toBeUndefined();
+        knows = false;
+        const refused = yield* Effect.forEach(
+          [...acts, { kind: "go-ahead", on: false } as const],
+          press,
+        );
+        return [...away, ...refused];
       }).pipe(
         Effect.provide(
           computersLayer.pipe(
@@ -1295,7 +1314,10 @@ it.live(
           ),
         ),
       );
-      expect(said.map((acted) => acted?.refused?.includes("did not answer"))).toEqual([true, true]);
+      expect(said.map((acted) => acted?.refused?.includes("did not answer"))).toEqual(
+        said.map(() => true),
+      );
+      expect(said).toHaveLength(5);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -8,11 +8,18 @@ import * as NodePath from "node:path";
 import { ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
+import { runReportingFailure } from "../../cli/computer.ts";
 import { attach, leaveWithPerson, readComputerRecords, writeComputerRecord } from "./attach.ts";
 import { askJson, endComputer, openCurrentLink, openLink, type Session } from "./client.ts";
 import { decidedOn, endKey, letKeyIn } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
-import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, type Hello, NOT_OWN_WORK_WORDS } from "./wire.ts";
+import {
+  ATTACH_ELSEWHERE,
+  ATTACH_FORGOTTEN,
+  type Hello,
+  NOT_ALLOWED_EXIT,
+  NOT_OWN_WORK_WORDS,
+} from "./wire.ts";
 
 const MINE = Buffer.alloc(32, 1).toString("base64");
 const THEIRS = Buffer.alloc(32, 2).toString("base64");
@@ -155,6 +162,20 @@ it("YC-OWNWORK: A computer's socket answers what runs in the Mate's own service,
   try {
     letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
     expect(await comes(paths, EVA, { cgroupOf, here, said: () => (reached += 1) })).toBe("stays");
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// witness: apps/server/src/cli/computer.ts | !FOR_ANYBODY.has(command._tag) && → command._tag === "forget" &&
+it("YC-OWNCALL: The computer command refuses whoever is not the Mate's own service before it looks for a computer, and still shows its help; breaks: a computer linked before the Mate's update works for a command run to help", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yn-"));
+  try {
+    // No test runs in the Mate's service, so this one is somebody else.
+    for (const args of [["status"], ["run", "true"], ["runs"], ["stop", "r1"], ["forget"]]) {
+      expect(await runReportingFailure(args, dir), args[0]).toBe(NOT_ALLOWED_EXIT);
+    }
+    expect(await runReportingFailure(["help"], dir)).toBe(0);
   } finally {
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }

@@ -512,9 +512,16 @@ const unlessStopped = async (target: Target, coming: Promise<number>): Promise<n
   }
 };
 
+/** What touches no connected computer, or is the computer's own end of its link. */
+const FOR_ANYBODY: ReadonlySet<string> = new Set(["help", "usage", "setup", "attach"]);
+
 const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promise<number> => {
   const paths = computerPaths(baseDir);
   const { on, command } = parseComputerCall(args);
+  // A computer that is away has no socket to refuse at.
+  if (!FOR_ANYBODY.has(command._tag) && !isOwnWork(cgroupHere())) {
+    throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
+  }
   const target = () => targetOf(paths, on);
   switch (command._tag) {
     case "help":
@@ -573,8 +580,6 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     }
     case "forget": {
       const { record } = target();
-      // It ends here first, also while the computer is away and no socket could refuse.
-      if (!isOwnWork(cgroupHere())) throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
       const wasHere = await forgetComputer(paths, record.id);
       console.log(
         wasHere
@@ -616,7 +621,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
 };
 
 /** A failure the reader can act on prints as one line; anything else is a bug and throws. */
-const runReportingFailure = async (
+export const runReportingFailure = async (
   args: ReadonlyArray<string>,
   baseDir: string,
 ): Promise<number> => {

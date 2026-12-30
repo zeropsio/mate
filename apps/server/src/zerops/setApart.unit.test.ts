@@ -28,7 +28,7 @@ const answer = Effect.fnUntraced(function* (
 
 // witness: apps/server/src/zerops/setApart.ts | "$1" >&2; exit 1; }', → "$1" >&2; }',
 it.effect(
-  "ZL-APART: An operator's command that cannot be moved out of the Mate's service is not run, and the answer says so; breaks: it runs as the Mate's own work and reaches the owner's computer",
+  "RH-APART: An operator's command that cannot be moved out of the Mate's service is not run, and the answer says so; breaks: it runs as the Mate's own work and reaches the owner's computer",
   () =>
     Effect.gen(function* () {
       const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "apart-"));
@@ -67,7 +67,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/setApart.ts | why.startsWith("apart ") → why !== ""
 it.effect(
-  "ZL-APARTENDS: An operator's command set apart answers its own output and exit code, also when it prints what a refusal prints, and one that systemd moved but that cannot be started is a spawn failure as before; breaks: a missing program reads as a Mate that cannot set commands apart",
+  "RH-APARTENDS: An operator's command set apart answers its own output and exit code, also when it prints what a refusal prints, and one that systemd moved but that cannot be started is a spawn failure as before; breaks: a missing program reads as a Mate that cannot set commands apart",
   () =>
     Effect.gen(function* () {
       const asked: Array<ProcessRunner.ProcessRunInput> = [];

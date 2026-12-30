@@ -29,8 +29,12 @@ export const cgroupHere = (): string | undefined => {
   }
 };
 
-/** SOL_SOCKET and SO_PEERCRED: who connected, as the kernel kept it. Node has no call for it. */
-const READ_PEER = `my $pid = unpack("i", getsockopt(STDIN, 1, 17) // "");
+/**
+ * SOL_SOCKET and SO_PEERCRED: who connected, as the kernel kept it. Node has no call for it. The
+ * connection is handed over above stderr: a stdio one is made blocking, here too.
+ */
+const READ_PEER = `open(my $peer, "+<&=", 3) or exit 1;
+my $pid = unpack("i", getsockopt($peer, 1, 17) // "");
 exit 1 unless $pid;
 open(my $of, "<", "/proc/$pid/cgroup") or exit 1;
 print <$of>;`;
@@ -46,7 +50,7 @@ export const cgroupOfPeer = (connection: NodeNet.Socket): Promise<string | undef
     }
     let said = "";
     const reader = NodeChildProcess.spawn("perl", ["-e", READ_PEER], {
-      stdio: [fd, "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "ignore", fd],
       timeout: READ_WAIT_MS,
     });
     reader.stdout?.on("data", (chunk: Buffer) => (said += chunk.toString("utf8")));
