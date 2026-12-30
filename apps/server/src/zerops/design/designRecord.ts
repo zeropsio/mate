@@ -197,6 +197,14 @@ const DesignCopy = Schema.Struct({
             stands: Schema.Boolean,
           }),
         ),
+        /** A page it had changed that another took away since (`GoneWith`). */
+        goneWith: Schema.optionalKey(
+          Schema.Struct({
+            by: Schema.String,
+            page: Schema.String,
+            how: Schema.Literals(["added to", "changed"]),
+          }),
+        ),
         /** A page it took away or moved, made again at that name by another (`Remade`). */
         remade: Schema.optionalKey(
           Schema.Struct({

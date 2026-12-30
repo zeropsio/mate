@@ -236,3 +236,77 @@ it.live(
     }).pipe(Effect.provide(layer)),
   60_000,
 );
+
+/** B: c1 adds a line to plans.html, c2 takes the page away; C: c1 moves home.html on, c3 writes it from memory. */
+const playOther = (kind: "B" | "C") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const words = (c: string) =>
+      mate.project.copyFor(c, ["shop"], false).pipe(Effect.tap(({ said }) => said));
+    const put = (c: string, file: string, text: string) =>
+      Effect.gen(function* () {
+        const at = `${mate.copyOf(c)}/${file}`;
+        yield* fs.writeFileString(`${at}.new`, text);
+        yield* fs.rename(`${at}.new`, at);
+        yield* Effect.sleep("600 millis");
+      });
+    if (kind === "B") {
+      yield* words("c1");
+      const text = yield* fs.readFileString(`${mate.copyOf("c1")}/plans.html`);
+      yield* put("c1", "plans.html", text.replace("</h1>", "</h1>\n<p>Line of c1</p>"));
+      yield* words("c2");
+      yield* fs.remove(`${mate.copyOf("c2")}/plans.html`);
+      yield* Effect.sleep("500 millis");
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("800 millis");
+      yield* mate.project.turnEnded("c1");
+    } else {
+      yield* words("c3");
+      const memory = yield* fs.readFileString(`${mate.copyOf("c3")}/home.html`);
+      yield* words("c1");
+      yield* fs.rename(`${mate.copyOf("c1")}/home.html`, `${mate.copyOf("c1")}/pJuno7.html`);
+      yield* Effect.sleep("800 millis");
+      yield* put("c3", "home.html", memory.replace("</h1>", "</h1>\n<p>Memory</p>"));
+      yield* mate.project.turnEnded("c3");
+      yield* Effect.sleep("800 millis");
+      yield* mate.project.turnEnded("c1");
+    }
+    yield* Effect.sleep("1200 millis");
+    const files = (yield* fs.readDirectory(mate.design)).filter((one) => one.endsWith(".html"));
+    return {
+      files: files.toSorted(),
+      c1: (yield* words("c1")).kept,
+      other: (yield* words(kind === "B" ? "c2" : "c3")).kept,
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         for (const { conversation, key, word } of along) { →         for (const { conversation, key, word } of []) {
+it.live(
+  "DG-GONEWITHTOLD: A conversation whose turn is open adds a line to plans.html; another conversation, given that line, takes the page away: the removal stands, and the first hears at its next words, once, that the other took away plans.html where it had added to it; breaks: its agent believes its line stands on a page that is gone",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* playOther("B"), {
+        files: ["home.html"],
+        c1: ["Another conversation of yours took away plans.html, where you had added to it."],
+        other: [],
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         for (const { conversation, key, word } of remade) { →         for (const { conversation, key, word } of []) {
+it.live(
+  "DG-MOVEDREMADE: A conversation whose turn is open moves home.html to pJuno7.html; another, whose copy was made before, writes home.html whole from memory: both pages stand, the mover hears that home.html was made again after it moved it, and the writer that home.html had been moved to pJuno7.html and its write made it anew; breaks: two pages stand under two names and neither agent knows why",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* playOther("C"), {
+        files: ["home.html", "pJuno7.html", "plans.html"],
+        c1: [
+          "Another conversation of yours made home.html again after you moved it to pJuno7.html.",
+        ],
+        other: ["home.html had been moved to pJuno7.html; your write made it anew."],
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);

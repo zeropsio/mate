@@ -2046,6 +2046,15 @@ export type KeptWord = {
   readonly wroteGone?: WroteGone;
   /** A page it took away or moved was made again at that name by another (`remadeAfter`). */
   readonly remade?: Remade;
+  /** A page it had changed that another took away (`goneWith`). */
+  readonly goneWith?: GoneWith;
+};
+
+/** A page it had changed (`how`) that `by` took away since. */
+export type GoneWith = {
+  readonly by: string;
+  readonly page: string;
+  readonly how: "added to" | "changed";
 };
 
 /**
@@ -2197,6 +2206,87 @@ export const madeGone = (
 };
 
 /**
+ * Of the steps new here, each that takes a page away (not moved on) by another hand, to each
+ * conversation of this Mate (`mate`) whose change of that page went with it: its steps on the page
+ * since the page was last made, none of them the make (its maker hears `madeGone`). Told once each
+ * (`told`), by the page's name, with what it had done there (`added to` where a step put something
+ * in, else `changed`). A step taken in longer than its while before `now` tells nothing.
+ */
+export const goneWith = (
+  came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
+  mate: string,
+  hand: (one: {
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }) => string,
+  told: Set<string>,
+  now: number,
+): ReadonlyArray<{
+  readonly conversation: string;
+  readonly key: string;
+  readonly word: GoneWith;
+}> =>
+  came.flatMap((one) => {
+    const { step } = one;
+    if (!["screen", "part"].includes(designFileKind(step.file)) || now - one.at > AFTER_MS)
+      return [];
+    const drop = step.ops.find((op) => op.op === "drop");
+    if (drop?.op !== "drop") return [];
+    // Moved on, its changes stand under the new name.
+    const moved = steps.some(
+      ({ step: other }) =>
+        other.seat === step.seat &&
+        other.clock === step.clock &&
+        other.file !== step.file &&
+        other.ops.some((op) => op.op === "make" && op.text === drop.was),
+    );
+    if (moved) return [];
+    const on = steps.filter(
+      (other) => other.step.file === step.file && other.step.clock < step.clock,
+    );
+    const made = Math.max(
+      -1,
+      ...on.flatMap(({ step: other }) =>
+        other.ops.some((op) => op.op === "make") ? [other.clock] : [],
+      ),
+    );
+    const byConversation = Map.groupBy(
+      on.filter(
+        (other) =>
+          other.step.seat === mate &&
+          other.conversation !== undefined &&
+          other.step.clock >= made &&
+          !(one.conversation === other.conversation && step.seat === mate),
+      ),
+      (other) => other.conversation!,
+    );
+    return [...byConversation].flatMap(([conversation, its]) => {
+      if (its.some(({ step: other }) => other.ops.some((op) => op.op === "make"))) return [];
+      const once = `${stepFileKey(step)}\ngoneWith\n${conversation}`;
+      if (told.has(once)) return [];
+      told.add(once);
+      const added = its.some(({ step: other }) => other.ops.some((op) => op.op === "insert"));
+      return [
+        {
+          conversation,
+          key: `gone:${step.file}`,
+          word: {
+            by: hand(one),
+            page: step.file,
+            how: added ? ("added to" as const) : ("changed" as const),
+          },
+        },
+      ];
+    });
+  });
+
+/**
  * Of the steps new here, each that makes a page at a name a conversation of this Mate (`mate`) had
  * taken that name's page away from, or moved it on from, by another hand: told once each
  * (`told`), by the new page's key, to that conversation, with where it moved it. A step taken in
@@ -2302,6 +2392,7 @@ export const keptJoin = (
   ...(was?.made === undefined ? {} : { made: was.made }),
   ...(was?.wroteGone === undefined ? {} : { wroteGone: was.wroteGone }),
   ...(was?.remade === undefined ? {} : { remade: was.remade }),
+  ...(was?.goneWith === undefined ? {} : { goneWith: was.goneWith }),
 });
 
 /**
@@ -2428,6 +2519,7 @@ export const keptLines = (
         made,
         wroteGone,
         remade,
+        goneWith: along,
       },
     ]) => {
       // A page it made, by the name it knows it by: said wherever the page is now, or gone.
@@ -2449,6 +2541,10 @@ export const keptLines = (
               ? `${upperFirst(wroteGone.by)} took away ${wroteGone.page}; what you wrote stands as a new page.`
               : `${wroteGone.page} had been moved to ${wroteGone.to}; your write made it anew.`
             : `${upperFirst(wroteGone.by)} took away ${wroteGone.page}, and that stands; what you wrote there did not go in.`,
+        );
+      if (along !== undefined)
+        maker.push(
+          `${upperFirst(along.by)} took away ${along.page}, where you had ${along.how} it.`,
         );
       if (remade !== undefined)
         maker.push(

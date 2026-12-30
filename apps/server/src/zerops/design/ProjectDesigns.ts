@@ -209,6 +209,7 @@ import {
   agentCalled,
   anewHeard,
   remadeAfter,
+  goneWith,
   anewOver,
   keptLines,
   type KeptWord,
@@ -3913,6 +3914,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               `${matesCalled.get(step.seat.split(".")[0]!) ?? by?.name ?? "another Mate"}'s agent`;
       // A page a conversation here took away or moved on, made again at that name by another: said
       // to it at its next words (`remadeAfter`).
+      // A page a conversation here had changed, taken away by another: said to it (`goneWith`).
+      const along = came.came.some(({ step }) => step.ops.some((op) => op.op === "drop"))
+        ? goneWith(
+            came.came,
+            [...record.log, ...record.mine, ...record.theirs],
+            mate.id,
+            handTold,
+            told,
+            at,
+          )
+        : [];
       const remade = came.came.some(({ step }) => step.ops.some((op) => op.op === "make"))
         ? remadeAfter(
             came.came,
@@ -3945,9 +3957,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             at,
           )
         : [];
-      if (agents.size > 0 || rewritten.length > 0 || made.length > 0 || remade.length > 0) {
+      if (
+        agents.size > 0 ||
+        rewritten.length > 0 ||
+        made.length > 0 ||
+        remade.length > 0 ||
+        along.length > 0
+      ) {
         const keys = yield* keysOf(kept);
         const copies = { ...kept.copies };
+        for (const { conversation, key, word } of along) {
+          const copy = copies[conversation];
+          if (copy === undefined) continue;
+          const was = copy.kept?.[key] ?? { who: [], cut: false, removal: false };
+          copies[conversation] = {
+            ...copy,
+            kept: { ...copy.kept, [key]: { ...was, goneWith: word } },
+          };
+        }
         for (const { conversation, key, word } of remade) {
           const copy = copies[conversation];
           if (copy === undefined) continue;

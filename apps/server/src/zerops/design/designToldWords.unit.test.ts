@@ -1,7 +1,7 @@
 import type { Op, OpStep } from "@t3tools/shared/design/ops";
 import { assert, it } from "@effect/vitest";
 
-import { agentCalled, keptLines, remadeAfter, wroteWhole } from "./designSteps.ts";
+import { agentCalled, goneWith, keptLines, remadeAfter, wroteWhole } from "./designSteps.ts";
 
 const PART = "parts/button.html";
 const BUTTON = "s:id-Juno:13:1";
@@ -146,6 +146,52 @@ it("DG-REMADE: A page a conversation here took away or moved on, made again at t
         ["c2", { by: "Mira's agent", page: "plans.html" }],
         ["c1", { by: "another conversation of yours", page: "home.html", to: "pJuno7.html" }],
       ],
+      [],
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (its.some(({ step: other }) => other.ops.some((op) => op.op === "make"))) return []; →       return [];
+it("DG-GONEWITH: A page another took away (not moved on) is told, once, to each conversation here whose change of it went with it, by what it did there (added to it, or changed it); never to its maker (told as the maker), to the one that took it away, or for a page moved on, whose changes stand under its new name; breaks: Juno's agent added a line to plans.html, Mira's agent took the page away, and Juno's agent believes its line stands", () => {
+  const PAGE = "<!doctype html>\n<html><body><p>x</p></body></html>\n";
+  const step = (seat: string, clock: number, file: string, ops: OpStep["ops"]): OpStep => ({
+    seat,
+    clock,
+    file,
+    ops,
+  });
+  const make = step("id-Juno", 1, "plans.html", [{ op: "make", file: "plans.html", text: PAGE }]);
+  const line = step("id-Juno", 3, "plans.html", [
+    { op: "insert", id: "s:id-Juno:3:0", parent: "body", after: null, html: "<p>Line</p>" },
+  ]);
+  const look = step("id-Juno", 4, "plans.html", [
+    { op: "class", id: "s:id-Juno:1:0", name: "red", to: true, from: false },
+  ]);
+  const drop = step("id-Mira", 6, "plans.html", [{ op: "drop", file: "plans.html", was: PAGE }]);
+  const steps = [
+    { step: make, conversation: "c0" },
+    { step: line, conversation: "c1" },
+    { step: look, conversation: "c2" },
+    { step: drop },
+  ];
+  const told = new Set<string>();
+  const hand = () => "Mira's agent";
+  const said = goneWith([{ step: drop, at: 0 }], steps, "id-Juno", hand, told, 0);
+  assert.deepStrictEqual(
+    [
+      said.map(({ conversation, word }) => [conversation, word.how]),
+      keptLines(
+        { k: { who: [], cut: false, removal: false, goneWith: said[0]!.word } },
+        () => null,
+      ),
+      goneWith([{ step: drop, at: 0 }], steps, "id-Juno", hand, told, 0),
+    ],
+    [
+      [
+        ["c1", "added to"],
+        ["c2", "changed"],
+      ],
+      ["Mira's agent took away plans.html, where you had added to it."],
       [],
     ],
   );
