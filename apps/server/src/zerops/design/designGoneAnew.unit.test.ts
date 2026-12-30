@@ -251,25 +251,43 @@ const playOther = (kind: "B" | "C") =>
         yield* fs.rename(`${at}.new`, at);
         yield* Effect.sleep("600 millis");
       });
+    /** Until the design's folder holds what a write in a copy brings there, however busy it is here. */
+    const until = (holds: Effect.Effect<boolean, unknown>) =>
+      Effect.gen(function* () {
+        for (let look = 0; look < 400; look += 1) {
+          if (yield* holds.pipe(Effect.orElseSucceed(() => false))) return;
+          yield* Effect.sleep("50 millis");
+        }
+      });
+    const inDesign = (file: string) => fs.exists(`${mate.design}/${file}`);
     if (kind === "B") {
       yield* words("c1");
       const text = yield* fs.readFileString(`${mate.copyOf("c1")}/plans.html`);
       yield* put("c1", "plans.html", text.replace("</h1>", "</h1>\n<p>Line of c1</p>"));
+      yield* until(
+        Effect.map(fs.readFileString(`${mate.design}/plans.html`), (now) =>
+          now.includes("Line of c1"),
+        ),
+      );
       yield* words("c2");
       yield* fs.remove(`${mate.copyOf("c2")}/plans.html`);
       yield* Effect.sleep("500 millis");
       yield* mate.project.turnEnded("c2");
-      yield* Effect.sleep("800 millis");
+      yield* until(Effect.map(inDesign("plans.html"), (there) => !there));
       yield* mate.project.turnEnded("c1");
     } else {
       yield* words("c3");
       const memory = yield* fs.readFileString(`${mate.copyOf("c3")}/home.html`);
       yield* words("c1");
       yield* fs.rename(`${mate.copyOf("c1")}/home.html`, `${mate.copyOf("c1")}/pJuno7.html`);
-      yield* Effect.sleep("800 millis");
+      yield* until(
+        Effect.all([inDesign("pJuno7.html"), inDesign("home.html")]).pipe(
+          Effect.map(([moved, left]) => moved && !left),
+        ),
+      );
       yield* put("c3", "home.html", memory.replace("</h1>", "</h1>\n<p>Memory</p>"));
       yield* mate.project.turnEnded("c3");
-      yield* Effect.sleep("800 millis");
+      yield* until(inDesign("home.html"));
       yield* mate.project.turnEnded("c1");
     }
     yield* Effect.sleep("1200 millis");

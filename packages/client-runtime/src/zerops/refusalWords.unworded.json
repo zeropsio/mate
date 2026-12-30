@@ -686,11 +686,6 @@
   },
   {
     "code": "invalid",
-    "reason": "item",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
     "reason": "match",
     "expires": "refusal-words"
   },
@@ -747,11 +742,6 @@
   {
     "code": "invalid",
     "reason": "request_id",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
-    "reason": "revision",
     "expires": "refusal-words"
   },
   {
@@ -912,11 +902,6 @@
   {
     "code": "observe_authorization_required",
     "reason": "",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "observe_credential_refused",
-    "reason": "busy",
     "expires": "refusal-words"
   },
   {
