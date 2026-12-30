@@ -6,11 +6,14 @@ import {
   driftOf,
   failedDeployOf,
   jobOf,
+  releaseNotCreated,
+  serviceRows,
   stopFailedDeploys,
   stopRunAgain,
   type StopFailedDeploy,
 } from "./flow/stopDetail.ts";
 import type { HqJob } from "./hq/environments.ts";
+import type { FlowReleaseRow } from "./release.ts";
 import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
@@ -340,6 +343,63 @@ it("ZV-LEFT-UNRESOLVED: A deploy HQ could not follow, of a commit its Stage has 
   expect(jobOf({ ...job, verifiedVersionId: "v1" }, age)).toBeUndefined();
   expect(jobOf(job, age, true)).toMatchObject({ state: "unresolved" });
   expect(jobOf(job, age, true)?.redeploy).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | jobState: state.deploy.latest.state, → jobState: undefined,
+it("ZV-ROW-JOB-STATE: A service's row keeps how its newest job stands where it says nothing of it; breaks: a service Zerops lacks offers Add while nobody knows how its deploy ended", () => {
+  const latest: HqJob = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "unresolved",
+    cause: "merge",
+    ref: null,
+    reason: null,
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: "2026-12-19T10:05:00Z",
+    supersededBy: null,
+    verifiedVersionId: "v1",
+  };
+  const [row] = serviceRows({
+    environment: "Stage",
+    services: [{ hostname: "web", repository: "shop", deploy: { latest, live: null } }],
+    platform: { state: "unread", waitingFor: null },
+    mainHead: undefined,
+    routes: [],
+    offers: [],
+    nowMs: 0,
+    age: () => "",
+  });
+  expect(row?.job).toBeUndefined();
+  expect(row?.jobState).toBe("unresolved");
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | (standing === "not_known" && → (false &&
+it("ZV-RELEASE-CREATION-UNKNOWN: A release whose service's creation nobody saw end reads as that creation on production, not as the deploy HQ refused after it; breaks: the release says unknown, and production says its deploy failed and offers Run again", () => {
+  const release = (over: Partial<FlowReleaseRow>) =>
+    ({
+      tag: "v2",
+      verdict: "approved",
+      standing: "not_known",
+      failedEntries: [],
+      ...over,
+    }) as unknown as FlowReleaseRow;
+  const creation = { tag: "v2", state: "not-known", reason: "why", services: ["cache"] } as const;
+  const read = (releases: ReadonlyArray<FlowReleaseRow>, creationFailures = [creation]) =>
+    releaseNotCreated({
+      tier: "production",
+      releases,
+      services: [],
+      creationFailures,
+      missing: [],
+    });
+  expect(read([release({})])).toMatchObject({ tag: "v2", state: "not-known", missing: ["cache"] });
+  expect(read([release({})], [])).toBeUndefined();
+  expect(read([release({ tag: "v3", standing: "live" }), release({})])).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | line: `${commit} queued`, reason }; → line: `${commit} queued`, reason: undefined };

@@ -81,10 +81,10 @@ export function placeServiceTable(input: {
   const lacking = new Set(input.notInZerops.filter((hostname) => !listed.has(hostname)));
   const rows = placeServiceRows(input.code, input.platform, input.mates).map((row) => {
     if (!lacking.has(row.hostname)) return row;
-    const job = row.code?.job;
+    const state = row.code?.jobState;
     const open =
-      job !== undefined &&
-      (jobInFlight(job) || job.state === "unresolved" || job.state === "unknown");
+      state !== undefined &&
+      (jobInFlight({ state }) || state === "unresolved" || state === "unknown");
     return { ...row, absent: { add: !open } };
   });
   const drawn = new Set(rows.map((row) => row.hostname));

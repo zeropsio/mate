@@ -473,6 +473,8 @@ export interface StopServiceRow {
     | undefined;
   /** Its newest job, while it says what its row does not (`jobOf`). */
   readonly job: StopServiceJob | undefined;
+  /** How its newest job stands in HQ, also where `job` says nothing of it. */
+  readonly jobState?: HqJob["state"];
   /** Its newest deploy's durable platform handles, including once it went live. */
   readonly deployLog?: DeployLogTarget | undefined;
   /** What it runs, where that is not what HQ last made it run (`driftOf`). */
@@ -808,7 +810,12 @@ export function serviceRows(input: {
       // The release's refusal stays the service's failed deploy: what `stopFailedDeploys` names.
       failed: failedDeployOf(recorded.deploy?.latest),
       job: jobOf(state.deploy?.latest, input.age, state.left),
-      ...(state.deploy === undefined ? {} : { deployLog: deployLogTarget(state.deploy.latest) }),
+      ...(state.deploy === undefined
+        ? {}
+        : {
+            jobState: state.deploy.latest.state,
+            deployLog: deployLogTarget(state.deploy.latest),
+          }),
       drift: driftOf(recorded),
     };
   });
@@ -833,13 +840,23 @@ function beforeRefusedRelease(
     : { ...rest, deploy: { latest: deploy.live, live: deploy.live } };
 }
 
-/** A production's newest release HQ took and that did not go live, newer than the one it runs. */
-function failedRelease(releases: ReadonlyArray<FlowReleaseRow>): FlowReleaseRow | undefined {
+/**
+ * A production's newest release HQ took and that did not go live, newer than the one it runs. One
+ * whose standing HQ does not know counts only where the end of its creation is what is not known.
+ */
+function failedRelease(
+  releases: ReadonlyArray<FlowReleaseRow>,
+  creationFailures: ReadonlyArray<ReleaseCreationFailure> = [],
+): FlowReleaseRow | undefined {
   const live = releases.findIndex((release) => release.standing === "live");
   const newer = live === -1 ? releases : releases.slice(0, live);
   return newer.find(
-    ({ verdict, standing }) =>
-      verdict === "approved" && (standing === "failed" || standing === "refused"),
+    ({ tag, verdict, standing }) =>
+      verdict === "approved" &&
+      (standing === "failed" ||
+        standing === "refused" ||
+        (standing === "not_known" &&
+          creationFailures.some((entry) => entry.tag === tag && entry.state === "not-known"))),
   );
 }
 
@@ -859,7 +876,7 @@ export function releaseNotCreated(input: {
   readonly missing: ReadonlyArray<string>;
 }): ReleaseNotCreated | undefined {
   if (input.tier !== "production") return undefined;
-  const failed = failedRelease(input.releases);
+  const failed = failedRelease(input.releases, input.creationFailures);
   if (failed === undefined) return undefined;
   const { tag } = failed;
   const creation = input.creationFailures?.find((entry) => entry.tag === tag);

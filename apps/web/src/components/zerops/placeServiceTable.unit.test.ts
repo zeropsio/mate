@@ -4,11 +4,12 @@ import { expect, it } from "vite-plus/test";
 
 import { placeServiceTable } from "./place/place.logic.ts";
 
-const code = (state?: NonNullable<StopServiceRow["job"]>["state"]) =>
+const code = (jobState?: StopServiceRow["jobState"]) =>
   ({
     hostname: "web",
     repository: "shop",
-    job: state === undefined ? undefined : { state, line: "", reason: undefined },
+    job: undefined,
+    ...(jobState === undefined ? {} : { jobState }),
   }) as StopServiceRow;
 const listed = { service: { hostname: "web", type: "nodejs@22" } } as ZeropsServiceRow;
 
