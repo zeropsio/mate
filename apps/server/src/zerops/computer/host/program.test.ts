@@ -8,6 +8,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeModule from "node:module";
+import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeZlib from "node:zlib";
@@ -70,7 +71,7 @@ const MATE_END = (base: string) => `
   import { computerPaths } from ${JSON.stringify(new URL("../record.ts", import.meta.url).href)};
   import { decodeHello } from ${JSON.stringify(new URL("../wire.ts", import.meta.url).href)};
   const hello = decodeHello(process.argv.at(-1));
-  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut(), async () => ({ cgroup: "0::/system.slice/zerops@mate.service", server: true })));
+  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut(), async () => ({ cgroup: "0::/system.slice/zerops@mate.service", server: true }), ${JSON.stringify(NodePath.join(base, "watch"))}));
 `;
 
 /**
@@ -1413,6 +1414,18 @@ const withDoor = async () => {
     return "";
   });
   const mac = computer("programs", from);
+  const watcher = NodeNet.createServer((socket) => {
+    socket.on("error", () => {});
+    socket.write('{"hello":{"container":"c","number":1}}\n');
+    createInterface({ input: socket }).on("line", (line) => {
+      const { read } = JSON.parse(line);
+      if (read) socket.write(JSON.stringify({ read, number: 1 }) + "\n");
+    });
+  });
+  await new Promise<void>((resolve, reject) =>
+    watcher.once("error", reject).listen(NodePath.join(mac.root, "../../../../watch"), resolve),
+  );
+  ends.push(() => watcher.close());
   void mac.start();
   const session = await mac.link();
   const follow = async (link: Session) => {
@@ -1504,7 +1517,7 @@ it("YC-DOORORDER: A closing holds the next run on its link until a fresh word, e
   expect(await t.yes()).toHaveProperty("refused");
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (!followers.size && door.here().inForce) → if (!followers.size && !door.here().inForce)
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!askers.size && door.here().inForce) → if (!followers.size && door.here().inForce)
 it("YC-DOORCOUNT: Counting lets work through, but after enforcement a restart with an old Mate stays shut until a fresh question.", async () => {
   const t = await withDoor();
   await t.answer({ inForce: false });
@@ -1558,6 +1571,8 @@ it("YC-DOORCUT: Judging lets a copy finish, a closing cuts the next copy and ask
         send = () => stream.end('"line":"true"}');
       }),
     );
+    // Asked after both, so both have reached the computer.
+    await listed(session);
     if (kind === "stop") await askJson(session, "POST", "/stop");
     else await t.close(kind === "judge");
     finish();

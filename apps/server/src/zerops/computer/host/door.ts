@@ -38,6 +38,8 @@ type Kept = {
   mine: [visit: string, address: string, number: number][];
   addresses: Interval[];
   reasons: Reason[];
+  /** The Mate wanted to work here since it closed. */
+  wanted?: boolean;
   more: boolean;
   started: number;
   days: number;
@@ -515,6 +517,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     notify();
   };
   const settle = (next: Kept) => {
+    delete next.wanted;
     const visits = new Set(next.visits);
     for (const reason of next.reasons)
       if (reason.kind === "mate_entered" && reason.way === "ssh")
@@ -611,7 +614,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     }
     needed = q.heard !== heard || (record.more && !record.reasons.length);
     if (!needed || record.more) grace = 0;
-    if (current && named(current.reasons) !== named(record.reasons)) current = undefined;
+    if (current && named(current.reasons as readonly Reason[]) !== named(record.reasons))
+      current = undefined;
     problem = undefined;
     delay = 0;
     retry = record.reasons.length > 0 ? now() + KNOCK_LOOK_MS : 0;
@@ -721,6 +725,13 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       notify();
     },
     cuts,
+    /** Work was refused, so the chat it came from shows the question. */
+    want: () => {
+      if (open() || record.wanted) return;
+      record = { ...record, wanted: true };
+      keepHeld();
+      notify();
+    },
     counted,
     here: (): DoorHere => ({
       inForce: record.inForce,
@@ -745,6 +756,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         reasons: reason?.reasons ?? [],
         asked: challenge(),
         knows: [...record.trusted],
+        ...(record.wanted && reason?.state === "closed" ? { wanted: true as const } : {}),
         ...(options.keepOpen?.() ? { keptOpen: true } : {}),
         inForce: record.inForce,
       };

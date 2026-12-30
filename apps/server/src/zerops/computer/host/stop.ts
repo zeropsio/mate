@@ -14,7 +14,7 @@ import * as NodeHttp2 from "node:http2";
 import * as NodePath from "node:path";
 
 import type { Door } from "./door.ts";
-import { CHECKING_WORDS, DOOR_WORDS, OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
+import { doorWords, OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
 import type { LoanHere } from "./loan.ts";
 
 const STOPPED_AGAIN =
@@ -124,8 +124,7 @@ export const makeStop = (
       if (held !== undefined) return STOPPED_WORDS;
       if (loan && !loan.open()) return OVER_WORDS;
       const state = door?.why()?.state;
-      if (!state) return;
-      return state === "judging" || state === "asking" ? CHECKING_WORDS : DOOR_WORDS;
+      return state && doorWords(state);
     },
     /** This answer goes on only while the Mate may work: files on their way, a picture not made yet. */
     lend: (one: Lent, overStop = false) => {

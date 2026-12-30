@@ -202,6 +202,15 @@ export const DOOR_WORDS =
   "The computer has asked its person to let you in. Do not try again. Go on without this computer.";
 export const CHECKING_WORDS =
   "The computer is checking who came into your Mate's server. Try once more in a minute.";
+export const CANNOT_CHECK_WORDS =
+  "The computer can't find out who came into your Mate's server, so nothing starts there. Your person sees it too. Do not try again. Go on without this computer.";
+/** What the Mate hears of a door that is not open, by its state. */
+export const doorWords = (state: string) =>
+  state === "judging" || state === "asking"
+    ? CHECKING_WORDS
+    : state === "cannot"
+      ? CANNOT_CHECK_WORDS
+      : DOOR_WORDS;
 export const STOPPED_WORDS =
   "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
 

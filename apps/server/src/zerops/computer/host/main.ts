@@ -639,6 +639,7 @@ const run = async (root: string): Promise<void> => {
     changed();
   };
   const followers = new Set<() => void>();
+  const askers = new Set<() => void>();
   let missed: NodeJS.Timeout | undefined;
   let cannotAsk = false;
   let cut = door.cuts();
@@ -867,8 +868,10 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, door.here());
     }
     if (route === "GET /door") {
-      addresses.follow(Number(url.searchParams.get("port")));
-      if (cannotAsk) {
+      // Its connector follows it too; only the Mate's server, which names its port, asks HQ.
+      const port = url.searchParams.get("port");
+      if (port) addresses.follow(Number(port));
+      if (port && cannotAsk) {
         cannotAsk = false;
         door.sight();
       }
@@ -881,7 +884,11 @@ const run = async (root: string): Promise<void> => {
         stream.write(now + "\n");
       };
       followers.add(tell);
-      stream.on("close", () => followers.delete(tell));
+      if (port) askers.add(tell);
+      stream.on("close", () => {
+        followers.delete(tell);
+        askers.delete(tell);
+      });
       return tellDoor();
     }
     if (route === "PUT /door" && id === "word") {
@@ -909,8 +916,9 @@ const run = async (root: string): Promise<void> => {
     const continuing = () => goesOn(true) && level() !== "files";
     /** The same right where the Mate acts, which is work of its own: to ask alone is none. */
     const acts = (mayNow = may) => mayNow() && loan.works();
-    const refuse = () =>
-      answer(
+    const refuse = () => {
+      door.want();
+      return answer(
         stream,
         stop.why() ??
           (level() === "files" && !["copy", "get", "list"].includes(first)
@@ -920,6 +928,7 @@ const run = async (root: string): Promise<void> => {
               : STOPPED_WORDS),
         STOPPED,
       );
+    };
     if (CUT_BY_A_START.has(first) || part === "input") {
       busy.add(stream);
       stream.on("close", () => {

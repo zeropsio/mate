@@ -27,6 +27,7 @@ import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
   type Hello,
+  DOOR_WORDS,
   NOT_OWN_WORK_WORDS,
 } from "./wire.ts";
 
@@ -299,23 +300,26 @@ it("YC-HANDOVER: The next owner's own turn cannot use an unnamed VPN computer un
   }
 });
 
-// witness: apps/server/src/zerops/computer/record.ts | if (computer.door?.words) → if (computer.door?.keptOpen)
-it("YC-DOORWORDS: Status gives the agent the computer's whole reason for staying closed", () => {
-  const words = "Somebody came in. Ask the person to let you in again.";
-  expect(
+// witness: apps/server/src/zerops/computer/wire.ts | state === "judging" || state === "asking" → state === "judging"
+it("YC-DOORWORDS: Status tells the agent whether to wait for a closed computer or go on without it; breaks: it reads words written for the person and tries again and again", () => {
+  const said = (state: "judging" | "asking" | "cannot" | "closed" | "open") =>
     describeComputer({
       ...computer,
       here: true,
-      door: { state: "closed", inForce: true, knows: [], reasons: [], words },
-    }),
-  ).toContain(words);
+      door: { state, inForce: true, knows: [], reasons: [], words: "Ellis can't use this Mac." },
+    });
+  expect(said("judging")).toContain("Try once more in a minute");
+  expect(said("asking")).toContain("Try once more in a minute");
+  expect(said("cannot")).toContain("can't find out who came");
+  expect(said("closed")).toContain("has asked its person");
+  expect(said("open")).not.toContain("person to let you in");
 });
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const active = { inForce: true, waits: true, cuts: false, closedFor: [] };
 const line = (value: unknown) => JSON.stringify(value) + "\n";
 const through = async (
-  mode: "old" | "active" | "counting" | "slow",
+  mode: "old" | "active" | "counting" | "slow" | "shut",
   test: (link: {
     session: Session;
     seen: string[];
@@ -352,14 +356,19 @@ const through = async (
       socket.write(line({ read, number }));
     });
   });
-  if (mode !== "counting" && mode !== "old")
+  if (!["counting", "old", "shut"].includes(mode))
     await new Promise<void>((resolve, reject) =>
       watcher.once("error", reject).listen(watch, resolve),
     );
   let received = 0;
   let held: NodeHttp2.ServerHttp2Stream | undefined;
   let window: NodeHttp2.ServerHttp2Stream | undefined;
-  const here = { ...active, waits: mode !== "counting", inForce: mode !== "counting" };
+  const here = {
+    ...active,
+    waits: mode !== "counting",
+    inForce: mode !== "counting",
+    ...(mode === "shut" ? { cuts: true, closedFor: [3] } : {}),
+  };
   const host = NodeHttp2.createServer().on("stream", async (stream, headers) => {
     stream.on("error", () => {});
     const url = new URL(headers[":path"]!, "http://computer");
@@ -485,6 +494,14 @@ it("YC-REWATCH: Across a watcher restart a run waits but Stop, ending a run and 
     expect(closings).toContainEqual(expect.objectContaining({ kind: "unwatched", number: 0 }));
     await run;
     expect(proofs).toEqual(["10.0.0.5", "10.0.0.5"]);
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | last?.cuts && → false &&
+it("YC-SHUTUNWATCHED: A closed computer answers at once also while nobody watches the server; breaks: the Mate's work hangs until somebody watches again", () =>
+  through("shut", async ({ session, seen }) => {
+    const run = askJson(session, "POST", "/runs", {}).catch((error: Error) => error.message);
+    expect(await Promise.race([run, wait(2_000)])).toBe(DOOR_WORDS);
+    expect(seen).not.toContain("/runs");
   }));
 
 // witness: apps/server/src/zerops/computer/attach.ts | error.status === 404 → error.status === 400

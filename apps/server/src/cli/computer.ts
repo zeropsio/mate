@@ -70,6 +70,7 @@ import {
   NOT_ALLOWED_EXIT,
   NOT_OWN_WORK,
   NOT_OWN_WORK_WORDS,
+  doorWords,
   OVER_WORDS,
   parseEnd,
   PICTURE,
@@ -525,9 +526,10 @@ const unlessStopped = async (target: Target, coming: Promise<number>): Promise<n
     const state = session && askJson<HostState>(session, "GET", "/state");
     const computer = (await state?.catch(() => undefined))?.computer;
     session?.close();
-    if (computer?.door?.words) throw new ComputerFailure(computer.door.words, NOT_ALLOWED_EXIT);
     if (computer?.stopped !== undefined) throw new ComputerFailure(STOPPED_WORDS, NOT_ALLOWED_EXIT);
     if (computer?.loan?.over !== undefined) throw new ComputerFailure(OVER_WORDS, NOT_ALLOWED_EXIT);
+    if (computer?.door?.inForce && computer.door.state !== "open")
+      throw new ComputerFailure(doorWords(computer.door.state), NOT_ALLOWED_EXIT);
     throw error;
   }
 };

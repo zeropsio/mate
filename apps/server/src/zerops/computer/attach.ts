@@ -36,6 +36,8 @@ import {
   NOT_THEIR_WORK,
   refusalWords,
   NOT_OWN_WORK,
+  CHECKING_WORDS,
+  DOOR_WORDS,
   NOT_OWN_WORK_WORDS,
   SESSION_WINDOW,
   socketOf,
@@ -337,6 +339,8 @@ export async function* doorStates(session: Session, path: string) {
 
 const COUNTING_MS = 250;
 const READ_MS = 500;
+/** As long as the computer itself holds a begin while it asks who came in. */
+const ASKS_MS = 20_000;
 
 /** The ping follows the bytes whose writes completed. All uploads share what the line can take in a second. */
 const pace = (session: Session) => {
@@ -400,6 +404,7 @@ const followDoor = (
   let old = false;
   let starting: DoorClosing[] | undefined = [];
   let waits = true;
+  let last: DoorHere | undefined;
   let paused: Promise<void> | undefined;
   const close = (path: string) => {
     const reply = askJson<DoorHere>(session, "POST", path);
@@ -431,6 +436,7 @@ const followDoor = (
     try {
       for await (const here of doorStates(session, "/door")) {
         waits = here.waits;
+        last = here;
         if (starting) {
           const queued = starting;
           starting = undefined;
@@ -495,6 +501,17 @@ const followDoor = (
           const hello = watcher.hello;
           const read = await watcher.read(left);
           if (read !== undefined && hello === watcher.hello) break;
+          // Closed there already, or asked about for long: who watches changes nothing of the answer.
+          if (
+            last?.cuts &&
+            (last.closedFor.length || Date.now() - began >= ASKS_MS) &&
+            !asked.closed
+          ) {
+            asked.resume();
+            asked.respond({ ":status": 409 });
+            asked.end(JSON.stringify(last.closedFor.length ? DOOR_WORDS : CHECKING_WORDS));
+            return;
+          }
           await new Promise((resolve) =>
             setTimeout(resolve, Math.max(0, left - (Date.now() - attempt))),
           );

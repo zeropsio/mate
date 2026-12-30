@@ -22,7 +22,7 @@ import { layer, ZeropsComputers } from "../ZeropsComputers.ts";
 import { computerPaths } from "./record.ts";
 import { writeComputerRecord } from "./attach.ts";
 import { readAll } from "./client.ts";
-import type { DoorHere } from "./wire.ts";
+import { DOOR_WORDS, type DoorHere } from "./wire.ts";
 
 const connected = Effect.gen(function* () {
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "doors-"));
@@ -254,35 +254,36 @@ it.live(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/cli/computer.ts | if (computer?.door?.words) → if (computer?.door?.keptOpen)
-it.live("YC-CUTWORDS: A file cut by the door tells the agent the computer's whole reason", () =>
-  Effect.gen(function* () {
-    const { folder, socket } = yield* connected;
-    const words = "Somebody else came in. Ask the person before trying again.";
-    socket.on("stream", (stream, headers) => {
-      if (headers[":path"] === "/state") {
-        stream.end(
-          JSON.stringify({
-            computer: { level: "files", door: { state: "closed", inForce: true, words } },
-            runs: [],
-          }),
+// witness: apps/server/src/cli/computer.ts | computer.door.state !== "open") → computer.door.state === "open")
+it.live(
+  "YC-CUTWORDS: A file cut by the door tells the agent why; breaks: it takes a closed computer for a bad link and tries again",
+  () =>
+    Effect.gen(function* () {
+      const { folder, socket } = yield* connected;
+      socket.on("stream", (stream, headers) => {
+        if (headers[":path"] === "/state") {
+          stream.end(
+            JSON.stringify({
+              computer: { level: "files", door: { state: "closed", inForce: true } },
+              runs: [],
+            }),
+          );
+        } else stream.end("{");
+      });
+      const error = console.error;
+      const said: string[] = [];
+      try {
+        console.error = (message) => said.push(message);
+        const code = yield* Effect.promise(() =>
+          runReportingFailure(["get", "/here", folder], folder, async () => ({
+            cgroup: "0::/system.slice/zerops@mate.service",
+            server: true,
+          })),
         );
-      } else stream.end("{");
-    });
-    const error = console.error;
-    const said: string[] = [];
-    try {
-      console.error = (message) => said.push(message);
-      const code = yield* Effect.promise(() =>
-        runReportingFailure(["get", "/here", folder], folder, async () => ({
-          cgroup: "0::/system.slice/zerops@mate.service",
-          server: true,
-        })),
-      );
-      expect(said).toEqual([words]);
-      expect(code).toBe(77);
-    } finally {
-      console.error = error;
-    }
-  }).pipe(Effect.scoped),
+        expect(said).toEqual([DOOR_WORDS]);
+        expect(code).toBe(77);
+      } finally {
+        console.error = error;
+      }
+    }).pipe(Effect.scoped),
 );

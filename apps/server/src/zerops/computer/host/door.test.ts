@@ -354,6 +354,24 @@ it("DOOR-PAGES: A yes settles one page and only its SSH visits carry over.", asy
   expect(t.door.open()).toBe(false);
 });
 
+// witness: apps/server/src/zerops/computer/host/door.ts | delete next.wanted; →
+it("DOOR-WANTED: A chat asks for its person only after the Mate was refused, also after a restart, until they open it; breaks: every chat asks at each entry, or the one that waits never does", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask();
+  expect(t.door.said().wanted).toBeUndefined();
+  t.door.want();
+  expect(t.door.said().wanted).toBe(true);
+  t.restart();
+  await t.answer({ number: 2, reasons: [change] });
+  expect(t.door.said().wanted).toBe(true);
+  t.door.yes(t.here());
+  expect(t.door.open()).toBe(true);
+  await t.ask([{ ...change, number: 3 }], { number: 3 });
+  expect(t.door.said()).toMatchObject({ state: "closed" });
+  expect(t.door.said().wanted).toBeUndefined();
+});
+
 // witness: apps/server/src/zerops/computer/host/door.ts | from <= began && to → to
 it("DOOR-HELD: Twenty own logins pass, also from the record after a restart, and a visit outside the held time asks.", async () => {
   let answers = true;

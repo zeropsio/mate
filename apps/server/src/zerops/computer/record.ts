@@ -15,6 +15,8 @@ import { askToAllow, listedName } from "@t3tools/shared/macAccess";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { doorWords } from "./wire.ts";
+
 export const ComputerRecord = Schema.Struct({
   id: Schema.String,
   computer: ZeropsComputer,
@@ -183,13 +185,14 @@ export const describeComputer = (
   if (!computer.here) {
     return `${who} is not here now. It comes back by itself when it wakes and has a network, also after a restart. If it does not, the person pastes the line for it from Your computers, in the side panel, on that computer again.`;
   }
-  if (computer.door?.words) return `${who} is connected. ${computer.door.words}`;
   if (computer.stopped !== undefined) {
     return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
   }
   if (computer.loan?.over !== undefined) {
     return `${who} is connected, but the person lent it to you for a time and that is over. Do not try again: they lend it again at that computer, where Your computers, in the side panel, shows how. What you still run there goes on, and its result waits for you until then.`;
   }
+  if (computer.door?.inForce && computer.door.state !== "open")
+    return `${who} is connected. ${doorWords(computer.door.state)}`;
   if (computer.level === "files") {
     const ending = computer.levelEnding ? " What ran there before still ends." : "";
     return `${who} is connected, and the person lets you only exchange files with it: computer copy, computer get and computer list work, nothing can run or open there.${ending} If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.`;
