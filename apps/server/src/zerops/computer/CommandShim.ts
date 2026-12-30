@@ -19,7 +19,7 @@ import { isZeropsEnvironment } from "../ZeropsEnvironment.ts";
 const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** Every word goes after `--`, so an app command's flags pass through the CLI parser untouched. */
-const renderCommandShim = (nodePath: string, entryPath: string): string =>
+export const renderCommandShim = (nodePath: string, entryPath: string): string =>
   `#!/bin/sh\n# Zerops Mate: work on the person's own computer. Run: computer help\nexec ${shellQuote(nodePath)} ${shellQuote(entryPath)} computer -- "$@"\n`;
 
 const installCommandShim = Effect.fn("ComputerCommandShim.install")(function* (input: {

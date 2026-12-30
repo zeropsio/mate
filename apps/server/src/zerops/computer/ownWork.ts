@@ -178,13 +178,18 @@ export const readWork = async (
   return processWork(peer.pid, server, peer.ticks, Date.now(), (id) => processInfo(id, server));
 };
 
+export const isAttach = (args: ReadonlyArray<string>): boolean => {
+  const words = args.slice(args.indexOf("computer") + 1);
+  return words[0] === "--" ? words[1] === "attach" : words[0] === "attach";
+};
+
 /** Ends the `computer attach` that listens at the other end of `connection`; false where none does. */
 export const endAttach = async (connection: NodeStream.Duplex): Promise<boolean> => {
   const peer = await readPeer(connection);
   if (!peer) return false;
   try {
     const args = NodeFS.readFileSync(`/proc/${peer.pid}/cmdline`, "utf8").split("\0");
-    if (args[args.indexOf("computer") + 1] !== "attach") return false;
+    if (!isAttach(args)) return false;
     process.kill(peer.pid);
     return true;
   } catch {
