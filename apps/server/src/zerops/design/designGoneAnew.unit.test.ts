@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import type * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
@@ -252,7 +253,7 @@ const playOther = (kind: "B" | "C") =>
         yield* Effect.sleep("600 millis");
       });
     /** Until the design's folder holds what a write in a copy brings there, however busy it is here. */
-    const until = (holds: Effect.Effect<boolean, unknown>) =>
+    const until = (holds: Effect.Effect<boolean, PlatformError.PlatformError>) =>
       Effect.gen(function* () {
         for (let look = 0; look < 400; look += 1) {
           if (yield* holds.pipe(Effect.orElseSucceed(() => false))) return;
