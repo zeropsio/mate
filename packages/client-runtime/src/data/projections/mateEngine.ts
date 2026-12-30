@@ -1171,12 +1171,28 @@ const LEFT_EMPTY = "Left empty in ";
 /** The engine's record of an ask closed because main's recipe gives the value (`RECIPE_GIVES`). */
 const RECIPE_GIVES = "Given by the recipe in ";
 
+function legacyValueEnding(summary: string) {
+  const notRestarted = NOT_RESTARTED.exec(summary)?.[1];
+  return {
+    how: summary.startsWith(FOUND_THERE)
+      ? "was-there"
+      : summary.startsWith(LEFT_EMPTY)
+        ? "left-empty"
+        : summary.startsWith(RECIPE_GIVES)
+          ? "recipe"
+          : undefined,
+    notRestarted,
+  };
+}
+
 function vaultAskActivity(
   request: Request,
   ask: Extract<RequestAsk, { readonly kind: "vault" | "secret" }>,
   card: string | null,
 ): OrchestrationThreadActivity {
-  const notRestarted = NOT_RESTARTED.exec(request.answer?.summary ?? "")?.[1];
+  const answer = request.answer;
+  const ended =
+    answer === undefined ? undefined : (answer.ended ?? legacyValueEnding(answer.summary));
   const payload: VaultAskActivityPayload = {
     requestId: request.id,
     key: ask.key,
@@ -1191,23 +1207,17 @@ function vaultAskActivity(
           ...(ask.restart === undefined ? {} : { restart: ask.restart }),
           ...(ask.generate === undefined ? {} : { generate: ask.generate }),
         }),
-    state: VAULT_ASK_STATES[request.state] ?? "closed",
+    state: ended?.how === "unknown" ? "closed" : (VAULT_ASK_STATES[request.state] ?? "closed"),
     answer:
-      request.answer === undefined
+      answer === undefined
         ? null
         : {
-            by: request.answer.by,
-            at: request.answer.at,
-            ...(request.answer.summary?.startsWith(FOUND_THERE) === true
-              ? { there: true as const }
-              : {}),
-            ...(request.answer.summary?.startsWith(LEFT_EMPTY) === true
-              ? { empty: true as const }
-              : {}),
-            ...(request.answer.summary?.startsWith(RECIPE_GIVES) === true
-              ? { recipe: true as const }
-              : {}),
-            ...(notRestarted === undefined ? {} : { notRestarted }),
+            by: answer.by,
+            at: answer.at,
+            ...(ended?.how === "was-there" ? { there: true } : {}),
+            ...(ended?.how === "left-empty" ? { empty: true } : {}),
+            ...(ended?.how === "recipe" ? { recipe: true } : {}),
+            ...(ended?.notRestarted === undefined ? {} : { notRestarted: ended.notRestarted }),
           },
   };
   return activity(

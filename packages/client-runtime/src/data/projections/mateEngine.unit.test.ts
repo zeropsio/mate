@@ -1,12 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
 import { AtomRegistry } from "effect/reactivity";
-import type {
-  ConversationRow,
-  ConversationStands,
-  Item,
+import * as Schema from "effect/Schema";
+import {
+  type ConversationRow,
+  type ConversationStands,
+  type Item,
   Request,
-  RunRecord,
+  type RunRecord,
 } from "@t3tools/contracts";
 import {
   engineConversationId,
@@ -132,44 +133,75 @@ function held(
 const thread = (state: AccountState, at: EngineConversationKey = key) =>
   Option.getOrNull(engineThread.derive(readsOfState(state), at).data);
 
+const decodeRequest = Schema.decodeUnknownSync(Request);
+const valueRequest = engineRequest(run1, 1, {
+  kind: "vault",
+  key: "OPTIONAL_X",
+  scope: { kind: "shared" },
+  sensitive: true,
+  reason: "The mailer reads it.",
+});
+const valueCard = (
+  summary: string,
+  ended?: NonNullable<Request["answer"]>["ended"] | { how: "future" },
+  state: Request["state"] = "declined",
+) =>
+  thread(
+    held({
+      runs: [engineRun(key.conversationId, 1)],
+      requests: [
+        decodeRequest({
+          ...valueRequest,
+          state,
+          answer: {
+            by: valueRequest.principal,
+            at: 9,
+            summary,
+            ...(ended === undefined ? {} : { ended }),
+          },
+        }),
+      ],
+    }),
+  )?.activities.find(({ id }) => id === `${run1}/q/1#vault`)?.payload;
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | answer.ended ?? legacyValueEnding(answer.summary) → legacyValueEnding(answer.summary)
+it("PJ-VALUEENDING: A value card keeps its ending when the summary changes and treats an unfamiliar ending as closed", () => {
+  expect(valueCard("Changed", { how: "left-empty" })).toMatchObject({ answer: { empty: true } });
+  expect(valueCard("Changed", { how: "recipe" })).toMatchObject({ answer: { recipe: true } });
+  expect(valueCard("Changed", { how: "was-there" }, "answered")).toMatchObject({
+    state: "saved",
+    answer: { there: true },
+  });
+  expect(valueCard("Changed", { how: "given", notRestarted: "api" }, "answered")).toMatchObject({
+    state: "saved",
+    answer: { notRestarted: "api" },
+  });
+  const refused = valueCard("Left empty in Shared; api didn't restart", { how: "declined" });
+  expect(refused).not.toHaveProperty("answer.empty");
+  expect(refused).not.toHaveProperty("answer.notRestarted");
+  expect(valueCard("Already in Shared", { how: "future" }, "answered")).toMatchObject({
+    state: "closed",
+  });
+  expect(valueCard("Already in Shared; api didn't restart", undefined, "answered")).toMatchObject({
+    answer: { there: true, notRestarted: "api" },
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const LEFT_EMPTY = "Left empty in "; → const LEFT_EMPTY = "Empty in ";
 it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty, or the recipe gives now, reads so on its card, and one merely put off does neither; breaks: the card says Not now over a value that was settled", () => {
-  const answerOf = (summary: string) =>
-    thread(
-      held({
-        runs: [engineRun("thread-ada", 1)],
-        requests: [
-          engineRequest(
-            run1,
-            1,
-            {
-              kind: "vault",
-              key: "OPTIONAL_X",
-              scope: { kind: "shared" },
-              sensitive: true,
-              reason: "The mailer reads it.",
-            },
-            {
-              state: "declined",
-              answer: { by: { kind: "person", subject: "user-ada" }, at: 9, summary },
-            } as Partial<Request>,
-          ),
-        ],
-      }),
-    )?.activities.find(({ id }) => id === `${run1}/q/1#vault`)?.payload;
-  expect(answerOf("Left empty in Shared/OPTIONAL_X")).toMatchObject({
+  expect(valueCard("Left empty in Shared/OPTIONAL_X")).toMatchObject({
     state: "declined",
     answer: { empty: true },
   });
-  expect(answerOf("Given by the recipe in Production · Shared/OPTIONAL_X")).toMatchObject({
+  expect(valueCard("Given by the recipe in Production · Shared/OPTIONAL_X")).toMatchObject({
     state: "declined",
     answer: { recipe: true },
   });
-  expect(answerOf("Declined")).toMatchObject({
+  expect(valueCard("Declined")).toMatchObject({
     answer: { at: 9, by: { kind: "person", subject: "user-ada" } },
   });
   for (const mark of ["empty", "recipe"])
-    expect(answerOf("Declined")).not.toHaveProperty(`answer.${mark}`);
+    expect(valueCard("Declined")).not.toHaveProperty(`answer.${mark}`);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const goesBack = waits !== null && ownWords(item.from); → const goesBack = waits !== null;
