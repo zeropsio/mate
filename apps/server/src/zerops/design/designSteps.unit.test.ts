@@ -3662,6 +3662,44 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |               : one.over === true →               : false
+it("DG-WORDSOVERTOLD: Ana's typing whose words gave way to Mira's write of the line is told as a change, by her own words: Mira changed them, nothing was deleted; breaks: she reads “Mira deleted “Body Mira8”, which you changed”, wrong twice", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const mira = { kind: "mate" as const, id: "mira", name: "Mira" };
+  const text = "<body>\n  <p>Body Mira8</p>\n</body>\n";
+  const now = { text, ids: idsOf(text, "p0") };
+  const para = [...now.ids.values()][1]!;
+  const step = {
+    seat: "juno.ana",
+    clock: 4,
+    file: HOME,
+    ops: [{ op: "runs" as const, id: para, from: ["Body Juno7"], to: ["Ana3 anapara3"] }],
+  };
+  const write = {
+    seat: "mira",
+    clock: 5,
+    file: HOME,
+    ops: [{ op: "text" as const, id: para, from: "Body Juno7", to: "Body Mira8" }],
+  };
+  const lost = {
+    mine: { step, by: ana },
+    op: step.ops[0]!,
+    by: { seat: "mira", clock: 5 },
+    over: true as const,
+  };
+  const [note] = lostNotes(
+    [lost],
+    (by) => (by.seat === "mira" ? mira : undefined),
+    (one) => lostName(one, [step, write], now),
+    () => false,
+    mira,
+  );
+  assert.deepStrictEqual(
+    [note!.of, note!.label, note!.kind, note!.who],
+    ["words", "Ana3 anapara3", "both", [mira]],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |                 ? "variable" →                 ? "all"
 it("DG-VARIABLETOLD: Ana's colour an agent's write set otherwise is told to her as the variable it is, by its name, beside who changed it after her; breaks: she reads that the agent changed theme.css, and not which colour", () => {
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "mira" };

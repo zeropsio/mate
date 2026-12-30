@@ -1424,6 +1424,7 @@ function wordsLaid(
           step: typed.one.step,
           op: typed.one.op,
           by: { seat: whole.one.stamp.seat, clock: whole.one.stamp.clock },
+          over: true,
         });
         continue;
       }
@@ -1480,9 +1481,15 @@ function wordsLaid(
             ...(other === undefined
               ? {}
               : { by: { seat: other.one.stamp.seat, clock: other.one.stamp.clock } }),
+            over: true,
           });
         else if (other !== undefined)
-          lose({ step: other.one.step, op: other.one.op, by: { seat: at.seat, clock: at.clock } });
+          lose({
+            step: other.one.step,
+            op: other.one.op,
+            by: { seat: at.seat, clock: at.clock },
+            over: true,
+          });
       }
     } else if (kind === "redo") {
       const again = layOver(typed.from, typed.to, now, () => false);
@@ -2856,6 +2863,8 @@ export interface LostOp {
   readonly kept?: "saved" | "unsaved";
   /** The line `by` changed the words of around the thing, not the thing (`lineChangedBy`). */
   readonly line?: Id;
+  /** A typing whose words gave way to `by`'s on the same line: changed, never taken away. */
+  readonly over?: true;
 }
 
 const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);

@@ -3871,13 +3871,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : hand.name;
         },
         (one) =>
-          tookBack(one)
-            ? "took back"
-            : steps
-                  .find((step) => step.seat === one.by?.seat && step.clock === one.by.clock)
-                  ?.ops.some((op) => op.op === "delete")
-              ? "deleted"
-              : "changed",
+          one.over === true
+            ? "changed"
+            : tookBack(one)
+              ? "took back"
+              : steps
+                    .find((step) => step.seat === one.by?.seat && step.clock === one.by.clock)
+                    ?.ops.some((op) => op.op === "delete")
+                ? "deleted"
+                : "changed",
       );
       let words = kept;
       const rewritten = anew.flatMap(({ file, who, whole, conversation }) =>

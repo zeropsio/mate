@@ -54,6 +54,7 @@ import {
   valueKeyOf,
   worksOn,
 } from "@t3tools/shared/design/ops";
+import { wordsIn } from "@t3tools/shared/design/words";
 
 import type { DesignCopy, Mine, Theirs } from "./designRecord.ts";
 import { contentId } from "./designFiles.ts";
@@ -701,6 +702,8 @@ export interface LostHere {
   readonly gone?: true;
   /** An undo not taken back because `by` changed the words of this line around its thing. */
   readonly line?: Id;
+  /** Her typing's words gave way to `by`'s on the same line (`LostOp.over`): changed, not deleted. */
+  readonly over?: true;
   /** Its thing was made by another Mate's step let go here unsaved (`unsaved`), by `madeBy`'s hand. */
   readonly unsaved?: { readonly madeBy?: DesignBy };
   /**
@@ -1010,7 +1013,7 @@ export const untoldLost = (
   told: Set<string>,
   heard: (stamp: { readonly seat: string; readonly clock: number }) => boolean,
 ): Array<LostHere> =>
-  lost.filter(({ mine, op, by }) => {
+  lost.filter(({ mine, op, by, over }) => {
     if (
       by === undefined &&
       namedBy(op).some((id) => {
@@ -1021,7 +1024,15 @@ export const untoldLost = (
       return false;
     const keys = [lossKey(mine.step, mine.step.ops.indexOf(op), false)];
     if (by !== undefined && mine.by?.kind === "person" && "id" in op)
-      keys.push(thingLossKey(mine.step.file, op.id, seatOf(mine.by.id, mine.step), by, "gone"));
+      keys.push(
+        thingLossKey(
+          mine.step.file,
+          op.id,
+          seatOf(mine.by.id, mine.step),
+          by,
+          over === true ? "both" : "gone",
+        ),
+      );
     if (keys.some((key) => told.has(key))) return false;
     for (const key of keys) told.add(key);
     return true;
@@ -3277,10 +3288,16 @@ export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName 
  * in the step that made it or brought it back (taken away by its maker's undo). Null for none.
  */
 export const lostName = (
-  { op, by, mine, id: given, line }: LostHere,
+  { op, by, mine, id: given, line, over }: LostHere,
   steps: ReadonlyArray<OpStep>,
   now: IdText | null,
 ): ThingName | null => {
+  // A typing whose words gave way: said by her own words, never by those that stand.
+  if (over === true && (op.op === "runs" || op.op === "text")) {
+    const tag = now === null ? undefined : nameIn(now.text, [...now.ids.values()], op.id)?.tag;
+    const label = (op.op === "text" ? op.to : wordsIn(op.to).join(" ")).trim();
+    return { label, ...(tag === undefined ? {} : { tag }) };
+  }
   // An undo that did not stand names the first thing its step put in (a page's has none).
   const undone =
     op.op === "undo"
@@ -3327,11 +3344,11 @@ export const lostName = (
 
 /**
  * What a person is told of their ops that found no place (law 7), in one word (`kind`): `gone`
- * where a deletion took the thing away, `undone` where its maker's undo did, naming whoever made
- * that step; `since` for an undo refused because somebody built on what it would take
- * (`builtOn`), and for one the fold does not let stand (a page another drew in since); else
- * `unplaced`, nobody named. `handOf` says
- * whose hand a step was, `nameOf` what the thing is called where it last stood here.
+ * where a deletion took the thing away, `undone` where its maker's undo did, `both` where her
+ * typing's words gave way to another's on the line (`over`), naming whoever made that step;
+ * `since` for an undo refused because somebody built on what it would take (`builtOn`), and for
+ * one the fold does not let stand (a page another drew in since); else `unplaced`, nobody named.
+ * `handOf` says whose hand a step was, `nameOf` what the thing is called where it last stood here.
  */
 export const lostNotes = (
   lost: ReadonlyArray<LostHere>,
@@ -3380,9 +3397,11 @@ export const lostNotes = (
             ? one.after
             : by === undefined
               ? "unplaced"
-              : tookBack(one)
-                ? "undone"
-                : "gone",
+              : one.over === true
+                ? "both"
+                : tookBack(one)
+                  ? "undone"
+                  : "gone",
       ...(one.after === undefined ? {} : { after: true as const }),
       ...(one.gone === true ? { gone: true as const } : {}),
       ...(one.unsaved === undefined ? {} : { unsaved: true as const }),
@@ -3520,7 +3539,7 @@ export function putTogether(input: {
   };
   for (const one of input.mine) {
     const key = stepFileKey(one.step);
-    for (const { op, by, kept, line } of lostBy.get(key) ?? []) {
+    for (const { op, by, kept, line, over } of lostBy.get(key) ?? []) {
       const gone = by === undefined ? madeByDropped(op) : undefined;
       lost.push({
         mine: one,
@@ -3528,6 +3547,7 @@ export function putTogether(input: {
         ...(by === undefined ? {} : { by }),
         ...(kept === undefined ? {} : { kept }),
         ...(line === undefined ? {} : { line }),
+        ...(over === undefined ? {} : { over }),
         ...(gone === undefined ? {} : { unsaved: { madeBy: gone.by } }),
       });
     }
@@ -3541,13 +3561,14 @@ export function putTogether(input: {
   const unsaved = new Set(input.mine.map(({ step }) => stepFileKey(step)));
   for (const step of input.log)
     if (!unsaved.has(stepFileKey(step)))
-      for (const { op, by, kept, line } of lostBy.get(stepFileKey(step)) ?? [])
+      for (const { op, by, kept, line, over } of lostBy.get(stepFileKey(step)) ?? [])
         lost.push({
           mine: { step },
           op,
           ...(by === undefined ? {} : { by }),
           ...(kept === undefined ? {} : { kept }),
           ...(line === undefined ? {} : { line }),
+          ...(over === undefined ? {} : { over }),
         });
   // What each text of `see` holds: what the project's saves hold of that file, and the steps of
   // this Mate's and the others' live ones on it that it folded (those let go are not). Steps of a
