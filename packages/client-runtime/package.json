@@ -7,6 +7,10 @@
       "types": "./src/pendingRequests.ts",
       "default": "./src/pendingRequests.ts"
     },
+    "./connection/clientPresentation": {
+      "types": "./src/connection/clientPresentation.ts",
+      "default": "./src/connection/clientPresentation.ts"
+    },
     "./connection": {
       "types": "./src/connection/index.ts",
       "default": "./src/connection/index.ts"
@@ -114,6 +118,10 @@
     "./state/vcs": {
       "types": "./src/state/vcs.ts",
       "default": "./src/state/vcs.ts"
+    },
+    "./zerops/browserKey": {
+      "types": "./src/zerops/hq/browserKey.ts",
+      "default": "./src/zerops/hq/browserKey.ts"
     },
     "./zerops": {
       "types": "./src/zerops/index.ts",

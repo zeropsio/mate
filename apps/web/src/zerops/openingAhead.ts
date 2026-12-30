@@ -11,9 +11,10 @@
  * The frame's first answer may be a session that has ended or is about to be renewed, which ends the
  * token at once. So one with less than `SESSION_LEFT_MS` is not used: the frame says the renewed
  * one next. When Zerops HQ names another person than the kept sign-in, or nobody, that sign-in's
- * connection closes untaken. The boot entry writes nothing: what it read reaches storage only
- * through the app.
+ * connection closes untaken. The boot entry stores only the browser's own key. The app keeps the sessions.
  */
+import { browserName } from "@t3tools/client-runtime/connection/clientPresentation";
+import { prepare } from "@t3tools/client-runtime/zerops/browserKey";
 import { browserTransportFetch } from "@t3tools/client-runtime/data/browserFetch";
 import {
   addressAhead,
@@ -34,6 +35,7 @@ import { appPathOf } from "../basePath";
 import { APP_VERSION } from "../branding";
 import { isElectron } from "../env";
 import { isHostedStaticApp } from "../hostedPairing";
+import { inShell } from "../shell";
 import { MAY_LEAVE, noRenewalUnderWay } from "./sessionRenewal";
 import { tabStorage } from "./tabSelection";
 import { makeZeropsHqClient } from "./zeropsHqClient";
@@ -54,10 +56,14 @@ export const zeropsApiBase = () =>
 const lasts = (view: SessionView): boolean =>
   Date.parse(view.expiresAt) - Date.now() > SESSION_LEFT_MS;
 
+export const doorBrowserName = () =>
+  browserName(navigator, isElectron ? "desktop" : inShell() ? "phone" : "web");
+
 /** The page as its address opens it. */
 function pageOpening(): HqAheadPage {
   const pathname = appPathOf(window.location.pathname);
   return {
+    browserName: doorBrowserName(),
     hqOrigin: import.meta.env.VITE_HQ_ORIGIN ?? "",
     storage: tabStorage,
     pathname,
@@ -71,6 +77,7 @@ function pageOpening(): HqAheadPage {
 
 /** Begins the page's opening; called once, by the boot entry. */
 export function beginOpening(): void {
+  prepare();
   const opening = pageOpening();
   const owner = keptOwner(tabStorage);
   if (owner !== null) openHqStreamAhead(opening, owner, null);

@@ -18,7 +18,7 @@
  *
  * It is taken only by the person, organization and session it was opened for. If nothing opens, the
  * connection fails or nobody takes it, the client opens its own and says what went wrong there. A
- * session nobody took is ended at HQ. Nothing here is written to the browser's storage.
+ * session nobody took is ended at HQ. Only the browser's own key persists across sign-outs.
  *
  * An address may name something another of the person's organizations holds (`AddressNames`). HQ says
  * so: its door opens the organization that holds it, and a socket opened with a kept session hears
@@ -50,6 +50,7 @@ import {
   type ZeropsMembershipRow,
   type ZeropsOrganizationAhead,
 } from "../../zerops/accountScope.ts";
+import { prove, type DoorBrowser } from "../../zerops/hq/browserKey.ts";
 import { addressNames, type AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
   appDetailScope,
@@ -71,6 +72,7 @@ interface StreamSocket {
 
 /** What HQ's door answers (`POST /api/door`, mate-hq `spec/sign-in.md`). */
 export interface DoorAhead {
+  readonly browser?: DoorBrowser;
   readonly session: string;
   readonly expiresAt: string;
   readonly orgId: string;
@@ -405,6 +407,7 @@ const page = globalThis as { __mateHqStreamAhead?: OpenedAhead | null };
 
 /** What the page's one opening is made for. */
 export interface HqAheadPage {
+  readonly browserName: string;
   /** Where HQ is, as the build names it. */
   readonly hqOrigin: string;
   /** What the browser keeps, this tab's own organization ahead of the account's last. */
@@ -492,18 +495,24 @@ export function openHqStreamAhead(
   if (access === null) return;
   // A refusal or a failure is the client's own sign-in's to hear: it asks again.
   let chooses = false;
-  const door = fetch(`${address}/api/door`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      accessToken: access.accessToken,
-      expiresAt: access.expiresAt,
-      ...(orgId === null ? {} : { orgId }),
-      ...(names === null ? {} : { names }),
-      ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
-    }),
-    signal: AbortSignal.timeout(DOOR_MS),
-  })
+  const signal = AbortSignal.timeout(DOOR_MS);
+  const { accessToken, expiresAt } = access;
+  const door = prove(accessToken, opening.browserName)
+    .then((browser) =>
+      fetch(`${address}/api/door`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken,
+          expiresAt,
+          browser,
+          ...(orgId === null ? {} : { orgId }),
+          ...(names === null ? {} : { names }),
+          ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
+        }),
+        signal,
+      }),
+    )
     .then((response) => {
       chooses = response.status === DOOR_CHOOSES;
       return response.ok ? (response.json() as Promise<DoorAhead>) : null;

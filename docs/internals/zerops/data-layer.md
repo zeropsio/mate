@@ -14,6 +14,8 @@ The exceptions are the last visit's names, faces and offered models (`mateIdenti
 it shows and no page text (`designMemory`, the last ten designs and 30 MB at most): a page draws them
 until their source answers, and nothing is sent or edited on them. The design's is forgotten at
 sign-out and when its Mate says it is gone or refused.
+The browser keeps one P-256 pair with a non-extractable private key per origin in IndexedDB across accounts and sign-outs.
+If storage fails, only this window keeps the pair.
 A family may declare a display label safe to retain after deletion or denial.
 A remembered value grants no access. Each write is authorized by its owner when it runs.
 

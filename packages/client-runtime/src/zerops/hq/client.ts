@@ -1,3 +1,4 @@
+import type { DoorBrowser } from "./browserKey.ts";
 import { ObserveCredential } from "./observeCredential.ts";
 import type { ReadAccessOutcome } from "./readAccess.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
@@ -52,10 +53,10 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
 /**
  * HQ's API as the client calls it (`mate-hq spec/protocol.md`), through HQ's door.
  *
- * A person signs in with their Zerops access token and its expiry (`POST /api/door {accessToken,
- * expiresAt, orgId}`, in the body only) and HQ answers a session of its own, which ends no later
- * than that token, which this client sends as `Authorization:
- * Bearer` and renews before it ends with the same request and a current token, keeping its id.
+ * A person signs in at `POST /api/door` with their Zerops access token, its expiry and the organization.
+ * The browser signs a digest of that request's token and sends `browser: {}` if it has no proof.
+ * HQ issues a session that ends no later than the token. The client sends it as a bearer and
+ * renews it through the door with a current token.
  * Create, an operation's Continue, hand-over and take-over replace also carry the access token for
  * HQ’s Zerops writes; a take-over list read carries it for HQ's Zerops read.
  * Where the account keeps it (`kept`), a load presents the kept session before any sign-in.
@@ -1793,6 +1794,7 @@ const WRITE_TIMEOUT_MS = 45_000;
 const RENEW_BEFORE_MS = 15 * 60_000;
 
 interface DoorAnswer {
+  readonly browser?: DoorBrowser;
   readonly session: string;
   readonly expiresAt: string;
 }
@@ -2310,6 +2312,7 @@ export function makeHqApi(input: {
   /** HQ's origin, as its anchor or the build's configuration names it. */
   readonly address: string;
   readonly fetch: FetchImplementation;
+  readonly prove?: (accessToken: string) => Promise<object>;
   /**
    * The person's Zerops access token and its expiry. `refused`, the token HQ answered `401
    * zerops_person_required` to, asks Zerops for a new one first unless a renewal has already
@@ -2414,6 +2417,7 @@ export function makeHqApi(input: {
           ...(renewing === undefined ? {} : { headers: { Authorization: `Bearer ${renewing}` } }),
           body: JSON.stringify({
             accessToken: access.token,
+            ...(input.prove === undefined ? {} : { browser: await input.prove(access.token) }),
             expiresAt: access.expiresAt,
             orgId: input.orgId,
             ...(build === undefined ? {} : { [DOOR_BUILD_KEY]: build }),

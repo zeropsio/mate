@@ -32,8 +32,10 @@ import {
 import type { ZeropsApiClient } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
+import { prove } from "@t3tools/client-runtime/zerops/browserKey";
 import { hqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import { mateTicketAhead } from "@t3tools/client-runtime/data/mateTicketAhead";
+import { doorBrowserName } from "./openingAhead";
 import { endHqSession, keptHqSessions } from "./keptSessions";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
 import { reloadForWire } from "~/lib/newVersion";
@@ -116,6 +118,7 @@ export function accountHqApi(
     },
     isCurrent,
     accessToken,
+    prove: (token) => prove(token, doorBrowserName()),
     orgId: clientId,
     // The page's boot entry may have begun this HQ's opening already (`openingAhead.ts`).
     ...(ahead === null

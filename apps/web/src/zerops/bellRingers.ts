@@ -3,7 +3,7 @@
  * iPhone app by Apple's address for it (`window.mateShell.bell`). What a device that rings means for
  * its account is `bellDevice.ts`'s.
  */
-import { clientPresentationMetadata } from "@t3tools/client-runtime/connection";
+import { browserName, handheldName } from "@t3tools/client-runtime/connection/clientPresentation";
 import type { ShellBell } from "@t3tools/contracts";
 import {
   BELL_LABEL_MAX,
@@ -49,17 +49,9 @@ export interface Ringer {
 /** How long a press waits for the worker to run, and then for the push service. */
 const STEP_MS = 20_000;
 
-const presentation = () =>
-  clientPresentationMetadata({
-    appVersion: "0.0.0",
-    hosted: true,
-    identity: navigator,
-  });
-
 /** The device a person holds where they call it by its name; `null` where they mean the browser. */
 export function handheld(): "iPhone" | "iPad" | null {
-  const { os, deviceType } = presentation();
-  return os !== "iOS" ? null : deviceType === "tablet" ? "iPad" : "iPhone";
+  return handheldName(navigator);
 }
 
 /** What stands before anything is asked. */
@@ -99,10 +91,7 @@ async function subscribe(worker: ServiceWorkerRegistration, key: string): Promis
 }
 
 const browser: Ringer = {
-  label: () => {
-    const { browser: name, os } = presentation();
-    return `${name} on ${handheld() ?? os}`.slice(0, BELL_LABEL_MAX);
-  },
+  label: () => browserName(navigator, "web").slice(0, BELL_LABEL_MAX),
   keyIn: ({ key }) => key,
   ability: async () => bellAbility(),
   permission: async () =>
@@ -124,7 +113,7 @@ const browser: Ringer = {
 };
 
 const phone = (bell: ShellBell): Ringer => ({
-  label: () => `Mate on ${handheld() ?? "iPhone"}`,
+  label: () => browserName(navigator, "phone"),
   // A build under another id would be refused by Apple at every ring.
   keyIn: ({ iphone }) => (iphone === bell.app ? iphone : null),
   ability: async () => ((await bell.permission()) === "denied" ? "blocked" : "can"),

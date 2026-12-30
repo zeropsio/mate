@@ -41,6 +41,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // pick made before leaving runs on return (design D1/D2: in the browser, never in HQ).
   "apps/web/src/components/zerops/github/githubTripPress.ts",
   "apps/web/src/zerops/keptSessions.ts",
+  "packages/client-runtime/src/zerops/hq/browserKey.ts",
   // The first frame follows whether this browser holds a session, never what a source said.
   "apps/web/src/zerops/bootFrame.ts",
   // The tab's reads of the kept sign-in and organization, for the app and the page's boot entry.

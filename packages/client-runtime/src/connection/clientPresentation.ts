@@ -55,6 +55,18 @@ function browserDeviceType(identity: BrowserIdentity): AuthClientMetadataDeviceT
   return "desktop";
 }
 
+export function handheldName(identity: BrowserIdentity): "iPhone" | "iPad" | null {
+  if (browserClientOs(identity) !== "iOS") return null;
+  return browserDeviceType(identity) === "tablet" ? "iPad" : "iPhone";
+}
+
+export function browserName(identity: BrowserIdentity, surface: "web" | "desktop" | "phone") {
+  if (surface === "desktop") return "Mate app on macOS";
+  const device = handheldName(identity);
+  if (surface === "phone") return `Mate on ${device ?? "iPhone"}`;
+  return `${browserFamily(identity.userAgent)} on ${device ?? browserClientOs(identity)}`;
+}
+
 export function clientPresentationMetadata(input: {
   readonly appVersion: string;
   readonly hosted: boolean;
