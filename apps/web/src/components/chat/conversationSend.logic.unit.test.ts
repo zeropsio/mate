@@ -1,4 +1,9 @@
 import {
+  agentAdmission,
+  isZeropsInstanceRunnable,
+  resolveZeropsProviderAvailability,
+} from "@t3tools/client-runtime/data";
+import {
   CommandId,
   CrewHandle,
   EnvironmentId,
@@ -6,8 +11,10 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ServerProvider,
   ThreadId,
   TurnId,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { type ComposerSendIds, useComposerDraftStore } from "../../composerDraftStore";
@@ -17,7 +24,12 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import {
+  deriveProviderInstanceEntries,
+  NO_PROVIDER_MODEL_SELECTION,
+} from "../../providerInstances";
 import { callBoxOf } from "../../zerops/voice/call/callBox";
+import { resolveComposerProviderSelection } from "../ChatView.logic";
 import { carryTypedAnswerToDraft } from "./carryTypedAnswer";
 import {
   composerSendIds,
@@ -27,6 +39,7 @@ import {
   savedSendOf,
   sendRoute,
 } from "./conversationSend.logic";
+import { leftSendComposer, newConversationHere } from "./leftSend.logic";
 
 type Input = Parameters<typeof sendRoute>[0];
 
@@ -114,6 +127,109 @@ it("CS2: A standalone MCP command opens the conversation’s Tools even without 
       admission: { canSend: false, sendBlockReason: "Sign in first." },
     }).kind,
   ).toBe("mcp");
+});
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | draft.promotedTo || input.sendWaits → draft.promotedTo
+it("CS-LEFTAUTH: A first send waits for sign-in after the person leaves and uses the admitted login or reports the refusal; breaks: it sends to a signed-out login", () => {
+  const draft = { ...thread, threadId, logicalProjectKey: "app" };
+  const content = {
+    prompt: running.prompt,
+    images: [],
+    files: [],
+    terminalContexts: [],
+    reviewComments: [],
+  };
+  const viewerSubject = ZeropsUserId.make("viewer");
+  const first = ProviderInstanceId.make("claudeAgent");
+  const second = modelSelection.instanceId;
+  const providers = [first, second].map((id): ServerProvider => ({
+    instanceId: id,
+    driver: ProviderDriverKind.make(id),
+    enabled: true,
+    installed: true,
+    status: "ready",
+    version: "1",
+    auth: { status: "unknown" },
+    checkedAt: createdAt,
+    models: [],
+    skills: [],
+    slashCommands: [],
+  }));
+  const entries = deriveProviderInstanceEntries(providers);
+  const known = (otherReady: boolean) =>
+    ({
+      state: "known",
+      value: {
+        available: true,
+        agents: (["claude-code", "codex"] as const).map((agentId) => {
+          const ready = otherReady && agentId === "codex";
+          return {
+            agentId,
+            credPresent: ready,
+            flagOAuth: ready,
+            flagToken: false,
+            providerAuth: ready ? "authenticated" : "unknown",
+            state: ready ? "authorized" : "not-authorized",
+            ...(ready ? { authorizedBy: { subject: viewerSubject } } : {}),
+          } as const;
+        }),
+      },
+      asOf: { ordinal: 1, atMs: 0 },
+      coverage: "complete",
+      freshness: { kind: "live" },
+    }) as const;
+  const cells = [
+    [{ state: "reading", sinceMs: 0, attempt: 1 }, "wait"],
+    [known(true), "turn"],
+    [known(false), "refused"],
+  ] as const;
+  for (const [read, expected] of cells) {
+    const availability = resolveZeropsProviderAvailability({ entries, agentAuth: read });
+    const { selectedProviderEntry: entry } = resolveComposerProviderSelection({
+      entries,
+      candidateInstanceIds: [first],
+      threadDriver: null,
+      zerops: {
+        available: availability !== undefined,
+        isAgentRunnable: (id) => isZeropsInstanceRunnable(availability, id),
+      },
+    });
+    const admission = agentAdmission({
+      environmentId,
+      instanceId: entry?.instanceId ?? first,
+      viewerSubject,
+      read,
+      owner: null,
+      providers,
+      mateName: "This Mate",
+    });
+    const fallback = {
+      modelSelection: entry
+        ? { ...modelSelection, instanceId: entry.instanceId }
+        : NO_PROVIDER_MODEL_SELECTION,
+      runtimeMode: thread.runtimeMode,
+    };
+    const facts = { draft, press: undefined, fallback, sendWaits: admission.sendWaits };
+    const opens = newConversationHere({ ...facts, listRead: true, listed: false });
+    if (expected === "wait") {
+      expect(opens).toBeNull();
+      continue;
+    }
+    const route = sendRoute({
+      ...running,
+      thread: opens ?? undefined,
+      phase: "ready",
+      isServerThread: false,
+      composer: leftSendComposer(content, fallback.modelSelection, providers),
+      admission,
+    });
+    expect(route.kind).toBe(expected);
+    if (expected === "turn") expect(opens?.modelSelection.instanceId).toBe(second);
+    if (expected === "refused") {
+      expect(admission.sendBlockReason).toContain("needs a sign-in");
+      expect(route).toMatchObject({ why: admission.sendBlockReason });
+    }
+  }
 });
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | composer.selectedProvider === "codex" && → input.phase !== "running" && composer.selectedProvider === "codex" &&

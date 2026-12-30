@@ -6,6 +6,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import {
+  agentAdmission,
   isZeropsInstanceRunnable,
   resolveZeropsProviderAvailability,
 } from "@t3tools/client-runtime/data";
@@ -70,6 +71,7 @@ import {
 import {
   applyProviderInstanceSettings,
   deriveProviderInstanceEntries,
+  NO_PROVIDER_MODEL_SELECTION,
   sortProviderInstanceEntries,
 } from "../../providerInstances";
 import { derivePhase } from "../../session-logic";
@@ -90,7 +92,8 @@ import { NO_MATE_ROW } from "../../zerops/mateRowFallback";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
 import { useSendBack } from "../../zerops/sendBack";
 import { stayedTitle, tellSendStayed } from "../../zerops/sendStayed";
-import { useMateReadOnly } from "../../zerops/useMateReadOnly";
+import { useMateSignIn } from "../../zerops/useMateSignIn";
+import { useMateStandUp } from "../../zerops/useMateStandUp";
 import { useMateWrite } from "../../zerops/useMateWrite";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { useZeropsMate } from "../../zerops/useZeropsMates";
@@ -117,6 +120,7 @@ import {
   type PressSettings,
 } from "./leftSend.logic";
 import { landAim, letGoOfSent, settleFailedSend } from "./savedSendRecovery";
+import { useConversationAccess } from "./useConversationAccess";
 
 interface LeftSendProps {
   /** The key its draft stands under: its conversation's, or a new conversation's own. */
@@ -175,7 +179,7 @@ function useLeftConversation(
   const project = useProject(projectId === undefined ? null : { environmentId, projectId });
   // Where its attachments upload to, kept read as its page keeps it: an upload reads it once.
   usePreparedConnection(environmentId);
-  const readOnly = useMateReadOnly(environmentId);
+  const { access, readOnly } = useConversationAccess(environmentId, mate);
   // A Mate named with `@` that works on this application is told as this Mate's colleague on it.
   const orgId = useAccountOrgId();
   const row = useProjection(
@@ -188,6 +192,16 @@ function useLeftConversation(
   const ownAppId = row.application?.id;
   const composer = draft && !shell && !press ? heldDraft : null;
   const agentAuth = useZeropsAgentAuth(composer ? environmentId : null);
+  const mateSignIn = useMateSignIn(
+    composer && mate.kind === "mate" ? mate.mate.projectId : undefined,
+  );
+  const { holdsComposer } = useMateStandUp({
+    environmentId: composer ? environmentId : null,
+    threadRef: null,
+    messageCount: 0,
+    runs: [],
+    live: listRead,
+  });
   const defaultModel = project?.defaultModelSelection ?? settings.defaultModelSelection;
   const fallback = useMemo(() => {
     if (!composer || !draft || !config) return undefined;
@@ -207,7 +221,13 @@ function useLeftConversation(
         isAgentRunnable: (id) => isZeropsInstanceRunnable(availability, id),
       },
     });
-    if (!entry) return undefined;
+    const runtimeMode = composer.runtimeMode ?? draft.runtimeMode;
+    if (!entry)
+      return {
+        modelSelection: NO_PROVIDER_MODEL_SELECTION,
+        runtimeMode,
+        instanceId: defaultModel?.instanceId ?? composer.activeProvider ?? entries[0]?.instanceId,
+      };
     const { instanceId, driverKind } = entry;
     const { selectedModel, modelOptions } = deriveEffectiveComposerModelState({
       draft: composer,
@@ -228,19 +248,33 @@ function useLeftConversation(
     });
     return {
       modelSelection: createModelSelection(instanceId, selectedModel, modelOptionsForDispatch),
-      runtimeMode: composer.runtimeMode ?? draft.runtimeMode,
+      runtimeMode,
+      instanceId,
     };
   }, [agentAuth, composer, config, defaultModel, draft, row.automated, settings]);
+  const admission =
+    fallback && config
+      ? agentAdmission({
+          ...access,
+          instanceId: fallback.instanceId,
+          read: agentAuth,
+          providers: config.providers,
+          automated: row.automated,
+          mateSignIn,
+          standUpHolds: holdsComposer,
+        })
+      : undefined;
   const opens = useMemo(
     () =>
       newConversationHere({
         draft,
         press,
         fallback,
+        sendWaits: admission?.sendWaits,
         listRead,
         listed: shell !== undefined,
       }) ?? undefined,
-    [draft, fallback, listRead, press, shell],
+    [admission?.sendWaits, draft, fallback, listRead, press, shell],
   );
   const thread = stands ?? opens ?? null;
   const live = opens !== undefined || write.live;
@@ -300,7 +334,10 @@ function useLeftConversation(
           linkNoticeSpeaks: true,
           pendingQuestion: queuedMessage === undefined && requests.userInputs.length > 0,
           mateName: name,
-          admission: { canSend: !readOnly, sendBlockReason: LEFT_SEND_WHY["read-only"] },
+          admission: admission ?? {
+            canSend: !readOnly,
+            sendBlockReason: LEFT_SEND_WHY["read-only"],
+          },
           isServerThread: opens === undefined,
           phase: derivePhase(thread.session),
           followUps: settings.followUps,

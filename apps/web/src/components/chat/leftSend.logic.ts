@@ -72,13 +72,14 @@ export function newConversationHere(input: {
   readonly draft: DraftThreadState | null;
   readonly press: PressSettings | undefined;
   readonly fallback?: SendSettings | undefined;
+  readonly sendWaits?: boolean | undefined;
   readonly listRead: boolean;
   readonly listed: boolean;
 }): Thread | null {
   const { draft, press } = input;
   const picked = press?.picked ?? input.fallback;
   if (!input.listRead || input.listed || picked === undefined) return null;
-  if (draft === null || draft.promotedTo) return null;
+  if (draft === null || draft.promotedTo || input.sendWaits) return null;
   const { modelSelection, runtimeMode } = picked;
   return buildLocalDraftThread(draft.threadId, { ...draft, runtimeMode }, modelSelection);
 }

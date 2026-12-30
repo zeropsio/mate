@@ -1,8 +1,5 @@
-import {
-  useMateConversationOffers,
-  useMateReach,
-  useMateReadOnly,
-} from "../zerops/useMateReadOnly";
+import { useMateReach } from "../zerops/useMateReadOnly";
+import { useConversationAccess } from "./chat/useConversationAccess";
 import { FocusAhead, useShownThreadShell } from "~/zerops/aheadConversation";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
@@ -24,7 +21,7 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
-import { useHqProjectPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
+import { zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
 import { carryTypedAnswerToDraft } from "./chat/carryTypedAnswer";
 import { askedKey } from "./chat/questionDraft.logic";
@@ -240,11 +237,7 @@ import { crewLimitWays } from "./zerops/crew/crewLimit.logic";
 import { useCrewJobLine } from "../zerops/crew/useCrewJobLine";
 import { resolveZeropsChatChrome } from "../zerops/chatChrome";
 import { resolveComposerPlaceholders } from "../composerPlaceholder";
-import {
-  useEnvironmentProjectRef,
-  useZeropsAgentAuth,
-  useZeropsLifecycle,
-} from "../zerops/useZeropsFeeds";
+import { useZeropsAgentAuth, useZeropsLifecycle } from "../zerops/useZeropsFeeds";
 import { useDeployBuilds, useRunningBuildDemand } from "../zerops/activity/useDeployBuilds";
 import {
   useZeropsChangeLandedEvents,
@@ -263,7 +256,6 @@ import {
   productionTurnNotes,
 } from "@t3tools/client-runtime/zerops";
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
-import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import {
   nextTimelineFollow,
   type TimelineScrollDirection,
@@ -375,8 +367,6 @@ import {
   type EngineWordsBack,
   matesWaitingForSignIn,
   mateRow,
-  mateSigners,
-  readerReach,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -523,12 +513,6 @@ const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
   queued: false,
 });
 const NOT_COMPACTING = Atom.make<number | null>(null);
-const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
-  said: false,
-  doors: { read: true, work: true, administer: true, operate: true },
-  conversation: { read: false, write: false, live: false },
-});
-const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const NO_MATES_SIGNING_IN = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const NO_PROVIDER_MODELS: ReadonlyArray<never> = [];
@@ -643,18 +627,16 @@ function ConversationView(props: ChatViewProps) {
     reserveTitleBarControlInset = true,
     forceExpandedMobileComposer = false,
   } = props;
-  const admissionProject = useEnvironmentProjectRef(environmentId);
-  const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
+  const zeropsMates = useZeropsMateDirectory();
+  const admissionMate = zeropsMateAt(zeropsMates, environmentId);
+  const {
+    access,
+    person: admissionPeople,
+    watching,
+    readOnly: mateReadOnly,
+  } = useConversationAccess(environmentId, admissionMate);
+  const { conversation: conversationOffers, viewerSubject: zeropsViewerSubject } = access;
   const admissionSignersOrgId = useAccountOrgId();
-  const admissionSigners = useProjection(
-    mateSigners,
-    admissionSignersOrgId === null || admissionProject?.projectId === undefined
-      ? null
-      : { orgId: admissionSignersOrgId, projectId: admissionProject?.projectId },
-    NO_SIGNERS,
-  );
-  const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
-  const watching = conversationOffers.read && !conversationOffers.write;
   const reach = useMateReach(environmentId);
   // The connection too: until its own admission says so, the Mate refuses the terminal.
   const panelReach = useMemo(
@@ -1149,7 +1131,6 @@ function ConversationView(props: ChatViewProps) {
     }
     return labels;
   }, [activeThreadKnownSessions]);
-  const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
   const firstMateUnasked = useFirstMateUnasked(
@@ -1447,7 +1428,6 @@ function ConversationView(props: ChatViewProps) {
   const whoLivesHereKind = useZeropsMate(environmentId).kind;
   // A Mate's own start-over, its owner's as its server rules: a colleague reading along or a
   // crewmate's conversation archives nothing. It stands under Compact in the context meter.
-  const mateReadOnly = useMateReadOnly(environmentId);
   const startsFresh =
     !watching &&
     whoLivesHereKind === "mate" &&
@@ -1531,7 +1511,6 @@ function ConversationView(props: ChatViewProps) {
   // The composer and picker read the same scoped authentication facts.
   const zeropsAgentAuthRead = useZeropsAgentAuth(activeThreadEnvironmentId);
   const checkAgentAuth = useAtomCommand(zeropsCommands.agentAuthCheck, "zerops agent auth check");
-  const zeropsViewerSubject = useZeropsSessionOptional()?.user?.id;
   // The environment, not the thread: a draft has one before it has the other,
   // and the header names the project either way. It draws topology contents,
   // independently of the listing's transport freshness.
@@ -2210,18 +2189,10 @@ function ConversationView(props: ChatViewProps) {
     live: threadSyncPhase === null,
   });
   // Whose Mate it is, as HQ records it: a colleague's is read along, never written to.
-  const admissionMate = zeropsMateAt(zeropsMates, environmentId);
   const mateStanding = useZeropsMateStanding(
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  const admissionReach = useProjection(
-    readerReach,
-    admissionSignersOrgId === null || admissionProject === null
-      ? null
-      : { orgId: admissionSignersOrgId, projectId: admissionProject.projectId },
-    NO_READER_REACH,
-  );
   const admissionOwner =
     zeropsViewerSubject === undefined
       ? undefined
@@ -2349,14 +2320,8 @@ function ConversationView(props: ChatViewProps) {
     resetLocalDispatch,
   ]);
   const admission = agentAdmission({
-    environmentId,
-    operate: watching
-      ? false
-      : admissionProject === null || !admissionReach.said
-        ? undefined
-        : admissionReach.doors.operate,
+    ...access,
     instanceId: activeProviderInstanceId ?? activeThread?.modelSelection.instanceId,
-    viewerSubject: zeropsViewerSubject,
     read: zeropsAgentAuthRead,
     standUpHolds: mateStandUp.holdsComposer,
     // Words still read are no empty conversation.
@@ -2368,18 +2333,9 @@ function ConversationView(props: ChatViewProps) {
           ? localDraftErrorsByDraftId[draftId ?? ""]?.refusalSource
           : engineRunRefusal(engineRuns),
     providers: serverConfig?.providers ?? EMPTY_PROVIDERS,
-    mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
     automated: automatedHere,
-    hqSigners: admissionSigners,
     mateSignIn: signInStanding,
-    conversation: conversationOffers,
-    owner:
-      admissionMate.kind === "nobody" || admissionPeople?.owned === false
-        ? null
-        : admissionPeople?.mine === undefined
-          ? undefined
-          : { mine: admissionPeople.mine },
   });
   const colleagueReadOnly = conversationReadOnly({
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
