@@ -18,6 +18,7 @@ import {
   prepared,
   admittedAgain,
   r,
+  requestOpened,
   running,
   send,
   settled,
@@ -57,6 +58,112 @@ const ends = (log: ReadonlyArray<KnownEngineEvent>) =>
   log.flatMap((e) =>
     e._tag === "RunEnded" ? [`${e.runId.split("/").at(-1)}:${e.end.kind}/${e.source}`] : [],
   );
+
+const asleep = [
+  ...runningWithSteer,
+  signal({
+    kind: "request-opened",
+    turn: T(1),
+    key: "codex-async:q1",
+    ask: { kind: "question", questions: [], dismissible: true },
+  }),
+  { _tag: "Dismiss", requestId: requestId(r(1), 1) } as const,
+];
+
+// witness: apps/server/src/engine/domain/decide.send.ts | command.into === "queue" && !live.awaitsMessage → !live.awaitsMessage
+it("ED-SEND-INTO: Send keeps one message when the turn ends before or after the press and queues it when the turn cannot take it", () => {
+  const from = { kind: "aimed", board: true, call: true } as const;
+  const picture = send("look", { into: "auto", attachments: [steeredPicture], from });
+  const body = { text: "look", attachments: [steeredPicture], from };
+  const item = `${r(1)}/i/2`;
+  const during = play([...runningWithPictureSteer, picture]);
+  expect(during.effects).toMatchObject([
+    { kind: "provider.steer", payload: { itemId: item, attachments: [steeredPicture] } },
+  ]);
+  expect(during.effects[0]?.payload).toMatchObject({
+    text: expect.stringContaining(steeredNote(item)),
+  });
+  expect(during.state.items[item]?.body).toMatchObject({ ...body, sendId: "c4" });
+  const late = play(
+    [
+      turnEnded,
+      settled(item, "provider.steer", { kind: "failed", reason: "ended", undelivered: true }),
+    ],
+    during.state,
+  );
+  expect(late.events).toContainEqual(
+    expect.objectContaining({
+      _tag: "ItemClosed",
+      itemId: item,
+      body: expect.objectContaining({
+        ...body,
+        sendId: "c4",
+        delivery: expect.objectContaining({ state: "refused" }),
+      }),
+    }),
+  );
+  expect(late.state.runs[r(2)]).toBeUndefined();
+  const after = play([...runningWithPictureSteer, turnEnded, picture]);
+  expect(after.state.runs[r(2)]?.personBody).toMatchObject({ ...body, sendId: "c5" });
+  expect(after.effects.map((e) => e.kind)).toEqual(["run.prepare"]);
+
+  const auto = send("more", { into: "auto" });
+  for (const steps of [runningWithSteer, [...runningWithSteer, requestOpened()]]) {
+    expect(play([...steps, auto]).effects.map((e) => e.kind)).toEqual(["provider.steer"]);
+    for (const next of [
+      send(),
+      send("later", { into: "queue" }),
+      send("plan", { into: "auto", interactionMode: "plan" }),
+      picture,
+    ]) {
+      expect(play([...steps, next]).state.queue).toEqual([r(2)]);
+    }
+  }
+  expect(play([...running, auto]).state.queue).toEqual([r(2)]);
+  for (const ending of [stop(), { _tag: "CloseSession", reason: "signed-out" } as const]) {
+    expect(play([...runningWithSteer, ending, auto]).state.queue).toEqual([r(2)]);
+  }
+  expect(play([...idle, send(), selfTurn(), auto]).state.queue).toEqual([r(3)]);
+  expect(play([...idle, { _tag: "Archive" }, auto]).decision).toMatchObject({
+    rejection: { reason: "archived" },
+  });
+  expect(
+    play([...runningWithSteer, send("continue", { into: "auto", continues: r(1) })]).decision,
+  ).toMatchObject({ rejection: { reason: "nothing-to-continue" } });
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | command.into === "queue" && !live.awaitsMessage → command.into === "queue"
+it("ED-SEND-ASLEEP: Even Queue answers a dismissed question, but a peer and a taken brief wait for their own turns", () => {
+  for (const into of ["auto", "queue"] as const) {
+    const reply = send("reply", { into });
+    expect(play([...asleep, reply]).effects).toMatchObject([
+      { kind: "provider.steer", payload: { text: "reply" } },
+    ]);
+    expect(play([...asleep, stop(), reply]).state.queue).toEqual([r(2)]);
+    const peer = { kind: "mate", messageId: "ask", ownerUserId: "owner" } as const;
+    const ask = send("ask", {
+      into,
+      from: {
+        kind: "mate",
+        message: {
+          id: "ask",
+          kind: "ask",
+          from: { projectId: "p", projectName: "", mateName: "" },
+        },
+      },
+    });
+    const brief = send("brief", { into, from: { kind: "task", taskId: "t" } });
+    for (const next of [{ command: ask, by: peer }, brief]) {
+      const waiting = play([...asleep, next]);
+      expect(waiting.state.queue).toEqual([r(2)]);
+      expect(waiting.state.runs[r(2)]).toMatchObject(
+        "by" in next ? { principal: peer } : { taskId: "t" },
+      );
+      const silent = play([fired("watchdog", r(1), T0 + 11 * 60_000)], waiting.state);
+      expect(silent.effects.map((e) => e.kind)).toEqual(["provider.interrupt"]);
+    }
+  }
+});
 
 // witness: apps/server/src/engine/domain/decide.steer.ts | if (run.state !== "running" && run.state !== "waiting") throw new Rejected("run-not-running"); → if (run.state !== "waiting") throw new Rejected("run-not-running");
 it("ED99: Steer puts a message, with the person's pictures where the driver takes them, into the running turn", () => {
@@ -462,7 +569,7 @@ it("ED-INTURN-REFUSED: A message its admission turned away in the agent's own tu
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts | if (waitsInTurn(run)) throw new Rejected("run-not-running"); → void 0;
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (waitsInTurn(run)) return "run-not-running" as const; → void 0;
 it("ED-INTURN-ORDER: A message sent while an earlier one still waits in the agent's own turn is refused as a steer, so its page sends it behind the first; breaks: the agent reads the second message before the first", () => {
   const more = { _tag: "Steer", runId: r(2), text: "and make it blue" } as const;
   const meets = [...idle, send("fix the footer"), selfTurn()];
@@ -538,16 +645,6 @@ it("ED152: A taken task's brief, or the press that says a refused one again, nev
   expect(again.state.runs[r(4)]).toMatchObject({ joins: r(2), taskId: null });
   expect(again.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
 
-  const asleep = [
-    ...runningWithSteer,
-    signal({
-      kind: "request-opened",
-      turn: T(1),
-      key: "codex-async:q1",
-      ask: { kind: "question", questions: [], dismissible: true },
-    }),
-    { _tag: "Dismiss", requestId: requestId(r(1), 1) } as const,
-  ];
   const sleeping = play([...asleep, brief]);
   expect(sleeping.state.queue).toEqual([r(2)]);
   expect(sleeping.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
@@ -845,7 +942,7 @@ it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the r
   expect(typed.items[into]?.body).toMatchObject({ from: { kind: "person" } });
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts | if (run.maintenance && isAutoCompaction(run)) throw new Rejected("run-not-running"); → if (run.maintenance && !isAutoCompaction(run)) throw new Rejected("run-not-running");
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (run.maintenance && isAutoCompaction(run)) return "run-not-running" as const; → if (run.maintenance && !isAutoCompaction(run)) return "run-not-running" as const;
 it("ED-STEERHOUSEKEEPING: A message steered while the engine compacts on its own after a turn is refused as a steer, so it goes as the next run behind the messages already waiting, and they go as one turn once the compaction ends; breaks: the message jumps the waiting ones into the compaction's turn, which no card draws, and the agent answers it first", () => {
   const started = play([...runningWithSteer]).state;
   const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
@@ -869,6 +966,10 @@ it("ED-STEERHOUSEKEEPING: A message steered while the engine compacts on its own
     play([...compacting, { _tag: "Steer", runId: r(3), text: "and the backlog" }], claude).decision,
   ).toMatchObject({ _tag: "Reject", rejection: { reason: "run-not-running" } });
 
+  expect(play([...compacting, send("later", { into: "auto" })], claude).state.queue).toEqual([
+    r(2),
+    r(4),
+  ]);
   const compacted = play(
     [
       ...compacting,

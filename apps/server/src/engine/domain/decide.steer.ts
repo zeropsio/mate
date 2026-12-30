@@ -22,6 +22,27 @@ import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
 import { applyTurnSettings } from "./decide.settings.ts";
 
+export const steerSession = (
+  state: ConversationState,
+  run: RunRecord,
+  attachments: ReadonlyArray<PersonAttachment>,
+) => {
+  // A message must not jump the queue during the engine's own compaction.
+  if (run.maintenance && isAutoCompaction(run)) return "run-not-running" as const;
+  // The run's own message still waits for its admission: a later one never reaches the agent first.
+  if (waitsInTurn(run)) return "run-not-running" as const;
+  const session = state.session;
+  if (
+    session === null ||
+    session.id !== run.sessionId ||
+    !session.capabilities.steer ||
+    (attachments.length > 0 && session.capabilities.steerAttachments !== true)
+  ) {
+    return "steer-unsupported" as const;
+  }
+  return session;
+};
+
 export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" }>): void => {
   actsForSomeone(b);
   if (b.state.archived) throw new Rejected("archived");
@@ -29,26 +50,9 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state !== "running" && run.state !== "waiting") throw new Rejected("run-not-running");
   applyTurnSettings(b, command.settings);
-  // The engine's own compaction is housekeeping no card draws: a message sent while it runs waits
-  // behind the messages already waiting, as the next run, never jumps them into a turn unseen.
-  if (run.maintenance && isAutoCompaction(run)) throw new Rejected("run-not-running");
-  // The run's own message still waits for its admission: a later one never reaches the agent first.
-  if (waitsInTurn(run)) throw new Rejected("run-not-running");
-  const session = b.state.session;
   const attachments = command.attachments ?? [];
-  if (
-    session === null ||
-    session.id !== run.sessionId ||
-    !session.capabilities.steer ||
-    (attachments.length > 0 && session.capabilities.steerAttachments !== true)
-  ) {
-    throw new Rejected("steer-unsupported");
-  }
-  // The agent hears the note after the words: it answers where the person reads (`steeredWith`);
-  // in a run another Mate's message started, that the turn's end still goes back to that Mate.
-  // The note names the message by its item, which the agent's `queue_after_this` moves behind the turn.
-  // A Board send keeps its mark, as a send's item does: its words go back with `/board`. So does
-  // one sent on a call, and one a page wrote.
+  const session = steerSession(b.state, run, attachments);
+  if (typeof session === "string") throw new Rejected(session);
   const from: ItemFrom =
     command.panel === true || command.board === true || command.call === true
       ? {
@@ -59,14 +63,19 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
           ...(command.about === undefined ? {} : { about: command.about }),
         }
       : typedAbout(command.about);
-  const mate = mateSenderOf(b.state, run);
-  const told = (item: ItemId) =>
-    steeredWith(calledWith(toldWith(command.text, command.context), from), {
+  const words = calledWith(toldWith(command.text, command.context), from);
+  steerInto(b, run, session.id, command.text, attachments, steerWords(b.state, run, words), from);
+};
+
+// The agent needs the item id to move the message behind this turn with queue_after_this.
+export const steerWords = (state: ConversationState, run: RunRecord, words: string) => {
+  const mate = mateSenderOf(state, run);
+  return (item: ItemId) =>
+    steeredWith(words, {
       item,
       crew: b.envelope.principal.kind === "crew",
       ...(mate === undefined ? {} : { mate }),
     });
-  steerInto(b, run, session.id, command.text, attachments, told, from);
 };
 
 /**

@@ -1303,6 +1303,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                       (claimed) => ({
                         _tag: "Send",
                         ...settings,
+                        ...(input.into === undefined ? {} : { into: input.into }),
                         text: input.text,
                         ...(input.context == null ? {} : { context: input.context }),
                         ...(input.attachments === undefined

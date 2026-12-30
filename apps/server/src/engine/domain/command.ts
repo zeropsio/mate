@@ -23,6 +23,7 @@ import type {
   DrewHow,
   EffectId,
   EffectOutcome,
+  EngineSendInput,
   ItemActor,
   ItemBody,
   ItemId,
@@ -295,6 +296,7 @@ type TurnSettings = {
 export type Command =
   | {
       readonly _tag: "Send";
+      readonly into?: NonNullable<EngineSendInput["into"]>;
       readonly text: string;
       /**
        * The agent, model and mode the person picked for this message, set in the same step before

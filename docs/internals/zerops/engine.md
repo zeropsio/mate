@@ -34,6 +34,13 @@ outside action before executing it; reconcile uncertain work by its identity rat
 repeating it. A receipt lives as long as its sender can tell its command again: the boot deletes
 the receipts of commands that only a sender living in the previous process could tell.
 
+- When a Mate advertises `sendInto`, one Send keeps its command id across a turn ending.
+  The actor applies settings once. With `into: auto` it steers into a suitable running or waiting
+  turn and otherwise queues the message. With `into: queue` it requests a separate turn.
+  Only the person's reply can enter a turn asleep on a dismissed question even with Queue.
+  Plans, continuations and taken briefs need their own turn. Without `into`, the caller still
+  chooses between Send and Steer. Admission checks the writer on the agent that runs the session.
+
 Every run names its principal. Any run in a crewmate's conversation is the crew's to carry on: the
 engine arms no continuation, usage resume or lost-work turn for it. A crew's report to any other
 conversation is carried on there like any run: the crew tells it once and carries no run on there.

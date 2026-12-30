@@ -6,6 +6,7 @@
 import {
   isCardAsk,
   wakeId as deriveWakeId,
+  type Principal,
   type SessionCloseReason,
   type SessionId,
   SessionSubject,
@@ -207,11 +208,13 @@ export const misfit = (
 
 /** Whether a run whose admission has not answered yet is another person's than the session's login. */
 export const onAnothersLogin = (session: SessionRecord, run: RunRecord): boolean =>
-  run.prepare !== "done" &&
+  run.prepare !== "done" && anotherSigner(session, run.principal);
+
+export const anotherSigner = (session: SessionRecord, principal: Principal): boolean =>
   session.login !== undefined &&
   session.login !== "token" &&
-  run.principal.kind === "person" &&
-  zeropsUserIdOf(SessionSubject.make(run.principal.subject)) !== session.login;
+  principal.kind === "person" &&
+  zeropsUserIdOf(SessionSubject.make(principal.subject)) !== session.login;
 
 /**
  * Whether replacing the session for what it lacks would end background work its person was not

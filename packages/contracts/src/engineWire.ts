@@ -498,12 +498,13 @@ const turnSettings = Schema.Struct({
 });
 
 /**
- * A person's message: queued, or sent at once when nothing is on. Pictures by reference, files by
- * the id they were uploaded under; `plan` asks the agent for a plan; `context` is what the agent
- * hears with it.
+ * Pictures travel by reference and files by upload id. The agent hears `context` with the message.
+ * With `plan`, the person asks the agent for a plan.
  */
 export const EngineSendInput = Schema.Struct({
   ...call,
+  /** With sendInto, auto lets the actor steer. Queue asks for a separate turn. */
+  into: Schema.optionalKey(Schema.Literals(["auto", "queue"])),
   text: Schema.String,
   context: Schema.optionalKey(EngineSendContextField),
   attachments: Schema.optionalKey(

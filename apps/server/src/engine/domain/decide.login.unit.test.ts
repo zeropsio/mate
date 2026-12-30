@@ -126,3 +126,47 @@ it("ED-LOGINOWNTURN: A message still being admitted never goes into a turn the a
   expect(meets(ben, "ben")).toEqual({ joined: false, steered: false });
   expect(meets(ana, "ana")).toEqual({ joined: true, steered: true });
 });
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | instanceId: b.state.session?.instanceId ?? b.state.agent?.instanceId ?? null, → instanceId: b.state.agent?.instanceId ?? null,
+it("ED-SEND-LOGIN: Send checks the writer on the running session even after an agent change and keeps another signer's message and unsupported pictures for their own turn", () => {
+  const writer = { kind: "person", subject: "zerops-user:writer" } as const;
+  const state = play([
+    says("first", writer),
+    prepared(1, on("writer")),
+    opened(1, { login: "writer", steer: true, steerAttachments: true }),
+    sent(1),
+  ]).state;
+  const session = { ...state.session!, instanceId: "first" };
+  const pick = { instanceId: "second", driver: "other", model: "m", resumes: false };
+  const picture = {
+    type: "image",
+    id: "img-1",
+    name: "step.png",
+    mimeType: "image/png",
+    sizeBytes: 12,
+  } as const;
+  const command = send("look", { into: "auto", settings: { on: pick }, attachments: [picture] });
+  const steered = play([{ command, by: writer }], { ...state, session });
+  expect(steered.effects).toMatchObject([
+    {
+      kind: "provider.steer",
+      payload: { principal: writer, instanceId: "first", attachments: [picture] },
+    },
+  ]);
+  expect(steered.state.agent?.instanceId).toBe("second");
+  expect(steered.events.filter((e) => e._tag === "AgentAssigned")).toHaveLength(1);
+  const refused = play([work("running"), { command, by: writer }], { ...state, session });
+  expect(refused.decision).toMatchObject({ rejection: { reason: "background-work" } });
+  expect(refused.effects).toEqual([]);
+  for (const [by, live] of [
+    [{ kind: "person", subject: "zerops-user:other" }, session],
+    [writer, { ...session, capabilities: { steer: true } }],
+  ] as const) {
+    const queued = play([{ command, by }], { ...state, session: live });
+    expect(queued.effects).toEqual([]);
+    expect(queued.state.runs[r(2)]).toMatchObject({
+      principal: by,
+      personBody: { attachments: [picture] },
+    });
+  }
+});

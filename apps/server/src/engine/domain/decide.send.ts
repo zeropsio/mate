@@ -15,22 +15,47 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { type ConversationState, neverLetStart, ownWords, type RunRecord } from "./state.ts";
+import {
+  activeRun,
+  type ConversationState,
+  neverLetStart,
+  ownWords,
+  type RunRecord,
+} from "./state.ts";
 import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { sleepingTurn } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
-import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
+import { anotherSigner, turnDueWakeId, closeSession } from "./decide.sessions.ts";
 import { cutWork, queueRun, sayAgain } from "./decide.queue.ts";
 import { admitNext, endRun, actsForSomeone, refuseAnothers } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
-import { steerInto } from "./decide.steer.ts";
+import { steerInto, steerSession, steerWords } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
 import { isUsageWake } from "./evolve.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
-/** Returns the steer's effect where the message went into a turn asleep. */
+const sendTarget = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>) => {
+  if (command.into === undefined) return sleepingTurn(b.state);
+  const { principal } = b.envelope;
+  if (
+    principal.kind !== "person" ||
+    command.interactionMode === "plan" ||
+    command.continues !== undefined
+  )
+    return;
+  const live = activeRun(b.state);
+  if (!live || (live.state !== "running" && live.state !== "waiting")) return;
+  if (live.stopAsked !== null || b.state.closing !== null) return;
+  // A turn asleep on a dismissed question cannot finish until the person's reply reaches it.
+  if (command.into === "queue" && !live.awaitsMessage) return;
+  const session = steerSession(b.state, live, command.attachments ?? []);
+  if (typeof session === "string" || anotherSigner(session, principal)) return;
+  return { run: live, sessionId: session.id };
+};
+
+/** An answer by message needs the steer's effect to know when the answer arrives. */
 export const send = (
   b: StepBuilder,
   command: Extract<Command, { _tag: "Send" }>,
@@ -47,7 +72,6 @@ export const send = (
   const continues =
     command.continues === undefined ? undefined : continuable(b.state, command.continues);
   // The agent hears the context with the words; the person's item keeps only what they typed.
-  // Where it came from goes with it wherever it goes: queued, or into a sleeping turn.
   const from = command.from ?? TYPED;
   const told = calledWith(
     command.told ??
@@ -56,21 +80,12 @@ export const send = (
         : toldWith(command.text, command.context)),
     from,
   );
-  // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
-  // is a taken task's brief, which starts a run of its own.
   const taskId = takenBrief(b, from);
-  const sleeping = from.kind !== "mate" && taskId === undefined ? sleepingTurn(b.state) : undefined;
-  if (sleeping !== undefined) {
-    // Queued behind it, the message would never come: the turn waits for it.
-    return steerInto(
-      b,
-      sleeping.run,
-      sleeping.sessionId,
-      command.text,
-      attachments,
-      told,
-      steeredFrom(from),
-    );
+  const target = from.kind !== "mate" && taskId === undefined ? sendTarget(b, command) : undefined;
+  if (target !== undefined) {
+    const { run, sessionId } = target;
+    const words = run.awaitsMessage ? told : steerWords(b.state, run, told);
+    return steerInto(b, run, sessionId, command.text, attachments, words, steeredFrom(from));
   }
   const ordinal = b.state.nextRunOrdinal;
   const item = deriveItemId(deriveRunId(b.state.conversationId, ordinal), 1);
