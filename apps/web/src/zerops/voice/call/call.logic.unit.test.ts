@@ -35,6 +35,7 @@ describe("The line over the box", () => {
     expect(text(speaks)).toContain("Nevidím.");
     const said = after(speaks, { kind: "mate-said", cut: false }, { kind: "said-quiet", id: "a" });
     expect(text(said)).toContain("Quit and reopen");
+    expect(voiceCallLine(said, { mateName: "Mate" })?.kind).toBe("line");
   });
 
   // witness: apps/web/src/zerops/voice/call/call.logic.ts | status: shareWarning → status: ""

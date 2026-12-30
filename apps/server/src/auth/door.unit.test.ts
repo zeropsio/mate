@@ -650,7 +650,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsConnections.ts | if (!listening && needsListening(now)) yield* listen; → if (needsListening(now)) yield* listen;
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (!listening && needsListening(now)) yield* listen; → if (!listening && needsListening(now)) yield* Effect.all([listen, listen]);
 it.effect(
   "AU-SILENCE-SHARED: Connections nearing expiry share one outstanding probe during an outage",
   () =>
