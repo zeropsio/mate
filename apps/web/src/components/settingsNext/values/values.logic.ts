@@ -1,5 +1,5 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { VaultValue, VaultView } from "@t3tools/client-runtime/data";
+import type { VaultView } from "@t3tools/client-runtime/data";
 import type { VaultOffer, VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 import { vaultGroups } from "~/components/zerops/vault/vaultGroups.logic";
 
@@ -30,15 +30,6 @@ export function valuesOfferAsk(view: VaultView): Readonly<Record<string, boolean
 /** HQ's offer on one place or row, joined by its id: none where HQ named none. */
 export function valuesOfferOf(offers: ValuesOffers, id: string): VaultOffer {
   return offers.status === "ready" ? (offers.byId.get(id) ?? NO_OFFER) : NO_OFFER;
-}
-
-/** The presses one value shows: its editor and Reveal, each only where HQ offers it. */
-export function valuesPresses(
-  offerOf: ((id: string) => VaultOffer) | undefined,
-  value: VaultValue,
-) {
-  const offer = offerOf?.(value.id) ?? NO_OFFER;
-  return { edit: offer.edit, reveal: offer.reveal && value.sensitive };
 }
 
 export function vaultCount(view: VaultView): {

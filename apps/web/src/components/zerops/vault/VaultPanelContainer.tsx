@@ -21,7 +21,7 @@ import {
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { FileCodeIcon } from "lucide-react";
-import { useCallback, useMemo, useRef, type ComponentType } from "react";
+import { useCallback, useMemo, useRef, type ComponentType, type ReactElement } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
@@ -118,6 +118,8 @@ export function ProjectVaultPanel({
   onWritten,
   renderDeployConfig,
   offerOf,
+  look,
+  top,
   body: Body = VaultPanelBody,
 }: {
   /** `undefined` until known: a write that guessed the project would land on somebody else's. */
@@ -129,6 +131,9 @@ export function ProjectVaultPanel({
   readonly body?: ComponentType<VaultPanelBodyProps>;
   /** What the viewer is offered on each place and row, where a surface draws only that. */
   readonly offerOf?: VaultPanelBodyProps["offerOf"];
+  /** The vault's own page (`page`), its line over it where the page draws it there. */
+  readonly look?: "panel" | "page";
+  readonly top?: { readonly name: string | undefined; readonly back: ReactElement } | undefined;
 }) {
   const projectId = project?.projectId ?? null;
   const shown = useProjectVault(projectId);
@@ -232,6 +237,8 @@ export function ProjectVaultPanel({
       {...(renderDeployConfig === undefined ? {} : { renderDeployConfig })}
       {...(onReveal === undefined ? {} : { onReveal })}
       {...(offerOf === undefined ? {} : { offerOf })}
+      {...(look === undefined ? {} : { look })}
+      {...(top === undefined ? {} : { top })}
     />
   );
 }

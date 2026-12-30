@@ -12,7 +12,7 @@ import { PageTop } from "../PageTop";
 import { PlacePageLink } from "../SettingsSubPage";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
-import { ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
+import { ValuesVault } from "../values/ValuesVault";
 import { ToProject } from "./PlacePage";
 import { placePageName, placeSubPage } from "./places.logic";
 import { PlaceSettingsPage } from "./PlaceSettingsPage";
@@ -107,22 +107,26 @@ function PlaceVault({
     orgId !== null && known !== undefined ? { orgId, projectId: known.projectId } : null;
   const vault = useProjectVault(scope?.projectId ?? null);
   const values = useValues(scope, vault);
-  return (
-    <PageBody data-place-vault="">
-      <PageTop back={back} name={name === undefined ? undefined : placePageName(name, "vault")} />
-      {orgId === null || known === undefined ? (
+  const title = name === undefined ? undefined : placePageName(name, "vault");
+  // Until HQ says whether this person edits, the page's line alone: its press comes with the body.
+  if (orgId === null || known === undefined || values.kind === "pending")
+    return (
+      <PageBody data-place-vault="">
+        <PageTop back={back} name={title} />
         <Loading count={3} label="Reading values" shape="rows" />
-      ) : (
-        <ValuesVaultBody kind={values.kind}>
-          <ProjectVaultPanel
-            actor="environment"
-            body={ValuesVault}
-            offerOf={values.offerOf}
-            project={{ orgId, projectId: known.projectId }}
-            who={{ kind: "environment", name: known.row.name }}
-          />
-        </ValuesVaultBody>
-      )}
-    </PageBody>
+      </PageBody>
+    );
+  return (
+    <div data-place-vault="">
+      <ProjectVaultPanel
+        actor="environment"
+        body={ValuesVault}
+        look="page"
+        offerOf={values.offerOf}
+        project={{ orgId, projectId: known.projectId }}
+        top={{ name: title, back }}
+        who={{ kind: "environment", name: known.row.name }}
+      />
+    </div>
   );
 }

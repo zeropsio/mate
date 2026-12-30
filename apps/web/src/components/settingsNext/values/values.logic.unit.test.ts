@@ -1,15 +1,9 @@
 import { NOT_READ_VAULT, type VaultScope, type VaultValue } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import type { VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
+import { vaultPresses, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 
-import {
-  valuesOfferOf,
-  valuesPanel,
-  valuesPanelKind,
-  valuesPresses,
-  type ValuesOffers,
-} from "./values.logic";
+import { valuesOfferOf, valuesPanel, valuesPanelKind, type ValuesOffers } from "./values.logic";
 
 const secret: VaultValue = {
   id: "var-db-password",
@@ -63,14 +57,13 @@ it("SNV1: Settings offers vault edits only where the vault projection marks a sc
   ).toBe("read");
 });
 
-// witness: apps/web/src/components/settingsNext/values/values.logic.ts | return { edit: offer.edit, reveal: offer.reveal && value.sensitive }; → return { edit: offer.edit, reveal: value.sensitive };
+// witness: apps/web/src/components/zerops/vault/VaultPanel.tsx | return { edit: offer.edit, reveal: offer.reveal && value.sensitive }; → return { edit: offer.edit, reveal: value.sensitive };
 it("SNV2: An available reveal transport alone does not offer a hidden value in Settings.", () => {
   const none: ValuesOffers = { status: "ready", byId: new Map() };
-  expect(valuesPresses((id) => valuesOfferOf(none, id), secret)).toEqual({
+  expect(vaultPresses((id) => valuesOfferOf(none, id), secret)).toEqual({
     edit: false,
     reveal: false,
   });
-  expect(valuesPresses(undefined, secret)).toEqual({ edit: false, reveal: false });
 });
 
 // witness: apps/web/src/components/settingsNext/values/values.logic.ts | if (offers.status === "reading") return "pending"; → if (offers.status === "failed") return "pending";
@@ -85,9 +78,9 @@ it("SNV3: Settings waits for the Vault read and HQ's offers to answer or fail be
   expect(valuesPanelKind(reader.view, offered)).toBe("edit");
 });
 
-// witness: apps/web/src/components/settingsNext/values/values.logic.ts | const offer = offerOf?.(value.id) ?? NO_OFFER; → const offer = offerOf?.(value.key) ?? NO_OFFER;
+// witness: apps/web/src/components/zerops/vault/VaultPanel.tsx | const offer = offerOf(value.id); → const offer = offerOf(value.key);
 it("SNV4: Settings shows a Vault row's Edit and Reveal where HQ offers them for that row's id.", () => {
-  expect(valuesPresses((id) => valuesOfferOf(offered, id), secret)).toEqual({
+  expect(vaultPresses((id) => valuesOfferOf(offered, id), secret)).toEqual({
     edit: true,
     reveal: true,
   });

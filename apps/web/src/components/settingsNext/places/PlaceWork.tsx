@@ -723,7 +723,7 @@ function usePlaceWork({
 
   // A Stage's changes GitHub holds (`step.github`) wait for it, not for the reader: one row per
   // repository says so, its press reconnecting it; the rest stand as changes to review.
-  const githubHolds = (pull: FlowPullRequest) =>
+  const githubHolds = (pull: (typeof nextChanges)[number]) =>
     !production && flowStandingLine(pull)?.step.github !== undefined;
   const reviewed = nextChanges.filter((pull) => !githubHolds(pull));
   const heldRepos = new Map<string, number>();

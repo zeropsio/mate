@@ -27,7 +27,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
 import { untoldWords, type VaultSave, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
@@ -43,7 +43,13 @@ import {
   PanelSearch,
   PanelTools,
 } from "../../sidePanel/PanelPageParts";
+import { PageTop } from "../../settingsNext/PageTop";
+import { PageRow, PageRows } from "../../settingsNext/pageRows";
 import { Button } from "../../ui/button";
+import { Loading } from "../../ui/loading";
+import { LogoTile } from "../../ui/logo-tile";
+import { PageBody } from "../../ui/page";
+import { Section } from "../../ui/section";
 import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
 import { List } from "../../ui/list";
@@ -167,6 +173,67 @@ export interface VaultPanelBodyProps {
    * row closed, where absent.
    */
   readonly start?: VaultPanelStart;
+  /**
+   * `page`: the vault's own page under its place or Mate, in the page's sections and rows, its
+   * groups headed by who reads them; the panel beside a chat where absent.
+   */
+  readonly look?: "panel" | "page";
+  /** A page's own line over it, its name and way back: *Add a value* is its press. */
+  readonly top?: { readonly name: string | undefined; readonly back: ReactElement } | undefined;
+}
+
+/**
+ * Who reads a part's values, as a vault page heads them: "Every app reads these", "Only bot reads
+ * these", "Only Fen reads this".
+ */
+function readersHeading(
+  scope: {
+    readonly kind: string;
+    readonly hostname: string | null;
+    readonly values: ReadonlyArray<unknown>;
+  },
+  mateName: string | null,
+): string {
+  if (scope.kind !== "mate" && scope.hostname === null) return "Every app reads these";
+  const who = scope.kind === "mate" ? (mateName ?? "this Mate") : scope.hostname;
+  return `Only ${who ?? "this app"} reads ${oneOrMany(scope.values.length, "this", "these")}`;
+}
+
+/**
+ * The presses one value shows where a surface draws only what is offered on it (`offerOf`, by the
+ * value's id): its editor, and Show of a hidden one; every press where nothing limits them.
+ */
+export function vaultPresses(
+  offerOf: ((id: string) => { readonly edit: boolean; readonly reveal: boolean }) | undefined,
+  value: Pick<VaultValue, "id" | "sensitive">,
+): { readonly edit: boolean; readonly reveal: boolean } {
+  if (offerOf === undefined) return { edit: true, reveal: true };
+  const offer = offerOf(value.id);
+  return { edit: offer.edit, reveal: offer.reveal && value.sensitive };
+}
+
+/** How many values a page holds before it offers to find one among them. */
+const FIND_FROM = 10;
+
+/** A group of a vault page: a section of the page, its heading saying who reads it. */
+function PageGroup({
+  title,
+  // A page's heading says who reads its values, not how many.
+  count: _count,
+  action,
+  children,
+  ...data
+}: {
+  readonly title: ReactNode;
+  readonly count?: ReactNode;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+} & { readonly [name: `data-${string}`]: string | undefined }) {
+  return (
+    <Section action={action} title={title} {...data}>
+      {children}
+    </Section>
+  );
 }
 
 /** A state the page can start in: a search, a row or a service open, an editor. */
@@ -263,6 +330,10 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const root = useRef<HTMLDivElement>(null);
 
   const mateName = props.who.kind === "mate" ? props.who.name : null;
+  // The page and the panel draw the same vault in their own groups and rows.
+  const page = props.look === "page";
+  const Group = page ? PageGroup : PanelGroup;
+  const Rows = page ? PageRows : PanelRows;
   const q = query.trim();
   const writable = view.scopes.filter((scope) => scope.editable);
 
@@ -546,7 +617,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       variant="secondary"
     >
       <PlusIcon />
-      Add
+      {page ? "Add a value" : "Add"}
     </Button>
   );
   // Each part the viewer can write, as text.
@@ -575,7 +646,48 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       </MenuPopup>
     </Menu>
   );
-  const tools = (
+  /** Each part edited as text, from its own heading on a page. */
+  const asText = (scope: (typeof writable)[number]) =>
+    !page || !scope.editable ? undefined : (
+      <Button
+        disabled={held || editing}
+        onClick={() => {
+          setOpenRow(null);
+          setQuery("");
+          setMode(textMode(scope.id, openVaultText(scope)));
+        }}
+        size="sm"
+        variant="ghost"
+      >
+        <TextIcon />
+        Edit as text
+      </Button>
+    );
+  const valueCount = view.scopes.reduce((count, scope) => count + scope.values.length, 0);
+  // A page's head: its own line with *Add a value*, or the press alone where the host draws the line.
+  const pageHead =
+    props.top !== undefined ? (
+      <PageTop
+        back={props.top.back}
+        name={props.top.name}
+        press={writable.length === 0 ? undefined : addPress}
+      />
+    ) : writable.length === 0 ? null : (
+      <span className="flex justify-end">{addPress}</span>
+    );
+  const pageFind =
+    valueCount < FIND_FROM && q === "" ? null : (
+      <div className="flex min-w-0">
+        <PanelSearch
+          disabled={held || editing}
+          label="Find a value"
+          onValue={setQuery}
+          placeholder="Find a value"
+          value={query}
+        />
+      </div>
+    );
+  const tools = page ? null : (
     <PanelTools>
       <PanelSearch
         disabled={held || editing}
@@ -603,6 +715,44 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       </Text>
     );
 
+  if ((held || empty) && page)
+    return (
+      <PageBody
+        className="@container"
+        data-vault-panel={empty ? "empty" : failed ? "failed" : "unread"}
+      >
+        {pageHead}
+        {empty ? (
+          <PageRows>
+            <PageRow
+              lead={
+                <LogoTile>
+                  <KeyRoundIcon />
+                </LogoTile>
+              }
+              line={`Keys, passwords and settings ${mateName === null ? "your apps" : `your apps and ${mateName}`} read, kept out of the code.`}
+              title="No values yet"
+            />
+          </PageRows>
+        ) : failed ? (
+          <Failure
+            action={
+              props.onRetry === undefined ? undefined : (
+                <Button onClick={props.onRetry} size="sm" variant="secondary">
+                  Try again
+                </Button>
+              )
+            }
+            cause="Couldn't read the vault."
+            role="alert"
+            size="line"
+          />
+        ) : (
+          <Loading count={3} label="Reading the vault" shape="rows" />
+        )}
+        {noticeLine}
+      </PageBody>
+    );
   if (held || empty) {
     return (
       <div
@@ -645,11 +795,11 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
 
   /** A row's Show where it is offered; every row's without offers. */
   const revealOf = (value: VaultValue) =>
-    props.offerOf === undefined || props.offerOf(value.id).reveal ? props.onReveal : undefined;
+    vaultPresses(props.offerOf, value).reveal ? props.onReveal : undefined;
 
   const rowOf = (entry: VaultEntry) => {
     const rowKey = vaultRowKey(entry.scope.id, entry.value.id);
-    if (props.offerOf !== undefined && !props.offerOf(entry.value.id).edit)
+    if (!vaultPresses(props.offerOf, entry.value).edit)
       return (
         <VaultManagedRow
           key={rowKey}
@@ -693,7 +843,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         : undefined;
     if (mode.kind === "text" && editScope !== undefined) {
       return (
-        <PanelGroup title={`${vaultName(editScope, mateName)} as text`}>
+        <Group title={`${vaultName(editScope, mateName)} as text`}>
           <VaultTextEditor
             onCancel={() => setMode({ kind: "list" })}
             onChange={(text) => setMode({ ...mode, text })}
@@ -702,7 +852,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             scope={editScope}
             text={mode.text}
           />
-        </PanelGroup>
+        </Group>
       );
     }
     // What somebody changed since is read off the vault now, but not while this very edit lands.
@@ -719,7 +869,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       review.writes.length > 0
     ) {
       return (
-        <PanelGroup count={vaultName(editScope, mateName)} title="Review changes">
+        <Group count={vaultName(editScope, mateName)} title="Review changes">
           <VaultReview
             applying={applying}
             impactOf={(change) => props.impactOf(editScope.ref, change)}
@@ -785,26 +935,32 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             }
             writes={review.writes}
           />
-        </PanelGroup>
+        </Group>
       );
     }
 
     const { sections, made } = vaultSections(view, q, mateName);
     const sectionOf = (section: VaultSection) => (
-      <PanelGroup
+      <Group
         action={
           // An app's deploy config names what it reads; the Mate's own vault has none.
           section.scope.kind !== "runtime" || section.scope.hostname === null
-            ? undefined
-            : props.renderDeployConfig?.(section.scope.hostname)
+            ? asText(section.scope)
+            : (props.renderDeployConfig?.(section.scope.hostname) ?? asText(section.scope))
         }
         count={section.words}
         data-vault-part={section.scope.id}
         key={section.scope.id}
-        title={<VaultPartName mateName={mateName} scope={section.scope} />}
+        title={
+          page ? (
+            readersHeading(section.scope, mateName)
+          ) : (
+            <VaultPartName mateName={mateName} scope={section.scope} />
+          )
+        }
       >
-        <PanelRows>{section.entries.map(rowOf)}</PanelRows>
-      </PanelGroup>
+        <Rows>{section.entries.map(rowOf)}</Rows>
+      </Group>
     );
     const needs = vaultNeeds(vaultGroups(view, { kind: "everything" }, ""));
     const notLive = notLiveLine(view.notLive, props.actor === "mate" ? mateName : null, restarts);
@@ -846,7 +1002,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           />
         ) : null}
         {noticeLine}
-        {q === "" && mode.kind === "list" ? (
+        {q === "" && mode.kind === "list" && (!page || writable.length > 0) ? (
           <VaultLines
             actor={props.actor}
             busy={(entry) => activityOf(entry.scope, entry.value.key).kind === "busy"}
@@ -868,8 +1024,12 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         ) : null}
         {sections.filter((section) => section.scope.kind !== "mate").map(sectionOf)}
         {made.length > 0 ? (
-          <PanelGroup count={made.length} data-vault-made="" title="Services Zerops runs">
-            <PanelRows>
+          <Group
+            count={made.length}
+            data-vault-made=""
+            title={page ? "Set by your services" : "Services Zerops runs"}
+          >
+            <Rows>
               {made.map((scope) => {
                 const open = openMade.has(scope.id);
                 const { kind, words } = serviceWords(scope);
@@ -916,8 +1076,8 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                   </VaultFold>
                 );
               })}
-            </PanelRows>
-          </PanelGroup>
+            </Rows>
+          </Group>
         ) : null}
         {/* The Mate's own comes last, after everything the apps read. */}
         {sections.filter((section) => section.scope.kind === "mate").map(sectionOf)}
@@ -928,6 +1088,16 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     );
   };
 
+  if (page)
+    return (
+      <div className="@container min-w-0" data-vault-panel={view.status} ref={root}>
+        <PageBody>
+          {pageHead}
+          {mode.kind === "list" ? pageFind : null}
+          {content()}
+        </PageBody>
+      </div>
+    );
   return (
     <div
       className="@container flex h-full min-h-0 flex-col"
