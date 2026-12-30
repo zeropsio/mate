@@ -72,6 +72,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -2333,6 +2334,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     promptRef,
     removeComposerDraftTerminalContext,
   ]);
+
+  // A turn to the box belongs to its conversation: gone to another one, a Mate's or its own, what
+  // the canvas pointed at does not go along, and what joined on the turn without a word leaves the
+  // draft it joined.
+  const leaveBox = useEffectEvent((target: typeof composerDraftTarget) => {
+    pendingDesignRef.current = null;
+    if (!joinedOnTurnRef.current) return;
+    joinedOnTurnRef.current = false;
+    const draft = getComposerDraft(target);
+    if (draft === null || stripInlineTerminalContextPlaceholders(draft.prompt).trim() !== "")
+      return;
+    const joined = draft.terminalContexts.find((context) => context.pointed === true);
+    if (joined !== undefined) removeComposerDraftTerminalContext(target, joined.id);
+  });
+  useEffect(() => {
+    const target = composerDraftTarget;
+    return () => leaveBox(target);
+    // One conversation of one Mate is one turn, however its draft is named meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [environmentId, activeThreadId]);
 
   /**
    * The typed `@words` between `rangeStart` and `rangeEnd` become a context's chip where they
