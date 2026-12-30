@@ -80,6 +80,7 @@ import { ServerConfig } from "../../config.ts";
 import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import {
   computersState,
+  drawPreview,
   layer as computersLayer,
   make,
   pressOf,
@@ -1446,8 +1447,29 @@ it.effect(
       yield* Queue.take(reads);
       yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
       expect(yield* Queue.size(reads)).toBe(0);
+      // The end came while they were read, with nothing new made: the same once more.
+      yield* Queue.offer(states, says(6));
+      yield* Queue.offer(states, says());
+      yield* Queue.take(reads);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | return answered ? undefined : "not-read"; → return undefined;
+it("YC-LOANPICTURECUT: A picture cut on its way is none that was read, one that came whole and shows nothing is; breaks: a finished picture stands as a bare name for good", async () => {
+  const server = NodeHttp2.createServer((asked, answer) => {
+    answer.write(headLine({ to: "a.png", size: 9, at: 0, mode: 0o644 }));
+    answer.write("half");
+    if (asked.url?.includes("cut") === true) answer.stream.close(2);
+    else answer.end(Buffer.concat([Buffer.from("whole"), headLine({ last: true })]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  const session = NodeHttp2.connect(`http://127.0.0.1:${port}`);
+  const drawn = [await drawPreview(session, "cut"), await drawPreview(session, "text")];
+  session.destroy();
+  server.close();
+  expect(drawn).toEqual(["not-read", undefined]);
+});
 
 // witness: apps/server/src/zerops/ZeropsComputers.ts | Stream.fromEffect(looked ? look : left) → Stream.fromEffect(look)
 it.effect(

@@ -40,7 +40,11 @@ const MARK_EVERY_MS = 1_000;
  */
 export const writePid = (root: string, name: "run" | "supervise") => {
   const file = NodePath.join(root, `${name}.pid`);
-  const mark = () => NodeFS.writeFileSync(file, `${process.pid} ${Date.now()}`);
+  // Whole or not at all: a full disk leaves the one before it.
+  const mark = () => {
+    NodeFS.writeFileSync(`${file}.new`, `${process.pid} ${Date.now()}`);
+    NodeFS.renameSync(`${file}.new`, file);
+  };
   mark();
   setInterval(() => {
     try {
@@ -412,14 +416,17 @@ export const joinKeeper = (service: Service): boolean => {
 };
 
 const commandFile = () => NodePath.join(NodeOS.homedir(), ".local", "bin", "mate-connector");
-const COMMAND_MARK = "# Zerops Mate Connector";
-const commandIsOurs = () =>
-  NodeFS.readFileSync(commandFile(), "utf8").split("\n")[1] === COMMAND_MARK;
+/** A connector that knows no loans takes only its own mark for ours, so it leaves this one in place. */
+const COMMAND_MARK = "# Zerops Mate Connector, which lends";
+const COMMAND_MARKS = [COMMAND_MARK, "# Zerops Mate Connector"];
+export const commandIsOurs = (words: string): boolean =>
+  COMMAND_MARKS.includes(words.split("\n")[1] ?? "");
+const oursStands = () => commandIsOurs(NodeFS.readFileSync(commandFile(), "utf8"));
 
 /** Puts the command `mate-connector` on a Linux computer; one of another's by that name stays. */
 export const placeCommand = (service: Service): void => {
   if (service.system !== "linux") return;
-  if (NodeFS.existsSync(commandFile()) && !commandIsOurs()) return;
+  if (NodeFS.existsSync(commandFile()) && !oursStands()) return;
   NodeFS.mkdirSync(NodePath.dirname(commandFile()), { recursive: true });
   const words = commandWords(service.node, NodePath.dirname(service.root));
   NodeFS.writeFileSync(commandFile(), words, { mode: 0o755 });
@@ -448,7 +455,7 @@ export const commandWords = (node: string, folder: string): string => {
 /** Goes with the last project. */
 const removeCommand = (folder: string) => {
   if (connectedIn(folder).length > 0 || !NodeFS.existsSync(commandFile())) return;
-  if (commandIsOurs()) NodeFS.rmSync(commandFile(), { force: true });
+  if (oursStands()) NodeFS.rmSync(commandFile(), { force: true });
 };
 
 /** Starts it now and at every sign-in; false when it lasts only until the computer restarts. */

@@ -12,16 +12,19 @@ import { filesOf, listOf, plan, reached, receive } from "./files.ts";
 import { makeAllowed } from "./allowed.ts";
 import { chosenBy, questionFor, readConnecting } from "./connect.ts";
 import {
+  choiceWaits,
   chosenLost,
   dropYes,
   keepYes,
   leaveChosen,
   levelIn,
+  loanIn,
   makeLevel,
   ranIn,
   saidYes,
   takeChosen,
 } from "./level.ts";
+import { lend, makeLoan } from "./loan.ts";
 import { writeSettings } from "./settings.ts";
 import { addressOf, digestOf, nextProgram, releasesOf } from "./update.ts";
 
@@ -96,11 +99,130 @@ it("YC-LEVELBEFORE: A computer from before that is set to files only stays so ov
 const start = (root: string) => {
   const allowed = makeAllowed(root);
   const level = makeLevel(root);
-  takeChosen(root, level, allowed);
-  return { level, allowed };
+  const { asksMac, lost } = takeChosen(root, level, allowed);
+  return { level, allowed, asksMac, loan: makeLoan(root, { lost }) };
 };
+/** Lent always, with programs and apps, by an earlier Return. */
+const lentAll = () => {
+  const root = newFolder();
+  asks(root);
+  keepYes(root, { by: "eva", at: 0 });
+  makeAllowed(root).set(true);
+  lend(root, { kind: "always", by: "eva", at: 1 });
+  return root;
+};
+const always = { kind: "always", by: "eva", at: Date.UTC(2027, 0, 5) } as const;
 
-// witness: apps/server/src/zerops/computer/host/level.ts | level.waiting.refuse(); →
+// witness: apps/server/src/zerops/computer/host/level.ts | const closed = !replaces || tried(() => close(root)); → const closed = true;
+// witness: apps/server/src/zerops/computer/host/level.ts | gives === (yes !== undefined) && → true &&
+// witness: apps/server/src/zerops/computer/host/level.ts | if (left?.level !== undefined && !left.apps && allowed.now()) allowed.set(false); →
+it.each(["programs-allowed.new", "loan.json.new"])(
+  "YC-ONERETURN: Where one part of a Return can't be saved (%s), what it takes away is gone and nothing is lent, at that start and at every later one; breaks: the terminal says that nothing is lent and the Mate has the programs for ever",
+  (file) => {
+    const root = lentAll();
+    NodeFS.mkdirSync(NodePath.join(root, file));
+    leaveChosen(root, { level: "programs", apps: false, yes, loan: always });
+    expect(loanIn(root).over).toBe(0);
+    const now = start(root);
+    expect([now.loan.open(), now.allowed.now(), loanIn(root).over]).toEqual([false, false, 0]);
+    NodeFS.rmdirSync(NodePath.join(root, file));
+    now.level.settle();
+    const later = start(root);
+    expect([later.loan.open(), later.allowed.now()]).toEqual([false, false]);
+    // Lent anew, it holds.
+    leaveChosen(root, { loan: always });
+    expect(start(root).loan.open()).toBe(true);
+    // For how long alone was said.
+    NodeFS.mkdirSync(NodePath.join(root, "loan.json.new"));
+    leaveChosen(root, { loan: { ...always, kind: "work" } });
+    expect([start(root).loan.open(), start(root).loan.open()]).toEqual([false, false]);
+    NodeFS.rmdirSync(NodePath.join(root, "loan.json.new"));
+    leaveChosen(root, { loan: always });
+    expect(start(root).loan.now()).toMatchObject(always);
+    expect(start(root).loan.open()).toBe(true);
+  },
+);
+
+// witness: apps/server/src/zerops/computer/host/level.ts | !level.unkept() && → true &&
+it("YC-ONERETURNLESS: Programs the disk does not give up stay taken, with nothing lent, until it does; breaks: the next start gives the Mate back what its person took away", () => {
+  const root = lentAll();
+  leaveChosen(root, { level: "files", apps: false, loan: always });
+  NodeFS.chmodSync(root, 0o500);
+  const now = start(root);
+  const held = [now.level.now(), now.loan.open()];
+  NodeFS.chmodSync(root, 0o700);
+  expect(held).toEqual(["files", false]);
+  const later = start(root);
+  expect([later.level.now(), later.allowed.now(), later.loan.open()]).toEqual([
+    "files",
+    false,
+    false,
+  ]);
+  // One file alone is held, as Windows holds one that is open: the choice stays for the next start.
+  leaveChosen(root, { level: "files", apps: false, loan: always });
+  const { lost } = takeChosen(root, { ...makeLevel(root), unkept: () => true }, makeAllowed(root));
+  expect([lost, loanIn(root).over, choiceWaits(root)]).toEqual([true, 0, true]);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | lost: replaces && !lent }; → lost: false };
+// witness: apps/server/src/zerops/computer/host/level.ts | if (!closed) level.waiting.refuse(true); →
+it("YC-ONERETURNLOCKED: Where not even the loan before can be taken off, the program treats it as over from that moment, and so does a start after it; breaks: a locked file keeps the computer lent for ever", () => {
+  const root = lentAll();
+  leaveChosen(root, { level: "programs", apps: false, yes, loan: { ...always, kind: "work" } });
+  const files = ["loan.json", "chosen.json"].map((name) => NodePath.join(root, name));
+  for (const file of files) NodeFS.chmodSync(file, 0o400);
+  NodeFS.chmodSync(root, 0o500);
+  const now = start(root);
+  const held = [now.loan.open(), start(root).loan.open(), loanIn(root).over];
+  NodeFS.chmodSync(root, 0o700);
+  expect(held).toEqual([false, false, 0]);
+  now.level.settle();
+  expect([now.level.unkept(), choiceWaits(root), now.loan.open()]).toEqual([false, false, false]);
+  expect(start(root).loan.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | if (left === undefined || !replacesLoan(root, left)) return; → return;
+it("YC-PASSEDOVER: A loan a line left without a start is never lent after a later word about it, and what that line took away is; breaks: a line cut months ago lends the computer always at the next update", () => {
+  const root = lentAll();
+  leaveChosen(root, { level: "files", apps: false, loan: always });
+  const level = makeLevel(root);
+  level.passOver();
+  expect([level.now(), loanIn(root).over]).toEqual(["files", 0]);
+  lend(root, { kind: "work", by: "eva", at: performance.timeOrigin });
+  const later = start(root);
+  expect([later.level.now(), later.loan.now().kind, later.loan.open()]).toEqual([
+    "files",
+    "work",
+    true,
+  ]);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | (waitingWords(root) === "" || asksHowLong(root)) → true
+it("YC-LOANFROMBEFORE: What a connector from before loans left is no loan and ends none; breaks: an update lends a computer anew, or takes it from its Mate", () => {
+  const files = {
+    "chosen.json": [
+      JSON.stringify({ level: "programs", apps: true, yes }),
+      JSON.stringify({ level: "files", apps: false }),
+      '{"level":"pro',
+    ],
+    "programs-allowed": [JSON.stringify(yes), ""],
+    "apps-allowed": [""],
+    "programs-ran": [""],
+    "pressed.json": [JSON.stringify({ act: "go-on", stopped: 1 })],
+    stopped: ["1"],
+  };
+  for (const [name, all] of Object.entries(files)) {
+    for (const words of all) {
+      const root = newFolder();
+      writeSettings(root, settings);
+      NodeFS.writeFileSync(NodePath.join(root, name), words);
+      expect(start(root).loan.now()).toEqual({ kind: "always", before: true });
+      expect(NodeFS.existsSync(NodePath.join(root, "loan.json"))).toBe(false);
+    }
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | if (any || readChosen(root)?.yes !== undefined) refused = waitingWords(root); → void any;
 it("YC-NOAFTERYES: A yes that could not be kept is not tried again after any later no; breaks: the disk frees up and the Mate has the apps or the programs again, against the person's last word", () => {
   const more = { level: "programs", apps: true, yes } as const;
   const allows = (root: string) => {
@@ -326,7 +448,7 @@ it("YC-CHOICETAKEN: What the person chose at the computer is there after the sta
       if (apps) makeAllowed(root).set(true);
       leaveChosen(root, choice);
       const allowed = makeAllowed(root);
-      const asksMac = takeChosen(root, makeLevel(root), allowed);
+      const { asksMac } = takeChosen(root, makeLevel(root), allowed);
       expect([levelIn(root), allowed.now(), chosenLost(root, choice)]).toEqual([
         level,
         sees,
@@ -342,10 +464,13 @@ it("YC-CHOICETAKEN: What the person chose at the computer is there after the sta
   asks(root);
   makeAllowed(root).set(true);
   const allowed = makeAllowed(root);
-  expect([takeChosen(root, makeLevel(root), allowed), allowed.now()]).toEqual([false, false]);
+  expect([takeChosen(root, makeLevel(root), allowed).asksMac, allowed.now()]).toEqual([
+    false,
+    false,
+  ]);
 });
 
-// witness: apps/server/src/zerops/computer/host/level.ts | const LEAST: Chosen = { level: "files", apps: false }; → const LEAST: Chosen = { level: "programs", apps: false };
+// witness: apps/server/src/zerops/computer/host/level.ts | const LEAST = { level: "files", apps: false, unread: true } as const; → const LEAST = { level: "programs", apps: false, unread: true } as const;
 it("YC-CHOICEGARBLED: A choice that cannot be read is taken for the least; breaks: a file cut by a full disk leaves the Mate what the person was just taking away", () => {
   const root = newFolder();
   asks(root);

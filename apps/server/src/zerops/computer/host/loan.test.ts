@@ -8,16 +8,7 @@ import { afterEach, expect, it, vi } from "@effect/vitest";
 
 import { OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
 import { readConnecting } from "./connect.ts";
-import {
-  leaveLoan,
-  lend,
-  LOAN_MOST_MS,
-  LOAN_QUIET_MS,
-  loanIn,
-  loanWaits,
-  makeLoan,
-  takeLoan,
-} from "./loan.ts";
+import { lend, LOAN_MOST_MS, LOAN_QUIET_MS, makeLoan } from "./loan.ts";
 import { programRuns, writePid } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { makeStop } from "./stop.ts";
@@ -92,7 +83,7 @@ it("YC-LOANDAY: Work that never pauses holds a loan for a day and no longer, and
   expect(loan.now()).toMatchObject({ until: START + LOAN_MOST_MS, over: START + LOAN_MOST_MS });
 });
 
-// witness: apps/server/src/zerops/computer/host/loan.ts | if (first) note(now); → void first;
+// witness: apps/server/src/zerops/computer/host/loan.ts | if (!first || note(now)) return; → return;
 it("YC-LOANFIRST: The first work of a loan is known to a program that starts again right after it; breaks: an update seconds after the first command leaves the computer lent for the whole day", () => {
   const mac = computer();
   mac.lends("work");
@@ -103,21 +94,19 @@ it("YC-LOANFIRST: The first work of a loan is known to a program that starts aga
   expect(loan.open()).toBe(false);
 });
 
-// witness: apps/server/src/zerops/computer/host/loan.ts | if (waits) { → if (false) {
-it("YC-LOANWAITS: Where the disk does not take what the person said last, nothing is lent until they lend it again; breaks: the Mate gets programs for ever that were lent for one piece of work", () => {
+// witness: apps/server/src/zerops/computer/host/loan.ts | empty(usedFile(root)); → void 0;
+it("YC-LOANNOTED: First work the disk takes no note of leaves no older note either, and without a note two hours count from the yes; breaks: a full disk and a restart make a whole day of two hours", () => {
   const mac = computer();
-  mac.lends("always");
-  leaveLoan(mac.root, { kind: "work", by: "eva", at: mac.time.wall });
-  NodeFS.chmodSync(mac.root, 0o500);
-  takeLoan(mac.root);
-  const loan = makeLoan(mac.root, { waits: loanWaits(mac.root) });
-  const before = [loan.open(), loanIn(mac.root).over];
-  NodeFS.chmodSync(mac.root, 0o700);
-  expect(before).toEqual([false, 0]);
-  expect(loan.shorten()).toBe(true);
-  expect(loan.open()).toBe(false);
-  lend(mac.root, { kind: "always", by: "eva", at: mac.time.wall + 1 });
-  expect([loan.open(), loanWaits(mac.root)]).toEqual([true, false]);
+  mac.lends("work");
+  const loan = mac.starts();
+  // The disk takes nothing new.
+  NodeFS.mkdirSync(NodePath.join(mac.root, "loan-used.json.new"));
+  loan.worked();
+  const again = mac.starts();
+  mac.passes(LOAN_QUIET_MS - 1);
+  expect(again.open()).toBe(true);
+  mac.passes(1);
+  expect(again.open()).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (now.wall < expected - SLACK_MS) → if (false)
@@ -173,13 +162,19 @@ it("YC-LOANBEFORE: A computer from before loans stays lent always and says so un
 });
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (loan.kind === "work") return !unkept; → void 0;
-it("YC-LOANSHORTER: From elsewhere a loan only gets shorter, a loan for this work never starts anew, and one left for the next start ends too; breaks: the Mate asks for more time and has it", () => {
+it("YC-LOANSHORTER: From elsewhere a loan only gets shorter, a loan for this work never starts anew, and one the disk takes no word of ends with the next start; breaks: the Mate asks for more time and has it", () => {
   const mac = computer();
   mac.lends("always");
-  leaveLoan(mac.root, { kind: "always", by: "eva", at: mac.time.wall });
+  const blocked = NodePath.join(mac.root, "loan.json.new");
+  NodeFS.mkdirSync(blocked);
   const loan = mac.starts();
+  expect(loan.shorten()).toBe(false);
+  // Shorter here from now on, and nothing to a start that comes before the disk took it.
+  expect(loan.now()).toMatchObject({ kind: "work", until: START + LOAN_MOST_MS });
+  expect([loan.open(), mac.starts().open()]).toEqual([true, false]);
+  NodeFS.rmdirSync(blocked);
+  loan.settle();
   expect(loan.shorten()).toBe(true);
-  takeLoan(mac.root);
   expect(loan.now()).toMatchObject({ kind: "work", until: START + LOAN_MOST_MS });
   mac.passes(HOUR);
   loan.shorten();

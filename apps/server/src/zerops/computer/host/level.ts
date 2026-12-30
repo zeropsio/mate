@@ -6,13 +6,17 @@
  * connected before anyone was asked, so it goes on as it was. No file is no yes, so a full disk still
  * takes a no, and whatever cannot be read is the least of them.
  *
+ * One Return is one file (`chosen.json`): the level, the apps and for how long. The start that takes it
+ * first takes away, then gives, and lends last; what is not whole lends nothing.
+ *
  * @module computer/host/level
  */
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import type { ZeropsComputerLevel } from "@t3tools/contracts";
+import type { ZeropsComputerLevel, ZeropsComputerLoan } from "@t3tools/contracts";
 
+import { asksHowLong, endLoan, lend, type Loan, loanOf, makeLoan } from "./loan.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 
 /** Who said yes, by their name on this computer, and when. */
@@ -116,6 +120,19 @@ export const makeLevel = (root: string) => {
       settle();
       waiting.refuse();
     },
+    /**
+     * A later word on for how long: what a line left with one of its own is never lent. Less of it holds
+     * at once.
+     */
+    passOver: () => {
+      const left = readChosen(root);
+      if (left === undefined || !replacesLoan(root, left)) return;
+      if (left.level === "files") {
+        taken = { words: wordsIn(root) };
+        settle();
+      }
+      waiting.refuse(true);
+    },
     settle: () => {
       settle();
       waiting.settle();
@@ -139,27 +156,66 @@ export const saidYes = (chosen: Chosen, yes: Yes): Chosen =>
   chosen.level === "programs" ? { ...chosen, yes } : chosen;
 const chosenFile = (root: string) => NodePath.join(root, "chosen.json");
 
+/** What one Return left: without a level where only for how long was said, without a loan where only what. */
+type Left = Partial<Chosen> & { readonly loan?: Loan | undefined };
+
 /** Leaves it, or nothing, in place of what a line before left. */
-export const leaveChosen = (root: string, chosen: Chosen | undefined): void => {
+export const leaveChosen = (root: string, chosen: Left | undefined): void => {
   // One left before never outlives this one, also where the disk has no room for it.
-  NodeFS.rmSync(chosenFile(root), { force: true });
+  drop(root);
   if (chosen === undefined) return;
   NodeFS.writeFileSync(`${chosenFile(root)}.new`, JSON.stringify(chosen), { mode: 0o600 });
   NodeFS.renameSync(`${chosenFile(root)}.new`, chosenFile(root));
 };
 
-const LEAST: Chosen = { level: "files", apps: false };
-const readChosen = (root: string): Chosen | undefined => {
+const LEAST = { level: "files", apps: false, unread: true } as const;
+const readChosen = (root: string): (Left & { readonly unread?: boolean }) | undefined => {
   if (!NodeFS.existsSync(chosenFile(root))) return undefined;
   try {
-    const { level, apps, yes } = JSON.parse(NodeFS.readFileSync(chosenFile(root), "utf8"));
+    const { level, apps, yes, loan } = JSON.parse(NodeFS.readFileSync(chosenFile(root), "utf8"));
+    const lends = loan === undefined ? undefined : loanOf(JSON.stringify(loan));
+    if (loan !== undefined && lends === undefined) return LEAST;
+    if (level === undefined && lends !== undefined) return { loan: lends };
+    if (level === "files") return { level, apps: false, loan: lends };
     if (level !== "programs") return LEAST;
     const said = yesOf(JSON.stringify(yes ?? null));
-    return { level, apps: apps === true, ...(said === undefined ? {} : { yes: said }) };
+    return {
+      level,
+      apps: apps === true,
+      loan: lends,
+      ...(said === undefined ? {} : { yes: said }),
+    };
   } catch {
     // As with everything that cannot be read.
     return LEAST;
   }
+};
+/** Whether the loan before it ends with it. One from before loans said nothing of them. */
+const replacesLoan = (root: string, left: NonNullable<ReturnType<typeof readChosen>>): boolean =>
+  left.loan !== undefined ||
+  (left.unread === true && (waitingWords(root) === "" || asksHowLong(root)));
+
+/** Leaves an empty one, which every start takes for the least and no loan, and ends the loan before it. */
+const close = (root: string) => {
+  try {
+    NodeFS.writeFileSync(chosenFile(root), "", { mode: 0o600 });
+  } finally {
+    endLoan(root);
+  }
+};
+/** Takes off what waits: where it was to replace a loan, nothing is lent after it. */
+const drop = (root: string) => {
+  const left = readChosen(root);
+  // Whether it could be emptied is no matter where it goes at once; whether the loan ended is.
+  if (left !== undefined && replacesLoan(root, left) && !tried(() => close(root))) endLoan(root);
+  NodeFS.rmSync(chosenFile(root), { force: true });
+};
+
+/** What a line pasted here finds; where one still waits, nothing is lent. */
+export const loanIn = (root: string): ZeropsComputerLoan => {
+  const left = readChosen(root);
+  const lost = left !== undefined && replacesLoan(root, left);
+  return makeLoan(root, { notes: false, lost }).now();
 };
 
 /** Whether what a line chose still waits for the start that takes it. */
@@ -186,15 +242,18 @@ export const makeWaiting = (root: string) => {
   const settle = () => {
     if (refused === undefined) return;
     try {
-      if (waitingWords(root) === refused) NodeFS.rmSync(chosenFile(root), { force: true });
+      const words = waitingWords(root);
+      // Emptied by the try before.
+      if (words === refused || words === "") drop(root);
       refused = undefined;
     } catch (error) {
       console.error(error);
     }
   };
   return {
-    refuse: () => {
-      if (readChosen(root)?.yes !== undefined) refused = waitingWords(root);
+    /** `any`: also one that says no more than for how long, or less. */
+    refuse: (any = false) => {
+      if (any || readChosen(root)?.yes !== undefined) refused = waitingWords(root);
       settle();
     },
     settle,
@@ -203,40 +262,54 @@ export const makeWaiting = (root: string) => {
   };
 };
 
+const tried = (step: () => void): boolean => {
+  try {
+    step();
+    return true;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+};
+
 /**
- * Takes what was chosen over. Less is tried until it holds; more has this one try, taken off the disk
- * first, so that none comes up after a later no. Says whether the person just allowed apps, which macOS
- * then has to be asked for.
+ * Takes what was chosen over: first the loan before it and all it takes away, then what it gives, and it
+ * lends last, where all before it held. Less is tried until it holds; more has this one try, so that
+ * none comes up after a later no. Says whether the person just allowed apps,
+ * which macOS then has to be asked for, and whether for how long was lost: then nothing is lent.
  */
 export const takeChosen = (
   root: string,
   level: Level,
-  allowed: { readonly now: () => boolean; readonly set: (apps: boolean) => void },
-): boolean => {
-  let chosen = readChosen(root);
+  allowed: {
+    readonly now: () => boolean;
+    readonly set: (apps: boolean) => void;
+    readonly unkept: () => boolean;
+  },
+): { readonly asksMac: boolean; readonly lost: boolean } => {
+  const left = readChosen(root);
+  const replaces = left !== undefined && replacesLoan(root, left);
+  const closed = !replaces || tried(() => close(root));
   // Ahead of a lowering: written then, a full disk could lose it.
   if (level.now() !== "files") noteRan(root);
-  if (chosen?.level === "files") level.lower();
-  if (chosen?.yes !== undefined) {
-    level.waiting.refuse();
-    try {
-      if (level.waiting.unkept()) chosen = undefined;
-      else keepYes(root, chosen.yes);
-    } catch (error) {
-      console.error(error);
-      chosen = undefined;
-    }
-  }
+  if (left?.level === "files") level.lower();
+  if (left?.level !== undefined && !left.apps && allowed.now()) allowed.set(false);
+  if (!closed) level.waiting.refuse(true);
+  const { yes } = left ?? {};
+  const gives =
+    yes !== undefined && closed && !level.waiting.unkept() && tried(() => keepYes(root, yes));
   // Apps are a part of programs: alone they allow nothing, and an old yes never comes back with them.
   const before = allowed.now();
-  const wants = chosen === undefined ? before : chosen.apps && (before || chosen.yes !== undefined);
-  const apps = level.now() !== "files" && wants;
+  const apps = level.now() !== "files" && (before || (gives && left?.apps === true));
   if (apps !== before) allowed.set(apps);
   if (level.now() !== "files") noteRan(root);
-  try {
-    if (chosen !== undefined && !level.unkept()) NodeFS.rmSync(chosenFile(root), { force: true });
-  } catch (error) {
-    console.error(error);
-  }
-  return apps && !before;
+  const taken =
+    closed &&
+    !level.unkept() &&
+    !allowed.unkept() &&
+    tried(() => NodeFS.rmSync(chosenFile(root), { force: true }));
+  const { loan } = left ?? {};
+  const lent =
+    loan !== undefined && taken && gives === (yes !== undefined) && tried(() => lend(root, loan));
+  return { asksMac: apps && !before, lost: replaces && !lent };
 };

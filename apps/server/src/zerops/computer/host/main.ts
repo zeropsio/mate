@@ -76,6 +76,7 @@ import {
   type Chosen,
   leaveChosen,
   levelIn,
+  loanIn,
   makeLevel,
   noteRan,
   ranIn,
@@ -119,18 +120,7 @@ import {
   writePart,
 } from "./sign.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
-import {
-  dropLeft,
-  leaveLoan,
-  lend,
-  type Loan,
-  loanIn,
-  type LoanKind,
-  loanWords,
-  makeLoan,
-  loanWaits,
-  takeLoan,
-} from "./loan.ts";
+import { endLoan, lend, type Loan, type LoanKind, loanWords, makeLoan } from "./loan.ts";
 import {
   addressOf,
   CHECK_WORDS,
@@ -322,8 +312,7 @@ const run = async (root: string): Promise<void> => {
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
   const level = makeLevel(root);
-  const asksMac = takeChosen(root, level, allowed);
-  takeLoan(root);
+  const { asksMac, lost } = takeChosen(root, level, allowed);
   const place = placeOf(root, settings, level.now());
   const stopSharing = SYSTEM === "mac" && placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
@@ -341,7 +330,7 @@ const run = async (root: string): Promise<void> => {
   const way = makeWay({ root, system: SYSTEM, from: settings.from });
   /** Something of the Mate's runs here or is on its way. */
   let goes = () => false;
-  const loan = makeLoan(root, { works: () => goes(), waits: loanWaits(root) });
+  const loan = makeLoan(root, { works: () => goes(), lost });
   const stop = makeStop(root, loan);
   const goAhead = makeGoAhead();
   const screen = screenOf(settings.project);
@@ -530,9 +519,11 @@ const run = async (root: string): Promise<void> => {
     return refused;
   };
   /** The person lends it once more, for this work from now. */
-  let unlent = false;
+  let unlent = lost;
   const lendHere = (kind: LoanKind) => {
     try {
+      level.passOver();
+      if (level.waiting.unkept()) throw new Error("What a line left here can't be taken away.");
       lend(root, { kind, by: NodeOS.userInfo().username, at: Date.now() });
       unlent = false;
     } catch (error) {
@@ -839,7 +830,8 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, { left, kept: !level.unkept() });
     }
     if (route === "POST /lend-less") {
-      const kept = loan.shorten();
+      level.passOver();
+      const kept = loan.shorten() && !level.waiting.unkept();
       lookAtLoan();
       return answer(stream, { kept });
     }
@@ -1247,7 +1239,7 @@ const letIn = async (
 /** A question that stands longer asks again: its loan counts from when it was read. */
 const READ_MS = 20 * 60_000;
 const NOT_LENT =
-  "This computer couldn't save what you chose, so nothing was lent. Its disk may be full.";
+  "This computer couldn't save what you chose, so nothing is lent here now. Its disk may be full.";
 
 const allowsIn = (root: string): Allows | undefined =>
   NodeFS.existsSync(settingsFile(root))
@@ -1346,14 +1338,19 @@ const connect = async (given: Connecting): Promise<void> => {
         ? saidYes({ level: may.level, apps: may.apps }, { by: account, at: Date.now() })
         : chosen;
     try {
-      if (lends !== undefined && !stays) leaveLoan(root, lends);
-      if (answered !== undefined || said !== undefined) leaveChosen(root, said);
+      const left = stays || lends === undefined ? said : { ...said, loan: lends };
+      if (answered !== undefined || left !== undefined) leaveChosen(root, left);
       // Last, for it holds at once.
       if (lends !== undefined && stays) lend(root, lends);
     } catch (error) {
       console.error(error);
-      tryWrite(() => dropLeft(root));
-      return end(`${NOT_LENT} ${changedBy(way?.tookOff === true)}`);
+      // The one that runs sees it at once: what held may be more than was just said.
+      if (lends !== undefined) tryWrite(() => endLoan(root));
+      const words =
+        lends === undefined
+          ? `This computer couldn't save what you chose. Its disk may be full. ${changedBy(way?.tookOff === true)}`
+          : NOT_LENT;
+      return end(words);
     }
     way?.take();
     return setUp(

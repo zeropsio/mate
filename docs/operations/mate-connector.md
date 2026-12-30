@@ -89,6 +89,9 @@ because a Mate's container cannot build it.
   it asks in the terminal. _This work_ ends two hours after the Mate's last work there, a day after the yes at the
   latest, sleep included. The computer counts it and keeps it in `loan.json` beside its settings, one for each project;
   where the clock was moved, the sooner end holds. An unreadable record counts as over.
+- **One Return is one file** (`chosen.json`), which the program's next start takes: first what it takes away and the
+  loan before it, then what it gives, and it lends last. Where the disk refuses any of it, nothing is lent until the
+  person lends it again.
 - **The end of a loan takes away only the right to begin**, at the same door as Stop. What runs finishes and its result
   waits there; the connection, its key and its place in the list stay. Lending again is done at that computer: its sign,
   `mate-connector lend`, or a line from the page. The Mate can only make a loan shorter (`lend-less`).

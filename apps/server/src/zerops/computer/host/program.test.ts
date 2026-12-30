@@ -38,8 +38,8 @@ import {
   parseEnd,
   STOPPED_WORDS,
 } from "../wire.ts";
-import { keepYes, levelIn } from "./level.ts";
-import { LOAN_MOST_MS, loanIn, lend } from "./loan.ts";
+import { keepYes, levelIn, loanIn } from "./level.ts";
+import { LOAN_MOST_MS, lend } from "./loan.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { partsIn, saysLoan } from "./sign.ts";
@@ -1051,8 +1051,8 @@ it("YC-LOANSTAYS: A new length alone leaves the Mate's work and what it may do a
   // One left there that can't be taken away.
   const chosen = NodePath.join(mac.root, "chosen.json");
   NodeFS.mkdirSync(NodePath.join(chosen, "x"), { recursive: true });
-  expect((await pastes()).said).toContain("nothing was lent");
-  expect(loanIn(mac.root).kind).toBe("work");
+  expect((await pastes()).said).toContain("nothing is lent");
+  expect(loanIn(mac.root).over).toBe(0);
   NodeFS.rmSync(chosen, { recursive: true });
   const { code: ended, said } = await pastes();
   expect([ended, said.includes("Always"), said.includes("couldn't save")]).toEqual([
@@ -1074,7 +1074,7 @@ it("YC-LOANUNKEPT: A computer that can't save for how long it is lent lends noth
   await line.shows("For how long: always");
   line.presses();
   const { code: ended, said } = await line.ended;
-  expect([ended, said.includes("nothing was lent"), said.includes("Connected.")]).toEqual([
+  expect([ended, said.includes("nothing is lent"), said.includes("Connected.")]).toEqual([
     1,
     true,
     false,

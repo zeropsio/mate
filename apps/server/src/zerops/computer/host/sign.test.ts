@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import { expect, it } from "@effect/vitest";
 
-import { commandWords } from "./service.ts";
+import { commandIsOurs, commandWords } from "./service.ts";
 import { here, signPart, takeSign, writePart } from "./sign.ts";
 
 const facts = {
@@ -119,6 +119,17 @@ it("YS-COMMANDKNOWS: The command on a Linux computer asks a program that knows i
   // Where none knows the newest of it, one that knows less still stops.
   NodeFS.rmSync(NodePath.join(folder, "B"), { recursive: true });
   expect(asks().status).toBe(64);
+});
+
+// witness: apps/server/src/zerops/computer/host/service.ts | "# Zerops Mate Connector, which lends"; → "# Zerops Mate Connector";
+it("YS-COMMANDSTAYS: The command takes the place of one from before loans and is not taken for one by such a connector; breaks: a connector not updated yet puts its own there and nobody can lend the computer again", () => {
+  const words = commandWords("node", "/there").split("\n");
+  // The one line such a connector knows its own command by.
+  const before = "# Zerops Mate Connector";
+  expect(words[1]).not.toBe(before);
+  expect(commandIsOurs(words.join("\n"))).toBe(true);
+  expect(commandIsOurs(["#!/bin/sh", before, "exit 1"].join("\n"))).toBe(true);
+  expect(commandIsOurs("#!/bin/sh\n# Another's\n")).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/host/sign.ts | holder !== undefined && → true &&

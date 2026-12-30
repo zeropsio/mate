@@ -284,7 +284,8 @@ export const make = (options: ZeropsComputersOptions) =>
           let shown:
             | {
                 readonly items: ReadonlyArray<HostMade>;
-                readonly over: boolean;
+                /** It was over since these were asked for. */
+                over: boolean;
                 readonly fiber: Fiber.Fiber<unknown>;
               }
             | undefined;
@@ -328,6 +329,7 @@ export const make = (options: ZeropsComputersOptions) =>
               // A computer whose loan is over hands out no picture; lent again it has those it owes.
               const over = state.computer.loan?.over !== undefined;
               const owes = shown?.over === true && !over;
+              if (shown !== undefined) shown.over ||= over;
               if (owes || !NodeUtil.isDeepStrictEqual(shown?.items, state.made)) {
                 if (shown !== undefined) yield* Fiber.interrupt(shown.fiber);
                 shown = {
@@ -617,11 +619,17 @@ const PREVIEWS_KEPT = 40;
 const loadSharp = () => import("sharp").then((module) => module.default);
 
 /** One picture from the computer as a JPEG no larger than `side`, base64. */
-const readPicture = async (session: Session, path: string, side: number): Promise<string> => {
+const readPicture = async (
+  session: Session,
+  path: string,
+  side: number,
+  came: () => void = () => {},
+): Promise<string> => {
   const chunks: Buffer[] = [];
   const asked = await ask(session, "GET", `/get?path=${encodeURIComponent(path)}&shown=1`);
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
     if (head.size > PICTURE_BYTES) {
+      came();
       asked.close();
       throw new Error("Too large to show.");
     }
@@ -632,6 +640,7 @@ const readPicture = async (session: Session, path: string, side: number): Promis
       end: async () => {},
     };
   });
+  came();
   const jpeg = await (
     await loadSharp()
   )(Buffer.concat(chunks))
@@ -644,15 +653,18 @@ const readPicture = async (session: Session, path: string, side: number): Promis
 };
 
 /** A picture drawn small; one that is no picture, or half written, is shown by its name. */
-const drawPreview = async (
+export const drawPreview = async (
   session: Session,
   path: string,
-): Promise<string | "refused" | undefined> => {
+): Promise<string | "not-read" | undefined> => {
+  let answered = false;
   try {
-    return await readPicture(session, path, PREVIEW_SIDE);
-  } catch (error) {
-    // Another time the computer may hand it out.
-    return error instanceof ComputerAnswer ? "refused" : undefined;
+    return await readPicture(session, path, PREVIEW_SIDE, () => {
+      answered = true;
+    });
+  } catch {
+    // Refused or cut: another time the computer may hand it out.
+    return answered ? undefined : "not-read";
   }
 };
 
@@ -748,7 +760,7 @@ export const layer = Layer.effect(
                   const key = `${id}\n${item.path}\n${item.at}\n${item.size}`;
                   if (!previews.has(key)) {
                     const drawn = await drawPreview(session, item.path);
-                    if (drawn === "refused") return undefined;
+                    if (drawn === "not-read") return undefined;
                     previews.set(key, drawn);
                   }
                   for (const old of [...previews.keys()].slice(0, previews.size - PREVIEWS_KEPT)) {
