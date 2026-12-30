@@ -6643,4 +6643,88 @@ describe("a line's words at rest: a saved typing is never laid again (A25, the l
       ]),
     ).toEqual([["Ana3 anapara3", "mira←juno.ana"]]);
   });
+
+  // witness: packages/shared/src/design/ops.ts |       for (const word of [...back.removed, ...back.added]) of.add(word); →       continue;
+  it("DSG-WORDS-CHAIN: A word she types in several steps is one change from her first words to her last: an agent's write that saw one of them and not her last gives way to her last, the agent told; breaks: the line reads “t0x t0xxx”, a word she replaced herself back beside the one she ended on (breaker-fRhggg)", () => {
+    // Her three typings live, the agent's write over what it saw of them (“t0xx”) saved.
+    const typed = (clock: number, from: string, to: string): OpStep => ({
+      seat: A,
+      clock,
+      file: FILE,
+      ops: [{ op: "runs", id: H, from: [from], to: [to] }],
+    });
+    const hers = [typed(3, "h1", "t0x"), typed(4, "t0x", "t0xx"), typed(5, "t0xx", "t0xxx")];
+    const write: OpStep = {
+      seat: "mira",
+      clock: 6,
+      file: FILE,
+      ops: [{ op: "text", id: H, from: "t0xx", to: "aw1 words" }],
+    };
+    const text = "<title>Home</title>\n<body>\n  <h1>aw1 words</h1>\n</body>\n";
+    const project = new Map([[FILE, { text, ids: idsOf(text, "p0") }]]);
+    const at = (seat: string) =>
+      designOps({
+        project,
+        holds: new Map(),
+        known: [write],
+        seat,
+        mine: seat === "juno" ? hers : [],
+        theirs: seat === "juno" ? [] : hers,
+      });
+    const [juno, mira] = [at("juno"), at("mira")];
+    expect([
+      lineOf(juno.see.get(FILE)?.text),
+      lineOf(mira.see.get(FILE)?.text),
+      mira.lost.map((one) => `${one.step.seat}←${one.by?.seat ?? "?"}`),
+    ]).toEqual(["t0xxx", "t0xxx", ["mira←juno.ana"]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |           const last = chainOf(other).findLast((one) => one.saved || laid.has(one)) ?? other; →           const last = other;
+  it("DSG-WORDS-TOLDLAST: Her word typed in steps that gives way to another's is told by the step she ended on: Ben, who read her first state, changes it after her last; breaks: the fold names her first step, followed by her own later one, so it tells nobody", () => {
+    const typed = (clock: number, from: string, to: string, seat = A): OpStep => ({
+      seat,
+      clock,
+      file: FILE,
+      ops: [{ op: "runs", id: H, from: [from], to: [to] }],
+    });
+    const text = "<title>Home</title>\n<body>\n  <h1>t0xx</h1>\n</body>\n";
+    const put = designOps({
+      project: new Map([[FILE, { text, ids: idsOf(text, "p0") }]]),
+      holds: new Map(),
+      known: [typed(3, "h1", "t0x"), typed(4, "t0x", "t0xx")],
+      seat: "juno",
+      mine: [typed(5, "t0xx", "t0xxx")],
+      theirs: [typed(6, "t0x", "bw1", B)],
+    });
+    expect([
+      lineOf(put.see.get(FILE)?.text),
+      put.lost.map((one) => `${one.step.seat}:${String(one.step.clock)}←${one.by?.seat ?? "?"}`),
+    ]).toEqual(["bw1", ["juno.ana:5←mira.ben"]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |               ...typedOn(step, op), →               ...[],
+  it("DSG-WORDS-TYPEDON: A typing on words another's unsaved typing made waits for it: saved first, it would lay its words on a line without theirs, and a save is never laid again; breaks: Mira saves Ben's “bw1” over Ana's unsaved “t0x” as “bw1 h1”", () => {
+    const text = "<title>Home</title>\n<body>\n  <h1>h1</h1>\n</body>\n";
+    const hers: OpStep = {
+      seat: A,
+      clock: 3,
+      file: FILE,
+      ops: [{ op: "runs", id: H, from: ["h1"], to: ["t0x"] }],
+    };
+    const his: OpStep = {
+      seat: B,
+      clock: 6,
+      file: FILE,
+      ops: [{ op: "runs", id: H, from: ["t0x"], to: ["bw1"] }],
+    };
+    const put = designOps({
+      project: new Map([[FILE, { text, ids: idsOf(text, "p0") }]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [his],
+      theirs: [hers],
+    });
+    expect([put.waiting, lineOf(put.save.get(FILE)?.text)]).toEqual([[his], "h1"]);
+  });
 });

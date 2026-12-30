@@ -1217,6 +1217,30 @@ function wordsLaid(
     ];
   });
   type Typed = (typeof typings)[number];
+  const byStamp = (a: Typed, b: Typed) => (later(a.one.stamp, b.one.stamp) ? 1 : -1);
+  // Her own next typing of the line, typed on what this one made (a canvas sends a word as she
+  // types it, step by step): one tab's, standing, the earliest.
+  const nextOf = (typed: Typed) =>
+    typed.whole || !typed.one.live
+      ? undefined
+      : typings
+          .filter(
+            (other) =>
+              !other.whole &&
+              other.one.live &&
+              other.one.step.seat === typed.one.step.seat &&
+              later(other.one.stamp, typed.one.stamp) &&
+              sameLetters(other.from, typed.to),
+          )
+          .toSorted(byStamp)[0];
+  /** Her own typing of the line this one was typed on. */
+  const prevOf = (typed: Typed) => typings.find((other) => nextOf(other) === typed);
+  /** A typing and her own later ones on what it made: the states her word went through from it. */
+  const chainOf = (typed: Typed): ReadonlyArray<Typed> => {
+    const out = [typed];
+    for (let next = nextOf(typed); next !== undefined; next = nextOf(next)) out.push(next);
+    return out;
+  };
   type Event = {
     readonly at: Stamp;
     readonly kind: "lay" | "undo" | "redo";
@@ -1322,7 +1346,11 @@ function wordsLaid(
   // The words met and every word a typing made of them, through each change of them in the order:
   // whose change of these words each typing is.
   const lineage = (typed: Typed, words: { before: ReadonlyArray<string> }) => {
+    // Her own word on its way here is these words too: what her own typings before it on the same
+    // word took and made (one of them gave way, and this one is a change of what it made).
     const of = new Set(words.before);
+    for (let back = prevOf(typed); back !== undefined; back = prevOf(back))
+      for (const word of [...back.removed, ...back.added]) of.add(word);
     for (const other of typings.toSorted((a, b) => (later(a.one.stamp, b.one.stamp) ? 1 : -1))) {
       if (other === typed) continue;
       // A typing taken back gave back what it took: its words became the words before it again.
@@ -1483,13 +1511,17 @@ function wordsLaid(
               : { by: { seat: other.one.stamp.seat, clock: other.one.stamp.clock } }),
             over: true,
           });
-        else if (other !== undefined)
+        else if (other !== undefined) {
+          // Hers gave way: told by her latest typing of the word on the line (a later one still
+          // to come decides itself).
+          const last = chainOf(other).findLast((one) => one.saved || laid.has(one)) ?? other;
           lose({
-            step: other.one.step,
-            op: other.one.op,
+            step: last.one.step,
+            op: last.one.op,
             by: { seat: at.seat, clock: at.clock },
             over: true,
           });
+        }
       }
     } else if (kind === "redo") {
       const again = layOver(typed.from, typed.to, now, () => false);
@@ -4965,6 +4997,26 @@ export function designOps(input: {
         later(step, their) &&
         their.ops.some((one) => one.op === "drop"),
     );
+  // A typing's words rest on the typings it was typed on: saved before them it would lay its words
+  // on a line without theirs, and a save is never laid again (breaker-fRhggg: Ben's "bw1" over
+  // Ana's unsaved "t0xxx" saved as "bw1 h1").
+  const wordsOf = (runs: ReadonlyArray<WordRun> | string) =>
+    new Set(wordsIn(typeof runs === "string" ? [runs] : runs));
+  const typedOn = (step: OpStep, op: Op): ReadonlyArray<Stamp> => {
+    if (op.op !== "runs" && op.op !== "text") return [];
+    const on = wordsOf(op.from);
+    return [...theirs, ...mine].filter(
+      (other) =>
+        other !== step &&
+        other.file === step.file &&
+        later(step, other) &&
+        other.ops.some((one) => {
+          if ((one.op !== "runs" && one.op !== "text") || one.id !== op.id) return false;
+          const was = wordsOf(one.from);
+          return [...wordsOf(one.to)].some((word) => !was.has(word) && on.has(word));
+        }),
+    );
+  };
   const restsOnUnsaved = (step: OpStep) =>
     step.ops.some((op) =>
       (op.op === "undo"
@@ -4980,6 +5032,7 @@ export function designOps(input: {
               ...((op.op === "insert" || op.op === "move") && op.after !== null
                 ? [stampOf(op.after)].filter((made) => later(step, made))
                 : []),
+              ...typedOn(step, op),
               ...namedIn(op).map(stampOf),
             ]
       ).some((stamp) => {
