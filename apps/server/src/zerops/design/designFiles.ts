@@ -49,14 +49,34 @@ export const isDesignTextFile = (file: string): boolean => TEXT_EXTENSIONS.has(e
 export const isDesignAssetFile = (file: string): boolean => ASSET_EXTENSIONS.has(extensionOf(file));
 
 /**
+ * A file of a photo's folder (`assets/<name>.photo/`, its editor's): a tile named by a digest of
+ * what it holds (a PNG: a layer's pixels kept as they are, their alpha straight), or the flat
+ * picture of a state Done wrote, named as the photo and numbered (`egret-3.webp`, a WebP); null
+ * for any other name.
+ */
+export const photoFileKind = (file: string): "tile" | "flat" | null => {
+  const named =
+    /^assets\/(?:[^/]+\/)?([^/]+)\.photo\/(?:(t-[0-9a-f]{16,64})\.png|\1-[1-9][0-9]{0,8}\.webp)$/u.exec(
+      file,
+    );
+  return named === null || !isDesignFileName(file)
+    ? null
+    : named[2] === undefined
+      ? "flat"
+      : "tile";
+};
+
+/**
  * Counts a design's files as a reader meets them in its walk, and says whether this one is read.
  * Only a text, picture, film or font counts: files of a kind Designs ignore (an icon set in another
- * format) never push the design's own pages past `DESIGN_FILE_COUNT`.
+ * format) never push the design's own pages past `DESIGN_FILE_COUNT`. Nor do a photo's tiles:
+ * one photo holds dozens, and only its editor reads them.
  */
 export const designFileCount = (): ((file: string) => boolean) => {
   let count = 0;
   return (file) =>
-    (isDesignTextFile(file) || isDesignAssetFile(file)) && ++count <= DESIGN_FILE_COUNT;
+    (isDesignTextFile(file) || isDesignAssetFile(file)) &&
+    (photoFileKind(file) === "tile" || ++count <= DESIGN_FILE_COUNT);
 };
 
 /**

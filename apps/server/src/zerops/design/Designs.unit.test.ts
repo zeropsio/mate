@@ -533,6 +533,56 @@ it.effect(
     ),
 );
 
+/** A 2 × 1 WebP picture as cwebp writes it, and a PNG's first bytes. */
+const WEBP = Buffer.from(
+  "524946461e000000574542505650384c110000002f010000000750b22257a6ff8188e87f0000",
+  "hex",
+).toString("base64");
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
+
+// witness: apps/server/src/zerops/design/Designs.ts |           if (kind === "tile") return; →           if (kind !== null) return;
+it.effect(
+  "DG-PHOTOFILE: A photo's file goes into the design under the exact name its editor gives: a tile there already is taken as it stands, a state written already is refused and keeps what it holds, a name outside a photo's folder or a file of another kind (a tile no PNG, a flat picture no WebP) is refused; breaks: a second Done writes over the state an undo or a colleague's page shows, or a photo's tile lands where a page's picture stands",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({ "home.html": SCREEN });
+        const put = (file: string, base64 = file.endsWith(".png") ? PNG : WEBP) =>
+          designs.putPhotoFile({ path: "design/demo", file, base64 }, null).pipe(Effect.result);
+        const tile = "assets/egret.photo/t-0123456789abcdef.png";
+        const flat = "assets/egret.photo/egret-1.webp";
+        assert.deepStrictEqual((yield* put(tile))._tag, "Success");
+        assert.deepStrictEqual((yield* put(tile))._tag, "Success");
+        assert.deepStrictEqual((yield* put(flat))._tag, "Success");
+        const again = yield* put(
+          flat,
+          Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBPother").toString("base64"),
+        );
+        assert.strictEqual(again._tag === "Failure" ? again.failure.failure : null, "not_now");
+        assert.deepStrictEqual(
+          [...(yield* fs.readFile(`${root}/design/demo/${flat}`))],
+          [...Buffer.from(WEBP, "base64")],
+        );
+        for (const refused of [
+          "assets/egret.webp",
+          "home.html",
+          "assets/egret.photo/t-XYZ.png",
+          "assets/egret.photo/heron-1.webp",
+        ]) {
+          const r = yield* put(refused);
+          assert.strictEqual(r._tag === "Failure" ? r.failure.failure : null, "not_a_design_file");
+        }
+        for (const [file, base64] of [
+          [tile.replace("0123", "9999"), WEBP],
+          ["assets/egret.photo/egret-2.webp", PNG],
+        ] as const) {
+          const r = yield* put(file, base64);
+          assert.strictEqual(r._tag === "Failure" ? r.failure.failure : null, "not_a_design_file");
+        }
+      }),
+    ),
+);
+
 /** A TrueType file of two tables from literals: a name table calling it `family`, an OS/2 saying `weight`. */
 const fontFile = (family: string, weight: number): Uint8Array => {
   const be16 = (...values: number[]) =>

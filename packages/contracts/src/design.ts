@@ -686,6 +686,23 @@ export const DesignPutAssetInput = Schema.Struct({
 export type DesignPutAssetInput = typeof DesignPutAssetInput.Type;
 
 /**
+ * A file of a photo's folder put in by its editor's Done, under the exact name it gives:
+ * `assets/<name>.photo/t-<digest>.png`, a tile named by what it holds, or
+ * `assets/<name>.photo/<name>-<n>.webp`, the flat picture of the state Done writes.
+ */
+export const DesignPutPhotoFileInput = Schema.Struct({
+  path: DesignPath,
+  file: DesignFileName,
+  base64: Schema.String,
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignPutPhotoFileInput = typeof DesignPutPhotoFileInput.Type;
+
+/** A photo's file as it stands in the design: written now, or a tile that was there already. */
+export const DesignPhotoFilePut = Schema.Struct({ file: DesignFileName });
+export type DesignPhotoFilePut = typeof DesignPhotoFilePut.Type;
+
+/**
  * What a font file says of itself: the family it belongs to, its weight (`400`, or a variable
  * font's range, `100 900`) and whether it is an italic.
  */

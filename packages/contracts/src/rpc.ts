@@ -230,6 +230,8 @@ import {
   DesignFontsFound,
   DesignFontTaken,
   DesignPutAssetInput,
+  DesignPutPhotoFileInput,
+  DesignPhotoFilePut,
   DesignTakeFontInput,
   DesignCopyInput,
   DesignVectoriseInput,
@@ -278,6 +280,7 @@ export const WS_METHODS = {
   subscribeDesignWriting: "subscribeDesignWriting",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
+  designsPutPhotoFile: "designs.putPhotoFile",
   designsFindFonts: "designs.findFonts",
   designsTakeFont: "designs.takeFont",
   designsCopy: "designs.copy",
@@ -1169,6 +1172,13 @@ const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Puts one file of a photo's folder in a design under the exact name its editor gives. */
+const WsDesignsPutPhotoFileRpc = Rpc.make(WS_METHODS.designsPutPhotoFile, {
+  payload: DesignPutPhotoFileInput,
+  success: DesignPhotoFilePut,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** The open fonts a person means by what they typed of a name; the Mate looks, not the page. */
 const WsDesignsFindFontsRpc = Rpc.make(WS_METHODS.designsFindFonts, {
   payload: DesignFindFontsInput,
@@ -1560,6 +1570,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDesignWritingRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
+  WsDesignsPutPhotoFileRpc,
   WsDesignsFindFontsRpc,
   WsDesignsTakeFontRpc,
   WsDesignsCopyRpc,

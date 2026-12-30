@@ -19,6 +19,7 @@ type DesignRpcTag =
   | typeof WS_METHODS.subscribeDesignWriting
   | typeof WS_METHODS.designsWrite
   | typeof WS_METHODS.designsPutAsset
+  | typeof WS_METHODS.designsPutPhotoFile
   | typeof WS_METHODS.designsFindFonts
   | typeof WS_METHODS.designsTakeFont
   | typeof WS_METHODS.designsCopy
@@ -68,6 +69,11 @@ export const registerDesignRpc = (deps: {
       deps.admit(WS_METHODS.designsWrite, deps.designs.write(input, by(input.writer))),
     [WS_METHODS.designsPutAsset]: (input) =>
       deps.admit(WS_METHODS.designsPutAsset, deps.designs.putAsset(input, by(input.writer))),
+    [WS_METHODS.designsPutPhotoFile]: (input) =>
+      deps.admit(
+        WS_METHODS.designsPutPhotoFile,
+        deps.designs.putPhotoFile(input, by(input.writer)),
+      ),
     [WS_METHODS.designsFindFonts]: (input) =>
       deps.admit(WS_METHODS.designsFindFonts, deps.designs.findFonts(input)),
     [WS_METHODS.designsTakeFont]: (input) =>

@@ -43,6 +43,8 @@ import {
   type DesignFontsFound,
   type DesignFontTaken,
   type DesignPutAssetInput,
+  type DesignPutPhotoFileInput,
+  type DesignPhotoFilePut,
   type DesignTakeFontInput,
   type DesignSaved,
   type DesignSummary,
@@ -149,6 +151,7 @@ import {
   isDesignTextFile,
   parseDesignPath,
   revisionOf,
+  photoFileKind,
   sniffAsset,
   DESIGN_ROUTE_PREFIX,
 } from "./designFiles.ts";
@@ -271,6 +274,14 @@ export interface DesignsShape {
     input: DesignPutAssetInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignAssetPut, DesignError>;
+  /**
+   * One file of a photo's folder under the exact name its editor's Done gives: a tile there
+   * already is taken as it stands (named by what it holds), a state written already is refused.
+   */
+  readonly putPhotoFile: (
+    input: DesignPutPhotoFileInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignPhotoFilePut, DesignError>;
   /** The open fonts a person means by what they typed of a name. */
   readonly findFonts: (input: DesignFindFontsInput) => Effect.Effect<DesignFontsFound, DesignError>;
   /**
@@ -2125,6 +2136,49 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return yield* failure("not_now", "The page kept changing: the file is in the design's assets");
   });
 
+  const putPhotoFile = Effect.fn("Designs.putPhotoFile")(function* (
+    input: DesignPutPhotoFileInput,
+    by: DesignBy | null,
+  ) {
+    const kind = photoFileKind(input.file);
+    if (kind === null)
+      return yield* failure(
+        "not_a_design_file",
+        "Only a photo's tiles and flat pictures are put in its folder",
+      );
+    if (input.base64.length > Math.ceil(DESIGN_ASSET_MAX_BYTES / 3) * 4 + 4)
+      return yield* failure("too_large", "The file is larger than 10 MB");
+    const bytes = Uint8Array.from(Buffer.from(input.base64, "base64"));
+    if (bytes.length > DESIGN_ASSET_MAX_BYTES)
+      return yield* failure("too_large", "The file is larger than 10 MB");
+    if (sniffAsset(bytes) !== (kind === "tile" ? ".png" : ".webp"))
+      return yield* failure(
+        "not_a_design_file",
+        kind === "tile" ? "A photo's tile is a PNG picture" : "A photo's flat picture is a WebP",
+      );
+    const { folder } = yield* locate(input.path);
+    if (project !== undefined && projectName(input.path) === null)
+      return yield* failure("unwritable", LOOK_ONLY);
+    yield* lockOf(folder).withPermits(1)(
+      Effect.gen(function* () {
+        const wrote = yield* disk.write(
+          folder,
+          [{ file: input.file, base: null, bytes }],
+          "person",
+        );
+        if (wrote._tag === "conflict") {
+          // A tile is named by what it holds: the one there is this one. A state is never written
+          // over: an undo, History or a colleague's page may show it.
+          if (kind === "tile") return;
+          return yield* failure("not_now", "This state of the photo is written already");
+        }
+        yield* drew(input.path, by, new Map([[input.file, bytes]]));
+      }),
+    );
+    yield* poke(folder);
+    return { file: input.file };
+  });
+
   /** Said wherever the open fonts' sources do not answer: nothing else of a design depends on them. */
   const fontsAway = () => failure("not_now", "Open fonts cannot be reached from this Mate");
   const openFonts = options.fonts
@@ -3076,6 +3130,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     writingPages: SubscriptionRef.changes(pagesWritten),
     write,
     putAsset,
+    putPhotoFile,
     findFonts,
     takeFont,
     copy,
