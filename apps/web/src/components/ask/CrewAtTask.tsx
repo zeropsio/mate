@@ -55,19 +55,18 @@ export function CrewHead({
   /** A crewmate's press; `null` where it opens nothing. */
   readonly faceOpens: (handle: string) => (() => void) | null;
   /**
-   * What a crewmate runs on, all of it on hover. At rest the crew's line ends in it (`crewRunsSaid`):
-   * each agent's mark with its models. A face wears its agent's mark only where they differ, and
-   * under a name stands only an effort that differs, on one line.
+   * What a crewmate runs on: its agent's mark on its face, all of it on hover. At rest the crew's
+   * line ends in it (`crewRunsSaid`): each agent's mark with its models, and under a name stands
+   * only an effort that differs, on one line.
    */
   readonly runsOn: (handle: string) => CrewRunsOnMark | undefined;
-  /** It has no task, so no piece's row to wear its agents' marks: they stand here. */
+  /** It has no task: its line says what it runs on, where one at work says how far it is. */
   readonly rests?: boolean;
 }) {
   // Seven people stand on one line on a phone too.
   const phone = useIsMobile();
   const marks = people.seats.map(({ handle }) => runsOn(handle));
   const said = rests ? crewRunsSaid(marks, !phone) : [];
-  const mixed = said.length > 1 || (said.length > 0 && marks.includes(undefined));
   return (
     <div className="grid min-w-0 gap-4">
       <div className="grid min-w-0 gap-1">
@@ -110,7 +109,7 @@ export function CrewHead({
         size={phone ? 32 : 36}
         badge={(handle) => {
           const on = runsOn(handle);
-          return !mixed || on === undefined ? null : <RunsOnGlyph runsOn={on} />;
+          return on === undefined ? null : <RunsOnGlyph runsOn={on} />;
         }}
         under={(handle) => {
           const on = runsOn(handle);

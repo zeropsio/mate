@@ -438,7 +438,8 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 - What a crew runs on is said once, at the end of its name's line while it rests: each agent's mark with the
   models it runs, and the effort where all on that agent think alike (`crewRunsSaid`). An effort that differs stands
   under its crewmate's name, small and on one line, never wrapped; a phone's faces stand too close for a word each, so
-  there the crew's line lists the efforts. An agent's mark is on a face's lower corner only in a crew that mixes agents.
+  there the crew's line lists the efforts. At work and at rest, each crewmate's face wears its agent's mark on its lower
+  corner.
 - In an agent's conversation every voice but its own hangs on a rule under its face and name (`SpeakerTurn`'s
   `other`): another Mate's, a colleague's, and in a crew its lead's, a builder's or a reviewer's. The tray is the
   agent's own answer, a white card what waits on the reader. What a crew writes an agent is told by what it is

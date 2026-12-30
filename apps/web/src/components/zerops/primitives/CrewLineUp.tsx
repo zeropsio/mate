@@ -6,7 +6,7 @@
  *
  * - Whoever works stands in the turning ring, as everywhere; a face's upper corner is state only: the
  *   needs-you dot while it asks (its face wears `needs`), the failed dot where its set-up failed. Its
- *   lower corner is its agent's mark (`badge`), only at rest in a crew that mixes agents.
+ *   lower corner is its agent's mark (`badge`), at work and at rest.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
  *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat, and says
  *   what whoever sits there does.
@@ -50,7 +50,7 @@ export interface CrewLineUpProps {
   readonly pressable?: ((handle: string) => boolean) | undefined;
   /** What stands under a crewmate's name, where its card shows more than who sits where. */
   readonly under?: ((handle: string) => ReactNode) | undefined;
-  /** On a face's lower corner: its agent's mark, where a crew mixes agents. */
+  /** On a face's lower corner: its agent's mark. */
   readonly badge?: ((handle: string) => ReactNode) | undefined;
   /** What a crewmate runs on, in words: under what its face says, on hover. */
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
@@ -362,6 +362,11 @@ function FaceSeat({
   readonly badge: ReactNode;
   readonly runsOn: string | undefined;
 }) {
+  const marked = face.marked ? "" : undefined;
+  const ground = cn(
+    "absolute transition-colors duration-150 ease-out data-marked:bg-item-picked",
+    onFace !== undefined && "group-hover/face:bg-item-hover",
+  );
   const body = (
     <span
       className={cn(
@@ -373,11 +378,8 @@ function FaceSeat({
     >
       <span
         aria-hidden="true"
-        className={cn(
-          "absolute -inset-x-1.5 -top-1.5 -bottom-1 rounded-card transition-colors duration-150 ease-out data-marked:bg-item-picked",
-          onFace !== undefined && "group-hover/face:bg-item-hover",
-        )}
-        data-marked={face.marked ? "" : undefined}
+        className={cn(ground, "-inset-x-1.5 -top-1.5 -bottom-1 rounded-card")}
+        data-marked={marked}
       />
       <span className={cn("relative", FACE_BOX[size])}>
         <MateFace
@@ -389,7 +391,15 @@ function FaceSeat({
         />
         <FaceCorner corner={face.corner} />
         {badge == null ? null : (
-          <span className="absolute -end-1 -bottom-1 flex rounded-full bg-popover">{badge}</span>
+          // Cut out of its face in the ground it stands on, lit with it.
+          <span className="absolute -end-1 -bottom-1 flex rounded-full bg-popover">
+            <span
+              aria-hidden="true"
+              className={cn(ground, "inset-0 rounded-full")}
+              data-marked={marked}
+            />
+            <span className="relative flex">{badge}</span>
+          </span>
         )}
       </span>
       <span className="relative flex max-w-full min-w-0 items-center gap-0.5">
