@@ -27,6 +27,9 @@ export interface UsageLink {
 }
 const decodeProvider = Schema.decodeUnknownEffect(UsageProviderKind);
 
+/** The refusals that are about the sending Mate, not about what it sent. */
+const SENDER_REFUSALS: ReadonlySet<string> = new Set(["mate_retired", "credential_revoked"]);
+
 export const makeUsageLink = Effect.gen(function* () {
   const outbox = yield* makeUsageOutbox;
   const bus = yield* ProviderRuntimeEventBus;
@@ -67,6 +70,8 @@ export const makeUsageLink = Effect.gen(function* () {
         const changed = yield* Queue.unbounded<Work>();
         let negotiated = false;
         let flight: UsageLinkUp | undefined;
+        // New turns follow the refused batch in rowid order. Only its turns need individual receipts.
+        let alone = 0;
         let lastSender: LinkUsageSender | undefined;
         const safe = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
           effect.pipe(
@@ -82,7 +87,7 @@ export const makeUsageLink = Effect.gen(function* () {
               if (resend) yield* send(flight);
               return;
             }
-            flight = yield* outbox.batch;
+            flight = yield* outbox.batch(alone > 0 ? 1 : undefined);
             if (flight) yield* send(flight);
           });
         // The link's key proves the project, so the sender HQ names is this Mate's.
@@ -120,24 +125,34 @@ export const makeUsageLink = Effect.gen(function* () {
           if (receipt.type === "usage-error") {
             // HQ names a frame it cannot decode `unknown`: it cannot read this Mate's frames, whichever batch it was.
             const undecodable = receipt.batchId === "unknown";
+            // HQ refuses this Mate or its key, whatever the batch: none of its turns is at fault.
+            const senderRefused = SENDER_REFUSALS.has(receipt.code);
             if (receipt.batchId !== flight.batchId && !undecodable) return;
             if (receipt.disposition === "transient") {
               yield* Effect.logWarning("HQ did not acknowledge usage; batch resent", receipt);
               return;
             }
-            if (receipt.disposition === "refused" && !undecodable) {
-              yield* Effect.logWarning("HQ refused usage; batch parked", {
-                ...receipt,
-                facts: flight.facts.length,
-              });
-              yield* outbox.park(flight);
+            if (receipt.disposition === "refused" && !undecodable && !senderRefused) {
+              const facts = flight.facts.length;
+              if (facts > 1) {
+                alone = facts;
+                yield* Effect.logWarning("HQ refused usage; batch goes one by one", {
+                  ...receipt,
+                  facts,
+                });
+              } else {
+                yield* outbox.park(flight.facts[0]!);
+                if (alone > 0) alone--;
+                yield* Effect.logWarning("HQ refused usage; turn parked", { ...receipt, facts });
+              }
               flight = undefined;
               yield* next();
               return;
             }
-            // Fenced, unsupported or undecodable: this lane sends nothing until a fresh opening negotiates again.
+            // Fenced, unsupported, undecodable or refused as a sender: this lane sends nothing until a fresh opening negotiates again.
             yield* Effect.logWarning("HQ closed the usage lane; outbox retained", receipt);
             flight = undefined;
+            alone = 0;
             negotiated = false;
             lastSender = undefined;
             if (active === lane) {
@@ -148,6 +163,7 @@ export const makeUsageLink = Effect.gen(function* () {
           }
           if (receipt.batchId !== flight.batchId) return;
           yield* outbox.acknowledge(flight, receipt.accepted);
+          if (alone > 0 && receipt.accepted.length > 0) alone--;
           flight = undefined;
           yield* next();
         });

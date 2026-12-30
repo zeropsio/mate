@@ -38,26 +38,26 @@ it.effect(
       const binding = { projectId: "project-1", mateId: "mate-1" };
       yield* outbox.bind({ ...binding, orgId: "org-1" });
       yield* outbox.record(turn("refused", "2026-12-31T10:00:00.000Z"));
-      yield* outbox.park((yield* outbox.batch)!);
+      yield* outbox.park((yield* outbox.batch())!.facts[0]!);
       yield* outbox.record(turn("unsent", "2026-12-31T11:00:00.000Z"));
 
       yield* outbox.bind({ ...binding, mateId: "mate-2", orgId: "org-2" });
-      expect(yield* outbox.batch).toBeUndefined();
+      expect(yield* outbox.batch()).toBeUndefined();
       yield* outbox.record(turn("new", "2026-12-31T12:00:00.000Z"));
-      const there = yield* outbox.batch;
+      const there = yield* outbox.batch();
       expect(turnsOf(there)).toEqual(["new"]);
       expect(there?.origins).toMatchObject([
         { orgId: "org-2", mateId: "mate-2", coverage: { since: "2026-12-31T12:00:00.000Z" } },
       ]);
 
       yield* outbox.bind({ ...binding, mateId: "mate-3", orgId: "org-1" });
-      const back = yield* outbox.batch;
+      const back = yield* outbox.batch();
       expect(turnsOf(back)?.toSorted()).toEqual(["refused", "unsent"]);
       expect(back?.origins).toMatchObject([
         { orgId: "org-1", mateId: "mate-3", coverage: { since: "2026-12-31T10:00:00.000Z" } },
       ]);
       yield* outbox.acknowledge(back!, back!.facts);
-      expect(yield* outbox.batch).toBeUndefined();
+      expect(yield* outbox.batch()).toBeUndefined();
 
       const other = yield* Effect.flip(
         outbox.bind({ projectId: "project-2", mateId: "mate-3", orgId: "org-1" }),

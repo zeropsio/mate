@@ -92,14 +92,19 @@ export const makeUsageOutbox = Effect.gen(function* () {
       yield* sql`CREATE TABLE IF NOT EXISTS usage_binding (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)`;
       yield* sql`CREATE TABLE IF NOT EXISTS usage_outbox (identity TEXT PRIMARY KEY, value TEXT NOT NULL)`;
       yield* sql`CREATE TABLE IF NOT EXISTS usage_recorded_since (provider TEXT PRIMARY KEY, at TEXT NOT NULL)`;
-      // Turns of a batch HQ refused wait here, never resent. Once HQ's cause is fixed a person re-queues them by hand
-      // (a batch needs each provider's since row, which `bind` rebuilds from the outbox alone):
-      // INSERT OR IGNORE INTO usage_recorded_since SELECT json_extract(value,'$.provider'), min(json_extract(value,'$.at'))
-      //   FROM usage_parked GROUP BY 1;
-      // INSERT OR IGNORE INTO usage_outbox SELECT identity, value FROM usage_parked; DELETE FROM usage_parked;
       yield* sql`CREATE TABLE IF NOT EXISTS usage_parked (identity TEXT PRIMARY KEY, value TEXT NOT NULL)`;
       // Turns of an organization the project left, unsent: they go out once it is back there.
       yield* sql`CREATE TABLE IF NOT EXISTS usage_set_aside (org_id TEXT NOT NULL, identity TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (org_id, identity))`;
+      // To retry a refused turn by hand after fixing the cause, restore provider coverage first.
+      // INSERT OR IGNORE INTO usage_recorded_since SELECT json_extract(value,'$.provider'), min(json_extract(value,'$.at'))
+      //   FROM usage_refused GROUP BY 1;
+      // INSERT OR IGNORE INTO usage_outbox SELECT identity, value FROM usage_refused; DELETE FROM usage_refused;
+      yield* sql`CREATE TABLE IF NOT EXISTS usage_refused (identity TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+      // Older versions parked whole batches. A change of Mate id may have cleared their provider coverage.
+      yield* sql`INSERT OR IGNORE INTO usage_recorded_since
+        SELECT json_extract(value,'$.provider'), min(json_extract(value,'$.at')) FROM usage_parked GROUP BY 1`;
+      yield* sql`INSERT OR IGNORE INTO usage_outbox SELECT identity, value FROM usage_parked`;
+      yield* sql`DELETE FROM usage_parked`;
     }),
   );
   const binding = Effect.gen(function* () {
@@ -120,7 +125,7 @@ export const makeUsageOutbox = Effect.gen(function* () {
     yield* sql.withTransaction(
       Effect.gen(function* () {
         if (moved) {
-          for (const table of ["usage_outbox", "usage_parked"]) {
+          for (const table of ["usage_outbox", "usage_refused"]) {
             yield* sql`INSERT OR REPLACE INTO usage_set_aside SELECT ${registered.orgId}, identity, value FROM ${sql(table)} ORDER BY rowid`;
             yield* sql`DELETE FROM ${sql(table)}`;
           }
@@ -147,6 +152,8 @@ export const makeUsageOutbox = Effect.gen(function* () {
     });
     const response = { ...validated, models: canonicalModels(validated.models) };
     const identity = keyOf(response);
+    const refused = yield* sql`SELECT 1 FROM usage_refused WHERE identity=${identity}`;
+    if (refused.length) return;
     yield* sql`INSERT OR IGNORE INTO usage_outbox VALUES (${identity}, ${usageCanonical(response)})`;
     const rows = yield* sql<{
       value: string;
@@ -158,12 +165,12 @@ export const makeUsageOutbox = Effect.gen(function* () {
       return yield* new UsageOutboxError({ code: "native-turn-conflict" });
     yield* sql`INSERT OR IGNORE INTO usage_recorded_since VALUES (${response.provider},${response.at})`;
   });
-  const batch = Effect.gen(function* () {
+  const batch = Effect.fnUntraced(function* (limit: number) {
     const registered = yield* binding;
     if (!registered) return undefined;
     const rows = yield* sql<{
       value: string;
-    }>`SELECT value FROM usage_outbox ORDER BY rowid LIMIT ${AGENT_USAGE_BATCH_MAX}`;
+    }>`SELECT value FROM usage_outbox ORDER BY rowid LIMIT ${limit}`;
     if (!rows.length) return undefined;
     const starts = yield* sql<{
       provider: string;
@@ -236,21 +243,19 @@ export const makeUsageOutbox = Effect.gen(function* () {
       yield* sql`DELETE FROM usage_outbox WHERE identity=${identityOf(fact)}`;
     }
   });
-  const park = Effect.fnUntraced(function* (frame: UsageLinkUp) {
-    for (const fact of frame.facts) {
-      const identity = identityOf(fact);
-      yield* sql`INSERT OR REPLACE INTO usage_parked SELECT identity, value FROM usage_outbox WHERE identity=${identity}`;
-      yield* sql`DELETE FROM usage_outbox WHERE identity=${identity}`;
-    }
+  const park = Effect.fnUntraced(function* (fact: UsageFact) {
+    const identity = identityOf(fact);
+    yield* sql`INSERT OR REPLACE INTO usage_refused SELECT identity, value FROM usage_outbox WHERE identity=${identity}`;
+    yield* sql`DELETE FROM usage_outbox WHERE identity=${identity}`;
   });
   return {
     record: (input: CompletedUsage) => retryUsageStorage(sql.withTransaction(record(input))),
     bind: (next: UsageBinding) => retryUsageStorage(bind(next)),
-    batch: retryUsageStorage(sql.withTransaction(batch)),
+    batch: (limit = AGENT_USAGE_BATCH_MAX) => retryUsageStorage(sql.withTransaction(batch(limit))),
     acknowledge: (
       frame: UsageLinkUp,
       accepted: Extract<UsageLinkDown, { type: "usage-ack" }>["accepted"],
     ) => retryUsageStorage(sql.withTransaction(acknowledge(frame, accepted))),
-    park: (frame: UsageLinkUp) => retryUsageStorage(sql.withTransaction(park(frame))),
+    park: (fact: UsageFact) => retryUsageStorage(sql.withTransaction(park(fact))),
   };
 });
