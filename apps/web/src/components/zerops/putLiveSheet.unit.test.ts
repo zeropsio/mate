@@ -772,7 +772,7 @@ it("MN-PLACE-ADD-PEOPLE: Add access's press names what it adds, the one person b
   expect(addPeopleWords([person("Krls", "read"), person("Ada", "full")])).toBe("Add 2 people");
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts |   if (draft.source === "main" || draft.ownMate) return { kind: "main" }; →   if (draft !== undefined) return { kind: "main" };
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (draft.source === "main") return { kind: "main" }; →   if (draft.source === "main" || draft.ownMate) return { kind: "main" };
 it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that branch, main's only where HQ imports main's, and says its price is not known while that file isn't read; breaks: a person reads main's price and pays for what the branch's file makes", () => {
   const file = (type: string, core: string) =>
     [
@@ -813,14 +813,15 @@ it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that
     costs: "Not known yet: Mate hasn't read the setup file on that branch.",
   };
   const own = blob(file("bun@1.4", "SERIOUS"));
-  expect(stage({ blob: own }).stage).toEqual({
-    creates: [{ hostname: "app", kind: "Bun 1.4" }],
-    costs: "What its 1 running copy uses; the Serious core adds $10 a month.",
-  });
-  // HQ imports main's: no such branch in the setup repository, or a Stage with its own Mate.
   const refused = (reason: string) => ({ state: "refused", reason, words: "" }) as const;
-  expect(stage({ home: refused("commit_not_found") }).stage).toEqual(mains);
-  expect(stage({ draft: { ...branch, ownMate: true }, blob: own }).stage).toEqual(mains);
+  for (const ownMate of [false, true]) {
+    const draft = { ...branch, ownMate };
+    expect(stage({ draft, blob: own }).stage).toEqual({
+      creates: [{ hostname: "app", kind: "Bun 1.4" }],
+      costs: "What its 1 running copy uses; the Serious core adds $10 a month.",
+    });
+    expect(stage({ draft, home: refused("commit_not_found") }).stage).toEqual(mains);
+  }
   // Typing, reading, an answer read again, a failure, no access, or a file that is not whole.
   for (const input of [
     { asked: "relea", blob: own },

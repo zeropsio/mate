@@ -145,10 +145,6 @@ export type StageFile =
   | { readonly kind: "absent" }
   | { readonly kind: "unknown" };
 
-/**
- * Which setup file a drafted Stage is imported from, as HQ picks it: its branch's where the setup
- * repository has that branch, else `main`'s; a Stage with its own Mate always `main`'s.
- */
 export function stageFileOf(input: {
   readonly draft: Pick<StageDraft, "source" | "branch" | "ownMate">;
   /** The branch the reads below were asked for: the typed one once typing settles. */
@@ -157,7 +153,7 @@ export function stageFileOf(input: {
   readonly blob: GitBrowseView<GitBlob> | undefined;
 }): StageFile {
   const { draft, asked, home, blob } = input;
-  if (draft.source === "main" || draft.ownMate) return { kind: "main" };
+  if (draft.source === "main") return { kind: "main" };
   if (asked !== draft.branch.trim() || branchProblem(asked) !== undefined)
     return { kind: "unknown" };
   if (home?.state === "refused" && home.reason === "commit_not_found") return { kind: "main" };
@@ -232,6 +228,12 @@ export function stageFilesNow(
 ): StageFiles {
   const { recipe, file } = read;
   const recipeHead = headRead(read);
+  if (draft.ownMate && (file.kind === "unknown" || file.kind === "absent"))
+    return {
+      recipe: { state: file.kind === "absent" ? "absent" : "loading", tier: undefined },
+      file,
+      recipeHead,
+    };
   const settled = file.kind === "main" ? recipe.state !== "loading" : file.kind !== "unknown";
   if (moved === undefined || !movedAnswers(moved, draft) || (settled && recipeHead !== moved.over))
     return {

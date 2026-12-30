@@ -14,7 +14,7 @@ const BRANCH_DEBOUNCE_MS = 300;
 
 export function useStageFile(appId: string, draft: StageDraft): StageFile {
   const asked = useDebouncedValue(draft.branch.trim(), BRANCH_DEBOUNCE_MS);
-  const wanted = draft.source === "branch" && !draft.ownMate && branchProblem(asked) === undefined;
+  const wanted = draft.source === "branch" && branchProblem(asked) === undefined;
   const at = { appId, repo: RECIPE_REPO };
   const home = useGitBrowseReads(
     wanted

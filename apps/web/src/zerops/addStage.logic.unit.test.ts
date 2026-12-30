@@ -100,6 +100,22 @@ it("CDS-STAGE-BRANCH-TIER: A branch with its own Stage setup supplies the tier e
   expect(shown(read(missing), undefined, BRANCH).held).toBe(true);
 });
 
+// witness: apps/web/src/zerops/addStage.logic.ts | draft.ownMate && (file.kind === "unknown" || file.kind === "absent") → draft.ownMate && file.kind === "absent"
+it("CDS-STAGE-BIRTH-RECIPE: A Stage with its own agent uses the selected branch's setup and revision and waits for that file; breaks: creation imports main's services while the branch is still loading", () => {
+  const draft = { ...BRANCH, ownMate: true };
+  const main = present("main", "db");
+  for (const [file, expected] of [
+    [onBranch("release", "app"), present("release", "app")],
+    [{ kind: "main" }, main],
+    [{ kind: "unknown" }, { state: "loading", tier: undefined }],
+    [{ kind: "absent" }, { state: "absent", tier: undefined }],
+  ] as const) {
+    const files = stageFilesNow(read(main, file), undefined, draft);
+    expect(files.recipe).toEqual(expected);
+    expect(files.recipeHead).toBe(expected.tier?.revision);
+  }
+});
+
 // witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };
 it("CDS-STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
   const main = present("main", "app", "search");
