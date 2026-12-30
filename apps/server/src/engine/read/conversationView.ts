@@ -31,6 +31,7 @@ import {
   type RunState,
   type RuntimeMode,
   type ThreadLease,
+  isRefusedAttempt,
   sameRunDraft,
 } from "@t3tools/contracts";
 
@@ -127,6 +128,11 @@ export interface ConversationView {
    * could see.
    */
   readonly lastEnded: ViewRun | null;
+  /**
+   * Where `lastEnded` was refused over whose login it is (`isRefusedAttempt`): the run that ended
+   * last before it and was worked on, its result still the conversation's; none where nothing was.
+   */
+  readonly lastWorked?: ViewRun;
   /** A usage limit holds the queue until then (`unknown`: until a probe or the person). */
   readonly pausedUntil: number | "unknown" | null;
   readonly openRequests: ReadonlyArray<ViewRequest>;
@@ -400,6 +406,15 @@ const projectView = (
         AND ${endedLast === undefined ? sql`NOT (${sql.literal(HOUSEKEEPING)})` : sql`run_id = ${endedLast}`}
       ORDER BY ${sql.in("run_id", takenBack)}, ordinal DESC LIMIT 1
     `;
+    const lastEnded = ended === undefined ? null : yield* runOf(ended);
+    const [worked] = !isRefusedAttempt(lastEnded?.end)
+      ? []
+      : yield* sql<RunRow>`
+          SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
+            AND NOT (${sql.literal(HOUSEKEEPING)}) AND NOT ${sql.in("run_id", takenBack)}
+            AND COALESCE(json_extract(end_json, '$.admission.reason'), '') NOT IN ('not-permitted', 'unrecorded')
+          ORDER BY ordinal DESC LIMIT 1
+        `;
     const runs = yield* Effect.forEach(notEnded, runOf);
     const on = runs.find((run) => ON.has(run.state));
     const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
@@ -634,7 +649,8 @@ const projectView = (
       updatedAt: head.updated_at,
       activeRun,
       queued: runs.filter((run) => run.state === "queued"),
-      lastEnded: ended === undefined ? null : yield* runOf(ended),
+      lastEnded,
+      ...(worked === undefined ? {} : { lastWorked: yield* runOf(worked) }),
       pausedUntil: state.pausedUntil,
       openRequests: yield* Effect.forEach(requests, (row) => {
         const request = state.requests[row.request_id];

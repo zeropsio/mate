@@ -140,15 +140,12 @@ export function mateAttentionOf(
         at: Date.parse(thread.updatedAt),
       });
     }
-    if (
-      chat.refused !== true &&
-      (state.kind === "idle" || state.kind === "failed") &&
-      thread.latestTurn?.completedAt != null
-    ) {
+    const finished = chat.finished === undefined ? thread.latestTurn : chat.finished;
+    if ((state.kind === "idle" || state.kind === "failed") && finished?.completedAt != null) {
       results.push({
         threadId: thread.id,
-        turnId: thread.latestTurn.turnId,
-        completedAt: thread.latestTurn.completedAt,
+        turnId: finished.turnId,
+        completedAt: finished.completedAt,
       });
     }
   }

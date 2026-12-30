@@ -1699,7 +1699,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | chat.refused !== true && → true &&
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | chat.finished === undefined ? thread.latestTurn : chat.finished → thread.latestTurn
 it.effect(
   "RS-REFUSEDRING: A message refused over whose login it is leaves no finished work in the attention, as a run that failed at work does; breaks: a device rings that the conversation is completed for a message nobody worked on",
   () =>
@@ -1733,6 +1733,39 @@ it.effect(
         ["expired-login", 1],
       ]);
     }),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | NOT IN ('not-permitted', 'unrecorded') → NOT IN ('unrecorded')
+it.effect(
+  "RS-REFUSEDKEEPS: Work that finished before a refused message stays the conversation's finished work, the same turn at the same time; breaks: a refusal puts out the mark of a result nobody has seen yet",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const refusal = (n: number) => ({
+        _tag: "EffectSettled" as const,
+        effectId: effectId(r(n), "run.prepare", 1),
+        outcome: {
+          kind: "failed" as const,
+          reason: "not-permitted" as const,
+          refused: true as const,
+          admission: { loginId: "default", reason: "not-permitted" as const },
+        },
+      });
+      const worked = yield* drive(store, initialState(conversation), [
+        ...[send(), prepared(1), opened(1), sent(1), ended(1)],
+        ...[send("And the menu"), prepared(2), sent(2), ended(2)],
+      ]);
+      const before = attentionOf((yield* readConversationView(conversation))!).results;
+      yield* drive(
+        store,
+        worked.state,
+        [send("And the docs"), refusal(3), send("Again"), refusal(4)],
+        T0 + 60_000,
+      );
+      const after = attentionOf((yield* readConversationView(conversation))!).results;
+      expect(before.map(({ turnId }) => turnId)).toEqual([r(2)]);
+      expect(after).toEqual(before);
+    }).pipe(Effect.provide(engine)),
 );
 
 // witness: apps/server/src/engine/read/stands.ts | noticeOf(state, last.principal.messageId)?.item.settled !== undefined → false

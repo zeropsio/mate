@@ -344,8 +344,11 @@ export interface EngineChat {
   readonly askTurn?: TurnId;
   /** Its last send was refused over whose login it is: its sender's alone, never shared attention. */
   readonly personal?: true;
-  /** Its last send was refused over whose login it is, so nothing was worked on: no finished turn. */
-  readonly refused?: true;
+  /**
+   * Where its last send was refused over whose login it is, so nothing was worked on: the turn that
+   * finished before it, if any. Else its finished turn is the shell's latest.
+   */
+  readonly finished?: Pick<OrchestrationLatestTurn, "turnId" | "completedAt"> | null;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
   /** The release its newest release card asks for, once that card stands, where the attention read it. */
@@ -416,7 +419,9 @@ export function engineChatOf(view: ConversationView, state = rowStateOf(view)): 
     shell: shellOf(view, state),
     state,
     ...(view.stands ? { stands: view.stands } : {}),
-    ...(refused ? { refused: true as const } : {}),
+    ...(refused
+      ? { finished: view.lastWorked === undefined ? null : turnOf(view.lastWorked, false) }
+      : {}),
     ...(refused && ["not-yours", "signed-out"].includes(view.stands?.says.word ?? "")
       ? { personal: true as const }
       : {}),
