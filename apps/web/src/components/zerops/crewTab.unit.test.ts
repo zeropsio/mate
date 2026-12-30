@@ -1,9 +1,15 @@
+import { crewAccess } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { crewNeedSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CrewSnapshot } from "@t3tools/contracts";
+import { createElement, useState } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vite-plus/test";
 
 import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
 
+import type { CrewTabView } from "~/zerops/crew/crewTab";
+import { useCrewPageNeed } from "./crew/useCrewPageNeed";
 import { crewDeliveryFix, crewNeedActions } from "./crew/CrewRows.logic";
 import { crewSetupProcess } from "./crew/CrewSetupProcess.logic";
 
@@ -173,6 +179,96 @@ it("MN-DELIVERYFIX: Fix shows the selected failed delivery on an idle crew and r
     retry,
     null,
     null,
+  ]);
+});
+
+const failed = {
+  id: "crew/main/e/crew.deliver/1",
+  kind: "delivery-failed" as const,
+  handle: null,
+  taskId: null,
+  text: "The report did not arrive.",
+  retry: true as const,
+  paths: [],
+  host: null,
+  at: "2026-12-06T14:01:00.000Z",
+};
+
+interface PageFrame {
+  attention: CrewSnapshot["attention"];
+  locked?: string;
+  current?: boolean;
+}
+
+async function leadPage(frames: PageFrame[]) {
+  let need!: ReturnType<typeof useCrewPageNeed>;
+  function Page({ attention, locked, current = true }: PageFrame) {
+    const [view, setView] = useState<CrewTabView>({
+      kind: "crewmate",
+      handle: "lead",
+      deliveryId: failed.id,
+    });
+    const snapshot = crewSnapshotFixture({ run: null, attention });
+    const access = crewAccess({
+      snapshot,
+      defaultLogin: "claudeAgent",
+      reading: false,
+      readsAlong: false,
+      lockOf: (login) =>
+        login === locked
+          ? { login, agentId: login === "codex" ? "codex" : "claude-code", ownership: "someone-else" }
+          : null,
+    });
+    need = useCrewPageNeed(snapshot, current, view, setView, access, "the owner", "24-hour");
+    return null;
+  }
+  let drawn: ReactTestRenderer | undefined;
+  const answers = [];
+  for (const frame of frames) {
+    await act(async () => {
+      const page = createElement(Page, frame);
+      if (drawn) drawn.update(page);
+      else drawn = create(page);
+    });
+    answers.push([need.delivery?.words, need.fix?.command, need.pageNeed?.opens.kind]);
+  }
+  await act(async () => drawn?.unmount());
+  return answers;
+}
+
+// witness: apps/web/src/components/zerops/crew/useCrewPageNeed.ts | access.command(action.command) === null → access.crew === null
+it("MN-DELIVERYLOGIN: A writer on someone else's login leaves the lead's delivery recovery available", async () => {
+  const attention = [failed];
+  expect(
+    await leadPage([
+      { attention, locked: "codex" },
+      { attention, locked: "claudeAgent" },
+    ]),
+  ).toEqual([
+    [failed.text, { _tag: "operationContinue", handle: "lead", operationId: failed.id }, undefined],
+    [failed.text, undefined, undefined],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/useCrewPageNeed.ts | setView(page); → setView(view);
+it("MN-DELIVERYCLEARED: When a selected delivery clears, the open page shows a failed retry and later questions", async () => {
+  const next = { ...failed, id: "crew/main/e/crew.deliver/2", text: "Delivery failed again." };
+  const question = {
+    ...crewSnapshotFixture().attention.find((row) => row.kind === "question")!,
+    handle: "lead",
+  };
+  expect(
+    await leadPage([
+      { attention: [failed] },
+      { attention: [next], current: false },
+      { attention: [next] },
+      { attention: [question] },
+    ]),
+  ).toEqual([
+    [failed.text, { _tag: "operationContinue", handle: "lead", operationId: failed.id }, undefined],
+    [undefined, undefined, undefined],
+    [next.text, { _tag: "operationContinue", handle: "lead", operationId: next.id }, "page"],
+    [undefined, undefined, "conversation"],
   ]);
 });
 

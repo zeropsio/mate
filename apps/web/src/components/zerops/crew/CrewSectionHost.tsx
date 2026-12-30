@@ -33,7 +33,6 @@ import {
   crewLeftPieces,
   crewPlannedPieces,
   crewRemovable,
-  crewmateNeed,
   crewAgentRefusal,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
@@ -120,8 +119,9 @@ import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
+import { useCrewPageNeed } from "./useCrewPageNeed";
 import { useCrewRunFrom } from "./useCrewRunFrom";
-import { CREW_ORIGIN, crewDeliveryFix, crewNeedFixable } from "./CrewRows.logic";
+import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
 import { useCrewGiving } from "../../../zerops/crew/useCrewGiving";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { useCrewOpenLogins } from "./useCrewLimit";
@@ -626,18 +626,15 @@ export function CrewSectionHost({
         })
       : setView({ kind: "crewmate", handle: opens.handle, crew: opens.crewId });
   // A crewmate's page says what of its crew waits on the reader at it, as the card's line does.
-  const delivery =
-    view?.handle == null || !created || snapshot === null
-      ? null
-      : crewDeliveryFix(snapshot, view.handle, view.deliveryId, mateName, clock);
-  const fix = crewRunLock(access) === null ? delivery?.action : null;
-  const pageNeed =
-    view?.handle == null || !created || snapshot === null
-      ? null
-      : crewmateNeed(
-          { crewId, needs: snapshot.attention, crewmates: snapshot.crewmates },
-          view.handle,
-        );
+  const { delivery, fix, pageNeed } = useCrewPageNeed(
+    created ? snapshot : null,
+    current,
+    view,
+    setView,
+    access,
+    mateName,
+    clock,
+  );
 
   // Its agent refused its piece on what it runs on: its page says why, by the picker that fixes it.
   const pageRefused =
@@ -691,7 +688,7 @@ export function CrewSectionHost({
                 >
                   {commands.errorAt(null)}
                 </Failure>
-              ) : view.deliveryId === undefined && pageNeed?.opens.kind === "conversation" ? (
+              ) : pageNeed?.opens.kind === "conversation" ? (
                 <NeedPress need={pageNeed} onNeed={onNeed} pushed={false} />
               ) : null
             }
