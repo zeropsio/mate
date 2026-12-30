@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore, type ChangeSendBack } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
+import { INLINE_PICTURE_PLACEHOLDER } from "../../lib/composerPictures";
 import { sendOutcomeOf } from "../../hooks/useComposerSendRequests";
 import { queuedSendAttemptIds, useQueuedMessageStore } from "../../queuedMessageStore";
 import { landAim, letGoOfSent, settleFailedSend, settleRecoveredSends } from "./savedSendRecovery";
@@ -237,6 +238,38 @@ it("CS-TYPED-WHILE-UPLOADING: What a person adds to the composer while a message
     },
   );
   expect(after).toEqual(["", "And the footer", "Fix the footer"]);
+});
+
+// witness: apps/web/src/composerDraftStore.ts | sameImageAsSent(image, now.images[index]) → image.id === now.images[index]?.id
+it("CS-EDITED-WHILE-UPLOADING: A picture marked, cropped or noted after Send was pressed stays in the composer as the message goes; breaks: what the person drew during the upload was cleared with the message sent", () => {
+  const crop = { x: 0, y: 0, w: 20, h: 10 };
+  const spot = { id: "spot", kind: "pin", x: 4, y: 4, note: "" } as const;
+  const picture = {
+    ...{ source: null, sourceWidth: 20, sourceHeight: 10, crop, marks: [spot], width: 20 },
+    ...{ height: 10, keepOriginal: false, asPasted: true, preparing: false },
+  };
+  const file = new File(["bytes"], "shot.png", { type: "image/png" });
+  const about = { id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 5 };
+  const shot = { type: "image" as const, ...about, previewUrl: "data:,1", file, picture };
+  const stays = [
+    shot,
+    { ...shot, picture: { ...picture, marks: [spot, { ...spot, id: "second", x: 9 }] } },
+    { ...shot, picture: { ...picture, crop: { ...crop, w: 8 } } },
+    { ...shot, picture: { ...picture, marks: [{ ...spot, note: "This one" }] } },
+  ].map((now, index) => {
+    const { thread } = conversation(`edited-${index}`);
+    const drafts = useComposerDraftStore.getState();
+    drafts.insertImage(thread, INLINE_PICTURE_PLACEHOLDER, shot, 0);
+    const atSend = drafts.getComposerDraft(thread) ?? undefined;
+    drafts.updateImage(thread, now);
+    drafts.clearComposerContent(
+      thread,
+      { messageId: MessageId.make("sent-1"), content: words("Look") },
+      atSend,
+    );
+    return drafts.getComposerDraft(thread)?.images.length;
+  });
+  expect(stays).toEqual([0, 1, 1, 1]);
 });
 
 const about = { kind: "change", appId: "app-1", number: 7 } as const;

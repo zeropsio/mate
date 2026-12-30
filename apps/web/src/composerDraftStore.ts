@@ -1742,19 +1742,29 @@ const EMPTY_CONTENT: ComposerContent = {
   reviewComments: [],
 };
 
+const sameImageAsSent = (
+  image: ComposerImageAttachment,
+  now: ComposerImageAttachment | undefined,
+): boolean =>
+  image.id === now?.id &&
+  image.file === now.file &&
+  image.picture?.keepOriginal === now.picture?.keepOriginal &&
+  Equal.equals(image.picture?.crop, now.picture?.crop) &&
+  Equal.equals(image.picture?.marks, now.picture?.marks);
+
 /**
  * What the composer holds beyond what was sent from it. Words changed within the sent ones cannot
- * be told apart from them, so there the whole composer stays.
+ * be told apart from them, nor can a picture edited since, so there the whole composer stays.
  */
 function contentAddedSince(sent: ComposerContent, now: ComposerContent): ComposerContent {
-  type Placed = "images" | "files" | "terminalContexts";
+  type Placed = "files" | "terminalContexts";
   const startsWithSent = (part: Placed) =>
     sent[part].every(({ id }, index) => now[part][index]?.id === id);
   const { prompt, images, nonPersistedImageIds, persistedAttachments, files } = now;
   const { terminalContexts, reviewComments } = now;
   if (
     !prompt.startsWith(sent.prompt) ||
-    !startsWithSent("images") ||
+    !sent.images.every((image, index) => sameImageAsSent(image, now.images[index])) ||
     !startsWithSent("files") ||
     !startsWithSent("terminalContexts")
   )
@@ -3756,10 +3766,19 @@ function followDraftOfOtherTab(event: StorageEvent): void {
   const unstored = mine.images.filter(
     ({ id }) => ![...mine.persistedAttachments, ...theirs.images].some((image) => image.id === id),
   );
+  // Storage keeps neither a picture's original nor its file object, by which its upload is known:
+  // one the other tab left as it was stays this tab's own.
+  const asStored = (draft: typeof theirs, id: string) =>
+    draft.persistedAttachments.find((attachment) => attachment.id === id);
+  const followed = theirs.images.map((image) =>
+    Equal.equals(asStored(mine, image.id), asStored(theirs, image.id))
+      ? (mine.images.find(({ id }) => id === image.id) ?? image)
+      : image,
+  );
   const content: ComposerThreadDraftState = {
     ...theirs,
     prompt: INLINE_PICTURE_PLACEHOLDER.repeat(unstored.length) + theirs.prompt,
-    images: [...unstored, ...theirs.images],
+    images: [...unstored, ...followed],
     nonPersistedImageIds: unstored.map(({ id }) => id),
     // Storage keeps no attached output's text: this tab's own copy of it stays.
     terminalContexts: theirs.terminalContexts.map(

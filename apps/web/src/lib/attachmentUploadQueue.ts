@@ -101,6 +101,8 @@ interface UploadJob {
 // Failed jobs retain their source and connection subscription until retry or release.
 const jobsByImageId = new Map<string, UploadJob>();
 const queue: UploadJob[] = [];
+/** The file each upload was made of: a picture edited in another tab is another file under its id. */
+const uploadedFiles = new Map<string, File>();
 const activeUploadsByEnvironment = new Map<EnvironmentId, number>();
 
 function setUploadState(imageId: string, upload: AttachmentUploadState): void {
@@ -370,6 +372,9 @@ export function startAttachmentUpload(input: {
 
 function startUpload(environmentId: EnvironmentId, item: UploadItem): void {
   const input = { environmentId, item };
+  const from = uploadedFiles.get(item.key);
+  if (from !== undefined && from !== item.file) releaseUpload(item.key);
+  uploadedFiles.set(item.key, item.file);
   const existingJob = jobsByImageId.get(item.key);
   if (existingJob?.environmentId === input.environmentId) {
     return;
@@ -495,6 +500,7 @@ function releaseUpload(imageId: string): void {
     }
   }
   clearUploadState(imageId);
+  uploadedFiles.delete(imageId);
 }
 
 /** Tries an image's upload again, and its original's when that one failed. */

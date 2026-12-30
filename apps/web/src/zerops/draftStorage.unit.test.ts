@@ -7,7 +7,15 @@ import {
   useComposerDraftStore,
   type ChangeSendBack,
 } from "../composerDraftStore";
-import { stripInlinePicturePlaceholders } from "../lib/composerPictures";
+import {
+  releaseAttachmentUploads,
+  startAttachmentUpload,
+  useAttachmentUploadStore,
+} from "../lib/attachmentUploadQueue";
+import {
+  INLINE_PICTURE_PLACEHOLDER,
+  stripInlinePicturePlaceholders,
+} from "../lib/composerPictures";
 import { useQueuedMessageStore } from "../queuedMessageStore";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 
@@ -193,6 +201,55 @@ it("CDS-OTHERTAB: A draft sent or rewritten in another tab is not stored again, 
       expect(JSON.parse(stored(rewritten) ?? "null")).toMatchObject({ prompt: "Second words" });
     },
   );
+});
+
+// witness: apps/web/src/lib/attachmentUploadQueue.ts | if (from !== undefined && from !== item.file) releaseUpload(item.key); →
+it("CDS-OTHERTAB-PICTURE: A picture edited in another tab uploads again here as it stands now, while one the other tab left alone keeps its upload and its original; breaks: Send here gives the agent the picture without what was drawn on it", async () => {
+  const chat = thread("pictures");
+  const here = chat.environmentId;
+  const picture = {
+    ...{ sourceWidth: 20, sourceHeight: 10, crop: { x: 0, y: 0, w: 20, h: 10 }, marks: [] },
+    ...{ width: 20, height: 10, asPasted: true },
+  };
+  const kept = (id: string, bytes: string) => ({
+    ...{ id, name: `${id}.png`, mimeType: "image/png", sizeBytes: 4, picture },
+    dataUrl: `data:image/png;base64,${btoa(bytes)}`,
+  });
+  const draft = (prompt: string, bytes: string) =>
+    JSON.stringify({
+      prompt: `${INLINE_PICTURE_PLACEHOLDER.repeat(2)}${prompt}`,
+      attachments: [kept("drawn", bytes), kept("alone", "same")],
+      pictureIds: ["drawn", "alone"],
+    });
+  await withStoredDrafts(version, [[chat, draft("", "old!")]], async (_stored, otherTab) => {
+    const state = useComposerDraftStore.getState();
+    const images = () => state.getComposerDraft(chat)?.images ?? [];
+    const upload = () => {
+      for (const image of images()) startAttachmentUpload({ environmentId: here, image });
+    };
+    const alone = images()[1]!;
+    const source = new File(["pasted"], "alone.png", { type: "image/png" });
+    state.updateImage(chat, {
+      ...alone,
+      picture: { ...alone.picture!, source, keepOriginal: true },
+    });
+    upload();
+    const up = (attachmentId: string) =>
+      ({ status: "ready", environmentId: here, attachmentId }) as const;
+    const uploads = { drawn: up("a-1"), alone: up("a-2"), "alone~original": up("a-3") };
+    useAttachmentUploadStore.setState({ uploadsByImageId: uploads });
+
+    otherTab(chat, draft("Look here", "new!"));
+    upload();
+
+    const now = useAttachmentUploadStore.getState().uploadsByImageId;
+    expect(await images()[0]?.file.text()).toBe("new!");
+    expect(now["drawn"]?.status).toBe("uploading");
+    expect(now["alone"]).toBe(uploads.alone);
+    expect(now["alone~original"]).toBe(uploads["alone~original"]);
+    expect(images()[1]?.picture?.keepOriginal).toBe(true);
+    releaseAttachmentUploads(images());
+  });
 });
 
 // witness: apps/web/src/zerops/draftStorage.ts | if (entry === undefined) known.delete(stored); → if (entry === undefined) known.set(stored, "");
