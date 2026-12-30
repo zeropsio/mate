@@ -230,8 +230,13 @@ const atWords: Sequence["before"] = ({ project, designs }, { design, copy }) =>
       } as never,
       ANA as never,
     );
+    // The Mate takes the design in at its own pace: asked for the copy until the page stands in it.
     yield* Effect.sleep("1500 millis");
-    yield* project.copyFor("c1", ["summit"], false);
+    for (let asked = 0; asked < 40; asked += 1) {
+      yield* project.copyFor("c1", ["summit"], false);
+      if (yield* fs.exists(`${copy}/home.html`)) break;
+      yield* Effect.sleep("500 millis");
+    }
     yield* designs.write(
       {
         path: PATH,
