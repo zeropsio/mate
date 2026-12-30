@@ -1671,6 +1671,67 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ].flatMap((one) => changedAfter(last, [one], "juno", told, 2));
     assert.deepStrictEqual(notes, []);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |   thing.last.set(one.does, back ? { ...hers, carried: one } : one); →   thing.last.set(one.does, one);
+  it("DG-CARRIEDBACK: Ben's words that another Mate's agent's write sets back exactly, after it changed them, are his again: its next change of them tells him once more; words he replaced since are not his to be told of, of two persons' same words the later's are, and words as short as OK are nobody's; breaks: an agent's later whole write takes Ben's paragraph again and he hears nothing, since a write once carried it", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+    const words = (to: string): OpStep["ops"][number] => ({
+      op: "text",
+      id: "c:1:1",
+      to,
+      from: "",
+    });
+    const by = (seat: string, clock: number, to: string, who?: DesignBy) => ({
+      step: { seat, clock, file: HOME, ops: [words(to)] },
+      ...(who === undefined ? {} : { by: who }),
+      at: clock,
+    });
+    // Each step heard alone, in turn: whom each tells, of whose words.
+    const told = (...steps: ReadonlyArray<ReturnType<typeof by>>) => {
+      const last = new Map();
+      const said = new Set<string>();
+      return steps.map((one) =>
+        changedAfter(last, [one], "juno", said, one.at).map(
+          (lost) => `${lost.mine.by?.name}<-${lost.by?.seat}:${lost.by?.clock}`,
+        ),
+      );
+    };
+    assert.deepStrictEqual(
+      [
+        told(
+          by("mira.b", 1, "Ben6 benpara6", ben),
+          by("fern", 2, "Body Fern4"),
+          by("fern", 3, "Ben6 benpara6"),
+          by("fern", 4, "Rest Fern12"),
+        ),
+        told(
+          by("mira.b", 1, "Ben6 benpara6", ben),
+          by("mira.b", 2, "Ben newer words", ben),
+          by("fern", 3, "Ben6 benpara6"),
+          by("fern", 4, "Rest Fern12"),
+        ),
+        told(
+          by("juno.a", 1, "Same words here", ana),
+          by("mira.b", 2, "Same words here", ben),
+          by("fern", 3, "Body Fern4"),
+          by("fern", 4, "Same words here"),
+          by("fern", 5, "Rest Fern12"),
+        ).slice(2),
+        told(
+          by("mira.b", 1, "OK", ben),
+          by("fern", 2, "No"),
+          by("fern", 3, "OK"),
+          by("fern", 4, "Yes"),
+        ),
+      ],
+      [
+        [[], ["Ben<-fern:2"], [], ["Ben<-fern:4"]],
+        [[], [], ["Ben<-fern:3"], []],
+        [["Ben<-fern:3"], [], ["Ben<-fern:5"]],
+        [[], ["Ben<-fern:2"], [], []],
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id →       ? false
   it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab, nor her own change at another Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -2001,7 +2062,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[], [], [], [["gone", "juno.a"]]],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`, →         `${lossKey(was.mine.step, was.place, false)}${own ? "" : `\n${told}`}`,
+  // witness: apps/server/src/zerops/design/designSteps.ts |         `${lossKey(set.mine.step, set.place, after === "both")}${own ? "" : `\n${told}`}`, →         `${lossKey(set.mine.step, set.place, false)}${own ? "" : `\n${told}`}`,
   it("DG-LATEUNDO: An undo heard after a deletion it comes before in the order counts before it: Ben's words, set back by Ana's other tab and taken back, then her deletion of the box, tell Ben of the deletion when the undo comes late, after he was told of the setback; breaks: the late undo finds nothing, or the setback told keeps the deletion untold", () => {
     const box = "c:1:2";
     const ana2 = { ...anaAt };

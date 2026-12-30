@@ -801,6 +801,8 @@ interface Heard {
    * deletes it, `drop` its page goes.
    */
   readonly does: string;
+  /** Her words, standing again by this later op that set them back exactly (`carriedBack`). */
+  readonly carried?: Heard;
 }
 
 /** A thing's ops in the order, and what stood on it after the last of them. */
@@ -826,6 +828,8 @@ interface Thing {
   >;
   /** The latest arrival among its ops. */
   newest: number;
+  /** The latest person's op played on each aspect: whose words a later op may set back. */
+  readonly hers: Map<string, Heard>;
 }
 
 /** A file's steps as heard: by thing, the drops of the page, and what each undo names. */
@@ -1070,6 +1074,8 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
     const told = thing.id;
     const own = "id" in was.op && was.op.id === told;
     const seat = seatOf(hers.id, was.mine.step);
+    // Her words set back by a later op are a change of hers again: told anew, once.
+    const set = was.carried ?? was;
     thing.notes.set(seat, {
       lost: {
         mine: was.mine,
@@ -1079,7 +1085,7 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
         ...(own ? {} : { id: told }),
       },
       once: [
-        `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`,
+        `${lossKey(set.mine.step, set.place, after === "both")}${own ? "" : `\n${told}`}`,
         thingLossKey(was.mine.step.file, thing.id, seat, doer.mine.step, after),
       ],
       doer,
@@ -1088,12 +1094,14 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   switch (one.does) {
     case "drop":
       thing.last.clear();
+      thing.hers.clear();
       thing.gone = null;
       return;
     case "gone":
       if (thing.gone !== null) return;
       for (const was of thing.last.values()) note(one, was, "gone");
       thing.last.clear();
+      thing.hers.clear();
       thing.gone = one;
       return;
     case "made":
@@ -1113,7 +1121,33 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   if (op.op === "class" && !op.to)
     for (const look of thing.last.values())
       if (look.op.op === "style" && look.op.add.includes(op.name)) note(one, look, "both");
-  thing.last.set(one.does, one);
+  // Words a write sets back exactly as a person's latest on it (a whole write from an older copy)
+  // are hers again, so the next change of them tells her; words she replaced since are not.
+  const hers = thing.hers.get(one.does);
+  const back = one.mine.by?.kind !== "person" && hers !== undefined && carriedBack(hers.op, op);
+  thing.last.set(one.does, back ? { ...hers, carried: one } : one);
+  if (one.mine.by?.kind === "person") thing.hers.set(one.does, one);
+};
+
+/**
+ * Whether `later` sets back exactly the words `hers` set: a heading's or a line's, read plain, of
+ * two words and eight letters at least. Shorter words ("OK", "0") are anybody's: a line naming
+ * her for them would more likely be false than true, so they tell nobody, as before.
+ */
+const carriedBack = (hers: Op, later: Op): boolean => {
+  const plain = (op: Op) =>
+    op.op === "text"
+      ? (op.to ?? "").replace(/\s+/gu, " ").trim()
+      : op.op === "runs"
+        ? wordsOf(op.to)
+        : null;
+  const words = plain(hers);
+  return (
+    words !== null &&
+    words === plain(later) &&
+    words.split(" ").length >= 2 &&
+    words.replaceAll(" ", "").length >= 8
+  );
 };
 
 /**
@@ -1144,6 +1178,7 @@ const outermostOf = (file: FileHeard, doer: Heard, person: string): ReadonlySet<
 /** A thing played again from its first op heard: what is taken back plays no part. */
 const replay = (file: FileHeard, thing: Thing, hearing: Hearing) => {
   thing.last.clear();
+  thing.hers.clear();
   thing.gone = null;
   thing.notes.clear();
   const all =
@@ -1275,6 +1310,7 @@ export const changedAfter = (
           gone: null,
           notes: new Map(),
           newest: one.at,
+          hers: new Map(),
         };
         file.things.set(id, thing);
         thing.newest = Math.max(thing.newest, one.at);
