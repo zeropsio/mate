@@ -222,7 +222,7 @@ function stageDeployTag(
         unknown ??= tagOf(
           "neutral",
           `It isn’t known whether Stage runs “${title}”`,
-          deployFollowText(state.job)!,
+          sentenceOf(`“${title}” on Stage`, deployFollowText(state.job)),
           section,
         );
         continue;

@@ -193,6 +193,14 @@ it("PJ298: The project row's places tag shows Stage busy when another merged cha
   expect(sites({ stages: [qa], jobs: { qa: [setup] } }).tag).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | sentenceOf(`“${title}” on Stage`, deployFollowText(state.job)) → deployFollowText(state.job)!
+it("PJ-STAGE-UNKNOWN: The folded Stage tag names the change when the deploy result is unknown", () => {
+  for (const state of ["unresolved", "unknown"] as const) {
+    const { tag } = sites({ stages: [qa], jobs: { qa: [mergeJob({ state })] } });
+    expect(tag?.sentence, state).toContain(TITLE);
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | if (state.kind === "failed") return tagOf("amber", words.title, words.line, section); → if (state.kind === "failed") return tagOf("amber", words.title, words.title, section);
 it("PJ299: The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
   const reason = "The build command exited with code 1.";

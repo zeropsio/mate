@@ -90,6 +90,8 @@ it("HQE-DEPLOY-END: The project tag, row and Stage marks agree on each deploy, i
   expect(shown("unresolved").tag).toEqual({
     tone: "neutral",
     word: "It isn’t known whether Stage runs “Keep notes”",
-    sentence: "It isn't known how this deploy ended. Check it in Platform, or run it again.",
+    sentence: expect.stringContaining(
+      "It isn't known how this deploy ended. Check it in Platform, or run it again.",
+    ),
   });
 });
