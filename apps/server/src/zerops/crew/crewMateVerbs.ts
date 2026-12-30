@@ -89,9 +89,9 @@ export interface CrewMateAsk {
 /** The Mate's answer as its crewmate reads it: what the Mate did or found for it. */
 const mateAnswered = (words: string): string => `From your Mate, to what you asked:\n\n${words}`;
 
-/** A fact of the Mate's own as the lead reads it: nobody asked for it, so it redirects nothing. */
+/** What the Mate tells the lead of itself, unasked or to the lead's own question: it redirects nothing. */
 const ownFact = (words: string): string =>
-  `From your Mate, on its own; the person didn't ask for it, so your goal and plan stand:\n\n${words}`;
+  `From your Mate itself, not from the person, so your goal and plan stand:\n\n${words}`;
 
 /** The person's words as the lead reads them: from the Mate, on the person's behalf. */
 const relayed = (words: string): string =>

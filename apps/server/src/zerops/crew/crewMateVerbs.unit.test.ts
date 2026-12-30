@@ -62,7 +62,7 @@ it("CM-MATETELLS: The Mate tells the lead a fact of its own from the crew's turn
   };
   const fact = [
     { kind: "crew", startedBy: ada },
-    "From your Mate, on its own; the person didn't ask for it, so your goal and plan stand:\n\nThe models are in the copy.",
+    "From your Mate itself, not from the person, so your goal and plan stand:\n\nThe models are in the copy.",
   ];
   expect([
     told({ kind: "crew", startedBy: ada }),
