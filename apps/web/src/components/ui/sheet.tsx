@@ -255,7 +255,18 @@ export function SheetGrab({
   useEffect(() => {
     const grab = bar.current;
     const popup = grab?.parentElement;
-    return grab === null || popup == null ? undefined : pullToClose(popup, grab);
+    if (grab === null || popup == null) return undefined;
+    const letGo = pullToClose(popup, grab);
+    // Swiped away, a popup that stays built still stands where the finger sent it: opened again, it
+    // comes back to its own place.
+    const opened = new MutationObserver(() => {
+      if (popup.hasAttribute("data-open")) placeSheet(popup, null, true);
+    });
+    opened.observe(popup, { attributeFilter: ["data-open"] });
+    return () => {
+      opened.disconnect();
+      letGo();
+    };
   }, []);
   /** A drag let go short of closing is no press; one past it presses once. */
   const isPress = () => {
