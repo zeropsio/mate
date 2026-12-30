@@ -116,7 +116,7 @@ it("SNP6: A Mate's page stands under the project's pill, and its sub-pages open 
   });
 });
 
-// witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
+// witness: apps/web/src/components/settingsNext/ProjectSettingsPage.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
 it("SNP8: The project settings page's Delete… opens the project's delete page.", async () => {
   const href = await drawn("settings-kettle", (page) =>
     [...page.querySelectorAll('[data-zerops-surface="project-settings-page"] a')]

@@ -42,6 +42,7 @@ import {
   ServiceRow,
   type Crumb,
 } from "~/components/zerops/system";
+import { ProjectPlaceRow } from "~/components/zerops/project/ProjectPlaceRow";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import type { AppRouter } from "~/router";
 import "../index.css";
@@ -350,8 +351,7 @@ function Harness() {
           </Surface>
           <Surface label="row (project page)" width={720}>
             {PLACES.map(({ label, line }) => (
-              <PlaceLine
-                density="row"
+              <ProjectPlaceRow
                 groupId={GROUP}
                 key={label}
                 line={line}

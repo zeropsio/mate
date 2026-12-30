@@ -1,43 +1,25 @@
 /**
- * The project page's Public links row: how many of its pages have a link anyone may open, and the
- * way to its Links page, where each link is listed.
+ * The project page's Public links row, under who has access: how many of its pages have a link
+ * anyone may open, and the way to its Links page, where each is listed. Only where there are any,
+ * or where they could not be read, which it says.
  */
 import { Link } from "@tanstack/react-router";
+import { LinkIcon } from "lucide-react";
 
+import { DoorRow } from "~/components/settingsNext/pageRows";
 import { useLinksCount } from "~/zerops/useAppLinks";
 
-import { Button } from "../../ui/button";
-import { Skeleton } from "../../ui/skeleton";
-import { SetupRow } from "./SetupCard";
-
 export function ProjectLinksRow({ groupId }: { readonly groupId: string }) {
-  const { words, open } = useLinksCount(groupId);
+  const links = useLinksCount(groupId);
+  if (links === null || links === 0) return null;
   return (
-    <SetupRow
-      action={
-        open ? (
-          <Button
-            render={
-              <Link params={{ groupId }} search={{ tab: "links" }} to="/group/$groupId/settings" />
-            }
-            size="sm"
-            variant="secondary"
-          >
-            View links
-          </Button>
-        ) : undefined
-      }
-      busy={words === null}
-      label="Public links"
-      surface="project-links-row"
-    >
-      <div className="flex min-h-7 min-w-0 flex-col justify-center">
-        {words === null ? (
-          <Skeleton className="h-5 w-48" />
-        ) : (
-          <span className="text-body text-foreground">{words}</span>
-        )}
-      </div>
-    </SetupRow>
+    <div data-zerops-surface="project-links-row">
+      <DoorRow
+        icon={<LinkIcon />}
+        link={<Link params={{ groupId }} search={{ tab: "links" }} to="/group/$groupId/settings" />}
+        title="Public links"
+        what={typeof links === "number" ? String(links) : links.failed}
+      />
+    </div>
   );
 }

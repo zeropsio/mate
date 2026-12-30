@@ -21,6 +21,7 @@ import { RestartMateWarning } from "./mateActions/MateVerbConfirmation";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUpgradeRecovery";
 import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
+import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 /**
  * `/zerops` — the project picker for a signed-in Zerops account: an existing
  * candidate to connect to or wait on, and a way to New project (also where an
@@ -1704,10 +1705,10 @@ export function ZeropsProjectsContent({
     const busy = busyKeys.has(candidate.key);
     const live = activityOfNow(activityOf(candidate));
     const select = mateOpenerOf(candidate);
-    // On its project's page the card opens the Mate's detail: its chat is one press
+    // On its project's page the row opens the Mate's page: its chat is one press
     // from there and from the menu.
     const detail =
-      layout === "page-card" && groupId !== undefined
+      layout === "page-row" && groupId !== undefined
         ? mateSettingsOf(menuTree.groups, groupId, candidate.project.id)
         : null;
     const openDetail = detail === null ? select : () => void navigate(detail);
@@ -1746,17 +1747,17 @@ export function ZeropsProjectsContent({
     // On a project's card and page its line's verb stands on a line of its own (`renderLineVerb`),
     // unless the line is the wait's own, which holds its press.
     const verbApart =
-      (layout === "row" || layout === "page-card") &&
+      (layout === "row" || layout === "page-row") &&
       mateLineHoldsVerb(action) &&
       renderWaitLine(candidate) === undefined;
     const line = renderMateLine(candidate, presentation, action, live, busy, !verbApart);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
-    if (layout === "row" || layout === "page-card") {
+    if (layout === "row" || layout === "page-row") {
       return (
         <OverviewCardMate
           candidate={candidate}
-          card={layout === "page-card"}
+          pageRow={options.layout === "page-row" ? options.row : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry.
@@ -1779,22 +1780,14 @@ export function ZeropsProjectsContent({
           signInAsked={
             layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
           }
-          onOpen={layout === "page-card" ? mateCardPress(action, openDetail) : select}
-          // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
-          // told to the Mate where it is connected.
-          onVault={
-            layout === "page-card" && placeVault.open !== undefined
-              ? () =>
-                  placeVault.open?.({
-                    projectId: candidate.project.id,
-                    name,
-                    ...(connected && candidate.environmentId !== undefined
-                      ? { environmentId: candidate.environmentId }
-                      : {}),
-                  })
-              : undefined
+          onOpen={layout === "page-row" ? mateCardPress(action, openDetail) : select}
+          onConversation={layout === "page-row" ? select : undefined}
+          // Its row's Vault, on its project's page: the Mate's vault page.
+          vault={
+            layout === "page-row" && groupId !== undefined && detail !== null ? (
+              <MatePageLink groupId={groupId} mate={detail.search.mate} sub="vault" />
+            ) : undefined
           }
-          spent={layout === "page-card" ? options.spent : undefined}
           outsideHq={input.outsideHq === true}
           shape={shape}
           tint={tint}

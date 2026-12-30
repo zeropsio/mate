@@ -19,7 +19,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
 import {
-  linksCountWords,
   linksPageView,
   pageLinkView,
   type LinkMakers,
@@ -238,17 +237,13 @@ export function useLinksPage(appId: string): {
 }
 
 /**
- * The project page's Links row: how many pages have a link, or that the links could not be read;
- * `null` while they are read. `open`: there is a page to open them on.
+ * The project page's Links row: how many links are open, or why that is not known (`failed`);
+ * `null` while they are read.
  */
-export function useLinksCount(appId: string): {
-  readonly words: string | null;
-  readonly open: boolean;
-} {
+export function useLinksCount(appId: string): number | { readonly failed: string } | null {
   const { links } = useLinks(appId, true).read;
-  if (links.state === "known")
-    return { words: linksCountWords(links.links.length), open: links.links.length > 0 };
+  if (links.state === "known") return links.links.length;
   if (links.state === "failed" || links.state === "withheld")
-    return { words: couldntRead("the project's links"), open: true };
-  return { words: null, open: false };
+    return { failed: couldntRead("the project's links") };
+  return null;
 }

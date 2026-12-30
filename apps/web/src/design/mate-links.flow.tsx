@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
-import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
+import { ProjectMateRow } from "~/components/zerops/project/ProjectMateRow";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { OverviewMateCard } from "~/components/zerops/system/MateCard";
+import { PageRows } from "~/components/settingsNext/pageRows";
 
 import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { defineFlow } from "./mount";
@@ -25,24 +25,25 @@ function Surface({ title, children }: { readonly title: string; readonly childre
 }
 
 /**
- * A Mate's main preview where it appears, from one answer (`mateMainPreviewOf`): its card's door
- * on the project page and the pop it opens, and the section of its own page.
+ * A Mate's main preview where it appears, from one answer (`mateMainPreviewOf`): its app's button
+ * on its row on the project page, the pop its menu opens, and the section of its own page.
  */
 function MateLinks() {
   return (
     <div className="grid items-start gap-10 p-4 md:grid-cols-2 md:p-8">
-      <Surface title="Project page · its card and its door's pop">
-        <ul className="grid w-96 max-w-full">
-          <OverviewMateCard
-            doors={<PlaceDoors look="card" name={name} sites={{ groupId, mateProjectId }} />}
-            face={<MateFace size={32} state="idle" tint="violet" />}
+      <Surface title="Project page · its row, and its menu's pop">
+        <PageRows>
+          <ProjectMateRow
+            app={{ groupId, mateProjectId }}
+            face={<MateFace size={40} state="idle" tint="violet" />}
             name={name}
             onOpen={undefined}
             reading={{ text: "Ready for the next task", tone: "muted" }}
+            theirs={false}
             time={null}
           />
-        </ul>
-        {/* What the door's pop shows, open. */}
+        </PageRows>
+        {/* What the menu's pop shows, open. */}
         <Card size="sm">
           <MateMainPreview form="pop" groupId={groupId} mateProjectId={mateProjectId} />
         </Card>

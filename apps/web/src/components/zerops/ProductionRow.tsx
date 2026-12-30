@@ -10,7 +10,6 @@
  * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
  * conversation.
  */
-import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PROJECT_BEING_DELETED } from "@t3tools/client-runtime/zerops";
@@ -34,21 +33,18 @@ import { Spinner } from "../ui/spinner";
 import { RunMeter } from "./system/RunMeter";
 import { Text } from "../ui/text";
 
-/** Production's row on a door, its presses wired: each opens the sheet or the release's review. */
+/** Production's row on the overview card, its presses wired: each opens the sheet or the release's review. */
 export function ProductionRow({
   slot,
-  density,
   beside,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
-  readonly density: ProductionRowDensity;
   /** It stands beside production's own line (`productionRowsOf`): it names the run. */
   readonly beside: boolean;
 }) {
   return (
     <ProductionRowView
       beside={beside}
-      density={density}
       onContinue={slot.onContinue}
       continuing={slot.continuing}
       elsewhere={slot.elsewhere}
@@ -59,25 +55,9 @@ export function ProductionRow({
   );
 }
 
-/** `card`: the overview card's quiet line; `page`: the project page's row, named Production. */
-export type ProductionRowDensity = "card" | "page";
-
-/**
- * The row as it is drawn: its mark, its words, and the slot at its end. Under way, waiting on
- * its maker, or stopped where the reader may not put it live again, the whole row opens the sheet, a chevron at its end on the page.
- */
-export function ProductionRowView({
-  slot,
-  density,
-  beside = false,
-  onOpen,
-  onReview,
-  onContinue,
-  continuing,
-  elsewhere = "refused",
-}: {
+/** What draws Production's row, on the overview card and on the project page (`ProductionPageRow`). */
+export interface ProductionRowViewProps {
   readonly slot: ProductionSlot;
-  readonly density: ProductionRowDensity;
   /**
    * It stands beside production's own line, which names Production: the row names the run, Put
    * live, on both doors, so two rows never read as two productions.
@@ -100,22 +80,30 @@ export function ProductionRowView({
    * held in its seat, its reason beside it; while HQ's verdict is not read, the dialog reads it.
    */
   readonly elsewhere?: "allowed" | "refused" | "unknown";
-}) {
-  const page = density === "page";
+}
+
+/**
+ * Each slot's mark, words and press, wired: `page` names Production (the project page's row,
+ * whose reasons wrap on a phone). `opens`: the whole row opens the sheet — under way, waiting on
+ * its maker, or stopped where the reader may not put it live again.
+ */
+export function productionRowParts(
+  { slot, onOpen, onReview, onContinue, continuing, elsewhere = "refused" }: ProductionRowViewProps,
+  page: boolean,
+) {
   const press = (
     label: string,
     onPress: (from: HTMLElement) => void,
     held = false,
     busy = false,
-    /** Taking an ask back is never the page's next step. */
-    quieter = false,
   ) => (
+    // Outlined on the project page too: the dark press is production's own page's.
     <Button
       aria-busy={busy || undefined}
       disabled={held}
       onClick={(event) => onPress(event.currentTarget)}
       size="sm"
-      variant={page && !quieter ? "primary" : "secondary"}
+      variant="secondary"
     >
       {label}
     </Button>
@@ -125,8 +113,7 @@ export function ProductionRowView({
   // phone under them, the words staying on their own first line.
   const why =
     slot.kind === "who-can" || slot.kind === "nothing-yet" || (slot.kind === "again" && !slot.may);
-  const reasoned = !page && why;
-  const wraps = why ? "whitespace-normal" : page && "max-sm:whitespace-normal";
+  const wraps = why ? "whitespace-normal" : page ? "max-sm:whitespace-normal" : undefined;
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
       <Text render={<span />} variant="note">
@@ -140,7 +127,7 @@ export function ProductionRowView({
     // other way, already live elsewhere, is open to the reader, and is held where neither is.
     putLiveHeld: () => press(WORDS.putLiveOpen, onOpen, elsewhere === "refused"),
     // Nothing to put live yet: the window holds the steps to it, so its press is never a dead one.
-    putLiveAhead: () => press(WORDS.putLiveOpen, onOpen, false, false, true),
+    putLiveAhead: () => press(WORDS.putLiveOpen, onOpen),
     again: () => press(WORDS.againOpen, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
     // The ask stands on the release's card; a reader with the other way keeps it in the seat.
@@ -152,7 +139,7 @@ export function ProductionRowView({
           : () => (
               <>
                 {quiet(WORDS.asked)}
-                {press(WORDS.takeBackOpen, onReview, false, false, true)}
+                {press(WORDS.takeBackOpen, onReview)}
               </>
             ),
     proceed:
@@ -178,13 +165,25 @@ export function ProductionRowView({
   // A stop the reader may not put live again opens the sheet, to read where it stopped.
   const opens =
     slot.kind === "run" || slot.kind === "waiting" || (slot.kind === "again" && !slot.may);
+  return { view, opens, why };
+}
+
+/**
+ * The overview card's row as it is drawn: its mark, its words, and the slot at its end. Under
+ * way, waiting on its maker, or stopped where the reader may not put it live again, the whole row
+ * opens the sheet.
+ */
+export function ProductionRowView(props: ProductionRowViewProps) {
+  const { slot, beside = false, onOpen } = props;
+  const { view, opens, why } = productionRowParts(props, false);
+  const reasoned = why;
   const lead = (
     <>
       {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
       <span className="flex w-2 shrink-0 items-center justify-center">{view.mark}</span>
-      {page || beside ? (
+      {beside ? (
         <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
-          {beside ? WORDS.putLive : "Production"}
+          {WORDS.putLive}
         </span>
       ) : null}
       <span
@@ -207,27 +206,19 @@ export function ProductionRowView({
           "relative -my-1 flex min-w-0 items-center gap-2",
           // The press ends the row whether or not words stand before it.
           reasoned && "grow [&>button]:ml-auto",
-          // On a phone the page's reason takes the second line, from the words' edge, its press at the end.
-          page &&
-            (slot.kind === "nothing-yet" || slot.kind === "who-can") &&
-            "max-sm:my-0 max-sm:w-full max-sm:pl-4 max-sm:[&>button]:ml-auto",
         )}
       >
         {view.end}
       </span>
     );
-  const row = cn(
-    "flex min-w-0 items-center text-body",
-    // The gaps a place's own line keeps (`PlaceLine`), so its words stand where this row's do.
-    page ? "min-h-8 gap-x-2" : "min-h-5 gap-x-1",
-  );
+  const row = "flex min-h-5 min-w-0 items-center gap-x-1 text-body";
   // Wrapped, the reason stands under the words, past the mark's column, which the first line alone
   // takes back: beside the words it needs no more room than any note.
   const reasonedRow = reasoned && "flex-wrap gap-y-2 pl-3 [&>:first-child]:-ml-3";
   if (!opens) {
     return (
       <div
-        className={cn(row, page ? "max-sm:flex-wrap max-sm:gap-y-1" : reasonedRow)}
+        className={cn(row, reasonedRow)}
         data-zerops-place="production"
         data-zerops-production-slot={slot.kind}
       >
@@ -255,12 +246,6 @@ export function ProductionRowView({
         <span className={cn(row, "w-full")}>{lead}</span>
       </Button>
       {end}
-      {page ? (
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="pointer-events-none size-4 shrink-0 text-muted-foreground"
-        />
-      ) : null}
     </div>
   );
 }

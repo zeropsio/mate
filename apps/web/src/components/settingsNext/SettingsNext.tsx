@@ -20,7 +20,6 @@ import { AccessSection } from "./access/AccessSection";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { SettingsRepositoryPage } from "./code/SettingsRepositoryPage";
-import { GeneralSection } from "./GeneralSection";
 import { LinksSection } from "./links/LinksSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
@@ -87,17 +86,11 @@ function ProjectSettings({
         <Badge className="justify-self-start">You can read this project</Badge>
       ) : null}
       {tab === "overview" ? (
-        <>
-          {/* The project itself: its rename and deletion, last and quiet (the title
-              row went; the overview is a signpost), under Production and stage while it has no
-              Mate, where the way to delete stands in view. */}
-          <ProjectPageContent
-            connectReturned={connectReturned}
-            general={<GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />}
-            groupId={groupId}
-            key={connectReturned?.key}
-          />
-        </>
+        <ProjectPageContent
+          connectReturned={connectReturned}
+          groupId={groupId}
+          key={connectReturned?.key}
+        />
       ) : null}
       {tab === "places" ? (
         <PlacesSection

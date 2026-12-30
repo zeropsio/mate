@@ -1,32 +1,37 @@
 /**
- * A project's own page, in the place page's frame: the project's overview, a signpost. Its
- * production and stage, its Mates (each card opens its detail; one *Add a Mate* for either
- * kind) and the one card of what is set up once: who has access, merging, spend, code; last, the
- * project's quiet verbs (rename, delete).
- * The work itself (what waits on the person, changes, the next release) is the Board's. It reads
- * the group the overview's flow reads and draws through the same slots and system components its
- * card does, so a place and a Mate say the same on both; nothing on it is said twice.
+ * A project's own page, a signpost of rows: what needs the person, then Production and stage, its
+ * Mates, its Designs, and after them what the page is given (`after`: Spend, Code, Who has access,
+ * Project settings), each section a card of rows (`PageRows`). The work itself (what waits on the
+ * person, changes, the next release) is the Board's and Production's page's. It reads the group
+ * the overview's flow reads and draws through the same slots and system components its card does,
+ * so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
-
-import { Card } from "~/components/ui/card";
+import { Fragment, useState, type ReactElement, type ReactNode } from "react";
+import { BotIcon, PlusIcon } from "lucide-react";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
 import { firstDeployLine, firstDeployTone } from "@t3tools/client-runtime/zerops";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowFace } from "~/zerops/mateRowFallback";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { productionRowsOf } from "~/zerops/putLive.logic";
-import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
+import { Dot } from "../../ui/dot";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Skeleton } from "../../ui/skeleton";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { cn } from "~/lib/utils";
+import { useReleaseMoment } from "~/hooks/useHourClock";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import { PRODUCTION_OUTSIDE_MATE, type ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -42,20 +47,18 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
-import { NextRelease, nextReleaseView, PlaceLine } from "../system";
-import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
+import { NextRelease, nextReleaseView } from "../system";
+import { ProjectPlaceRow } from "./ProjectPlaceRow";
+import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { PlaceSitesLine } from "../place/PlaceSites";
-import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
-import { OpensRow } from "../place/OpensRow";
-import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
-import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
-import { SetupCard } from "./SetupCard";
+import { linesProductionFirst, productionFirst } from "./projectPage.logic";
+import { LiveSays, VersionSays, type LiveRelease } from "./PlaceSays";
 import { ProjectDesigns } from "./ProjectDesigns";
-import { StageFollowSays, StageUpdate } from "./StageFollow";
+import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useOpenReview } from "~/zerops/review";
@@ -63,14 +66,21 @@ import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
 import { FirstReleaseAhead } from "~/zerops/useFirstReleaseReads";
-import { ProductionRow } from "../ProductionRow";
-import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
+import { ProductionPageRow } from "./ProductionPageRow";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
 import { PAGE_WORDS } from "./pageLayout";
 import { PageBody } from "~/components/ui/page";
-import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
+import { MateFace } from "../primitives";
+import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
+import {
+  PageRow,
+  PageRows,
+  RowOpens,
+  RowSeat,
+  RowUnfolds,
+} from "~/components/settingsNext/pageRows";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { stageRemovingLine } from "../projects/projectCard.logic";
 import type { usePlaceFix } from "../projects/usePlaceFix";
@@ -83,8 +93,6 @@ export interface ProjectPageFacts {
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
-  /** Its next release summed up (`useNextReleaseSummary`): where it runs, what it says, who made it. */
-  readonly next: NextReleaseSummed;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
@@ -92,7 +100,7 @@ export interface ProjectPageFacts {
   readonly addingBlocked?: ProjectChange | undefined;
   /** A stage is being added, from its press on until HQ holds it: its row says so in place of Add. */
   readonly addingStage?: boolean | undefined;
-  /** *Add stage*, pressed on a missing stage. */
+  /** *Add a Stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
   /** A Stage's run, from its row while it is being created: its steps. */
   readonly onStageDetails?: ((projectId?: string) => void) | undefined;
@@ -126,64 +134,6 @@ export interface ProjectPageFacts {
   readonly outside?: OutsideControl | undefined;
 }
 
-/**
- * The project's automated Mates, as its Mates' section says them: what they do, what the
- * organization's automated Mates spent this month against what they may and the press that adds
- * one (`line`), and what each spent, by its project (`spentOf`).
- */
-export interface ProjectPageAutomated {
-  readonly line: ReactNode;
-  readonly spentOf: (projectId: string) => string | undefined;
-}
-
-/**
- * The automated Mates' line under the Mates' heading: how many of the project's Mates are
- * automated (each card is marked), then what the organization's automated Mates spent this month
- * against what they may (`spend`, `spendLine`; `null` while unread), then for an Owner or Admin
- * the way to Settings › Automation (`settings`, the link it renders as), where what they may
- * spend, their model and its key are set.
- */
-export function AutomatedMatesLine({
-  count,
-  spend,
-  settings,
-}: {
-  readonly count: number;
-  readonly spend: string | null;
-  readonly settings?: ReactElement | undefined;
-}) {
-  return (
-    <span data-zerops-surface="project-automated-line">
-      {automatedMatesLine(count)}
-      {/* Each dot goes with what follows it: a wrapped line never ends on one. */}
-      {spend === null ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap tabular-nums">· {spend}</span>
-        </>
-      )}
-      {settings === undefined ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap">
-            · <InlineButton render={settings}>Automation settings</InlineButton>
-          </span>
-        </>
-      )}
-    </span>
-  );
-}
-
-/** The side column's rows, and what their *Manage* opens: each a dialog over the page. */
-export interface ProjectPageSetup {
-  /** Code, Who has access, Merging and Spend, in that order; each given its *Manage*. */
-  readonly rows: (open: { readonly access: () => void; readonly merging: () => void }) => ReactNode;
-  /** Who has access where: opened from People, or by a place's link to its column. */
-  readonly access: ReactNode;
-  /** Who can merge: opened from the Merging row. */
-  readonly merging: ReactNode;
-}
-
 interface ProjectPageBodyProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -194,15 +144,11 @@ interface ProjectPageBodyProps<T> {
   readonly onAddMate: () => void;
   /** Adds an automated Mate: *Add a Mate* asks which kind. */
   readonly onAddAutomated: () => void;
-  /** Its automated Mates, where it has some. */
-  readonly automated?: ProjectPageAutomated | undefined;
+  /** Settings › Automation, as the link it renders as, for who may open it. */
+  readonly automation?: ReactElement | undefined;
   readonly facts: ProjectPageFacts;
-  readonly setup: ProjectPageSetup;
-  /**
-   * The project itself, its rename and deletion: last, or under Production and stage while it has
-   * no Mate, where deleting it is what is left to do and stands in view.
-   */
-  readonly general?: ReactNode;
+  /** The sections after Designs: Spend, Code, Who has access, Project settings. */
+  readonly after: ReactNode;
 }
 
 export function ProjectPageBody<T>({
@@ -212,17 +158,13 @@ export function ProjectPageBody<T>({
   addMateHidden = false,
   onAddMate,
   onAddAutomated,
-  automated,
+  automation,
   facts,
-  setup,
-  general,
+  after,
 }: ProjectPageBodyProps<T>) {
   const { flow } = entry;
-  const mateLess = flow.mates.length === 0 && (props.setUpMate?.(entry) ?? []).length === 0;
   const placeFacts = props.cardPlaces?.(entry);
   const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
   return (
     <PageBody data-zerops-surface="project-page">
       {/* What needs the person, together: a read that failed, access asked, credit run out. */}
@@ -232,63 +174,33 @@ export function ProjectPageBody<T>({
         <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
       </div>
       <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
-      {mateLess ? general : null}
       <ProjectMates
         addMateHidden={addMateHidden}
         addMateWhy={addMateWhy}
-        automated={automated}
+        automation={automation}
         entry={entry}
         onAddAutomated={onAddAutomated}
         onAddMate={onAddMate}
         props={props}
       />
       <ProjectDesigns groupId={entry.group.groupId} onAddMate={onAddMate} />
-      <SetupCard>
-        {setup.rows({
-          access: () => {
-            setOpen((now) => ({ ...now, access: true }));
-          },
-          merging: () => {
-            setOpen((now) => ({ ...now, merging: true }));
-          },
-        })}
-      </SetupCard>
-      {mateLess ? null : general}
-      <SetupDialog
-        label="Who has access"
-        onClose={() => {
-          setOpen((now) => ({ ...now, access: false }));
-        }}
-        open={open.access}
-        wide
-      >
-        {setup.access}
-      </SetupDialog>
-      <SetupDialog
-        label={MERGING_TITLE}
-        onClose={() => {
-          setOpen((now) => ({ ...now, merging: false }));
-        }}
-        open={open.merging}
-      >
-        {setup.merging}
-      </SetupDialog>
+      {after}
     </PageBody>
   );
 }
 
 /**
- * One card, Production and stage, the same for a project not live yet and a live one, so the page
- * keeps its shape from the first press to live: one row per place, production first, its line
- * (which opens it) saying how it stands and what it runs, then its doors, Sites and Vault; on a
- * place that is not well the person's Mate to ask before its doors; under production a release on its
- * way or refused, whoever started it. No change's title stands here: a release says how many
- * changes and who made them, and its sheet lists them. Production not live yet, or under a Put
- * live, is its one row with its one slot (`ProductionRow`); said to run outside Mate, its quiet
- * line with *Change* in that slot. Every row is a place: with no Stage, the missing Stage is one
- * quiet line (`StageMissing`) and no row stands for a release nothing runs; a half-made place offers
- * *Finish setup*. Until HQ has told which environments exist, the places are the group's own lines, their
- * room held while none is read, so Mates and Changes never move down.
+ * Production and stage, one card of rows, the same for a project not live yet and a live one, so
+ * the page keeps its shape from the first press to live: one row per place, production first, its
+ * dot, its name, what it runs and when, its app's tiles under it, and at its end Manage domains,
+ * Vault (each place's own page) and the arrow to its page. A place that is not well says why in
+ * red with the person's Mate to ask; a Stage behind what it builds from is amber with its Update;
+ * under production a release on its way or refused, whoever started it. Production not live yet,
+ * or under a Put live, is its one row with its one press (`ProductionRow`); said to run outside
+ * Mate, its quiet row with *Change*. With no Stage, the missing Stage is one quiet row with
+ * *Add a Stage* (`FirstStageSeat`); a half-made place offers *Finish setup*. Until HQ has told
+ * which environments exist, the places are the group's own rows, their room held while none is
+ * read, so the sections under them never move down.
  */
 function ProjectPlaces<T>({
   entry,
@@ -305,10 +217,10 @@ function ProjectPlaces<T>({
   const { environments } = facts;
   const productionSlot = useProductionSlot(groupId, facts.productionOffer, entry.flow.production);
   const { slots } = facts;
+  const moment = useReleaseMoment();
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
   // Stages HQ removes now: their rows say so on every device.
   const removing = useStagesBeingRemoved(groupId);
-  const { where, summary, faces: summaryFaces } = facts.next;
   // Each Stage's own source and rule, and its Update, as HQ carries them (`environment.stage`).
   const stageOf = (projectId: string | undefined) =>
     projectId === undefined
@@ -322,22 +234,23 @@ function ProjectPlaces<T>({
     environments.flatMap((row) => (row.stage === undefined ? [] : [row.stage.environment])),
   );
   /**
-   * What a calm place holds, in the words every release surface uses: Production, Live and its
-   * version (or the roll back it runs) and when; the Stage that follows main, the next release,
-   * how many changes and who made them.
+   * What a calm place runs and when: Production its version and the day it went out (or the roll
+   * back it runs), a Stage the day what it runs was chosen. A Stage that runs another version than
+   * HQ last put there says that sentence instead (its line's facts).
    */
   const placeSays = (line: PlaceLineData, projectId: string | undefined) => {
     if (line.dot !== "running" || projectId === undefined) return undefined;
     if (line.kind === "production")
-      return facts.live === undefined ? undefined : (
-        <LiveSays groupId={groupId} live={facts.live} />
-      );
-    const follow = line.kind === "stage" ? stageRowOf(stageOf(projectId)) : undefined;
-    if (follow !== undefined) return <StageFollowSays byHand={line.byHand} facts={follow} />;
-    return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
-      <NextReleaseSays faces={summaryFaces} groupId={groupId} summary={summary} />
-    );
+      return facts.live === undefined ? undefined : <LiveSays live={facts.live} />;
+    const stage = stageOf(projectId);
+    if (line.byHand !== undefined || stage === undefined) return undefined;
+    return <VersionSays when={moment(stageRowOf(stage)?.chosenAt)} />;
   };
+  /** A calm Stage whose source moved past what it runs: its amber dot and words. */
+  const behindOf = (line: PlaceLineData, projectId: string | undefined) =>
+    line.kind === "stage" && line.dot === "running" && stageRowOf(stageOf(projectId))?.behind
+      ? STAGE_BEHIND_WORDS
+      : undefined;
   const nextInput = {
     release: facts.release,
     ready: cardReady(entry.flow),
@@ -357,15 +270,15 @@ function ProjectPlaces<T>({
   // that sentence again, so its one press stands at the line's end instead.
   const progressOnLine = (line: PlaceLineData | undefined) =>
     view.kind === "releasing" && line?.kind === "production" && line.dot === "releasing";
-  /** Production's own line below its place line: a release on its way, or one that did not go. */
+  /** Production's own words under its row: a release on its way, or one that did not go. */
   const productionTail = (line: PlaceLineData | undefined, note: string | undefined) =>
     progressOnLine(line) ? null : next === null ? (
       note === undefined ? null : (
         <p className={PAGE_WORDS}>{note}</p>
       )
     ) : view.kind === "ready" ? null : (
-      // What is ready is said by Stage's row, or with no Stage by the app bar's Release: its sheet
-      // one press away either way.
+      // What is ready is said by the app bar's Release and Production's page: its sheet one press
+      // away either way.
       <NextRelease {...next} failureSaid={line?.trouble === true} />
     );
   const fixVerb = (line: PlaceLineData) => {
@@ -418,13 +331,12 @@ function ProjectPlaces<T>({
       </div>
     );
   };
-  /** *Update <name>* on a Stage whose source moved past what it runs. */
+  /** *Update* on a Stage whose source moved past what it runs. */
   const updateVerb = (line: PlaceLineData, projectId: string | undefined) => {
     const stage = line.kind === "stage" ? stageOf(projectId) : undefined;
     if (stage === undefined || stageRowOf(stage)?.update !== true) return undefined;
     return (
       <StageUpdate
-        name={line.name}
         onUpdate={() => {
           stageUpdates.update(stage.environment);
         }}
@@ -438,7 +350,7 @@ function ProjectPlaces<T>({
       <AddValue groupId={groupId} projectId={projectId} />
     );
   /**
-   * A place row's verb before its doors: its fix where it is not well, the value it misses, the
+   * A place row's press before its doors: its fix where it is not well, the value it misses, the
    * release's progress, or a behind Stage's Update.
    */
   const placeVerb = (line: PlaceLineData, projectId?: string) =>
@@ -446,44 +358,36 @@ function ProjectPlaces<T>({
     valueVerb(line, projectId) ??
     progressVerb(line) ??
     updateVerb(line, projectId);
-  /** A place HQ has told, that is no Git place and has something deployed, has Sites. */
+  /** A place HQ has told, that is no Git place and has something deployed, has sites. */
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
   /**
-   * A place row's doors at its end: the way to its domains, by its HQ environment
-   * (`environmentId`), where it has sites (`sited`), and its Vault.
+   * A place row's doors at its end, by its HQ environment (`environmentId`): Manage domains where
+   * it has sites (`sited`), and its Vault, each its own page.
    */
   const placeDoors = (line: PlaceLineData, environmentId: string | undefined) => {
-    const open = props.openPlaceVault;
-    const vault = open === undefined ? undefined : placeVaultOf(line);
-    const place =
-      environmentId === undefined || !sited(line, environmentId)
-        ? undefined
-        : { groupId, environmentId };
-    return vault === undefined && place === undefined ? undefined : (
+    if (environmentId === undefined || placeVaultOf(line) === undefined) return undefined;
+    return (
       <PlaceDoors
+        look="row"
         name={placeLabel(line)}
-        place={place}
-        spread
-        vault={
-          vault === undefined || open === undefined ? undefined : { onOpen: () => open(vault) }
-        }
+        place={sited(line, environmentId) ? { groupId, environmentId } : undefined}
+        vault={{ link: <PlacePageLink groupId={groupId} place={environmentId} sub="vault" /> }}
       />
     );
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
   /**
    * Production's row while it is not live here, or a Put live runs (`ProductionRow`); a
-   * production outside Mate is that production's own line (`productionRowsOf`), with its *Change*
+   * production outside Mate is that production's own row (`productionRowsOf`), with its *Change*
    * where the reader may.
    */
   const productionRow = (key: string, beside: boolean) => {
     const rows = productionRowsOf(productionSlot.slot, entry.flow.production.kind === "outside");
     return (
-      <PlaceCard data-zerops-place="production" key={key}>
+      <Fragment key={key}>
         {entry.flow.production.kind === "outside" && rows.own ? (
-          <PlaceLine
-            density="row"
+          <ProjectPlaceRow
             line={productionLine ?? OUTSIDE_LINE}
             trailing={
               facts.outside?.editable === true ? (
@@ -496,38 +400,35 @@ function ProjectPlaces<T>({
             }
           />
         ) : null}
-        {rows.slot ? (
-          <ProductionRow beside={beside || rows.own} density="page" slot={productionSlot} />
-        ) : null}
-      </PlaceCard>
+        {rows.slot ? <ProductionPageRow beside={beside || rows.own} slot={productionSlot} /> : null}
+      </Fragment>
     );
   };
-  const placeCard = (slot: EnvironmentSlotRow) => {
+  const placeRow = (slot: EnvironmentSlotRow) => {
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
-    if (tier !== "production") return ownPlaceCard(slot);
+    if (tier !== "production") return ownPlaceRow(slot);
     // A Put live under way or at its review is production's one row, whatever stands; one that
     // stopped after production was placed stands beside production's own row.
     if (slot.kind === "slot") return productionRow("production", false);
     const rows = productionRowsOf(productionSlot.slot, true);
     if (!rows.own) return productionRow(slot.id, false);
-    if (!rows.slot) return ownPlaceCard(slot);
+    if (!rows.slot) return ownPlaceRow(slot);
     return (
       <Fragment key={slot.id}>
-        {ownPlaceCard(slot)}
+        {ownPlaceRow(slot)}
         {productionRow(`${slot.id}:put-live`, true)}
       </Fragment>
     );
   };
-  /** A place's own card: its line, its doors, its fix. */
-  const ownPlaceCard = (slot: EnvironmentSlotRow) => {
+  /** A place's own row, and what is said under it. */
+  const ownPlaceRow = (slot: EnvironmentSlotRow) => {
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
-      // Its press went: the slot says it is being set up from then on, never Add again.
-      // No Stage: its quiet line where Stage would stand, Add a Stage… at its end, then its
+      // No Stage: its quiet row where Stage would stand, Add a Stage at its end, then its
       // setting-up row from the confirm's press on. The section holds places only, so a release
       // nothing runs has no row here: the app bar's Release and Production's page carry it.
       return (
-        <PlaceCard data-zerops-place="stage" key="stage">
+        <PlaceItem data-zerops-place="stage" key="stage">
           <FirstStageSeat
             adding={facts.addingStage === true}
             blocked={facts.addingBlocked}
@@ -535,67 +436,67 @@ function ProjectPlaces<T>({
             onAdd={slot.add ? facts.onAddStage : undefined}
             onOpen={facts.onStageDetails === undefined ? undefined : () => facts.onStageDetails?.()}
           />
-        </PlaceCard>
+        </PlaceItem>
       );
     }
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
       return (
-        <PlaceCard data-zerops-place={tier} key={slot.id}>
-          <OpensRow
-            label={slot.line}
+        <PlaceItem data-zerops-place={tier} key={slot.id}>
+          <ProjectPlaceRow
+            line={{
+              projectId: undefined,
+              kind: tier,
+              name: tier,
+              dot: slot.kind === "creating" ? "releasing" : "none",
+              words: [slot.line],
+              trouble: false,
+              addresses: [],
+            }}
             onOpen={
               slot.kind === "creating" && tier === "stage" && facts.onStageDetails !== undefined
                 ? () => facts.onStageDetails?.(slot.id)
                 : undefined
             }
-          >
-            <PlaceLine
-              density="row"
-              line={{
-                projectId: undefined,
-                kind: tier,
-                name: tier,
-                dot: slot.kind === "creating" ? "releasing" : "none",
-                words: [slot.line],
-                trouble: false,
-                addresses: [],
-              }}
-              trailing={
-                slot.kind === "half-made" && slot.finish ? (
-                  <Button
-                    disabled={facts.finishing}
-                    onClick={() => {
-                      facts.onFinish(slot.id);
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    Finish setup
-                  </Button>
-                ) : undefined
-              }
-            />
-          </OpensRow>
-        </PlaceCard>
+            tiles={
+              slot.kind === "half-made" && slot.finish ? (
+                <Button
+                  disabled={facts.finishing}
+                  onClick={() => {
+                    facts.onFinish(slot.id);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Finish setup
+                </Button>
+              ) : undefined
+            }
+          />
+        </PlaceItem>
       );
     }
     const environment = environments.find((row) => row.id === slot.id);
     if (environment === undefined) return null;
     if (environment.target.kind === "git")
       return (
-        <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
+        <PlaceItem
+          data-zerops-place={environment.tier}
+          key={slot.id}
+          under={
+            <GitDeliveryStatus
+              delivery={environment.git}
+              environment={{ target: environment.target, tier: environment.tier }}
+              repos={facts.repos}
+              showExpiry={false}
+            />
+          }
+        >
           <StopLine environment={environment} groupId={groupId} notice={null} />
-          <GitDeliveryStatus
-            delivery={environment.git}
-            environment={{ target: environment.target, tier: environment.tier }}
-            repos={facts.repos}
-            showExpiry={false}
-          />
-        </PlaceCard>
+        </PlaceItem>
       );
     const { projectId } = environment.target;
     // The flow keys a place's line by HQ's environment, which HQ mints apart from its Zerops
-    // project; its doors (Sites, Vault) are the project's.
+    // project; its doors (Domains, Vault) are the environment's pages.
     const own = lineOf(environment.id);
     const held =
       own !== undefined && environment.tier === "stage" && environment.id in removing
@@ -604,7 +505,20 @@ function ProjectPlaces<T>({
     const line = held === undefined ? undefined : { ...held, projectId };
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (
-      <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
+      <PlaceItem
+        data-zerops-place={environment.tier}
+        key={slot.id}
+        under={
+          <>
+            {stageTrouble(environment.stage?.environment, stageRowOf(environment.stage)?.held)}
+            {notice !== null ? null : environment.tier === "production" ? (
+              productionTail(line, slot.note?.text)
+            ) : slot.note === undefined ? null : (
+              <p className={PAGE_WORDS}>{slot.note.text}</p>
+            )}
+          </>
+        }
+      >
         {line === undefined || notice !== null ? (
           <StopLine
             environment={environment}
@@ -614,8 +528,8 @@ function ProjectPlaces<T>({
           />
         ) : (
           // Opened by its environment, as a bookmark names it: the same through a rename.
-          <PlaceLine
-            density="row"
+          <ProjectPlaceRow
+            behind={behindOf(line, projectId)}
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
@@ -634,13 +548,7 @@ function ProjectPlaces<T>({
             trailing={placeDoors(line, environment.id)}
           />
         )}
-        {stageTrouble(environment.stage?.environment, stageRowOf(environment.stage)?.held)}
-        {notice !== null ? null : environment.tier === "production" ? (
-          productionTail(line, slot.note?.text)
-        ) : slot.note === undefined ? null : (
-          <p className={PAGE_WORDS}>{slot.note.text}</p>
-        )}
-      </PlaceCard>
+      </PlaceItem>
     );
   };
   return (
@@ -648,7 +556,8 @@ function ProjectPlaces<T>({
       action={
         facts.onAddAnotherStage === undefined ? undefined : (
           <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
-            {STAGE_MISSING_WORDS.add}
+            <PlusIcon aria-hidden="true" />
+            {STAGE_MISSING_WORDS.addShort}
           </Button>
         )
       }
@@ -658,35 +567,34 @@ function ProjectPlaces<T>({
       {facts.release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       {/* Put live opens on an answer: what it asks is read while its press stands here. */}
       {productionSlot.slot.kind === "offer" ? <FirstReleaseAhead groupId={groupId} /> : null}
-      <Card>
+      <PageRows>
         {!facts.declared ? (
           lines.length === 0 ? (
-            <PlaceCard aria-busy="true" data-zerops-places-held="">
-              <PlaceHeld />
-            </PlaceCard>
+            <div aria-busy="true" data-zerops-places-held="">
+              <PageRow lead={<RowSeat />} title={<Skeleton className="h-4 w-48" />} />
+            </div>
           ) : (
             lines.map((line) => (
-              <PlaceCard
+              <PlaceItem
                 data-zerops-place={line.kind}
                 key={`${line.kind}:${line.projectId ?? line.name}`}
+                under={line.kind === "production" ? productionTail(line, undefined) : null}
               >
-                <PlaceLine
-                  density="row"
+                <ProjectPlaceRow
+                  behind={behindOf(line, line.projectId)}
                   groupId={groupId}
                   line={line}
                   says={placeSays(line, line.projectId)}
-                  // HQ has not told its environments yet: no Sites until it does.
+                  // HQ has not told its environments yet: no sites until it does.
                   tiles={placeVerb(line)}
-                  trailing={placeDoors(line, undefined)}
                 />
-                {line.kind === "production" ? productionTail(line, undefined) : null}
-              </PlaceCard>
+              </PlaceItem>
             ))
           )
         ) : (
-          productionFirst(slots).map(placeCard)
+          productionFirst(slots).map(placeRow)
         )}
-      </Card>
+      </PageRows>
     </Section>
   );
 }
@@ -702,22 +610,39 @@ const OUTSIDE_LINE: PlaceLineData = {
   addresses: [],
 };
 
-/** A place's line held while none is read: its room, and nothing that will be taken back. */
-function PlaceHeld() {
+/**
+ * One place in the card: its row, then what is said under it (a release on its way, what holds
+ * an Update, a Git place's delivery) on the row's words' edge.
+ */
+function PlaceItem({
+  children,
+  under,
+  ...data
+}: {
+  readonly children: ReactNode;
+  readonly under?: ReactNode;
+} & {
+  readonly [key: `${"data" | "aria"}-${string}`]: string | undefined;
+}) {
   return (
-    <div aria-hidden="true" className="flex min-h-8 items-center gap-2">
-      <Skeleton className="h-4 w-48" />
+    <div {...data}>
+      {children}
+      <div className="grid gap-2 ps-16 pe-5 pb-3 empty:hidden max-sm:pe-4">{under}</div>
     </div>
   );
 }
 
+/** Past this many, a colleague's Mate that needs nothing of the reader folds behind one row. */
+const FOLD_PAST = 7;
+/** How many folded Mates' faces the fold's row shows. */
+const FOLDED_FACES = 5;
+
 /**
- * Every Mate of the project as a card in a grid, drawn as the Team page draws people (`OverviewMateCard`),
- * each saying what the menu says of it; what one waits on the person for is Waiting on you's, so
- * its card stays quiet. An automated Mate stands among them, marked, saying what it is on and what
- * it spent this month; under the heading, what they do, what they spent against what they may and
- * the press that adds one (`AutomatedMatesLine`). The grid's last card is the page's one *Add a
- * Mate*; with no Mate yet it is the whole section, saying so.
+ * The project's Mates, one row each (`ProjectMateRow`), read as the menu reads them; then Mates
+ * being made and the set-up verbs HQ offers, rows too. Past seven, the reader's own and those that
+ * need something of them first, and every colleague's quiet one behind one row, "N more" with
+ * their faces, which unfolds. The heading says how many, then *Automation* (Settings ›
+ * Automation, for who may open it) and the page's one *Add a Mate*, which asks which kind.
  */
 function ProjectMates<T>({
   entry,
@@ -726,7 +651,7 @@ function ProjectMates<T>({
   addMateHidden,
   onAddMate,
   onAddAutomated,
-  automated,
+  automation,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -735,10 +660,21 @@ function ProjectMates<T>({
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
   readonly onAddAutomated: () => void;
-  readonly automated: ProjectPageAutomated | undefined;
+  readonly automation: ReactElement | undefined;
 }) {
   const mates = matesOf(entry);
   const setUps = props.setUpMate?.(entry) ?? [];
+  const orgId = useAccountOrgId();
+  const rows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
+  const [unfolded, setUnfolded] = useState(false);
+  // A colleague's or nobody's Mate that waits on nobody here.
+  const quiet = (mate: FlowMateEntry<T>) =>
+    mate.kind === "listed" &&
+    rows[mate.mate.projectId]?.mine === false &&
+    rows[mate.mate.projectId]?.actsForViewer !== true;
+  const folds = !unfolded && mates.length > FOLD_PAST;
+  const shown = folds ? mates.filter((mate) => !quiet(mate)) : mates;
+  const folded = folds ? mates.filter(quiet) : [];
   const draw = (mate: FlowMateEntry<T>) =>
     mate.kind === "coming" ? (
       <ComingMate
@@ -748,47 +684,140 @@ function ProjectMates<T>({
       />
     ) : (
       <Fragment key={props.getKey(mate.item)}>
-        {props.renderMate(mate.item, {
-          layout: "page-card",
-          spent: automated?.spentOf(mate.mate.projectId),
-        })}
+        {props.renderMate(mate.item, { layout: "page-row", row: ProjectMateRow })}
       </Fragment>
     );
   return (
     <Section
+      action={
+        <span className="flex items-center gap-1">
+          {automation === undefined ? null : (
+            <Button render={automation} size="sm" variant="ghost">
+              <BotIcon aria-hidden="true" />
+              Automation
+            </Button>
+          )}
+          {addMateHidden ? null : (
+            <AddMate onAdd={onAddMate} onAddAutomated={onAddAutomated} why={addMateWhy} />
+          )}
+        </span>
+      }
       count={mates.length > 1 ? mates.length : undefined}
       data-zerops-step="mates"
-      line={automated?.line}
       title="Mates"
     >
-      <MateCards>
-        {mates.map(draw)}
-        {setUps.map((setUp) => (
-          <ZeropsMateVerb
-            disabled={setUp.disabled}
-            key={setUp.key}
-            label={setUp.label}
-            onClick={setUp.onPress}
-          />
-        ))}
-        {addMateHidden ? null : (
-          <OverviewAddMateCard
-            alone={mates.length === 0}
-            line={ADD_MATE_GIVES}
-            onAdd={onAddMate}
-            onAddAutomated={onAddAutomated}
-            why={addMateWhy}
+      <PageRows aria-label="Mates">
+        {shown.map(draw)}
+        {folded.length === 0 ? null : (
+          <PageRow
+            end={
+              <>
+                <span className="flex items-center -space-x-1 max-sm:hidden">
+                  {folded.slice(0, FOLDED_FACES).map((mate) => {
+                    const face = rowFace(rows, mate.mate.projectId);
+                    return (
+                      <MateFace
+                        key={mate.mate.projectId}
+                        shape={face.shape}
+                        size={20}
+                        state="idle"
+                        tint={face.tint}
+                      />
+                    );
+                  })}
+                </span>
+                <RowUnfolds />
+              </>
+            }
+            lead={<RowSeat />}
+            onPress={() => {
+              setUnfolded(true);
+            }}
+            title={<span className="text-muted-foreground">{`${String(folded.length)} more`}</span>}
           />
         )}
-      </MateCards>
+        {setUps.map((setUp) => (
+          <PageRow
+            fix={
+              <ZeropsMateVerb
+                disabled={setUp.disabled}
+                label={setUp.label}
+                onClick={setUp.onPress}
+              />
+            }
+            key={setUp.key}
+            lead={
+              <RowSeat>
+                <Dot hollow />
+              </RowSeat>
+            }
+            line={NOT_SET_UP}
+            title={MATE_WORD}
+          />
+        ))}
+        {mates.length + setUps.length === 0 ? (
+          <PageRow lead={<RowSeat />} line={ADD_MATE_GIVES} title="No Mate yet" />
+        ) : null}
+      </PageRows>
     </Section>
   );
 }
 
-/** What the add card says of a Mate, under its words. */
-const ADD_MATE_GIVES = "Its own workspace and preview";
+/** What a set-up verb's row says of the Mate it sets up. */
+const NOT_SET_UP = "Not set up yet";
+/** What a project with no Mate says in their row's place. */
+const ADD_MATE_GIVES = "Each Mate has its own workspace and preview";
 
-/** A Mate being created: waking, named, how far its birth has got; its card opens the birth's page. */
+/**
+ * The page's one *Add a Mate*: it asks which kind, a menu from the first frame, so no press lands
+ * on a swap. Held, it says why in its tooltip.
+ */
+function AddMate({
+  onAdd,
+  onAddAutomated,
+  why,
+}: {
+  readonly onAdd: () => void;
+  readonly onAddAutomated: () => void;
+  readonly why: string | null;
+}) {
+  const press = (
+    <Button data-zerops-surface="add-mate" disabled={why !== null} size="sm" variant="secondary">
+      <PlusIcon aria-hidden="true" />
+      Add a Mate
+    </Button>
+  );
+  if (why !== null)
+    return (
+      <Tooltip>
+        <TooltipTrigger render={<span className="flex" />}>{press}</TooltipTrigger>
+        <TooltipPopup>{why}</TooltipPopup>
+      </Tooltip>
+    );
+  return (
+    <Menu>
+      <MenuTrigger render={press} />
+      <MenuPopup align="end" width="fit">
+        <MenuItem data-zerops-surface="add-mate-kind" onClick={onAdd}>
+          <span className="grid">
+            <span>A Mate</span>
+            <span className="text-muted-foreground">
+              Its own workspace and preview, for you to work with
+            </span>
+          </span>
+        </MenuItem>
+        <MenuItem data-zerops-surface="add-automated-mate" onClick={onAddAutomated}>
+          <span className="grid">
+            <span>An automated Mate</span>
+            <span className="text-muted-foreground">Takes tasks from the Board by itself</span>
+          </span>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** A Mate being created: waking, named, how far its birth has got; its row opens the birth's page. */
 function ComingMate<T>({
   mate,
   birth,
@@ -796,99 +825,33 @@ function ComingMate<T>({
   readonly mate: Extract<FlowMateEntry<T>, { kind: "coming" }>;
   readonly birth: ComingBirthRow | undefined;
 }) {
+  const stopped = birth?.stopped ?? false;
+  const line = birth?.line ?? comingMateLine(mate.coming);
   return (
-    <ComingMateCard
-      face={<ComingMateFace coming={mate.coming} size={64} />}
-      line={birth?.line ?? comingMateLine(mate.coming)}
-      menu={birth?.menu}
-      name={mate.mate.name}
-      onOpen={birth?.onOpen}
-      stopped={birth?.stopped ?? false}
-    />
-  );
-}
-
-/**
- * What a side row's *Manage* opens: a dialog over the page, named as its row is, whose content
- * scrolls inside it. `wide`: a table or a ledger; `flush`: what it holds runs to the dialog's
- * edges (a masthead's hairline, a ledger's rows).
- */
-function SetupDialog({
-  label,
-  open,
-  onClose,
-  wide = false,
-  flush = false,
-  children,
-}: {
-  readonly label: string;
-  readonly open: boolean;
-  readonly onClose: () => void;
-  readonly wide?: boolean;
-  readonly flush?: boolean;
-  readonly children: ReactNode;
-}) {
-  // Focus lands on what the dialog holds, not on its first row: a row focused unasked says its
-  // tooltip, and the arrow keys scroll what is focused.
-  const body = useRef<HTMLDivElement>(null);
-  return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      open={open}
-    >
-      <DialogPopup className={wide ? "max-w-3xl" : "max-w-lg"} initialFocus={body}>
-        <DialogHeader>
-          <DialogTitle>{label}</DialogTitle>
-        </DialogHeader>
-        {flush ? (
-          // Flush, it runs to the dialog's edges under a hairline and scrolls by itself.
-          <div
-            className="min-h-0 overflow-y-auto rounded-b-sheet border-t border-border outline-none"
-            data-flush=""
-            data-sections="bare"
-            ref={body}
-            tabIndex={-1}
-          >
-            {children}
-          </div>
-        ) : (
-          <DialogPanel>
-            <div className="outline-none" data-sections="bare" ref={body} tabIndex={-1}>
-              {children}
-            </div>
-          </DialogPanel>
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
-/** The project's state beside its title, where it is not calm: "Not live yet" on a hollow dot. */
-
-/**
- * A place's card: its line, then what its release brought, then what goes to it next, in a content
- * card's room (16 px over and under, 20 px at its sides), a hairline from the place before it. A
- * phone gives its address the card's width, and a finger its line's height.
- */
-function PlaceCard({
-  children,
-  ...data
-}: { readonly children: ReactNode } & {
-  readonly [key: `${"data" | "aria"}-${string}`]: string | undefined;
-}) {
-  return (
-    <div {...data} className="group/place [[data-zerops-place]+&]:border-t">
-      <div className="grid gap-2 px-5 py-4 max-sm:px-4 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
-        {children}
-      </div>
+    // Under way it is busy; stopped, nothing is coming until someone continues it.
+    <div aria-busy={stopped ? undefined : true} data-zerops-surface="mate-coming">
+      <PageRow
+        end={
+          <>
+            {drawn(birth?.menu) ? birth?.menu : null}
+            {birth?.onOpen === undefined ? null : <RowOpens />}
+          </>
+        }
+        lead={
+          <span className="relative flex size-8 items-center justify-center">
+            <ComingMateFace coming={mate.coming} size={40} />
+          </span>
+        }
+        line={<span className={cn(stopped && "text-status-attention-text")}>{line}</span>}
+        onPress={birth?.onOpen}
+        title={mate.mate.name}
+      />
     </div>
   );
 }
 
 /**
- * A place whose line is not read, or whose project the grant withholds: its title, which opens it,
+ * A place whose line is not read, or whose project the grant withholds: its row, which opens it,
  * and what is said in place of its content.
  */
 export function StopLine({
@@ -904,37 +867,33 @@ export function StopLine({
   readonly firstDeploy?: FirstDeploy | undefined;
 }) {
   const firstWord = firstDeployLine(firstDeploy);
+  const failed = firstDeployTone(firstDeploy) === "failed";
   return (
-    <span className="flex min-w-0 items-baseline gap-3 py-2 text-body">
-      {notice === null ? (
-        <InlineButton
-          data-zerops-environment-id={environment.id}
-          render={
+    <div data-zerops-environment-id={environment.id}>
+      <PageRow
+        end={notice === null ? <RowOpens /> : undefined}
+        lead={
+          <RowSeat>
+            <Dot hollow />
+          </RowSeat>
+        }
+        line={
+          notice ??
+          (firstWord === undefined ? undefined : (
+            <span className={cn(failed && "text-status-failed-text")}>{firstWord}</span>
+          ))
+        }
+        render={
+          notice === null ? (
             <Link params={{ groupId, projectId: environment.id }} to="/group/$groupId/$projectId" />
-          }
-          tone="plain"
-        >
-          {environmentTitle(environment.tier, environment.name)}
-        </InlineButton>
-      ) : null}
-      {notice === null && firstWord !== undefined ? (
-        <Text
-          className="min-w-0"
-          variant={firstDeployTone(firstDeploy) === "failed" ? "error" : "note"}
-        >
-          {firstWord}
-        </Text>
-      ) : null}
-      {notice === null ? null : (
-        <>
-          <Text className="shrink-0" variant="heading">
-            {environmentTitle(environment.tier, environment.tier)}
-          </Text>
-          <Text className="min-w-0" variant="note">
-            {notice}
-          </Text>
-        </>
-      )}
-    </span>
+          ) : undefined
+        }
+        title={
+          notice === null
+            ? environmentTitle(environment.tier, environment.name)
+            : environmentTitle(environment.tier, environment.tier)
+        }
+      />
+    </div>
   );
 }

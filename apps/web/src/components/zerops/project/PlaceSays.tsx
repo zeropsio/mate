@@ -1,20 +1,12 @@
 /**
- * What a calm place row says on the project page, in the words every release surface uses:
- * Production's Live and its version, or the roll back it runs and who made it, and when; Stage's
- * next release, how many changes and who made them. No change's title stands on either: the
- * release's sheet lists them.
+ * What a calm place row says beside its name on the project page: what it runs and when.
+ * Production its version and the day it went out, or the version a roll back went back to and who
+ * made it; a Stage the day what it runs was chosen. The release's own words (its sheet, its
+ * changes) are Production's page's.
  */
-
-import { Badge } from "~/components/ui/badge";
-import { InlineButton } from "~/components/ui/button";
-import { Chip } from "~/components/ui/chip";
-import { useOpenNextRelease } from "~/zerops/putLive";
-import { useOpenReview } from "~/zerops/review";
-import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
+import { Text } from "~/components/ui/text";
 
 import { RELEASE_ROW_WORDS } from "../ZeropsReleaseRows";
-import { ReleaseCount } from "../place/ReleaseSummary";
-import type { NextReleaseSummary } from "../place/releaseSummary.logic";
 
 /** What production runs, as its row says it: its tag, when, and the release a roll back went to. */
 export interface LiveRelease {
@@ -27,91 +19,45 @@ export interface LiveRelease {
   readonly by: string | undefined;
 }
 
-export const PLACE_SAYS_WORDS = {
-  live: "Live",
-  rolledBack: RELEASE_ROW_WORDS.rolledBack,
-  by: RELEASE_ROW_WORDS.by,
-} as const;
-
-/**
- * Production's words: *Live* (the press that opens the live release's sheet), its version and
- * when; a roll back says what it went back to and who did it, in the row.
- */
-export function LiveSays({
-  groupId,
-  live,
+/** A version and its day, the version in the row's words' ink, the day smaller. */
+export function VersionSays({
+  lead,
+  version,
+  note,
+  when,
 }: {
-  readonly groupId: string;
-  readonly live: LiveRelease;
+  /** Before the version: what makes it not the plain release ("Rolled back to"). */
+  readonly lead?: string | undefined;
+  readonly version?: string | undefined;
+  /** After it: who made it so ("by Ana"). */
+  readonly note?: string | undefined;
+  readonly when: string | undefined;
 }) {
-  const openReview = useOpenReview();
+  if (version === undefined && when === undefined) return null;
   return (
-    <>
-      <InlineButton
-        data-live-door=""
-        onClick={(event) => {
-          openReview({ kind: "release", groupId, tag: live.tag }, { from: event.currentTarget });
-        }}
-        tone="muted"
-      >
-        {PLACE_SAYS_WORDS.live}
-      </InlineButton>
-      {live.backTo === undefined ? (
-        <Chip>{live.tag}</Chip>
-      ) : (
-        <>
-          <Badge tone="warning">{PLACE_SAYS_WORDS.rolledBack}</Badge>
-          <Chip>{live.backTo}</Chip>
-          {live.by === undefined ? null : (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {PLACE_SAYS_WORDS.by(live.by)}
-            </span>
-          )}
-        </>
+    <span className="flex min-w-0 items-baseline gap-x-1.5 text-muted-foreground">
+      {lead === undefined ? null : <span className="shrink-0">{lead}</span>}
+      {version === undefined ? null : <span className="shrink-0">{version}</span>}
+      {note === undefined ? null : <span className="min-w-0 truncate">{note}</span>}
+      {when === undefined ? null : (
+        <Text className="shrink-0" render={<span />} variant="meta">
+          {when}
+        </Text>
       )}
-      {live.when === undefined ? null : (
-        // Whole or not at all: beside the strut a time that does not fit wraps below the one line
-        // its box shows. The release's sheet, which Live opens, says it too.
-        <span className="flex h-lh min-w-0 shrink-10000 flex-wrap overflow-hidden text-muted-foreground tabular-nums">
-          <span aria-hidden="true" className="h-lh w-0" />
-          <span>{live.when}</span>
-        </span>
-      )}
-    </>
+    </span>
   );
 }
 
-/**
- * Stage's words: the release that waits by its name (the press that opens its sheet), how many
- * changes and who made them; Same as Live, with no press, where it runs what Production runs.
- * Nothing while unread.
- */
-export function NextReleaseSays({
-  groupId,
-  summary,
-  faces,
-}: {
-  readonly groupId: string;
-  readonly summary: NextReleaseSummary;
-  readonly faces: ReadonlyArray<ZeropsReviewMate>;
-}) {
-  const openNextRelease = useOpenNextRelease(groupId);
-  if (summary.kind === "reading") return null;
-  // Nothing waits: its words alone, no door to a release with nothing in it.
-  if (summary.kind === "idle")
-    return <span className="min-w-0 truncate text-muted-foreground">{summary.words}</span>;
-  return (
-    <>
-      <InlineButton
-        data-next-release-door=""
-        onClick={(event) => {
-          openNextRelease(event.currentTarget);
-        }}
-        tone="muted"
-      >
-        {summary.name}
-      </InlineButton>
-      <ReleaseCount count={summary.count} faces={faces} />
-    </>
+/** Production's words: its version and when; a roll back the version it went back to, and who. */
+export function LiveSays({ live }: { readonly live: LiveRelease }) {
+  return live.backTo === undefined ? (
+    <VersionSays version={live.tag} when={live.when} />
+  ) : (
+    <VersionSays
+      lead={RELEASE_ROW_WORDS.rolledBack}
+      note={live.by === undefined ? undefined : RELEASE_ROW_WORDS.by(live.by)}
+      version={live.backTo}
+      when={live.when}
+    />
   );
 }

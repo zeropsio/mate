@@ -48,6 +48,8 @@ import { TooltipProvider } from "~/components/ui/tooltip";
 import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
+import { ProjectPlaceRow } from "~/components/zerops/project/ProjectPlaceRow";
+import { ProductionPageRowView } from "~/components/zerops/project/ProductionPageRow";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
 import { StageSheet } from "~/components/zerops/StageSheet";
@@ -443,8 +445,7 @@ function Composed({
   return (
     <div className={page ? "grid gap-2" : "grid gap-0.5"}>
       {rows.own && page ? (
-        <PlaceLine
-          density="row"
+        <ProjectPlaceRow
           line={line}
           trailing={
             outside ? (
@@ -460,15 +461,25 @@ function Composed({
         <PlaceLine density="compact" line={line} />
       ) : null}
       {rows.slot ? (
-        <ProductionRowView
-          beside={rows.own}
-          density={page ? "page" : "card"}
-          onContinue={noop}
-          continuing={WAITING}
-          onOpen={noop}
-          onReview={noop}
-          slot={slot}
-        />
+        page ? (
+          <ProductionPageRowView
+            beside={rows.own}
+            onContinue={noop}
+            continuing={WAITING}
+            onOpen={noop}
+            onReview={noop}
+            slot={slot}
+          />
+        ) : (
+          <ProductionRowView
+            beside={rows.own}
+            onContinue={noop}
+            continuing={WAITING}
+            onOpen={noop}
+            onReview={noop}
+            slot={slot}
+          />
+        )
       ) : null}
     </div>
   );
@@ -481,7 +492,6 @@ function Doors() {
         <div className="contents" key={name}>
           <Frame name={`${name} · card`} width="card">
             <ProductionRowView
-              density="card"
               onContinue={noop}
               continuing={WAITING}
               onOpen={noop}
@@ -490,8 +500,7 @@ function Doors() {
             />
           </Frame>
           <Frame name={`${name} · page`} width="page">
-            <ProductionRowView
-              density="page"
+            <ProductionPageRowView
               onContinue={noop}
               continuing={WAITING}
               // Whoever may ask has no other way: the ask stands in the seat.
@@ -519,8 +528,7 @@ function Doors() {
             <PlaceLine density="compact" line={line} />
           </Frame>
           <Frame name={`${name} · page`} width="page">
-            <PlaceLine
-              density="row"
+            <ProjectPlaceRow
               line={line}
               trailing={
                 line.words[0] === "Outside Mate" ? (

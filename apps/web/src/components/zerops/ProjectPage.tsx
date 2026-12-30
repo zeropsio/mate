@@ -18,13 +18,12 @@ import {
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import { Settings2Icon } from "lucide-react";
 import { useProjection } from "~/zerops/accountData";
-import { useNextReleaseSummary } from "./place/useNextReleaseSummary";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
-import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
@@ -38,34 +37,21 @@ import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useOpenAddStage, useOpenStageDetails } from "~/zerops/placeSheet";
 import { useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
-import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqNavigationRead, AppEnvironmentsRead } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
-import { AccessSection } from "../settingsNext/access/AccessSection";
 import { Text } from "../ui/text";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
-import { useRepoGovernance } from "~/zerops/useRepoGovernance";
-import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { GitMirrorDialog } from "./GitMirrorDialog";
-import { ProjectRepositoryRows } from "./github/GithubRepoRows";
-import { ProjectPeopleRow, useAccessChanges } from "./projects/ProjectPeople";
-import {
-  AutomatedMatesLine,
-  ProjectPageBody,
-  type ProjectPageAutomated,
-  type ProjectPageFacts,
-  type ProjectPageSetup,
-} from "./project/ProjectPageBody";
-import { ProjectLinksRow } from "./project/ProjectLinksRow";
-import { SetupRow } from "./project/SetupCard";
-import { mateSpent } from "./project/projectPage.logic";
+import { ProjectCode } from "./github/GithubRepoRows";
+import { ProjectPeopleSection } from "./project/ProjectPeopleSection";
+import { DoorRow, PageRows } from "../settingsNext/pageRows";
+import { ProjectPageBody, type ProjectPageFacts } from "./project/ProjectPageBody";
 import { useReleaseMoment } from "~/hooks/useHourClock";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -74,32 +60,25 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
-import { ProjectSpendRow, useAutomatedSpend } from "./projects/ProjectSpend";
-import { costWords } from "./projectAutomation/taskBoard.logic";
-import { ProjectMerging, ProjectMergingRow } from "./projectMerging/ProjectMerging";
-import { openMains } from "./projectMerging/projectMerging.logic";
+import { ProjectSpend } from "./projects/ProjectSpend";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePlaceFix } from "./projects/usePlaceFix";
 import { HiddenEnvironmentAsks } from "./projects/ReadAccessRequests";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
-import { PageHeader } from "../ui/page-header";
 import { ProjectReadFailures, useStageFirstDeploys, useWithheldStops } from "./projectStopReads";
 import { PageBody } from "../ui/page";
 
 /**
- * A project's own page: its header, then what changes day to day — what waits on the person, its
- * places, its Mates, its changes — beside the cards of what is set up once (`ProjectPageBody`). It
- * draws through the overview's flow (`ZeropsProjectsContent`), so a Mate's row, a place and a change
- * are one thing on both, and its dialogs (rename, delete, connect) are the overview's own.
+ * A project's own page: what waits on the person, its places, its Mates, its designs, then what
+ * is set up once — spend, code, who has access — and the way to its settings (`ProjectPageBody`).
+ * It draws through the overview's flow (`ZeropsProjectsContent`), so a Mate's row, a place and a
+ * change are one thing on both, and its dialogs (connect) are the overview's own.
  */
 export function ProjectPageContent({
   groupId,
   connectReturned = null,
-  general,
 }: {
   readonly groupId: string;
-  /** The project itself (rename, delete): its page places it (`ProjectPageBody`). */
-  readonly general?: ReactNode;
   /**
    * Back from GitHub's install page, which the connect dialog left for: it opens again, for the
    * code repository it was open for (`repo`; absent: asked first).
@@ -127,18 +106,15 @@ export function ProjectPageContent({
           addMateWhy={addMateWhy}
           entry={entry}
           groupId={groupId}
-          general={general}
           onAddMate={() => {
             addMate(groupId);
           }}
           props={props}
         />
       ),
-      unread: (undrawn: boolean) => (
-        <UnreadGroupDetail general={general} groupId={groupId} undrawn={undrawn} />
-      ),
+      unread: (undrawn: boolean) => <UnreadGroupDetail groupId={groupId} undrawn={undrawn} />,
     }),
-    [addMate, general, groupId],
+    [addMate, groupId],
   );
   return (
     <>
@@ -168,10 +144,8 @@ function ProjectPage<T>({
   props,
   addMateWhy,
   onAddMate,
-  general,
 }: {
   readonly groupId: string;
-  readonly general: ReactNode;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly addMateWhy: string | null;
@@ -182,7 +156,8 @@ function ProjectPage<T>({
   const addMateDoor = useAddMateDoor();
   // *Add a Mate* asks which kind: one door for both, read from the first frame.
   const addAutomatedMates = useAddAutomatedMates();
-  const automated = useProjectAutomated(groupId);
+  // Settings › Automation, for an Owner or Admin: what automated Mates may spend, their model.
+  const { automation } = viewerOffers(useZeropsSession());
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   // Read access asked from the page while the person reaches none of its stages and productions.
@@ -198,81 +173,60 @@ function ProjectPage<T>({
     accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
   };
   const groupName = useProjectName(groupId);
-  const repos = flow?.repos;
-  // Who merges: one read and one write for the row and the section it opens.
-  const merging = useAppMergers(groupId);
-  const rules = useRepoGovernance(groupId).of;
-  const openOnGithub = useMemo(() => openMains(repos, rules), [repos, rules]);
-  const setup: ProjectPageSetup = {
-    rows: (open) => (
-      <>
-        <ProjectPeopleRow groupId={groupId} onManage={open.access} />
-        <ProjectMergingRow merging={merging} onManage={open.merging} open={openOnGithub} />
-        <ProjectLinksRow groupId={groupId} />
-        {/* Each code repository and where its code goes; before any, what will stand here. */}
-        {groupName === undefined || flow === undefined || repos === undefined ? (
-          recipeFailure === undefined ? (
-            // Read still, a row's room: come late, it pushed what stands under the card 125 px down.
-            <SetupRow busy label="Code" rows surface="project-repositories" wide>
-              <div className="flex h-14 items-center px-2">
-                <Skeleton className="h-4 w-48" />
-              </div>
-            </SetupRow>
-          ) : null
-        ) : (
-          <SetupRow label="Code" rows surface="project-repositories" wide>
-            <ProjectRepositoryRows groupId={groupId} groupName={groupName} repos={repos} />
-          </SetupRow>
-        )}
-        <ProjectSpendRow appId={groupId} />
-      </>
-    ),
-    access: <ProjectAccess groupId={groupId} />,
-    merging: <ProjectMerging merging={merging} open={openOnGithub} />,
-  };
+  // The repositories the Mates' open changes touch, once the project's changes are read.
+  const changedRepos = useMemo(
+    () =>
+      new Set(
+        flow?.changesKnown === true
+          ? flow.pullRequests.flatMap((pull) => pull.repos.map(({ repo }) => repo))
+          : [],
+      ),
+    [flow],
+  );
   return (
     <ProjectPageBody
       addMateHidden={addMateDoor(groupId).kind === "none"}
       addMateWhy={addMateWhy}
-      automated={automated}
+      after={
+        <>
+          <ProjectSpend appId={groupId} />
+          {recipeFailure !== undefined && flow?.repos === undefined ? null : (
+            <ProjectCode
+              changed={changedRepos}
+              groupId={groupId}
+              groupName={groupName}
+              repos={flow?.repos}
+            />
+          )}
+          <ProjectPeopleSection groupId={groupId} />
+          {/* Its name, how changes move, its deletion: the project's own page of settings. */}
+          <PageRows>
+            <DoorRow
+              icon={<Settings2Icon />}
+              link={
+                <Link
+                  params={{ groupId }}
+                  search={{ tab: "settings" }}
+                  to="/group/$groupId/settings"
+                />
+              }
+              title="Project settings"
+            />
+          </PageRows>
+        </>
+      }
+      automation={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
       entry={entry}
       facts={facts}
-      general={general}
       onAddAutomated={() => addAutomatedMates(groupId)}
       onAddMate={onAddMate}
       props={props}
-      setup={setup}
     />
   );
 }
 
 /** Where the organization's automated Mates are set up: what they may spend, their model, its key. */
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
-
-/**
- * The project's automated Mates, as its Mates' section says them: how many, what the
- * organization's automated Mates spent this month against what they may, the way to Settings ›
- * Automation for an Owner or Admin, and what each spent this month. With none, the section says
- * nothing of them; *Add a Mate* adds one.
- */
-function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined {
-  const count = useAutomatedMateCount(groupId);
-  const shown = count > 0;
-  const limits = useOrgTaskSource("hqTaskLimits", shown);
-  const spent = useAutomatedSpend(groupId, shown);
-  const { automation } = viewerOffers(useZeropsSession());
-  if (!shown) return undefined;
-  return {
-    line: (
-      <AutomatedMatesLine
-        count={count}
-        settings={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
-        spend={limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null}
-      />
-    ),
-    spentOf: (projectId) => mateSpent(spent, projectId),
-  };
-}
 
 /**
  * What the page reads of the project beyond the overview's group: its environments as places, a
@@ -286,7 +240,6 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
-  const next = useNextReleaseSummary(groupId);
   const moment = useReleaseMoment();
   const personName = usePersonNames(useAccountOrgId() ?? undefined);
   const live = flow?.releases.find((entry) => entry.standing === "live");
@@ -358,7 +311,6 @@ function useProjectPageFacts(
           },
     repos: flow?.repos,
     environments,
-    next,
     slots,
     release,
     // Only the project's rename or deletion holds an add; a Stage being created holds none.
@@ -392,19 +344,14 @@ const NO_ENVIRONMENTS: ProjectPageFacts["environments"] = [];
 function UnreadGroupDetail({
   groupId,
   undrawn,
-  general,
 }: {
   readonly groupId: string;
-  readonly general: ReactNode;
   /** The tree leaves the project out for good (`ProjectPageSlot.unread`). */
   readonly undrawn: boolean;
 }) {
-  const groupName = useProjectName(groupId);
-  // The page in its own boxes: its header, its main column's place, and its side column, where the
-  // environments already read stand.
+  // The page in its own boxes, as it will stand: the app's bar names the project.
   return (
     <PageBody data-zerops-surface="project-page">
-      <PageHeader title={groupName} />
       {undrawn ? (
         <UndrawnGroupDetail groupId={groupId} />
       ) : (
@@ -420,7 +367,6 @@ function UnreadGroupDetail({
           }
         />
       )}
-      {general}
     </PageBody>
   );
 }
@@ -468,37 +414,6 @@ function UndrawnGroupDetail({ groupId }: { readonly groupId: string }) {
       ) : null}
     </div>
   );
-}
-
-/** How many of the project's Mates are the organization's automated ones (HQ's list). */
-function useAutomatedMateCount(groupId: string): number {
-  const orgId = useAccountOrgId();
-  const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
-  return (members ?? []).filter((member) => member.automated && member.projectId !== null).length;
-}
-
-const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
-
-/**
- * What the organization's automated Mates spent this month, against its budget where it set one.
- * It says whose: beside this project's Mates and their own months, a bare figure reads as theirs.
- */
-function spendLine(limits: {
-  readonly spentThisMonthUsd: number;
-  readonly monthlyBudgetUsd?: number | null | undefined;
-}): string {
-  const spent = costWords(limits.spentThisMonthUsd);
-  const budget = limits.monthlyBudgetUsd;
-  if (budget == null) return `All projects: ${spent} this month`;
-  const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
-  return `All projects: ${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
-}
-
-/** Who has access, in the page's Manage access dialog: the project's Access section. */
-function ProjectAccess({ groupId }: { readonly groupId: string }) {
-  const accessChanges = useAccessChanges();
-  const requests = useReadAccessRequests(true, accessChanges.changes);
-  return <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />;
 }
 
 const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({

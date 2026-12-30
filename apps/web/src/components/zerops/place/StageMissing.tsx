@@ -1,13 +1,16 @@
+import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { PageRow, RowSeat } from "~/components/settingsNext/pageRows";
 import { Badge } from "~/components/ui/badge";
+import { Dot } from "~/components/ui/dot";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { Button } from "~/components/ui/button";
 import { PROJECT_BEING_DELETED, STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
 
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 
-import { PlaceLine } from "../system";
-import { OpensRow } from "./OpensRow";
+import { ProjectPlaceRow } from "../project/ProjectPlaceRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 export const STAGE_MISSING_WORDS = {
@@ -21,6 +24,8 @@ export const STAGE_MISSING_WORDS = {
   why: "Try each release on Stage before it goes live.",
   /** It opens the confirm (`AddPlaceDialog`): nothing is made before its own press. */
   add: "Add a Stage…",
+  /** The same press on the project page, its plus before it. */
+  addShort: "Add a Stage",
 } as const;
 
 /**
@@ -91,14 +96,16 @@ export function StageMissing({
 }
 
 /**
- * The project page's seat for a Stage it has none of: the quiet line with *Add a Stage…*, then,
- * from the confirm's press until HQ holds it, its setting-up row in the same place.
+ * The project page's row for a Stage it has none of: a hollow dot, Stage, that it is optional
+ * (on a phone under the name), and *Add a Stage* at the row's end; then, from the confirm's press
+ * until HQ holds it, its setting-up row in the same place, which opens its steps.
  */
 export function FirstStageSeat({
   adding,
   name,
   onOpen,
-  ...missing
+  onAdd,
+  blocked,
 }: {
   /** A Stage is being added, from its press until HQ holds it. */
   readonly adding: boolean;
@@ -106,12 +113,11 @@ export function FirstStageSeat({
   readonly onOpen?: (() => void) | undefined;
   /** Its seat's name, as the setting-up row says it. */
   readonly name: string;
-} & Parameters<typeof StageMissing>[0]) {
-  if (!adding) return <StageMissing {...missing} />;
-  return (
-    <OpensRow label={`${name} ${STAGE_SETTING_UP}`} onOpen={onOpen}>
-      <PlaceLine
-        density="row"
+} & Omit<Parameters<typeof StageMissing>[0], "adding">) {
+  const phone = useIsMobile();
+  if (adding)
+    return (
+      <ProjectPlaceRow
         line={{
           projectId: undefined,
           kind: "stage",
@@ -121,7 +127,39 @@ export function FirstStageSeat({
           trouble: false,
           addresses: [],
         }}
+        onOpen={onOpen}
       />
-    </OpensRow>
+    );
+  const words = (
+    <span className="text-muted-foreground">
+      {blocked !== undefined && onAdd !== undefined
+        ? STAGE_MISSING_WORDS.held[blocked]
+        : STAGE_MISSING_WORDS.optional}
+    </span>
+  );
+  return (
+    <div data-zerops-missing-place="">
+      <PageRow
+        badges={phone ? undefined : words}
+        end={
+          onAdd === undefined || blocked !== undefined ? undefined : (
+            <Tooltip>
+              <TooltipTrigger render={<Button onClick={onAdd} size="sm" variant="secondary" />}>
+                <PlusIcon aria-hidden="true" />
+                {STAGE_MISSING_WORDS.addShort}
+              </TooltipTrigger>
+              <TooltipPopup>{STAGE_MISSING_WORDS.why}</TooltipPopup>
+            </Tooltip>
+          )
+        }
+        lead={
+          <RowSeat>
+            <Dot aria-label={STAGE_MISSING_WORDS.optional} hollow />
+          </RowSeat>
+        }
+        line={phone ? words : undefined}
+        title={STAGE_MISSING_WORDS.name}
+      />
+    </div>
   );
 }

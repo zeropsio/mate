@@ -24,8 +24,8 @@ import {
   initialStream,
   NO_ACCESS_OPERATIONS,
   organizationMembers,
-  projectsGrants,
   projectPeopleGrants,
+  projectsGrants,
   shownHqProjectPeopleAtom,
   shownProjectsAtom,
   type AccessOperationRow as AccessOperation,
@@ -39,7 +39,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import {
   useAccountDataOptional,
@@ -98,10 +98,6 @@ import {
   type AccessTableView,
 } from "@t3tools/client-runtime/zerops/accessTable";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
-import { PersonAvatarStack } from "../primitives";
-import { peopleSummary } from "../project/projectSetup.logic";
-import { SetupRow } from "../project/SetupCard";
 import { AccessUnread, PlaceAccessSummary } from "./PlaceAccessSummary";
 import { Button, InlineButton } from "../../ui/button";
 
@@ -825,66 +821,20 @@ export function ProjectAccessDraft({
 }
 
 /**
- * The People row of a project page's side column: how many people reach the project and how many
- * its production, and *Manage*, which opens who has access where (`ProjectPeople`).
+ * Who reaches the project, as its page's Who has access counts and draws them (`children`):
+ * every place Zerops shows the reader, and those it does not as unknown, never asked for.
  */
-export function ProjectPeopleRow({
+export function ProjectPeopleRead({
   groupId,
-  onManage,
+  children,
 }: {
   readonly groupId: string;
-  readonly onManage: (from: HTMLElement) => void;
+  readonly children: (view: AccessTableView) => ReactNode;
 }) {
   const listed = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
   const projects = useMemo(() => [...listed, ...hidden], [hidden, listed]);
-  // A place Zerops does not show this person counts as unknown, and is never asked for.
   const { base } = useAccessReads(listed, projectPeopleGrants);
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
-  return <ProjectPeopleRowView onManage={onManage} view={view} />;
+  return children(view);
 }
-function ProjectPeopleRowView({
-  view,
-  onManage,
-}: {
-  readonly view: AccessTableView;
-  readonly onManage: (from: HTMLElement) => void;
-}) {
-  const summary = peopleSummary(view);
-  const people = view.kind === "table" ? view.rows : [];
-  return (
-    <SetupRow
-      action={
-        // Whoever cannot change it reads it, as Merging's row offers: *View*, never a *Manage*
-        // that opens on a table they may not touch.
-        <Button
-          onClick={(event) => {
-            onManage(event.currentTarget);
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          {view.kind === "table" && !view.editable ? "View access" : "Manage access"}
-        </Button>
-      }
-      busy={view.kind === "reading"}
-      label="Who has access"
-      surface="project-people"
-    >
-      <div className="flex min-h-7 min-w-0 items-center gap-3.5">
-        {view.kind === "unreadable" ? (
-          <Text variant="remark">{view.line}</Text>
-        ) : summary === null ? (
-          <Skeleton className="h-5 w-48" />
-        ) : (
-          <>
-            {people.length === 0 ? null : <PersonAvatarStack people={people} shown={FACES_SHOWN} />}
-            <span className="text-body text-foreground">{summary}</span>
-          </>
-        )}
-      </div>
-    </SetupRow>
-  );
-}
-/** How many faces stand for who has access before "+N" says the rest. */
-const FACES_SHOWN = 5;

@@ -1209,9 +1209,7 @@ function ProjectCardView<T>({
             {production !== undefined && productionRows.own ? (
               <CardPlace groupId={group.groupId} line={production} onVault={openPlaceVault} />
             ) : null}
-            {productionRows.slot ? (
-              <ProductionRow beside={productionRows.own} density="card" slot={slot} />
-            ) : null}
+            {productionRows.slot ? <ProductionRow beside={productionRows.own} slot={slot} /> : null}
             {lines
               .filter((line) => line.kind === "stage")
               .map((line) => (

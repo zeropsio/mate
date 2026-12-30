@@ -1,21 +1,17 @@
 /**
- * The doors at the end of a place's line, wherever it is named, each the same quiet worded button
- * with its pop under it. Production's and a Stage's: **Sites**, its parts' tiles in its pop
- * (`PlaceSitesPop`), and **Vault** (the page's one vault drawer). On the project's page the line
- * holds its sites itself, under its words (`PlaceSitesLine`), and the door in their place is **Manage
- * domains**, the way to where they are set. A Mate's, on its card on its
- * project's page (a Mate's workspace is a place too): **App on main**, the Mate's own running copy
- * of everything merged, explained in its pop (`MateMainPreview`), and its Vault. A card
- * spreads no tiles: however many parts and addresses a place has, its door's pop holds them.
+ * The doors at the end of a place's line, wherever it is named, each the same quiet worded button.
+ * Production's and a Stage's: **Sites**, its parts' tiles in its pop (`PlaceSitesPop`), and
+ * **Vault**. On the project page's rows (`look="row"`) the row holds its sites itself, under its
+ * words (`PlaceSitesLine`), and the door in their place is **Manage domains** ("Domains" on a
+ * phone), the way to where they are set; its Vault opens the place's vault page there, as a Mate's
+ * row's opens the Mate's. Elsewhere Vault opens the page's one vault drawer.
  *
  * On a line (`look="line"`) the Vault is quiet and says its word where the line has the room, its
- * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. At
- * a card (`look="card"`) the doors are quiet and always worded: a narrow card gives them a line of
- * their own.
+ * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. On
+ * a row the doors always say their words, and on a phone only their words.
  */
-import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
@@ -24,15 +20,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { PlacePageLink } from "../../settingsNext/SettingsSubPage";
 import { PlaceSitesPop, usePlaceSites } from "./PlaceSites";
-import { MateSites } from "./SitesPopovers";
 
-type Look = "line" | "card";
-
-/** A Mate whose main preview a door opens, by its Zerops project. */
-export interface MateSitesDoor {
-  readonly groupId: string;
-  readonly mateProjectId: string;
-}
+type Look = "line" | "row";
 
 /** Production or a Stage whose parts a door opens, by its HQ environment (its page's key). */
 export interface PlaceSitesDoor {
@@ -42,91 +31,89 @@ export interface PlaceSitesDoor {
   readonly addressable?: boolean;
 }
 
+/** What Vault opens: the page's drawer on this place, or the vault's own page (`link`). */
+export type VaultDoor =
+  | { readonly onOpen: () => void; readonly open?: boolean }
+  | { readonly link: ReactElement };
+
 export const PLACE_DOOR_WORDS = {
-  main: MAIN_PREVIEW_WORDS.door,
   sites: "Sites",
   domains: "Manage domains",
+  /** Manage domains on a phone's row, where the name's line holds both doors. */
+  domainsShort: "Domains",
   vault: "Vault",
 } as const;
 
-/** A door's word: there where the line is wide enough, always on a card. */
+/** A door's word: there where the line is wide enough, always on a row. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
-  card: "text-line",
+  row: "text-line",
 };
-/** On a line its row's height is the line's: the buttons' extra height overhangs it. */
+/** A door's icon: none on a phone's row, where the doors are words on the name's line. */
+const ICON: Record<Look, string | undefined> = {
+  line: undefined,
+  row: "max-sm:hidden",
+};
+/** Its row's height is the line's: the buttons' extra height overhangs it. */
 const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center",
-  card: "flex items-center justify-center gap-1",
+  row: "-my-1.5 flex shrink-0 items-center",
 };
 
 /**
- * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `sites` (a
- * Mate's `{ groupId, mateProjectId }`: its main preview's door, none where it serves at no
- * address); `place` (Production's or a Stage's environment: its Sites door); `vault` (opens the page's drawer on this place; `open` where the caller knows it);
- * `look` (default `line`). Draws nothing where the place has neither.
+ * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `place`
+ * (Production's or a Stage's environment: its Sites door, or on a row its Manage domains); `vault`
+ * (`VaultDoor`); `look` (default `line`). Draws nothing where the place has neither.
  */
 export function PlaceDoors({
   name,
-  sites,
   place,
-  spread = false,
   vault,
   look = "line",
 }: {
   readonly name: string;
-  readonly sites?: MateSitesDoor | undefined;
   readonly place?: PlaceSitesDoor | undefined;
-  /** The line holds the place's sites itself (`PlaceSitesLine`): its door is their settings. */
-  readonly spread?: boolean;
-  readonly vault?: { readonly onOpen: () => void; readonly open?: boolean } | undefined;
+  readonly vault?: VaultDoor | undefined;
   readonly look?: Look;
 }) {
-  const mainDoor =
-    sites === undefined ? null : (
-      <Door label={`${PLACE_DOOR_WORDS.main} · ${name}`}>
-        {(button) => (
-          <MateSites
-            groupId={sites.groupId}
-            mateProjectId={sites.mateProjectId}
-            name={name}
-            trigger={button}
-          >
-            <GlobeIcon aria-hidden="true" />
-            <span className={WORD[look]}>{PLACE_DOOR_WORDS.main}</span>
-            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
-          </MateSites>
-        )}
-      </Door>
-    );
+  const label = `${PLACE_DOOR_WORDS.vault} · ${name}`;
   const vaultDoor =
     vault === undefined ? null : (
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button
-              aria-expanded={vault.open}
-              aria-haspopup="dialog"
-              aria-label={`${PLACE_DOOR_WORDS.vault} · ${name}`}
-              data-zerops-place-door="vault"
-              onClick={vault.onOpen}
-              size="sm"
-              variant="ghost"
-            />
+            "link" in vault ? (
+              <Button
+                aria-label={label}
+                data-zerops-place-door="vault"
+                render={vault.link}
+                size="sm"
+                variant="ghost"
+              />
+            ) : (
+              <Button
+                aria-expanded={vault.open}
+                aria-haspopup="dialog"
+                aria-label={label}
+                data-zerops-place-door="vault"
+                onClick={vault.onOpen}
+                size="sm"
+                variant="ghost"
+              />
+            )
           }
         >
-          <KeyRound aria-hidden="true" />
+          <KeyRound aria-hidden="true" className={ICON[look]} />
           <span className={WORD[look]}>{PLACE_DOOR_WORDS.vault}</span>
         </TooltipTrigger>
-        <TooltipPopup side="top">{`${PLACE_DOOR_WORDS.vault} · ${name}`}</TooltipPopup>
+        <TooltipPopup side="top">{label}</TooltipPopup>
       </Tooltip>
     );
-  if (mainDoor === null && place === undefined && vaultDoor === null) return null;
+  if (place === undefined && vaultDoor === null) return null;
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
-      {mainDoor}
-      {place === undefined ? null : spread ? (
-        <DomainsDoor look={look} name={name} place={place} />
+      {place === undefined ? null : look === "row" ? (
+        <DomainsDoor name={name} place={place} />
       ) : (
         <SitesDoor look={look} name={name} place={place} />
       )}
@@ -157,7 +144,7 @@ function SitesDoor({
     return null;
   const label = `${PLACE_DOOR_WORDS.sites} · ${name}`;
   return (
-    <Door door="sites" label={label}>
+    <Door label={label}>
       {(button) => (
         <Popover onOpenChange={setOpen} open={open}>
           <PopoverTrigger render={button}>
@@ -191,18 +178,10 @@ function SitesDoor({
 }
 
 /**
- * The way to a place's Domains and addresses, where its line holds sites: always in one spot, however
- * many they are. With none its line offers the first address in their place.
+ * The way to a place's Domains and addresses, where its row holds its sites: always in one spot,
+ * however many they are. With none its row offers the first address in their place.
  */
-function DomainsDoor({
-  name,
-  place,
-  look,
-}: {
-  readonly name: string;
-  readonly place: PlaceSitesDoor;
-  readonly look: Look;
-}) {
+function DomainsDoor({ name, place }: { readonly name: string; readonly place: PlaceSitesDoor }) {
   const sites = usePlaceSites(place.groupId, place.environmentId);
   if (sites === undefined || sites.changed.length === 0) return null;
   const label = `${CHANGE_SITES_WORDS.addressesHome} \u00b7 ${name}`;
@@ -221,8 +200,9 @@ function DomainsDoor({
           />
         }
       >
-        <GlobeIcon aria-hidden="true" />
-        <span className={WORD[look]}>{PLACE_DOOR_WORDS.domains}</span>
+        <GlobeIcon aria-hidden="true" className={ICON.row} />
+        <span className="max-sm:hidden">{PLACE_DOOR_WORDS.domains}</span>
+        <span className="hidden max-sm:inline">{PLACE_DOOR_WORDS.domainsShort}</span>
       </TooltipTrigger>
       <TooltipPopup side="top">{label}</TooltipPopup>
     </Tooltip>
@@ -231,11 +211,9 @@ function DomainsDoor({
 
 /** A door that opens a popover under it, named in a tooltip: the button is both things' trigger. */
 function Door({
-  door = "main",
   label,
   children,
 }: {
-  readonly door?: "main" | "sites";
   readonly label: string;
   readonly children: (button: React.ReactElement) => ReactNode;
 }) {
@@ -244,7 +222,7 @@ function Door({
       {children(
         <TooltipTrigger
           render={
-            <Button aria-label={label} data-zerops-place-door={door} size="sm" variant="ghost" />
+            <Button aria-label={label} data-zerops-place-door="sites" size="sm" variant="ghost" />
           }
         />,
       )}

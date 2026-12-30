@@ -12,7 +12,7 @@ import { Card } from "~/components/ui/card";
 import { DialogPopup } from "~/components/ui/dialog";
 import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
-import { ProductionRowView } from "~/components/zerops/ProductionRow";
+import { ProductionPageRowView } from "~/components/zerops/project/ProductionPageRow";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
 import { PutLivePlanned } from "~/components/zerops/place/PutLivePlanned";
@@ -69,8 +69,7 @@ function Rows({ state }: { readonly state: State }) {
       <Card>
         <div className="grid divide-y">
           <div className="px-4 py-3 max-sm:px-3">
-            <ProductionRowView
-              density="page"
+            <ProductionPageRowView
               onContinue={undefined}
               onOpen={noop}
               onReview={noop}

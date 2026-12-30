@@ -12,7 +12,6 @@ import {
 import { pageLinkOf, type PageLinkMade } from "@t3tools/client-runtime/zerops/publishedPage";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { dayWords } from "@t3tools/shared/dateWords";
-import { countWords } from "@t3tools/shared/listWords";
 import type { HqArtifact } from "@t3tools/shared/hqArtifacts";
 
 /** Until when a link opens, in words. */
@@ -193,9 +192,4 @@ export function linksPageView(read: AppLinksRead, makers: LinkMakers): LinksPage
 export function linkMakerWords(maker: LinkMaker): string {
   if (maker.kind !== "unnamed") return `Made by ${maker.name}`;
   return maker.mate ? "Made by a Mate" : "Made by a member";
-}
-
-/** The project page's Links row: how many links are open. */
-export function linksCountWords(count: number): string {
-  return count === 0 ? "None" : `${countWords(count, "link")} open`;
 }

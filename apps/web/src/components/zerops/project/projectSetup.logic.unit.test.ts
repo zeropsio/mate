@@ -1,10 +1,10 @@
 import { accessTable } from "@t3tools/client-runtime/zerops/accessTable";
 import { expect, it } from "vite-plus/test";
 
-import { peopleSummary } from "./projectSetup.logic";
+import { peopleCount } from "./projectSetup.logic";
 
 // witness: apps/web/src/components/zerops/project/projectSetup.logic.ts | const lead = atLeast ? "At least " : ""; → const lead = "";
-it('WPJ-PEOPLEWORDS: The project page\'s people line says "At least" where the reader cannot see who opens one of its places; breaks: the line counts only the people of the places it could read', () => {
+it('WPJ-PEOPLEWORDS: The project page\'s Who has access count says "At least" where the reader cannot see who opens one of its places; breaks: the count is only the people of the places it could read', () => {
   const person = (id: string, roleCode: string) => ({
     id,
     status: "ACTIVE",
@@ -12,7 +12,7 @@ it('WPJ-PEOPLEWORDS: The project page\'s people line says "At least" where the r
     user: { id, email: `${id}@example.com`, fullName: id },
   });
   const words = (hidden: boolean) =>
-    peopleSummary(
+    peopleCount(
       accessTable({
         members: {
           known: true,
@@ -32,7 +32,7 @@ it('WPJ-PEOPLEWORDS: The project page\'s people line says "At least" where the r
         viewerUserId: "bo",
         pictures: {},
       }),
-    );
-  expect(words(false)).toBe("2 people");
-  expect(words(true)).toBe("At least 2 people");
+    )?.count;
+  expect(words(false)).toBe("2");
+  expect(words(true)).toBe("At least 2");
 });

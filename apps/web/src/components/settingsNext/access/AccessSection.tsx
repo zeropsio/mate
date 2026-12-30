@@ -1,15 +1,7 @@
 import { projectAccessOf } from "@t3tools/client-runtime/data/projectAccess";
 import { PlusIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { TeamInvitation } from "~/components/settings/TeamInvitePage";
-import {
-  Dialog,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
 import { PageBody } from "~/components/ui/page";
 import {
@@ -23,13 +15,13 @@ import {
   type ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
 import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { backToProject, PageTop } from "../PageTop";
 
 import { placeKey } from "./access.logic";
 import { AccessView } from "./AccessView";
+import { useProjectInvite } from "./useProjectInvite";
 import { useProjectAccessReads } from "./useProjectAccess";
 
 /** Who has access, a page under the project (`?tab=access`): its one press is Invite. */
@@ -43,10 +35,9 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
 }) {
   const { base, places, availability, editAccess } = useProjectAccessReads(groupId);
-  const { invite } = useTeamOffers();
-  const [inviting, setInviting] = useState(false);
   const { changes, onContinue, onDelete, saving, sending, start, troubles, writable } =
     accessChanges;
+  const invitation = useProjectInvite(groupId, writable);
   const members = base.members.list;
   // A Mate of their own stays theirs, as HQ names its owner: no change here touches it.
   const ownedBy = (userId: string | undefined, projectId: string) =>
@@ -88,7 +79,7 @@ export function AccessSection({
     );
 
   const asks = requests.available;
-  const invites = invite && writable;
+  const invites = invitation.open !== undefined;
   const access = useMemo(
     () =>
       projectAccessOf(
@@ -126,7 +117,7 @@ export function AccessSection({
         name="Who has access"
         press={
           access.canInvite && access.people.kind !== "reading" ? (
-            <Button onClick={() => setInviting(true)} size="sm" variant="secondary">
+            <Button onClick={invitation.open} size="sm" variant="secondary">
               <PlusIcon aria-hidden="true" />
               Invite
             </Button>
@@ -140,23 +131,7 @@ export function AccessSection({
           ? { grantActions: { onChoose, onAdd, onContinue, onDelete, saving, troubles } }
           : {})}
       />
-      {inviting ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setInviting(false);
-          }}
-        >
-          <DialogPopup>
-            <DialogHeader>
-              <DialogTitle>Invite a person</DialogTitle>
-            </DialogHeader>
-            <DialogPanel>
-              <TeamInvitation embedded from={groupId} onSent={() => setInviting(false)} />
-            </DialogPanel>
-          </DialogPopup>
-        </Dialog>
-      ) : null}
+      {invitation.dialog}
     </PageBody>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * What a project's page says: its places in their order, and what its automated Mates spent. Pure: no React.
+ * What a project's places say: their order, and what an automated Mate spent. Pure: no React.
  */
 import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops";
 
@@ -20,11 +20,6 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
     ...lines.filter((line) => line.kind === "production"),
     ...lines.filter((line) => line.kind === "stage"),
   ];
-}
-
-/** The page's line over its Mates where some take tasks by themselves: how many, never their names. */
-export function automatedMatesLine(count: number): string {
-  return `${String(count)} automated`;
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */

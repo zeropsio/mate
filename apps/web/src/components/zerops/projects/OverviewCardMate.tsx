@@ -1,16 +1,16 @@
 /**
- * Whose Mate it is (`MateOwnerMark`), on the corner of a card's 64 px face, ringed in the card's
- * ground.
+ * Whose Mate it is (`MateOwnerMark`), on the corner of a project page row's 40 px face, 16 px,
+ * ringed in the card's ground.
  */
-const OWNER_ON_CARD =
-  "top-auto -right-0.75 -bottom-0.75 left-auto size-5.5 text-caption ring-2 ring-muted";
+const OWNER_ON_PAGE = "top-auto -right-1.5 -bottom-1.5 left-auto size-4 text-4xs ring-2 ring-card";
 /** Whose Mate it is (`MateOwnerMark`), on a row's 32 px face, 14 px, ringed in the row's ground. */
 const OWNER_ON_ROW = "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs ring-2 ring-card";
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it (`useMateFaceLine`): the one
  * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
- * on the viewer is its card's Needs you's.
+ * on the viewer is its card's Needs you's. On its project's own page, the same reading as one of
+ * the page's rows (`ProjectMateRow`).
  */
 import { mateCrewLines, mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCrewPulse, type CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
@@ -20,8 +20,8 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleAlertIcon, MessageCircleIcon } from "lucide-react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -43,8 +43,9 @@ import { useMateFaceLine } from "../mateFaceLine";
 import { CardMateSlot } from "./overviewSlots";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
-import { PlaceDoors } from "../place/PlaceDoors";
-import { OverviewMateCard } from "../system/MateCard";
+import { Button } from "~/components/ui/button";
+import { drawn } from "./flowSteps";
+import type { ProjectMateRowProps } from "../project/ProjectMateRow";
 
 const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);
 
@@ -61,9 +62,9 @@ export function OverviewCardMate({
   containerActions,
   onOpen,
   signInAsked,
-  card = false,
-  onVault,
-  spent,
+  pageRow: PageRowView,
+  vault,
+  onConversation,
 }: {
   readonly candidate: CandidateRow;
   readonly name: string;
@@ -85,14 +86,14 @@ export function OverviewCardMate({
    */
   readonly signInAsked?: boolean | undefined;
   /**
-   * On its project's own page: the same reading as a card in the Mates grid (`OverviewMateCard`) — its
-   * face at 64 px, its main preview's and its Vault's doors at the card's foot.
+   * On its project's own page: drawn as one of the page's rows (`ProjectMateRow`, which the page
+   * brings with it) — its face at 40 px, its app's button and its Vault at the row's end.
    */
-  readonly card?: boolean;
-  /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
-  readonly onVault?: (() => void) | undefined;
-  /** On its project's page, what it spent this month where it is automated: its card says it. */
-  readonly spent?: string | undefined;
+  readonly pageRow?: ComponentType<ProjectMateRowProps> | undefined;
+  /** Its vault's page, as a link element: its row's Vault. */
+  readonly vault?: ReactElement | undefined;
+  /** Opens its conversation: its row's press where what it says needs the person. */
+  readonly onConversation?: (() => void) | undefined;
 }) {
   const projectId = candidate.project.id;
   const { items: waits, changes: reviews } = useMateNeedsYou(projectId);
@@ -103,7 +104,7 @@ export function OverviewCardMate({
     waits.find((wait) => wait.kind === "mate");
   const people = useHqProjectPerson(projectId);
   const orgId = useAccountOrgId();
-  const { automated: markedAutomated } = useProjection(
+  const { automated: markedAutomated, mine } = useProjection(
     mateRow,
     orgId === null ? null : { orgId, projectId },
     NO_MATE_ROW,
@@ -160,12 +161,15 @@ export function OverviewCardMate({
         known={known}
         restarting={face.restarting}
         shape={shape}
-        size={card ? 64 : 32}
+        size={PageRowView === undefined ? 32 : 40}
         state={view.face}
         tint={tint}
       />
       {badge === null ? null : (
-        <MateOwnerMark className={card ? OWNER_ON_CARD : OWNER_ON_ROW} seat={badge} />
+        <MateOwnerMark
+          className={PageRowView === undefined ? OWNER_ON_ROW : OWNER_ON_PAGE}
+          seat={badge}
+        />
       )}
     </>
   );
@@ -191,34 +195,33 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
-  if (card) {
-    // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
-    // merged yet too (its pop says so and leads to its tasks), and its vault is beside it. Its
-    // changes are its tasks' and the Board's, never counted on the card. What it asks is answered
-    // in its conversation and on the Board; only a verb its container
-    // needs (Start) stands on it.
-    const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
+  if (PageRowView !== undefined) {
+    // Its app and its vault are there once it is: not while it comes up, goes, or is outside HQ.
+    const doors = view.coming === undefined && !deleting && !outsideHq;
+    // What it says needs the person (an error, a question to them): its conversation, one press.
+    const needs = reading.tone === "failed" || (question !== undefined && reading.tone === "ink");
     return (
-      <OverviewMateCard
-        actions={containerActions}
-        doors={
-          doorsAvailable ? (
-            <PlaceDoors
-              look="card"
-              name={name}
-              sites={groupId === undefined ? undefined : { groupId, mateProjectId: projectId }}
-              vault={onVault === undefined ? undefined : { onOpen: onVault }}
-            />
+      <PageRowView
+        app={doors && groupId !== undefined ? { groupId, mateProjectId: projectId } : undefined}
+        face={faceDrawn}
+        fix={
+          drawn(containerActions) ? (
+            containerActions
+          ) : needs && onConversation !== undefined ? (
+            <Button onClick={onConversation} size="sm" variant="secondary">
+              <MessageCircleIcon aria-hidden="true" />
+              Conversation
+            </Button>
           ) : undefined
         }
-        face={faceDrawn}
         line={line}
         mark={mark}
         name={name}
         onOpen={onOpen}
         reading={reading}
-        spent={markedAutomated ? spent : undefined}
+        theirs={mine === false}
         time={stamp}
+        vault={doors ? vault : undefined}
       />
     );
   }

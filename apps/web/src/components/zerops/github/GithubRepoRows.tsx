@@ -1,42 +1,50 @@
-/** A project's code rows link to each repository and say the state of its remote. */
+/** A project's code rows link to each repository's page and say what is wrong with its remote. */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
-import { Button, InlineButton } from "~/components/ui/button";
-import { List } from "~/components/ui/list";
-import { Loading } from "~/components/ui/loading";
+import { PageRow, PageRows, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
+import { RepositoryPageLink } from "~/components/settingsNext/SettingsSubPage";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { RealName } from "~/components/ui/real-name";
-import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { GitBrowserLink, useGitLinkProps } from "../gitBrowser/GitBrowserLink";
 import {
   repoState,
   type RepoPress,
   type RepoStateApps,
 } from "@t3tools/client-runtime/zerops/repoState";
-import { FixButton, RepositoryConnectDialog, StateWords, stateSays } from "./RepositoryUpkeep";
+import { FixButton, RepositoryConnectDialog, StateWords } from "./RepositoryUpkeep";
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
 
 /** One repository of the project's flow. */
 type RepoEntry = NonNullable<ZeropsProjectFlow["repos"]>[number];
 
-/** The section as the project page holds it: the first connection and links to repositories. */
-export function ProjectRepositoryRows({
+/**
+ * The project page's Code: a row per repository, its mark (GitHub where it is kept there), its
+ * name, and what is wrong with its GitHub link on its line, with its first connection's or its
+ * reconnection's press; every other fix is on the repository's page, which the row opens (on its
+ * open changes, where the Mates have some there). While
+ * unread its rows' room is held; with no code yet there is no section.
+ */
+export function ProjectCode({
   groupId,
   groupName,
   repos,
+  changed,
 }: {
   readonly groupId: string;
-  readonly groupName: string;
+  readonly groupName: string | undefined;
   readonly repos: ZeropsProjectFlow["repos"];
+  /** The repositories the Mates' open changes touch: their rows open on those changes. */
+  readonly changed: ReadonlySet<string>;
 }) {
   const git = useGitTargetOperations(groupId);
   const session = useZeropsSessionOptional();
@@ -46,91 +54,75 @@ export function ProjectRepositoryRows({
     (entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null,
   );
   const mirror = useGitMirrorApps(needsApps);
+  const listed = repos?.filter((entry) => entry.name !== RECIPE_REPO);
+  if (listed !== undefined && listed.length === 0) return null;
+  const props: RepoRowsProps = {
+    changed,
+    apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
+    authority: git.authority,
+    groupId,
+    now,
+    onConnect: setConnecting,
+    orgId: git.orgId,
+    orgName: session?.activeOrganization?.name,
+  };
   return (
-    <>
-      <RepoRowsView
-        admin={viewerOffers(session).connectGithub}
-        apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-        authority={git.authority}
-        now={now}
-        onConnect={setConnecting}
-        orgId={git.orgId}
-        orgName={session?.activeOrganization?.name}
-        project={groupId}
-        repos={repos}
-      />
-      <RepositoryConnectDialog
-        appId={groupId}
-        project={groupName}
-        repo={connecting}
-        onClose={() => setConnecting(null)}
-      />
-    </>
+    <Section data-zerops-surface="project-repositories" title="Code">
+      <PageRows data-zerops-surface="git-remotes">
+        {listed === undefined ? (
+          <div aria-busy="true">
+            <PageRow lead={<RowSeat />} title={<Skeleton className="h-4 w-48" />} />
+          </div>
+        ) : (
+          listed.map((entry) => <RepoRow entry={entry} key={entry.name} {...props} />)
+        )}
+      </PageRows>
+      {listed?.some((entry) => entry.remote == null) === true && git.authority !== null ? (
+        <Text render={<p />} variant="note">
+          {git.authority}
+        </Text>
+      ) : null}
+      {groupName === undefined ? null : (
+        <RepositoryConnectDialog
+          appId={groupId}
+          project={groupName}
+          repo={connecting}
+          onClose={() => setConnecting(null)}
+        />
+      )}
+    </Section>
   );
 }
 
-interface RepoRowsViewProps {
+interface RepoRowsProps {
+  readonly changed: ReadonlySet<string>;
   readonly orgId: string | null;
-  readonly project: string;
-  readonly repos: ZeropsProjectFlow["repos"];
+  readonly groupId: string;
   readonly apps: RepoStateApps | null;
   readonly orgName: string | undefined;
   readonly now: number;
   readonly authority: string | null;
-  readonly admin: boolean;
   readonly onConnect: (repo: string) => void;
-  readonly pressOf?: (repo: string) => RepoPress;
-}
-
-/** The project's code before any: what will appear in its place. */
-const NO_CODE = {
-  title: "No code yet",
-  line: "Each part's repository shows here once a Mate writes its first code",
-} as const;
-
-function RepoRowsView(props: RepoRowsViewProps) {
-  const listed = props.repos?.filter((entry) => entry.name !== RECIPE_REPO);
-  if (listed === undefined)
-    return <Loading className="mx-2" count={3} label="Repositories" shape="rows" />;
-  // Before any code, only the setup's repository: the place says what will stand here.
-  if (listed.length === 0) return <Row line={NO_CODE.line} size="sm" title={NO_CODE.title} />;
-  const someUnconnected = listed.some((entry) => entry.remote == null);
-  return (
-    <div className="grid" data-zerops-surface="git-remotes">
-      <List className="grid" render={<ul />}>
-        {listed.map((entry) => (
-          <RepoRow entry={entry} key={entry.name} {...props} />
-        ))}
-      </List>
-      {someUnconnected && props.authority !== null ? (
-        <Text className="px-2 pt-1" render={<p />} variant="note">
-          {props.authority}
-        </Text>
-      ) : null}
-    </div>
-  );
 }
 
 function RepoRow({
   entry,
-  project,
+  groupId,
   apps,
   orgId,
   orgName,
   now,
   authority,
-  admin,
   onConnect,
-  pressOf,
-}: RepoRowsViewProps & { readonly entry: RepoEntry }) {
-  const pressState = useRepoPress(orgId, project, entry.name, entry);
-  const held: RepoPress =
+  changed,
+}: RepoRowsProps & { readonly entry: RepoEntry }) {
+  const pressState = useRepoPress(orgId, groupId, entry.name, entry);
+  const press: RepoPress =
     pressState.kind === "working"
       ? pressState.press.kind === "connect"
         ? "connecting"
         : "disconnecting"
       : null;
-  const press = pressOf?.(entry.name) ?? held;
   const state = repoState(entry, { apps, orgName, now, press });
   const writes = authority === null;
   const offered = repositoryUpkeep({
@@ -142,54 +134,34 @@ function RepoRow({
     press,
     actions: {},
   });
-  const to = { appId: project, repo: entry.name };
-  const link = useGitLinkProps(to);
   const onGithub = state.destination?.href.startsWith("https://github.com/") === true;
+  // Only a first connection, or a reconnection, is made here; any other fix on its own page.
+  const fix =
+    (state.fix === "connect" && offered.includes("connect")) || state.fix === "reconnect" ? (
+      <FixButton
+        state={state}
+        writes={writes}
+        admin={false}
+        onConnect={() => onConnect(entry.name)}
+        onFix={() => {}}
+        onToken={() => {}}
+        onSetUpGithub={() => {}}
+      />
+    ) : undefined;
   return (
-    <Row
-      control={
-        // Only a first connection is made here; any other fix on the repository's own page.
-        state.fix === "connect" && offered.includes("connect") ? (
-          <FixButton
-            state={state}
-            writes={writes}
-            admin={admin}
-            onConnect={() => onConnect(entry.name)}
-            onFix={() => {}}
-            onToken={() => {}}
-            onSetUpGithub={() => {}}
-          />
-        ) : (
-          <Button render={<a {...link} />} size="sm" variant="secondary">
-            Open repository
-          </Button>
-        )
+    <PageRow
+      end={<RowOpens />}
+      fix={fix}
+      lead={<LogoTile>{onGithub ? <GitHubIcon /> : <GitBranchIcon />}</LogoTile>}
+      line={state.tone === "ok" ? undefined : <StateWords state={state} />}
+      render={
+        <RepositoryPageLink
+          groupId={groupId}
+          query={changed.has(entry.name) ? { view: "changes" } : {}}
+          repo={entry.name}
+        />
       }
-      lead={onGithub ? <GitHubIcon aria-hidden="true" /> : <GitBranchIcon aria-hidden="true" />}
-      line={
-        <>
-          {state.destination === null ? null : (
-            <>
-              <InlineButton
-                render={<a href={state.destination.href} rel="noreferrer" target="_blank" />}
-                tone="muted"
-              >
-                <RealName>{state.destination.label}</RealName>
-              </InlineButton>
-              <span aria-hidden="true"> · </span>
-            </>
-          )}
-          <StateWords state={state} />
-        </>
-      }
-      lineWraps={stateSays(state)}
-      render={<li />}
-      size="sm"
-      title={
-        <GitBrowserLink to={to} tone="plain">
-          <RealName>{entry.name}</RealName>
-        </GitBrowserLink>
-      }
+      title={<RealName>{entry.name}</RealName>}
     />
   );
 }

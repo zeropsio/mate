@@ -39,8 +39,8 @@ export function usePlaceSites(groupId: string, environmentId: string): ChangeSit
 }
 
 /**
- * A place's sites on a line of their own under its line, on the project's page: its parts as tiles,
- * the front door first and the rest behind `+N`. A place that runs with no address to open is offered
+ * A place's sites on a line of their own under its row, on the project's page: its parts as tiles
+ * on one line, the front door first, as many as stand with their names whole, the rest behind `+N`. A place that runs with no address to open is offered
  * one there; any other with none draws nothing.
  */
 export function PlaceSitesLine({
@@ -57,7 +57,7 @@ export function PlaceSitesLine({
 }) {
   const sites = usePlaceSites(groupId, environmentId);
   if (sites !== undefined && sites.changed.length > 0)
-    return <ChangeSiteTiles parts={sites.changed} place={sites.place} />;
+    return <ChangeSiteTiles oneLine parts={sites.changed} place={sites.place} />;
   return addressable ? (
     // Its mark stands on the name's text edge, its ground past it.
     <span className="-ms-2.5 flex">

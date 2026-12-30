@@ -156,7 +156,7 @@ One word for each thing:
   (its rules, its sync with Mate), which names it as GitHub does.
 - **Merged app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
   (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
-  did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, **Open app**, the
+  did not understand, and never the next release, which only Stage runs. Where it appears (the
   Mate's menu as a second level beside its settings, its page) it says in one plain line what it runs and where, the
   same in every standing ("Your app's merged code, in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
@@ -177,15 +177,15 @@ One word for each thing:
   row holds its front door, then the parts it changed, each with a dot on its corner; what runs beside them
   unchanged waits behind **+N**. A turn's parts that run its Mate's main stand after **Main**. A tile's tooltip says
   how its part stands and its address. Draft, Preview,
-  merged app and Stage are never a tile's word. No place's line spreads tiles (the overview card, the project
-  page): Production's and Stage's **Sites** and a Mate's **Open app** are one door each, the same quiet button
-  beside **Vault**, whose pop holds the row of tiles and one row to its full home, the place's domains page. A
-  place's own page has its tiles once, on one line under the row of what runs.
+  merged app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
+  under its name, whole names, then **+N**, with **Manage domains** and **Vault** at its end; a Mate's row holds its
+  front door alone. A place's own page has its tiles once, on one line under the row of what runs. On the overview
+  card Production's and Stage's **Sites** is one door, the same quiet button beside **Vault**, whose pop holds the
+  row of tiles and one row to its full home, the place's domains page.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
-  app bar's **Release** carries it. A Mate's card counts none of its changes; its **Merged app** pop leads to its
-  tasks. A release is said by its count of changes, its makers' faces (all of them or
+  app bar's **Release** carries it. A Mate's row counts none of its changes. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
   It is named by the version its slide makes (**Release v0.1.27**; a merged change's card, where the reader has no

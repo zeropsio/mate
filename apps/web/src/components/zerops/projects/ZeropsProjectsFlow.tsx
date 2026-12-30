@@ -18,7 +18,8 @@ import type {
   ProductionOffer,
 } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
+import type { ProjectMateRowProps } from "../project/ProjectMateRow";
 
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
@@ -104,12 +105,8 @@ export type MateRenderOptions =
   | { readonly layout: "card" }
   /** A row on its project's overview card (`MateRow`). */
   | { readonly layout: "row" }
-  | {
-      /** A card in the grid of its project's own page (`OverviewMateCard`). */
-      readonly layout: "page-card";
-      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
-      readonly spent?: string | undefined;
-    };
+  /** One of the rows of its project's own page, drawn by the page's own row (`ProjectMateRow`). */
+  | { readonly layout: "page-row"; readonly row: ComponentType<ProjectMateRowProps> };
 
 export interface ZeropsProjectsFlowProps<T> {
   /** In the page's order. */
@@ -129,7 +126,7 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly isMate: (item: T) => boolean;
   /**
    * A Mate — a `card` of its own among the containers no project holds, a `row` on its project's
-   * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`OverviewMateCard`).
+   * overview card (`MateRow`), or a `page-row` on its project's own page (`ProjectMateRow`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
   /** A pending shared birth's row, where HQ has one. */

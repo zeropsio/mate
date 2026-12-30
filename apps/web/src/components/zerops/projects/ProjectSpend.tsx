@@ -23,7 +23,7 @@ import {
   type SpendSeries,
   type SpendState,
 } from "@t3tools/client-runtime/data";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
@@ -51,8 +51,10 @@ import {
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
-import { SetupRow } from "../project/SetupCard";
-import { spendDaily, spendFigure } from "../project/projectSetup.logic";
+import { Card } from "~/components/ui/card";
+import { Section } from "~/components/ui/section";
+
+import { spendFigure } from "../project/projectSetup.logic";
 
 const READING_COMPUTE = Atom.make<ProjectsComputeRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -155,9 +157,20 @@ const TOKENS_FILL = {
   past: "bg-muted-foreground/35 group-hover/day:bg-spend-tokens group-data-popup-open/day:bg-spend-tokens",
 } as const;
 
+/** A day in one ink: every past day quiet, the one under the pointer a step darker, today's in the primary. */
+const TOTAL_FILL = {
+  today: "bg-primary/60",
+  past: "bg-foreground/15 group-hover/day:bg-foreground/25 group-data-popup-open/day:bg-foreground/25",
+} as const;
+
 interface BarsGeometry {
   /** The plot's height, in pixels; `null`: as tall as the room its box gives it. */
   readonly height: number | null;
+  /**
+   * `split`: compute under tokens, each in its colour under the pointer; `total`: the day in one
+   * ink, 4 px between days, today's in the primary.
+   */
+  readonly ink: "split" | "total";
   /** A bar's width inside its slot: the slot's leftover is the gap between bars. */
   readonly bar: string;
   /** A slot's width; `null` shares the plot's width out evenly. */
@@ -166,20 +179,27 @@ interface BarsGeometry {
 }
 
 /** A bar a day, the plot's width shared out evenly. */
-const BARS = {
+/** The bars at a page's height: billing's 30 days, read at a glance, a bar a day the plot's width shared out. */
+export const PAGE_BARS = {
   bar: "w-[calc(100%-5px)]",
   slot: null,
   radius: "rounded-t-mark",
-} satisfies Omit<BarsGeometry, "height">;
-/** The bars at a page's height: billing's 30 days, read at a glance. */
-export const PAGE_BARS = { ...BARS, height: 144 } satisfies BarsGeometry;
-/** The bars on the project page's Spend panel: as tall as the panel leaves. */
-const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
+  height: 144,
+  ink: "split",
+} satisfies BarsGeometry;
+/** The bars on the project page's Spend: as tall as the sums beside them, 76 px at least. */
+const PANEL_BARS: BarsGeometry = {
+  bar: "w-full",
+  slot: null,
+  radius: "rounded-mark",
+  height: null,
+  ink: "total",
+};
 /**
- * That room. A phone's one column leaves none, so the plot has a page's height of its own there:
- * the bars are shares of it, and a share of a height nobody sets is nothing.
+ * That room. A phone's one column leaves none, so the plot has a height of its own there: the
+ * bars are shares of it, and a share of a height nobody sets is nothing.
  */
-const PANEL_ROOM = "min-h-12 flex-1 max-sm:h-22 max-sm:flex-none";
+const PANEL_ROOM = "min-h-19 max-sm:h-14 max-sm:min-h-0";
 
 /** A bar's tooltip heading: "Sat 18 Oct", or "Today". */
 function tooltipDay(day: SpendDay, today: SpendDay): string {
@@ -264,6 +284,7 @@ export function SpendBars({
         className={cn(
           "relative flex items-end",
           geometry.slot === null ? "w-full" : "shrink-0",
+          geometry.ink === "total" && "gap-1",
           height === null && cn(PANEL_ROOM, "pt-0.5"),
         )}
         style={height === null ? undefined : { height }}
@@ -293,6 +314,19 @@ export function SpendBars({
               {row.totalUsd === 0 ? (
                 // Every day keeps its slot visible, so the plot reads as 30 days to today.
                 <span className={cn("h-0.5 bg-border", geometry.bar)} />
+              ) : geometry.ink === "total" ? (
+                <span
+                  className={cn("flex flex-col-reverse", geometry.bar, height === null && "h-full")}
+                >
+                  <span
+                    className={cn(
+                      "block flex-none",
+                      geometry.radius,
+                      isToday ? TOTAL_FILL.today : TOTAL_FILL.past,
+                    )}
+                    style={{ height: sizeOf(row.totalUsd) }}
+                  />
+                </span>
               ) : (
                 <span
                   className={cn(
@@ -359,99 +393,106 @@ export function useAutomatedSpend(
   return useMemo(() => automatedSpendByMate(read), [read]);
 }
 
-/** "$64" at the figure's size, ".30" smaller and quiet. */
-function Money({ text }: { readonly text: string }) {
-  const point = text.lastIndexOf(".");
-  const whole = point === -1 ? text : text.slice(0, point);
-  const cents = point === -1 ? "" : text.slice(point);
-  return (
-    <span className="text-title font-semibold tabular-nums tracking-tight text-foreground">
-      {whole}
-      <span className="text-emphasis font-medium text-muted-foreground">{cents}</span>
-    </span>
-  );
-}
-
-/** The chart's two fills, named once at the panel label's end. */
-function SpendLegend({ series }: { readonly series: SpendSeries }) {
-  const kinds = [
-    { label: "Compute", fill: COMPUTE_FILL.today, usd: series.computeUsd },
-    { label: "Model tokens", fill: TOKENS_FILL.today, usd: series.tokensUsd },
-  ].filter((kind) => kind.usd > 0);
-  if (kinds.length === 0) return null;
-  return (
-    <span className="flex items-center gap-3" data-zerops-surface="project-spend-legend">
-      {kinds.map((kind) => (
-        <Text className="inline-flex items-center gap-1.5" key={kind.label} variant="meta">
-          <span aria-hidden="true" className={cn("size-1.5 rounded-full", kind.fill)} />
-          {kind.label}
-        </Text>
-      ))}
-    </span>
-  );
+/**
+ * Where the project's 30 days went, its four sums adding up to its figure: Production, Stages, the
+ * Mates' computers and Automation, this project's model tokens on the organization's key (the
+ * Mates' share as Places splits it, `devCents`). Only the sums that hold a cent; none with one.
+ */
+function spendParts(
+  places: ReturnType<typeof useProjectSpend>["places"],
+  tokensUnpriced: boolean,
+): ReadonlyArray<{ readonly label: string; readonly amount: string }> {
+  if (places === undefined) return [];
+  const { computers, tokens } = places.devCents;
+  const parts = [
+    ...(places.split ?? []).filter((part) => part.label !== "Mates"),
+    ...(computers === 0 ? [] : [{ label: "Mates", amount: formatCents(computers) }]),
+    ...(tokens === 0
+      ? []
+      : [
+          {
+            label: "Automation",
+            amount: `${tokensUnpriced ? "at least " : ""}${formatCents(tokens)}`,
+          },
+        ]),
+  ];
+  return parts.length < 2 ? [] : parts;
 }
 
 /**
- * The project page's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
- * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
- * and under the bars where it went. Holds its room while read; not drawn where it is unknown.
+ * The project page's Spend: its 30-day figure at the heading, a bar a day in one ink, today's in
+ * the primary (each bar's readout the day's split), and beside them where it went (under them on
+ * a phone). Holds its room while read; not drawn where it is unknown.
  */
-function ProjectSpendRowView({
+function ProjectSpendView({
   state,
-  split,
+  places,
 }: {
   readonly state: SpendState;
-  /** Where it went: production, the stages, the Mates — the same projects the figure sums. */
-  readonly split: PlaceTotals["split"];
+  readonly places: ReturnType<typeof useProjectSpend>["places"];
 }) {
   if (state.kind === "unknown") return null;
-  if (state.kind === "loading")
-    return (
-      <SetupRow busy label="Spend" side surface="project-spend">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className={cn("w-full", PANEL_ROOM)} />
-      </SetupRow>
-    );
-  const { series } = state;
+  const series = state.kind === "loaded" ? state.series : undefined;
+  const parts = series === undefined ? [] : spendParts(places, series.tokensUnpriced);
   return (
-    <SetupRow action={<SpendLegend series={series} />} label="Spend" side surface="project-spend">
-      {series.nothingSpent ? (
-        <Text render={<p />} variant="remark">
-          No spend in the last 30 days
-        </Text>
-      ) : (
-        <>
-          <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
-            {series.tokensUnpriced ? <Text variant="meta">at least</Text> : null}
-            <Money text={series.amount} />
-            <Text variant="meta">
-              {spendDaily(series.averageUsd, series.days.length, series.tokensUnpriced)}
-            </Text>
-          </p>
-          <SpendBars geometry={PANEL_BARS} series={series} />
-          {split === undefined ? null : (
-            // Where it went, each place's share under its name.
-            <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
-              {split.map((part) => (
-                <div className="grid min-w-0 gap-0.5" key={part.label}>
-                  <Text render={<dt />} variant="meta">
-                    {part.label}
-                  </Text>
-                  <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-                    {part.amount}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </>
-      )}
-    </SetupRow>
+    <Section
+      action={
+        series === undefined ? (
+          <Skeleton className="h-4 w-32" />
+        ) : series.nothingSpent ? undefined : (
+          <Text render={<span />} variant="description">
+            <span className="font-medium text-foreground tabular-nums">
+              {series.tokensUnpriced ? `at least ${series.amount}` : series.amount}
+            </span>{" "}
+            in {String(series.days.length)} days
+          </Text>
+        )
+      }
+      aria-busy={series === undefined ? "true" : undefined}
+      data-zerops-surface="project-spend"
+      title="Spend"
+    >
+      <Card size="md">
+        {series === undefined ? (
+          <Skeleton className={cn("w-full", PANEL_ROOM)} />
+        ) : series.nothingSpent ? (
+          <Text render={<p />} variant="remark">
+            No spend in the last 30 days
+          </Text>
+        ) : (
+          <div
+            className={cn(
+              "grid items-stretch gap-10 max-sm:grid-cols-1 max-sm:gap-4",
+              parts.length > 0 && "grid-cols-[minmax(0,1fr)_13rem]",
+            )}
+          >
+            <SpendBars geometry={PANEL_BARS} series={series} />
+            {parts.length === 0 ? null : (
+              <dl
+                className="m-0 grid content-between gap-2"
+                data-zerops-surface="project-spend-split"
+              >
+                {parts.map((part) => (
+                  <div className="flex items-baseline justify-between gap-2" key={part.label}>
+                    <Text render={<dt />} variant="description">
+                      {part.label}
+                    </Text>
+                    <dd className="m-0 text-body font-medium tabular-nums text-foreground">
+                      {part.amount}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        )}
+      </Card>
+    </Section>
   );
 }
 
-/** The project page's Spend panel, on the project's own read (`useProjectSpend`). */
-export function ProjectSpendRow(input: ProjectSpendInput) {
+/** The project page's Spend, on the project's own read (`useProjectSpend`). */
+export function ProjectSpend(input: ProjectSpendInput) {
   const { state, places } = useProjectSpend(input);
-  return <ProjectSpendRowView split={places?.split} state={state} />;
+  return <ProjectSpendView places={places} state={state} />;
 }

@@ -51,6 +51,8 @@ export interface StageRowFacts {
   readonly update: boolean;
   /** The half merged change an Update would be refused on, and what lets it go in words. */
   readonly held?: { readonly change: number; readonly words: string };
+  /** When what it runs was last chosen, of all its repositories (ISO 8601); none where HQ does not know. */
+  readonly chosenAt?: string;
 }
 
 /** `every push`, `manually`; a value HQ adds later is said as HQ names it. */
@@ -68,12 +70,19 @@ export function stageRowOf(stage: HqStage | undefined): StageRowFacts | undefine
           change: stage.held.change,
           words: halfMergedWords(stage.held.change),
         };
+  const chosenAt = stage.selection
+    .flatMap((entry) => (entry.at === null ? [] : [entry.at]))
+    .reduce<string | undefined>(
+      (last, at) => (last === undefined || at > last ? at : last),
+      undefined,
+    );
   return {
     source: stageSourceName(stage.source),
     rule: stageRuleWord(stage.follow.afterMerge),
     behind,
     update: behind && held === undefined && stage.may.includes("update"),
     ...(held === undefined ? {} : { held }),
+    ...(chosenAt === undefined ? {} : { chosenAt }),
   };
 }
 

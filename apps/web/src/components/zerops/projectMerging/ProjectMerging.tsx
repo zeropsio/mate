@@ -6,8 +6,7 @@
  *
  * The limit holds in Mate. Where the project's code is on GitHub and `main` there takes a push past
  * Mate (`openMains`), whoever sets the limit is told so, with what closes it, while a limit is
- * chosen. The project page's Merging row and its window (`ProjectMergingRow`, `ProjectMerging`)
- * go once that page leads here instead.
+ * chosen.
  */
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
@@ -25,13 +24,10 @@ import { Checkbox } from "../../ui/checkbox";
 import { Failure } from "../../ui/failure";
 import { Loading } from "../../ui/loading";
 import { RadioCard, RadioGroup } from "../../ui/radio-group";
-import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { RadioMark } from "../../settings/settingsParts";
 import { PageRow, PageRows, RowSeat } from "../../settingsNext/pageRows";
 import { PersonAvatar } from "../primitives";
-import { SetupRow } from "../project/SetupCard";
-import { ProjectDraftSettings } from "./ProjectDraftSettings";
 import {
   draftPicked,
   draftSends,
@@ -49,64 +45,6 @@ import {
 import { Text } from "~/components/ui/text";
 
 const NONE_OPEN: ReadonlyArray<OpenMain> = [];
-
-/**
- * The Merging row of a project page's side column: where the setting stands in one line, and
- * *Manage*, which opens the section (`ProjectMerging`); *View* for whoever only reads it, where
- * there are people to read.
- */
-export function ProjectMergingRow({
-  merging,
-  open = NONE_OPEN,
-  onManage,
-}: {
-  readonly merging: Pick<AppMergers, "people" | "editable"> & {
-    readonly drafts: Pick<AppMergers["drafts"], "rows">;
-  };
-  /** The project's repositories whose `main` is open on GitHub (`openMains`). */
-  readonly open?: ReadonlyArray<OpenMain> | undefined;
-  readonly onManage: (from: HTMLElement) => void;
-}) {
-  const { people, editable, drafts } = merging;
-  const hasDraftSettings = drafts.rows !== undefined;
-  // Said to whoever can close it, and only where a limit stands for it to undo.
-  const stillOpen = editable === true && people != null && open.length > 0;
-  return (
-    <SetupRow
-      action={
-        // Where nothing is limited the line is all a reader's section would say.
-        people === undefined ||
-        (!hasDraftSettings && editable === false && people === null) ? undefined : (
-          <Button
-            onClick={(event) => {
-              onManage(event.currentTarget);
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            {editable === false && !hasDraftSettings ? "View merging" : "Manage merging"}
-          </Button>
-        )
-      }
-      busy={people === undefined}
-      label="Merging"
-      surface="project-merging-row"
-    >
-      <div className="flex min-h-7 min-w-0 flex-col justify-center">
-        {people === undefined ? (
-          <Skeleton className="h-5 w-48" />
-        ) : (
-          <span className="text-body text-foreground">{mergingLine(people)}</span>
-        )}
-        {stillOpen ? (
-          <span className="text-line text-warning-foreground" data-zerops-merging-open-main="">
-            {openMainLine(open)}
-          </span>
-        ) : null}
-      </div>
-    </SetupRow>
-  );
-}
 
 /** The people to pick from, as the section draws them. */
 export type MergingPeopleView =
@@ -126,25 +64,6 @@ function mergingPeopleView(
   return members.status === "failed"
     ? { kind: "unreadable", line: "Couldn't read this organization's people. Reload to try again." }
     : { kind: "reading" };
-}
-
-/** The section over the account: the organization's members, and the draft being edited. */
-export function ProjectMerging({
-  merging,
-  open,
-}: {
-  readonly merging: AppMergers;
-  /** The project's repositories whose `main` is open on GitHub (`openMains`). */
-  readonly open?: ReadonlyArray<OpenMain> | undefined;
-}) {
-  const { people, drafts } = merging;
-  return (
-    <ProjectMergingLimit merging={merging} open={open}>
-      {people === undefined || drafts.rows === undefined ? null : (
-        <ProjectDraftSettings drafts={drafts} />
-      )}
-    </ProjectMergingLimit>
-  );
 }
 
 /** The merge and release permission and its editor, shared with project Settings. */

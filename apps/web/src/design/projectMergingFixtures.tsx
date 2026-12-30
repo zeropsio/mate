@@ -17,7 +17,6 @@ import type { HqApplicationModes } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
 import {
-  ProjectMergingRow,
   ProjectMergingView,
   type MergingPeopleView,
 } from "~/components/zerops/projectMerging/ProjectMerging";
@@ -258,30 +257,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
   );
 }
 
-/** The Merging row in one state, as the page's side column holds it. */
-function MergingRow({
-  state,
-  onManage = nothing,
-}: {
-  readonly state: MergingState;
-  readonly onManage?: (from: HTMLElement) => void;
-}) {
-  return (
-    <ProjectMergingRow
-      merging={{
-        people: state.current,
-        editable: state.editable,
-        drafts: {
-          rows: draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch),
-        },
-      }}
-      onManage={onManage}
-      open={state.open}
-    />
-  );
-}
-
-/** One state: its row at the side column's width beside its section at the main column's. */
+/** One state: its section at the main column's width. */
 function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeStateName }) {
   const modes = isModeState(name);
   const state: MergingState = modes ? MODE_STATES[name] : MERGING_STATES[name];
@@ -294,13 +270,10 @@ function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeSta
       <h2 className="text-caption font-medium tracking-wide text-muted-foreground uppercase">
         {state.title}
       </h2>
-      <div className="grid grid-cols-[minmax(0,700px)_minmax(0,360px)] items-start gap-10">
+      <div className="grid max-w-175 items-start">
         <MergingSection>
           <MergingBody state={state} />
         </MergingSection>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
-          <MergingRow state={state} />
-        </div>
       </div>
     </section>
   );

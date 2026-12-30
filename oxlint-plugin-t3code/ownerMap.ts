@@ -1806,7 +1806,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "pageLinkView",
       "linksPageView",
       "linkMakerWords",
-      "linksCountWords",
       "linkOpensUntil",
       "LINK_OPENS_FOR_ANYONE",
       "LINK_MADE_BY_DEVELOPERS",
@@ -2153,6 +2152,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     read: "`projectAccessOf` over the reads `useProjectAccessReads` holds",
+  },
+  {
+    concept: "inviting a person from a project",
+    owner: [`${WEB}/components/settingsNext/access/useProjectInvite.tsx`],
+    answer: ["useProjectInvite"],
+    derive: [],
+    read: "`useProjectInvite` on a project's access page and its own page: Invite for who may (`teamOffers`), and its dialog",
   },
   {
     concept: "who reaches a new project",
