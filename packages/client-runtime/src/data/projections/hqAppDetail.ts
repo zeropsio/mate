@@ -12,7 +12,7 @@ import type { HqChange, HqFollowing, RepoListEntry } from "@t3tools/shared/hqCha
 import type { RecipeTier, RecipeTierRead, RecipeTierUnread } from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
-import { isActiveChange, type HqGitAdoption, type HqRemoteProbe } from "@t3tools/shared/hqChanges";
+import { isActiveChange, type HqGitAdoption } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
@@ -32,7 +32,6 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly problems?: ReadonlyArray<HqProblem> | undefined;
   readonly delivery?: HqDeliveryAnswer | undefined;
   readonly preflight?: Readonly<Record<string, HqGitReleasePreflight>>;
-  readonly probes?: Readonly<Record<string, HqRemoteProbe>>;
   readonly adoption?: Readonly<Record<string, HqGitAdoption>>;
   readonly releasePrepared?: typeof HqAppDetailFields.releasePrepared.Type;
   readonly releases: ReadonlyArray<Release> | undefined;
@@ -148,12 +147,10 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     const recipes: { [T in RecipeTier]?: RecipeTierRead } = {};
     const recipesUnread: { [T in RecipeTier]?: RecipeTierUnread } = {};
     const preflight: Record<string, HqGitReleasePreflight> = {};
-    const probes: Record<string, HqRemoteProbe> = {};
     const adoption: Record<string, HqGitAdoption> = {};
     let delivery: HqDeliveryAnswer | undefined;
     for (const record of records.values()) {
       if (record.kind === "preflight") preflight[record.repo] = record.value;
-      if (record.kind === "probe") probes[record.repo] = record.value;
       if (record.kind === "adoption") adoption[record.repo] = record.value;
       if (record.kind === "delivery") delivery = record.value;
     }
@@ -170,7 +167,6 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       problems: problemsOf(records.get("problems")),
       delivery,
       preflight,
-      probes,
       adoption,
       releasePrepared: prepared?.kind === "releasePrepared" ? prepared.value : null,
       releases: releasesOf(records.get("releases")),

@@ -755,6 +755,28 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (id === null) continue; → if (id === null) return;
+it.effect(
+  "AD-OLDPROBE: Application detail skips an older HQ's repository probe and keeps the changes that follow it",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link } = yield* opened("org");
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      yield* settle;
+      const frame = draftFrame([DRAFT_CHANGE]);
+      yield* fixture.send({
+        ...frame,
+        values: [{ key: "probe:web", value: { ok: false, reason: "refused" } }, ...frame.values],
+      });
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      const scope = hqAppDetailScope("org", "shop");
+      expect(readsOfState(store.state()).members(scope).ids).toEqual(["shop/changes"]);
+      release();
+      link.stop();
+    }),
+);
+
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) } → ? change
 it.effect(
   "AD96: An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand",
