@@ -58,6 +58,7 @@ import { chosenAround } from "@t3tools/shared/design/tokens";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
+  canvasSeatOf,
   fileOps,
   type Id,
   type IdMap,
@@ -2815,7 +2816,7 @@ export function createDesignSession(
         throw new Error("A step is stamped only once its Mate's order is read.");
       clockSeen = Math.max(clockSeen, order.clock) + 1;
       stamped += 1;
-      return { seat: `${order.seat}.${markNow()}`, clock: clockSeen };
+      return { seat: canvasSeatOf(order.seat, markNow()), clock: clockSeen };
     };
 
     /**

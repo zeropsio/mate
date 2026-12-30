@@ -1303,6 +1303,22 @@ function wordsLaid(
     words.before.some((word) => other.removed.has(word)) ||
     words.theirs.some((word) => other.added.has(word));
   const laid = new Set<Typed>();
+  /**
+   * Whether `agent`, an agent's write of the line's words whole, never saw `person`'s typing, nor
+   * that typing the write's words (A60, the law's first row): the person's words stand against it, whichever
+   * came later. Only where the seats say so for sure (`seatKind`): a person never loses by a guess.
+   */
+  const unseen = (agent: Typed, person: Typed) => {
+    if (!agent.whole || person.whole) return false;
+    if (seatKind(agent.one.step.seat) !== "mate" || seatKind(person.one.step.seat) !== "person")
+      return false;
+    const sawOf = (typed: Typed) => new Set(wordsIn(typed.from));
+    const [agentSaw, personSaw] = [sawOf(agent), sawOf(person)];
+    return (
+      [...person.added].every((word) => !agentSaw.has(word)) &&
+      [...agent.added].every((word) => !personSaw.has(word))
+    );
+  };
   // The words met and every word a typing made of them, through each change of them in the order:
   // whose change of these words each typing is.
   const lineage = (typed: Typed, words: { before: ReadonlyArray<string> }) => {
@@ -1328,15 +1344,20 @@ function wordsLaid(
         [...other.removed].some((word) => of.has(word)),
     );
   };
-  const standsBy = (typed: Typed, at: Stamp, words: Parameters<typeof touches>[1]) =>
-    typings.find(
+  // Whose words stood against a typing's: of the typings that touch them, one it had not seen all
+  // of (its words were the line it typed on otherwise).
+  const standsBy = (typed: Typed, at: Stamp, words: Parameters<typeof touches>[1]) => {
+    const saw = new Set(wordsIn(typed.from));
+    return typings.find(
       (other) =>
         other !== typed &&
         other.one.live &&
         (other.saved || laid.has(other)) &&
         later(other.one.stamp, at) &&
-        touches(other, words),
+        touches(other, words) &&
+        [...other.added].some((word) => !saw.has(word)),
     );
+  };
   let now: ReadonlyArray<WordRun> = own(page);
   /** An undo of a typing, all or nothing: what of it changed nothing since takes it back. */
   const takeBack = (typed: Typed, at: Stamp, told: boolean): boolean => {
@@ -1395,7 +1416,8 @@ function wordsLaid(
           other !== typed &&
           other.one.live &&
           (other.saved || laid.has(other)) &&
-          later(other.one.stamp, at),
+          later(other.one.stamp, at) &&
+          !unseen(other, typed),
       );
       if (whole !== undefined) {
         lose({
@@ -1426,7 +1448,12 @@ function wordsLaid(
                   later(other.one.stamp, at) &&
                   words.theirs.some((word) => other.added.has(word)),
               )
-            : competing(typed, words).some((other) => later(other.one.stamp, at)),
+            : competing(typed, words).some(
+                (other) =>
+                  // An agent's whole write gives way to a person's typing it never saw, and a
+                  // person's typing stands against one that never saw it, whichever came later.
+                  !unseen(other, typed) && (unseen(typed, other) || later(other.one.stamp, at)),
+              ),
         (word, words) => !lineage(typed, words).has(word),
       );
       // Words set whole stand whole where nothing later stands on the line.
@@ -1437,7 +1464,12 @@ function wordsLaid(
           (other.saved || laid.has(other)) &&
           later(other.one.stamp, at),
       );
-      now = typed.whole && !after ? typed.to : over.runs;
+      // ... and an agent's whole write lays its words as the change they are where a person's
+      // typing it never saw stands on the line.
+      const overPerson = typings.some(
+        (other) => other.one.live && (other.saved || laid.has(other)) && unseen(typed, other),
+      );
+      now = typed.whole && !after && !overPerson ? typed.to : over.runs;
       laid.add(typed);
       for (const meeting of over.met) {
         const other = standsBy(typed, NEVER, meeting);
@@ -2240,6 +2272,26 @@ function writeHead(doc: Doc, to: Extract<Op, { op: "head" }>["to"]): boolean {
 
 export const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
+
+/**
+ * Who stands behind a seat, the one answer to whose a step is where only its stamp is known: a
+ * person at a canvas (its Mate's seat, a dot and the tab's own mark), the Mate's own (its seat
+ * alone: an agent's write, a hand in the shell), or a save that came from outside, whose maker
+ * nobody knows (a commit's, a save not heard here). Read only from the spellings made just below.
+ */
+export type SeatKind = "person" | "mate" | "unsure";
+export const seatKind = (seat: string): SeatKind =>
+  seat.includes(".")
+    ? "person"
+    : seat === "" || seat.startsWith("git-") || seat.includes("~")
+      ? "unsure"
+      : "mate";
+/** A canvas's seat: its Mate's, a dot, the tab's mark. */
+export const canvasSeatOf = (mate: string, mark: string) => `${mate}.${mark}`;
+/** The seat of a commit's change that no Mate's steps hold. */
+export const commitSeatOf = (sha: string) => `git-${sha.slice(0, 12)}`;
+/** The seat of a Mate's save whose steps were not heard here. */
+export const savedSeatOf = (mate: string, sha: string) => `${mate}~${sha.slice(0, 8)}`;
 
 /** When a thing was done: its step's counter, then its seat. Before every step: the project. */
 interface Stamp {

@@ -6267,6 +6267,8 @@ describe("a line's words at rest: a saved typing is never laid again (A25, the l
     to?: string;
     undo?: number;
     after?: number;
+    /** The line's words written whole, as an agent's write of the file does. */
+    whole?: true;
   };
   const stepOf = (act: Act): OpStep => ({
     seat: act.seat,
@@ -6275,7 +6277,9 @@ describe("a line's words at rest: a saved typing is never laid again (A25, the l
     ops:
       act.undo !== undefined
         ? [{ op: "undo", of: { seat: act.seat, clock: act.undo } }]
-        : [{ op: "runs", id: H, from: [act.from!], to: [act.to!] }],
+        : act.whole
+          ? [{ op: "text", id: H, from: act.from!, to: act.to! }]
+          : [{ op: "runs", id: H, from: [act.from!], to: [act.to!] }],
   });
   const mate = (seat: string) => seat.split(".")[0]!;
   /**
@@ -6508,5 +6512,28 @@ describe("a line's words at rest: a saved typing is never laid again (A25, the l
         { seat: B, clock: 5, from: a0, to: "Ben1 benheadline1", after: 0 },
       ]),
     ).toEqual([["Ben1 benheadline1", "juno.ana←mira.ben"]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     if (!agent.whole || person.whole) return false; →     return false;
+  it("DSG-WORDS-UNSEEN: An agent's write of the line's words whole that never saw a person's typing gives way to it, in every order of arrival, saved between or not, even where the agent's stamp is the later; the agent is told; breaks: Ana's “Ana3 anapara3” is gone under the agent's “Body Mira8”, and nobody is told", () => {
+    const juno = "Body Juno7";
+    expect(
+      everyOrder(juno, [
+        { seat: A, clock: 4, from: juno, to: "Ana3 anapara3" },
+        { seat: "mira", clock: 4, from: juno, to: "Body Mira8", whole: true },
+      ]),
+    ).toEqual([["Ana3 anapara3", "mira←juno.ana"]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         [...other.added].some((word) => !saw.has(word)), →         true,
+  it("DSG-WORDS-UNSEENTOLD: Where an agent's write of the line gives way to her typing, the agent is told, not the writer of the words she typed on: Juno's agent writes the line, Ana types on it, Mira's agent writes over Juno's words before it hears hers; breaks: Juno's agent is named instead, and as her own Mate's it is told nothing, so nobody is", () => {
+    const juno = "Body Juno7";
+    expect(
+      everyOrder("Two rooms", [
+        { seat: "juno", clock: 3, from: "Two rooms", to: juno, whole: true },
+        { seat: A, clock: 4, from: juno, to: "Ana3 anapara3", after: 0 },
+        { seat: "mira", clock: 4, from: juno, to: "Body Mira8", whole: true, after: 0 },
+      ]),
+    ).toEqual([["Ana3 anapara3", "mira←juno.ana"]]);
   });
 });

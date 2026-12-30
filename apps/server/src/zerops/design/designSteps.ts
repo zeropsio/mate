@@ -19,6 +19,7 @@ import { elementOrder, readScreen, writerKeyOf } from "@t3tools/shared/design/tr
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
+  commitSeatOf,
   designOps,
   diffIds,
   diffOps,
@@ -44,6 +45,8 @@ import {
   type OpStep,
   namedBy,
   parentsIn,
+  savedSeatOf,
+  seatKind,
   stampOf,
   standingOf,
   stepKey,
@@ -644,8 +647,8 @@ export function takeSave(input: {
     // What it holds that was not heard here is judged at the highest counter it names.
     const stamp: Stamp =
       save.mate === undefined || clock === undefined
-        ? { seat: `git-${save.sha.slice(0, 12)}`, clock: outside }
-        : { seat: `${save.mate}~${save.sha.slice(0, 8)}`, clock };
+        ? { seat: commitSeatOf(save.sha), clock: outside }
+        : { seat: savedSeatOf(save.mate, save.sha), clock };
     const before = project.get(file) ?? null;
     if (after === null) {
       project.delete(file);
@@ -681,7 +684,7 @@ export function takeSave(input: {
     });
   }
   // Past it by one more each time: a log cut to its day may place it lower here than elsewhere.
-  const byHand = logged.some(({ seat }) => seat.startsWith(`git-${save.sha.slice(0, 12)}`));
+  const byHand = logged.some(({ seat }) => seat.startsWith(commitSeatOf(save.sha)));
   return { project, held, logged, clock: byHand ? Math.max(heldClock, outside) + 1 : heldClock };
 }
 
@@ -1076,7 +1079,7 @@ const tells = (
   // at the Mate she did it at.
   const agent =
     who === undefined
-      ? step.seat.includes(".")
+      ? seatKind(step.seat) === "person"
         ? null
         : step.seat
       : who.kind === "mate"
@@ -1968,7 +1971,7 @@ export const anewHeard = (
     if (
       unread === undefined ||
       one.by?.kind === "person" ||
-      step.seat.includes(".") ||
+      seatKind(step.seat) === "person" ||
       now - one.at > AFTER_MS
     )
       return [];
