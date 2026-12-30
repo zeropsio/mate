@@ -2,7 +2,7 @@
 // model and its matte), off the page's thread. One request at a time, answered in order.
 import { heal } from "./photoHeal.logic.ts";
 import { refineMatte } from "./photoMatte.logic.ts";
-import { combine, feather, invert, lasso, place, wand } from "./photoSelect.logic.ts";
+import { combine, feather, invertSelection, lasso, place, wand } from "./photoSelect.logic.ts";
 import { cutOut } from "./photoSubject.ts";
 import type { WorkReply, WorkRequest } from "./photoWork.ts";
 
@@ -37,7 +37,7 @@ self.addEventListener("message", (e: MessageEvent<WorkRequest>) => {
               : make.kind === "feather"
                 ? feather(was ?? new Uint8Array(make.size.w * make.size.h), make.size, make.radius)
                 : make.kind === "invert"
-                  ? invert(was ?? new Uint8Array(make.size.w * make.size.h))
+                  ? invertSelection(was ?? new Uint8Array(make.size.w * make.size.h))
                   : make.mask;
         const mask =
           make.kind === "feather" || make.kind === "invert" ? made : combine(was, made, op);

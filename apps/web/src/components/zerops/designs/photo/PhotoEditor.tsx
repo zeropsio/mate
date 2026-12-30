@@ -55,7 +55,7 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { BLEND_MODES } from "../inspector/inspector.logic";
-import { startWalk, walkOn, type Brush, type PenPoint, type Walk } from "./photoBrush.logic";
+import { startWalk, walkOn, type Brush, type PenSample, type Walk } from "./photoBrush.logic";
 import {
   createPhotoScreen,
   type PhotoScreen,
@@ -1149,7 +1149,7 @@ export function PhotoEditor() {
     requestAnimationFrame(tick);
   };
 
-  const penOf = (e: PointerEvent, layer: Layer): PenPoint => {
+  const penOf = (e: PointerEvent, layer: Layer): PenSample => {
     const q = toPicture(e);
     return {
       x: q.x - layer.x,

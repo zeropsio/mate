@@ -24,7 +24,7 @@ export interface Brush {
   readonly tone?: { readonly burn: boolean; readonly range: "shadows" | "midtones" | "highlights" };
 }
 
-export interface PenPoint {
+export interface PenSample {
   readonly x: number;
   readonly y: number;
   /** 0…1. */
@@ -41,7 +41,7 @@ export interface Dab {
 
 /** A stroke's walk: where the last dab fell and how far the path has gone since. */
 export interface Walk {
-  readonly last: PenPoint;
+  readonly last: PenSample;
   readonly carry: number;
 }
 
@@ -54,7 +54,7 @@ const flowAt = (brush: Brush, pressure: number) =>
 const radiusAt = (brush: Brush, pressure: number) =>
   Math.max(0.5, (brush.size / 2) * (brush.pen ? Math.max(0.05, pressure) : 1));
 
-export function startWalk(brush: Brush, at: PenPoint): { walk: Walk; dabs: Array<Dab> } {
+export function startWalk(brush: Brush, at: PenSample): { walk: Walk; dabs: Array<Dab> } {
   return {
     walk: { last: at, carry: 0 },
     dabs: [{ x: at.x, y: at.y, r: radiusAt(brush, at.pressure), a: flowAt(brush, at.pressure) }],
@@ -65,7 +65,7 @@ export function startWalk(brush: Brush, at: PenPoint): { walk: Walk; dabs: Array
 export function walkOn(
   brush: Brush,
   walk: Walk,
-  points: ReadonlyArray<PenPoint>,
+  points: ReadonlyArray<PenSample>,
 ): { walk: Walk; dabs: Array<Dab> } {
   const dabs: Array<Dab> = [];
   let { last, carry } = walk;

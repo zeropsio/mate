@@ -231,7 +231,7 @@ export function place(
 }
 
 /** Everything that was out is in, and back. */
-export function invert(mask: Uint8Array): Uint8Array {
+export function invertSelection(mask: Uint8Array): Uint8Array {
   const out = new Uint8Array(mask.length);
   for (let i = 0; i < out.length; i++) out[i] = 255 - mask[i]!;
   return out;
