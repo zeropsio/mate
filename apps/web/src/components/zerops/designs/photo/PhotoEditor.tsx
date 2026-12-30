@@ -118,8 +118,8 @@ type Step =
   /** Several made by one press, undone as one. */
   | { readonly kind: "together"; readonly steps: ReadonlyArray<Step> };
 
-/** A new picture's heal tip, as a share of its long side. */
-const HEAL_SHARE = 0.0125;
+/** A new picture's heal tip, as a share of its long side: too large does no harm (the shade is fitted inside the tip), too small half-heals a spot. */
+const HEAL_SHARE = 0.02;
 
 /** How much of the picture (screen pixels) stays in view on each side however it is moved. */
 const KEEP = 80;
