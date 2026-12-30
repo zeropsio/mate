@@ -142,7 +142,7 @@ import { useWordsBackReading } from "../../composerWordsBack";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
-import { composerFoldsOnBlur, foldedComposerEnd } from "./composerFold.logic";
+import { composerFolded, composerFoldsOnBlur, foldedComposerEnd } from "./composerFold.logic";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import {
@@ -1143,8 +1143,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     active: false,
   });
   const isMobileViewport = useMediaQuery("max-sm");
-  const isComposerCollapsedMobile =
-    isMobileViewport && !forceExpandedOnMobile && !isComposerFocused;
+  // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
+  // stay in the one editor, so they carry between modes.
+  const [chosenMode, setComposerMode] = useState<ComposerMode>("chat");
+  const [taskTitle, setTaskTitle] = useState("");
+  const isComposerCollapsedMobile = composerFolded({
+    phone: isMobileViewport,
+    heldOpen: forceExpandedOnMobile,
+    focused: isComposerFocused,
+    taskWritten:
+      chosenMode !== "chat" &&
+      (promptHasSendableWords ||
+        taskTitle.trim() !== "" ||
+        composerImages.length + composerFiles.length > 0),
+  });
 
   // ------------------------------------------------------------------
   // Refs
@@ -1339,14 +1351,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const modeRoomHeld = boardTaskReading || (props.threadDetailLoading && props.boardTask === null);
   const boardTask = props.boardTask === "reading" ? null : (props.boardTask ?? null);
   const boardOffered = boardTask !== null;
-  // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
-  // stay in the one editor, so they carry between modes.
-  const [chosenMode, setComposerMode] = useState<ComposerMode>("chat");
   // A question waiting on the person takes the composer: its answer is never a task.
   const composerMode: ComposerMode =
     boardOffered && activePendingProgress === null ? chosenMode : "chat";
   const [taskChoice, setTaskChoice] = useState<ComposerTaskChoice>(ANY_MATE_NORMAL);
-  const [taskTitle, setTaskTitle] = useState("");
   const [taskRefusal, setTaskRefusal] = useState<string | null>(null);
   // The card a manual put is recorded and sent under: one per task, so a second press or a Try
   // again after a lost answer is the same put and HQ makes one task.
