@@ -2115,7 +2115,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               if (refusal !== null) return yield* refuse("not-allowed", refusal);
             }
             yield* home.write(crewId, files.files);
-            yield* listCrews;
           });
 
         const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
@@ -2718,6 +2717,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     : front.service.writeFiles({ crewId: named, files: files.files }, principal),
                   { crewId: named, front },
                 ),
+                ...(files.files.length === 0 ? {} : { listCrews }),
                 presses: then,
                 press,
                 takeBack: undefined,
@@ -2738,6 +2738,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               yield* front.service.writeFiles({ crewId, files: files.files }, principal);
               return { crewId, front };
             }),
+            listCrews,
             presses: then,
             press,
             takeBack: (written) => press(written, { _tag: "removeCrew" }),

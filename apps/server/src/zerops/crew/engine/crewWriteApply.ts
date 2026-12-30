@@ -19,6 +19,7 @@ import * as Semaphore from "effect/Semaphore";
 export interface CrewWriteThenSteps<A, R> {
   /** Writes the files; what the presses and the take-back act on (the crew written). */
   readonly write: Effect.Effect<A, CrewCommandError, R>;
+  readonly listCrews?: Effect.Effect<void>;
   readonly presses: ReadonlyArray<CrewCommand>;
   readonly press: (written: A, command: CrewCommand) => Effect.Effect<unknown, CrewCommandError, R>;
   /** A new crew's home goes; absent for a crew that already stands, whose files stay written. */
@@ -39,15 +40,16 @@ export const writeThenPress = <A, R>(
   Effect.forkIn(
     Effect.gen(function* () {
       const written = yield* steps.write;
+      const listCrews = steps.listCrews ?? Effect.void;
+      if (steps.takeBack === undefined || steps.presses.length === 0) yield* listCrews;
       for (const [index, command] of steps.presses.entries()) {
         const takeBack = index === 0 ? steps.takeBack : undefined;
-        yield* steps
-          .press(written, command)
-          .pipe(
-            Effect.tapError(() =>
-              takeBack === undefined ? Effect.void : Effect.ignore(takeBack(written)),
-            ),
-          );
+        yield* steps.press(written, command).pipe(
+          Effect.tapError(() =>
+            takeBack === undefined ? Effect.void : Effect.ignore(takeBack(written)),
+          ),
+          Effect.ensuring(takeBack === undefined ? Effect.void : listCrews),
+        );
       }
       return written;
     }).pipe(

@@ -14,15 +14,18 @@ const homesAfter = (
   then: ReadonlyArray<CrewCommand>,
   refused: ReadonlyArray<string>,
   isNew = true,
+  listed?: Array<string>,
 ) =>
   Effect.gen(function* () {
     const homes = new Set(["crew5"]);
     const pressed: Array<string> = [];
     const ended: Array<string | null> = [];
+    const feed = { listCrews: Effect.sync(() => void listed?.push(...homes)) };
     const scope = yield* Scope.make();
     const exit = yield* Effect.exit(
       writeThenPress(
         {
+          ...feed,
           write: Effect.sync(() => {
             homes.add("crew6");
             return "crew6";
@@ -76,6 +79,27 @@ it.effect(
         { ok: true, homes: ["crew5", "crew6"], pressed: ["apply", "briefSave"], ended: [null] },
         { ok: false, homes: ["crew5", "crew6"], pressed: [], ended: ["wrong-state"] },
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | if (steps.takeBack === undefined || steps.presses.length === 0) yield* listCrews; → yield* listCrews;
+it.effect(
+  "CD-CREATELIST: The crew list never shows a new crew that its first Apply removes, but includes saved drafts and crews that pass Apply; breaks: a temporary crew replaces the card that would show why creation failed",
+  () =>
+    Effect.gen(function* () {
+      const apply: CrewCommand = { _tag: "apply" };
+      const save: CrewCommand = { _tag: "briefSave", apply: "nextTurn" };
+      for (const [isNew, presses, refused, expected] of [
+        [true, [apply], ["apply"], ["crew5"]],
+        [true, [apply], [], ["crew5", "crew6"]],
+        [true, [apply, save], ["briefSave"], ["crew5", "crew6"]],
+        [true, [], [], ["crew5", "crew6"]],
+        [false, [apply], ["apply"], ["crew5", "crew6"]],
+      ] as const) {
+        const listed: Array<string> = [];
+        yield* homesAfter(presses, refused, isNew, listed);
+        expect([...new Set(listed)]).toEqual(expected);
+      }
     }),
 );
 
