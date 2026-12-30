@@ -459,7 +459,7 @@ export const HqAppTask = Schema.Struct({
    */
   stored: Schema.optionalKey(Schema.String),
   take: Schema.optionalKey(TakeNumber),
-  /** Where HQ says it stands; read for a taken task that has not begun (`notBegunSays`). */
+  /** Why a task waits in line or why its Mate has not begun it. */
   stands: Schema.optionalKey(Says),
   /** The automated Mate on it or that had it: its project id and name. */
   mate: Schema.NullOr(Schema.Struct({ projectId: Schema.String, name: Schema.String })),
@@ -622,6 +622,11 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => {
     forMate: task.forMate ?? null,
   };
 };
+
+const QUEUE_REASONS: ReadonlySet<string> = new Set(["no-key", "month-spent", "mate-busy"]);
+
+export const queuedSays = ({ stands }: Pick<HqAppTask, "stands">): Says | undefined =>
+  stands !== undefined && QUEUE_REASONS.has(stands.word) ? stands : undefined;
 
 /** The words by which HQ says that a take has not begun. */
 const NOT_BEGUN: ReadonlySet<string> = new Set(["mate-old", "not-begun", "up-next", "not-heard"]);

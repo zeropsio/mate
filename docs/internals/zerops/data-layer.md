@@ -561,6 +561,8 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   A Board held from a read at the revision Navigation holds now is not read again when a screen
   demands it again.
   A Take's receipt updates its task in the account store. HQ delivers the brief to its Mate.
+  For a queued task, only HQ knows why it waits. Without a recognised `stands`, the client keeps
+  the position and target alone.
   For a taken task, HQ's `stands` says why work has not begun. It takes precedence over
   `startedAt` because HQ can use the time of the take for an older Mate.
   A task in `review` or `closed` can still name its taker after it ends. The Board uses

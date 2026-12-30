@@ -289,7 +289,7 @@ export function TaskSheet({
     <div className="grid min-w-0 gap-2">
       {life.outcome !== null ? (
         <TaskOutcomeLine outcome={life.outcome} />
-      ) : life.phase === 0 || row.status === "failed" ? (
+      ) : (life.phase === 0 && life.reason === null) || row.status === "failed" ? (
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
         </Text>

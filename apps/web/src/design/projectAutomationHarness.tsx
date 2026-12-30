@@ -2876,6 +2876,32 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   },
   {
+    id: "page-queue-reason",
+    title: "A task waits in line for an AI key",
+    view: (
+      <BoardPageAt
+        open={GIFT_WRAP.id}
+        view={board(
+          [
+            {
+              ...GIFT_WRAP,
+              stands: {
+                word: "no-key",
+                label: "Waits for a key",
+                line: "An AI key is missing.",
+                tone: "warning",
+                moving: false,
+                since: null,
+                seen: null,
+              },
+            },
+          ],
+          "$0 of $50",
+        )}
+      />
+    ),
+  },
+  {
     id: "page-not-begun",
     title: "The Board's page, a task you took that your Mate could not begin: HQ's word and why",
     view: (

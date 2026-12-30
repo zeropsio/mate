@@ -35,6 +35,7 @@ import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
   nextOnItsMate,
   notBegunSays,
+  queuedSays,
   type HqAppTask,
   type HqEditTaskRequest,
   type HqTaskProgress,
@@ -288,7 +289,7 @@ export interface BoardRow {
    * Up next.
    */
   readonly briefQueued: boolean;
-  /** HQ's answer to why its Mate has not begun it: its row and sheet say it in place of Up next. */
+  /** HQ says why the task waits in line or why its Mate has not begun it. */
   readonly stands?: Says | undefined;
   readonly atWork: boolean;
   /**
@@ -615,7 +616,7 @@ const takenWords = (holder: BoardHolder | null): string =>
  * took it, or Up next while its Mate has not started it (`nextOnItsMate`), as its panel's head says,
  * or HQ's word where HQ says why (`stands`);
  * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
- * does), nor a queued, waiting or up-for-review one beyond its lane.
+ * does), nor does a queued task unless HQ says why it waits.
  */
 function stateOf(
   status: TaskStatus,
@@ -644,8 +645,9 @@ function stateOf(
       return word;
     case "approval":
       return word;
-    case "held":
     case "queued":
+      return stands?.label ?? null;
+    case "held":
     case "working":
       return null;
   }
@@ -698,7 +700,7 @@ export function boardOf(
       holder?.kind === "person" &&
       context.working !== undefined &&
       !context.working(holder.projectId);
-    const stands = notBegunSays(task);
+    const stands = status === "queued" ? queuedSays(task) : notBegunSays(task);
     const briefQueued = nextOnItsMate(task) && (stands !== undefined || !free);
     const atWork =
       holder?.kind === "pool"
@@ -1565,7 +1567,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     number,
     word,
     // A refused press says its own sentence in the row's one place for it.
-    reason: life.stuck && word?.text === life.words ? life.reason : null,
+    reason: life.stuck && word?.text === (life.standing ?? life.words) ? life.reason : null,
     crew: life.crew,
     yours: life.yours,
     said: saidOnce([

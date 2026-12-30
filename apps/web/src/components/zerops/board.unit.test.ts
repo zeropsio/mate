@@ -1053,6 +1053,72 @@ const lifeOf = (
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | status === "queued" ? queuedSays(task) : notBegunSays(task) → notBegunSays(task)
+it("MN-QUEUE-WORD: The Board says why a task waits in line and keeps its position, target, Take and Stop", () => {
+  const key = {
+    word: "no-key",
+    label: "Waits for a key",
+    line: "An AI key is missing.",
+    tone: "warning" as const,
+    moving: false,
+    since: null,
+    seen: null,
+  };
+  const budget = {
+    ...key,
+    word: "month-spent",
+    label: "Waits for budget",
+    line: "This month's budget for automated work is spent.",
+  };
+  const busy = {
+    ...key,
+    word: "mate-busy",
+    label: "Mate busy",
+    line: "The Mate is working on another task.",
+    tone: "neutral" as const,
+    moving: true,
+  };
+  const offer = {
+    takeInto: ["p-fern"],
+    stop: true,
+    release: false,
+    done: false,
+    dropNeed: false,
+    words: "none" as const,
+    putBack: false,
+  };
+  const waiting = (position: number, stands?: HqAppTask["stands"]) =>
+    task({
+      id: String(position),
+      state: "queued",
+      position,
+      forMate: sol.projectId,
+      ...(stands && { stands }),
+    });
+  const rows = lifeRows([
+    waiting(3, busy),
+    waiting(2, budget),
+    waiting(1, key),
+    waiting(4),
+    waiting(5, { ...key, word: "mate-old" }),
+  ]);
+  const shown = rows.map((row) => {
+    const life = taskLife({ proposal: null, row, holder: null, mood: null, forMate: sol.name });
+    const press = { kind: "idle" } as const;
+    const look = rowLook({ item: { kind: "task", life, press }, age: "" });
+    expect(taskVerbs({ row, offer, press })).toMatchObject({ primary: "take", stop: true });
+    expect(row.briefQueued).toBe(false);
+    return [row.id, look.word?.text, look.reason, life.words, life.reason];
+  });
+  expect(shown).toEqual([
+    ["1", key.label, key.line, "Next in line for Sol", key.line],
+    ["2", budget.label, budget.line, "2nd in line for Sol", budget.line],
+    ["3", busy.label, null, "3rd in line for Sol", busy.line],
+    ["4", undefined, null, "4th in line for Sol", null],
+    ["5", undefined, null, "5th in line for Sol", null],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       if (stopped) return { words: mateStoppedWords(mate), tone: "neutral", fact: null }; →       if (!stopped) return { words: mateStoppedWords(mate), tone: "neutral", fact: null };
 it("MN-MATESTOPPED: A task next in line for a stopped Mate, or held by one, says that Mate is stopped in place of its place in line, Up next, at work or With it, and nothing breathes; one whose Mate runs says where it stands; breaks: a stopped Mate's task reads Next in line or With Fern for ever, as if it would move", () => {
   const [queued] = lifeRows([task({ id: "q", state: "queued", position: 1, mate: sol })]);

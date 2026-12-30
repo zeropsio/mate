@@ -432,6 +432,9 @@ function standingOf(
             ? "Next in line"
             : `${ordinal(row.position)} in line`;
       return {
+        ...(row.stands === undefined
+          ? {}
+          : { standing: row.stands.label, reason: row.stands.line, stuck: !row.stands.moving }),
         words:
           forMate === null
             ? (place ?? "On the Board")
