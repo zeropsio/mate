@@ -73,7 +73,8 @@ import {
 } from "./photoAdjust.logic";
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
-import { modelSide, type SubjectModel } from "./photoSubject";
+import { MODEL_SIDE } from "./photoSubject";
+import type { Cut } from "./photoMatte.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
@@ -108,15 +109,23 @@ type Step =
       readonly kind: "look";
       readonly before: ReadonlyArray<Layer>;
       readonly after: ReadonlyArray<Layer>;
-    };
+    }
+  /** Several made by one press, undone as one. */
+  | { readonly kind: "together"; readonly steps: ReadonlyArray<Step> };
 
 type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal" | "tone";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
 
+/** The pixels a step keeps on the graphics card. */
+const regionsOf = (s: Step): ReadonlyArray<Region> =>
+  s.kind === "pixels" ? [s.region] : s.kind === "together" ? s.steps.flatMap(regionsOf) : [];
 const keptBytes = (lists: ReadonlyArray<ReadonlyArray<Step>>) =>
-  lists.flat().reduce((n, s) => n + (s.kind === "pixels" ? s.region.bytes : 0), 0);
+  lists
+    .flat()
+    .flatMap(regionsOf)
+    .reduce((n, r) => n + r.bytes, 0);
 
 const blendName = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).replaceAll("-", " ");
 
@@ -678,14 +687,14 @@ export function PhotoEditor() {
   // ── History ──
   const pushStep = useCallback((step: Step) => {
     undoList.current.push(step);
-    for (const s of redoList.current) if (s.kind === "pixels") screen.current?.forget(s.region);
+    for (const r of redoList.current.flatMap(regionsOf)) screen.current?.forget(r);
     redoList.current = [];
     while (
       keptBytes([undoList.current, redoList.current]) > KEPT_BYTES &&
       undoList.current.length > 1
     ) {
       const old = undoList.current.shift()!;
-      if (old.kind === "pixels") screen.current?.forget(old.region);
+      for (const r of regionsOf(old)) screen.current?.forget(r);
     }
     setSteps({ back: undoList.current.length, forward: 0 });
   }, []);
@@ -696,17 +705,22 @@ export function PhotoEditor() {
       if (!p || !step) return;
       (back ? redoList.current : undoList.current).push(step);
       setSteps({ back: undoList.current.length, forward: redoList.current.length });
-      if (step.kind === "pixels") {
-        screen.current?.swap(step.region);
-        thumbOf([step.region.key]);
-        want();
-      } else if (step.kind === "selection") {
-        const mask = back ? step.before : step.after;
-        selection.current = mask;
-        setSelected(mask !== null);
-        screen.current?.putSelection(mask);
-        want();
-      } else show({ ...p, layers: back ? step.before : step.after });
+      const apply = (one: Step) => {
+        if (one.kind === "together") {
+          for (const s of back ? one.steps.toReversed() : one.steps) apply(s);
+        } else if (one.kind === "pixels") {
+          screen.current?.swap(one.region);
+          thumbOf([one.region.key]);
+          want();
+        } else if (one.kind === "selection") {
+          const mask = back ? one.before : one.after;
+          selection.current = mask;
+          setSelected(mask !== null);
+          screen.current?.putSelection(mask);
+          want();
+        } else show({ ...picRef.current!, layers: back ? one.before : one.after });
+      };
+      apply(step);
     },
     [show, thumbOf, want],
   );
@@ -753,7 +767,10 @@ export function PhotoEditor() {
     [pushStep, want],
   );
 
-  const subjectModel = useRef<SubjectModel>("u2netp");
+  const cutColours = useRef<
+    | (NonNullable<Cut["colours"]> & { readonly layer: number; readonly selection: Uint8Array })
+    | null
+  >(null);
   const selectSubject = useCallback(
     async (op: SelectOp) => {
       const p = picRef.current;
@@ -763,14 +780,12 @@ export function PhotoEditor() {
       if (!p || !s || !w || !layer || selecting) return;
       setSelecting("subject");
       try {
-        const model = subjectModel.current;
-        const side = modelSide(model);
+        const side = MODEL_SIDE;
         const small = s.squeeze(layer.key, side, side);
         const read = s.readLayer(layer.key);
         if (!small || !read) return;
         const t0 = performance.now();
         const got = await w.subject({
-          model,
           small,
           pixels: read.pixels,
           w: read.w,
@@ -782,11 +797,13 @@ export function PhotoEditor() {
         });
         stats.matte = { side, values: got.matte };
         stats.log.push(
-          `subject ${model} on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
+          `subject on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
         );
         const before = selection.current;
         const mask = await w.select(before?.slice() ?? null, op, { kind: "mask", mask: got.mask });
         selection.current = mask;
+        // The subject's own border colours go with this selection while it stands as it is.
+        cutColours.current = got.colours && { layer: layer.key, selection: mask, ...got.colours };
         setSelected(true);
         s.putSelection(mask);
         pushStep({ kind: "selection", before, after: mask });
@@ -802,6 +819,8 @@ export function PhotoEditor() {
   );
 
   // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
+  // The mask takes the selection over, so the selection goes; a subject's own border colours,
+  // found with it, go onto the layer. One step back undoes all three.
   const maskLayer = useCallback(() => {
     const p = picRef.current;
     const s = screen.current;
@@ -816,11 +835,30 @@ export function PhotoEditor() {
         mask[y * layer.w + x] =
           px >= 0 && py >= 0 && px < p.w && py < p.h ? sel[py * p.w + px]! : 0;
       }
+    const steps: Array<Step> = [];
+    const own = cutColours.current;
+    if (own && own.layer === layer.key && own.selection === sel) {
+      const region = s.putPixels(layer.key, own.x, own.y, own.w, own.h, own.pixels);
+      if (region) {
+        steps.push({ kind: "pixels", region });
+        thumbOf([layer.key]);
+      }
+    }
+    cutColours.current = null;
     const id = nextMask.current++;
     s.putMask(id, layer.w, layer.h, mask);
     maskBytes.current.set(id, mask);
-    changeLook((ls) => ls.map((l) => (l.key === layer.key ? { ...l, mask: id } : l)), true);
-  }, [changeLook]);
+    const before = p.layers;
+    const after = before.map((l) => (l.key === layer.key ? { ...l, mask: id } : l));
+    show({ ...p, layers: after });
+    steps.push({ kind: "look", before, after });
+    selection.current = null;
+    setSelected(false);
+    s.putSelection(null);
+    steps.push({ kind: "selection", before: sel, after: null });
+    pushStep({ kind: "together", steps });
+    want();
+  }, [pushStep, show, thumbOf, want]);
 
   // ── Opening ──
   // A Photoshop file: its layers on the card, what was left out said in the layers card.
@@ -1437,10 +1475,6 @@ export function PhotoEditor() {
           steps: undoList.current.length,
         }),
         readPicture: () => screen.current?.readPicture(),
-        /** Which cut-out model Select subject runs, for comparing the two. */
-        useModel: (model: SubjectModel) => {
-          subjectModel.current = model;
-        },
         selection: () => selection.current,
         /** Draws `n` whole frames, each waited for on the card: what a frame really costs (ms). */
         drawTimed: (n: number) => {

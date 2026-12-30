@@ -1,8 +1,8 @@
 // The page's side of the editor's worker (`photo.worker.ts`).
 import type { HealInput, HealOutput } from "./photoHeal.logic.ts";
+import type { Cut } from "./photoMatte.logic.ts";
 import type { Opened, WriteLayer } from "./photoPsd.logic.ts";
 import type { SelectOp, Size } from "./photoSelect.logic.ts";
-import type { SubjectModel } from "./photoSubject.ts";
 
 /** How a selection is made, before it meets the one there is. */
 export type SelectMake =
@@ -28,7 +28,6 @@ export type SelectMake =
   | { readonly kind: "mask"; readonly mask: Uint8Array };
 
 export interface SubjectInput {
-  readonly model: SubjectModel;
   /** The layer squeezed to the model's square. */
   readonly small: Uint8Array;
   /** The layer itself, for the matte step. */
@@ -75,6 +74,8 @@ export type WorkReply =
       readonly kind: "subject";
       /** The subject, a byte a picture pixel. */
       readonly mask: Uint8Array;
+      /** The subject's own colours along its border, in the layer's own place. */
+      readonly colours: Cut["colours"];
       readonly on: string;
       /** The model's own answer, its side square, 0…1. */
       readonly matte: Float32Array;
