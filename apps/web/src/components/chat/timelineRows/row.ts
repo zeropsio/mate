@@ -297,6 +297,8 @@ export type MessagesTimelineRowBody =
         | "stopped"
         | "undelivered"
         | null;
+      /** User messages: the card right under it says what its start waits on, so its line does not. */
+      saidBelow?: true;
       /** User messages sent into a running turn. */
       aside: boolean;
       /** The client's own placeholder stands in for the text: show the images alone. */

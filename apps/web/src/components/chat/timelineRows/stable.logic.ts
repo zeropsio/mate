@@ -179,6 +179,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.message === bm.message &&
         a.receipt === bm.receipt &&
+        a.saidBelow === bm.saidBelow &&
         a.aside === bm.aside &&
         a.imageOnly === bm.imageOnly &&
         a.showAssistantMeta === bm.showAssistantMeta &&

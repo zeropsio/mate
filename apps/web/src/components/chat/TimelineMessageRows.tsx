@@ -519,12 +519,16 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       <ClosingRoom>
         {queued ? (
           <QueuedMessageLine
-            why={sayDelivery({
-              kind: "queued",
-              by: row.message.movedByAgent === true ? "agent" : "person",
-              wait: waitsFor,
-              agent,
-            })}
+            why={
+              row.saidBelow === true
+                ? null
+                : sayDelivery({
+                    kind: "queued",
+                    by: row.message.movedByAgent === true ? "agent" : "person",
+                    wait: waitsFor,
+                    agent,
+                  })
+            }
             brief={row.message.queued !== true}
             onRestore={waitsFor?.on === "restore" ? (ctx.onRestore ?? null) : null}
             onTakeBack={withdrawHeld}

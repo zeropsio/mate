@@ -121,8 +121,14 @@ export function placedRows(
         ...(index < lastAsk && askedSince !== undefined ? { askedSince } : {}),
       };
     }
+    const saidBelow =
+      row.kind === "message" &&
+      row.message.waitsFor?.on === "agent" &&
+      next?.kind === "record" &&
+      next.now?.kind === "starting";
     return {
       ...row,
+      ...(saidBelow ? { saidBelow: true as const } : {}),
       gap:
         row.kind === "card-end" || (worded.has(index) && isMateProse(row))
           ? "none"

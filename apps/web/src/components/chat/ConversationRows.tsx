@@ -263,8 +263,11 @@ export function QueuedMessageLine({
   onRestore = null,
   brief = false,
 }: {
-  /** Why it waits, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
-  readonly why: DeliveryWords;
+  /**
+   * Why it waits, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch.
+   * `null` where the card right under it says so: the line is only what can be done.
+   */
+  readonly why: DeliveryWords | null;
   /** It waits in an archive: restores the conversation, in the place of taking it back. */
   readonly onRestore?: (() => void) | null;
   /** On its way to its agent, mostly for a moment: it says so only once it stands. */
@@ -274,6 +277,7 @@ export function QueuedMessageLine({
   /** `null` until the engine has it. */
   readonly onTakeBack: (() => void) | null;
 }) {
+  if (why === null && onRestore === null && !takesBack) return null;
   return (
     <Text
       className={cn(
@@ -284,12 +288,14 @@ export function QueuedMessageLine({
       variant="note"
       data-queued-message-line=""
     >
-      <DeliveryWhy words={why}>
-        <span className="flex items-center gap-1.5">
-          <ClockIcon aria-hidden="true" className="size-3.5" />
-          {why.line}
-        </span>
-      </DeliveryWhy>
+      {why === null ? null : (
+        <DeliveryWhy words={why}>
+          <span className="flex items-center gap-1.5">
+            <ClockIcon aria-hidden="true" className="size-3.5" />
+            {why.line}
+          </span>
+        </DeliveryWhy>
+      )}
       {onRestore !== null ? (
         <InlineButton onClick={onRestore}>Restore</InlineButton>
       ) : onTakeBack !== null ? (

@@ -17,6 +17,7 @@ import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { messageReceipt, unrecoveredFailures } from "./conversation.logic";
 import { personRowsOf } from "./timelineRows/personRows.logic";
+import { placedRows } from "./timelineRows/placed.logic";
 import {
   dismissThreadError,
   threadErrorDismissed,
@@ -320,6 +321,33 @@ it("E12.1-WAITS: A waiting message is held by the limit only where its engine sa
   expect(receipt({ queued: true, waitsFor: { on: "messages", ahead: 2 } })).toBe("queued");
   expect(receipt({ waitsFor: { on: "agent" } })).toBe("queued");
   expect(receipt({ queued: true })).toBe("held");
+});
+
+// witness: apps/web/src/components/chat/timelineRows/placed.logic.ts | next.now?.kind === "starting" → next.now?.kind === "paused"
+it("E12.1-SAIDBELOW: A message whose agent starts leaves the reason to the card right under it, which says it; with no such card, or waiting for anything else, its own line says it; breaks: the same start is told twice, or a waiting message says nothing of why", () => {
+  const said = (waitsFor: object, below: ReadonlyArray<object>) => {
+    const message = {
+      kind: "message",
+      id: "m",
+      receipt: "queued",
+      message: { id: "m", role: "user", text: "And the docs", waitsFor },
+    };
+    const row = placedRows([message, ...below] as never, [], {})[0];
+    return row?.kind === "message" ? row.saidBelow === true : null;
+  };
+  const card = (now: object | null) => ({
+    kind: "record",
+    id: "record:1",
+    live: true,
+    items: [],
+    status: null,
+    now,
+  });
+  const starts = card({ kind: "starting", on: "session" });
+  expect(said({ on: "agent" }, [starts])).toBe(true);
+  expect(said({ on: "agent" }, [])).toBe(false);
+  expect(said({ on: "agent" }, [card({ kind: "thinking", messages: [] })])).toBe(false);
+  expect(said({ on: "work" }, [starts])).toBe(false);
 });
 
 /** Messages sent one after another, each refused before the Mate did anything. */
