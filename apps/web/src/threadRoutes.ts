@@ -46,6 +46,10 @@ export function resolveThreadRouteRenderState(input: {
   return input.threadsListed && !input.serverThreadShellExists ? "missing" : "loading";
 }
 
+export function retainedSpentKey(spent: string | null, key: string | null): string | null {
+  return spent === key ? spent : null;
+}
+
 /**
  * What a thread's route draws: the Mate's opening, the conversation, nothing where nobody lives,
  * or the opening's end without it — its absence read, or the route's deadline passed with nothing

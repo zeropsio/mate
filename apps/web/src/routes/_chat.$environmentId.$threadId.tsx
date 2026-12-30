@@ -32,7 +32,7 @@ import { useThreadDetail, useThreadShell, useThreadStatus } from "../state/entit
 import { useEnvironmentQuery } from "../state/query";
 import { environmentShell } from "../state/shell";
 import { RouteGateWords } from "./-routeGate";
-import { useEnvironmentReachability, useRouteMate } from "./-environmentTargets";
+import { useEnvironmentReachability, usePatienceSpent, useRouteMate } from "./-environmentTargets";
 
 function ChatThreadRoutePending() {
   const { draftId, threadRef, projectId } = useOpenMate();
@@ -187,17 +187,6 @@ function ChatThreadRouteView() {
 
 const NO_ENVIRONMENT = EnvironmentId.make("none");
 const NOT_LISTED = Atom.make(false).pipe(Atom.withLabel("thread-route:not-listed"));
-
-/** Whether `ms` has passed since `key` began to be waited on; a new key (or none) starts over. */
-function usePatienceSpent(key: string | null, ms: number): boolean {
-  const [spent, setSpent] = useState<string | null>(null);
-  useEffect(() => {
-    if (key === null) return;
-    const timer = window.setTimeout(() => setSpent(key), ms);
-    return () => window.clearTimeout(timer);
-  }, [key, ms]);
-  return key !== null && spent === key;
-}
 
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
   // The task whose card the conversation opens at (`taskCardReveal`), and a design's screen it

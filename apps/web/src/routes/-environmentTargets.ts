@@ -56,6 +56,7 @@ import { hqProjectAtom } from "../state/zerops";
 import {
   matchOpenMateRoute,
   resolveOpenMateConversation,
+  retainedSpentKey,
   selectOpenMatePathname,
   type OpenMateRoute,
 } from "../threadRoutes";
@@ -219,15 +220,16 @@ function routeTarget(input: {
  * Whether `ms` has passed since `key` began to be waited on. A wait that ends (no key) or moves
  * to another key clears its spent window, so a later wait on the same key starts afresh.
  */
-function usePatienceSpent(key: string | null, ms: number): boolean {
+export function usePatienceSpent(key: string | null, ms: number): boolean {
   const [spent, setSpent] = useState<string | null>(null);
-  if (spent !== null && spent !== key) setSpent(null);
+  const retained = retainedSpentKey(spent, key);
+  if (retained !== spent) setSpent(retained);
   useEffect(() => {
     if (key === null) return;
     const timer = setTimeout(() => setSpent(key), ms);
     return () => clearTimeout(timer);
   }, [key, ms]);
-  return key !== null && spent === key;
+  return retained !== null;
 }
 
 const ORGANIZATION: Record<ZeropsOrganizationStatus, RouteOrganization> = {
