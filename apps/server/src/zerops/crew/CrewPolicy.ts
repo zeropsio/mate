@@ -111,8 +111,11 @@ interface CrewGateMember {
    * private hostname (null while the crew does not know it).
    */
   readonly container?: string | null;
-  /** A reader's: the app of the writer whose task it reviews, the one unlanded work its browser opens. */
-  readonly reviewsApp?: string;
+  /**
+   * A reader's and the lead's: the writers' own apps its browser opens (`appsToLookAt`), the only
+   * unlanded work it does.
+   */
+  readonly looksAt?: ReadonlyArray<string>;
   /**
    * A reader's and the lead's: the crew's pool containers. Each holds its writer's service with
    * what landed, on any port but the writer's crew port, where its copy's own app runs.
@@ -1167,9 +1170,9 @@ const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
 
 /** Where a reader's or the lead's browser opens, said to one that asked for another address. */
 const readerBrowserWay = (ctx: LiveGateContext): GateDecision => {
-  const { reviewsApp, landedOn = [] } = ctx.member;
+  const { looksAt = [], landedOn = [] } = ctx.member;
   const opens = [
-    ...(reviewsApp === undefined ? [] : [`${reviewsApp}, the app of the work you review`]),
+    ...(looksAt.length === 0 ? [] : [`${looksAt.join(" or ")}, the app of the work you review`]),
     ...(landedOn.length === 0
       ? []
       : [
@@ -1192,12 +1195,12 @@ const onOwnContainer = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
-/** A URL on the reviewed writer's own app: same scheme, host and port. */
+/** A URL on the own app of a writer whose work it reviews: same scheme, host and port. */
 const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
-  const app = ctx.member.reviewsApp;
-  if (app === undefined || typeof url !== "string") return false;
+  if (typeof url !== "string") return false;
   try {
-    return new URL(url).origin === new URL(app).origin;
+    const { origin } = new URL(url);
+    return (ctx.member.looksAt ?? []).some((app) => origin === new URL(app).origin);
   } catch {
     return false;
   }

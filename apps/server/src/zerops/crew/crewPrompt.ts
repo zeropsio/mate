@@ -166,7 +166,11 @@ const readerRules = (
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),
 ];
 
-const leadRules = (handle: string): ReadonlyArray<string> => [
+/** How the lead sees what it decides on, where its agent has a browser: its verdict is the last. */
+const LEAD_LOOKS =
+  "- Before your verdict on work one sees, look at it as a person does, with zerops_browser at the address its review card names and screenshot true. A picture a crewmate names by its number (shot-12) you can't open: take your own.";
+
+const leadRules = (handle: string, platformTools: boolean): ReadonlyArray<string> => [
   `You are @${handle}, the crew's lead: you plan and review, you have no copy of the code and you never change files.`,
   "",
   "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. They start as planned, unless the crew asks the person first: then nothing starts until the person accepts.",
@@ -182,6 +186,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   '- Only a question about what the person wants that the brief and their words leave open goes to the person, with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
   "- A crewmate's question for a file or a tool closed to it, or for what its copy lacks of the platform (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself. What is closed to you, or you need of the platform, goes to the Mate the same way, and its answer comes to you as a message.",
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review. A verdict holds for the version it names: a piece that changed since comes to you again.",
+  ...(platformTools ? [LEAD_LOOKS] : []),
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
   "- While the crew has a reader, every writer's piece you propose comes with a reader's piece in the same proposal that reviews it: crew_propose refuses a plan that leaves one unreviewed.",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Speak of the crew's work as its plan, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
@@ -228,7 +233,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
         )
       : member.kind === "reader"
         ? readerRules(member.handle, crewTools, input.platformTools ?? true)
-        : leadRules(member.handle);
+        : leadRules(member.handle, input.platformTools ?? true);
   return [
     "# Crew rules",
     "",

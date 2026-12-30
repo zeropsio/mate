@@ -493,7 +493,7 @@ it("CM74: A crewmate reads Claude Code's saved output of a call only in its own 
 it("CM-OWNPICTURES: A reader's screenshot command that names no file gets one of its own session's, which that session reads, while another session's picture, the browser's shared folder, any other file in /tmp, a link out and a search are refused; breaks: a reviewer never sees the picture it just took, or opens the ones of the person's Mate", () => {
   const reviewer: LiveGateContext = {
     ...reader,
-    member: { ...reader.member, reviewsApp: "http://pool-1.internal:3001" },
+    member: { ...reader.member, looksAt: ["http://pool-1.internal:3001"] },
     realpath: (path) => (path.endsWith("-link.png") ? "/etc/secret.png" : realpath(path)),
   };
   const call = (toolName: string, input: Record<string, unknown>, sessionId = "5f1c") =>
@@ -643,11 +643,11 @@ it("CM49: A writer verifies its own host and opens the browser while dev shows i
   ]).toEqual(["allow", "deny", "allow", "allow", "deny", "deny", "allow", "deny"]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | return new URL(url).origin === new URL(app).origin; → return new URL(url).hostname === new URL(app).hostname;
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | origin === new URL(app).origin); → new URL(origin).hostname === new URL(app).hostname);
 it("CM62: A reader's browser opens only the own app of the writer whose task it reviews: any other port or host is refused, as is the browser for a reader that reviews nothing", () => {
   const reviewing: LiveGateContext = {
     ...reader,
-    member: { ...reader.member, reviewsApp: "http://appdev:3001" },
+    member: { ...reader.member, looksAt: ["http://appdev:3001"] },
   };
   const browse = (ctx: LiveGateContext, url: string) =>
     decision(ctx, "mcp__zerops__zerops_browser", { url }).kind;
@@ -698,7 +698,7 @@ it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses e
   };
   const reviewing: LiveGateContext = {
     ...reader,
-    member: { ...reader.member, reviewsApp: "http://appdev:3001" },
+    member: { ...reader.member, looksAt: ["http://appdev:3001"] },
   };
   const holding: LiveGateContext = { ...writer, holdsClaim: true, turn: "claim-start" };
   const anyCall = {

@@ -47,6 +47,7 @@ import type { CrewAccepted } from "./CrewOwner.ts";
 import { crewPieceText, crewPlanText } from "./crewPlanText.ts";
 import {
   appAddressOf,
+  appsToLookAt,
   appToOpen,
   diffSourceOf,
   isOpenTask,
@@ -148,7 +149,6 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       if (member.kind !== "writer") {
         const own = openTaskOf(state, member.handle);
         const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
-        const app = reviewed === undefined ? null : appAddressOf(reviewed.owner);
         const reviewedHost = reviewed?.owner.host ?? null;
         const reviewedRepository =
           reviewedHost === null ? Option.none() : yield* inputs.repositoryOf(reviewedHost);
@@ -159,7 +159,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               crew: crewIdOfOwner(state.ownerId),
               handle: member.handle,
               kind: member.kind,
-              ...(app === null ? {} : { reviewsApp: app }),
+              looksAt: appsToLookAt(state, member),
               landedOn: membersInOrder(state).flatMap((other) =>
                 other.kind === "writer" && other.pool !== null && other.container
                   ? [{ container: other.container, crewPort: other.crewPort }]

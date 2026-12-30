@@ -1402,6 +1402,15 @@ export const appToOpen = (
   return { host: target.host, port: target.crewPort };
 };
 
+/** Where the writers' apps `opener` may open answer a browser: the ones `appToOpen` opens for it. */
+export const appsToLookAt = (
+  state: CrewState,
+  opener: { readonly handle: string; readonly kind: CrewMemberKind },
+): ReadonlyArray<string> =>
+  membersInOrder(state).flatMap((writer) =>
+    "refusal" in appToOpen(state, opener, writer.handle) ? [] : (appAddressOf(writer) ?? []),
+  );
+
 /** The committed version a verdict judges: what an open piece's check runs on, or passed. */
 const versionToJudge = (task: TaskRecord): PieceVersion | undefined =>
   task.state === "checking" || CHECKED_STATES.has(task.state) ? task.version : undefined;

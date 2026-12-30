@@ -13,6 +13,7 @@ import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../cre
 import {
   copyWaits,
   noVerdictKey,
+  appAddressOf,
   opensApp,
   personStopped,
   reviewerElsewhere,
@@ -279,11 +280,12 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
   const elsewhere = reviewerElsewhere(state, task);
   const version = task.version?.number ?? 1;
   const owner = state.members[task.owner];
+  const address = owner === undefined ? null : appAddressOf(owner);
   const read =
     owner?.kind === "writer"
       ? `Read its changes with crew_diff (handle ${task.owner})` +
         (opensApp(owner)
-          ? `, open its app with crew_open_app (handle ${task.owner}), and give your verdict on piece ${task.number}, now at version ${version}, with crew_review.`
+          ? `, open its app with crew_open_app (handle ${task.owner})${address === null ? "" : `, which a browser reaches at ${address}`}, and give your verdict on piece ${task.number}, now at version ${version}, with crew_review.`
           : `. Its copy has no address to open: ${judgeUnseen(task.number)} Give it on version ${version} with crew_review.`)
       : `It changed no files: give your verdict on piece ${task.number}, version ${version}, with crew_review.`;
   return {

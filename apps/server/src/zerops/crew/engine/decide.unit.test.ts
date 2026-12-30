@@ -72,8 +72,10 @@ import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
 import { crewNeedsYou, crewSnapshotOf } from "./project.ts";
 import { crewSaidOf } from "./pulse.ts";
+import { reviewCard } from "./cards.ts";
 import {
   appAddressOf,
+  appsToLookAt,
   appToOpen,
   diffSourceOf,
   holdsAsk,
@@ -2994,6 +2996,41 @@ it("CD86: A reader opens only the app of the writer whose task its own task revi
     appToOpen(w.state, reviewer, "ada"),
     "refusal" in appToOpen(w.state, reviewer, "bob"),
   ]).toEqual([true, { host: "appdev", port: 3001 }, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | "refusal" in appToOpen(state, opener, writer.handle) ? [] : → opener.kind === "lead" || "refusal" in appToOpen(state, opener, writer.handle) ? [] :
+it("CD-LEADLOOKS: The lead's browser opens every builder's app, whose address its review names, and a reader's only the one its task reviews; breaks: the lead gives the deciding verdict on a page it is not allowed to look at", () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("ada"), writer("bob", { host: "apidev" }), reader("reviewer")),
+    hosts: {
+      appdev: { crewPorts: [3001], integration: null },
+      apidev: { crewPorts: [3001], integration: null },
+    },
+  });
+  w.settleAll("crew.deliver", (command) => command._tag !== "Send");
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "ada", "Menu");
+  w.start("ada");
+  finish(w, "ada");
+  w.settle("crew.app.probe", "ada", { state: "running" });
+  const looks = (handle: string, kind: "lead" | "reader") =>
+    appsToLookAt(w.state, { handle, kind });
+  const early = looks("reviewer", "reader");
+  const review = reviewCard(w.state, w.task(1)).text;
+  reviewPlanned(w, "#1");
+  w.run("reviewer");
+  expect([
+    looks("lead", "lead"),
+    review.includes("http://appdev:3001"),
+    early,
+    looks("reviewer", "reader"),
+  ]).toEqual([["http://appdev:3001", "http://apidev:3001"], true, [], ["http://appdev:3001"]]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const sent = { text: facts.turn.text, card: facts.turn.card }; → const sent = { text: facts.turn.text, card: null };
