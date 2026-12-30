@@ -5607,7 +5607,7 @@ function ConversationView(props: ChatViewProps) {
           express: expressOn,
           crewmate: panelCrewmate,
         }),
-        reach,
+        panelReach,
       ),
     [
       chiefConversation,
@@ -5616,7 +5616,7 @@ function ConversationView(props: ChatViewProps) {
       panelCrewmate,
       panelHasHelpers,
       panelProjectOpen,
-      reach,
+      panelReach,
       zeropsChrome.projectAvailability,
     ],
   );
