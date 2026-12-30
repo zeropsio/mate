@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it, vi } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
 import type { ZeropsComputerAct } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -322,16 +322,14 @@ it("YC-LINKUNMADE: A link the computer's system refuses to make is told and trie
         "app",
         NodeStream.Readable.from([headLine(link), headLine({ last: true, all: [link] })]),
       );
-    const refusing = (code: string) =>
-      vi
-        .spyOn(NodeFS.promises, "symlink")
-        .mockRejectedValueOnce(Object.assign(new Error(code), { code }));
-    refusing("EPERM");
-    expect((await copy()).unmade).toEqual(["current"]);
+    const made = NodeFS.promises.symlink;
+    const refusing = async <A>(code: string, work: () => Promise<A>) => {
+      NodeFS.promises.symlink = () => Promise.reject(Object.assign(new Error(code), { code }));
+      return work().finally(() => (NodeFS.promises.symlink = made));
+    };
+    expect((await refusing("EPERM", copy)).unmade).toEqual(["current"]);
     expect(await plan(folder, "app", [link])).toEqual(["current"]);
-    refusing("ENOSPC");
-    expect(await copy().catch((error: Error) => error.message)).toBe("ENOSPC");
-    vi.restoreAllMocks();
+    expect(await refusing("ENOSPC", copy).catch((error: Error) => error.message)).toBe("ENOSPC");
     expect((await copy()).unmade).toBeUndefined();
     expect(NodeFS.readlinkSync(NodePath.join(folder, "app", "current"))).toBe("v1");
     expect(await plan(folder, "app", [link])).toEqual([]);
@@ -1267,12 +1265,9 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/ZeropsComputers.ts | (read) => (read === "not-answered" ? { refused: STOP_UNKNOWN } : undefined), → () => undefined,
-it.live.each([
-  { kind: "stop", run: "r1" },
-  { kind: "apps", on: false },
-] as const)(
-  "YC-UNANSWERED: A press ($kind) that never reached the computer says so; breaks: the page takes it for done while the run goes on, or apps stay allowed there",
-  (act) =>
+it.live(
+  "YC-UNANSWERED: A press that never reached the computer says so; breaks: the page takes it for done while the run goes on, or apps stay allowed there",
+  () =>
     Effect.gen(function* () {
       const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-unanswered-"));
       yield* Effect.addFinalizer(() =>
@@ -1281,9 +1276,16 @@ it.live.each([
       const paths = computerPaths(folder);
       NodeFS.mkdirSync(paths.dir, { recursive: true });
       NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
-      const acted = yield* Effect.flatMap(ZeropsComputers, (service) =>
-        service.act({ computer: kept.id, act, readsAnswer: true }),
-      ).pipe(
+      const acts = [
+        { kind: "stop", run: "r1" },
+        { kind: "apps", on: false },
+      ] as const;
+      const said = yield* Effect.gen(function* () {
+        const service = yield* ZeropsComputers;
+        return yield* Effect.forEach(acts, (act) =>
+          service.act({ computer: kept.id, act, readsAnswer: true }),
+        );
+      }).pipe(
         Effect.provide(
           computersLayer.pipe(
             Layer.provide(
@@ -1293,7 +1295,7 @@ it.live.each([
           ),
         ),
       );
-      expect(acted?.refused).toContain("The computer did not answer");
+      expect(said.map((acted) => acted?.refused?.includes("did not answer"))).toEqual([true, true]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
