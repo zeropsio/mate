@@ -107,7 +107,7 @@ const relayed = (words: string): string =>
  * pieces that wait for the Mate, and `upNext` what takes the crew's waiting start off, if one waits.
  */
 export const crewMatePress = (
-  verb: CrewMateVerb,
+  verb: Exclude<CrewMateVerb, { verb: "returnCopy" }>,
   asker: CrewPressPrincipal | null,
   crewRun: string | null,
   asks: ReadonlyArray<CrewMateAsk>,

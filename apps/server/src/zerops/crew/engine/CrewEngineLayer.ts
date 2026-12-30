@@ -167,6 +167,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
+import { retainedCopy, wrongCaller, removedCrew } from "./decide.copies.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
   handOver,
@@ -2044,6 +2045,25 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             // A helper of other work may be the caller: what is asked is only for whom all of it is.
             const askedBy =
               conversationId === undefined ? null : yield* engine.worksFor(conversationId);
+            const caller =
+              conversationId !== undefined &&
+              !isCrewmateConversation(conversationId) &&
+              (by?.kind === "session" || by?.kind === "crew")
+                ? conversationId
+                : undefined;
+            if (verb.verb === "returnCopy") {
+              if (!caller || !by) return wrongCaller;
+              const { handle, run, ref } = verb;
+              return yield* askAs(
+                { _tag: "ReturnCopy", caller, handle, run, ref },
+                crewPrincipal({ ...by, askedBy }),
+              ).pipe(
+                Effect.match({
+                  onSuccess: (accepted) => accepted.reply ?? wrongCaller,
+                  onFailure: (error) => ({ text: error.message, isError: true }),
+                }),
+              );
+            }
             const decided = crewMatePress(
               verb,
               by === null ? null : { ...by, askedBy },
@@ -2062,7 +2082,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 ),
                 refused: refusalsOf(current, runOn(current) ?? null),
               };
-              return { text: crewPlanWords(yield* Ref.get(latest), read), isError: false };
+              const lines = [crewPlanWords(yield* Ref.get(latest), read)];
+              const ended = current.run;
+              if (caller && ended?.from?.conversationId === caller) {
+                for (const member of membersInOrder(current)) {
+                  const kept = retainedCopy(member, ended.id);
+                  if (kept && member.lane?.state === "kept")
+                    lines.push(
+                      `${member.displayName} kept its copy. Once its work is safe, call crew_return_copy with crew="${crewId}", run="${ended.id}", handle="${member.handle}" and ref="${kept.ref}".`,
+                    );
+                }
+              }
+              return { text: lines.join("\n"), isError: false };
             }
             if (decided.kind === "change") return yield* changeCrew(decided.change, decided.as);
             const named = "pictures" in verb ? (verb.pictures ?? []) : [];
@@ -2544,6 +2575,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const mateHost: CrewMateHost["Service"] = {
       steer: (threadId, verb) =>
         Effect.gen(function* () {
+          if (verb.verb === "returnCopy") {
+            const front = fronts.get(verb.crew);
+            if (!front) return removedCrew;
+            return yield* front.steer(threadId, verb);
+          }
           const meant = crewOfVerb(yield* verbCrews, verb);
           if (meant.kind === "refused") return { text: meant.text, isError: true };
           const front = yield* frontOf(meant.kind === "crew" ? meant.id : yield* shownCrew);

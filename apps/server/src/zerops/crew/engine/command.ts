@@ -138,6 +138,13 @@ export type MateChangesRead = ReadonlyArray<MateDraftChange> | null;
 
 export type CrewInput =
   | {
+      readonly _tag: "ReturnCopy";
+      readonly caller: ConversationId;
+      readonly run: string;
+      readonly handle: string;
+      readonly ref: string;
+    }
+  | {
       readonly _tag: "Press";
       readonly press: CrewCommand;
       readonly door: DoorAnswer;

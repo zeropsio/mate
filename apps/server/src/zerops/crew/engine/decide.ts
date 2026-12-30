@@ -29,8 +29,14 @@ import { observed } from "./decide.observed.ts";
 import { readCopyAgain, readDeploy, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
-import { askAgainForCopies } from "./decide.copies.ts";
-import { boardTaskStopped, releaseOnceStarted, tellTaskProgress, usageRead } from "./decide.run.ts";
+import { askAgainForCopies, returnCopy } from "./decide.copies.ts";
+import {
+  followReport,
+  boardTaskStopped,
+  releaseOnceStarted,
+  tellTaskProgress,
+  usageRead,
+} from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 import { crewNeedsYou } from "./project.ts";
 
@@ -39,6 +45,7 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
   try {
     handle(b, envelope.input);
     if (b.state.applied !== null) settle(b, (at) => crewNeedsYou(at, now).length > 0);
+    followReport(b);
     releaseOnceStarted(b);
     tellTaskProgress(b, state, crewNeedsYou);
   } catch (error) {
@@ -64,6 +71,9 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
 
 const handle = (b: Builder, input: CrewInput): void => {
   switch (input._tag) {
+    case "ReturnCopy":
+      b.reply = returnCopy(b, input);
+      return;
     case "Press":
       return pressed(
         b,

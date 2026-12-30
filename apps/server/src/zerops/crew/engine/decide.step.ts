@@ -100,6 +100,7 @@ export class Builder {
   }
   readonly effects: Array<CrewEffectDraft> = [];
   reply: ToolReply | undefined;
+  report?: Pick<NonNullable<RunRecord["reportOwed"]>, "to" | "sent" | "principal">;
   readonly taskIds: Array<string> = [];
 
   readonly envelope: CrewEnvelope;

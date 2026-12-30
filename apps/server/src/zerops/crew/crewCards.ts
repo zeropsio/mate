@@ -20,7 +20,7 @@ import type { CrewApplyChoice, CrewCard, CrewRunEnd, CrewRunEndReceipt } from "@
 import { CREW_CARD_OPENER, CREW_REPORT_OPENER, crewLandedGroups } from "@t3tools/shared/userAsk";
 
 import type { PromptVersions } from "./crewVersions.ts";
-import type { CrewAskInto, DeliverCommand } from "./engine/command.ts";
+import type { CrewAskInto, CrewEffectValues, DeliverCommand } from "./engine/command.ts";
 import type { RotationReason } from "./rotationDecision.ts";
 
 /** What changed under a crewmate: its prompt's brief or job, at the new version. */
@@ -227,6 +227,40 @@ const PERSON_STOPPED =
  */
 const NEXT_CREW =
   " Another crew starts after this one only if the person has pressed its card (crew_read_plan says it is up next): never say that one starts by itself.";
+
+export const returnWords = (
+  name: string,
+  handle: string,
+  answer: CrewEffectValues["crew.copy.release"],
+) => {
+  if (answer._tag === "lease-ended" || answer._tag === "removed") return "";
+  const work =
+    answer._tag === "lease-kept"
+      ? answer.unsaved
+      : answer._tag === "unlanded-commits"
+        ? { files: answer.files?.length ?? 0, names: answer.files, commits: answer.commits ?? 0 }
+        : undefined;
+  if (!work) return `The crew could not give ${name}'s copy back. What it holds is unknown.`;
+  const { files, commits } = work;
+  const kept = `${name} (@${handle}) kept its copy. It holds`;
+  if (!files && !commits)
+    return `${kept} work saved nowhere else. Check what it contains before doing anything with it.`;
+  const count = commits === 1 ? "one commit" : `${commits} commits`;
+  if (!files)
+    return `${kept} ${count} saved nowhere else. Check what ${commits === 1 ? "it contains" : "they contain"} and put finished work into the run's Draft.`;
+  const names =
+    work.names
+      ?.slice(0, 3)
+      .map((file) => "`" + JSON.stringify(file).slice(1, -1).replaceAll("`", "\\u0060") + "`") ??
+    [];
+  const more = files - names.length;
+  const list =
+    names.length === 0 ? "" : `, ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const held = `${kept} ${files === 1 ? "one file" : `${files} files`} saved nowhere else${list}`;
+  if (commits)
+    return `${held}, and ${count}. Put finished work into the run's Draft. Leave any file whose owner you cannot identify and ask the person.`;
+  return `${held}. If you cannot tell whose file it is, leave it there and ask the person.`;
+};
 
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {

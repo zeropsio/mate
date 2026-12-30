@@ -133,6 +133,12 @@ type LaneState =
 
 /** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service or lease. */
 export interface LaneRecord {
+  readonly retained?: {
+    readonly ref: EffectId;
+    readonly host: string;
+    readonly leaseId: string;
+    readonly run: string;
+  } | null;
   readonly state: LaneState;
   /** The setup command while `setting-up`; the reason while `failed`; who has the copies while `waiting`. */
   readonly detail: string | null;
@@ -579,6 +585,18 @@ export interface RunRecord {
    * the run landed, and may move the dev services it landed on (`handOver`). Absent before a report
    * went, and for a run that reports nowhere.
    */
+  readonly reportOwed?: {
+    readonly to: ConversationId;
+    readonly sent: { readonly text: string; readonly card: CrewCard };
+    readonly principal: Principal;
+    readonly deadline: number;
+    readonly copies: readonly {
+      readonly ref: string;
+      readonly handle: string;
+      readonly name: string;
+      readonly answer?: string;
+    }[];
+  } | null;
   readonly reported?: { readonly conversationId: ConversationId; readonly runId: RunId };
   /**
    * Its lead's finish was refused because what the run landed is no longer where the crew put it

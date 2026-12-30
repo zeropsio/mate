@@ -166,7 +166,7 @@ import {
 } from "./decide.turns.ts";
 import { midwayEnding } from "./decide.observed.ts";
 import { unattended } from "./decide.land.ts";
-import { copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
+import { retainedCopy, copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /**
  * The lead's wakes with no piece done and no word of a person's between them: more is a lead going
@@ -2879,7 +2879,8 @@ export const handOver = (
   | { readonly kind: "shipping"; readonly conversationId: ConversationId; readonly runId: RunId }
   | null => {
   if (state.run === null || isAtWork(state)) return null;
-  if (Object.values(state.effects).some(isRunReport)) return { kind: "telling" };
+  if (state.run.reportOwed || Object.values(state.effects).some(isRunReport))
+    return { kind: "telling" };
   const reported = state.run.reported;
   return reported === undefined ? null : { kind: "shipping", ...reported };
 };
@@ -2907,7 +2908,10 @@ export const reportLateLanding = (b: Builder, task: TaskRecord): void => {
   if (run === null || run.state !== "stopped") return;
   if (!runTasks(b.state, run).some(({ id }) => id === task.id)) return;
   const tasks = pieceTasks(b.state, run);
+  issueReport(b);
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
+  if (b.report) sendReport(b, run, b.report);
+  delete b.report;
 };
 
 /** The conversation a run reports to when it ends: its card's, never the crew's own; else none. */
@@ -3094,8 +3098,92 @@ const reportRun = (
     places,
   });
   const principal = withAsker(crewAs(run), askerOver(run, tasksOfRun(b.state, run)));
-  // The Mate hands over what a run in a Draft landed there: its turn works on that Draft.
-  tellMate(b, to, sent, principal, run.draft?.number);
+  b.report = { to, sent, principal };
+};
+
+/** The Mate hands over what a run in a Draft landed there: its turn works on that Draft. */
+const sendReport = (
+  b: Builder,
+  run: RunRecord,
+  { to, sent, principal }: NonNullable<Builder["report"]>,
+): void => tellMate(b, to, sent, principal, run.draft?.number);
+
+/** A run's report waits for the copies its end asked back, until its stored deadline at most. */
+export const followReport = (b: Builder): void => {
+  const run = b.state.run;
+  if (!run) return;
+  if (b.report) {
+    const pending = Object.entries(b.state.effects);
+    const copies = membersInOrder(b.state).flatMap((member) => {
+      const release = pending.find(
+        ([, effect]) =>
+          effect.payload.kind === "crew.copy.release" &&
+          effect.handle === member.handle &&
+          effect.host === member.host &&
+          (effect.payload.lease?.id ?? null) === member.leaseId,
+      );
+      return release ? [{ ref: release[0], handle: member.handle, name: member.displayName }] : [];
+    });
+    if (!copies.length) {
+      return sendReport(b, run, b.report);
+    }
+    b.emit({
+      _tag: "RunUpdated",
+      set: { reportOwed: { ...b.report, copies, deadline: b.now + 120_000 } },
+    });
+  }
+  const owed = b.state.run?.reportOwed;
+  if (!owed) return;
+  if (b.now < owed.deadline && owed.copies.some((copy) => copy.answer === undefined)) {
+    b.arm("run-report", run.id, owed.deadline, { kind: "engine" });
+  } else issueReport(b);
+};
+
+export const issueReport = (b: Builder): void => {
+  const run = b.state.run;
+  const owed = run?.reportOwed;
+  if (!run || !owed) return;
+  b.cancel("run-report", run.id, "The crew has finished its report.");
+  b.emit({ _tag: "RunUpdated", set: { reportOwed: null } });
+  if (run.reported || Object.values(b.state.effects).some(isRunReport)) return;
+  const paragraphs = [owed.sent.text];
+  for (const { handle, name, ref, answer } of owed.copies) {
+    if (answer === "") continue;
+    paragraphs.push(
+      answer ??
+        `The crew has not heard whether ${name}'s copy was given back. Check its current state before doing anything with it.`,
+    );
+    const member = b.state.members[handle];
+    if (
+      answer === undefined &&
+      member?.lane?.state === "releasing" &&
+      member.leaseId &&
+      member.host &&
+      b.state.effects[ref]
+    ) {
+      const retained = {
+        run: run.id,
+        ref: EffectId.make(ref),
+        host: member.host,
+        leaseId: member.leaseId,
+      };
+      b.emit({ _tag: "CrewmateUpdated", handle, set: { lane: { ...member.lane, retained } } });
+    }
+    if (answer && member && retainedCopy(member, run.id)?.ref === ref) {
+      paragraphs.push(
+        `Once its work is safe, call crew_return_copy with crew="${crewIdOfOwner(b.state.ownerId)}", run="${run.id}", handle="${handle}" and ref="${ref}". The crew will ask for that copy back again.`,
+      );
+    }
+  }
+  if (
+    paragraphs.length > 1 ||
+    owed.sent.card.runEnd?.end.kind === "draft" ||
+    owed.sent.card.runEnd?.landed.length
+  )
+    paragraphs.push(
+      "Before shipping, check whether this conversation already put the work into a Draft. Use that Draft if it did. If a head changed, leave it alone and say what changed. Never discard work to free a copy.",
+    );
+  sendReport(b, run, { ...owed, sent: { ...owed.sent, text: paragraphs.join("\n\n") } });
 };
 
 /**

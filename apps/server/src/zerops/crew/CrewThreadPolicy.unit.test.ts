@@ -412,17 +412,23 @@ it.effect(
           "crew_read_plan",
           "crew_answer",
           "crew_start_again",
+          "crew_return_copy",
           "crew_change",
           "crew_remove",
         ]);
         expect(yield* policy.toolsFor({ threadId: CREW_THREAD, instanceId: INSTANCE })).toEqual([]);
         const [tell, stop, finish] = personTools;
+        const copy = { crew: "build", run: "run-7", handle: "backend", ref: "return-12" };
+        const giveBack = personTools.find((tool) => tool.name === "crew_return_copy")!;
+        expect((yield* giveBack.run({ ...copy, ref: " " })).isError).toBe(true);
+        yield* giveBack.run(copy);
         yield* tell!.run({ words: "Keep going with the original plan." });
         yield* stop!.run({});
         yield* finish!.run({ crew: "Build crew" });
         yield* tell!.run({ words: "The models are in.", own: true });
         expect((yield* tell!.run({ words: "  " })).isError).toBe(true);
         expect(yield* Ref.get(calls)).toEqual([
+          ["steer", PERSON_THREAD, { verb: "returnCopy", ...copy }],
           ["steer", PERSON_THREAD, { verb: "tell", words: "Keep going with the original plan." }],
           ["steer", PERSON_THREAD, { verb: "stop" }],
           ["steer", PERSON_THREAD, { verb: "finish", crew: "Build crew" }],

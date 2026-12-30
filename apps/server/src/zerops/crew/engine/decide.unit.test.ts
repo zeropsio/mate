@@ -65,6 +65,7 @@ import {
   pieceTasks,
   runProgress,
 } from "./decide.run.ts";
+import { retainedCopy } from "./decide.copies.ts";
 import { heldBoardTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeDeliver } from "./effects/deliver.ts";
@@ -4314,6 +4315,126 @@ const finishedInDraft = (...others: ReadonlyArray<CrewMemberSpec>) => {
   return { w, pressFinish, reports, pushes };
 };
 
+const endWithReturns = (stop = false) => {
+  const { w } = finishedInDraft();
+  w.poolLends = false;
+  if (stop) w.press({ _tag: "stop", runId: w.state.run!.id });
+  else w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  return w;
+};
+
+const reportTexts = (w: CrewWorld) =>
+  w.delivered.flatMap(({ command }) =>
+    command._tag === "Send" && command.card?.kind === "run-end" ? [command.text] : [],
+  );
+
+const keptWork = {
+  _tag: "lease-kept",
+  reason: "private diagnostic",
+  unsaved: { files: 1, names: ["upload.png"], commits: 1 },
+} as const;
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | owed.copies.some((copy) => copy.answer === undefined) → false
+it("CD-REPORTCOPIES: The report follows the returns and names the work that stayed", () => {
+  for (const stop of [false, true]) {
+    const w = endWithReturns(stop);
+    expect(reportTexts(w)).toHaveLength(0);
+    w.state = JSON.parse(JSON.stringify(w.state));
+    w.settle("crew.copy.release", "backend", keptWork);
+    expect(reportTexts(w)).toHaveLength(1);
+    expect(reportTexts(w)[0]).toContain(
+      "one file saved nowhere else, `upload.png`, and one commit",
+    );
+    expect(reportTexts(w)[0]).not.toContain(keptWork.reason);
+    expect(w.state.lastError).toBeNull();
+    expect(w.armed("run-report")).toEqual([]);
+  }
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.arm("run-report", run.id, owed.deadline, → b.arm("run-report", run.id, b.now + 120_000,
+it("CD-REPORTCLOCK: A restart or a late answer cannot extend or repeat the report", () => {
+  const w = endWithReturns();
+  const key = w.state.run!.id;
+  const dueAt = w.now + 120_000;
+  expect(w.armed("run-report")).toEqual([{ key, dueAt }]);
+  w.state = JSON.parse(JSON.stringify(w.state));
+  w.fire("run-report", key);
+  restarted(w.advance(110_000));
+  expect(w.armed("run-report")).toEqual([{ key, dueAt }]);
+  w.advance(10_000).fire("run-report", key);
+  expect(reportTexts(w)[0]).toContain("has not heard whether");
+  expect(reportTexts(w)[0]).not.toContain("crew_return_copy");
+  w.settle("crew.copy.release", "backend", keptWork);
+  expect(w.state.lastError?.text).toContain("upload.png");
+  expect(reportTexts(w)).toHaveLength(1);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | state.run.reportOwed || Object.values(state.effects).some(isRunReport) → Object.values(state.effects).some(isRunReport)
+it("CD-REPORTTURN: The next crew waits from the end through shipping", () => {
+  const w = new CrewWorld().apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  for (const handle of ["backend", "frontend"])
+    w.settle("crew.tree.start", handle, { kind: "already-there" });
+  w.poolLends = false;
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.settle("crew.copy.release", "backend", { _tag: "removed" });
+  expect(handOver(w.state)).toEqual({ kind: "telling" });
+  expect(reportTexts(w)).toHaveLength(0);
+  w.fail("crew.copy.release", "frontend", "failed");
+  expect(reportTexts(w)[0]).toContain("What it holds is unknown.");
+  expect(handOver(w.state)).toEqual({ kind: "telling" });
+  w.state = JSON.parse(JSON.stringify(w.state));
+  w.settleAll(
+    "crew.deliver",
+    (command) => command._tag === "Send" && command.card?.kind === "run-end",
+    { runId: "shipping" },
+  );
+  expect(handOver(w.state)).toEqual({
+    kind: "shipping",
+    conversationId: "mate-thread",
+    runId: "shipping",
+  });
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | kept.leaseId !== member.leaseId → false
+it("CD-RETURNASK: Only the reporting Mate can ask for this idle copy again", () => {
+  const w = endWithReturns();
+  const ref = w.pending("crew.copy.release", "backend")!.effectId;
+  w.settle("crew.copy.release", "backend", keptWork);
+  expect(reportTexts(w)[0]).toContain(`ref="${ref}"`);
+  const ask = (caller = "mate-thread") => {
+    w.tell({
+      _tag: "ReturnCopy",
+      caller: ConversationId.make(caller),
+      run: w.state.run!.id,
+      handle: "backend",
+      ref,
+    });
+    return w.reply();
+  };
+  expect(ask("other")?.isError).toBe(true);
+  const kept = w.state;
+  w.state = {
+    ...kept,
+    members: { ...kept.members, backend: { ...kept.members.backend!, leaseId: "replacement" } },
+  };
+  expect(ask()?.isError).toBe(true);
+  expect(w.pending("crew.copy.release")).toBeUndefined();
+  w.state = kept;
+  restarted(w);
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "held" } });
+  const again = w.pending("crew.copy.release", "backend")!.effectId;
+  expect(ask()?.text).toContain("already asking");
+  w.settle("crew.copy.release", "backend", keptWork);
+  expect(retainedCopy(w.state.members.backend!, w.state.run!.id)?.ref).toBe(again);
+  w.state = kept;
+  expect(ask()?.isError).toBe(false);
+  expect(ask()?.text).toContain("already asking");
+  expect(w.effects.filter((x) => x.kind === "crew.copy.release")).toHaveLength(1);
+  w.settle("crew.copy.release", "backend", { _tag: "removed" });
+  expect(ask()?.text).toContain("already gone back");
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts | open: isAtWork(state), → open: runningRun(state) !== undefined,
 it("CD-RUNPHASE: The run names its phase and working turn from setup through hand-back", () => {
   const w = new CrewWorld().apply(home(lead(), writer("backend")));
@@ -4426,6 +4547,7 @@ it("CD-RUNREPLAY: Yesterday's run replays into the same turn, waits and report",
   }
   w.state = log.reduce(evolveCrew, before);
   restarted(w);
+  w.settle("crew.copy.release", "backend", { _tag: "removed" });
   w.press({ _tag: "finish", runId });
   expect([seen, reports().length, w.rejection()]).toEqual([
     [
@@ -4555,7 +4677,7 @@ const toMateAbout = (w: CrewWorld) =>
       : [],
   );
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   tellMate(b, to, sent, principal, run.draft?.number); →   tellMate(b, to, sent, principal);
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | ): void => tellMate(b, to, sent, principal, run.draft?.number); → ): void => tellMate(b, to, sent, principal);
 it("CD-REPORTDRAFT: What the crew tells its Mate about the Draft its run works in names that Draft: the run's report and its copy left behind the Draft; a builder's question of the platform names none; breaks: the Mate's turn that pushes a finished run's last pieces to its Draft is about nothing, so the Draft offers Accept and merge, and the push voids the Accept", () => {
   const { w } = finishedInDraft();
   w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
@@ -5099,7 +5221,7 @@ it("CD-COPYNOPOOL: A builder applied before crews had pools, its record naming n
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     set: { lane: { ...lane, state: "kept", detail: null } }, →     set: { lane: { ...lane, state: "ready", detail: null } },
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     set: { lane: { ...lane, retained, state: "kept", detail: null } }, →     set: { lane: { ...lane, retained, state: "ready", detail: null } },
 it("CD-COPYKEPT: A pool builder's copy whose giving back is refused for the work it holds stays held and the crew says so, is not asked back again as the crew moves on, and is its builder's copy again at the next run's start; breaks: the crew asks for the same copy back after every event, or a run starts its builder on a new copy without its work", () => {
   const w = keptOnPool();
   const releases = () => w.effects.filter((effect) => effect.kind === "crew.copy.release").length;

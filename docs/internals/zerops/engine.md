@@ -222,6 +222,12 @@ person's end them.
 - Up next also holds its Draft. Up next and setup hold a Board task as waiting. A started run works it.
   A stopped start keeps its Board claim while the crew owes its first word. A proposal stays claimed through a stopped run.
   A Mate update waits for operations and the engine to drain.
+- A run's end asks for its idle pool copies back, and its report waits for those answers, at most two minutes from the end.
+  The report goes once and names the work each kept copy holds; a return with no answer by then is said as unheard. The
+  deadline is stored, so a restart neither extends it nor sends a second report, and the next crew waits throughout.
+- Only the conversation that got the report can ask for a kept copy back again, with `crew_return_copy`, by the return
+  that kept it. The crew then asks as it always does: a copy with work saved nowhere else stays. A removed builder's
+  copy is the person's to drop.
 
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on

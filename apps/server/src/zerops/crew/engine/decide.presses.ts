@@ -114,6 +114,7 @@ import {
 } from "./decide.home.ts";
 import { copyAtHand, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
+  issueReport,
   pauseRun,
   startRun,
   requireRun,
@@ -1403,6 +1404,7 @@ const removeCrew = (
   if (unlanded.length > 0 && discardUnlanded && drops === undefined)
     throw pageOutOfDate("the crew");
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
+  issueReport(b);
   for (const member of members) takeOffCrew(b, member, letGo(member));
   for (const [id, wake] of Object.entries(b.state.wakes)) {
     if (wake.word !== undefined) continue;

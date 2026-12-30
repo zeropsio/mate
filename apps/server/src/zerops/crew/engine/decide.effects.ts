@@ -11,7 +11,7 @@ import {
   EDITED_AFTER_CHECK,
   MOVED_AFTER_CHECK,
 } from "../crewMachines.ts";
-import { crewDeliveryFailed } from "../crewCards.ts";
+import { crewDeliveryFailed, returnWords } from "../crewCards.ts";
 import { laneBranch } from "../crewLanes.ts";
 import { takenLandedWords, taskCard } from "./cards.ts";
 import {
@@ -208,7 +208,10 @@ export const settled = (
       return goalOnceBegun(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
     case "crew.copy.release":
       if (member === undefined) return;
-      return goalOnceBegun(b, copyReleased(b, member, valueOf("crew.copy.release", value)));
+      return goalOnceBegun(
+        b,
+        copyReleased(b, effectId, pending, member, valueOf("crew.copy.release", value)),
+      );
     case "crew.tree.handBack":
       return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
     case "crew.draft.copy":
@@ -765,10 +768,28 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
  */
 const copyReleased = (
   b: Builder,
+  effectId: EffectId,
+  pending: PendingEffect,
   member: MemberRecord,
   answer: CrewEffectValues["crew.copy.release"],
 ): StartingRun | undefined => {
-  const lane = member.lane!;
+  const asked = pending.payload;
+  const lane = member.lane;
+  if (
+    asked.kind !== "crew.copy.release" ||
+    lane?.state !== "releasing" ||
+    member.host !== asked.host ||
+    member.leaseId !== (asked.lease?.id ?? null)
+  )
+    return;
+  const run = b.state.run;
+  const owed = run?.reportOwed;
+  const copy = owed?.copies.find((item) => item.ref === effectId);
+  if (owed && copy) {
+    const words = returnWords(copy.name, copy.handle, answer);
+    const copies = owed.copies.map((item) => (item === copy ? { ...copy, answer: words } : item));
+    b.emit({ _tag: "RunUpdated", set: { reportOwed: { ...owed, copies } } });
+  }
   const atWork = isAtWork(b.state);
   if (answer._tag === "removed" || answer._tag === "lease-ended") {
     b.emit({ _tag: "CopyGivenBack", handle: member.handle });
@@ -778,7 +799,7 @@ const copyReleased = (
   const why =
     answer._tag === "lease-kept" ? leaseKeptWords(answer.unsaved) : "it holds work not landed yet.";
   const text = `@${member.handle} keeps its copy of the code: ${why}`;
-  b.emit({ _tag: "ErrorNoted", text, about: `copy:${member.handle}` });
+  if (!copy) b.emit({ _tag: "ErrorNoted", text, about: `copy:${member.handle}` });
   if (atWork) {
     b.emit({
       _tag: "CrewmateUpdated",
@@ -787,10 +808,14 @@ const copyReleased = (
     });
     return copySettledWhileStarting(b, b.state.members[member.handle]!);
   }
+  const retained =
+    run && (copy || lane.retained?.run === run.id) && member.leaseId
+      ? { run: run.id, ref: effectId, host: member.host, leaseId: member.leaseId }
+      : null;
   b.emit({
     _tag: "CrewmateUpdated",
     handle: member.handle,
-    set: { lane: { ...lane, state: "kept", detail: null } },
+    set: { lane: { ...lane, retained, state: "kept", detail: null } },
   });
   return undefined;
 };
@@ -875,7 +900,10 @@ const failedForGood = (
     return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: "" }));
   }
   if (pending.kind === "crew.copy.release" && member !== undefined) {
-    return goalOnceBegun(b, copyReleased(b, member, { _tag: "lease-kept", reason: "failed" }));
+    return goalOnceBegun(
+      b,
+      copyReleased(b, effectId, pending, member, { _tag: "lease-kept", reason: "failed" }),
+    );
   }
   if (pending.kind === "crew.lane.remove") {
     return copyKept(b, pending, { _tag: "lease-kept", reason: "failed" });

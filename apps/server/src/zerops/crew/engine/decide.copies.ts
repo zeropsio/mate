@@ -12,6 +12,7 @@ import {
   hostFrozen,
   isAtWork,
   isFree,
+  isCopyUnread,
   laneShown,
   membersInOrder,
   openTaskOf,
@@ -20,6 +21,7 @@ import {
   type MemberRecord,
 } from "./state.ts";
 import { landingsToRead } from "./shipReads.ts";
+import type { CrewInput, ToolReply } from "./command.ts";
 import { type Builder, laneEnvironmentOf } from "./decide.step.ts";
 
 export const createLane = (b: Builder, member: MemberRecord): void => {
@@ -127,7 +129,7 @@ export const copyAtHand = (b: Builder, member: MemberRecord): boolean => {
     b.emit({
       _tag: "CrewmateUpdated",
       handle: member.handle,
-      set: { lane: { ...lane, state: "ready", detail: null } },
+      set: { lane: { ...lane, retained: null, state: "ready", detail: null } },
     });
     return true;
   }
@@ -176,29 +178,84 @@ export const giveBackIdleCopies = (b: Builder): void => {
       continue;
     }
     if (state !== "ready" && state !== "failed" && state !== "missing") continue;
-    if (
-      !isFree(b.state, member.handle) ||
-      laneShown(b.state, member.handle) ||
-      hostFrozen(b.state, member.host)
-    ) {
-      continue;
-    }
+    if (!idleCopy(b.state, member)) continue;
     handovers ??= landingsToRead(b.state, b.now, "handover");
-    if (handovers.has(member.host)) continue;
-    b.emit({
-      _tag: "CrewmateUpdated",
-      handle: member.handle,
-      set: { lane: { ...member.lane!, state: "releasing", detail: null } },
-    });
-    b.effect(
-      {
-        kind: "crew.copy.release",
-        handle: member.handle,
-        host: member.host,
-        ...(member.leaseId === null ? { pool: member.pool } : { lease: { id: member.leaseId } }),
-      },
-      member.handle,
-      { handle: member.handle, host: member.host },
-    );
+    if (!handovers.has(member.host)) releaseCopy(b, member);
   }
+};
+
+const idleCopy = (state: CrewState, member: MemberRecord) =>
+  isFree(state, member.handle) &&
+  !laneShown(state, member.handle) &&
+  !hostFrozen(state, member.host);
+
+const releaseCopy = (b: Builder, member: MemberRecord) => {
+  if (member.host === null || member.pool === null) return;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: { lane: { ...member.lane!, state: "releasing", detail: null } },
+  });
+  b.effect(
+    {
+      kind: "crew.copy.release",
+      handle: member.handle,
+      host: member.host,
+      ...(member.leaseId === null ? { pool: member.pool } : { lease: { id: member.leaseId } }),
+    },
+    member.handle,
+    { handle: member.handle, host: member.host },
+  );
+};
+
+export const retainedCopy = (member: MemberRecord, run: string) => {
+  const kept = member.lane?.retained;
+  if (!kept || kept.run !== run || kept.host !== member.host || kept.leaseId !== member.leaseId)
+    return;
+  return kept;
+};
+
+export const wrongCaller = {
+  isError: true,
+  text: "Only the Mate conversation that received this run's report can ask for its copy back.",
+};
+export const removedCrew = {
+  isError: true,
+  text: "That crew has been removed. Only the person can drop a copy it left behind.",
+};
+
+export const returnCopy = (
+  b: Builder,
+  input: Extract<CrewInput, { _tag: "ReturnCopy" }>,
+): ToolReply => {
+  const { run, members, applied } = b.state;
+  if (!applied) return removedCrew;
+  if (!run || run.from?.conversationId !== input.caller) return wrongCaller;
+  const member = members[input.handle];
+  const name = member?.displayName ?? "@" + input.handle;
+  const changed = {
+    isError: true,
+    text: `That is no longer the copy ${name} kept for this run. Read the crew's plan again.`,
+  };
+  if (!member || member.kind !== "writer" || member.pool === null || input.run !== run.id)
+    return changed;
+  if (member.lane?.state === "unheld")
+    return { isError: false, text: `${name}'s copy has already gone back.` };
+  if (!member.host || !member.leaseId || isCopyUnread(b.state, input.handle))
+    return {
+      isError: true,
+      text: `The crew could not check ${name}'s copy. Leave it where it is.`,
+    };
+  if (retainedCopy(member, run.id)?.ref !== input.ref) return changed;
+  if (member.lane?.state === "releasing")
+    return { isError: false, text: `The crew is already asking for ${name}'s copy back.` };
+  if (
+    member.lane?.state !== "kept" ||
+    copyNeeded(b.state, member) ||
+    !idleCopy(b.state, member) ||
+    landingsToRead(b.state, b.now, "handover").has(member.host)
+  )
+    return { isError: true, text: `${name} still needs this copy. Leave it with ${name}.` };
+  releaseCopy(b, member);
+  return { isError: false, text: `The crew is asking for ${name}'s copy back.` };
 };

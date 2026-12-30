@@ -101,6 +101,7 @@ type CrewMateToolName =
   | "crew_read_plan"
   | "crew_answer"
   | "crew_start_again"
+  | "crew_return_copy"
   | "crew_change"
   | "crew_remove";
 
@@ -741,6 +742,20 @@ const startAgain: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   verb: (input) => ({ verb: "startAgain", ...crewNamed(input) }),
 };
 
+const ReturnCopyInput = Schema.Struct({
+  crew: TrimmedNonEmptyString,
+  run: TrimmedNonEmptyString,
+  handle: TrimmedNonEmptyString,
+  ref: TrimmedNonEmptyString,
+});
+const returnCopy: CrewMateToolDefinition<typeof ReturnCopyInput.Type> = {
+  name: "crew_return_copy",
+  description:
+    "Ask the crew to return a kept copy once its work is safe. Use the crew ID, run, handle and ref from the report or crew_read_plan. Never discard work or repeat a request against an unchanged refusal.",
+  input: ReturnCopyInput,
+  verb: ({ crew, run, handle, ref }) => ({ verb: "returnCopy", crew, run, handle, ref }),
+};
+
 const ChangeInput = Schema.Struct({
   ...CREW_NAMED,
   crewmate: TrimmedNonEmptyString.annotate({
@@ -824,6 +839,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(readPlan),
   prepareMate(answer),
   prepareMate(startAgain),
+  prepareMate(returnCopy),
   prepareMate(change),
   prepareMate(removeCrew),
 ];
