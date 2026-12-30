@@ -122,6 +122,8 @@ import {
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { subscribeChanges } from "./zeropsChanges.ts";
+import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { AUTOMATED_MODEL_SELECTION, ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { mainConversationAgent, pickReadyAgentWithoutSignIn } from "./ZeropsBootstrapModel.ts";
@@ -672,6 +674,14 @@ export const make = Effect.gen(function* () {
       });
     });
   const taken = yield* makeTakenTaskDelivery(takenAgent);
+  const logins = yield* ZeropsLogins;
+  const changed = yield* subscribeChanges([
+    signers.changes,
+    agentAuth.changes,
+    logins.changes,
+    engine.runEnds,
+  ]);
+  yield* Effect.forkScoped(Effect.forever(taken.resumeBriefs.pipe(Effect.andThen(changed))));
   // The task taken last in the tasks' one conversation, or seen there newest since the Mate began.
   let current: string | undefined;
   // One frame at a time: two told at once never both pass the one-task check.

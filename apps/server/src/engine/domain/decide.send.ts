@@ -38,6 +38,7 @@ import { cutWork, queueRun, sayAgain } from "./decide.queue.ts";
 import { admitNext, endRun, actsForSomeone, refuseAnothers } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto, steerSession, steerWords } from "./decide.steer.ts";
+import { loginBrief } from "./loginBrief.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
 import { isUsageWake } from "./evolve.ts";
@@ -81,6 +82,17 @@ export const send = (
   // A press that goes on with the run that broke off joins it: it works on what that run did.
   const continues =
     command.continues === undefined ? undefined : continuable(b.state, command.continues);
+  if (command.afterSignIn !== undefined) {
+    const brief = continues && loginBrief(b.state, continues.id, b.now);
+    if (
+      brief === undefined ||
+      brief.take !== command.afterSignIn ||
+      b.envelope.principal.kind !== "person" ||
+      brief.principal.subject !== b.envelope.principal.subject ||
+      b.envelope.commandId !== brief.commandId
+    )
+      throw new Rejected("nothing-to-continue");
+  }
   // The agent hears the context with the words; the person's item keeps only what they typed.
   const from = command.from ?? TYPED;
   const told = calledWith(

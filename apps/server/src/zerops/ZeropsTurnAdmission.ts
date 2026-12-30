@@ -195,12 +195,13 @@ export class ZeropsTurnAdmission extends Context.Service<
      * `instanceId` (D6): the Mate engine's admission, which names its instance. A run that
      * `opens` HQ's notice of a change starts only while HQ still asks it of this Mate.
      *
-     * HQ is asked for the person's standing by a crew turn and by a Mate's message whose run
-     * `opens`. A caller that passes `standing` answers it instead.
+     * Crew turns and new Mate messages ask HQ for standing unless the caller supplies it.
+     * An automatic retry of a Board brief always asks HQ.
      *
      * Answers whose login the run spends (`WhoseLogin` of `engine/ports.ts`), as `keepsLogin` does.
      */
     readonly admitRun: (input: {
+      readonly briefLogin?: string;
       readonly instanceId: string;
       readonly principal: TurnPrincipal;
       readonly opens?: boolean;
@@ -346,6 +347,7 @@ export const make = Effect.gen(function* () {
     instanceId,
     principal,
     opens,
+    briefLogin,
     standing: standingFrom = principal.kind === "crew" || opens === true
       ? signerStanding.standing
       : () => Effect.succeed("unasked" as const),
@@ -353,9 +355,15 @@ export const make = Effect.gen(function* () {
     if (!isZeropsEnvironment(config)) return undefined;
     yield* untilNotOnlyHanded(mateKey);
     const target = yield* targetOf(instanceId, principal);
-    const standing = asksStanding(principal, target)
-      ? yield* standingFrom(principal.kind === "crew" ? principal.startedBy : principal.ownerUserId)
-      : undefined;
+    const taker = briefLogin === undefined ? undefined : principalUserId(principal);
+    const standing =
+      taker !== undefined
+        ? yield* signerStanding.current(taker)
+        : asksStanding(principal, target)
+          ? yield* standingFrom(
+              principal.kind === "crew" ? principal.startedBy : principal.ownerUserId,
+            )
+          : undefined;
     const organizationKeyOnly = principal.kind === "task" || (yield* automation.automated);
     // The message a Mate's run works, as the work owner holds it; unreadable, the door cannot say now.
     const mateMessage =
@@ -372,6 +380,7 @@ export const make = Effect.gen(function* () {
           )
         : undefined;
     const verdict = admissionVerdict({
+      ...(briefLogin === undefined ? {} : { briefLogin }),
       principal,
       target,
       standing,

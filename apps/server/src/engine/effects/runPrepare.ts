@@ -30,6 +30,7 @@ import { makeAdmit } from "./admission.ts";
 import { failed, ok } from "./shared.ts";
 
 interface Payload {
+  readonly briefLogin?: string;
   readonly runId: string;
   readonly instanceId: string | null;
   readonly principal: Principal;

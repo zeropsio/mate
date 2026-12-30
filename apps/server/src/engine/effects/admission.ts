@@ -29,6 +29,7 @@ interface Answer {
 }
 
 interface Asked {
+  readonly briefLogin?: string;
   readonly instanceId: string | null;
   readonly principal: Principal;
   readonly trigger: RunTrigger;
@@ -38,8 +39,13 @@ const askOf =
   (
     door: (input: Asked & { readonly instanceId: string }) => Effect.Effect<WhoseLogin, RunRefused>,
   ) =>
-  ({ instanceId, principal, trigger }: Asked): Effect.Effect<Answer> =>
-    door({ instanceId: instanceId ?? "", principal, trigger }).pipe(
+  ({ instanceId, principal, trigger, briefLogin }: Asked): Effect.Effect<Answer> =>
+    door({
+      instanceId: instanceId ?? "",
+      principal,
+      trigger,
+      ...(briefLogin === undefined ? {} : { briefLogin }),
+    }).pipe(
       Effect.map((login): Answer => ({ refused: null, ...(login === undefined ? {} : { login }) })),
       Effect.catchTags({
         RunRefused: (refusal): Effect.Effect<Answer> =>

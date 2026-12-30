@@ -83,10 +83,15 @@ export const zeropsRunAdmission = Layer.effect(
         : Effect.succeed(turnPrincipal);
     };
     return RunAdmission.of({
-      admit: ({ instanceId, principal, trigger }) =>
+      admit: ({ instanceId, principal, trigger, briefLogin }) =>
         Effect.flatMap(actingFor(principal, trigger), (acting) =>
           admission
-            .admitRun({ instanceId, principal: acting, opens: trigger.kind === "person" })
+            .admitRun({
+              instanceId,
+              principal: acting,
+              opens: trigger.kind === "person",
+              ...(briefLogin === undefined ? {} : { briefLogin }),
+            })
             .pipe(Effect.mapError(runRefused)),
         ),
       keeps: ({ instanceId, principal, trigger }) =>

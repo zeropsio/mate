@@ -374,6 +374,7 @@ const ZeropsHqLinkLive = Layer.unwrap(
   // The tasks HQ hands this Mate, worked on the very engine the merge runs.
   Layer.provide(
     ZeropsTasksModule.layer.pipe(
+      Layer.provide(ZeropsLoginsLive),
       Layer.provide(providerInstancesLayer),
       Layer.provide(ZeropsTaskLedgerModule.layer),
       Layer.provide(ZeropsCommitAuthorModule.layer),

@@ -25,6 +25,8 @@ import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
+import { ZeropsLogins, unavailable } from "./ZeropsLogins.ts";
+import { memorySignInStore, ZeropsSignIns } from "./zeropsSignIns.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAutomation, AUTOMATED_MODEL_SELECTION } from "./ZeropsAutomation.ts";
 import { ZeropsCommitAuthor } from "./ZeropsCommitAuthor.ts";
@@ -145,8 +147,10 @@ const tasks = (
       Layer.mock(ZeropsMateState)({
         current: Effect.succeed({ changes: [{ number: 3, repos: [{ repo: "appdev" }] }] } as never),
       }),
-      Layer.mock(ZeropsAgentAuth)({}),
-      Layer.mock(ZeropsProjectSigners)({}),
+      Layer.effect(ZeropsSignIns, memorySignInStore()),
+      Layer.effect(ZeropsLogins, unavailable),
+      Layer.mock(ZeropsAgentAuth)({ changes: Stream.empty }),
+      Layer.mock(ZeropsProjectSigners)({ changes: Stream.empty }),
       Layer.mock(ZeropsMateOwner)({}),
       Layer.mock(ZeropsMateKey)({}),
       FetchHttpClient.layer,

@@ -50,13 +50,14 @@ export type AdmissionTarget =
     };
 
 export interface AdmissionFacts {
+  readonly briefLogin?: string;
   readonly principal: TurnPrincipal;
   readonly target: AdmissionTarget;
   /** Only the organization's API key may run: an automated Mate, or a task's run anywhere. */
   readonly organizationKeyOnly: boolean;
   /**
-   * HQ's standing of the person whose sign-in the run would spend, read only where `asksStanding`
-   * holds. `undefined`: HQ could not say. `unasked`: this caller starts nothing, so it did not ask.
+   * HQ's standing of the person whose sign-in the run would spend.
+   * Automatic Board retries require a fresh answer. `undefined`: HQ could not say. `unasked`: this caller starts nothing, so it did not ask.
    */
   readonly standing: SignerStanding | "unasked" | undefined;
   /** The message the Mate took from HQ, read by id for a message run; none once its end was acknowledged. */
@@ -324,13 +325,29 @@ export function asksStanding(
 
 /** What admits any turn on its login: its starter's standing, the organization's key, its sign-in. */
 function turnVerdict({
+  briefLogin,
   principal,
   target,
   standing,
   organizationKeyOnly,
 }: AdmissionFacts): AdmissionVerdict {
   // Only `may` lets a run spend the sign-in of a person who is away. Silence leaves standing undetermined.
-  if (asksStanding(principal, target)) {
+  if (briefLogin !== undefined) {
+    const login =
+      target.kind === "agent"
+        ? target.agentId
+        : target.kind === "login"
+          ? target.login.id
+          : undefined;
+    if (login !== briefLogin || !signedByPrincipal(target))
+      return {
+        _tag: "Refuse",
+        kind: "not-signed-in",
+        message: "Sign in again with the login that received this task.",
+      };
+    if (standing === "unasked") return { _tag: "Undetermined", message: ACCESS_UNCONFIRMED };
+  }
+  if (briefLogin !== undefined || asksStanding(principal, target)) {
     switch (standing) {
       case undefined:
         return { _tag: "Undetermined", message: ACCESS_UNCONFIRMED };

@@ -21,7 +21,7 @@ import {
   type RunId,
   type ServerSettingsError,
   type TakenTaskBrief,
-  type ZeropsUserId,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 import {
   HqAppTask,
@@ -52,6 +52,7 @@ import {
 import { engineShellOf } from "./engineOverview.ts";
 import { taskBriefPictures, type TaskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { ZeropsSignIns } from "./zeropsSignIns.ts";
 import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 
 /** How long one word waits on HQ before it is told again. */
@@ -66,7 +67,16 @@ const decodeOpenTasks = Schema.decodeUnknownEffect(
         state: HqAppTask.fields.state,
         stored: Schema.optionalKey(HqAppTask.fields.state),
         take: HqAppTask.fields.take,
-        taker: Schema.optionalKey(Schema.NullOr(Schema.Struct({ mateProjectId: Schema.String }))),
+        startedAt: Schema.optionalKey(HqAppTask.fields.startedAt),
+        taker: Schema.optionalKey(
+          Schema.NullOr(
+            Schema.Struct({
+              mateProjectId: Schema.String,
+              kind: Schema.optionalKey(Schema.String),
+              userId: Schema.optionalKey(ZeropsUserId),
+            }),
+          ),
+        ),
       }),
     ),
   }),
@@ -228,7 +238,13 @@ export const make = Effect.gen(function* () {
       if (task.taker == null) return { kind: "unread" } as const;
       if (task.taker.mateProjectId !== environment.projectId) return { kind: "over" } as const;
       if (take !== undefined && task.take === undefined) return { kind: "unread" } as const;
-      return { kind: take === undefined || task.take === take ? "taken" : "over" } as const;
+      if (take !== undefined && task.take !== take) return { kind: "over" } as const;
+      return {
+        kind: "taken",
+        ...(task.startedAt === null && task.taker.kind === "person" && task.taker.userId
+          ? { unbegunFor: zeropsSubjectOf(task.taker.userId) }
+          : {}),
+      } as const;
     }).pipe(
       Effect.timeout(TELL_WAIT),
       Effect.match({
@@ -318,6 +334,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   ) => Effect.Effect<ConversationAgent | undefined, ServerSettingsError>,
 ) {
   const engine = yield* MateEngine;
+  const signIns = yield* ZeropsSignIns;
   const { owner } = yield* ZeropsMateOwner;
   const hq = Option.getOrUndefined(yield* Effect.serviceOption(TakenTasks));
   const pictures = yield* MessagePictures;
@@ -454,25 +471,46 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       return false;
     });
 
-  /**
-   * Lets go of each take whose brief never reached the agent and whose task HQ says is no longer
-   * taken here: a task marked done, or merged, while the Mate was away or before HQ told a stop of
-   * it. One HQ says nothing of now is asked about on the next link.
-   */
-  const letGoEnded: Effect.Effect<void> = Effect.gen(function* () {
-    if (hq === undefined) return;
-    for (const taskId of yield* engine.unbegunTakes) {
-      const unbegun = yield* engine.taskTake(taskId);
-      if (unbegun === undefined) continue;
-      const standing = yield* hq.stillTaken(taskId, unbegun.take);
-      if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, unbegun));
-    }
-  }).pipe(
-    Effect.catchTags({
-      EngineStoreError: () => Effect.logWarning("Could not read the Board tasks not begun"),
-      DeliveryUnrecorded: () => Effect.logWarning("Could not let go of a Board task that ended"),
-    }),
-  );
+  const reconsider = (onLink: boolean) =>
+    Effect.gen(function* () {
+      if (hq === undefined) return;
+      const tasks = yield* engine.unbegunTakes;
+      if (tasks.length === 0) return;
+      const times = yield* signIns.signedAt;
+      const current = yield* signIns.load;
+      const signedAt = Object.fromEntries(
+        Object.entries(times).filter(([id]) => current[id] !== undefined),
+      );
+      for (const taskId of tasks) {
+        const unbegun = yield* engine.taskTake(taskId);
+        if (unbegun === undefined) continue;
+        const { conversationId, runId, take } = unbegun;
+        const retry =
+          unbegun.started || take === undefined
+            ? undefined
+            : yield* engine.loginBrief(conversationId, runId, take, signedAt);
+        if (!onLink && retry === undefined) continue;
+        const standing = yield* hq.stillTaken(taskId, take);
+        if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, unbegun));
+        if (
+          standing.kind === "taken" &&
+          retry !== undefined &&
+          standing.unbegunFor === retry.principal.subject &&
+          take !== undefined
+        )
+          yield* engine.deliver(
+            conversationId,
+            { _tag: "Send", text: "Try again.", continues: runId, afterSignIn: take },
+            retry.commandId,
+            retry.principal,
+          );
+      }
+    }).pipe(
+      Effect.catchTags({
+        EngineStoreError: () => Effect.logWarning("Could not read the Board tasks not begun"),
+        DeliveryUnrecorded: () => Effect.logWarning("Could not record a Board task change"),
+      }),
+    );
 
   /**
    * HQ's stop, or its put back, of a task: the conversation's take is released, and each of the
@@ -513,5 +551,5 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }),
     );
 
-  return { receive, stop, letGoEnded };
+  return { receive, stop, letGoEnded: reconsider(true), resumeBriefs: reconsider(false) };
 });

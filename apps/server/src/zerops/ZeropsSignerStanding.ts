@@ -64,6 +64,8 @@ export class ZeropsSignerStanding extends Context.Service<
      * them at most {@link LAST_STANDING_HOLDS} ago; `undefined` when neither can say.
      */
     readonly standing: (userId: ZeropsUserId) => Effect.Effect<SignerStanding | undefined>;
+    /** A brief that resumes without another press requires a fresh answer from HQ. */
+    readonly current: (userId: ZeropsUserId) => Effect.Effect<SignerStanding | undefined>;
     /** The last answer heard for `userId`, at most {@link LAST_STANDING_HOLDS} ago; HQ is not asked. */
     readonly last: (userId: ZeropsUserId) => Effect.Effect<SignerStanding | undefined>;
     /** Every answer HQ gives, as it is heard. */
@@ -149,6 +151,7 @@ export const make = Effect.gen(function* () {
     });
 
   return ZeropsSignerStanding.of({
+    current: (userId) => Effect.map(ask, (said) => said?.[userId]),
     standing: (userId) => Effect.flatMap(ask, (said) => standingOf(userId, said?.[userId])),
     last: (userId) => standingOf(userId, undefined),
     heard: Stream.fromPubSub(heard),

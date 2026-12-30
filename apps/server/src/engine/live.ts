@@ -42,6 +42,8 @@ import {
   replyRun as readReplyRun,
   type RunEndRow,
 } from "./read/messageRuns.ts";
+import { loginBrief } from "./domain/loginBrief.ts";
+import { makeAdmit } from "./effects/admission.ts";
 import { turnRun } from "./read/turnRun.ts";
 import { makeEngineUpdateDrain } from "./updateDrain.ts";
 import * as ConversationsModule from "./Conversations.ts";
@@ -731,6 +733,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       }).pipe(Effect.orElseSucceed(() => undefined));
     };
 
+    const admit = yield* makeAdmit;
     const store = yield* EngineStoreModule.EngineStore;
     const workspace = yield* AgentWorkspace;
 
@@ -917,6 +920,18 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       followUpRuns,
       replyRun,
       deliver,
+      loginBrief: (conversationId, runId, take, signedAt) =>
+        Effect.gen(function* () {
+          const state = yield* conversations.state(conversationId);
+          const now = yield* Clock.currentTimeMillis;
+          const brief = loginBrief(state, runId, now);
+          if (brief === undefined || brief.take !== take) return;
+          const at = Date.parse(signedAt[brief.loginId] ?? "");
+          if (!(at > brief.refusedAt && at <= now)) return;
+          const { refused } = yield* admit({ ...brief, briefLogin: brief.loginId });
+          if (refused !== null) return;
+          return { commandId: brief.commandId, principal: brief.principal };
+        }),
       taskTake: store.taskTake,
       unbegunTakes: store.unbegunTakes,
       eventsAfter,

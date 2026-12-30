@@ -45,6 +45,7 @@ import {
 } from "./decide.step.ts";
 import { forgetUndrawn } from "./decide.cards.ts";
 import { withLostWorkNote, spendLostWorkNote, releaseLostWork } from "./decide.lostWork.ts";
+import { afterSignIn, loginBrief } from "./loginBrief.ts";
 import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
 import {
   agentOwes,
@@ -252,12 +253,17 @@ const filesOf = (run: RunRecord) => ownFilesOf(run).filter(isSent);
  * Every run is admitted for its principal (D6) on the agent's current instance before the agent
  * starts work: the send waits. Each ask is a new effect (`n`): an id already asked is dropped.
  */
-export const askAdmission = (b: StepBuilder, run: RunRecord): void => {
+export const askAdmission = (
+  b: StepBuilder,
+  run: RunRecord,
+  brief?: ReturnType<typeof loginBrief>,
+): void => {
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
+    ...(brief === undefined ? {} : { briefLogin: brief.loginId }),
     ...(told.hearsWhere(run) ? { where: whereAsk(b.state) } : {}),
   });
 };
@@ -290,6 +296,12 @@ const selectionOf = (state: ConversationState) =>
  * ask it to close again.
  */
 export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => {
+  const automatic = afterSignIn(run);
+  const brief = automatic ? loginBrief(b.state, run.joins, b.now, run) : undefined;
+  if (automatic && brief === undefined) {
+    endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
+    return admitNext(b);
+  }
   if (isAutoCompaction(run)) {
     const session = b.state.session;
     const joined = run.joins === null ? undefined : b.state.runs[run.joins];
@@ -307,7 +319,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
   if (needsPrepare(run)) {
     if (run.prepare === "asked") return;
     if (run.prepare === "none" || run.preparedFor !== (b.state.agent?.instanceId ?? null)) {
-      return askAdmission(b, run);
+      return askAdmission(b, run, brief);
     }
   }
   if (b.state.closing !== null) return;

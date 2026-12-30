@@ -82,7 +82,7 @@ interface RunRow {
 export interface WorldOptions {
   readonly driver: BridgeDriver;
   /** Admission refuses every run with these words, or the principals this names. */
-  readonly refuse?: string | ((principal: Principal) => string | undefined);
+  readonly refuse?: string | ((principal: Principal) => string | RunRefused | undefined);
   /** An admitted run's login has become somebody else's, in these words; it stays its person's by default. */
   readonly loses?: () => string | undefined;
   /** Whose login each person's run is admitted on; nothing says by default. */
@@ -124,7 +124,10 @@ export const makeEngineWorld = (options: WorldOptions) =>
       }
       const refusal =
         typeof options.refuse === "function" ? options.refuse(principal) : options.refuse;
-      if (refusal !== undefined) return Effect.fail(new RunRefused({ message: refusal }));
+      if (refusal !== undefined)
+        return Effect.fail(
+          typeof refusal === "string" ? new RunRefused({ message: refusal }) : refusal,
+        );
       // Whose login the run spends, read as the server reads it (`turnPrincipalOf`): a
       // session by its Zerops subject, a wake by the bare Zerops user id it continues.
       const acting = turnPrincipalOf(principal, trigger);

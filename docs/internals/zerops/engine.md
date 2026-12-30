@@ -110,6 +110,11 @@ settle an outcome. Store the context given to the agent without storing vault se
   the retry names no task and binds no task to a new lease. The brief's sequence distinguishes
   a new take of the same task from a retry that was already waiting. A stop or a put back also
   stops the retry that works on the brief.
+- For 24 hours after an expired login blocks a numbered Board brief, signing in again can
+  start it once. The Mate checks the original taker's current access and asks HQ whether
+  that person still holds the same unbegun take here. A newer message, an agent change or
+  a manual retry cancels the automatic retry. Its command ID names the refused run and take
+  so a restart or another sign-in cannot repeat the work.
 - HQ does not always tell the Mate that a task ended. Each time HQ opens the link, the Mate asks
   it about every take whose brief never reached the agent and lets go of those that ended
   (`letGoEnded`). A retry at work is left to end first.

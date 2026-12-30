@@ -383,6 +383,16 @@ export interface MateEngineService {
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<CommandResult, DeliveryUnrecorded>;
+  readonly loginBrief: (
+    conversationId: ConversationId,
+    runId: RunId,
+    take: number,
+    signedAt: Readonly<Record<string, string>>,
+  ) => Effect.Effect<
+    | { readonly commandId: CommandId; readonly principal: Extract<Principal, { kind: "person" }> }
+    | undefined,
+    EngineStoreError
+  >;
   /** The Board task's current take and whether its brief reached the agent. */
   readonly taskTake: (
     taskId: string,

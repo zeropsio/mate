@@ -79,6 +79,7 @@ export const inertMateEngine: MateEngineService = {
       _tag: "Rejected",
       rejection: { reason: "unknown", detail: NOT_RUNNING },
     }),
+  loginBrief: () => Effect.undefined,
   taskTake: () => Effect.undefined,
   unbegunTakes: Effect.succeed([]),
   eventsAfter: () => Effect.succeed([]),

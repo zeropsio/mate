@@ -126,6 +126,7 @@ const play = (
   conversation: ConversationId,
   steps: ReadonlyArray<Command>,
   principal: Principal = ana,
+  delayLast = 0,
 ) => {
   let state: ConversationState = initialState(conversation);
   const effects: Array<EffectDraft> = [];
@@ -133,12 +134,17 @@ const play = (
   const notes: Array<string> = [];
   steps.forEach((command, index) => {
     const envelope = {
-      commandId: CommandId.make(`c${index}`),
+      commandId: CommandId.make(
+        command._tag === "Send" && command.afterSignIn !== undefined
+          ? `login-brief:${command.continues}:${command.afterSignIn}`
+          : `c${index}`,
+      ),
       conversationId: conversation,
       principal,
       command,
     };
-    const decided = decide(state, envelope, T0 + index);
+    const now = T0 + index + (index === steps.length - 1 ? delayLast : 0);
+    const decided = decide(state, envelope, now);
     if (decided._tag === "Reject") {
       refused.push(index);
       return;
@@ -146,7 +152,7 @@ const play = (
     effects.push(...decided.step.effects);
     for (const event of decided.step.events)
       if (event._tag === "ItemClosed" && event.body.kind === "note") notes.push(event.body.text);
-    state = fold(state, stampEvents(state.headSeq, envelope, decided.step.events, T0 + index));
+    state = fold(state, stampEvents(state.headSeq, envelope, decided.step.events, now));
   });
   return { state, effects, refused, notes };
 };
@@ -1112,4 +1118,92 @@ it("ED-TAKE-TABLE: Every state of a take meets every event that befalls its task
     ].join("\n"),
   );
   expect(undeclared).toEqual([]);
+});
+
+const loginChat = ConversationId.make("brief");
+const original = runId(loginChat, 1);
+const assigned = {
+  _tag: "AssignAgent",
+  agent: { instanceId: "first", driver: "claude", model: null, profile: { kind: "mate" } },
+} as const;
+const expired = [
+  assigned,
+  { ...take("task-7"), takenFromHq: true, take: 41 },
+  {
+    _tag: "EffectSettled",
+    effectId: effectId(original, "run.prepare", 1),
+    outcome: {
+      kind: "failed",
+      reason: "Sign in again.",
+      refused: true,
+      admission: { loginId: "claude-code", reason: "expired-login" },
+    },
+  },
+] as const;
+const resume = { _tag: "Send", text: "Try again.", continues: original, afterSignIn: 41 } as const;
+const hold = (held: boolean) => ({ _tag: "HoldForCrew", held }) as const;
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | { briefLogin: brief.loginId } → {}
+it("ED-LOGIN-BRIEF: Signing in sends the refused brief on its own login and binds its task to the Draft", () => {
+  expect(
+    play(loginChat, [assigned, expired[1], loginRefused(loginChat, 1), resume]).refused,
+  ).toEqual([3]);
+  const { state, effects } = play(loginChat, [
+    ...expired,
+    resume,
+    ...begun(loginChat, 2),
+    leased("copy-1", "work-1"),
+  ]);
+  expect(effects.filter((e) => e.kind === "run.prepare").at(-1)?.payload).toMatchObject({
+    briefLogin: "claude-code",
+    principal: ana,
+  });
+  expect(state.runs[runId(loginChat, 2)]?.joins).toBe(original);
+  expect(starts(effects)).toEqual([{ taskId: "task-7", conversationId: loginChat, take: 41 }]);
+  expect(leaseTasks(effects)).toMatchObject([{ payload: { taskId: "task-7" } }]);
+});
+
+// witness: apps/server/src/engine/domain/loginBrief.ts | now >= run.endedAt + 86_400_000 → now > run.endedAt + 86_400_000
+it("ED-LOGIN-LATER: New words, a different agent or a full day since refusal cancel the automatic retry even in the queue", () => {
+  const day = 86_400_000;
+  const retry = (delay: number) => play(loginChat, [...expired, resume], ana, delay - 1).refused;
+  expect([retry(day - 1), retry(day)]).toEqual([[], [3]]);
+  const other = { ...assigned, agent: { ...assigned.agent, instanceId: "second" } };
+  expect(play(loginChat, [...expired, other, assigned, resume]).refused).toEqual([5]);
+  const waiting = [...expired, hold(true), resume];
+  for (const later of [{ _tag: "Send", text: "Something else." }, other] as const) {
+    const { state } = play(loginChat, [...waiting, later, hold(false)]);
+    expect(state.runs[runId(loginChat, 2)]?.end?.kind).toBe("stopped");
+  }
+  expect(
+    play(loginChat, [...waiting, hold(false)], ana, day).state.runs[runId(loginChat, 2)]?.end?.kind,
+  ).toBe("stopped");
+});
+
+// witness: apps/server/src/engine/domain/loginBrief.ts | take?.state !== "taken" → take === undefined
+it("ED-LOGIN-OVER: Put back, Done, merge or a different take leave the old brief silent after sign-in", () => {
+  const release = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: original } as const;
+  expect(play(loginChat, [...expired, release, resume]).refused).toEqual([4]);
+  expect(play(loginChat, [...expired, { ...resume, afterSignIn: 42 }]).refused).toEqual([3]);
+  expect(
+    play(loginChat, [...expired, hold(true), resume, release, hold(false)]).state.runs[
+      runId(loginChat, 2)
+    ]?.end?.kind,
+  ).toBe("stopped");
+});
+
+// witness: apps/server/src/engine/domain/loginBrief.ts | state.lastWordSeq !== (retry ?? run).sinceSeq → false
+it("ED-LOGIN-ONCE: A manual retry or the first sign-in consumes the automatic attempt even when stopped before admission", () => {
+  for (const first of [resume, tryAgain(loginChat, 1)]) {
+    const { refused, state } = play(loginChat, [
+      ...expired,
+      hold(true),
+      first,
+      resume,
+      { _tag: "Stop", runId: runId(loginChat, 2) },
+      resume,
+    ]);
+    expect(refused).toEqual([5, 7]);
+    expect(state.nextRunOrdinal).toBe(3);
+  }
 });

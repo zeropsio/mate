@@ -342,6 +342,8 @@ export type Command =
        * a restart): the message's run joins it, or the press is refused (`continuable`).
        */
       readonly continues?: RunId;
+      /** Automatic continuation of this numbered Board take. */
+      readonly afterSignIn?: number;
       /**
        * What the agent hears in place of `text` and its context: a Mate's message framed for its
        * agent. The person item keeps `text`, the sending Mate's own words.

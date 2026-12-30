@@ -441,3 +441,19 @@ it("TA25: A credential without a recorded signer refuses a turn for missing sign
     agentAdmission: { loginId: "claude-code", reason: "missing-sign-in" },
   });
 });
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | login !== briefLogin → false
+it("TA-LOGIN-BRIEF: Only the original personal login and current project access admit a brief without another press", () => {
+  const brief = { ...janTurn, briefLogin: "claude-code", standing: "may" } as const;
+  expect(
+    (
+      [
+        brief,
+        { ...brief, target: signedLogin },
+        { ...brief, target: tokenAgent },
+        { ...brief, standing: "left" },
+        { ...brief, standing: undefined },
+      ] as const
+    ).map((facts) => admissionVerdict(facts)._tag),
+  ).toEqual(["Admit", "Refuse", "Refuse", "Refuse", "Undetermined"]);
+});

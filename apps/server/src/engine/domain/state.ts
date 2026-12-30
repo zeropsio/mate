@@ -589,6 +589,8 @@ export interface ConversationState {
   readonly turns: Readonly<Record<string, RunId>>;
   /** Sequence of the latest message that replaces the work before it; one taken back unstarted does not. */
   readonly lastPersonSeq: number;
+  /** The latest word on this agent since the last archive, including a steer or a withdrawn message. */
+  readonly lastWordSeq: number;
   /** The messages it sent other Mates that no answer met yet, oldest first (`mateAsks`). */
   readonly awaits: ReadonlyArray<AwaitedAnswer>;
   /** The messages to other Mates whose answer it heard, newest last (`mateAsks`). */
@@ -700,6 +702,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   endedRuns: [],
   turns: {},
   lastPersonSeq: 0,
+  lastWordSeq: 0,
   awaits: [],
   answered: [],
   lastMateItem: null,

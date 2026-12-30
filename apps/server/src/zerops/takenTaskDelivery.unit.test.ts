@@ -1,6 +1,7 @@
 import { assert, expect, it } from "@effect/vitest";
 import {
   CommandId,
+  runId,
   MATE_ENGINE_PROTOCOLS,
   ProviderInstanceId,
   ServerSettingsError,
@@ -23,7 +24,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
-import { TakenTasks, type TakenStanding } from "../engine/ports.ts";
+import { memorySignInStore, ZeropsSignIns } from "./zeropsSignIns.ts";
+import { RunRefused, TakenTasks, type TakenStanding } from "../engine/ports.ts";
 import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
@@ -91,11 +93,20 @@ const tasksAtHq = (answer: (request: HttpClientRequest.HttpClientRequest) => Res
   );
 
 const inMate = Effect.gen(function* () {
-  const login = { signedOut: false };
+  const signIns = yield* memorySignInStore();
+  const login = { signedOut: false, expired: false };
   const world = yield* makeEngineWorld({
     driver: "codex",
     assets: true,
-    refuse: () => (login.signedOut ? "The login expired." : undefined),
+    refuse: () =>
+      login.expired
+        ? new RunRefused({
+            message: "Sign in again.",
+            admission: { loginId: "codex", reason: "expired-login" },
+          })
+        : login.signedOut
+          ? "The login expired."
+          : undefined,
   });
   const starts = yield* Ref.make<
     ReadonlyArray<{ taskId: string; conversationId: string; take?: number }>
@@ -107,6 +118,7 @@ const inMate = Effect.gen(function* () {
     pictures: false,
     desk: false,
     startTimedOut: false,
+    unbegunFor: undefined as string | undefined,
     standing: "unread" as TakenStanding["kind"],
     /** The take HQ has under way; it refuses a start that names another. */
     underWay: undefined as number | undefined,
@@ -143,7 +155,11 @@ const inMate = Effect.gen(function* () {
         ),
       ),
     progress: () => Effect.succeed({ outcome: "kept" }),
-    stillTaken: () => Effect.sync(() => ({ kind: starting.standing })),
+    stillTaken: () =>
+      Effect.sync(() => ({
+        kind: starting.standing,
+        ...(starting.unbegunFor === undefined ? {} : { unbegunFor: starting.unbegunFor }),
+      })),
   });
   const boot = world.boot.pipe(Effect.provideService(TakenTasks, hq));
   yield* boot;
@@ -173,6 +189,7 @@ const inMate = Effect.gen(function* () {
         })),
       }),
       Effect.provideService(ZeropsMateOwner, owner),
+      Effect.provideService(ZeropsSignIns, signIns),
       Effect.provideService(TakenTasks, hq),
       Effect.provide(
         serverMessagePictures.pipe(
@@ -187,6 +204,7 @@ const inMate = Effect.gen(function* () {
     boot,
     engine,
     deliveryOn,
+    signIns,
     receive,
     stop,
     starting,
@@ -752,6 +770,26 @@ it.effect(
           { id: task.id, state, taker: mateProjectId && { kind: "person", mateProjectId } },
         ],
       });
+      for (const [start, expected] of [
+        [{ startedAt: null }, zeropsSubjectOf(ZeropsUserId.make("ana"))],
+        [{ startedAt: "2026-01-01T00:00:00Z" }, undefined],
+        [{}, undefined],
+      ] as const) {
+        const { stillTaken } = yield* tasksAtHq(() =>
+          Response.json({
+            tasks: [
+              {
+                id: task.id,
+                state: "taken",
+                take: 41,
+                taker: { kind: "person", userId: "ana", mateProjectId: "this-mate" },
+                ...start,
+              },
+            ],
+          }),
+        );
+        expect((yield* stillTaken(task.id, 41)).unbegunFor).toBe(expected);
+      }
       const asked: Array<string> = [];
       const answers = [
         { status: 200, body: listed("taken", "this-mate") },
@@ -904,5 +942,54 @@ it.effect(
         (_, take) => Effect.sync(() => stopped.push(take) > 0),
       );
       expect([(yield* restarted.taskTake(task.id))?.take, stopped]).toEqual([42, [41]]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | standing.unbegunFor === retry.principal.subject → true
+it.effect(
+  "RH-LOGIN-BRIEF: After a restart a later sign-in starts a refused brief once when HQ confirms the same take has yet to begin",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, boot, deliveryOn, signIns, login, starting, receive, starts } =
+        yield* inMate;
+      const signer = { by: ZeropsUserId.make("ana") };
+      yield* engine.assignAgent(mate, agent);
+      yield* signIns.save("codex", signer);
+      yield* world.advance(1);
+      login.expired = true;
+      yield* receive({ ...task, take: 41 }, noCrews);
+      yield* world.settle;
+      login.expired = false;
+      starting.standing = "taken";
+      starting.unbegunFor = zeropsSubjectOf(signer.by);
+      yield* world.advance(1);
+      yield* signIns.save("other", signer);
+      const before = yield* deliveryOn(engine);
+      yield* before.letGoEnded;
+      yield* signIns.save("codex", signer);
+      yield* signIns.clear("codex");
+      yield* before.letGoEnded;
+      expect(yield* world.runs).toHaveLength(1);
+      starting.standing = "unread";
+      yield* signIns.save("codex", signer);
+      yield* before.letGoEnded;
+      yield* world.crash;
+      yield* boot;
+      const after = yield* deliveryOn(yield* world.engine);
+      starting.standing = "taken";
+      starting.unbegunFor = undefined;
+      yield* after.letGoEnded;
+      starting.unbegunFor = zeropsSubjectOf(ZeropsUserId.make("other"));
+      yield* after.letGoEnded;
+      expect(yield* world.runs).toHaveLength(1);
+      starting.unbegunFor = zeropsSubjectOf(signer.by);
+      yield* Effect.all([after.letGoEnded, after.letGoEnded], { concurrency: 2 });
+      yield* world.settle;
+      expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate, take: 41 }]);
+      expect(yield* world.run(runId(mate, 2))).toMatchObject({
+        state: "running",
+        joins: runId(mate, 1),
+      });
+      expect(JSON.stringify(world.provider.sends.at(-1))).toContain(brief);
     }),
 );

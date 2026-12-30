@@ -87,6 +87,7 @@ export class RunAdmission extends Context.Service<
   RunAdmission,
   {
     readonly admit: (input: {
+      readonly briefLogin?: string;
       readonly instanceId: string;
       readonly principal: Principal;
       readonly trigger: RunTrigger;
@@ -353,7 +354,10 @@ export type TakenTaskAnswer =
   | { readonly outcome: "unreachable"; readonly why: string };
 
 /** A task a person took on this Mate, as HQ lists it now: taken here still, over, or HQ did not say. */
-export type TakenStanding = { readonly kind: "taken" | "over" | "unread" };
+export type TakenStanding = {
+  readonly kind: "taken" | "over" | "unread";
+  readonly unbegunFor?: string;
+};
 
 /**
  * What HQ is told of a task a person took on this Mate: its start, once its brief reached the

@@ -784,7 +784,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }));
     case "ItemOpened": {
       const body = event.body;
-      const counted = withRun(said(state, event.runId, event.by, body), event.runId, (run) => {
+      const words = body.kind === "person" ? { ...state, lastWordSeq: event.seq } : state;
+      const counted = withRun(said(words, event.runId, event.by, body), event.runId, (run) => {
         const own =
           body.kind === "person" &&
           run.trigger.kind === "person" &&
@@ -1197,6 +1198,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           state.agent.driver !== event.agent.driver);
       return {
         ...state,
+        lastWordSeq:
+          state.agent?.instanceId === event.agent.instanceId &&
+          state.agent.driver === event.agent.driver
+            ? state.lastWordSeq
+            : 0,
         agent: event.agent,
         model: event.agent.model,
         brief: event.brief === true ? "due" : (state.brief ?? null),
@@ -1237,7 +1243,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ),
       };
     case "ConversationArchived":
-      return { ...state, archived: true, archive: { by: event.by, at: event.at } };
+      return {
+        ...state,
+        archived: true,
+        archive: { by: event.by, at: event.at },
+        lastWordSeq: 0,
+      };
     case "ConversationUnarchived":
       return {
         ...state,
