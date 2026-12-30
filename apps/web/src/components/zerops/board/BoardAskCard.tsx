@@ -13,6 +13,7 @@
  * pressed. Props only: `BoardAskCardContainer` reads its sources.
  */
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
@@ -54,7 +55,7 @@ export function BoardAskCardView({
   brief,
   state,
   editable: mayEdit,
-  ready,
+  ready: mayPut,
   life,
   mark,
   putBy,
@@ -79,7 +80,7 @@ export function BoardAskCardView({
    * HQ took it.
    */
   readonly editable: boolean;
-  /** Put on board may be pressed: both are written and the application is known. */
+  /** Both are written, its brief within its limit, and the application is known. */
   readonly ready: boolean;
   /** Its life, drawn under its title (`taskLife`). */
   readonly life: TaskLife;
@@ -110,6 +111,7 @@ export function BoardAskCardView({
   const watching = use(ConversationWatchContext);
   const underRow = use(AskUnderRowContext);
   const editable = mayEdit && !watching;
+  const ready = mayPut && title.trim().length <= BOARD_TITLE_MAX;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
@@ -125,7 +127,7 @@ export function BoardAskCardView({
       <AskFooter
         action={
           state.kind === "failed" ? (
-            <Button onClick={onPut} variant="secondary">
+            <Button disabled={!ready} onClick={onPut} variant="secondary">
               Try again
             </Button>
           ) : undefined

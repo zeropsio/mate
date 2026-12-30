@@ -7,9 +7,12 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
+import { BoardAskCardView } from "../zerops/board/BoardAskCard";
 import { BoardPlanCardView } from "../zerops/board/BoardPlanCard";
+import { BoardTaskFields } from "../zerops/board/BoardTaskFields";
 import { AnswerField } from "../zerops/board/BoardTaskRow";
 import { boardAnswerState } from "../zerops/board/boardAsk.logic";
+import { taskLife } from "../zerops/board/taskLife.logic";
 import {
   AppIntakeView,
   AppSchedulesView,
@@ -274,6 +277,84 @@ it("TI-PLAN-LIMIT: A plan's title or brief past what HQ takes is kept whole, say
     expect(alert()).toBeUndefined();
     await pressed("Try again");
     expect(puts).toEqual(["Do it."]);
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/BoardTaskFields.tsx | room === "card" ? brief.trim().length : 0 → 0
+it("TI-TASK-LIMIT: A task's title past what HQ takes is kept whole and says by how much, and a single proposal says it of its brief too; breaks: the end of a pasted title is gone without a word, and Put on board waits without a reason", async () => {
+  await inPage(async (host, show) => {
+    const titles: string[] = [];
+    const page = (room: "card" | "dialog", title: string, brief: string) =>
+      createElement(BoardTaskFields, {
+        room,
+        title,
+        brief,
+        disabled: false,
+        onTitle: (next) => void titles.push(next),
+        onBrief: () => {},
+        onSubmit: () => {},
+      });
+    const alert = () => host.querySelector('[role="alert"]')?.textContent;
+    const long = "a".repeat(BOARD_BRIEF_MAX + 2);
+    for (const room of ["card", "dialog"] as const) {
+      await show(page(room, "Sell cards", "Do it."));
+      expect(alert()).toBeUndefined();
+      const title = fieldOf(host, "Title")!;
+      expect(title.maxLength).toBe(-1);
+      await type(title, `${"a".repeat(120)}\nb`);
+      expect(titles.pop()).toBe(`${"a".repeat(120)} b`);
+      await show(page(room, "a".repeat(121), "Do it."));
+      expect(alert()).toBe("1 character past the 120 a title holds.");
+    }
+    await show(page("card", "Sell cards", long));
+    expect(alert()).toBe("2 characters past the 8,000 a brief holds.");
+    // New task's own footer says it of the brief, its pictures counted.
+    await show(page("dialog", "Sell cards", long));
+    expect(alert()).toBeUndefined();
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/BoardAskCard.tsx | mayPut && title.trim().length <= BOARD_TITLE_MAX → mayPut
+it("TI-TASK-HOLD: A single proposal whose title or brief is past what HQ takes holds Put on board and, after a refusal, Try again until it fits; breaks: the press sends a task HQ refuses, and its line says nothing of the title", async () => {
+  await inPage(async (host, show) => {
+    const puts: string[] = [];
+    const page = (title: string, ready: boolean, failed: boolean) =>
+      createElement(BoardAskCardView, {
+        requestId: "one",
+        title,
+        brief: "Do it.",
+        state: failed ? { kind: "failed", words: "No." } : { kind: "waiting" },
+        editable: true,
+        ready,
+        life: taskLife({ proposal: "asking", row: null, holder: null, mood: null }),
+        mark: null,
+        putBy: null,
+        question: null,
+        press: null,
+        onTitle: () => {},
+        onBrief: () => {},
+        onPut: () => void puts.push(title),
+        onNotNow: () => {},
+      });
+    const pressed = (words: string) =>
+      act(async () => {
+        const press = [...host.querySelectorAll("button")].find((one) => one.textContent === words);
+        expect(press).toBeDefined();
+        press?.click();
+      });
+    const long = "a".repeat(121);
+    await show(page(long, true, false));
+    await pressed("Put on board");
+    await show(page(long, true, true));
+    await pressed("Try again");
+    await show(page("Sell cards", false, true));
+    await pressed("Try again");
+    expect(puts).toEqual([]);
+    await show(page("a".repeat(120), true, true));
+    await pressed("Try again");
+    await show(page("Sell cards", true, false));
+    await pressed("Put on board");
+    expect(puts).toEqual(["a".repeat(120), "Sell cards"]);
   });
 });
 
