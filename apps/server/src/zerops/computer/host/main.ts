@@ -1183,9 +1183,7 @@ const setUp = async (
     const stops = whenItStops(serviceOf(root, given.project));
     if (stops !== undefined) console.log(stops);
     if (stoppedIn(root) !== undefined) {
-      console.log(
-        "Your Mate is stopped here, and stays so. Let it go on in Your computers in Mate.",
-      );
+      console.log(STAYS_STOPPED);
     }
     if (SYSTEM === "linux") {
       console.log("Here, ~/.local/bin/mate-connector shows what your Mate runs, and stops it.");
@@ -1214,6 +1212,8 @@ const lentNow = (root: string): string => {
     ? `${lentWords(loan, SYSTEM, Date.now())[0]!.replace(/\.$/, "")}.`
     : "Its time here is over: nothing new starts until you lend it again.";
 };
+const STAYS_STOPPED =
+  "Your Mate is stopped here, and stays so. Let it go on in Your computers in Mate.";
 /** What holds where the disk refused what Return said: all of it as before, or nothing on a new computer. */
 const unsavedWords = (root: string, who = "Your Mate", first = false): string => {
   const unsaved = "This computer couldn't save what you chose. Its disk may be full.";
@@ -1423,7 +1423,7 @@ const connect = async (given: Connecting): Promise<void> => {
         ? { first: UNSAVED_WORDS }
         : meanwhile && now !== undefined
           ? {
-              first: `This changed here meanwhile. ${allowedNow(root, workspaceOf(project))} ${lentNow(root)}`,
+              first: `This changed here meanwhile. ${stoppedIn(root) === undefined ? `${allowedNow(root, workspaceOf(project))} ${lentNow(root)}` : STAYS_STOPPED}`,
             }
           : {}),
     });

@@ -1221,6 +1221,7 @@ it("YC-LESSUNSAVED: Less from the page holds at once where the disk refuses it, 
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (asksNow && `${holds}${question}` !== answered) { → if (asksNow && answered === undefined) {
+// witness: apps/server/src/zerops/computer/host/main.ts | meanwhile. ${stoppedIn(root) === undefined → meanwhile. ${stoppedIn(root) !== null
 it("YC-RETURNMEANWHILE: What its Mate or the page takes away while a line stands at its question is told and asked anew before Return sets anything; breaks: the person takes the computer back on the phone and the Return they pressed before gives it away again", async () => {
   const { mac, code } = await overVpn();
   await restarts(mac, () => save(mac.root, { level: "files", apps: false, loan: always }));
@@ -1231,6 +1232,9 @@ it("YC-RETURNMEANWHILE: What its Mate or the page takes away while a line stands
   await line.shows("This changed here meanwhile.");
   await line.shows("For how long, as now: For this work");
   expect(allowedIn(mac.root)).toMatchObject({ level: "files", loan: { kind: "work" } });
+  await askJson(await mac.link(), "POST", "/stop", {});
+  line.presses();
+  await line.shows("This changed here meanwhile. Your Mate is stopped here, and stays so.");
   line.presses();
   expect(await line.ended).toMatchObject({ code: 0 });
   expect(allowedIn(mac.root)).toMatchObject({ level: "programs", loan: { kind: "work" } });
