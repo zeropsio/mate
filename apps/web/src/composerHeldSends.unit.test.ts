@@ -3,7 +3,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore, type ComposerImageAttachment } from "./composerDraftStore";
-import { createMemoryStorage } from "./lib/storage";
+import { INLINE_FILE_PLACEHOLDER, INLINE_PICTURE_PLACEHOLDER } from "./lib/composerPictures";
 import type { QueuedComposerMessage } from "./queuedMessageStore";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 import {
@@ -50,10 +50,19 @@ const pressed = (send: HeldSend = PRESS) => {
 // there, never into whatever test runs next.
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 beforeEach(() => {
+  const values = new Map<string, string>();
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: Object.assign(new EventTarget(), {
-      localStorage: createMemoryStorage(),
+      localStorage: {
+        get length() {
+          return values.size;
+        },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        getItem: (name: string) => values.get(name) ?? null,
+        setItem: (name: string, value: string) => values.set(name, value),
+        removeItem: (name: string) => values.delete(name),
+      },
       CustomEvent,
     }),
   });
@@ -315,6 +324,70 @@ it("RP-LEFTSENDCLOSED: The next page makes a fresh waiting send whose words stil
     ["another tab wrote other words", false],
     ["aimed at another Draft since", false],
   ]);
+});
+
+// witness: apps/web/src/composerHeldSends.ts | ...persistedComposerFiles(draft?.files ?? []), → ...persistedComposerFiles([]),
+it("RP-LEFTSENDATTACHMENTS: A waiting send resumes only with all its saved attachments unchanged; breaks: closing the tab loses a send or sends a different file", async () => {
+  const rows = [
+    "saved",
+    "picture only",
+    "file only",
+    "unsaved picture",
+    "uploading file",
+    "changed picture",
+    "changed file",
+  ];
+  const targets = rows.map((row) => {
+    const target = conversation();
+    const image = picture("photo");
+    const savePicture = (dataUrl: string) =>
+      drafts().syncPersistedAttachments(target, [
+        { id: image.id, name: image.name, mimeType: image.mimeType, sizeBytes: 1, dataUrl },
+      ]);
+    let prompt = "Fix this ";
+    if (row !== "file only") {
+      prompt += INLINE_PICTURE_PLACEHOLDER;
+      drafts().insertImage(target, prompt, image, 0);
+      if (row !== "unsaved picture") savePicture("data:image/png;base64,MQ==");
+    }
+    const uploaded = { environmentId, attachmentId: "upload", uploadedAt: 1_000 };
+    const file = {
+      type: "file" as const,
+      id: "document",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 1,
+      file: new File(["1"], "notes.txt"),
+      uploaded: row === "uploading file" ? null : uploaded,
+    };
+    if (row !== "picture only") {
+      drafts().insertFile(target, prompt + INLINE_FILE_PLACEHOLDER, file, 0);
+    }
+    holdSend(target, PRESS);
+    return {
+      row,
+      target,
+      change() {
+        if (row === "changed picture") savePicture("data:image/png;base64,Mg==");
+        if (row === "changed file") {
+          drafts().updateFile(target, {
+            ...file,
+            uploaded: { ...uploaded, attachmentId: "other" },
+          });
+        }
+      },
+    };
+  });
+  const take = () => targets.flatMap(({ row, target }) => (takeHeldSend(target) ? [row] : []));
+  await Promise.resolve();
+  leaveHeldSends();
+  expect(take()).toEqual(["unsaved picture", "uploading file"]);
+  for (const { change } of targets) change();
+  await Promise.resolve();
+  await closeAccountLifetime();
+  openAccountLifetime("held-sends");
+  takeKeptSends();
+  expect(take()).toEqual(["saved", "picture only", "file only"]);
 });
 
 // The table of a page that goes and comes back whole (the browser's back): one owner at a time.

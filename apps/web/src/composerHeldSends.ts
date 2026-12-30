@@ -14,6 +14,7 @@
  * @module composerHeldSends
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -22,11 +23,14 @@ import type { PressSettings } from "./components/chat/leftSend.logic";
 import type { ComposerSubmissionIntent } from "./composer-logic";
 import {
   composerDraftHasUserContent,
+  persistedPicture,
   resolveComposerDraftKey,
   useComposerDraftStore,
   type ComposerThreadDraftState,
   type ComposerThreadTarget,
 } from "./composerDraftStore";
+import { persistedComposerFiles } from "./lib/composerFiles";
+import { pictureCopyGoes } from "./lib/composerPictures";
 import { fnv1a32 } from "./lib/diffPresentation";
 import { storedValue } from "./lib/storedState";
 import {
@@ -258,7 +262,25 @@ const keptSends = storedValue(
   {},
 );
 
-/** The words and what they point at as Send was pressed on them, as a number. */
+function attachmentsStored(draft: ComposerThreadDraftState | undefined): boolean {
+  if (!draft) return false;
+  return (
+    draft.files.every((file) => file.uploaded !== null) &&
+    draft.images.every(({ id, name, mimeType, sizeBytes, picture }) => {
+      if (picture && (picture.keepOriginal || !pictureCopyGoes(picture))) return false;
+      const saved = draft.persistedAttachments.find((entry) => entry.id === id);
+      return (
+        saved !== undefined &&
+        !draft.nonPersistedImageIds.includes(id) &&
+        saved.name === name &&
+        saved.mimeType === mimeType &&
+        saved.sizeBytes === sizeBytes &&
+        Equal.equals(saved.picture, picture && persistedPicture(picture))
+      );
+    })
+  );
+}
+
 export const pressedWords = (
   draft: ComposerThreadDraftState | undefined,
   aim: { readonly about: unknown } | undefined,
@@ -269,6 +291,11 @@ export const pressedWords = (
       (draft?.terminalContexts ?? []).map(({ id }) => id),
       (draft?.reviewComments ?? []).map(({ id }) => id),
       aim?.about ?? null,
+      ...(draft?.images ?? []).map(({ id, name, mimeType, sizeBytes }) => {
+        const saved = draft?.persistedAttachments.find((entry) => entry.id === id);
+        return [id, name, mimeType, sizeBytes, saved?.picture, fnv1a32(saved?.dataUrl ?? "")];
+      }),
+      ...persistedComposerFiles(draft?.files ?? []),
     ]),
   );
 
@@ -287,6 +314,7 @@ export function heldSendsKept(
     Object.entries(kept).flatMap(([key, { settingsKey, at, words }]) =>
       nowMs - at <= HELD_SEND_WAIT_MS &&
       composerDraftHasUserContent(drafts[key]) &&
+      attachmentsStored(drafts[key]) &&
       // Another tab may have written over them since: those words nobody sent.
       words === pressedWords(drafts[key], aims[key])
         ? [[key, { intent: "foreground" as const, settingsKey, at }]]
@@ -299,11 +327,9 @@ export function heldSendsKept(
 export function leaveHeldSends(): void {
   const { byDraft, picturesRead } = useHeldSends.getState();
   const { draftsByThreadKey, aimsByThreadKey } = useComposerDraftStore.getState();
-  // Pictures and files are not surely stored yet: words never go without what they came with.
-  const kept = Object.keys(byDraft).filter((key) => {
-    const draft = draftsByThreadKey[key];
-    return !draft?.images.length && !draft?.files.length && picturesRead[key] === undefined;
-  });
+  const kept = Object.keys(byDraft).filter(
+    (key) => picturesRead[key] === undefined && attachmentsStored(draftsByThreadKey[key]),
+  );
   if (kept.length === 0) return;
   const marks = kept.flatMap((key) => {
     const held = byDraft[key];
