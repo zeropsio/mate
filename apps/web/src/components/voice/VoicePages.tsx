@@ -84,12 +84,15 @@ export function OrganizationVoicePage() {
       <Card>
         {organization === null ? (
           <EmptyState title="No organization chosen">
-            Voice for everyone belongs to an organization. Choose one in the menu.
+            Voice and pictures for everyone belong to an organization. Choose one in the menu.
           </EmptyState>
         ) : (
-          <EmptyState title="Voice for everyone is for owners and admins">
+          <EmptyState title="Voice and pictures for everyone are for owners and admins">
             {organization.name}’s owners and admins set it. Your own is on{" "}
-            <InlineButton render={<Link to={YOUR_VOICE} />}>your Voice page</InlineButton>.
+            <InlineButton render={<Link to={YOUR_VOICE} />}>
+              your Voice and pictures page
+            </InlineButton>
+            .
           </EmptyState>
         )}
       </Card>

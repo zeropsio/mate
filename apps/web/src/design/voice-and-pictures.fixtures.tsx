@@ -16,9 +16,6 @@ const MIRA = { name: "Mira", me: true } as const;
 const nothing = () => {};
 const saved = () => new Promise<null>((resolve) => setTimeout(() => resolve(null), 900));
 
-const renamed = <T extends { readonly label: string }>(pages: ReadonlyArray<T>) =>
-  pages.map((page) => (page.label === "Voice" ? { ...page, label: "Voice and pictures" } : page));
-
 export const KEYS = {
   both: {
     openrouter: {
@@ -88,7 +85,7 @@ export function KeysPage(props: KeysPageProps) {
         homes={{ organization: "/settings/voice", you: "/settings/your-voice" }}
         organization={ORGANIZATION}
         organizationPicture={null}
-        pages={renamed(room === "you" ? YOUR_PAGES : ORGANIZATION_PAGES)}
+        pages={room === "you" ? YOUR_PAGES : ORGANIZATION_PAGES}
         person={{ name: props.page === "usage" && props.member ? "Ana" : "Mira", picture: null }}
         room={room}
         viewOnly={false}

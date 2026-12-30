@@ -40,8 +40,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
-  "/settings/voice": "Voice",
-  "/settings/your-voice": "Voice",
+  "/settings/voice": "Voice and pictures",
+  "/settings/your-voice": "Voice and pictures",
   "/settings/connected-apps": "Connected apps",
   "/settings/mates": "How Mates work",
 };
@@ -390,15 +390,17 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "voice-everyone",
-    title: "Voice for everyone",
+    title: "Voice and pictures for everyone",
     to: "/settings/voice",
-    searchTerms: ["openai key organization call talk microphone"],
+    searchTerms: ["openai openrouter key organization call talk microphone picture image video"],
   },
   {
     id: "your-voice",
-    title: "Voice",
+    title: "Voice and pictures",
     to: "/settings/your-voice",
-    searchTerms: ["openai key language you speak call talk microphone"],
+    searchTerms: [
+      "openai openrouter key language you speak call talk microphone picture image video",
+    ],
   },
   {
     id: "connected-apps",
