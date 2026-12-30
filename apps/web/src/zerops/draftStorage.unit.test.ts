@@ -203,6 +203,36 @@ it("CDS-OTHERTAB: A draft sent or rewritten in another tab is not stored again, 
   );
 });
 
+// witness: apps/web/src/composerDraftStore.ts | pictures.prompt !== (base?.prompt ?? "") → pictures.prompt !== (base?.prompt ?? "") && !base
+it("CDS-UNSAVEDWORDS: Another tab can change untouched fields but cannot erase words typed here before the draft is saved", async () => {
+  const before = '{"prompt":"First","attachments":[]}';
+  const changed = '{"prompt":"Other","attachments":[],"runtimeMode":"auto"}';
+  for (const [name, remote, words, mode, expected] of [
+    ["clear", null, "First edit", null, { prompt: "First edit" }],
+    [
+      "mode there",
+      '{"prompt":"First","attachments":[],"runtimeMode":"auto"}',
+      "First edit",
+      null,
+      { prompt: "First edit", runtimeMode: "auto" },
+    ],
+    ["rewrite", changed, "First edit", null, { prompt: "First edit", runtimeMode: "auto" }],
+    ["mode only", changed, "First", "full-access", { prompt: "Other", runtimeMode: "full-access" }],
+    ["erase here", changed, "", null, { prompt: "", runtimeMode: "auto" }],
+  ] as const) {
+    const chat = thread(name);
+    await withStoredDrafts(version, [[chat, before]], async (stored, otherTab) => {
+      const drafts = useComposerDraftStore.getState();
+      drafts.setPrompt(chat, words);
+      if (mode) drafts.setRuntimeMode(chat, mode);
+      otherTab(chat, remote);
+      expect(drafts.getComposerDraft(chat), name).toMatchObject(expected);
+      await closeAccountLifetime();
+      expect(JSON.parse(stored(chat) ?? "null"), name).toMatchObject(expected);
+    });
+  }
+});
+
 // witness: apps/web/src/lib/attachmentUploadQueue.ts | if (from !== undefined && from !== item.file) releaseUpload(item.key); →
 it("CDS-OTHERTAB-PICTURE: A picture edited in another tab uploads again here as it stands now, while one the other tab left alone keeps its upload and its original; breaks: Send here gives the agent the picture without what was drawn on it", async () => {
   const chat = thread("pictures");

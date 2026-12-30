@@ -59,6 +59,7 @@ import {
   type ComposerPicture,
   INLINE_PICTURE_PLACEHOLDER,
   ensureInlinePicturePlaceholders,
+  reconcileInlinePicturePlaceholders,
   restorePicturePlaces,
 } from "./lib/composerPictures";
 import {
@@ -3734,11 +3735,61 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
 export const useComposerDraftStore = composerDraftStore;
 
-/**
- * A draft another tab of this browser changed, sent or cleared is that here too: a copy left behind
- * would be stored again with this tab's next change of it, and its words sent a second time. The
- * messages on their way stay each tab's own, and so does a picture storage could not take.
- */
+function keepLocalDraftEdits(
+  threadKey: string,
+  mine: ComposerThreadDraftState,
+  incoming: ComposerThreadDraftState,
+): ComposerThreadDraftState {
+  const entry = accountEntryStorage.knownEntry(
+    COMPOSER_DRAFT_STORAGE_KEY,
+    "draftsByThreadKey",
+    threadKey,
+  );
+  const base = normalizePersistedDrafts({ [threadKey]: entry })[threadKey];
+  const local = persistedComposerContent(mine);
+  const pictures = restorePicturePlaces(local.prompt, local.pictureIds, local.attachments);
+  const merged = { ...incoming };
+  if (!Equal.equals(pictures.attachments, base?.attachments ?? [])) {
+    merged.images = mine.images;
+    merged.nonPersistedImageIds = mine.nonPersistedImageIds;
+    merged.persistedAttachments = mine.persistedAttachments;
+  }
+  if (
+    mine.files.some((file) => file.uploaded === null) ||
+    !Equal.equals(local.files ?? [], base?.files ?? [])
+  ) {
+    merged.files = mine.files;
+  }
+  merged.terminalContexts = Equal.equals(local.terminalContexts ?? [], base?.terminalContexts ?? [])
+    ? [...incoming.terminalContexts, ...mine.terminalContexts.filter((context) => context.pointed)]
+    : mine.terminalContexts;
+  if (!Equal.equals(mine.reviewComments, base?.reviewComments ?? [])) {
+    merged.reviewComments = mine.reviewComments;
+  }
+  if (!Equal.equals(mine.modelSelectionByProvider, base?.modelSelectionByProvider ?? {})) {
+    merged.modelSelectionByProvider = mine.modelSelectionByProvider;
+  }
+  if (mine.activeProvider !== (base?.activeProvider ?? null)) {
+    merged.activeProvider = mine.activeProvider;
+  }
+  if (mine.runtimeMode !== (base?.runtimeMode ?? null)) merged.runtimeMode = mine.runtimeMode;
+
+  const source = pictures.prompt !== (base?.prompt ?? "") ? mine : incoming;
+  const count = inlineContexts(merged.terminalContexts).length;
+  const prompt =
+    count === inlineContexts(source.terminalContexts).length
+      ? source.prompt
+      : ensureInlineTerminalContextPlaceholders(
+          stripInlineTerminalContextPlaceholders(source.prompt),
+          count,
+        );
+  merged.prompt = reconcileInlineFilePlaceholders(
+    reconcileInlinePicturePlaceholders(prompt, merged.images.length),
+    merged.files.length,
+  );
+  return merged;
+}
+
 function followDraftOfOtherTab(event: StorageEvent): void {
   const prefix = accountStorageKey(`${COMPOSER_DRAFT_STORAGE_KEY}:draftsByThreadKey:`);
   if (prefix === null || !event.key?.startsWith(prefix)) return;
@@ -3788,16 +3839,18 @@ function followDraftOfOtherTab(event: StorageEvent): void {
       (context) => mine.terminalContexts.find(({ id }) => id === context.id) ?? context,
     ),
   };
-  const withSends = (pendingSends: typeof saved) => {
-    const draft = { ...content, ...(pendingSends.length > 0 ? { pendingSends } : {}) };
+  const withSends = (body: ComposerThreadDraftState, pendingSends: typeof saved) => {
+    const draft = { ...body, ...(pendingSends.length > 0 ? { pendingSends } : {}) };
     const draftsByThreadKey = { ...state.draftsByThreadKey };
     if (shouldRemoveDraft(draft)) delete draftsByThreadKey[threadKey];
     else draftsByThreadKey[threadKey] = draft;
     return draftsByThreadKey;
   };
-  // Another tab wrote over a message this one still answers for: only that is not known to be
-  // stored, so it is written again. One both tabs ask about is gone because the other has its end.
-  const known = withSends([...saved, ...unsaved.filter(({ phase }) => phase === "recovering")]);
+  const merged = keepLocalDraftEdits(threadKey, mine, content);
+  const known = withSends(content, [
+    ...saved,
+    ...unsaved.filter(({ phase }) => phase === "recovering"),
+  ]);
   accountEntryStorage.follow(
     COMPOSER_DRAFT_STORAGE_KEY,
     "draftsByThreadKey",
@@ -3807,7 +3860,7 @@ function followDraftOfOtherTab(event: StorageEvent): void {
     ],
   );
   const pendingSends = [...saved, ...unsaved];
-  useComposerDraftStore.setState({ draftsByThreadKey: withSends(pendingSends) });
+  useComposerDraftStore.setState({ draftsByThreadKey: withSends(merged, pendingSends) });
 }
 
 let changingAccount = false;

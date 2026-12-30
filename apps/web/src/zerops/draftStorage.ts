@@ -106,6 +106,9 @@ function createEntryStorage(storage: DraftStorage) {
     baseline(name: string, state: Record<string, unknown>): void {
       for (const [key, json] of serializeEntries(name, state)) known.set(key, json);
     },
+    knownEntry(name: string, field: string, key: string): unknown {
+      return parseEntry(known.get(`${name}:${field}:${key}`) ?? null);
+    },
     /** Another page wrote or removed one entry: `entry` is this tab's projection of it now, if any. */
     follow(name: string, field: string, key: string, entry: unknown): void {
       const stored = `${name}:${field}:${key}`;
