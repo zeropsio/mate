@@ -13,6 +13,10 @@ export interface MatteInput {
   readonly matte: Float32Array;
   readonly mw: number;
   readonly mh: number;
+  /** The whole layer's longer side, when these pixels are a part of it: the border's width. */
+  readonly side?: number;
+  /** Where the person pressed (pixels): only pieces of the subject that hold a press stay. */
+  readonly pressed?: ReadonlyArray<{ readonly x: number; readonly y: number }>;
 }
 
 /**
@@ -57,25 +61,72 @@ export function growMatte(matte: Float32Array, mw: number, mh: number): Float32A
   return out;
 }
 
-/** Bilinear at (x, y), edges held. */
-function sample(src: Float32Array, w: number, h: number, x: number, y: number): number {
-  const cx = Math.max(0, Math.min(w - 1, x)),
-    cy = Math.max(0, Math.min(h - 1, y));
-  const x0 = Math.floor(cx),
-    y0 = Math.floor(cy);
-  const x1 = Math.min(w - 1, x0 + 1),
-    y1 = Math.min(h - 1, y0 + 1);
-  const fx = cx - x0,
-    fy = cy - y0;
-  const top = src[y0 * w + x0]! * (1 - fx) + src[y0 * w + x1]! * fx;
-  const bottom = src[y1 * w + x0]! * (1 - fx) + src[y1 * w + x1]! * fx;
-  return top * (1 - fy) + bottom * fy;
+/**
+ * What the presses reached in the model's own answer: the cells of at least one half joined to a
+ * press (eight ways), as a byte a pixel.
+ */
+function pressedPart(input: MatteInput, model: Uint8Array): Uint8Array {
+  const { w, h, mw, mh, matte } = input;
+  const cells = new Uint8Array(mw * mh);
+  const stack: Array<number> = [];
+  for (const at of input.pressed ?? []) {
+    const c =
+      Math.min(mh - 1, Math.max(0, Math.floor((at.y / h) * mh))) * mw +
+      Math.min(mw - 1, Math.max(0, Math.floor((at.x / w) * mw)));
+    if (matte[c]! >= 0.5 && !cells[c]) {
+      cells[c] = 1;
+      stack.push(c);
+    }
+  }
+  while (stack.length > 0) {
+    const c = stack.pop()!;
+    const cx = c % mw,
+      cy = (c / mw) | 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = cx + dx,
+          y = cy + dy;
+        if (x < 0 || y < 0 || x >= mw || y >= mh) continue;
+        const k = y * mw + x;
+        if (cells[k] || matte[k]! < 0.5) continue;
+        cells[k] = 1;
+        stack.push(k);
+      }
+  }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = Math.min(mh - 1, Math.floor(((y + 0.5) * mh) / h)) * mw;
+    for (let x = 0; x < w; x++)
+      out[y * w + x] =
+        cells[row + Math.min(mw - 1, Math.floor(((x + 0.5) * mw) / w))]! && model[y * w + x]! >= 128
+          ? 1
+          : 0;
+  }
+  return out;
+}
+
+/** For each of `n` pixels, the two cells of `m` it lies between and how far along (edges held). */
+function taps(n: number, m: number): { a: Int32Array; b: Int32Array; t: Float32Array } {
+  const a = new Int32Array(n),
+    b = new Int32Array(n),
+    t = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const g = Math.min(m - 1, Math.max(0, ((i + 0.5) * m) / n - 0.5));
+    a[i] = Math.floor(g);
+    b[i] = Math.min(m - 1, a[i]! + 1);
+    t[i] = g - a[i]!;
+  }
+  return { a, b, t };
 }
 
 /** Colour bins a channel (32 of 256), and what share of the subject a colour must be to belong. */
 const BIN_SHIFT = 3;
 const BINS = 32;
 const LIKELY = 0.6;
+/** How far the model is believed where the colour decides: its odds are held within 49 to 1. */
+const TRUST = 0.98;
+/** How far (RGB distance) a colour may lie off the line between subject and ground to be a mix. */
+const OFF_LINE = 30;
 
 /**
  * The cut-out as a person uses it: inside the subject fully opaque, only the true border soft, and
@@ -123,22 +174,33 @@ export function cutMatte(input: MatteInput): Cut {
       env[i] = near[i]! <= 2 ? 1 : 0;
       ground[i] = near[i]! >= 5 ? 1 : 0;
     }
-  const sx = mw / w,
-    sy = mh / h;
   const IN = 2,
     ENV = 1;
   const state = new Uint8Array(n);
+  // The model's answer at each pixel, looked up once (a byte: 0…255).
+  const model = new Uint8Array(n);
   let ex0 = w,
     ey0 = h,
     ex1 = 0,
     ey1 = 0;
+  // Bilinear from the model's grid, with each column's and row's cells and weights found once.
+  const xs = taps(w, mw),
+    ys = taps(h, mh);
   for (let y = 0; y < h; y++) {
-    const gy = (y + 0.5) * sy - 0.5;
+    const r0 = ys.a[y]! * mw,
+      r1 = ys.b[y]! * mw,
+      ty = ys.t[y]!;
     for (let x = 0; x < w; x++) {
-      const gx = (x + 0.5) * sx - 0.5;
+      const c0 = xs.a[x]!,
+        c1 = xs.b[x]!,
+        tx = xs.t[x]!;
+      const at = (g: Float32Array) =>
+        (g[r0 + c0]! * (1 - tx) + g[r0 + c1]! * tx) * (1 - ty) +
+        (g[r1 + c0]! * (1 - tx) + g[r1 + c1]! * tx) * ty;
       const i = y * w + x;
-      if (sample(sure, mw, mh, gx, gy) >= 0.5) state[i] = IN;
-      else if (sample(env, mw, mh, gx, gy) > 0) state[i] = ENV;
+      model[i] = Math.round(at(answer) * 255);
+      if (at(sure) >= 0.5) state[i] = IN;
+      else if (at(env) > 0) state[i] = ENV;
       if (state[i]) {
         ex0 = Math.min(ex0, x);
         ex1 = Math.max(ex1, x);
@@ -159,13 +221,15 @@ export function cutMatte(input: MatteInput): Cut {
   const padX = Math.round((ex1 - ex0) * 0.15),
     padY = Math.round((ey1 - ey0) * 0.15);
   const step = Math.max(1, Math.round(Math.sqrt(n / 2_000_000)));
-  for (let y = Math.max(0, ey0 - padY); y <= Math.min(h - 1, ey1 + padY); y += step)
+  for (let y = Math.max(0, ey0 - padY); y <= Math.min(h - 1, ey1 + padY); y += step) {
+    const row = Math.min(mh - 1, Math.floor(((y + 0.5) * mh) / h)) * mw;
     for (let x = Math.max(0, ex0 - padX); x <= Math.min(w - 1, ex1 + padX); x += step) {
       const i = y * w + x;
       if (state[i] === IN) fg[binOf(i * 4)]! += 1;
-      else if (sample(ground, mw, mh, (x + 0.5) * sx - 0.5, (y + 0.5) * sy - 0.5) >= 1)
+      else if (ground[row + Math.min(mw - 1, Math.floor(((x + 0.5) * mw) / w))]! >= 1)
         bg[binOf(i * 4)]! += 1;
     }
+  }
   const share = likeness(spread(fg), spread(bg));
   // The subject grows from its seeds over what is its colour, inside the envelope.
   const queue = new Int32Array(n);
@@ -179,44 +243,44 @@ export function cutMatte(input: MatteInput): Cut {
   while (head < tail) {
     const i = queue[head++]!;
     const x = i % w;
-    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+    for (let k = 0; k < 4; k++) {
+      const j =
+        k === 0
+          ? x > 0
+            ? i - 1
+            : -1
+          : k === 1
+            ? x < w - 1
+              ? i + 1
+              : -1
+            : k === 2
+              ? i - w
+              : i + w;
       if (j < 0 || j >= n || mask[j] || state[j] !== ENV) continue;
-      const m = Math.min(
-        0.98,
-        Math.max(
-          0.02,
-          sample(answer, mw, mh, ((j % w) + 0.5) * sx - 0.5, (((j / w) | 0) + 0.5) * sy - 0.5),
-        ),
-      );
+      const m = Math.min(TRUST, Math.max(1 - TRUST, model[j]! / 255));
       if ((m / (1 - m)) * share[binOf(j * 4)]! < LIKELY / (1 - LIKELY)) continue;
       mask[j] = 1;
       queue[tail++] = j;
     }
   }
-  const modelAt = (i: number) =>
-    sample(answer, mw, mh, ((i % w) + 0.5) * sx - 0.5, (((i / w) | 0) + 0.5) * sy - 0.5);
-  closeUp(mask, w, h, modelAt, queue);
+  const modelAt = (i: number) => model[i]! / 255;
+  closeUp(mask, w, h, modelAt, queue, input.pressed ? pressedPart(input, model) : null);
   const groundLike = (i: number) => share[binOf(i * 4)]! < 1;
-  edge(pixels, w, h, mask, colours, modelAt, groundLike, queue);
-  let bx0 = w,
-    by0 = h,
-    bx1 = -1,
-    by1 = -1;
-  for (let i = 0; i < n; i++) {
-    const o = i * 4;
-    if (
-      colours[o] === pixels[o] &&
-      colours[o + 1] === pixels[o + 1] &&
-      colours[o + 2] === pixels[o + 2]
-    )
-      continue;
-    const x = i % w,
-      y = (i / w) | 0;
-    bx0 = Math.min(bx0, x);
-    bx1 = Math.max(bx1, x);
-    by0 = Math.min(by0, y);
-    by1 = Math.max(by1, y);
-  }
+  const changed = edge(
+    pixels,
+    w,
+    h,
+    mask,
+    colours,
+    model,
+    groundLike,
+    queue,
+    input.side ?? Math.max(w, h),
+  );
+  const bx0 = changed.x0,
+    by0 = changed.y0,
+    bx1 = changed.x1,
+    by1 = changed.y1;
   if (bx1 < 0) return { mask, colours: null };
   const bw = bx1 - bx0 + 1,
     bh = by1 - by0 + 1;
@@ -277,8 +341,9 @@ function likeness(fg: Float32Array, bg: Float32Array): Float32Array {
 
 /**
  * Ground the subject closes in on all sides becomes the subject where the model calls it so (a
- * shadow inside a wing), and stays ground where it does not (sky between crossed legs). Then pieces
- * of the subject under a hundredth of the largest go (a twig end the model took in).
+ * shadow inside a wing), and stays ground where it does not (sky between crossed legs). Then the
+ * pieces no press touched go (a scrap beside a knee); with no presses, pieces under a hundredth of
+ * the largest (a twig end the model took in).
  */
 function closeUp(
   mask: Uint8Array,
@@ -286,6 +351,7 @@ function closeUp(
   h: number,
   modelAt: (i: number) => number,
   queue: Int32Array,
+  reached: Uint8Array | null,
 ): void {
   const label = new Int32Array(mask.length);
   // Pieces of one kind (subject or ground), four-connected: their pixels in `queue`, from `start`.
@@ -297,7 +363,19 @@ function closeUp(
     for (let head = start; head < tail; head++) {
       const j = queue[head]!;
       const x = j % w;
-      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) {
+      for (let q = 0; q < 4; q++) {
+        const k =
+          q === 0
+            ? x > 0
+              ? j - 1
+              : -1
+            : q === 1
+              ? x < w - 1
+                ? j + 1
+                : -1
+              : q === 2
+                ? j - w
+                : j + w;
         if (k < 0 || k >= mask.length || label[k] || mask[k] !== kind) continue;
         label[k] = id;
         queue[tail++] = k;
@@ -316,10 +394,16 @@ function closeUp(
   }
   let largest = 0;
   for (const p of sizes) if (p.kind) largest = Math.max(largest, p.end - p.start);
+  // The pieces of the cut that lie on what the presses reached in the model's own answer (a frame
+  // the step between its tubes broke stays whole); no other piece stays.
+  const held = new Set<number>();
+  if (reached) for (let i = 0; i < mask.length; i++) if (mask[i] && reached[i]) held.add(label[i]!);
   for (const p of sizes) {
     const n = p.end - p.start;
     if (p.kind) {
-      if (n < largest / 100) for (let q = p.start; q < p.end; q++) mask[queue[q]!] = 0;
+      const id = label[queue[p.start]!]!;
+      const loose = held.size > 0 ? !held.has(id) : n < largest / 100;
+      if (loose) for (let q = p.start; q < p.end; q++) mask[queue[q]!] = 0;
       continue;
     }
     let border = false,
@@ -348,11 +432,13 @@ function edge(
   h: number,
   mask: Uint8Array,
   colours: Uint8Array,
-  modelAt: (i: number) => number,
+  model: Uint8Array,
   groundLike: (i: number) => boolean,
   queue: Int32Array,
-): void {
-  const ring = Math.max(2, Math.round(Math.max(w, h) / 700));
+  side: number,
+): { x0: number; y0: number; x1: number; y1: number } {
+  const box = { x0: w, y0: h, x1: -1, y1: -1 };
+  const ring = Math.max(2, Math.round(side / 700));
   const soft = ring * 6;
   const reach = soft + ring * 2;
   // Distance from the border, in steps, up to `soft` on each side.
@@ -378,7 +464,19 @@ function edge(
     const d = dist[i]! + 1;
     if (d > soft) continue;
     const x = i % w;
-    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+    for (let k = 0; k < 4; k++) {
+      const j =
+        k === 0
+          ? x > 0
+            ? i - 1
+            : -1
+          : k === 1
+            ? x < w - 1
+              ? i + 1
+              : -1
+            : k === 2
+              ? i - w
+              : i + w;
       if (j < 0 || j >= mask.length || dist[j]! <= d) continue;
       dist[j] = d;
       queue[tail++] = j;
@@ -389,53 +487,91 @@ function edge(
   for (let i = 0; i < mask.length; i++) {
     const d = dist[i]!;
     if (d === far) continue;
-    const m = modelAt(i);
-    if (d <= ring || (m > 0.02 && m < 0.98) || (mask[i] === 255 && groundLike(i))) {
+    const m = model[i]!;
+    // Outside the grown cut only the thin ring; inside it, where the model wavers or the colour
+    // is the ground's (hairs over water).
+    const inside = mask[i] === 255;
+    if (d <= ring || (inside && ((m > 5 && m < 250) || groundLike(i)))) {
       inBand[i] = 1;
       band.push(i);
     }
   }
-  if (band.length === 0) return;
-  const before = mask.slice();
-  const clean = (j: number, inside: boolean) => {
-    if (inBand[j]) return false;
-    const m = modelAt(j);
-    return inside ? before[j] === 255 && m >= 0.5 : before[j] === 0 && m <= 0.5;
-  };
-  const s = Math.max(1, Math.round(reach / 4));
+  if (band.length === 0) return box;
+  // Clean subject and clean ground (the model sure, not in the band) summed per cell of `step`
+  // pixels, then over the window of cells round each cell: a border pixel reads its cell's means.
+  const step = Math.max(1, Math.round(reach / 4));
+  const cw = Math.ceil(w / step),
+    ch = Math.ceil(h / step),
+    cells = cw * ch;
+  const sums = new Float64Array(cells * 8);
+  for (let y = 0; y < h; y++) {
+    const cy = ((y / step) | 0) * cw;
+    for (let x = 0; x < w; x++) {
+      const j = y * w + x;
+      if (inBand[j]) continue;
+      const m = model[j]!;
+      const fore = mask[j] === 255 && m >= 128;
+      if (!fore && !(mask[j] === 0 && m <= 128)) continue;
+      const c = (cy + ((x / step) | 0)) * 8 + (fore ? 0 : 4);
+      const o = j * 4;
+      sums[c]! += pixels[o]!;
+      sums[c + 1]! += pixels[o + 1]!;
+      sums[c + 2]! += pixels[o + 2]!;
+      sums[c + 3]! += 1;
+    }
+  }
+  const r = Math.round(reach / step);
+  const win = new Float64Array(cells * 8);
+  // Rows then columns: a box of (2r + 1)² cells.
+  const rows = new Float64Array(cells * 8);
+  for (let cy = 0; cy < ch; cy++)
+    for (let cx = 0; cx < cw; cx++)
+      for (let dx = -r; dx <= r; dx++) {
+        const xx = cx + dx;
+        if (xx < 0 || xx >= cw) continue;
+        const from = (cy * cw + xx) * 8,
+          to = (cy * cw + cx) * 8;
+        for (let k = 0; k < 8; k++) rows[to + k]! += sums[from + k]!;
+      }
+  for (let cy = 0; cy < ch; cy++)
+    for (let cx = 0; cx < cw; cx++)
+      for (let dy = -r; dy <= r; dy++) {
+        const yy = cy + dy;
+        if (yy < 0 || yy >= ch) continue;
+        const from = (yy * cw + cx) * 8,
+          to = (cy * cw + cx) * 8;
+        for (let k = 0; k < 8; k++) win[to + k]! += rows[from + k]!;
+      }
+  // A border pixel's means: the four nearest cells, blended by distance (no steps between cells).
+  const at = new Float64Array(8);
   for (const i of band) {
     const x = i % w,
       y = (i / w) | 0;
-    let fr = 0,
-      fg = 0,
-      fb = 0,
-      fc = 0,
-      br = 0,
-      bgc = 0,
-      bb = 0,
-      bc = 0;
-    for (let dy = -reach; dy <= reach; dy += s) {
-      const yy = y + dy;
-      if (yy < 0 || yy >= h) continue;
-      for (let dx = -reach; dx <= reach; dx += s) {
-        const xx = x + dx;
-        if (xx < 0 || xx >= w) continue;
-        const j = yy * w + xx,
-          o = j * 4;
-        if (clean(j, true)) {
-          fr += pixels[o]!;
-          fg += pixels[o + 1]!;
-          fb += pixels[o + 2]!;
-          fc++;
-        } else if (clean(j, false)) {
-          br += pixels[o]!;
-          bgc += pixels[o + 1]!;
-          bb += pixels[o + 2]!;
-          bc++;
-        }
-      }
-    }
-    if (fc === 0 || bc === 0) continue;
+    const gx = Math.min(cw - 1, Math.max(0, (x + 0.5) / step - 0.5)),
+      gy = Math.min(ch - 1, Math.max(0, (y + 0.5) / step - 0.5));
+    const x0 = Math.floor(gx),
+      y0 = Math.floor(gy),
+      x1 = Math.min(cw - 1, x0 + 1),
+      y1 = Math.min(ch - 1, y0 + 1),
+      tx = gx - x0,
+      ty = gy - y0;
+    const q00 = (y0 * cw + x0) * 8,
+      q10 = (y0 * cw + x1) * 8,
+      q01 = (y1 * cw + x0) * 8,
+      q11 = (y1 * cw + x1) * 8;
+    for (let k = 0; k < 8; k++)
+      at[k] =
+        (win[q00 + k]! * (1 - tx) + win[q10 + k]! * tx) * (1 - ty) +
+        (win[q01 + k]! * (1 - tx) + win[q11 + k]! * tx) * ty;
+    const fc = at[3]!,
+      bc = at[7]!;
+    const fr = at[0]!,
+      fg = at[1]!,
+      fb = at[2]!,
+      br = at[4]!,
+      bgc = at[5]!,
+      bb = at[6]!;
+    if (fc < 0.5 || bc < 0.5) continue;
     const F = [fr / fc, fg / fc, fb / fc],
       B = [br / bc, bgc / bc, bb / bc];
     const o = i * 4;
@@ -444,18 +580,24 @@ function edge(
       d2 = F[2]! - B[2]!;
     const span = d0 * d0 + d1 * d1 + d2 * d2;
     if (span < 30 * 30) continue;
-    const a = Math.min(
-      1,
-      Math.max(
-        0,
-        ((pixels[o]! - B[0]!) * d0 +
-          (pixels[o + 1]! - B[1]!) * d1 +
-          (pixels[o + 2]! - B[2]!) * d2) /
-          span,
-      ),
+    const along =
+      ((pixels[o]! - B[0]!) * d0 + (pixels[o + 1]! - B[1]!) * d1 + (pixels[o + 2]! - B[2]!) * d2) /
+      span;
+    // A colour that is no mix of the two (a pale thing behind, brighter than both) is not unmixed:
+    // the growth's answer stands.
+    const off = Math.hypot(
+      pixels[o]! - B[0]! - along * d0,
+      pixels[o + 1]! - B[1]! - along * d1,
+      pixels[o + 2]! - B[2]! - along * d2,
     );
+    if (off > Math.max(OFF_LINE, 0.5 * Math.sqrt(span))) continue;
+    const a = Math.min(1, Math.max(0, along));
     mask[i] = Math.round(a * 255);
     if (a <= 0) continue;
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y);
+    box.y1 = Math.max(box.y1, y);
     // The subject's own colour: the pixel with the ground taken out, the local subject's if faint.
     for (let k = 0; k < 3; k++) {
       const un = (pixels[o + k]! - (1 - a) * B[k]!) / a;
@@ -463,4 +605,5 @@ function edge(
       colours[o + k] = Math.round(Math.min(255, Math.max(0, un * t + F[k]! * (1 - t))));
     }
   }
+  return box;
 }
