@@ -108,6 +108,15 @@ interface HandedBox {
   readonly height: number;
 }
 
+/**
+ * The word that ends a handed-on design's address to open one of its pages playing, the page
+ * named by its file (`?play=home.html`). A query, never the hash: the hash holds the canvas's view
+ * (`HANDED_VIEW`), and only a query reaches the server of a link, the one that could hand it on to
+ * the frame it shows the folder in. An address without it, or naming a page the folder does not
+ * hold, opens the canvas.
+ */
+export const PLAY_QUERY = "play";
+
 /** The view's rules, as `HANDED_VIEW` puts them on the page under `designView`. */
 export interface HandedViews {
   readonly opening: (screens: ReadonlyArray<HandedBox>, window: HandedWindow) => HandedView | null;

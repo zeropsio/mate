@@ -7,9 +7,9 @@
  * one file beside them. `index.html` is the design whole, for somebody who was sent it: the design
  * tool's own canvas, looked at (the viewer the web client packs, `viewer/`, and this design as its
  * one data file, `design.js`: `HandedDesign`), every screen where it stands, where a press on a
- * screen and Play open its page. Every page carries a way to the page before it, the one after it
- * and back to the canvas, which then stands where it was left, so nobody needs the browser's
- * back.
+ * screen and Play open its page, as an address naming a page to play does at once (`PLAY_QUERY`).
+ * Every page carries a way to the page before it, the one after it and back to the canvas, which
+ * then stands where it was left, so nobody needs the browser's back.
  */
 import { zipSync } from "fflate";
 
@@ -27,6 +27,7 @@ import {
   handedFiles,
   handedLibraryFiles,
   handedScript,
+  PLAY_QUERY,
   VIEWER_SCRIPT,
   VIEWER_STYLE,
 } from "./handedOn.ts";
@@ -60,7 +61,30 @@ const VIEWER_FOLDER = "viewer/";
  * to press one. It lies over the canvas, which draws under it and takes it away as it
  * stands. Its stylesheet stands after it in the page, so none of it waits for that.
  */
-const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening a { position: absolute; pointer-events: auto; background: #ffffff; } #design-opening img { display: block; width: 100%; height: 100%; }`;
+const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening a { position: absolute; pointer-events: auto; background: #ffffff; } #design-opening img { display: block; width: 100%; height: 100%; } .design-plays body { visibility: hidden; }`;
+
+/**
+ * Opens the page the address names playing (`?play=`, `PLAY_QUERY`), first of all in the index:
+ * its own file in the folder, which is Play there, in the window's place, so the browser's back
+ * leaves the design as it came. Until the page paints, the window stands on that page's ground,
+ * the index's canvas neither drawn nor asked for (`designPlays`); a page of no known ground on the
+ * browser's own, light or dark. Any other address opens the canvas. `plays`: each page the folder holds, by its
+ * name in the design, as its file and its ground.
+ */
+const playingScript = (
+  plays: Readonly<Record<string, { readonly file: string; readonly ground?: string }>>,
+) => `(() => {
+  const plays = ${JSON.stringify(plays).replaceAll("<", "\\u003c")};
+  const asked = new URLSearchParams(location.search).get(${JSON.stringify(PLAY_QUERY)});
+  if (asked === null || !Object.hasOwn(plays, asked)) return;
+  window.designPlays = true;
+  const root = document.documentElement;
+  root.classList.add("design-plays");
+  root.style.colorScheme = "light dark";
+  root.style.background = plays[asked].ground || "Canvas";
+  // Once the ground has been painted: the browser holds that frame until the page paints its own.
+  requestAnimationFrame(() => setTimeout(() => location.replace(plays[asked].file)));
+})();`;
 
 /**
  * Stands the screens' pictures where the canvas will show the screens: the view the address holds
@@ -69,6 +93,7 @@ const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { b
  * name away.
  */
 const OPENING_SCRIPT = `(() => {
+  if (window.designPlays) return;
   const opening = document.getElementById("design-opening");
   const world = opening.lastElementChild;
   const screens = [...world.children].map((link) => ({
@@ -104,6 +129,7 @@ const OPENING_SCRIPT = `(() => {
  */
 const VIEWER_WAITS_MS = 1500;
 const LOADING_SCRIPT = `(() => {
+  if (window.designPlays) return;
   const files = ${JSON.stringify([HANDED_FILE, `${VIEWER_FOLDER}${VIEWER_SCRIPT}`])};
   let begun = false;
   const begin = () => {
@@ -848,6 +874,17 @@ export function siteFiles(input: {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>${playingScript(
+      Object.fromEntries(
+        input.screens.map((screen) => [
+          screen.file,
+          {
+            file: encodeURI(fileOf(screen.file)),
+            ...(screen.picture?.ground === undefined ? {} : { ground: screen.picture.ground }),
+          },
+        ]),
+      ),
+    )}</script>
 <title>${escapeText(input.name)}</title>
 <style>${OPENING_STYLE}</style>
 </head>
