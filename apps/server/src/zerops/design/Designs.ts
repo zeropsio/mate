@@ -326,6 +326,8 @@ export interface DesignsShape {
     screen: string,
     element: string,
   ) => Effect.Effect<PictureTarget, DesignError>;
+  /** A design here that a made file may be written into; refused where it is not, or only looked at. */
+  readonly madeInto: (path: string) => Effect.Effect<void, DesignError>;
   /** One of a design's own pictures, every byte: what a make starts from. */
   readonly assetBytes: (
     path: string,
@@ -2002,6 +2004,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return node === undefined ? null : { tree, node };
   };
 
+  const madeInto = Effect.fn("Designs.madeInto")(function* (designPath: string) {
+    if (project !== undefined && projectName(designPath) === null)
+      return yield* failure("unwritable", LOOK_ONLY);
+    const { exists } = yield* locate(designPath);
+    if (!exists) return yield* failure("not_found", "The design is not there");
+  });
+
   const madeTarget = Effect.fn("Designs.madeTarget")(function* (
     designPath: string,
     screen: string,
@@ -3080,6 +3089,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     takePicture,
     readPage,
     madeTarget,
+    madeInto,
     assetBytes,
     putMade,
     placeMade,

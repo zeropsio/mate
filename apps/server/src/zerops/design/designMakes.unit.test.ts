@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import type { DesignMaking } from "@t3tools/contracts";
+import { DesignError, type DesignMaking } from "@t3tools/contracts";
 import type { HqMadeListed } from "@t3tools/shared/hqMade";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -15,8 +15,10 @@ const PICTURE = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
 
 /** HQ as the spec says it answers, holding what the Mate asked; `file` answers as `fileAnswer`. */
 const fakeHq = (options: {
-  readonly listed?: ReadonlyArray<HqMadeListed>;
+  readonly listed?: ReadonlyArray<HqMadeListed> | "silent";
   readonly fileAnswer?: "made" | "silent";
+  /** HQ took the ask but its answer was lost. */
+  readonly askLost?: true;
 }) => {
   const asked: Array<MadeAsk> = [];
   const hq: MadeHq = {
@@ -24,9 +26,30 @@ const fakeHq = (options: {
     ask: (ask) =>
       Effect.sync(() => {
         asked.push(ask);
-        return { _tag: "answered", value: { id: MAKE_ID, price: 0.04 } };
+        return options.askLost === true
+          ? { _tag: "silent" }
+          : { _tag: "answered", value: { id: MAKE_ID, price: 0.04 } };
       }),
-    list: Effect.succeed({ _tag: "answered", value: options.listed ?? [] }),
+    list: Effect.sync(() =>
+      options.listed === "silent"
+        ? { _tag: "silent" }
+        : {
+            _tag: "answered",
+            value:
+              options.askLost === true
+                ? asked.map((ask) => ({
+                    id: MAKE_ID,
+                    kind: ask.kind,
+                    act: ask.act,
+                    state: "making",
+                    design: ask.design,
+                    file: ask.file,
+                    price: 0.04,
+                    askedAt: "2026-12-30T18:00:00Z",
+                  }))
+                : (options.listed ?? []),
+          },
+    ),
     file: () =>
       Effect.succeed(
         options.fileAnswer === "silent"
@@ -39,7 +62,7 @@ const fakeHq = (options: {
 };
 
 /** A design whose box `d_box` takes pictures; what is written and put in is kept. */
-const fakeDesigns = (box: "there" | "gone" = "there") => {
+const fakeDesigns = (box: "there" | "gone" = "there", design: "here" | "gone" = "here") => {
   const written = new Map<string, Uint8Array>();
   const placed: Array<{ readonly element: string; readonly file: string }> = [];
   return {
@@ -47,6 +70,12 @@ const fakeDesigns = (box: "there" | "gone" = "there") => {
     placed,
     designs: {
       madeTarget: () => Effect.succeed({ kind: "box" as const }),
+      madeInto: () =>
+        design === "here"
+          ? Effect.void
+          : Effect.fail(
+              new DesignError({ failure: "not_found", message: "The design is not there" }),
+            ),
       assetBytes: () => Effect.succeed({ bytes: PICTURE, mimeType: "image/png" }),
       putMade: (_path: string, name: string, bytes: Uint8Array) =>
         Effect.sync(() => {
@@ -250,5 +279,87 @@ it.effect(
       assert.isTrue(yield* makes.delivered(delivery()));
       assert.strictEqual(designs.written.size, 1);
       assert.deepStrictEqual(yield* listNow(makes), []);
+    }),
+);
+
+// witness: apps/server/src/zerops/design/designMakes.ts | const found = listed.value.find(({ file }) => file === ask.file); → const found = undefined;
+it.effect(
+  'DG-MADE-LOST: A press whose answer HQ lost while it took the make is the make HQ\'s list holds under its own file name, and one whose list is silent too is said not known, never "nothing was asked"; breaks: a person told nothing was asked presses again and pays twice',
+  () =>
+    Effect.gen(function* () {
+      const taken = yield* setUp(fakeHq({ askLost: true }), fakeDesigns());
+      const found = yield* Effect.result(taken.make(PRESS, ANA));
+      assert.deepStrictEqual(
+        found._tag === "Success" ? found.success.id : found.failure.failure,
+        MAKE_ID,
+      );
+      const unknown = yield* setUp(fakeHq({ askLost: true, listed: "silent" }), fakeDesigns());
+      const refused = yield* Effect.flip(unknown.make(PRESS, ANA));
+      assert.strictEqual(refused.failure, "unconfirmed");
+    }),
+);
+
+// witness: apps/server/src/zerops/design/designMakes.ts | yield* designs.madeInto(input.path); → yield* Effect.void;
+it.effect(
+  "DG-MADE-NODESIGN: An agent's make into a design that is not here asks HQ for nothing; breaks: a make is paid whose file has nowhere to go",
+  () =>
+    Effect.gen(function* () {
+      const hq = fakeHq({});
+      const makes = yield* setUp(hq, fakeDesigns("there", "gone"));
+      const asked = yield* Effect.result(
+        makes.agentMake({
+          path: "design/gone",
+          kind: "picture",
+          act: "new",
+          model: "quill-3",
+          words: "A fern",
+          ratio: "1:1",
+          name: "assets/a-fern-00000000",
+          askedBy: null,
+        }),
+      );
+      assert.strictEqual(asked._tag, "Failure");
+      assert.strictEqual(hq.asked.length, 0);
+    }),
+);
+
+// witness: apps/server/src/zerops/design/designMakes.ts | if (taken.has(made.id)) return Effect.succeed(true); → if (false) return Effect.succeed(true);
+it.effect(
+  "DG-MADE-ONCE: A delivery told again after its file went in is acknowledged and puts nothing in again, so a person's undo of it stands; breaks: a picture undone comes back on the next link",
+  () =>
+    Effect.gen(function* () {
+      const designs = fakeDesigns();
+      const makes = yield* setUp(fakeHq({}), designs);
+      yield* makes.make(PRESS, ANA);
+      assert.isTrue(yield* makes.delivered(delivery()));
+      assert.isTrue(yield* makes.delivered(delivery()));
+      assert.strictEqual(designs.placed.length, 1);
+    }),
+);
+
+// witness: apps/server/src/zerops/design/designMakes.ts | earlyEnds.set(id, end); → void end;
+it.effect(
+  "DG-MADE-EARLY: An agent's make that ends over the link before its call waits on it is still its call's answer; breaks: a refused picture leaves its agent waiting minutes for nothing",
+  () =>
+    Effect.gen(function* () {
+      const hq = fakeHq({});
+      const makes = yield* setUp(hq, fakeDesigns());
+      // The refusal comes before HQ's answer to the ask is read.
+      const { place: _, ...agents } = delivery({ state: "failed", why: "refused-words" });
+      yield* makes.delivered(agents);
+      const asked = yield* makes.agentMake({
+        path: DESIGN,
+        kind: "picture",
+        act: "new",
+        model: "quill-3",
+        words: "A fern",
+        ratio: "1:1",
+        name: "assets/a-fern-00000000",
+        askedBy: null,
+      });
+      const waiting = yield* Effect.forkChild(asked.made.pipe(Effect.timeoutOption("1 second")));
+      yield* TestClock.adjust("1 second");
+      const ended = yield* Fiber.join(waiting);
+      assert.strictEqual(ended._tag === "Some" ? ended.value._tag : "none", "failed");
     }),
 );

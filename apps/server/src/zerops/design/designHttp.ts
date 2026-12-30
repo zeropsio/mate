@@ -39,6 +39,7 @@ const STATUS_OF: Record<DesignError["failure"], number> = {
   unwritable: 503,
   not_saved: 503,
   not_now: 409,
+  unconfirmed: 504,
 };
 
 const refusal = (error: DesignError) =>

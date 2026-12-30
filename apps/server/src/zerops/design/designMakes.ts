@@ -31,7 +31,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import type { DesignsShape } from "./Designs.ts";
-import type { MadeAnswer, MadeHq } from "./madeHq.ts";
+import type { MadeAnswer, MadeAsk, MadeHq } from "./madeHq.ts";
 
 /** HQ's `made` delivery, without its frame's type. */
 export type MadeDelivery = Omit<Extract<KeyLinkDown, { readonly type: "made" }>, "type">;
@@ -108,6 +108,14 @@ export interface DesignMakesShape {
 
 const refused = (words: string) => new DesignError({ failure: "not_now", message: words });
 const HQ_SILENT = "HQ is not answering now. Nothing was asked.";
+/** HQ fell silent on the ask and on its list: it may hold the make, so it is not asked again. */
+const NOT_KNOWN = new DesignError({
+  failure: "unconfirmed",
+  message:
+    "HQ did not answer, so it is not known whether it was asked. If it was, it shows on its box.",
+});
+/** How many ends of agents' makes are kept for a wait that has not come yet. */
+const EARLY_ENDS = 32;
 
 /** A file's name from the words of its make: `assets/a-fern-on-a-windowsill-1a2b3c4d`. */
 export const madeName = (words: string, kind: MadeKind, id: string): string => {
@@ -137,7 +145,10 @@ const placeOf = (raw: string | undefined): Place | null =>
 
 export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options: {
   readonly hq: MadeHq;
-  readonly designs: Pick<DesignsShape, "madeTarget" | "assetBytes" | "putMade" | "placeMade">;
+  readonly designs: Pick<
+    DesignsShape,
+    "madeTarget" | "madeInto" | "assetBytes" | "putMade" | "placeMade"
+  >;
   /** This Mate as its agent's makes name it. */
   readonly mate: Effect.Effect<{ readonly name: string; readonly face?: string }>;
   /** A short id for a make's file before HQ names the make. */
@@ -149,6 +160,11 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
   const watchers = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
   const claims = new Map<string, Deferred.Deferred<void>>();
   const agentWaits = new Map<string, Deferred.Deferred<AgentMade>>();
+  /** An agent's make that ended before its call waited on it (a fast refusal over the link). */
+  const earlyEnds = new Map<string, AgentMade>();
+  /** The deliveries being taken now, and those taken already: each is taken once. */
+  const taking = new Set<string>();
+  const taken = new Set<string>();
 
   const watchKey = (path: string, person: string) => `${path}\u0000${person}`;
   const setEntry = (id: string, entry: Entry | null) =>
@@ -175,6 +191,22 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
           return [yield* answerOr(yield* hq.upload(bytes, mimeType), kind)];
         });
 
+  /**
+   * A make asked of HQ. Its answer lost, HQ's list says whether it took it, by the make's own
+   * file name; that silent too, it is not known, and nothing is asked again.
+   */
+  const askOnce = (ask: MadeAsk) =>
+    Effect.gen(function* () {
+      const answer = yield* hq.ask(ask);
+      if (answer._tag !== "silent") return yield* answerOr(answer, ask.kind);
+      const listed = yield* hq.list;
+      if (listed._tag !== "answered") return yield* Effect.fail(NOT_KNOWN);
+      const found = listed.value.find(({ file }) => file === ask.file);
+      return found === undefined
+        ? yield* Effect.fail(refused(HQ_SILENT))
+        : { id: found.id, price: found.price };
+    });
+
   const offer = (kind: MadeKind, askedBy: string | null) =>
     Effect.flatMap(hq.offer(kind, askedBy), (answer) => answerOr(answer, kind));
 
@@ -191,23 +223,20 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
     const inputs = yield* inputOf(input.path, input.act === "new" ? undefined : from, input.kind);
     const name = madeName(input.words, input.kind, yield* options.newId);
     const place: Place = { screen: input.screen, element: input.element, by: asker };
-    const accepted = yield* answerOr(
-      yield* hq.ask({
-        kind: input.kind,
-        act: input.act,
-        model: input.model,
-        words: input.words,
-        inputs,
-        ratio: input.ratio,
-        seconds: input.seconds,
-        price: input.price,
-        design: input.path,
-        file: name,
-        place: encodePlace(place),
-        askedBy: asker?.id ?? null,
-      }),
-      input.kind,
-    );
+    const accepted = yield* askOnce({
+      kind: input.kind,
+      act: input.act,
+      model: input.model,
+      words: input.words,
+      inputs,
+      ratio: input.ratio,
+      seconds: input.seconds,
+      price: input.price,
+      design: input.path,
+      file: name,
+      place: encodePlace(place),
+      askedBy: asker?.id ?? null,
+    });
     const since = yield* Clock.currentTimeMillis;
     // A delivery that came first already holds it: the press keeps HQ's state.
     const already = (yield* SubscriptionRef.get(entries)).has(accepted.id);
@@ -232,25 +261,28 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
 
   const agentMake: DesignMakesShape["agentMake"] = (input) =>
     Effect.gen(function* () {
+      // Nothing is paid for a design that is not here to take the file.
+      yield* designs.madeInto(input.path);
       const inputs = yield* inputOf(input.path, input.from, input.kind);
       const wait = yield* Deferred.make<AgentMade>();
-      const accepted = yield* answerOr(
-        yield* hq.ask({
-          kind: input.kind,
-          act: input.act,
-          model: input.model,
-          words: input.words,
-          inputs,
-          ratio: input.ratio,
-          seconds: input.seconds,
-          price: input.price,
-          design: input.path,
-          file: input.name,
-          askedBy: input.askedBy,
-        }),
-        input.kind,
-      );
-      agentWaits.set(accepted.id, wait);
+      const accepted = yield* askOnce({
+        kind: input.kind,
+        act: input.act,
+        model: input.model,
+        words: input.words,
+        inputs,
+        ratio: input.ratio,
+        seconds: input.seconds,
+        price: input.price,
+        design: input.path,
+        file: input.name,
+        askedBy: input.askedBy,
+      });
+      const early = earlyEnds.get(accepted.id);
+      if (early !== undefined) {
+        earlyEnds.delete(accepted.id);
+        yield* Deferred.succeed(wait, early);
+      } else agentWaits.set(accepted.id, wait);
       return {
         accepted,
         made: Deferred.await(wait).pipe(
@@ -336,13 +368,39 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
       ? Effect.void
       : setEntry(id, { ...entry, making: { ...entry.making, failed: words } });
 
+  /** An agent's make's end: to its waiting call, or kept a while for the call about to wait. */
+  const endAgent = (id: string, end: AgentMade) =>
+    Effect.suspend(() => {
+      const wait = agentWaits.get(id);
+      if (wait !== undefined) return Effect.asVoid(Deferred.succeed(wait, end));
+      earlyEnds.set(id, end);
+      for (const old of earlyEnds.keys()) {
+        if (earlyEnds.size <= EARLY_ENDS) break;
+        earlyEnds.delete(old);
+      }
+      return Effect.void;
+    });
+
   const delivered = (made: MadeDelivery): Effect.Effect<boolean> =>
+    Effect.suspend(() => {
+      // Taken already: told again, it is acknowledged and nothing is put in again (an undo stands).
+      if (taken.has(made.id)) return Effect.succeed(true);
+      // Being taken by an earlier telling: that one acknowledges it.
+      if (taking.has(made.id)) return Effect.succeed(false);
+      taking.add(made.id);
+      return takeDelivery(made).pipe(
+        Effect.tap((took) => Effect.sync(() => (took ? taken.add(made.id) : undefined))),
+        Effect.ensuring(Effect.sync(() => taking.delete(made.id))),
+      );
+    });
+
+  const takeDelivery = (made: MadeDelivery): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const entry = yield* entryOf(made);
-      const agent = agentWaits.get(made.id);
+      const agentMade = entry === null;
       if (made.state === "failed") {
         const words = madeRefusalWords({ reason: made.why ?? "" }, made.kind);
-        if (agent !== undefined) yield* Deferred.succeed(agent, { _tag: "failed", words });
+        if (agentMade) yield* endAgent(made.id, { _tag: "failed", words });
         yield* failOn(entry, made.id, words);
         return true;
       }
@@ -351,7 +409,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
       if (got._tag === "silent") return false;
       if (got._tag === "refused") {
         const words = madeRefusalWords(got.refusal, made.kind);
-        if (agent !== undefined) yield* Deferred.succeed(agent, { _tag: "failed", words });
+        if (agentMade) yield* endAgent(made.id, { _tag: "failed", words });
         yield* failOn(entry, made.id, words);
         return true;
       }
@@ -367,15 +425,16 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
       );
       if (put._tag === "Failure") {
         const words = put.failure.message;
-        if (agent !== undefined) yield* Deferred.succeed(agent, { _tag: "failed", words });
+        if (agentMade) yield* endAgent(made.id, { _tag: "failed", words });
         yield* failOn(entry, made.id, words);
         // A design not read here yet is told again; one refused for good is acknowledged.
         return put.failure.failure !== "not_now";
       }
       const file = put.success;
-      if (agent !== undefined)
-        yield* Deferred.succeed(agent, { _tag: "made", file, costUsd: made.costUsd });
-      if (entry === null) return true;
+      if (entry === null) {
+        yield* endAgent(made.id, { _tag: "made", file, costUsd: made.costUsd });
+        return true;
+      }
       yield* setEntry(made.id, { ...entry, making: { ...entry.making, file } });
       const open =
         entry.asker !== null &&

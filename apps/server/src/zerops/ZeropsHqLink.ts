@@ -2176,6 +2176,7 @@ export const layer = (
         changesProtocol: Effect.map(update.observation, ({ changesProtocol }) => changesProtocol),
       });
       const ticketDoor = yield* ZeropsTicketDoor;
+      const makes = yield* DesignMakes;
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
         serviceId: zerops.serviceId ?? zerops.hostname ?? "",
@@ -2190,7 +2191,10 @@ export const layer = (
         toldToStop: (yield* ZeropsToldToStop).told,
         end: connections.end,
         welcomed: (admission) =>
-          Effect.andThen(connections.welcomed(admission), ticketDoor.refreshKeys),
+          Effect.andThen(connections.welcomed(admission), ticketDoor.refreshKeys).pipe(
+            // What HQ makes for the Mate is read again on every link: a long HQ stop loses no box.
+            Effect.andThen(Effect.forkDetach(makes.restore)),
+          ),
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
@@ -2212,7 +2216,7 @@ export const layer = (
               }),
             }),
         boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
-        made: (yield* DesignMakes).delivered,
+        made: makes.delivered,
         vaultRestarted: makeVaultRestarted({
           owner: owner.owner,
           projectId: zerops.projectId,

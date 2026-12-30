@@ -7,7 +7,6 @@ import { DesignError } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
@@ -38,9 +37,6 @@ const away: DesignMakesShape = {
   restore: Effect.succeed(true),
 };
 
-/** HQ's list is read again at start until it answers: a Mate up before HQ still finds its makes. */
-const RESTORE_AGAIN = { schedule: Schedule.exponential("5 seconds"), times: 6 } as const;
-
 export const layer = Layer.effect(
   DesignMakes,
   Effect.gen(function* () {
@@ -55,13 +51,6 @@ export const layer = Layer.effect(
       mate: Effect.map(mateState.current, (state) => ({ name: state?.name ?? "Mate" })),
       newId,
     });
-    yield* Effect.forkScoped(
-      makes.restore.pipe(
-        Effect.flatMap((done) => (done ? Effect.void : Effect.fail("silent" as const))),
-        Effect.retry(RESTORE_AGAIN),
-        Effect.ignore,
-      ),
-    );
     return DesignMakes.of(makes);
   }),
 );

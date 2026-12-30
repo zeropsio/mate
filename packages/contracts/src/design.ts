@@ -978,6 +978,8 @@ export const DesignFailure = Schema.Literals([
   "not_saved",
   /** It cannot go there now; the message says why. */
   "not_now",
+  /** It may have gone through: the answer was lost, and nothing is sent again on its own. */
+  "unconfirmed",
 ]);
 export type DesignFailure = typeof DesignFailure.Type;
 
