@@ -52,11 +52,9 @@ export function makeTakeOver(options: {
       const operations = () => {
         const current = readsOfState(store.state());
         const list = current.fact("hqTakeOver", takeOverId(key));
+        if (list.kind !== "known") return new Map<string, ReturnType<typeof takeOverOperation>>();
         return new Map(
-          (list.kind === "known" ? list.value.items : []).map((item) => [
-            item.tokenId,
-            takeOverOperation(current, item),
-          ]),
+          list.value.items.map((item) => [item.tokenId, takeOverOperation(current, item)]),
         );
       };
       let prior = operations();
@@ -88,10 +86,16 @@ export function makeTakeOver(options: {
       const requestId = options.makeId();
       if (!closed) {
         const made = readsOfState(store.state()).fact("hqTakeOverRequest", takeOverId(key));
-        commitOwn(store, "hqTakeOverRequest", takeOverRequestScope(key), takeOverId(key), [
-          ...(made.kind === "known" ? made.value.filter((one) => one.tokenId !== tokenId) : []),
-          { requestId, tokenId },
-        ]);
+        const asked = { requestId, tokenId };
+        commitOwn(
+          store,
+          "hqTakeOverRequest",
+          takeOverRequestScope(key),
+          takeOverId(key),
+          made.kind === "known"
+            ? [...made.value.filter((one) => one.tokenId !== tokenId), asked]
+            : [asked],
+        );
       }
       try {
         await Effect.runPromise(

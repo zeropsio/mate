@@ -23,6 +23,7 @@ import type {
   RunAgent,
   RunDraft,
   RunEnd,
+  PersonAttachment,
   RunEndSource,
   RunId,
   RunState,

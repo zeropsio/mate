@@ -63,12 +63,13 @@ export const memberTakeOver: Projection<TakeOverKey, MemberTakeOverRead> = {
                     : "unread",
               };
     const requests = read.fact("hqTakeOverRequest", takeOverId(key));
-    const newest = requests.kind === "known" ? requests.value.at(-1) : undefined;
-    if (requests.kind !== "known" || newest === undefined)
-      return { list, action: { kind: "idle" }, replacing: {} };
-    const items = fact.kind === "known" ? fact.value.items : [];
+    const idle = { list, action: { kind: "idle" }, replacing: {} } as const;
+    if (requests.kind !== "known") return idle;
+    const newest = requests.value.at(-1);
+    if (newest === undefined) return idle;
     const replacing = requests.value.flatMap(({ requestId, tokenId }) => {
-      const item = items.find((one) => one.tokenId === tokenId);
+      if (fact.kind !== "known") return [];
+      const item = fact.value.items.find((one) => one.tokenId === tokenId);
       const record = read.operation(requestId);
       const started =
         record === undefined ? undefined : operationResult(record, "take-over-token")?.started;
