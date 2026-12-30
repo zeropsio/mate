@@ -629,7 +629,7 @@ export const CrewTaskHold = Schema.Literals(["works", "waits"]);
 export type CrewTaskHold = typeof CrewTaskHold.Type;
 
 /** How one of the Mate's crews holds a Board task, and the take number its run was begun with. */
-export interface CrewTaskHeld {
+export interface TaskHeldByCrew {
   readonly hold: CrewTaskHold;
   readonly take?: number;
 }

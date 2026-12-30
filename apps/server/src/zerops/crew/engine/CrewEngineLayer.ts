@@ -1690,7 +1690,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const placed = yield* placedFrom(press, engine.lastDrawn, (task) =>
               engine.taskTake(task).pipe(
                 Effect.map((held) => held?.take),
-                Effect.orElseSucceed(() => undefined),
+                Effect.mapError((error) => refuse("io", error.message)),
               ),
             );
             yield* askAs(

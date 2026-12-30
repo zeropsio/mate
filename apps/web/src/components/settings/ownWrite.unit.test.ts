@@ -280,7 +280,7 @@ it("TI-PLAN-LIMIT: A plan's title or brief past what HQ takes is kept whole, say
   });
 });
 
-// witness: apps/web/src/components/zerops/board/BoardTaskFields.tsx | room === "card" ? brief.trim().length : 0 → 0
+// witness: apps/web/src/components/zerops/board/BoardTaskFields.tsx | room === "card" ? brief : "" → ""
 it("TI-TASK-LIMIT: A task's title past what HQ takes is kept whole and says by how much, and a single proposal says it of its brief too; breaks: the end of a pasted title is gone without a word, and Put on board waits without a reason", async () => {
   await inPage(async (host, show) => {
     const titles: string[] = [];

@@ -7,7 +7,7 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
-  type CrewTaskHeld,
+  type TaskHeldByCrew,
 } from "@t3tools/contracts";
 import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -55,7 +55,7 @@ const stopFrame = {
   requeued: true,
 } satisfies TaskStopDown;
 
-const noCrews = Effect.succeed(new Map<string, CrewTaskHeld>());
+const noCrews = Effect.succeed(new Map<string, TaskHeldByCrew>());
 const noCrewToLetGo = () => Effect.succeed(true);
 
 const agent: ConversationAgent = {
@@ -476,7 +476,7 @@ it.effect(
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      const held = (hold: CrewTaskHeld["hold"]) => Effect.succeed(new Map([[task.id, { hold }]]));
+      const held = (hold: TaskHeldByCrew["hold"]) => Effect.succeed(new Map([[task.id, { hold }]]));
       yield* receive(task, held("waits"));
       yield* world.settle;
       const whileWaiting = yield* starts;
@@ -528,7 +528,7 @@ it.effect(
       starting.underWay = 42;
       starting.standing = "taken";
       const finishing = Effect.succeed(
-        new Map<string, CrewTaskHeld>([[task.id, { hold: "works", take: 41 }]]),
+        new Map<string, TaskHeldByCrew>([[task.id, { hold: "works", take: 41 }]]),
       );
       const during = yield* receive({ ...task, take: 42 }, finishing);
       const after = yield* receive({ ...task, take: 42 }, noCrews, undefined, true);

@@ -201,7 +201,7 @@ import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
   MATE_MESSAGES_PROTOCOL,
   MATE_BOARD_PROTOCOL,
-  type CrewTaskHeld,
+  type TaskHeldByCrew,
   type MateTaskReport,
   type SessionSubject,
   TrimmedNonEmptyString,
@@ -230,7 +230,7 @@ export interface LinkSocket {
 type ConnectLinkSocket = (url: string, headers: Readonly<Record<string, string>>) => LinkSocket;
 
 /** A Mate with no crews holds no Board task. */
-const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>> = Effect.succeed(new Map());
+const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>> = Effect.succeed(new Map());
 /** A Mate with no crews has no hold to let go of. */
 const NOTHING_TO_LET_GO = () => Effect.succeed(true);
 /** A taken frame's brief with the take number HQ sent beside it. */
@@ -396,7 +396,7 @@ interface ZeropsHqLinkOptions {
   readonly changes: Stream.Stream<unknown>;
   readonly inventory?: InventorySource;
   /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
-  readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
+  readonly crewsHold?: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>;
   /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
   readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
   /** A person's Take onto a crew: the crew starts on it; none: the Mate takes every Take itself. */
@@ -2003,7 +2003,7 @@ const TAKEN_AGAIN = [Duration.seconds(5), Duration.seconds(30), Duration.minutes
 export const layer = (
   crew: OverviewSources["crew"] & {
     /** The Board tasks the Mate's crews hold now, and how (`CrewEngine.heldTasks`). */
-    readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
+    readonly heldTasks?: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>;
     /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
     readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
     /** A person's Take onto a crew starts that crew on it (`CrewEngine.giveTakenTask`). */

@@ -9,7 +9,6 @@
  * attached, each lands at the caret on a line of its own, fitted, opens to crop or mark, and goes
  * with the put, which names it in the brief (`briefOfDraft`). A proposal's Edit carries words only.
  */
-import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 
 import { useComposerThreadDraft } from "~/composerDraftStore";
@@ -23,7 +22,7 @@ import { type ComposerPictures, useComposerPictures } from "../../chat/useCompos
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
-import { pastLimitWords } from "./boardAsk.logic";
+import { taskPastLimitWords } from "./boardAsk.logic";
 
 const NO_TERMINAL_CONTEXTS: ReadonlyArray<never> = [];
 const NO_SKILLS: ReadonlyArray<never> = [];
@@ -134,9 +133,7 @@ export function BoardTaskFields({
   const setCursor = pictures?.setCursor ?? setOwnCursor;
   const composer = pictures?.composer;
   // New task's footer says it of the brief itself, its pictures counted.
-  const over =
-    pastLimitWords(title.trim().length, BOARD_TITLE_MAX, "a title") ??
-    pastLimitWords(room === "card" ? brief.trim().length : 0, BOARD_BRIEF_MAX, "a brief");
+  const over = taskPastLimitWords(title, room === "card" ? brief : "");
   const fields = (
     <div
       className={cn(

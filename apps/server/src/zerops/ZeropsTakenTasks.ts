@@ -18,7 +18,7 @@ import {
   zeropsSubjectOf,
   type ChatImageAttachment,
   type ConversationAgent,
-  type CrewTaskHeld,
+  type TaskHeldByCrew,
   type RunId,
   type ServerSettingsError,
   type TakenTaskBrief,
@@ -291,7 +291,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const crypto = yield* SecureRandom.SecureRandom;
   const receive = (
     task: TakenTaskBrief,
-    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>,
+    crewsHold: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
     again = false,
   ): Effect.Effect<TakenHeard> =>

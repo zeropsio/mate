@@ -8,7 +8,6 @@
  * where its tasks stand, each task it became under it (`BoardTaskRowView`). Props only:
  * `BoardAskCardContainer` reads its sources.
  */
-import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { use, useState } from "react";
 import { AskUnderRowContext, ConversationWatchContext } from "~/components/chat/conversationWatch";
 
@@ -19,7 +18,7 @@ import { Input } from "../../ui/input";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { PUT_ON_BOARD } from "./BoardAskCard";
-import { pastLimitWords } from "./boardAsk.logic";
+import { taskPastLimitWords } from "./boardAsk.logic";
 import { BoardTaskRowView } from "./BoardTaskRow";
 
 /** One task of the plan as its card draws it. */
@@ -77,11 +76,7 @@ export function BoardPlanCardView({
   const fields = editable && (editing || state.kind === "failed");
   const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
   const rows = told && put;
-  const overs = tasks.map(
-    ({ title, brief }) =>
-      pastLimitWords(title.trim().length, BOARD_TITLE_MAX, "a title") ??
-      pastLimitWords(brief.trim().length, BOARD_BRIEF_MAX, "a brief"),
-  );
+  const overs = tasks.map(({ title, brief }) => taskPastLimitWords(title, brief));
   const over = overs.some((words) => words !== null);
   const list = (form: "fields" | "read" | "rows") => (
     <ol className="m-0 grid min-w-0 list-none gap-2 p-0">

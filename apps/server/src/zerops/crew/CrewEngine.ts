@@ -25,7 +25,7 @@ import {
   type CrewFilesPut,
   type CrewFilesSaved,
   type CrewSnapshot,
-  type CrewTaskHeld,
+  type TaskHeldByCrew,
   type CrewTaskPage,
   type CrewTaskPageInput,
 } from "@t3tools/contracts";
@@ -54,7 +54,7 @@ export interface CrewEngineService {
     readonly changes: Stream.Stream<"refresh" | "writers">;
   };
   /** The Board tasks the Mate's crews hold now and how (`heldBoardTasks`), read from their records. */
-  readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
+  readonly heldTasks?: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>;
   /**
    * HQ stopped the Board task or put it back: each of the Mate's crews that holds it lets go
    * (`boardTaskStopped`). Whether every crew recorded it.

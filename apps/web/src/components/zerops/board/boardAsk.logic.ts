@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
+import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
@@ -34,6 +35,11 @@ export const pastLimitWords = (length: number, max: number, what: string): strin
   length <= max
     ? null
     : `${oneOrMany(length - max, "1 character", `${(length - max).toLocaleString("en")} characters`)} past the ${max.toLocaleString("en")} ${what} holds.`;
+
+/** Why a task cannot go as written, its title first; `null` while both fit. */
+export const taskPastLimitWords = (title: string, brief: string): string | null =>
+  pastLimitWords(title.trim().length, BOARD_TITLE_MAX, "a title") ??
+  pastLimitWords(brief.trim().length, BOARD_BRIEF_MAX, "a brief");
 
 /** Where a board ask stands in the timeline: the run card it was asked in, and the task it put. */
 export interface BoardAskPlace {

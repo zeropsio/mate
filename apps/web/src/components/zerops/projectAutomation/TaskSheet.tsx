@@ -28,7 +28,7 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
+import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { SquareKanbanIcon } from "lucide-react";
 import {
   useMemo,
@@ -54,7 +54,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { pastLimitWords } from "../board/boardAsk.logic";
+import { taskPastLimitWords } from "../board/boardAsk.logic";
 import { BoardPersonMark, TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts, taskAsker, taskSheetPath } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
@@ -673,9 +673,7 @@ function useWordsDraft(row: BoardRow, open: boolean) {
   if (!open && draft !== null) setDraft(null);
   const title = (draft?.title ?? row.title).trim();
   const brief = (draft?.brief ?? row.brief ?? "").trim();
-  const over =
-    pastLimitWords(title.length, BOARD_TITLE_MAX, "a title") ??
-    pastLimitWords(brief.length, BOARD_BRIEF_MAX, "a brief");
+  const over = taskPastLimitWords(title, brief);
   return {
     title: draft?.title ?? row.title,
     brief: draft?.brief ?? row.brief ?? "",
