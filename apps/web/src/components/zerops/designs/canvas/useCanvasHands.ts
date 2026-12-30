@@ -645,8 +645,11 @@ export function useCanvasHands(
     let hoverPoint: { local: Point; target: EventTarget | null; meta: boolean } | null = null;
     let hoverQueued = false;
     let hoverAsking = false;
+    /** Asked again while the page answered: asked once more as it has. */
+    let hoverAgain = false;
     const hover = async () => {
       hoverQueued = false;
+      if (hoverAsking) hoverAgain = true;
       if (!hoverPoint || gesture || hoverAsking) return;
       const { local, target, meta } = hoverPoint;
       const title = (target as Element | null)?.closest?.("[data-screen-title]");
@@ -675,9 +678,10 @@ export function useCanvasHands(
       const asked = hoverPoint;
       const chain = (await port.hit(inScreen(at.file, world))) ?? [];
       hoverAsking = false;
-      // The pointer went on while the page answered: asked again where it rests now, never left on
-      // an older place. Off the canvas, nothing is under it.
-      if (hoverPoint !== null && hoverPoint !== asked) queueHover();
+      // The pointer went on or the page was drawn anew while it answered: asked again where it rests
+      // now, never left on an older place. Off the canvas, nothing is under it.
+      if (hoverPoint !== null && (hoverPoint !== asked || hoverAgain)) queueHover();
+      hoverAgain = false;
       if (gesture || hoverPoint === null) return;
       const node = pickNode({
         chain: meta ? chain.map((c) => c.node) : pressable(chain, tree, at.box),
@@ -1388,6 +1392,17 @@ export function useCanvasHands(
         if (last && parent !== undefined) judge(gesture, { ...last.ask, parent });
         showJudged(gesture);
       }
+      // A page that wakes, or the page under the pointer drawn anew (an agent's write), is asked
+      // where the pointer rests: what lies there may have changed while the pointer stood still.
+      const pointed = state.hover?.screen;
+      if (
+        hoverPoint &&
+        !gesture &&
+        state.painted === previous.painted &&
+        pointed !== undefined &&
+        state.drawn.get(pointed) !== previous.drawn.get(pointed)
+      )
+        queueHover();
       // A page that wakes has drawn hover where the pointer rests, and is told its places.
       if (state.painted !== previous.painted) {
         if (hoverPoint && !gesture) queueHover();

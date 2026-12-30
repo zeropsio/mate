@@ -2267,6 +2267,25 @@ export function createDesignSession(
       : { kind: "nodes", ...first, ...(also.length > 0 ? { also } : {}) };
   };
 
+  /** What the pointer rests on, on the page as it is now: the same element, else the page itself. */
+  const followHover = (
+    hover: CanvasHover | null,
+    was: ReadonlyMap<string, DesignText>,
+    now: ReadonlyMap<string, DesignText>,
+  ): CanvasHover | null => {
+    if (hover === null) return null;
+    const [before, after] = [was.get(hover.screen), now.get(hover.screen)];
+    if (after === undefined) return null;
+    if (hover.node === null || before === undefined || samePage(before, after)) return hover;
+    const node = followAcross(
+      { tree: treeOfFile(before), ids: before.ids },
+      { tree: treeOfFile(after), ids: after.ids },
+      [hover.node],
+    ).get(hover.node);
+    if (node === undefined) return { screen: hover.screen, node: null, box: null };
+    return node === hover.node ? hover : { ...hover, node };
+  };
+
   /** The glide under way and where it ends, stopped by any other move of the view. */
   let gliding: number | null = null;
   let glidingTo: CanvasView | null = null;
@@ -3373,13 +3392,10 @@ export function createDesignSession(
             screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
       selection = thingsChosen(files, selection);
-      // What the pointer rests on is asked again at its next move: a changed page may hold
-      // something else there now, or nothing.
-      const hover =
-        before.hover !== null &&
-        files.get(before.hover.screen)?.text !== before.files.get(before.hover.screen)?.text
-          ? null
-          : before.hover;
+      // What the pointer rests on stays pointed at as the page changes, followed as a choice is (an
+      // agent's write keeps its elements' names), else the page itself is; its frame, drawn anew, is
+      // asked again where the pointer rests (`useCanvasHands`). Cleared, it blinked at each write.
+      const hover = followHover(before.hover, before.files, files);
       // The agent's turn ended: what stood still while it worked settles, in one glide.
       const settles =
         before.shown &&
