@@ -8,7 +8,9 @@ import type { DesignNote, LiveScreen } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/parts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
-import type { PictureAct, PictureTarget } from "./pictures/pictures.logic";
+import type { PictureTarget } from "@t3tools/shared/design/pictures";
+
+import type { PictureAct } from "./pictures/pictures.logic";
 import type { SubagentModel } from "./versions/versionModels";
 import type { VersionKind } from "./versions/versions.logic";
 

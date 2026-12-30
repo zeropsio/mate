@@ -1297,6 +1297,26 @@ export const KeyLinkDown = Schema.Union([
     putBy: Schema.String,
     delivery: DeliveryId,
   }),
+  /**
+   * A delivery: a picture or video the Mate asked HQ for is made, its file waiting at
+   * `GET /api/mate/made/{id}`, or failed, `why` HQ's reason (media.md, Makes). `delivery` is the
+   * make's own id; acknowledging it says the Mate took the file. `design`, `file` and `place` are
+   * the Mate's own words from its ask, handed back untouched.
+   */
+  Schema.Struct({
+    type: Schema.Literal("made"),
+    delivery: DeliveryId,
+    id: Schema.String,
+    state: Schema.Literals(["made", "failed"]),
+    why: Schema.optionalKey(Schema.String),
+    kind: Schema.Literals(["picture", "video"]),
+    design: Schema.String,
+    file: Schema.String,
+    place: Schema.optionalKey(Schema.String),
+    contentType: Schema.optionalKey(Schema.String),
+    bytes: Schema.optionalKey(Schema.Number),
+    costUsd: Schema.optionalKey(Schema.Number),
+  }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,

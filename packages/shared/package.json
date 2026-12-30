@@ -183,6 +183,10 @@
       "types": "./src/hqVoice.ts",
       "import": "./src/hqVoice.ts"
     },
+    "./hqMade": {
+      "types": "./src/hqMade.ts",
+      "import": "./src/hqMade.ts"
+    },
     "./hqAssistants": {
       "types": "./src/hqAssistants.ts",
       "import": "./src/hqAssistants.ts"
@@ -575,6 +579,10 @@
     "./design/model": {
       "types": "./src/design/model.ts",
       "import": "./src/design/model.ts"
+    },
+    "./design/pictures": {
+      "types": "./src/design/pictures.ts",
+      "import": "./src/design/pictures.ts"
     },
     "./design/carry": {
       "types": "./src/design/carry.ts",

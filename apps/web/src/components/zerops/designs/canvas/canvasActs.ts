@@ -45,11 +45,13 @@ import {
   pictureActFits,
   PICTURE_SIGN_INS,
   pictureRoute,
+  type PictureAct,
+} from "../pictures/pictures.logic";
+import {
   newPictureEdits,
   pictureTargetOf,
-  type PictureAct,
   type PictureTarget,
-} from "../pictures/pictures.logic";
+} from "@t3tools/shared/design/pictures";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 
 import { ALIGN_NAMES_BY_SIDE, TEXT_ALIGN_NAMES, tokenLabel } from "../inspector/inspector.logic";

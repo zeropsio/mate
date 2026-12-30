@@ -985,3 +985,109 @@ export class DesignError extends Schema.TaggedError<DesignError>()("DesignError"
   failure: DesignFailure,
   message: TrimmedNonEmptyString,
 }) {}
+
+// ── pictures and videos made on a key ─────────────────────────────────────────────────────────
+
+/** What HQ makes on a media key (`zeropsio/mate-hq:spec/media.md`, Makes). */
+export const MadeKind = Schema.Literals(["picture", "video"]);
+export type MadeKind = typeof MadeKind.Type;
+
+/** A picture's acts, and a video's one: its first frame, if any, the picture it starts from. */
+export const MadeAct = Schema.Literals(["new", "another", "change", "wider", "cutout", "video"]);
+export type MadeAct = typeof MadeAct.Type;
+
+export const MediaProvider = Schema.Literals(["openai", "openrouter"]);
+export type MediaProvider = typeof MediaProvider.Type;
+
+/** A model of HQ's table for the payer's provider; a picture's price `aboutUsd`, a video's per second. */
+export const MadeModel = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  kind: MadeKind,
+  acts: Schema.Array(Schema.String),
+  ratios: Schema.Array(Schema.String),
+  seconds: Schema.optionalKey(Schema.Array(Schema.Number)),
+  aboutUsd: Schema.optionalKey(Schema.Number),
+  perSecondUsd: Schema.optionalKey(Schema.Number),
+});
+export type MadeModel = typeof MadeModel.Type;
+
+/**
+ * HQ's offer of one kind to one person, as the Mate passes it on untouched (`designs.madeOffer`):
+ * which key would pay (`own`, `organisation`, or none and why), what is wrong with it, what is left
+ * this month and the models. `by` names the key's giver by Zerops user id beside `not-on`.
+ */
+export const MadeOffer = Schema.Struct({
+  payer: Schema.NullOr(Schema.Literals(["own", "organisation"])),
+  provider: Schema.optionalKey(MediaProvider),
+  reason: Schema.optionalKey(Schema.String),
+  by: Schema.optionalKey(Schema.String),
+  trouble: Schema.optionalKey(
+    Schema.Struct({ reason: Schema.String, limit: Schema.optionalKey(Schema.String) }),
+  ),
+  leftUsd: Schema.optionalKey(Schema.Number),
+  models: Schema.Array(MadeModel),
+});
+export type MadeOffer = typeof MadeOffer.Type;
+
+export const DesignMadeOfferInput = Schema.Struct({ kind: MadeKind });
+export type DesignMadeOfferInput = typeof DesignMadeOfferInput.Type;
+
+/**
+ * A press of the Picture menu: make `kind` into the box `element` (its lasting id) of `screen`,
+ * the Mate asking HQ with the presser as who asked. `from`: the design's picture it starts from.
+ * A video carries the `price` its card showed; HQ refuses another.
+ */
+export const DesignMakeInput = Schema.Struct({
+  path: DesignPath,
+  screen: DesignFileName,
+  element: DesignId,
+  kind: MadeKind,
+  act: MadeAct,
+  model: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  words: Schema.String.check(Schema.isMaxLength(4000)),
+  ratio: TrimmedNonEmptyString.check(Schema.isMaxLength(16)),
+  seconds: Schema.optionalKey(PositiveInt),
+  price: Schema.optionalKey(Schema.Number),
+  from: Schema.optionalKey(DesignFileName),
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignMakeInput = typeof DesignMakeInput.Type;
+
+/** HQ took the make: its id and the price it holds it to. */
+export const DesignMakeAccepted = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  price: Schema.Number,
+});
+export type DesignMakeAccepted = typeof DesignMakeAccepted.Type;
+
+/**
+ * A picture or video the Mate makes into a box: from HQ taking it until the file stands in the box,
+ * or, failed, until somebody reads why (`designs.madeRead`). `file`: it is made and stands in the
+ * design, for the asker's canvas to put in its box as their own change (`designs.madePlaced`);
+ * the Mate puts it in itself where no canvas of theirs does. Every canvas on the design is told
+ * the same list (`subscribeDesignMaking`).
+ */
+export const DesignMaking = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  screen: DesignFileName,
+  element: DesignId,
+  kind: MadeKind,
+  by: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("person"), id: Schema.String, name: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literal("mate"),
+      name: Schema.String,
+      face: Schema.optionalKey(Schema.String),
+    }),
+  ]),
+  /** When HQ took it, ms since the epoch. */
+  since: NonNegativeInt,
+  file: Schema.optionalKey(DesignFileName),
+  failed: Schema.optionalKey(Schema.String),
+});
+export type DesignMaking = typeof DesignMaking.Type;
+
+/** One of a design's makes, by its id: read (a failure), or put in its box by the asker's canvas. */
+export const DesignMadeInput = Schema.Struct({ path: DesignPath, id: TrimmedNonEmptyString });
+export type DesignMadeInput = typeof DesignMadeInput.Type;

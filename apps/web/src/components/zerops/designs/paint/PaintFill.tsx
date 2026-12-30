@@ -75,7 +75,7 @@ import {
   useClearOfChosen,
   type InspectorHands,
 } from "../inspector/InspectorParts";
-import { newPictureEdits, wordsOfPicture } from "../pictures/pictures.logic";
+import { newPictureEdits, wordsOfPicture } from "@t3tools/shared/design/pictures";
 import { CodeInputs, SHADER_GALLERY_WIDTH, ShaderGallery } from "./CodeParts";
 import { FillHandles } from "./FillHandles";
 import { PictureCrop } from "./PictureCrop";

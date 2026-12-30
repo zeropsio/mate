@@ -240,6 +240,12 @@ import {
   DesignBrought,
   DesignTakePictureInput,
   DesignPictured,
+  DesignMadeInput,
+  DesignMadeOfferInput,
+  DesignMakeAccepted,
+  DesignMakeInput,
+  DesignMaking,
+  MadeOffer,
   DesignReadPageInput,
   DesignPageRead,
   DesignSubscribeInput,
@@ -287,6 +293,11 @@ export const WS_METHODS = {
   designsBringPage: "designs.bringPage",
   designsTakePicture: "designs.takePicture",
   designsReadPage: "designs.readPage",
+  subscribeDesignMaking: "subscribeDesignMaking",
+  designsMadeOffer: "designs.madeOffer",
+  designsMake: "designs.make",
+  designsMadeRead: "designs.madeRead",
+  designsMadePlaced: "designs.madePlaced",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1207,6 +1218,42 @@ const WsDesignsTakePictureRpc = Rpc.make(WS_METHODS.designsTakePicture, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** What the Mate makes into a design's boxes now, the whole list at each change. */
+const WsSubscribeDesignMakingRpc = Rpc.make(WS_METHODS.subscribeDesignMaking, {
+  payload: DesignSubscribeInput,
+  success: Schema.Array(DesignMaking),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+/** HQ's offer of a kind to the signed-in person, as the Mate asks it under its own key. */
+const WsDesignsMadeOfferRpc = Rpc.make(WS_METHODS.designsMadeOffer, {
+  payload: DesignMadeOfferInput,
+  success: MadeOffer,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Makes a picture or video into a box on a key, the signed-in person as who asked. */
+const WsDesignsMakeRpc = Rpc.make(WS_METHODS.designsMake, {
+  payload: DesignMakeInput,
+  success: DesignMakeAccepted,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** A failed make read: it leaves the design's list. */
+const WsDesignsMadeReadRpc = Rpc.make(WS_METHODS.designsMadeRead, {
+  payload: DesignMadeInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** The asker's canvas put a made file in its box as their own change: the Mate leaves it. */
+const WsDesignsMadePlacedRpc = Rpc.make(WS_METHODS.designsMadePlaced, {
+  payload: DesignMadeInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Reads a page of the web with the Mate's own browser: where it ended and its elements; writes nothing. */
 const WsDesignsReadPageRpc = Rpc.make(WS_METHODS.designsReadPage, {
   payload: DesignReadPageInput,
@@ -1511,6 +1558,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsBringPageRpc,
   WsDesignsTakePictureRpc,
   WsDesignsReadPageRpc,
+  WsSubscribeDesignMakingRpc,
+  WsDesignsMadeOfferRpc,
+  WsDesignsMakeRpc,
+  WsDesignsMadeReadRpc,
+  WsDesignsMadePlacedRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,

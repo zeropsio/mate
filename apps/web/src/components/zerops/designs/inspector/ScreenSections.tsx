@@ -38,7 +38,7 @@ import {
   takeBackAllEdits,
   takeBackEdit,
 } from "../system/instance.logic";
-import { wordsOfPicture } from "../pictures/pictures.logic";
+import { wordsOfPicture } from "@t3tools/shared/design/pictures";
 import { variableWords } from "../system/variables.logic";
 
 import { Button } from "~/components/ui/button";
