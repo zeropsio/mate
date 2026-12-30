@@ -155,6 +155,31 @@ it("CT-REFUSAL: A notice of Core's refusal to merge a setup change decodes with 
   );
 });
 
+// witness: packages/contracts/src/mateMessage.ts |   mergeStopped: Schema.optionalKey(Schema.Literal(true)), →
+it("CT-MERGESTOPPED: A notice that a Merge stopped keeps HQ's mark of it (`mergeStopped`) through its decode and into its item, and a refusal without the mark decodes with none; breaks: the Mate reads a stopped Merge as a refusal somebody else repairs and drops it", () => {
+  // As HQ's NoticeAbout writes the two (mate-hq T-MERGESTOP-ABOUT).
+  const stop =
+    '{"appId":"app","repo":"api","number":4,"branch":"adds-part","head":"abc","refused":"too_large","mergeStopped":true}';
+  const refusal =
+    '{"appId":"app","repo":"group","number":4,"branch":"adds-part","head":"abc","refused":"too_large"}';
+  for (const about of [stop, refusal]) {
+    const item = mateMessageItemOf(
+      decoded(
+        decodeMessage({
+          id: "message-5",
+          chainId: "message-5",
+          hop: 1,
+          kind: "notice",
+          about: JSON.parse(about),
+          words: "The Merge of change #4 stopped at repository api.",
+          sentAt: "2026-12-30T00:00:00.000Z",
+        }),
+      ),
+    );
+    expect(item.kind === "notice" ? item.about : undefined).toEqual(JSON.parse(about));
+  }
+});
+
 // witness: packages/contracts/src/mateMessage.ts | mergedChecks: Schema.Literals(["failed", "unread"]), → mergedChecks: Schema.Literals(["unread"]),
 it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's checks then failed on main decodes as HQ sends it and is headed with the failed check, and one whose checks were not read says so; breaks: the Mate drops the notice of a forced merge that broke main and HQ resends it on every link", () => {
   const about = {

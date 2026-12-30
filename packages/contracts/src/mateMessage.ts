@@ -116,11 +116,16 @@ export const MateConflictNotice = Schema.Struct({
   }),
 });
 export type MateConflictNotice = typeof MateConflictNotice.Type;
-/** Core's refusal to merge the Mate's setup change at its head, one its Mate repairs on the branch. */
+/**
+ * Core's refusal to merge the Mate's setup change at its head, one its Mate repairs on the branch, or, with
+ * `mergeStopped`, a Merge of the Mate's change that stopped at `repo` and needs work in the branch.
+ */
 export const MateRefusalNotice = Schema.Struct({
   ...noticeChangeFields,
-  /** Core's word, as the change's `verdict` carries it: `conflict`, `files_past_bound`… */
+  /** Core's word, as the change's `verdict` carries it: `conflict`, `files_past_bound`…; the attempt's reason where a Merge stopped. */
   refused: Schema.String,
+  /** A Merge stopped for a reason its branch must repair: the Mate hears it whoever HQ names next. */
+  mergeStopped: Schema.optionalKey(Schema.Literal(true)),
 });
 export type MateRefusalNotice = typeof MateRefusalNotice.Type;
 

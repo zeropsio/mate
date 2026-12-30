@@ -684,6 +684,72 @@ it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stand
   ).toEqual(["not-asked", "not-asked", "wait", "obsolete"]);
 });
 
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (about.mergeStopped === true) { →     if (false) {
+it("TA-MERGESTOPPED: A notice that a Merge of the Mate's change stopped runs while the change is open at the head it stopped at, whoever HQ names next, nobody or one this build cannot read included; it waits while HQ cannot say or merges it again, and a push, a merge or a close settles it without a run; breaks: a Merge stops at a file too large to merge, the card asks for a repair in the branch, and the Mate whose branch it is is never told", () => {
+  const head = "b".repeat(40);
+  const about = {
+    appId: "app",
+    repo: "web",
+    number: 31,
+    branch: "greeting",
+    head,
+    refused: "too_large",
+    mergeStopped: true,
+  } as const;
+  type Branch = NonNullable<Parameters<typeof refusalNoticeDelivery>[2]>;
+  type Standing = NonNullable<Branch["standing"]>["change"];
+  const person: Branch["next"] = { who: ["author-1"], move: "review" };
+  const at = (
+    moved: string,
+    next: Branch["next"],
+    change: Standing = { kind: "not-merged", reason: "refused" },
+  ): Branch => ({
+    appId: "app",
+    number: 31,
+    standing: { draft: null, change },
+    // The repository merged before the stop holds its own head and says nothing of this one.
+    repos: [
+      { repo: "api", head: "a".repeat(40) },
+      { repo: "web", head: moved },
+    ],
+    next,
+  });
+  const ended = (state: "merged" | "closed"): Parameters<typeof refusalNoticeDelivery>[3] => ({
+    appId: "app",
+    changes: [{ number: 31, state }],
+  });
+  const delivered = (
+    branch: Branch | null | undefined,
+    linked?: Parameters<typeof refusalNoticeDelivery>[3],
+  ) => {
+    const verdict = refusalNoticeDelivery("r", about, branch, linked);
+    return typeof verdict === "string" ? verdict : verdict.settled;
+  };
+  expect({
+    person: delivered(at(head, person)),
+    nobody: delivered(at(head, { who: null, move: "wait-core" })),
+    unreadMove: delivered(at(head, null)),
+    mate: delivered(at(head, { who: "mate", move: "describe" })),
+    diverged: delivered(at(head, person, { kind: "sending", reason: "diverged" })),
+    silent: delivered(undefined),
+    mergingAgain: delivered(at(head, person, { kind: "merging", reason: "claimed" })),
+    pushed: delivered(at("c".repeat(40), person)),
+    merged: delivered(null, ended("merged")),
+    closed: delivered(null, ended("closed")),
+  }).toEqual({
+    person: "run",
+    nobody: "run",
+    unreadMove: "run",
+    mate: "run",
+    diverged: "run",
+    silent: "wait",
+    mergingAgain: "wait",
+    pushed: "obsolete",
+    merged: "merged",
+    closed: "closed",
+  });
+});
+
 // witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && (build.state === "failed" || build.state === "unavailable") → ? true
 it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: for a preview build HQ names, that build still failed or ended unavailable, whatever head a restack or a partial merge left; else the change still at the notice's head; whoever HQ names next and while an Accepted version still sends to GitHub; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, a build the Mate could not run is told and settled unread, a restacked change's Rebuild failure or a newer Draft's beside a diverged GitHub branch is never repaired, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
   const head = "b".repeat(40);
