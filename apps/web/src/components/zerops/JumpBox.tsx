@@ -50,6 +50,8 @@ import { useApplicationsRead } from "~/zerops/nearApplications";
 import { useOrganizations } from "./useOrganizationSwitch";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqAssistants } from "~/zerops/assistants";
+import { useBellDeviceOffered } from "~/zerops/bellSettings";
+import { matchesDeviceSetting } from "../settings/settingsSearch";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 
 import { CommandPaletteContent } from "../CommandPaletteContent";
@@ -185,6 +187,7 @@ export function useJumpBoxModel(
   const withOrganization = organization !== null;
   const administers = mayReadBilling(organization?.roleCode);
   const connectsApps = useHqAssistants() !== null;
+  const notifyHere = useBellDeviceOffered(target === undefined && matchesDeviceSetting(value));
   const person = useOrganizations();
   const organizations = useMemo(
     () =>
@@ -205,7 +208,7 @@ export function useJumpBoxModel(
             readOnly,
             newProject,
             findPages: (text) =>
-              findJumpPages(text, { withOrganization, administers, connectsApps }),
+              findJumpPages(text, { withOrganization, administers, connectsApps, notifyHere }),
             organizations,
             actions,
             here,
@@ -222,6 +225,7 @@ export function useJumpBoxModel(
       here,
       index,
       newProject,
+      notifyHere,
       organizations,
       readOnly,
       target,

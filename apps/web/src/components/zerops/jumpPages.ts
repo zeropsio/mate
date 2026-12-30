@@ -50,7 +50,9 @@ export function findJumpPages(text: string, viewer: SettingsViewer): ReadonlyArr
   const query = text.trim();
   if (query.length === 0) return [];
   const offered = (to: SettingsPath) => settingsPageOffered(to, viewer);
-  const found = searchSettings(text).filter((item) => offered(item.to));
+  const found = searchSettings(text).filter(
+    (item) => offered(item.to) && (item.id !== "notify-me-here" || viewer.notifyHere === true),
+  );
   const isSection = (item: (typeof found)[number]) =>
     foldForSearch(item.title) === foldForSearch(SETTINGS_SECTION_LABELS[item.to]);
   const sections = (Object.keys(SETTINGS_SECTION_LABELS) as SettingsPath[])

@@ -55,18 +55,33 @@ export function useBellDemand(wanted: boolean) {
   return { host, at };
 }
 
+function useBellDeviceRead(wanted: boolean) {
+  const store = useAccountStoreForAdapters();
+  const { host, at } = useBellDemand(wanted);
+  const bell = useAtomValue(
+    !wanted || store === null || at === null ? READING : store.data.project(bellRead, at),
+  );
+  const ringsHere = useRingsHere();
+  const key = bell.state === "known" ? ringer().keyIn(bell.view) : null;
+  const offered =
+    !inShell() ||
+    key !== null ||
+    ringsHere !== null ||
+    (bell.state === "failed" && bellAbility() !== "none");
+  return { host, at, bell, ringsHere, key, offered };
+}
+
+export function useBellDeviceOffered(wanted: boolean) {
+  return useBellDeviceRead(inShell() && wanted).offered;
+}
+
 /** This device's row, as `ThisDeviceView` draws it, and the person's other devices that ring. */
 export function useBellDevices() {
   const api = useOfficialHq()?.api ?? null;
-  const store = useAccountStoreForAdapters();
-  const { host, at } = useBellDemand(true);
-  const bell = useAtomValue(
-    store === null || at === null ? READING : store.data.project(bellRead, at),
-  );
+  const { host, at, bell, ringsHere, key, offered } = useBellDeviceRead(true);
   const read = useCallback(async () => {
     if (host !== null && at !== null) await host.readNow(at).catch(() => host.again(at));
   }, [host, at]);
-  const ringsHere = useRingsHere();
   // Read again as this device is kept under another id: a load may have just told HQ of it.
   const ringsHereSeen = useRef(ringsHere);
   useEffect(() => {
@@ -107,7 +122,6 @@ export function useBellDevices() {
   const listed =
     ringsHere !== null &&
     (bell.state !== "known" || bell.view.devices.some(({ id }) => id === ringsHere));
-  const key = bell.state === "known" ? ringer().keyIn(bell.view) : null;
   const blocked =
     ability === "blocked" || (byWindow && Notification.permission === "denied")
       ? device === null
@@ -145,23 +159,20 @@ export function useBellDevices() {
 
   return {
     handheld: device,
-    // The iPhone app offers only what this HQ can keep: one that rings no iPhone says nothing of it,
-    // and one that gave no answer says so.
-    here:
-      own && key === null && ringsHere === null && (bell.state !== "failed" || ability === "none")
-        ? null
-        : {
-            install: ability === "install",
-            blocked,
-            byWindow,
-            disabled: !on && !byWindow && key === null,
-            failure:
-              refused ?? (bell.state === "failed" ? couldntRead("your devices", bell.words) : null),
-            lone: bell.state === "known" && others.length === 0,
-            on,
-            onSet: (wanted: boolean) => void set(wanted),
-            turning,
-          },
+    here: offered
+      ? {
+          install: ability === "install",
+          blocked,
+          byWindow,
+          disabled: !on && !byWindow && key === null,
+          failure:
+            refused ?? (bell.state === "failed" ? couldntRead("your devices", bell.words) : null),
+          lone: bell.state === "known" && others.length === 0,
+          on,
+          onSet: (wanted: boolean) => void set(wanted),
+          turning,
+        }
+      : null,
     others,
   };
 }

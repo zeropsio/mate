@@ -73,6 +73,7 @@ export interface SettingsViewer {
   readonly administers: boolean;
   /** HQ says the person's connected apps: an HQ that does not offers no page for them. */
   readonly connectsApps?: boolean | undefined;
+  readonly notifyHere?: boolean;
 }
 
 /** Whether a settings page is offered to this viewer: in an organization, and as its admin. */
@@ -439,6 +440,10 @@ type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = Object.fromEntries(
   SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item]),
 ) as Readonly<Record<SettingsSearchItemId, SettingsSearchItem>>;
+
+export function matchesDeviceSetting(query: string): boolean {
+  return searchSettings(query, [SEARCH_ITEMS_BY_ID["notify-me-here"]]).length > 0;
+}
 
 /**
  * `id` and `title` props for the element a search item anchors to. Panels
