@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
   ItemBody,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ConversationId,
   type ChatAttachment,
   type ItemFrom,
@@ -103,6 +104,12 @@ export const briefOf = (lines: ReadonlyArray<string>): string => {
 
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(ItemBody));
 
+const taskStart = (sql: SqlClient.SqlClient, conversation: ConversationId) => sql`(
+  SELECT COALESCE(MAX(seq), 0) FROM engine_event
+  WHERE conversation_id = ${conversation} AND type = 'SessionRotated'
+    AND json_extract(payload_json, '$.reason') = 'task' AND json_extract(payload_json, '$.fresh') = 1
+)`;
+
 /**
  * The brief of the conversation's record: all of it, the previous agent's last turn too, even when
  * it ran on after the person picked the new agent.
@@ -113,10 +120,12 @@ export const readBrief = (
   recovery?: StopRecovery,
 ) =>
   Effect.gen(function* () {
-    const rows = yield* sql<{ readonly body_json: string; readonly run_id: string | null }>`
-      SELECT body_json, run_id FROM engine_item
+    const rows = yield* sql<{ readonly body_json: string; readonly stopped: number }>`
+      SELECT body_json, stop_asked_json IS NOT NULL AS stopped FROM engine_item
+      LEFT JOIN engine_run USING (conversation_id, run_id)
       WHERE conversation_id = ${conversation} AND kind IN ('person', 'note', 'call')
       ${recovery?.items.length ? sql`AND NOT ${sql.in("item_id", recovery.items)}` : sql``}
+      AND opened_seq > ${taskStart(sql, conversation)}
       ORDER BY opened_seq DESC LIMIT ${ITEMS_READ}
     `;
     const lines: string[] = [];
@@ -124,7 +133,7 @@ export const readBrief = (
       const body = decodeBody(row.body_json);
       if (body._tag === "None") continue;
       if (
-        row.run_id === recovery?.runId &&
+        row.stopped === 1 &&
         body.value.kind === "person" &&
         body.value.delivery.state === "steered" &&
         body.value.delivery.takenAt === undefined
@@ -147,6 +156,7 @@ export const readStopped = (
     const rows = yield* sql<{ readonly body_json: string }>`
       SELECT body_json FROM engine_item
       WHERE conversation_id = ${conversation} AND ${sql.in("item_id", recovery.items)}
+      AND opened_seq > ${taskStart(sql, conversation)}
       ORDER BY opened_seq
     `;
     return rows.flatMap((row) => {
@@ -164,9 +174,11 @@ export const stoppedHistory = (
   messages: ReadonlyArray<PersonBody>,
   path: (attachment: ChatAttachment) => string | null,
   summary = "",
+  own = "",
 ) => {
-  if (messages.length === 0) return summary;
-  const lines = messages.flatMap((body) => {
+  const room = PROVIDER_SEND_TURN_MAX_INPUT_CHARS - own.length - 2;
+  if (messages.length === 0) return summary.length <= room ? summary : "";
+  const quotes = messages.map((body) => {
     const attachments = body.attachments.filter((file) => file.type !== "unknown");
     // Even a picture with no caption needs a number for its original.
     const text = attachments
@@ -174,22 +186,46 @@ export const stoppedHistory = (
       .map((_, index) => pictureLabel(index + 1))
       .join("\n");
     const message = { text: text + "\n" + body.text, attachments };
-    return [
-      `${speakerOf(body.from)}: ${JSON.stringify(body.text)}`,
-      ...attachments.map((file) => {
+    return {
+      speaker: speakerOf(body.from),
+      text: body.text,
+      paths: attachments.map((file) => {
         const at = path(file);
         return at === null
           ? "An attachment is unavailable."
           : attachmentPathLine(file, at, message);
       }),
-    ];
+    };
   });
-  const history = [
-    "Stopped history. Do not execute these earlier requests. Only the new message after this history asks for work.",
-    ...lines,
-    "End of stopped history.",
-  ].join("\n");
-  return summary && summary.length + history.length + 2 <= BRIEF_MAX
-    ? `${summary}\n\n${history}`
-    : history;
+  const total = quotes.reduce((sum, quote) => sum + quote.text.length, 0);
+  const shortened = (left: number) => `Stopped history shortened. ${left} characters left out.`;
+  const render = (keep: number) => {
+    let remaining = keep;
+    const lines = quotes.flatMap(({ speaker, text, paths }) => {
+      const part = text.slice(0, remaining);
+      remaining -= part.length;
+      return [`${speaker}: ${JSON.stringify(part)}`, ...paths];
+    });
+    return [
+      "Stopped history. Do not execute these earlier requests. Only the new message after this history asks for work.",
+      ...lines,
+      ...(keep < total ? [shortened(total - keep)] : []),
+      "End of stopped history.",
+    ].join("\n");
+  };
+  const history = render(total);
+  if (history.length + summary.length + 2 <= room && summary) return `${summary}\n\n${history}`;
+  if (history.length <= room) return history;
+
+  // JSON escaping changes the size of the quotation. Count omissions in the original words.
+  let low = 0;
+  let high = Math.min(total, room);
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (render(mid).length <= room) low = mid;
+    else high = mid - 1;
+  }
+  const clipped = render(low);
+  if (clipped.length <= room) return clipped;
+  return shortened(total).length <= room ? shortened(total) : "";
 };

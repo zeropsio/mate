@@ -98,7 +98,7 @@ export const makeDeliver = Effect.gen(function* () {
       readonly session: string;
       readonly turn: TurnHandle;
       readonly mode: SendMode;
-      readonly history?: string;
+      readonly history?: ((own: string) => string) | undefined;
       readonly text: string;
       readonly attachments: ReadonlyArray<ChatAttachment>;
       readonly modelSelection?: ModelSelection | undefined;
@@ -152,17 +152,24 @@ export const makeDeliver = Effect.gen(function* () {
           words: "The server could not record who asked for this turn. It sent nothing.",
         };
     }
+    const history = input.history?.(own);
     // Admission and preparing the files can outlast the turn they serve.
     const state = yield* conversations.state(row.conversationId);
+    const run = row.runId === null ? undefined : state.runs[row.runId];
+    const lateSteer =
+      input.mode === "steer" &&
+      state.activeRunId === null &&
+      state.latestRunId === row.runId &&
+      run?.end?.kind === "completed";
     if (
       state.session?.id !== input.session ||
       state.closing !== null ||
       (row.runId !== null &&
-        (state.activeRunId !== row.runId || state.runs[row.runId]?.stopAsked !== null))
+        (run?.stopAsked !== null || (state.activeRunId !== row.runId && !lateSteer)))
     )
       return { live: false as const, words: NO_LIVE_SESSION };
     const evidence = yield* host.beginSend(input.turn, input.mode);
-    const text = input.history ? `${input.history}\n\n${own}` : own;
+    const text = history ? `${history}\n\n${own}` : own;
     const trimmed = text.trim();
     const call = yield* host.forkInSession(
       provider
@@ -221,18 +228,22 @@ export const makeProviderSend = Effect.gen(function* () {
       Effect.gen(function* () {
         const payload = row.payload as SendPayload;
         const turn = payload.turn as TurnHandle;
-        const history = payload.recovery
-          ? stoppedHistory(
-              yield* readStopped(sql, row.conversationId, payload.recovery),
-              (attachment) =>
-                Option.isSome(pictures)
-                  ? (pictures.value.path?.(row.conversationId, attachment) ?? null)
-                  : null,
-              payload.summary,
-            )
-          : "";
+        const stopped = payload.recovery
+          ? yield* readStopped(sql, row.conversationId, payload.recovery)
+          : undefined;
         const sent = yield* deliver(row, {
-          history,
+          history:
+            stopped &&
+            ((own) =>
+              stoppedHistory(
+                stopped,
+                (attachment) =>
+                  Option.isSome(pictures)
+                    ? (pictures.value.path?.(row.conversationId, attachment) ?? null)
+                    : null,
+                payload.summary,
+                own,
+              )),
           session: payload.sessionId,
           turn,
           mode: "new",

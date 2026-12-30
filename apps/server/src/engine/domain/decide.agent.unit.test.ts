@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { SessionId, type Principal } from "@t3tools/contracts";
 
+import { fold } from "./evolve.ts";
 import type { Command } from "./command.ts";
 import {
   admittedAgain,
@@ -462,4 +463,39 @@ it("ED-STOP-CONTEXT: A stopped first prompt without a saved exchange opens a fre
     boot,
   ]);
   expect(folded.state.recovery?.items).toEqual([`${r(2)}/i/1`, `${r(3)}/i/1`]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | event._tag === "ItemClosed" && event.primary === undefined → false
+it("ED-STOP-LEGACY: A legacy closure that changes a blank note cannot prove the thread was saved; breaks: a restart resumes a missing thread", () => {
+  const before = play([
+    ...running,
+    signal({
+      kind: "item-opened",
+      turn: T(1),
+      key: "a",
+      by: { kind: "mate" },
+      body: { ...note("a"), text: "" },
+    }),
+  ]).state;
+  const closed = play(
+    [signal({ kind: "item-closed", turn: T(1), key: "a", body: note("a"), synthetic: true })],
+    before,
+  );
+  const legacy = closed.events.map((event) => {
+    if (event._tag !== "ItemClosed") return event;
+    const { primary: _, ...rest } = event;
+    return rest;
+  });
+  const restarted = play(
+    [
+      stop(),
+      { _tag: "Recovered", bootId: "boot" as never, cutEffects: [] },
+      send("next"),
+      prepared(2),
+    ],
+    fold(before, legacy),
+  );
+  expect(restarted.effects).toMatchObject([
+    { kind: "session.open", payload: { generation: 2, resume: null } },
+  ]);
 });

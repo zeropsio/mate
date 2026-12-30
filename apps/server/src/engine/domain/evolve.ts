@@ -235,15 +235,8 @@ const savedExchange = (state: ConversationState, event: KnownEngineEvent): boole
       (event.ask.kind === "approval" || event.ask.kind === "question")
     );
   if (event.primary === false || (event.primary === undefined && run.filed?.length)) return false;
+  if (event._tag === "ItemClosed" && event.primary === undefined) return false;
   const item = event._tag === "ItemOpened" ? event : state.items[event.itemId];
-  if (
-    event._tag === "ItemClosed" &&
-    event.primary === undefined &&
-    item?.body.kind === "note" &&
-    event.body.kind === "note" &&
-    item.body.text === event.body.text
-  )
-    return false;
   return (
     item?.runId === run.id &&
     item.key !== null &&

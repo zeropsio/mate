@@ -1,6 +1,15 @@
 import { assert, it } from "@effect/vitest";
-import { ItemId, ProviderInstanceId, runId, type ConversationAgent } from "@t3tools/contracts";
+import {
+  ProviderSendTurnInput,
+  ItemId,
+  ProviderInstanceId,
+  runId,
+  type ConversationAgent,
+} from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { DesignCopies } from "../../spi/designCopies.ts";
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
@@ -171,5 +180,111 @@ it.effect(
           said: ["Second."],
         },
       );
+    }),
+);
+
+const lastInput = (sends: readonly unknown[]) => {
+  const last = sends.at(-1);
+  assert.isTrue(Schema.is(ProviderSendTurnInput)(last), "ProviderSendTurnInput rejected the send");
+  return Schema.decodeUnknownSync(ProviderSendTurnInput)(last).input ?? "";
+};
+
+// witness: apps/server/src/engine/read/brief.ts | if (history.length <= room) → if (total <= room)
+it.effect(
+  "PSE-LIMIT: A long stopped quotation gives the newest message room and counts omitted characters; breaks: the provider refuses every follow-up",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      yield* (yield* world.engine).assignAgent(mate, agent);
+      const original = 'key = "value"\n'.repeat(7500);
+      yield* world.tell({ _tag: "Send", text: original });
+      assert.equal(lastInput(world.provider.sends).length, original.trim().length);
+      yield* world.tell({ _tag: "Stop" });
+      yield* world.tell({ _tag: "Send", text: "Hi" });
+      const input = lastInput(world.provider.sends);
+      assert.isTrue(input.endsWith("\n\nHi"));
+      const quote = input.match(/^Person: (".*")$/m)?.[1];
+      assert.isDefined(quote);
+      const kept = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.String))(quote);
+      assert.isTrue(kept.length > 0 && original.startsWith(kept));
+      assert.include(input, `${original.length - kept.length} characters left out`);
+    }),
+);
+
+// witness: apps/server/src/engine/read/brief.ts | type = 'SessionRotated' → type = 'SessionOpened'
+it.effect(
+  "PSE-TASK: Recovery after a fresh task rotation keeps only the current task; breaks: the next agent acts on an earlier task",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      yield* (yield* world.engine).assignAgent(mate, agent);
+      yield* world.tell({ _tag: "Send", text: "Earlier task" });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      yield* world.tell({ _tag: "RotateSession", reason: "task", fresh: true, seed: null });
+      yield* world.tell({ _tag: "Send", text: "Current task" });
+      yield* world.tell({ _tag: "Stop" });
+      yield* world.crash;
+      yield* world.boot;
+      yield* world.tell({ _tag: "Send", text: "Follow up" });
+      const input = lastInput(world.provider.sends);
+      const sql = yield* world.within(SqlClient.SqlClient);
+      const [opened] = yield* world.within(
+        sql<{
+          brief: string;
+        }>`SELECT json_extract(payload_json,'$.brief') AS brief FROM engine_event WHERE type='SessionOpened' ORDER BY seq DESC LIMIT 1`,
+      );
+      assert.notInclude(opened?.brief ?? "", "Earlier task");
+      assert.notInclude(input, "Earlier task");
+      assert.lengthOf(input.split("Current task"), 2);
+      assert.isTrue(input.endsWith("Follow up"));
+    }),
+);
+
+// witness: apps/server/src/engine/read/brief.ts | stop_asked_json IS NOT NULL → stop_asked_json IS NULL
+it.effect(
+  "PSE-TWICE: Two silent Stops retain both prompts without a steer whose pickup is unknown; breaks: the next agent repeats an uncertain request",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "opencode" });
+      yield* world.boot;
+      yield* (yield* world.engine).assignAgent(mate, {
+        ...agent,
+        driver: "opencode",
+        instanceId: ProviderInstanceId.make("opencode"),
+      });
+      yield* world.tell({ _tag: "Send", text: "First prompt" });
+      yield* world.tell({ _tag: "Steer", runId: runId(mate, 1), text: "Uncertain steer" });
+      assert.include(lastInput(world.provider.sends), "Uncertain steer");
+      yield* world.tell({ _tag: "Stop" });
+      yield* world.tell({ _tag: "Send", text: "Second prompt" });
+      assert.notInclude(lastInput(world.provider.sends), "Uncertain steer");
+      yield* world.tell({ _tag: "Stop" });
+      yield* world.tell({ _tag: "Send", text: "Next" });
+      const input = lastInput(world.provider.sends);
+      assert.lengthOf(input.split("First prompt"), 2);
+      assert.lengthOf(input.split("Second prompt"), 2);
+      assert.notInclude(input, "Uncertain steer");
+    }),
+);
+
+// witness: apps/server/src/engine/effects/providerSend.ts | input.mode === "steer" && → input.mode === "new" &&
+it.effect(
+  "PSE-WAITING: A steer admitted after a healthy turn ends starts its own turn; breaks: the person gets the message back undelivered",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      yield* (yield* world.engine).assignAgent(mate, agent);
+      yield* world.tell({ _tag: "Send", text: "First" });
+      const gate = yield* Deferred.make<void>();
+      world.admission.gate = gate;
+      yield* world.tell({ _tag: "Steer", runId: runId(mate, 1), text: "More" });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      yield* Deferred.succeed(gate, undefined);
+      yield* world.settle;
+      assert.include(lastInput(world.provider.sends), "More");
+      assert.equal((yield* world.run(runId(mate, 2)))?.state, "running");
     }),
 );
