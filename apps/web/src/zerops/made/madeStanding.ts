@@ -1,0 +1,262 @@
+/**
+ * Pictures and films a Mate makes on a key HQ spends: what HQ offers the person who presses (whose
+ * key pays, its models and prices, what is left this month, what is wrong), and the words each
+ * state is said in. HQ decides every answer (`zeropsio/mate-hq:spec/media.md`); nothing here
+ * chooses a payer, a model or a price.
+ */
+import { listSome } from "@t3tools/shared/listWords";
+
+import { OPENAI_BILLING_URL, OPENAI_KEYS_URL } from "~/zerops/voice/voice.logic";
+
+/** The providers a media key is on. Calls go to OpenAI only, films to OpenRouter only. */
+export type MediaProvider = "openrouter" | "openai";
+
+export const PROVIDER_NAMES: Readonly<Record<MediaProvider, string>> = {
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
+};
+
+/** Where a key of each provider is made, and where its credit is added. */
+export const PROVIDER_PAGES: Readonly<
+  Record<MediaProvider, { readonly keys: string; readonly credit: string }>
+> = {
+  openrouter: {
+    keys: "https://openrouter.ai/settings/keys",
+    credit: "https://openrouter.ai/settings/credits",
+  },
+  openai: { keys: OPENAI_KEYS_URL, credit: OPENAI_BILLING_URL },
+};
+
+export type MadeKind = "picture" | "film";
+
+/**
+ * What a make does: a new one from words, another take of a picture, a picture changed by words,
+ * the same scene wider, its subject cut out, or a film over a picture (its first frame).
+ */
+export type MadeAct = "new" | "another" | "change" | "wider" | "cutout" | "alive";
+
+/** A picture model HQ offers, with the acts it takes and its price as HQ guesses it. */
+export interface PictureModel {
+  readonly id: string;
+  readonly name: string;
+  readonly acts: ReadonlyArray<MadeAct>;
+  readonly ratios: ReadonlyArray<string>;
+  /** A token-priced picture's price before it is made is a guess: said "about". */
+  readonly aboutUsd: number;
+}
+
+/** A film model HQ offers, priced by the second, exactly. */
+export interface FilmModel {
+  readonly id: string;
+  readonly name: string;
+  readonly perSecondUsd: number;
+  readonly seconds: ReadonlyArray<number>;
+  readonly ratios: ReadonlyArray<string>;
+  /** As the provider names it: `720p`. */
+  readonly resolution: string;
+  readonly sound: boolean;
+}
+
+/** What is wrong with the key that pays: it stays the one used, and says so. */
+export type MadeTrouble =
+  | { readonly reason: "key-refused" }
+  /** The provider's own credit is spent. */
+  | { readonly reason: "no-credit" }
+  /** HQ's limit this month: the key's, or the person's share of the organisation's key. */
+  | {
+      readonly reason: "over-limit";
+      readonly limit: "key" | "person";
+      readonly of: number;
+      /** When the month starts again, in words: `1 January`. */
+      readonly again: string;
+    };
+
+/** A member's ask for pictures on the organisation's key. */
+export type MadeAsk =
+  | { readonly state: "asked"; readonly at: string }
+  | { readonly state: "not-now"; readonly by: string; readonly on: string };
+
+/** Who gave a key: its `setBy`, who alone may widen what it pays for. */
+export interface KeyGiver {
+  readonly name: string;
+  readonly me: boolean;
+}
+
+/** HQ's offer to the person who presses, on this Mate. */
+export interface MadeOffer {
+  readonly organization: string;
+  /** Who may set the organisation's key: its Owners and Admins, by name. */
+  readonly admins: ReadonlyArray<string>;
+  readonly admin: boolean;
+  /** Whose key pays this person's makes here; null where none does, and `missing` says why. */
+  readonly payer: "own" | "organization" | null;
+  readonly missing?:
+    | { readonly reason: "no-key" }
+    /** A key is there that does not pay for this kind; its giver can let it. */
+    | {
+        readonly reason: "not-on";
+        readonly provider: MediaProvider;
+        readonly giver: KeyGiver;
+        /** The key cannot pay for it at all: an OpenAI key makes no films. */
+        readonly never?: true;
+      }
+    /** Somebody else's Mate: only the organisation's key pays here, and there is none. */
+    | { readonly reason: "not-here"; readonly mateOf: string };
+  readonly provider?: MediaProvider;
+  readonly pictures: { readonly models: ReadonlyArray<PictureModel> } | null;
+  readonly films: { readonly models: ReadonlyArray<FilmModel> } | null;
+  /** What may still be spent this month by the limit that binds first, and that limit. */
+  readonly left?: { readonly usd: number; readonly of: number };
+  readonly trouble?: MadeTrouble;
+  /** The person's ask for the organisation's key, where none pays. */
+  readonly ask?: MadeAsk | null;
+}
+
+export const adminNamesOf = (offer: Pick<MadeOffer, "admins">): string => listSome(offer.admins);
+
+/** Whose key it is, as a press's line says it. */
+export const payerWords = (offer: MadeOffer): string =>
+  offer.payer === "own" ? "Your key" : `${offer.organization}’s key`;
+
+/** Dollars as a price or a limit says them: `$38`, `$37.20`, `$0.48`. */
+export const usdWords = (usd: number): string =>
+  Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
+
+/** A film's price, exactly: what HQ will hold the make to. */
+export const filmPrice = (model: FilmModel, seconds: number): number =>
+  Math.round(model.perSecondUsd * seconds * 100) / 100;
+
+/** The kind's own word for the card's title, by act. */
+export const MADE_TITLES: Readonly<Record<MadeAct, string>> = {
+  new: "Make a picture",
+  another: "Make another like this",
+  change: "Change it by words",
+  wider: "Make it wider",
+  cutout: "Remove background",
+  alive: "Bring it to life",
+};
+
+export const madeTitle = (kind: MadeKind, act: MadeAct): string =>
+  kind === "film" && act === "new" ? "Make a film" : MADE_TITLES[act];
+
+/** What the words field asks for; null where the act takes none. */
+export const wordsAsked = (kind: MadeKind, act: MadeAct): string | null =>
+  kind === "film"
+    ? "What happens in it?"
+    : act === "new"
+      ? "What’s in it?"
+      : act === "change"
+        ? "What changes?"
+        : act === "another"
+          ? "Anything different?"
+          : null;
+
+/** Whether the make can go without words. */
+export const wordsOptional = (act: MadeAct): boolean =>
+  act === "another" || act === "wider" || act === "cutout";
+
+/** The trouble's one line, as the card's foot says it. */
+export function madeTroubleWords(offer: MadeOffer, trouble: MadeTrouble): string {
+  const provider = PROVIDER_NAMES[offer.provider ?? "openrouter"];
+  const whose = offer.payer === "own" ? "your key" : `${offer.organization}’s key`;
+  switch (trouble.reason) {
+    case "key-refused":
+      return `${provider} no longer accepts ${whose}.`;
+    case "no-credit":
+      return `${provider} has no credit left on ${whose}.`;
+    case "over-limit":
+      return offer.payer === "own"
+        ? `Your ${usdWords(trouble.of)} this month is spent.`
+        : trouble.limit === "person"
+          ? `Your ${usdWords(trouble.of)} on ${whose} this month is spent.`
+          : `${offer.organization}’s ${usdWords(trouble.of)} this month is spent.`;
+  }
+}
+
+/** Where the trouble goes away by itself, and when. */
+export const troubleAgain = (trouble: MadeTrouble): string | null =>
+  trouble.reason === "over-limit" ? `It starts again on ${trouble.again}.` : null;
+
+/**
+ * What the card asks of the person for this kind: to make, to ask for a key, to give one, or why
+ * nothing makes here. `keyOpen`: they pressed to give a key of their own, or to replace one.
+ */
+export type MadeStep =
+  | { readonly step: "make" }
+  /** No key pays: a member asks the organisation's Owners, or brings a key of their own. */
+  | { readonly step: "ask" }
+  /** A key to give: the organisation's (`who` asked unless it is fixed) or the person's own. */
+  | { readonly step: "key"; readonly who: "everyone" | "me" | "choose"; readonly films: boolean }
+  /** A key is there that does not pay for this kind. */
+  | {
+      readonly step: "not-on";
+      readonly provider: MediaProvider;
+      readonly giver: KeyGiver;
+      readonly never: boolean;
+    };
+
+export function madeStep(offer: MadeOffer, kind: MadeKind, keyOpen: boolean): MadeStep {
+  const films = kind === "film";
+  if (offer.payer !== null && (kind === "picture" ? offer.pictures : offer.films) !== null) {
+    if (keyOpen && offer.trouble?.reason === "key-refused")
+      return { step: "key", who: offer.payer === "own" ? "me" : "everyone", films };
+    return { step: "make" };
+  }
+  if (keyOpen) return { step: "key", who: offer.admin ? "everyone" : "me", films };
+  const missing = offer.missing ?? { reason: "no-key" as const };
+  if (missing.reason === "not-on")
+    return {
+      step: "not-on",
+      provider: missing.provider,
+      giver: missing.giver,
+      never: missing.never === true,
+    };
+  if (!offer.admin) return { step: "ask" };
+  // Somebody else's Mate: only the organisation's key pays here.
+  return {
+    step: "key",
+    who: missing.reason === "not-here" ? "everyone" : "choose",
+    films,
+  };
+}
+
+/** The line a card without a key says, beside its presses. */
+export function missingWords(offer: MadeOffer, kind: MadeKind): string {
+  const things = kind === "film" ? "Films" : "Pictures";
+  const missing = offer.missing ?? { reason: "no-key" as const };
+  const names = adminNamesOf(offer);
+  if (missing.reason === "not-here") return `${things} here need ${offer.organization}’s key.`;
+  if (missing.reason === "not-on")
+    return missing.never
+      ? `${offer.organization}’s key is on ${PROVIDER_NAMES[missing.provider]}, which makes no films.`
+      : missing.giver.me
+        ? `${offer.organization}’s key pays for calls only.`
+        : `${missing.giver.name}, who gave ${offer.organization}’s key, can let it make ${kind === "film" ? "films" : "pictures"}.`;
+  const ask = offer.ask ?? null;
+  if (ask?.state === "asked") return `You asked ${names} ${ask.at}.`;
+  if (ask?.state === "not-now") return `${ask.by} said not now on ${ask.on}.`;
+  return `${names} can turn ${things.toLowerCase()} on for ${offer.organization}.`;
+}
+
+/** The shapes a box is asked at, the nearest to its own: a model makes these, never any other. */
+const RATIOS: ReadonlyArray<readonly [string, number]> = [
+  ["1:1", 1],
+  ["5:4", 5 / 4],
+  ["4:5", 4 / 5],
+  ["4:3", 4 / 3],
+  ["3:4", 3 / 4],
+  ["3:2", 3 / 2],
+  ["2:3", 2 / 3],
+  ["16:9", 16 / 9],
+  ["9:16", 9 / 16],
+  ["21:9", 21 / 9],
+];
+
+export function nearestRatio(width: number, height: number): string {
+  if (!(width > 0) || !(height > 0)) return "1:1";
+  const own = Math.log(width / height);
+  let best = RATIOS[0]!;
+  for (const each of RATIOS)
+    if (Math.abs(Math.log(each[1]) - own) < Math.abs(Math.log(best[1]) - own)) best = each;
+  return best[0];
+}

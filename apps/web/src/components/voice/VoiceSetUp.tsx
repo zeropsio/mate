@@ -408,18 +408,23 @@ export function VoiceCard(card: VoiceCardProps) {
   return <StoppedCard {...card} onKey={() => setKeyOpen(true)} />;
 }
 
-/** The card at the phone: a popover over it, a bottom sheet under a finger. */
+/**
+ * A key's card under its press: a popover over the message box's phone (`side` top) or under the
+ * canvas's Picture press (bottom), a bottom sheet under a finger.
+ */
 export function VoiceCardSurface({
   open,
   onOpenChange,
   anchor,
   label,
+  side = "top",
   children,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly anchor: RefObject<HTMLElement | null>;
   readonly label: string;
+  readonly side?: "top" | "bottom";
   readonly children: ReactNode;
 }) {
   const touch = useMediaQuery({ pointer: "coarse" });
@@ -427,7 +432,7 @@ export function VoiceCardSurface({
   // Opened by a pointer, only a key's field takes the focus: no button looks chosen.
   const focusFirst = (openType: string) =>
     openType === "keyboard" ||
-    (touch ? null : card.current?.querySelector<HTMLElement>("input[type=password]")) ||
+    (touch ? null : card.current?.querySelector<HTMLElement>("input[type=password], textarea")) ||
     card.current;
   const content = (
     <div className="outline-none" ref={card} tabIndex={-1}>
@@ -464,7 +469,7 @@ export function VoiceCardSurface({
         aria-label={label}
         data-composer-drawer-layer=""
         initialFocus={focusFirst}
-        side="top"
+        side={side}
         sideOffset={8}
         steady
         width="lg"

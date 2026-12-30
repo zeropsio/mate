@@ -94,16 +94,28 @@ export function useVoiceKeyDraft(initial?: VoiceKeyDraft) {
   };
 }
 
+/** Where a key is made: its provider's name, its keys page and how its keys begin. */
+export interface KeyMaker {
+  readonly name: string;
+  readonly keys: string;
+  readonly begins: string;
+}
+
+const OPENAI: KeyMaker = { name: "OpenAI", keys: OPENAI_KEYS_URL, begins: "sk-" };
+
+/** A key's field, of OpenAI for calls or of the provider a picture key is on. */
 export function VoiceKeyField({
   draft,
   inputRef,
-  label = "OpenAI key",
+  maker = OPENAI,
+  label = `${maker.name} key`,
 }: {
   readonly draft: Pick<
     ReturnType<typeof useVoiceKeyDraft>,
     "typed" | "checking" | "refused" | "type"
   >;
   readonly inputRef?: Ref<HTMLInputElement>;
+  readonly maker?: KeyMaker;
   readonly label?: string;
 }) {
   const keyId = useId();
@@ -118,7 +130,7 @@ export function VoiceKeyField({
         disabled={draft.checking}
         id={keyId}
         onChange={(event) => draft.type(event.target.value)}
-        placeholder="sk-…"
+        placeholder={`${maker.begins}…`}
         ref={inputRef}
         type="password"
         value={draft.typed}
@@ -127,8 +139,8 @@ export function VoiceKeyField({
         {draft.refused === null ? (
           <Text render={<p />} variant="note">
             Create one at{" "}
-            <InlineButton render={<a href={OPENAI_KEYS_URL} rel="noreferrer" target="_blank" />}>
-              OpenAI ↗
+            <InlineButton render={<a href={maker.keys} rel="noreferrer" target="_blank" />}>
+              {maker.name} ↗
             </InlineButton>{" "}
             and give it a monthly limit.
           </Text>

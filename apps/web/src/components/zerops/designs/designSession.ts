@@ -116,7 +116,14 @@ import {
   toldLinesAfter,
 } from "./people/toldOnce";
 import { pageNamedBy, whoWrote, writerOfText } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, PagesWriting } from "./source";
+import type {
+  DesignEdit,
+  DesignHand,
+  DesignLibrary,
+  DesignMaking,
+  DesignSource,
+  PagesWriting,
+} from "./source";
 import { pageSoFar } from "@t3tools/shared/design/pageSoFar";
 import { pictureOver } from "./pictureOver";
 import type { Piece } from "./stage/closePiece";
@@ -695,6 +702,8 @@ export interface DesignSessionState {
   readonly working: boolean;
   /** What the conversation beside the canvas has its Mate do now (`DesignSource.doing`). */
   readonly doing: { readonly conversation: string; readonly words: string } | null;
+  /** What the Mate makes into boxes now (`DesignSource.making`). */
+  readonly making: ReadonlyArray<DesignMaking>;
   /**
    * The screen the person was on as that turn began: what they asked about, where its Mate's hand
    * comes in and waits. Null for none (a new design: the hand comes where its page will stand).
@@ -1473,6 +1482,7 @@ const speck = (box: { readonly width: number; readonly height: number }, zoom: n
 /** How many of them come live with one move of the drag. */
 const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
+const NO_MAKING: ReadonlyArray<DesignMaking> = [];
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
@@ -4281,6 +4291,7 @@ export function createDesignSession(
       waitingHands: notYetDrawing(source.hands, NO_PLACED_HANDS, source.doing ?? null),
       working: source.hands.length > 0,
       doing: source.doing ?? null,
+      making: source.making ?? NO_MAKING,
       askedScreen: null,
       files: new Map(),
       assets: source.assets,
@@ -4635,6 +4646,7 @@ export function createDesignSession(
             next.doing ?? null,
           ),
           doing: next.doing ?? null,
+          making: next.making ?? NO_MAKING,
           // As the turn begins, what the person was on is what they asked about.
           askedScreen:
             (next.doing ?? null) === null

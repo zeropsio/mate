@@ -68,6 +68,34 @@ export interface DesignSource extends DesignRead {
    * over in one step, and editing begins with it. Absent otherwise.
    */
   readonly comes?: true;
+  /** What the Mate makes into the design's boxes now, and what failed there until it is read. */
+  readonly making?: ReadonlyArray<DesignMaking>;
+}
+
+/**
+ * A picture or film the Mate makes on a key into one box (`designs.make`, or its agent's
+ * `make_media`): from the Mate's acceptance until it places the file, or, failed, until somebody
+ * reads why. The Mate owns it, so every canvas on the design shows the same.
+ */
+export interface DesignMaking {
+  readonly id: string;
+  readonly screen: string;
+  /** The box's lasting id in its screen (`DesignText.ids`). */
+  readonly element: string;
+  readonly kind: "picture" | "film";
+  /** Who asked: a person's press, or the Mate's agent in a turn. */
+  readonly by:
+    | {
+        readonly kind: "person";
+        readonly id: string;
+        readonly name: string;
+        readonly picture: string | null;
+      }
+    | { readonly kind: "mate" };
+  /** When the Mate took it, ms since the epoch. */
+  readonly since: number;
+  /** Why it was not made, in the Mate's words; it cost nothing unless they say so. */
+  readonly failed?: string;
 }
 
 export interface DesignLastSave {

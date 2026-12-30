@@ -3,8 +3,16 @@
  * here (crop, shapes), then what the Mate makes, grouped by who draws it: this conversation's agent,
  * another of the Mate's for one ask, or, with none that draws, the sign-in of one that does. Each
  * ask goes in the composer beside the canvas's chip; nothing is sent from here.
+ *
+ * Where the Mate makes pictures and films on a key itself (`made`), those rows stand in a group of
+ * their own, under the key that pays, and open the make card under this press: the key does what
+ * this conversation's agent would be asked for, with no turn, so its rows give way to them.
  */
 import { ImagePlusIcon } from "lucide-react";
+import { type RefObject, useRef, useState } from "react";
+
+import { VoiceCardSurface } from "~/components/voice/VoiceSetUp";
+import { madeTitle, nearestRatio, type MadeAct, type MadeKind } from "~/zerops/made/madeStanding";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -19,7 +27,9 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { actById, pictureTarget, type CanvasActHost } from "../canvas/canvasActs";
+import type { DesignMade } from "../agent";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { MadeCard } from "./MadeCard";
 import {
   PICTURE_SIGN_INS,
   pictureRoute,
@@ -60,8 +70,37 @@ const PICTURE_ACT_IDS = [
   "picture-edit",
 ];
 
+/** The rows the key makes, by what the selection is: a box takes new ones, a picture its own acts. */
+const MADE_ROWS: ReadonlyArray<{
+  readonly kind: MadeKind;
+  readonly act: MadeAct;
+  readonly onPicture: boolean | "both";
+}> = [
+  { kind: "picture", act: "new", onPicture: "both" },
+  { kind: "picture", act: "another", onPicture: true },
+  { kind: "picture", act: "change", onPicture: true },
+  { kind: "picture", act: "wider", onPicture: true },
+  { kind: "picture", act: "cutout", onPicture: true },
+  { kind: "film", act: "new", onPicture: false },
+  { kind: "film", act: "alive", onPicture: true },
+];
+
+/** A Mate's act the key makes in its place: all but the agent's own drawing. */
+const KEY_MAKES = new Set<string>([
+  "picture-picture",
+  "picture-another",
+  "picture-cutout",
+  "picture-wider",
+  "picture-edit",
+]);
+
 export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const store = useDesignSessionStore();
+  const press = useRef<HTMLButtonElement>(null);
+  const made = host.agent?.made;
+  const [card, setCard] = useState<{ kind: MadeKind; act: MadeAct } | null>(
+    made?.shown === undefined ? null : { kind: made.shown.kind, act: made.shown.act },
+  );
   // Read again whenever what the selection is to a picture changes, as a word.
   useDesignSession((s) => {
     const target = pictureTarget(s);
@@ -70,11 +109,18 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       : "";
   });
   const session = store.getState();
+  const target = pictureTarget(session);
   const acts = PICTURE_ACT_IDS.flatMap((id) => {
+    if (made !== undefined && KEY_MAKES.has(id)) return [];
     const act = actById(id);
     return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
   });
-  if (acts.length === 0) return null;
+  const onPicture = target !== null && target.kind !== "box" && target.file !== null;
+  const madeRows =
+    made === undefined || !session.mayEdit || target === null
+      ? []
+      : MADE_ROWS.filter((row) => row.onPicture === "both" || row.onPicture === onPicture);
+  if (acts.length === 0 && madeRows.length === 0) return null;
   const groups = new Map<string, { route: PictureRoute; acts: typeof acts }>();
   for (const act of acts) {
     const mate = MATE_ACTS[act.id];
@@ -82,6 +128,8 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       mate === undefined || host.agent === undefined
         ? { kind: "here" }
         : pictureRoute(mate, host.agent.pictures, host.agent.drawers);
+    // The key makes what an agent would be signed in for.
+    if (made !== undefined && route.kind === "sign-in") continue;
     const key = groupOf(route);
     const group = groups.get(key) ?? { route, acts: [] };
     groups.set(key, { route, acts: [...group.acts, act] });
@@ -92,7 +140,9 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       <Tooltip>
         <TooltipTrigger
           render={
-            <MenuTrigger render={<Button aria-label="Pictures" size="icon-sm" variant="ghost" />} />
+            <MenuTrigger
+              render={<Button aria-label="Pictures" ref={press} size="icon-sm" variant="ghost" />}
+            />
           }
         >
           <ImagePlusIcon aria-hidden />
@@ -132,7 +182,89 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
                   ))}
             </MenuGroup>
           ))}
+        {made === undefined || madeRows.length === 0 ? null : (
+          <MenuGroup>
+            {groups.size === 0 ? null : <MenuSeparator />}
+            <MenuGroupLabel>
+              {made.offer.payer === null
+                ? "On a key"
+                : made.offer.payer === "own"
+                  ? "On your key"
+                  : `On ${made.offer.organization}’s key`}
+            </MenuGroupLabel>
+            {madeRows.map((row) => (
+              <MenuItem key={`${row.kind}-${row.act}`} onClick={() => setCard(row)}>
+                {`${madeTitle(row.kind, row.act)}…`}
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        )}
       </MenuPopup>
+      {made === undefined || card === null ? null : (
+        <MadeSurface
+          act={card.act}
+          anchor={press}
+          kind={card.kind}
+          made={made}
+          onClose={() => setCard(null)}
+        />
+      )}
     </Menu>
+  );
+}
+
+/** The make card under the Picture press, for the box selected now. */
+function MadeSurface({
+  made,
+  kind,
+  act,
+  anchor,
+  onClose,
+}: {
+  readonly made: DesignMade;
+  readonly kind: MadeKind;
+  readonly act: MadeAct;
+  readonly anchor: RefObject<HTMLButtonElement | null>;
+  readonly onClose: () => void;
+}) {
+  const ratio = useDesignSession((s) => {
+    if (s.selection.kind !== "nodes" || s.selection.nodes.length !== 1) return "1:1";
+    const box = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
+    return box === undefined ? "1:1" : nearestRatio(box.width, box.height);
+  });
+  const from = useDesignSession((s) => {
+    const target = pictureTarget(s);
+    return target === null || target.kind === "box" || target.file === null
+      ? null
+      : s.assetUrl(target.file.replace(/^\.\//u, ""));
+  });
+  return (
+    <VoiceCardSurface
+      anchor={anchor}
+      label={madeTitle(kind, act)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      open
+      side="bottom"
+    >
+      <MadeCard
+        act={act}
+        draft={made.shown?.kind === kind && made.shown.act === act ? made.shown.draft : undefined}
+        from={from}
+        key={`${kind}-${act}`}
+        kind={kind}
+        offer={made.offer}
+        presses={{
+          ...made.presses,
+          make: (ask) =>
+            made.presses.make(ask).then((failure) => {
+              if (failure === null) onClose();
+              return failure;
+            }),
+        }}
+        ratio={ratio}
+      />
+    </VoiceCardSurface>
   );
 }

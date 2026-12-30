@@ -12,7 +12,7 @@ import {
   personEdit,
   toldAfter,
 } from "@t3tools/client-runtime/data/fixtures";
-import type { DesignText } from "@t3tools/shared/design/model";
+import type { DesignText, ScreenNode } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
@@ -33,7 +33,13 @@ import type { ToldHand } from "@t3tools/shared/design/toldHands";
 
 import { loopRoom } from "./peopleRoom.fixtures";
 import type { PageBeingWritten } from "@t3tools/client-runtime/data";
-import type { DesignHand, DesignSource, PagesWriting } from "~/components/zerops/designs/source";
+import type {
+  DesignHand,
+  DesignMaking,
+  DesignSource,
+  PagesWriting,
+} from "~/components/zerops/designs/source";
+import { idOfElement } from "~/components/zerops/designs/elementIds";
 
 export const DESIGN_PATH = "app/design/checkout";
 
@@ -213,6 +219,29 @@ const HOME = `<!doctype html>
   <footer class="border-t border-line px-10 py-10 text-sm text-muted">Fernwood Greenhouse · Free delivery over €60</footer>
 </body>
 `;
+
+/** A made picture's file in the harness's design: a photo already put in the hero (`made-photo`). */
+export const MADE_PHOTO_FILE = "assets/hill-at-dusk.jpg";
+
+/**
+ * Home with three empty boxes under the hero, for pictures made several at once (`made-box`);
+ * with `photo`, the hero holds a picture of the design's own, for a picture's acts.
+ */
+function madeHome(photo: boolean): string {
+  const hero = '<div class="aspect-[5/6] rounded-card bg-gradient-to-br from-moss to-sand"></div>';
+  const rooms = `<section class="grid grid-cols-3 gap-6" data-name="Rooms">
+      <div class="aspect-[4/3] rounded-card bg-sand/60"></div>
+      <div class="aspect-[4/3] rounded-card bg-sand/60"></div>
+      <div class="aspect-[4/3] rounded-card bg-sand/60"></div>
+    </section>
+    <section class="flex flex-col gap-8" data-name="Bestsellers">`;
+  return HOME.replace(
+    hero,
+    photo
+      ? `<img class="aspect-[5/6] w-full rounded-card object-cover" src="${MADE_PHOTO_FILE}" alt="hill at dusk" />`
+      : hero,
+  ).replace('<section class="flex flex-col gap-8" data-name="Bestsellers">', rooms);
+}
 
 const PRODUCT = `<!doctype html>
 <title>Product</title>
@@ -617,11 +646,17 @@ const ASSET_TYPES: Readonly<Record<string, string>> = {
  * this page it may not, and a font least of all). `changed` is called when one came, for the
  * source to say so. One fixture for every part that puts a file into a design.
  */
-export function memoryAssets(changed: () => void): {
+export function memoryAssets(
+  changed: () => void,
+  /** Files the design holds from the start, by name, as their addresses. */
+  seed?: ReadonlyMap<string, string>,
+): {
   readonly now: () => DesignSource["assets"];
   readonly put: DesignSource["putAsset"];
 } {
-  let assets: DesignSource["assets"] = new Map();
+  let assets: DesignSource["assets"] = new Map(
+    [...(seed ?? [])].map(([name, url]) => [name, { revision: "seed", url }]),
+  );
   let count = 0;
   return {
     now: () => assets,
@@ -692,7 +727,9 @@ export type CanvasSceneKind =
   | "back-beside"
   | "helpers"
   | "theirs"
-  | "opening";
+  | "opening"
+  | "made-box"
+  | "made-photo";
 
 /**
  * Three pages a Mate laid out as outlines side by side, each then drawn whole in one write by a
@@ -1249,6 +1286,9 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(1);
     case "rows":
       return { ...DESIGN_FILES, "design.json": ROWS_MANIFEST };
+    case "made-box":
+    case "made-photo":
+      return { ...DESIGN_FILES, "home.html": madeHome(kind === "made-photo") };
     case "notes":
     case "notes-drawing":
       return {
@@ -1367,7 +1407,18 @@ function barsChrome(): Partial<DesignCanvasProps> {
  * states an agent that writes its screen one step at a time once the canvas is up. Selection
  * states select once every screen has measured.
  */
-export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
+export function canvasScene(
+  kind: CanvasSceneKind,
+  /**
+   * What the Mate makes into Home's boxes now (`made-…` scenes), from its elements: each box's
+   * lasting id is read once the canvas holds the page.
+   */
+  made: {
+    readonly making?: (
+      idOf: (pick: (node: ScreenNode) => boolean, nth?: number) => string | null,
+    ) => ReadonlyArray<DesignMaking>;
+  } = {},
+): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
   // `opening`: the Mate answers `?answer=` ms after the canvas comes (900 by default, as one did live).
   let answered = kind !== "opening";
@@ -1376,6 +1427,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   // panel mounted anew handed it before: nothing read between the two.
   let saved = false;
   let hands: ReadonlyArray<DesignHand> = [];
+  let making: ReadonlyArray<DesignMaking> = [];
   let removedBy: NonNullable<DesignSource["removedBy"]> = new Map();
   const appCode =
     kind === "system-apart"
@@ -1393,7 +1445,10 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     mate: { id: "p-juno", name: "Juno", tint: "coral" },
   });
   // Files put into the design (a dropped picture or font) are kept and served, as a Mate's are.
-  const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
+  const assets = memoryAssets(
+    () => session?.getState().sync(sourceNow()),
+    kind === "made-photo" ? new Map([[MADE_PHOTO_FILE, CLOSE_PHOTO]]) : undefined,
+  );
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
     state: saved
@@ -1435,6 +1490,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     appFile: async (file) => appCode[file] ?? null,
     hands,
     removedBy,
+    making,
     ...(new URLSearchParams(globalThis.location?.search ?? "").get("writing") === "1"
       ? { writing }
       : {}),
@@ -1801,6 +1857,22 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     }, 2600);
     if (asked.get("gone") !== "0") setTimeout(agents, late ? 7000 : 3000);
   };
+  // The boxes being made into, by their lasting ids, once the page is read.
+  const makeInto = (store: DesignSessionStore) => {
+    const build = made.making;
+    if (build === undefined) return;
+    const unsubscribe = store.subscribe((state) => {
+      const tree = state.tree("home.html");
+      if (!tree) return;
+      unsubscribe();
+      const nodes = [...tree.nodes.values()];
+      making = build((pick, nth = 0) => {
+        const node = nodes.filter(pick)[nth];
+        return node === undefined ? null : idOfElement(state, "home.html", node.id);
+      });
+      state.sync(sourceNow());
+    });
+  };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.screens.every((s) => state.heights.has(s))) return;
@@ -1811,7 +1883,11 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       const picked =
         kind === "selected" || kind === "words"
           ? nodes.filter((n) => n.tag === "h1").slice(0, 1)
-          : nodes.filter((n) => n.tag === "x-product-card");
+          : kind === "made-box"
+            ? nodes.filter((n) => n.attributes.get("class")?.includes("aspect-[5/6]")).slice(0, 1)
+            : kind === "made-photo"
+              ? nodes.filter((n) => n.tag === "img").slice(0, 1)
+              : nodes.filter((n) => n.tag === "x-product-card");
       setTimeout(() => {
         store
           .getState()
@@ -1819,6 +1895,9 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         // A first view never zooms past 100 %.
         store.getState().fitSelection({ upTo: 1 });
       }, 300);
+      // A made scene's card opens with the canvas: the box it fills stands beside it.
+      if (kind === "made-box" || kind === "made-photo")
+        setTimeout(() => store.getState().fitSelection({ upTo: 0.6 }), 1500);
     });
   };
   /**
@@ -1927,7 +2006,15 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       )
         draw();
       if (kind === "new-pages") drawPages();
-      if (kind === "selected" || kind === "several" || kind === "words") select(store);
+      if (
+        kind === "selected" ||
+        kind === "several" ||
+        kind === "words" ||
+        kind === "made-box" ||
+        kind === "made-photo"
+      )
+        select(store);
+      makeInto(store);
       if (kind === "slow") slow(store);
       if (kind === "slow-writes") slow(store, true);
       if (kind === "slow-colleague") slow(store, true, true);

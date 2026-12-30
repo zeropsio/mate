@@ -10,6 +10,9 @@ import {
 } from "./pictures/pictures.logic";
 import { subagentModelsOf, type SubagentModel } from "./versions/versionModels";
 
+import type { MadeAct, MadeKind, MadeOffer } from "~/zerops/made/madeStanding";
+import type { MadeDraft, MadePresses } from "./pictures/MadeCard";
+
 export interface DesignAgent {
   readonly pictures: ReadonlySet<PictureAct>;
   /** This Mate's other signed-in agents that make pictures, for one ask. */
@@ -20,6 +23,22 @@ export interface DesignAgent {
   readonly signIn?: ((agent: PictureSignIn) => void) | undefined;
   /** null: it cannot pick a subagent's model. */
   readonly subagentModels: ReadonlyArray<SubagentModel> | null;
+  /**
+   * The Mate's own maker on a key, with no agent turn: HQ's offer to this person and the presses
+   * the card sends. Absent where the Mate does not answer `designs.make`.
+   */
+  readonly made?: DesignMade | undefined;
+}
+
+export interface DesignMade {
+  readonly offer: MadeOffer;
+  readonly presses: MadePresses;
+  /** A design state's card, open as it shows it. */
+  readonly shown?: {
+    readonly kind: MadeKind;
+    readonly act: MadeAct;
+    readonly draft?: MadeDraft;
+  };
 }
 
 export const designAgentOf = (input: {

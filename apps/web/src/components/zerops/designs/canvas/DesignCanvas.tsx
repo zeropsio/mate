@@ -128,6 +128,7 @@ import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import type { CanvasActHost } from "./canvasActs";
 import { CanvasHandContext, NO_HAND, type CanvasHand } from "./canvasHand";
 import { actIn } from "./viewActs";
+import { elementOfId } from "../elementIds";
 import type { DesignAgent } from "../agent";
 import { FIRST_SCREENS, type PreparedAsk } from "../asks";
 import { StageCanvas } from "../stage/StageCanvas";
@@ -2094,6 +2095,9 @@ function useFrameWatching(store: DesignSessionStore) {
       if (state.drag?.kind === "move" || state.drag?.kind === "resize") {
         for (const node of state.drag.nodes) add(state.drag.screen, node);
       }
+      // The boxes the Mate makes a picture or film into: the canvas draws over them.
+      for (const making of state.making)
+        add(making.screen, elementOfId(state, making.screen, making.element));
       // The elements the selection's prototype lines start from.
       for (const way of selectedWays(state.selection, state.tree, state.screens)) {
         add(way.screen, way.node);
@@ -2119,7 +2123,8 @@ function useFrameWatching(store: DesignSessionStore) {
         state.editingText !== previous.editingText ||
         state.drag !== previous.drag ||
         state.heights !== previous.heights ||
-        state.files !== previous.files
+        state.files !== previous.files ||
+        state.making !== previous.making
       ) {
         update();
       }
