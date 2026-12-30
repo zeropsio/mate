@@ -289,10 +289,10 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly automated?: boolean | undefined;
   /** The task an automated Mate is on, or none. */
   readonly task?: HqNavigationMateTask | null | undefined;
-  /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
   /** When HQ first heard another organization has its project (`HqNavigationMate.elsewhereSince`). */
   readonly elsewhereSince?: string | undefined;
+  readonly keyWithoutProject?: true | undefined;
   readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk> | undefined;
   readonly answersServices?: true | undefined;
   /** Its tier's services Zerops did not build (`HqNavigationMate.failedServices`); absent: none. */
@@ -834,8 +834,8 @@ export interface HqBirth {
 }
 
 /**
- * Why HQ refused the hello of a birth's Mate (`key_refused`, `key_too_wide`, `key_not_sensitive`,
- * `not_a_mate`; a code this build does not know is kept as sent), and when: UTC, ISO 8601.
+ * Why HQ refused the hello of a birth's Mate and when (UTC, ISO 8601).
+ * Keep unknown codes as sent.
  */
 export interface HqLinkRefusal {
   readonly code: string;

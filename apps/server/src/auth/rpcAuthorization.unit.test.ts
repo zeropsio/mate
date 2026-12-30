@@ -12,6 +12,7 @@ import {
   RpcScopeAuthorization,
   WS_METHODS,
   WsRpcGroup,
+  zeropsSubjectOf,
   ZeropsUserId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -33,7 +34,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { terminalsEndWithOperator } from "../terminal/terminalsEndWithOperator.ts";
 import * as Connections from "../zerops/ZeropsConnections.ts";
-import type { MateActing } from "../zerops/ZeropsHqLink.ts";
+import { actingIn, type MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
 import {
   rpcAccessOf,
@@ -810,4 +811,23 @@ it.effect(
       );
       expect(passed).toEqual(takes);
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | "key_without_project", →
+it.effect(
+  "AU-KEYPROJECT: Even the operator cannot send or open a terminal while the key has no project",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
+      const operator = yield* admitted(connections, "operator");
+      const owner = ZeropsUserId.make("operator");
+      const acting = actingIn(
+        owner,
+        { kind: "not-linked", refusal: "key_without_project" },
+        zeropsSubjectOf(owner),
+      );
+      const actions = [WS_METHODS.engineSend, WS_METHODS.terminalOpen];
+      expect(yield* verdicts(actions, operator, acting)).toEqual(each(actions, REFUSED));
+      expect(acting).toBe("key_without_project");
+    }).pipe(Effect.scoped),
 );

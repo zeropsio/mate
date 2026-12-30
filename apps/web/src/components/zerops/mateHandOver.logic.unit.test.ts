@@ -143,3 +143,18 @@ it("MN-KEYWHO: A refused key names only who can hand the Mate over: an owner or 
   expect(told?.handOver).toBe(false);
   expect(told?.sentence).toContain("an owner or admin of the organization hands it over");
 });
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | if (people.keyWithoutProject) → if (people.keyWithoutProject && !automated)
+it("MN-KEYPROJECT: Restoring project access replaces both the hand-over prompt and the automated Mate deletion advice", () => {
+  for (const automated of [true, false]) {
+    const refused = { keyRefused: true, keyWithoutProject: true } as const;
+    expect(mateKeyRefused(refused, "Test Mate", true, automated)).toEqual({
+      headline: "This Mate's key has no access to its project.",
+      sentence: "Give the key access to this project again. The Mate will reconnect on its own.",
+      handOver: false,
+    });
+    const ordinary = mateKeyRefused({ keyRefused: true }, "", true, automated);
+    expect(ordinary?.handOver).toBe(!automated);
+    if (automated) expect(ordinary?.sentence).toContain("delete");
+  }
+});

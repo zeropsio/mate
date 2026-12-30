@@ -273,6 +273,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     stop,
     stoppedBy: row.stoppedBy,
     keyRefused: hqPeople?.keyRefused,
+    keyWithoutProject: hqPeople?.keyWithoutProject,
     notAnswering,
     outsideHq,
     noContainer: row.noContainer || mateHasNoContainer(candidate),

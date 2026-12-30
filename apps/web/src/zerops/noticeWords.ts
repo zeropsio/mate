@@ -1,3 +1,7 @@
+import {
+  mateKeyRefusedLine,
+  RESTORE_PROJECT_ACCESS,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { MateHqKey } from "@t3tools/contracts";
@@ -51,6 +55,11 @@ export function hqKeyWords(
       return {
         headline: `${name}'s key was refused.`,
         secondary: `Its access token is no longer accepted. Its owner can set a new one as ZCP_API_KEY on the Zerops Control Plane service. ${SIGN_INS_WAIT} ${COMES_BACK}`,
+      };
+    case "key_without_project":
+      return {
+        headline: mateKeyRefusedLine(name, true),
+        secondary: `${RESTORE_PROJECT_ACCESS} ${NOBODY_ACTS}`,
       };
     case "key_too_wide":
       return {

@@ -1,3 +1,5 @@
+import { HqNavigationMate } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -134,3 +136,29 @@ function placements() {
   ]);
   return { people, unread, read, next };
 }
+
+// witness: packages/client-runtime/src/data/projections/hqProjectPeople.ts | placement.mate?.keyRefused && placement.mate.keyWithoutProject → placement.mate?.keyWithoutProject
+it("PJ-KEYPROJECT: Navigation explains only the current refusal and clears the cause on readmission", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const read = (flags: { keyRefused?: true; keyWithoutProject?: true }) => {
+    const mate = Schema.decodeSync(HqNavigationMate)({
+      face: "",
+      madeBy: null,
+      standupRequestedBy: null,
+      bornAt: "2026-12-30T16:00:00.000Z",
+      ...flags,
+    });
+    seedHqNavigation(store, "org", {
+      mates: {},
+      structure: { apps: [], ungrouped: [{ projectId: "p", name: "p", mate }] },
+    });
+    const person = registry.get(store.data.project(hqProjectPeople, "org")).p;
+    return [person?.keyRefused, person?.keyWithoutProject];
+  };
+  expect(read({ keyRefused: true, keyWithoutProject: true })).toEqual([true, true]);
+  expect(read({ keyRefused: true })).toEqual([true, undefined]);
+  expect(read({ keyWithoutProject: true })).toEqual([undefined, undefined]);
+  expect(read({})).toEqual([undefined, undefined]);
+  registry.dispose();
+});

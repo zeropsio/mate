@@ -1018,7 +1018,7 @@ type MateRowLine =
   /** Its project holds no Mate container (`mateHasNoContainer`): said on its card in the same words. */
   | { readonly kind: "no-container" }
   /** Zerops refused its key: said on its card and its page in the same words (`mateKeyRefusedLine`). */
-  | { readonly kind: "zerops-key-refused" }
+  | { readonly kind: "zerops-key-refused"; readonly keyWithoutProject?: true | undefined }
   | { readonly kind: "sign-in" }
   /**
    * The Mate's own line (`MateRowReply`), its words in `tone` where it says one — after the task

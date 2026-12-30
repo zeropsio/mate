@@ -90,12 +90,10 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  * one superseded (`4409`) after the shortest. A dial that never opened did not reach HQ: until HQ first
  * admits this run it repeats at the shortest wait for a minute ({@link UNREACHED_FAST_MS}), else after the growing one.
  *
- * A refused key (`4401`, `4403`) is HQ's answer to that key in that project's state, so the Mate
- * dials again only once its env store changed (`ZeropsMateKey.changedSince`) or it restarted. After
- * a `4401` it also asks Zerops, never HQ, for its own project after 1, 2, 4, 8 and then every ten
- * minutes, and dials once when Zerops takes the key; while HQ still refuses that key, for whatever
- * reason, these dials double to one an hour. A `4403` with no `4401` before it is never dialled on a
- * timer. HQ is reached over IPv6 only, and the link is kept until it closes.
+ * A change to the env store wakes a refused Mate immediately. After a `4401` or
+ * `4403 key_without_project`, it also asks Zerops for its project after 1, 2, 4, 8 and then
+ * every ten minutes. It dials HQ once Zerops accepts the key. If HQ keeps refusing it,
+ * the waits between dials double up to an hour. HQ is reached over IPv6 only.
  *
  * @module ZeropsHqLink
  */
@@ -318,10 +316,11 @@ const linkEndOf = (ended: MateLinkEnd | undefined, heard: KeyVerdict | undefined
 };
 
 /** HQ's refusals of the Mate's key for a safety rule: while one stands, nobody acts in the Mate. */
-export type KeyUnsafe = Extract<KeyNotAdmitted, "key_too_wide" | "key_not_sensitive">;
+export type KeyUnsafe = Exclude<KeyNotAdmitted, "not_a_mate">;
 const KEY_UNSAFE: ReadonlyArray<string> = [
   "key_too_wide",
   "key_not_sensitive",
+  "key_without_project",
 ] satisfies ReadonlyArray<KeyUnsafe>;
 const keyUnsafe = (reason: string | undefined): reason is KeyUnsafe =>
   reason !== undefined && KEY_UNSAFE.includes(reason);
@@ -1849,8 +1848,7 @@ export const makeZeropsHqLink = (
         // The close HQ was last logged for while the Mate has not linked since, so a refused hello
         // retried forever writes one line, not one per retry.
         let warned: string | undefined;
-        // The dials in a row HQ did not admit, from its first `4401`, of the key as the store held
-        // it at `revision`.
+        // Consecutive refusals since this key first needed a fresh project read.
         let refused: { readonly count: number; readonly revision: number } | undefined;
         for (;;) {
           // A link that failed, whatever failed in it, is tried again after a growing wait: the loop
@@ -1867,10 +1865,12 @@ export const makeZeropsHqLink = (
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(up, false);
-          if (keyRefused(close)) {
-            yield* options.end?.({ everyone: true }) ?? Effect.void;
-            yield* stopAsking;
-          }
+          const dead = keyRefused(close);
+          const recheck =
+            dead ||
+            (heard !== undefined && "refusal" in heard && heard.refusal === "key_without_project");
+          if (dead) yield* options.end?.({ everyone: true }) ?? Effect.void;
+          if (recheck) yield* stopAsking;
           const ended = "ended" in ran ? ran.ended : undefined;
           // A try that failed before HQ heard it leaves HQ nothing to log and the standing only
           // "closed": the container's log says why, once per cause.
@@ -1927,12 +1927,8 @@ export const makeZeropsHqLink = (
             continue;
           }
           if (heard !== undefined && ("refusal" in heard || refused !== undefined)) {
-            // The same hello hears the same refusal until the store changes (the key, or a variable
-            // it is judged by) or Zerops, which HQ's `4401` rests on, takes the key again. A
-            // `4403` with no `4401` before it is HQ's own judgment: only the store changes it. A
-            // refused key HQ then could not check (`1011`) waits here too, never by the short
-            // reconnect waits.
-            if (refused !== undefined || keyRefused(close))
+            // Once rechecks start, even an unresolved hello keeps the longer waits.
+            if (refused !== undefined || recheck)
               refused = { count: (refused?.count ?? 0) + 1, revision: mark };
             yield* Effect.logWarning("zerops hq link: HQ did not admit the key", {
               said: "refusal" in heard ? heard.refusal : "unresolved",

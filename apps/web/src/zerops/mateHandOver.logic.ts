@@ -1,13 +1,15 @@
 /**
  * A Mate's hand-over as the web offers it: to an owner or admin of the organization
  * (`handsOverMates`), to one of the organization's active members as Zerops answers the person's own
- * read of them, who can open it, and — where Zerops refused the Mate's key (`keyRefused`) — as the
- * one way its page offers back. HQ decides again who may hand over and to whom at the call.
+ * read of them, who can open it. HQ decides again who may hand over and to whom at the call.
  *
  * Pure (rule R1).
  */
 import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/data";
-import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
+import {
+  mateKeyRefusedLine,
+  RESTORE_PROJECT_ACCESS,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
@@ -130,15 +132,21 @@ export function handOverCandidates(
 /**
  * What a Mate whose key Zerops refused says in place of a Mate that does not connect, and whether
  * its hand-over is offered there — to whoever hands Mates over (`handsOverMates`); `null` for a
- * Mate HQ does not say that of. An automated Mate has no owner to hand it to, so it is replaced.
+ * Mate HQ does not say that of. An automated Mate has no owner to hand it to.
  */
 export function mateKeyRefused(
-  people: Pick<HqProjectPeople, "keyRefused"> | undefined,
+  people: Pick<HqProjectPeople, "keyRefused" | "keyWithoutProject"> | undefined,
   name: string,
   handOver: boolean,
   automated: boolean,
 ): { readonly headline: string; readonly sentence: string; readonly handOver: boolean } | null {
   if (people?.keyRefused !== true) return null;
+  if (people.keyWithoutProject)
+    return {
+      headline: mateKeyRefusedLine(undefined, true),
+      sentence: RESTORE_PROJECT_ACCESS,
+      handOver: false,
+    };
   const headline = mateKeyRefusedLine(name.length > 0 ? name : "This Mate");
   if (automated)
     return {

@@ -1336,7 +1336,12 @@ export const KeyLinkDown = Schema.Union([
 export type KeyLinkDown = typeof KeyLinkDown.Type;
 
 /** A key HQ does not admit: the close reason of `4403`, and the code of the same refusal on a call. */
-export const KeyNotAdmitted = Schema.Literals(["key_too_wide", "key_not_sensitive", "not_a_mate"]);
+export const KeyNotAdmitted = Schema.Literals([
+  "key_too_wide",
+  "key_not_sensitive",
+  "key_without_project",
+  "not_a_mate",
+]);
 export type KeyNotAdmitted = typeof KeyNotAdmitted.Type;
 
 /**

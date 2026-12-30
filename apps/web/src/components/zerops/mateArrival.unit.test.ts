@@ -1,3 +1,4 @@
+import { hqKeyWords } from "../../zerops/noticeWords.ts";
 import { expect, it } from "vite-plus/test";
 import {
   arrivalLink,
@@ -80,6 +81,7 @@ it("MN75: A new Mate HQ says is coming offers no Try now unless its container fa
     "key_not_sensitive",
     "key_refused",
     "key_too_wide",
+    "key_without_project",
     "not_a_mate",
   ]);
   expect(
@@ -144,4 +146,21 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
   expect(named).toBe("Only Mira can sign it in. You can watch.");
   expect(unnamed).toBe("Someone who works on its project can sign it in. You can watch.");
   for (const said of [named, unnamed]) expect(said).not.toContain("yours");
+});
+
+// witness: apps/web/src/zerops/mateArrival.ts | key_without_project: (name) => → key_without_project_unknown: (name) =>
+it("MN-KEYBIRTH: A refused birth and the live notice explain how restoring project access reconnects the Mate", () => {
+  const reason = "key_without_project";
+  const shown = arrivalLink(mate, {
+    link: "coming",
+    containerStatus: "ACTIVE",
+    refusal: refusal(reason),
+    nowMs: NOW,
+  }).refused;
+  const repair = "Give the key access to this project again. The Mate will reconnect on its own.";
+  expect(shown?.line).toContain(repair);
+  expect(shown?.details).toBeUndefined();
+  const notice = hqKeyWords({ state: "refused", reason }, mate.name);
+  expect(notice.headline).toContain("no access to its project");
+  expect(notice.secondary).toContain(repair);
 });

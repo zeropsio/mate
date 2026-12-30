@@ -431,6 +431,7 @@ function placedStateChip({
   noContainer,
   stop,
   keyRefused,
+  keyWithoutProject,
   updateFailed,
   connection,
   running,
@@ -451,8 +452,8 @@ function placedStateChip({
   /** It has no computer (`mateRow.noContainer`): no presence, stop or sign-in of its own stands. */
   readonly noContainer?: boolean | undefined;
   readonly stop: MateStopStanding | undefined;
-  /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once handed over. */
   readonly keyRefused?: boolean | undefined;
+  readonly keyWithoutProject?: true | undefined;
   /** HQ's state says its last automatic update failed (`mateRow.updateFailed`). */
   readonly updateFailed?: boolean | undefined;
   readonly connection?: MateConnection | undefined;
@@ -526,6 +527,7 @@ function placedStateChip({
     });
   }
   if (keyRefused === true) {
+    const line = mateKeyRefusedLine(undefined, keyWithoutProject);
     return mateNotice(
       {
         label: CANNOT_CONNECT,
@@ -533,9 +535,9 @@ function placedStateChip({
         tone: "danger",
         needsAttention: true,
         cannotWork: true,
-        detail: `${KEY_REFUSED}.`,
+        detail: keyWithoutProject ? line : `${KEY_REFUSED}.`,
       },
-      mateKeyRefusedLine(),
+      line,
     );
   }
   if (updateFailed === true) {

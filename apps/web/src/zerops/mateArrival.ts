@@ -20,6 +20,10 @@
  *
  * Pure: the words and the face; the views draw them.
  */
+import {
+  mateKeyRefusedLine,
+  RESTORE_PROJECT_ACCESS,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { type ServiceStatus, serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
@@ -304,6 +308,7 @@ export const SETUP_FAILURE_WORDS: Readonly<Record<MateSetupFailure, string>> = {
 
 /** Why HQ refused the new Mate's hello, by HQ's code (`HqLinkRefusal`), after "HQ could not link". */
 export const LINK_REFUSAL_WORDS: Readonly<Record<string, (name: string) => string>> = {
+  key_without_project: (name) => `${mateKeyRefusedLine(name, true)} ${RESTORE_PROJECT_ACCESS}`,
   key_refused: (name) => `${name} couldn't be connected: Zerops refused its key.`,
   key_not_sensitive: (name) =>
     `${name} couldn't be connected: its key is in a variable Zerops does not mark sensitive.`,

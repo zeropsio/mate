@@ -144,6 +144,7 @@ function useSettingsMateState(
     movedAway: row.elsewhereSince !== undefined,
     stop,
     keyRefused: personFacts?.keyRefused,
+    keyWithoutProject: personFacts?.keyWithoutProject,
     updateFailed: configuration?.updateFailed === true,
     running: configuration?.up === true,
     connection: configuration?.connection,

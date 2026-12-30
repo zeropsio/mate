@@ -472,7 +472,7 @@ export function cardSecondWords(input: {
     case "no-container":
       return muted(NO_CONTAINER_LINE);
     case "zerops-key-refused":
-      return { text: mateKeyRefusedLine(), tone: "failed" };
+      return { text: mateKeyRefusedLine(undefined, second.keyWithoutProject), tone: "failed" };
     case "sign-in":
       // A sign-in the viewer owes stands in the card's Needs you with its press: the Mate's line
       // says its own last words, never the ask again.

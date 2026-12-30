@@ -3322,7 +3322,7 @@ function MateLastLine({
           className="block text-body leading-5.5 phone:text-line truncate text-status-failed-text"
           data-zerops-surface="sidebar-mate-key-refused"
         >
-          {mateKeyRefusedLine()}
+          {mateKeyRefusedLine(undefined, second.keyWithoutProject)}
         </span>
       );
     case "sign-in":

@@ -4,7 +4,7 @@
  * the client's own member list (`zeropsPeople`); never guessed from who signed its agent in —,
  * whether its Mate waits on the reader, and its sign-in history. An owner the member list does not name is drawn
  * as nobody's. A project HQ removed is in none of it.
- * Whether Zerops refused its key — the case a hand-over answers — is HQ's word too (`keyRefused`).
+ * HQ reports a refused key and whether it lacks project access.
  * What the reader may do with it is no HQ word: the client decides that from live Zerops data
  * (`@t3tools/shared/zeropsPermissions`).
  *
@@ -43,10 +43,10 @@ export interface HqProjectPeople {
   readonly role?: string | undefined;
   /** Its Mate waits on the reader, as HQ says in its parts (`mateParts`); absent while unread. */
   readonly waitsOnViewer?: MatePartsValue["waitsOnViewer"];
-  /** Zerops refused its key and HQ admitted none since: it cannot connect until handed over. */
   readonly keyRefused?: true | undefined;
   /** Another organization has its project now, since HQ first heard so. */
   readonly elsewhereSince?: string | undefined;
+  readonly keyWithoutProject?: true | undefined;
   /**
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
    * Read from its Mate's parts (`mateParts`); absent while they are unread.
@@ -76,6 +76,7 @@ function peopleOf(
     ...(person?.role === undefined ? {} : { role: person.role }),
     keyRefused: placement.mate?.keyRefused,
     elsewhereSince: placement.mate?.elsewhereSince,
+    keyWithoutProject: placement.mate?.keyRefused && placement.mate.keyWithoutProject,
   };
   const parts = read.fact("mateParts", projectId);
   if (parts.kind !== "known") return placed;

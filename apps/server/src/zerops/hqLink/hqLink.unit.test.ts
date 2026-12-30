@@ -58,7 +58,7 @@ import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import type { TaskLink } from "../ZeropsTasks.ts";
 import type { UsageLane, UsageLink } from "../../usage/UsageLink.ts";
-import { type LinkSocket, lookupIpv6, makeZeropsHqLink } from "../ZeropsHqLink.ts";
+import { hqKeyOf, type LinkSocket, lookupIpv6, makeZeropsHqLink } from "../ZeropsHqLink.ts";
 import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
   type AttentionEvent,
@@ -1519,7 +1519,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused !== undefined || keyRefused(close)) → if (true)
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused !== undefined || recheck) → if (true)
 it.effect(
   "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a key HQ alone refuses is dialled again once its env store changes, never on a timer; breaks: containers that are no Mates dial HQ every hour forever",
   () =>
@@ -1579,6 +1579,123 @@ const nextDial = (sockets: ReadonlyArray<FakeSocket>, bound: number) =>
     assert.lengthOf(sockets, before + 1);
     assert.isAtLeast(seconds, bound * 42);
   });
+
+// witness: packages/shared/src/mateLink.ts | "key_without_project", →
+it.effect(
+  "HL-PROJECT-CLOSE: The first refusal of a key without its project reaches client configuration with its reason",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { link, sockets } = yield* rig();
+        (yield* opened(sockets, 0)).closeWith(4403, "key_without_project");
+        yield* TestClock.adjust(Duration.zero);
+        expect(hqKeyOf(yield* link.standing)).toEqual({
+          state: "refused",
+          reason: "key_without_project",
+        });
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | heard.refusal === "key_without_project" → heard.refusal === "key_refused"
+it.effect("HL-PROJECT-BACK: Giving the project back reconnects the Mate with the same key", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let restored = false;
+      const { link, sockets } = yield* rig({ zeropsTakesKey: Effect.sync(() => restored) });
+      (yield* opened(sockets, 0)).closeWith(4403, "key_without_project");
+      yield* TestClock.adjust(Duration.zero);
+      restored = true;
+      yield* nextDial(sockets, 1);
+      expect((yield* linked(sockets, 1)).sent[0]).toMatchObject({ type: "hello", key: "zk-1" });
+      expect(yield* link.standing).toEqual({ kind: "linked" });
+    }),
+  ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.catchCause(takesKey, () => Effect.succeed(false)) → Effect.catchCause(takesKey, () => Effect.succeed(true))
+it.effect(
+  "HL-PROJECT-READ: A failed project read keeps the refusal and the bounded waits without another dial",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const zerops = askedZerops(() => {
+          throw new Error("Project read failed");
+        });
+        const { link, sockets } = yield* rig({ zeropsTakesKey: zerops.zeropsTakesKey });
+        (yield* opened(sockets, 0)).closeWith(4403, "key_without_project");
+        yield* TestClock.adjust(Duration.minutes(35));
+        assert.lengthOf(sockets, 1);
+        assert.isAtLeast(zerops.askedAt.length, 6);
+        assertWaits(zerops.askedAt, [1, 2, 4, 8, 10, 10, 10].slice(0, zerops.askedAt.length));
+        expect(yield* link.standing).toEqual({
+          kind: "not-linked",
+          refusal: "key_without_project",
+        });
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const changed = Effect.as(keyStore.changedSince(mark), false); → const changed = Effect.as(keyStore.changedSince(mark + 1), false);
+it.effect(
+  "HL-PROJECT-CHANGED: A new key wakes the wait immediately and only the welcome clears the refusal",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { key, link, sockets, writeStore } = yield* rig({
+          zeropsTakesKey: Effect.succeed(false),
+        });
+        (yield* opened(sockets, 0)).closeWith(4403, "key_without_project");
+        yield* TestClock.adjust(Duration.millis(100));
+        yield* Ref.set(key, "zk-2");
+        yield* writeStore;
+        yield* TestClock.adjust(Duration.zero);
+        assert.lengthOf(sockets, 2);
+        const next = yield* opened(sockets, 1);
+        expect(next.sent[0]).toMatchObject({ type: "hello", key: "zk-2" });
+        expect(yield* link.standing).toEqual({
+          kind: "not-linked",
+          refusal: "key_without_project",
+        });
+        admit(next);
+        yield* TestClock.adjust(Duration.zero);
+        expect(hqKeyOf(yield* link.standing)).toBeNull();
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (dead) yield* options.end → if (recheck) yield* options.end
+it.effect(
+  "HL-PROJECT-SESSIONS: Only a dead key ends everyone's sessions and other safety refusals wait for a variable change",
+  () =>
+    Effect.gen(function* () {
+      for (const reason of [
+        "key_too_wide",
+        "key_not_sensitive",
+        "key_without_project",
+        "key_refused",
+      ]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const ended: Array<unknown> = [];
+            const zerops = askedZerops(() => false);
+            const { sockets } = yield* rig({
+              end: (subject) => Effect.sync(() => void ended.push(subject)),
+              zeropsTakesKey: zerops.zeropsTakesKey,
+            });
+            const dead = reason === "key_refused";
+            (yield* opened(sockets, 0)).closeWith(dead ? 4401 : 4403, reason);
+            yield* TestClock.adjust(Duration.minutes(1));
+            expect(ended).toEqual(dead ? [{ everyone: true }] : []);
+            if (!dead && reason !== "key_without_project") {
+              expect(zerops.askedAt).toEqual([]);
+              assert.lengthOf(sockets, 1);
+            }
+          }),
+        );
+      }
+    }),
+);
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS); → wait = wait * 2;
 it.effect(

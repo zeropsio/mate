@@ -711,11 +711,9 @@ export const HqNavigationMate = Schema.Struct({
   work: Schema.optionalKey(Schema.NullOr(HqCurrentWork)),
   /** Its open Work by stop; absent until HQ answers, as `work` is. */
   open: Schema.optionalKey(HqMateOpenWork),
-  /**
-   * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
-   * hands it over. Present only as `true`.
-   */
+  /** Zerops refused the Mate's key and HQ has admitted none since. */
   keyRefused: Schema.optionalKey(Schema.Literal(true)),
+  keyWithoutProject: Schema.optionalKey(Schema.Literal(true)),
   /**
    * When HQ first heard that another organization has the Mate's project now; UTC at millisecond
    * precision. Read first: `keyRefused` is absent while it stands.

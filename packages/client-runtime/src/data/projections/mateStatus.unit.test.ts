@@ -124,3 +124,11 @@ it("PJ-MOVEDMATE: A Mate whose project another organization has says Moved away,
     false,
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | keyWithoutProject ? line : → false ? line :
+it("PJ-KEYDETAIL: Settings explains a key without its project and clears the reason when access returns", () => {
+  const chip = mateStateChip({ ...auto, keyRefused: true, keyWithoutProject: true });
+  const reason = "This Mate's key has no access to its project.";
+  expect([chip.detail, chip.row?.text]).toEqual([reason, reason]);
+  expect(mateStateChip(auto).detail).not.toBe(reason);
+});

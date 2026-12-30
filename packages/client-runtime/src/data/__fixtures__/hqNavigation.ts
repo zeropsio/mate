@@ -235,6 +235,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.stage === undefined ? {} : { stage: mate.stage }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
     ...(mate.elsewhereSince === undefined ? {} : { elsewhereSince: mate.elsewhereSince }),
+    ...(mate.keyWithoutProject === true ? { keyWithoutProject: true as const } : {}),
     ...(mate.serviceAsks === undefined ? {} : { serviceAsks: mate.serviceAsks }),
     ...(mate.answersServices === true ? { answersServices: true as const } : {}),
     ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),

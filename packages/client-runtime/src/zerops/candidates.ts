@@ -237,8 +237,13 @@ export const CANNOT_CONNECT = "Can't connect";
 export const KEY_REFUSED = "Zerops refused its key";
 
 /** A Mate whose key Zerops refused, as its menu row, its card and its page say it. */
-export const mateKeyRefusedLine = (name?: string): string =>
-  `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
+export const mateKeyRefusedLine = (name?: string, keyWithoutProject?: true): string =>
+  keyWithoutProject
+    ? `${name ?? "This Mate"}'s key has no access to its project.`
+    : `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
+
+export const RESTORE_PROJECT_ACCESS =
+  "Give the key access to this project again. The Mate will reconnect on its own.";
 
 /**
  * The container is made, started or worked on by the platform, and does not run yet. A Mate's
