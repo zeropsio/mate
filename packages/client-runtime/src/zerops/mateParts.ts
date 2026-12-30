@@ -1,62 +1,25 @@
 /**
- * A Mate's parts, the one reader every surface that shows them reads: the menu's Sites, the
- * conversation header's Sites, the Mate rows on the overview and a project's page, and the Browser
- * page. Each part is a piece of the application — its dev entries (where the Mate works on it) and
- * its stage (the stage half of its pair, which hosts the Preview) — each by its service's
- * real hostname: a surface never names a service anything else (the owner, 2026-10-29).
- *
- * - **Parts** come from `servicePairs` — the tier, zcp's envelope, the stem — with one override: a
- *   preview a dev pool serves is that pool's, whatever repository holder the tier names as its dev
- *   (a tier may pair every stage with one holder named after the project, which runs nothing once
- *   its parts moved to pools).
- *   A dev with no stage yet is a part all the same; a pool with neither a workspace nor a stage is
- *   none. A holder zcp keeps for a repository (its envelope's `standIn`) runs nothing while a
- *   pool stands: it has no link and no part of its own.
- * - **Names** are hostnames: a dev entry is its dev service's, or its workspace's alias
- *   (`apipool-1`); a preview its stage's (`apistage`). Never a name made up for the part, nor the
- *   setup zcp names it by (`apiprod`, `boxpreview`).
- * - **Dev entries**: a plain dev service's own route; for a pool, one per workspace the Mate holds
- *   on it, each by the chat it is for, else "dev" — never numbered. A workspace opens only by the
- *   rule zcp gives (`poolWorkspaceLink`); one that does not says why in plain words, muted. A slot
- *   nobody leases shows nothing: a pool's slot routes balance over every container, so they are
- *   nobody's.
- * - **Several addresses**: a dev service answering on several ports, or a workspace running several
- *   dev servers, is one entry: on the port its preview opens where it has that port (a workspace,
- *   the server `poolWorkspaceLink` opens), else its lowest. Sites can list its other addresses too.
- * - **Preview**: the stage half's first route; one with no public address says
- *   so, muted, so a part that serves no page (a runner) still stands.
- *
- * Pure: no network, no clock, no platform globals.
- *
- * @module mateParts
+ * A pool's slot routes balance across containers. Only the servers on a held, verified lease
+ * can supply its workspace addresses. A repository holder supplies none while a pool exists.
  */
 import { isZeropsLeaseHeld, type ZeropsDevServer, type ZeropsLease } from "@t3tools/contracts";
 
 import { isPoolServiceType } from "./infrastructureType.ts";
 import { servicePairs, type PoolPair } from "./servicePairs.ts";
 
-/** One entry of a part: a dev workspace or its preview, with its address or why it has none. */
 export interface MatePartEntry {
   /** Unique within the Mate: `dev:<alias>`, `dev:<hostname>`, `preview:<hostname>`, then a port's. */
   readonly key: string;
-  /** "dev", the chat a workspace is for, or "preview". */
-  readonly label: string;
   /** The service the entry is on (a dev service, a lease's alias, a preview's hostname). */
   readonly service: string;
-  /** Its address; absent where it has none, and `why` says why. */
   readonly url: string | undefined;
-  /** The address without its scheme: what a row shows and what a person copies. */
-  readonly host: string | undefined;
   /** The target port of a classic dev service's route. */
   readonly routePort?: number | undefined;
   /** The browsable addresses besides its primary one. */
   readonly otherAddresses: ReadonlyArray<{
     readonly url: string;
-    readonly host: string;
     readonly routePort?: number | undefined;
   }>;
-  /** Only where it has no address, in plain words: "Starting.", "Paused.", "No web address."… */
-  readonly why: string | undefined;
 }
 
 /** A part of a Mate's application: its dev entries and its preview, each by its service. */
@@ -79,7 +42,6 @@ interface MateOtherAddress {
   readonly service: string;
   /** The port, only where its service answers on a second one. */
   readonly port: number | undefined;
-  readonly host: string;
   readonly url: string;
 }
 
@@ -92,15 +54,8 @@ interface MateParts {
 /** A lease as the reader needs it, from the newest envelope the Mate's conversation read. */
 export type MatePartLease = Pick<
   ZeropsLease,
-  "alias" | "pool" | "state" | "unverified" | "devServers" | "acquiredAt" | "branch"
+  "alias" | "pool" | "state" | "unverified" | "devServers"
 >;
-
-/** A chat bound to a lease (`ThreadLease`), by its title: what the workspace is for. */
-export interface MatePartLeaseChat {
-  readonly alias: string;
-  readonly acquiredAt?: string | undefined;
-  readonly title: string;
-}
 
 export interface MatePartsInput {
   /** The Mate's project's services, in its order; a type tells a pool or a Box from a runtime. */
@@ -134,18 +89,14 @@ export interface MatePartsInput {
   readonly tier?: string | undefined;
   /** zcp's leases in the newest envelope read; absent while none is read. */
   readonly leases?: ReadonlyArray<MatePartLease> | undefined;
-  /** The chats bound to its leases, by title. */
-  readonly leaseChats?: ReadonlyArray<MatePartLeaseChat> | undefined;
 }
 
 const DEV_SUFFIX = "dev";
 const STAGE_SUFFIX = "stage";
 const POOL_SUFFIX = "pool";
 
-const hostOf = (url: string) => url.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
 const addressOf = (url: string, routePort?: number) => ({
   url,
-  host: hostOf(url),
   ...(routePort === undefined ? {} : { routePort }),
 });
 
@@ -161,18 +112,6 @@ export function isBrowsableUrl(value: string): boolean {
   }
 }
 
-/** What a part's side with no address says, where it has no public route. */
-export const NO_ADDRESS = "No web address.";
-
-/** `poolWorkspaceLink`'s reason as a person reads it; any server that is not running is "Not running.". */
-const PLAIN_WHY: Readonly<Record<string, string>> = {
-  paused: "Paused.",
-  starting: "Starting.",
-  "not mounted": "Not running yet.",
-  "not confirmed by its pool": "Not confirmed yet.",
-  "no address yet": "No web address yet.",
-};
-
 /** A `{name}dev` runtime is the dev before its stage exists, as every Mate's starts. */
 const isDevHostname = (hostname: string) =>
   hostname.length > DEV_SUFFIX.length && hostname.endsWith(DEV_SUFFIX);
@@ -185,72 +124,15 @@ const withoutSuffix = (hostname: string, suffix: string) =>
 /** Published URLs on a held, verified workspace. */
 export function poolWorkspaceServers(
   lease: Pick<ZeropsLease, "state" | "unverified" | "devServers">,
-):
-  | {
-      readonly servers: ReadonlyArray<ZeropsDevServer & { readonly url: string }>;
-      readonly why?: undefined;
-    }
-  | { readonly servers?: undefined; readonly why: string } {
-  if (lease.state === "parked") return { why: "paused" };
-  if (lease.state !== "held") return { why: "not mounted" };
-  if (lease.unverified === true) return { why: "not confirmed by its pool" };
+): { readonly servers: ReadonlyArray<ZeropsDevServer & { readonly url: string }> | undefined } {
+  if (lease.state !== "held") return { servers: undefined };
+  if (lease.unverified === true) return { servers: undefined };
   const servers = (lease.devServers ?? []).filter(
     (server): server is ZeropsDevServer & { readonly url: string } =>
       server.url !== undefined && isBrowsableUrl(server.url),
   );
   return { servers };
 }
-
-/**
- * Whether a workspace on a dev pool opens, and where — zcp's rule (spec-workflows §8 DP-13/25/28/34,
- * spec-mate §2.8a.3): only a lease of the newest envelope that is held, verified, and whose server
- * runs with an address. Anything else says why, and never opens a slot port, a past announcement
- * or a message's link: a free or warm container's slot port answers nothing.
- */
-export function poolWorkspaceLink(
-  lease: Pick<ZeropsLease, "state" | "unverified" | "devServers">,
-):
-  | { readonly url: string; readonly why?: undefined }
-  | { readonly url?: undefined; readonly why: string } {
-  const { servers, why } = poolWorkspaceServers(lease);
-  if (servers === undefined) return { why };
-  const running = servers.find((server) => server.status === "running");
-  if (running !== undefined) return { url: running.url };
-  const [first] = servers.length > 0 ? servers : (lease.devServers ?? []);
-  if (first === undefined) return { why: "no address yet" };
-  if (first.status === "starting") return { why: "starting" };
-  if (first.status === "running") return { why: "no address yet" };
-  return { why: first.status === "stopped" ? "stopped" : `stopped: ${first.status}` };
-}
-
-/**
- * The chat a lease is for: one bound to its alias, acquired when it was — a pool hands a released
- * container out again under the same alias.
- */
-const leaseChatTitle = (
-  lease: Pick<ZeropsLease, "alias" | "acquiredAt">,
-  chats: ReadonlyArray<MatePartLeaseChat>,
-): string | undefined =>
-  chats.find(
-    (chat) =>
-      chat.alias === lease.alias &&
-      (chat.acquiredAt === undefined ||
-        lease.acquiredAt === undefined ||
-        chat.acquiredAt === lease.acquiredAt),
-  )?.title;
-
-/**
- * What a workspace goes by: the chat it is for, else the branch checked out there — a helper's or
- * a task's workspace is bound to no chat — else "dev". A workspace on `main` is plain development.
- */
-export const leaseLabel = (
-  lease: Pick<ZeropsLease, "alias" | "acquiredAt" | "branch">,
-  chats: ReadonlyArray<MatePartLeaseChat>,
-): string =>
-  leaseChatTitle(lease, chats) ??
-  (lease.branch === undefined || lease.branch === "main" || lease.branch === "master"
-    ? "dev"
-    : lease.branch);
 
 export function mateParts(input: MatePartsInput): MateParts {
   const leases = input.leases ?? [];
@@ -300,18 +182,14 @@ export function mateParts(input: MatePartsInput): MateParts {
   };
 
   const routesOf = (service: string) => routes.filter((route) => route.service === service);
-  const entryOf = (key: string, label: string, service: string, why: string): MatePartEntry => {
+  const entryOf = (key: string, service: string): MatePartEntry => {
     const [first, ...rest] = routesOf(service);
-    return first === undefined
-      ? { key, label, service, url: undefined, host: undefined, otherAddresses: [], why }
-      : {
-          key,
-          label,
-          service,
-          ...addressOf(first.url),
-          otherAddresses: rest.map((route) => addressOf(route.url)),
-          why: undefined,
-        };
+    return {
+      key,
+      service,
+      url: first?.url,
+      otherAddresses: rest.map((route) => addressOf(route.url)),
+    };
   };
   /**
    * A dev service's address: one link, on the port its preview opens where it has that port, else
@@ -328,44 +206,32 @@ export function mateParts(input: MatePartsInput): MateParts {
     return [
       {
         key: `dev:${dev}`,
-        label: "dev",
         service: dev,
         ...addressOf(first.url, first.port),
         otherAddresses: own
           .filter((route) => route !== first)
           .map(({ url, port }) => addressOf(url, port)),
-        why: undefined,
       },
     ];
   };
-  const chats = input.leaseChats ?? [];
   const devOf = (dev: string, previewPort?: number): ReadonlyArray<MatePartEntry> => {
     if (!pools.has(dev)) return serviceDev(dev, previewPort);
     return [...leases]
       .filter((lease) => lease.pool === dev && isZeropsLeaseHeld(lease.state))
       .sort((left, right) => left.alias.localeCompare(right.alias, "en", { numeric: true }))
       .map((lease): MatePartEntry => {
-        const link = poolWorkspaceLink(lease);
-        // Keep the primary workspace link and the other running servers' addresses.
-        const otherAddresses =
-          link.url === undefined
-            ? []
-            : (lease.devServers ?? []).flatMap((server) =>
-                server.status === "running" &&
-                server.url !== undefined &&
-                server.url !== link.url &&
-                isBrowsableUrl(server.url)
-                  ? [addressOf(server.url)]
-                  : [],
-              );
+        const running = (poolWorkspaceServers(lease).servers ?? []).filter(
+          (server) => server.status === "running",
+        );
+        const url = running[0]?.url;
+        const otherAddresses = running
+          .filter((server) => server.url !== url)
+          .map((server) => addressOf(server.url));
         return {
           key: `dev:${lease.alias}`,
-          label: leaseLabel(lease, chats),
           service: lease.alias,
-          url: link.url,
-          host: link.url === undefined ? undefined : hostOf(link.url),
+          url,
           otherAddresses,
-          why: link.why === undefined ? undefined : (PLAIN_WHY[link.why] ?? "Not running."),
         };
       });
   };
@@ -402,7 +268,7 @@ export function mateParts(input: MatePartsInput): MateParts {
         devService: dev,
         pooled: pools.has(dev) || holders.has(dev),
         dev: devEntries,
-        preview: entryOf(`preview:${preview}`, "stage", preview, NO_ADDRESS),
+        preview: entryOf(`preview:${preview}`, preview),
       });
   }
   for (const { hostname } of services) {
@@ -425,7 +291,6 @@ export function mateParts(input: MatePartsInput): MateParts {
       service: route.service,
       port:
         new Set(routesOf(route.service).map((own) => own.port)).size > 1 ? route.port : undefined,
-      host: hostOf(route.url),
       url: route.url,
     }));
   const order = (part: MatePart) => [part.devService, part.preview?.service ?? ""] as const;
