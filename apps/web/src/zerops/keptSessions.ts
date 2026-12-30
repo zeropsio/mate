@@ -36,8 +36,15 @@ export const closedBrowserCode = storedValue(
   Schema.NullOr(Schema.String),
   null,
 );
-export const keptBrowserStanding = (address: string) =>
-  browserStanding(accountLocalStorage, address);
+const standings = new Map<string, ReturnType<typeof browserStanding>>();
+export function keptBrowserStanding(address: string) {
+  let standing = standings.get(address);
+  if (!standing) {
+    standing = browserStanding(accountLocalStorage, address);
+    standings.set(address, standing);
+  }
+  return standing;
+}
 export const keptHqSessions = makeKeptSessions(accountLocalStorage, nowEpochMs, HQ_SESSIONS);
 
 /** The tokens this page has ended: two closers never end one session twice. */
@@ -190,6 +197,7 @@ export function endKeptSessionsOf(accountId: string): Promise<void> {
 // session it kept, whether or not this tab ever built a connection runtime or reached HQ; where
 // another tab still holds the account open, that tab's close does.
 onAccountLifetimeClose(() => {
+  standings.clear();
   const accountId = currentAccountId();
   if (accountId === null) return;
   releaseHqStreamAhead(accountId);

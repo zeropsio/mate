@@ -324,15 +324,19 @@ Whether HQ ended a person's access has one verdict, `accessEnded` in
 `packages/client-runtime/src/zerops/hq/accessEnded.ts`: the session ended, the scope is denied,
 or neither. The HQ client and every adapter read it, never HQ's codes. On a session ended the HQ
 client forgets it and renews it through the door once per call, one renewal per held session;
-a denied scope purges that scope's facts; neither keeps them. The account keeps each HQ’s browser standing across loads and marks it doubted if a session ends early, including a stream close with `4401`.
-For a new or doubted browser, the client opens an unnamed session and signs out only if HQ’s list omits the browser. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
+a denied scope purges that scope's facts; neither keeps them. HQ names a browser by its key. The account remembers the id, key, standing and time of that answer.
+Only a session for that id and the same key can restore the standing.
+Within HQ’s 60 days, another id for the same key means sign-out.
+For a new browser or a session that ends early, the client checks the id before showing the key.
+Only before day 59 and below HQ’s limit of 100 known browsers does absence prove sign-out. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
 says what follows: a Mate's close code never signs anyone out.
 
 - The shown organization’s `other-waits` scope carries `waits-in:` counts (`hqOtherWaits`),
   `muted-in:` choices (`hqMutedOrganizations`) and the person’s `new-browser:` records
   (`hqNewBrowsers`). Browser notices hold that scope even with one organization and before the menu fills.
   HQ’s account list (`hqBrowsers`) supplies the proved browser and the keys for confirmation.
-  A live withdrawal ends the question. Only the list can resolve a press whose answer was lost.
+  A live withdrawal ends the question. The list can settle a lost confirmation.
+  Only HQ’s `204` confirms sign-out because a row can disappear before its sessions end.
 
 ## Where a fact lives
 

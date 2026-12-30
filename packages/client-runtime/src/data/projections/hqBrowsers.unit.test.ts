@@ -37,6 +37,7 @@ it("PJ-BROWSERCLAIMS: Only a proved known browser asks about others, newest firs
     browserView(list, browsers, { ...standing, id: "other" }),
   ]) {
     expect(unread.claims).toBe("unread");
+    expect(unread.rows.some((row) => row.own)).toBe(false);
     expect(unread.own).toBeNull();
     expect(unread.questions).toHaveLength(0);
   }

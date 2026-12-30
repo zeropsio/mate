@@ -66,12 +66,22 @@ export function ringOf(payload: unknown): Ring {
   return { title, body: typeof body === "string" ? body : "", ...leads };
 }
 
+const browserTarget = (id: string) => ({ tag: `browser:${id}`, path: "/settings/browsers" });
+
+export function browserRing(id: string, name: string | undefined, code: string): Ring {
+  return {
+    ...browserTarget(id),
+    title: "A new browser signed in as you",
+    body: `Code ${code.slice(0, 3)} ${code.slice(3)} · ${name || "A browser we can't name"}`,
+  };
+}
+
 function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "path"> | null {
   const { kind, orgId, appId, number, environmentId, threadId, tag } = said;
   if (typeof orgId !== "string") return null;
   if (kind === "newBrowser" || kind === "browserConfirmed")
     return typeof said.browser === "string" && said.browser.length > 0
-      ? { tag: `browser:${said.browser}`, path: "/settings/browsers" }
+      ? browserTarget(said.browser)
       : null;
   if (kind === "releaseAsk")
     return typeof appId !== "string"

@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
-import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { HqError } from "../../zerops/hq/client.ts";
+
+import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { hqNewBrowsersScope } from "../families/hqNewBrowsers.ts";
@@ -19,16 +19,18 @@ const phone = {
   known: false,
 };
 const list = { this: "here", known: true, browsers: [phone] };
-function page(served = true) {
+function page(served = true, proved = true) {
   const store = makeAccountStore(AtomRegistry.make());
   const state = {
+    proved,
+    changed: () => {},
     reads: 0,
     ends: 0,
-    read: async () => list,
-    confirm: async () => {
+    read: async (): Promise<typeof list | Omit<typeof list, "this">> => list,
+    confirm: async (): Promise<void> => {
       throw new TypeError("Offline");
     },
-    end: async () => {
+    end: async (): Promise<void> => {
       throw new TypeError("Offline");
     },
   };
@@ -36,10 +38,16 @@ function page(served = true) {
     store,
     orgId,
     api: {
-      thisBrowser: () => ({ id: "here", known: true }),
+      onBrowserChange: (listener: () => void) => {
+        state.changed = listener;
+        return () => {
+          state.changed = () => {};
+        };
+      },
+      thisBrowser: () => (state.proved ? { id: "here", known: true } : null),
       browsers: () => {
         state.reads++;
-        return state.read();
+        return state.proved ? state.read() : Promise.resolve({ known: false, browsers: [phone] });
       },
       confirmBrowser: () => state.confirm(),
       endBrowser: async () => {
@@ -124,18 +132,34 @@ it("AD-BROWSERGONE: A withdrawal removes the question even while an older list s
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | cause.code === "browser_ended" → cause.code === "ended"
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | cause.reason === "browser_ended" → cause.reason === "ended"
 it("AD-BROWSERENDED: HQ's refusal to confirm a signed out browser removes the question and explains why", async () => {
   const p = page();
   try {
     await expect.poll(() => p.view().questions).toHaveLength(1);
+    let response = new Response('{"code":"conflict","reason":"browser_ended"}', { status: 409 });
+    const api = makeHqApi({
+      address: "https://hq.example",
+      orgId,
+      reloadRequired() {},
+      openSocket() {
+        throw new Error("Unexpected socket");
+      },
+      accessToken: async () => ({ token: "access", expiresAt: "2099-01-01T00:00:00Z" }),
+      kept: { read: () => ({ token: "session", expiresAtMs: 3600000 }), keep() {}, forget() {} },
+      now: () => 0,
+      browser: {
+        userId: "user",
+        key: async () => null,
+        prove: async () => ({}),
+        standing: { read: () => null, keep() {}, forget() {}, doubt() {} },
+        ended() {},
+      },
+      fetch: async () => response,
+    });
     p.state.confirm = async () => {
-      throw new HqError({
-        kind: "refused",
-        status: 409,
-        code: "browser_ended",
-        message: hqRefusalWords({ code: "browser_ended", reason: undefined }),
-      });
+      p.live(false);
+      await api.confirmBrowser(phone.id, phone);
     };
     const older = Promise.withResolvers<typeof list>();
     p.state.read = () => older.promise;
@@ -143,6 +167,7 @@ it("AD-BROWSERENDED: HQ's refusal to confirm a signed out browser removes the qu
     await expect.poll(() => p.state.reads).toBe(2);
     p.state.read = () => new Promise(() => {});
     await p.host.confirm(phone);
+    expect(p.host.snapshot().get(phone.id)?.state).toBe("gone");
     expect(p.host.snapshot().get(phone.id)?.failure).toBe(
       "It was signed out from another browser, so it stays signed out.",
     );
@@ -150,6 +175,9 @@ it("AD-BROWSERENDED: HQ's refusal to confirm a signed out browser removes the qu
     older.resolve(list);
     await expect.poll(() => p.state.reads).toBe(3);
     expect(p.view().rows).toHaveLength(0);
+    response = new Response('{"code":"browser_not_found"}', { status: 404 });
+    await p.host.confirm(phone);
+    expect(p.host.snapshot().get(phone.id)?.state).toBe("gone");
   } finally {
     p.close();
   }
@@ -189,17 +217,55 @@ it("AD-BROWSERABSENT: After a lost answer a missing row leaves no confirmation",
   expect(view.press).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | result = { state: "unknown", failure: null } → result = { state: "refused", failure: null }
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | else result = { ...pressed, state: "unknown" } → else result = { ...pressed, state: "refused" }
 it("AD-BROWSERSTILL: After a lost answer a still new browser remains a question that can be answered again", async () => {
   const view = await lost([phone]);
   expect(view.questions).toHaveLength(1);
   expect(view.press).toBe("unknown");
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | press.act === "end" ? → press.act === "confirm" ?
-it("AD-BROWSERLOSTEND: After a lost sign-out only a missing row says it is signed out", async () => {
-  expect((await lost([], "end")).press).toBe("ended");
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | retryable.delete(press) → !retryable.delete(press)
+it("AD-BROWSERLOSTEND: If a lost sign-out removes the row, one more DELETE needs HQ's receipt or the press returns", async () => {
   expect((await lost([phone], "end")).press).toBe("unknown");
+  for (const succeeds of [true, false]) {
+    const p = page();
+    try {
+      await expect.poll(() => p.view().questions).toHaveLength(1);
+      p.state.end = async () => {
+        if (p.state.ends === 1 || !succeeds) throw new TypeError("Offline");
+      };
+      p.state.read = async () => ({ ...list, browsers: [] });
+      await p.host.end(phone.id);
+      await expect.poll(() => p.view().rows).toHaveLength(0);
+      expect(p.state.ends).toBe(2);
+      expect(p.host.snapshot().get(phone.id)?.state).toBe(succeeds ? "ended" : "unknown");
+      if (!succeeds) {
+        p.host.again();
+        await expect.poll(() => p.state.reads).toBeGreaterThan(2);
+        expect(p.state.ends).toBe(2);
+        await p.host.end(phone.id);
+        expect(p.state.ends).toBeGreaterThan(2);
+      }
+    } finally {
+      p.close();
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | if (release) refresh(); → if (!release) refresh();
+it("AD-BROWSERPROOF: A background proof refreshes a demanded unnamed list without waiting for a live change", async () => {
+  const p = page(true, false);
+  try {
+    await expect.poll(() => p.view().reading).toBe(false);
+    expect(p.view().claims).toBe("unread");
+    p.state.proved = true;
+    p.state.changed();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(p.state.reads).toBe(2);
+    await expect.poll(() => p.view().questions).toHaveLength(1);
+  } finally {
+    p.close();
+  }
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | if (closed) return; → if (closed && !id) return;

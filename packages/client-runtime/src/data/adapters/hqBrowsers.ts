@@ -15,9 +15,10 @@ export type BrowserPress = {
   readonly name: string | undefined;
   readonly failure: string | null;
 };
-const signedOut = (cause: unknown) =>
+const signedOut = (cause: unknown): cause is HqError =>
   cause instanceof HqError &&
-  (cause.code === "browser_ended" || cause.code === "browser_not_found");
+  ((cause.status === 409 && cause.code === "conflict" && cause.reason === "browser_ended") ||
+    (cause.status === 404 && cause.code === "browser_not_found"));
 
 export function makeBrowsers({
   store,
@@ -25,7 +26,10 @@ export function makeBrowsers({
   orgId,
 }: {
   store: AccountStore;
-  api: Pick<HqApi, "browsers" | "thisBrowser" | "confirmBrowser" | "endBrowser">;
+  api: Pick<
+    HqApi,
+    "browsers" | "thisBrowser" | "onBrowserChange" | "confirmBrowser" | "endBrowser"
+  >;
   orgId: string;
 }) {
   const reads = makeSettingsReads(store);
@@ -58,7 +62,8 @@ export function makeBrowsers({
     reads.answered(spec, { standing, list: { ...list, browsers } });
   };
   const refresh = () => reads.readAfterWrite(spec);
-  const press = async (id: string, shown?: Shown) => {
+  const retryable = new WeakSet<BrowserPress>();
+  const press = async (id: string, shown?: Shown, retry = false) => {
     const active = presses.get(id)?.state;
     if (closed || active === "confirming" || active === "ending") return;
     const row = readsOfState(store.state())
@@ -72,20 +77,30 @@ export function makeBrowsers({
       if (shown) await api.confirmBrowser(id, shown);
       else await api.endBrowser(id);
     } catch (cause) {
-      if (signedOut(cause)) {
-        if (shown) result = { ...pressed, state: "gone", failure: (cause as HqError).message };
-      } else if (cause instanceof HqError && (cause.kind === "refused" || cause.status === 429))
+      if (shown && signedOut(cause)) {
+        result = { ...pressed, state: "gone", failure: cause.message };
+      } else if (
+        !retry &&
+        cause instanceof HqError &&
+        (cause.kind === "refused" || cause.status === 429)
+      )
         result = { ...pressed, state: "refused", failure: cause.message };
       else result = { ...pressed, state: "unknown" };
     }
     if (closed) return;
     if (result.state !== "refused" && result.state !== "unknown")
       answered(id, result.state === "confirmed");
+    if (!shown && !retry && (result.state === "unknown" || result.state === "refused"))
+      retryable.add(result);
     publish(id, result);
-    refresh();
+    if (!retry || result.state === "ended") refresh();
   };
+  const retryEnd = (id: string) => press(id, undefined, true);
   let holders = 0;
   let release: (() => void) | undefined;
+  const stopStanding = api.onBrowserChange(() => {
+    if (release) refresh();
+  });
   let stopLive: (() => void) | undefined;
   let stopRead: (() => void) | undefined;
   const stop = () => {
@@ -108,8 +123,10 @@ export function makeBrowsers({
         for (const [id, press] of presses) {
           if (press.state !== "unknown" && press.state !== "refused") continue;
           const row = view.rows.find((row) => row.id === id);
-          if (!row) publish(id, press.act === "end" ? { ...press, state: "ended" } : null);
-          else if (row.known && press.act === "confirm")
+          if (!row) {
+            if (press.act === "confirm") publish(id, null);
+            else if (retryable.delete(press)) void retryEnd(id);
+          } else if (row.known && press.act === "confirm")
             publish(id, press.state === "unknown" ? { ...press, state: "confirmed" } : null);
         }
       });
@@ -138,6 +155,7 @@ export function makeBrowsers({
     close: () => {
       closed = true;
       stop();
+      stopStanding();
       stopRead?.();
       reads.close();
       presses = new Map();

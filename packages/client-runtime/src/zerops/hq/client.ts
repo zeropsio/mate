@@ -2,6 +2,8 @@ import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
   browserToCheck,
+  replacementWithdrawal,
+  missingBrowser,
   type BrowserStanding,
   type browserStanding,
 } from "./browserStanding.ts";
@@ -964,7 +966,8 @@ export interface HqApi {
     shown: Required<Pick<HqBrowser, "id" | "key" | "number" | "code">>,
   ) => Promise<void>;
   readonly endBrowser: (id: string) => Promise<void>;
-  readonly thisBrowser: () => BrowserStanding | null;
+  readonly thisBrowser: () => Pick<BrowserStanding, "id" | "known" | "doubted"> | null;
+  readonly onBrowserChange: (listener: () => void) => () => void;
   readonly gitTargetWrite: (
     requestId: string,
     intent: HqGitTargetIntent,
@@ -1809,6 +1812,7 @@ const RENEW_BEFORE_MS = 15 * 60_000;
 
 interface DoorAnswer {
   readonly browser?: DoorBrowser;
+  readonly proofKey?: string | undefined;
   readonly session: string;
   readonly expiresAt: string;
 }
@@ -2149,12 +2153,6 @@ const readOperatorExchange = decoded(HqOperatorExchange, "an operator exchange")
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
-const readBrowserIds = decoded(
-  Schema.Struct({
-    browsers: Schema.Array(Schema.Struct({ id: Schema.String })),
-  }),
-  "the browser list",
-);
 const readBrowsers = decoded(
   Schema.Struct({ ...HqBrowsers.fields, browsers: Schema.Array(Schema.Unknown) }),
   "the browser list",
@@ -2339,7 +2337,8 @@ export function makeHqApi(input: {
   readonly fetch: FetchImplementation;
   readonly browser?: {
     readonly userId: string;
-    readonly prove: (accessToken: string) => Promise<object>;
+    readonly key: typeof publicKey;
+    readonly prove: (accessToken: string) => Promise<{ key?: string; proof?: unknown }>;
     readonly standing: ReturnType<typeof browserStanding>;
     readonly ended: () => void;
   };
@@ -2374,7 +2373,9 @@ export function makeHqApi(input: {
      * The session HQ's door answered that stream, for the first sign-in to take in place of its own;
      * `null` where the door did not open this organization. Absent on a stream of a kept session.
      */
-    readonly enter?: (orgId: string) => Promise<DoorAnswer | null>;
+    readonly enter?: (
+      orgId: string,
+    ) => Promise<(DoorAnswer & { readonly withdrawn?: boolean }) | null>;
     readonly take: (session: string, on: StructureSocketHandlers) => HqSocket | null;
     /** Closes it untaken; nothing once it was asked for. */
     readonly release: () => void;
@@ -2397,12 +2398,12 @@ export function makeHqApi(input: {
     readonly read: () => {
       readonly token: string;
       readonly expiresAtMs: number;
-      readonly proved?: boolean;
+      readonly browserId?: string;
     } | null;
     readonly keep: (session: {
       readonly token: string;
       readonly expiresAt: string;
-      readonly proved?: boolean;
+      readonly browserId?: string;
     }) => void;
     readonly forget: (token: string) => void;
   };
@@ -2422,20 +2423,31 @@ export function makeHqApi(input: {
   let expiresAtMs: number | null = null;
   const now = input.now ?? Date.now;
   const { browser } = input;
-  const thisBrowser = () =>
+  const standing = () =>
     input.isCurrent?.() === false ? null : (browser?.standing.read() ?? null);
+  let visible: ReturnType<HqApi["thisBrowser"]> = null;
+  const thisBrowser = () => (input.isCurrent?.() === false ? null : visible);
+  const listeners = new Set<() => void>();
+  const show = (next: BrowserStanding | null) => {
+    const changed = visible?.id !== next?.id || visible?.known !== next?.known;
+    visible = next && {
+      id: next.id,
+      known: next.known,
+      ...(next.doubted ? { doubted: true } : {}),
+    };
+    if (changed) for (const listener of listeners) listener();
+  };
   let needsProof = false;
-  /** Whether HQ named this browser on the session in hand: only an unnamed one is checked again. */
-  let named = false;
+  let restoredKey: Promise<string | null> | undefined;
 
   /** The session the account kept, presented before any sign-in; null when it keeps none. */
   const restore = (): Promise<string> | null => {
     const kept = input.kept?.read() ?? null;
     if (kept === null) return null;
     expiresAtMs = kept.expiresAtMs;
-    named = kept.proved === true;
-    needsProof = browser !== undefined && !named;
+    needsProof = browser !== undefined;
     session = Promise.resolve(kept.token);
+    restoredKey = kept.browserId && kept.browserId === standing()?.id ? browser?.key() : undefined;
     return session;
   };
 
@@ -2444,6 +2456,7 @@ export function makeHqApi(input: {
     if (session === held) {
       if (browser && input.isCurrent?.() !== false && expiresAtMs !== null && now() < expiresAtMs)
         browser.standing.doubt();
+      visible = null;
       session = null;
       needsProof = false;
       expiresAtMs = null;
@@ -2455,16 +2468,15 @@ export function makeHqApi(input: {
   const unproven = new WeakSet<Promise<string>>();
 
   const enterDoor = async (renewing?: string, unnamed = false): Promise<DoorAnswer> => {
-    const attempt = async (access: ZeropsAccess) =>
-      json<DoorAnswer>(
+    const attempt = async (access: ZeropsAccess) => {
+      const proof = browser && !unnamed ? await browser.prove(access.token) : undefined;
+      const answer = await json<DoorAnswer>(
         await send(input.fetch, `${origin}/api/door`, {
           method: "POST",
           ...(renewing === undefined ? {} : { headers: { Authorization: `Bearer ${renewing}` } }),
           body: JSON.stringify({
             accessToken: access.token,
-            ...(browser === undefined
-              ? {}
-              : { browser: unnamed ? {} : await browser.prove(access.token) }),
+            ...(browser === undefined ? {} : { browser: proof ?? {} }),
             expiresAt: access.expiresAt,
             orgId: input.orgId,
             ...(build === undefined ? {} : { [DOOR_BUILD_KEY]: build }),
@@ -2472,6 +2484,8 @@ export function makeHqApi(input: {
           signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
         }),
       );
+      return { ...answer, proofKey: proof?.key };
+    };
     const access = await input.accessToken();
     try {
       return await attempt(access);
@@ -2481,20 +2495,34 @@ export function makeHqApi(input: {
     }
   };
 
+  const signedOut = (): never => {
+    if (input.isCurrent?.() === false) throw hqAccountChanged();
+    visible = null;
+    browser?.standing.forget();
+    browser?.ended();
+    throw new HqError({ kind: "refused", code: "browser_signed_out", message: BROWSER_SIGNED_OUT });
+  };
+
   const remember = (answer: DoorAnswer) => {
     const said = answer.browser;
-    const proved = said?.id !== undefined;
-    named = proved;
+    const key = answer.proofKey;
+    const at = now();
+    const withdrawal = replacementWithdrawal(standing(), answer, key, at, origin);
+    if (withdrawal) {
+      void send(input.fetch, withdrawal.url, withdrawal.init).catch(() => undefined);
+      signedOut();
+    }
+    const next = said?.id && key ? { id: said.id, known: said.known, key, at } : null;
+    if (next && input.isCurrent?.() !== false) browser?.standing.keep(next);
     input.kept?.keep({
       token: answer.session,
       expiresAt: answer.expiresAt,
-      ...(browser ? { proved } : {}),
+      ...(next ? { browserId: next.id } : {}),
     });
     const ends = Date.parse(answer.expiresAt);
     expiresAtMs = Number.isFinite(ends) ? ends : null;
     needsProof = false;
-    if (said?.id !== undefined && input.isCurrent?.() !== false)
-      browser?.standing.keep({ id: said.id, known: said.known });
+    show(next);
   };
 
   const checked = async (answer: DoorAnswer, check: BrowserStanding): Promise<DoorAnswer> => {
@@ -2509,39 +2537,43 @@ export function makeHqApi(input: {
     const timeout = new Promise<"unread">((resolve) =>
       signal.addEventListener("abort", () => resolve("unread"), { once: true }),
     );
+    const key = browser?.key();
     const list = await Promise.race([
       timeout,
       send(input.fetch, origin + "/api/me/browsers", {
         headers: { Authorization: bearer },
         signal,
       })
-        .then(readBrowserIds)
+        .then(readBrowsers)
         .catch(() => "unread" as const),
     ]);
+    const heldKey = await key;
     if (input.isCurrent?.() === false) {
       end();
       throw hqAccountChanged();
     }
     if (list === "unread") return answer;
-    if (list.browsers.some((row) => row.id === check.id)) {
-      try {
-        return await enterDoor(answer.session);
-      } catch {
-        return answer;
-      }
+    const verdict = missingBrowser(check, list.browsers, heldKey ?? null, now());
+    if (verdict === "ended") {
+      end();
+      return signedOut();
     }
-    end();
-    browser?.standing.forget();
-    browser?.ended();
-    throw new HqError({ kind: "refused", code: "browser_signed_out", message: BROWSER_SIGNED_OUT });
+    if (verdict === "unknown") browser?.standing.forget();
+    try {
+      return await enterDoor(answer.session);
+    } catch {
+      return answer;
+    }
   };
 
   const enter = () => {
     const ahead = doorAhead?.(input.orgId);
     doorAhead = undefined;
     const entering = (async () => {
-      const check = browserToCheck(thisBrowser());
-      const opened = (await ahead) ?? (await enterDoor(undefined, check !== null));
+      const check = browserToCheck(standing());
+      const early = await ahead;
+      if (early?.withdrawn) return signedOut();
+      const opened = early ?? (await enterDoor(undefined, check !== null));
       const answer = check === null ? opened : await checked(opened, check);
       remember(answer);
       return answer.session;
@@ -2560,12 +2592,12 @@ export function makeHqApi(input: {
   const holdAhead = () => session ?? restore() ?? (doorAhead === undefined ? null : enter());
 
   const renewals = new WeakMap<Promise<string>, Promise<void>>();
-  const renew = (held: Promise<string>, token: string) => {
+  const renew = (held: Promise<string>, token: string, heldKey?: string | null) => {
     const pending = renewals.get(held);
     if (pending) return pending;
     needsProof = false;
     // An unnamed session shows no key before HQ's list says this browser was not signed out.
-    const check = named ? null : browserToCheck(thisBrowser());
+    const check = visible ? null : browserToCheck(standing(), heldKey);
     const renewing = enterDoor(token, check !== null)
       .then((answer) => (check === null ? answer : checked(answer, check)))
       .then((answer) => {
@@ -2590,7 +2622,16 @@ export function makeHqApi(input: {
 
   const accepted = (held: Promise<string>, token: string) => {
     unproven.delete(held);
-    if (session === held && needsProof) void renew(held, token);
+    if (session !== held || !needsProof) return;
+    needsProof = false;
+    if (!restoredKey) return void renew(held, token);
+    void restoredKey.then((key) => {
+      if (session !== held || visible || renewals.has(held)) return;
+      const saved = standing();
+      if (saved && key === saved.key) {
+        show(saved);
+      } else void renew(held, token, key);
+    });
   };
 
   const due = (held: Promise<string>) =>
@@ -2807,6 +2848,12 @@ export function makeHqApi(input: {
   return {
     ...makeChiefCalls({ authorized, decoded }),
     thisBrowser,
+    onBrowserChange: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     browsers: async (signal) => {
       const list = await readBrowsers(await authorized("/api/me/browsers", detailReadInit(signal)));
       return {
@@ -2845,13 +2892,14 @@ export function makeHqApi(input: {
       );
     },
     endBrowser: async (id) => {
-      await authorized(
+      const answer = await authorized(
         `/api/me/browsers/${encodeURIComponent(id)}`,
         { method: "DELETE" },
         true,
         false,
         "browser",
       );
+      if (answer.status !== 204) throw uncertain();
     },
     structure: structureOf,
     mateTicket: async (projectId, signal, options) =>

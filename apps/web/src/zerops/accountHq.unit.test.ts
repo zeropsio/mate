@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { accountHqApi, keptHqKey } from "./accountHq";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
-import { closedBrowserCode, keptHqSessions } from "./keptSessions";
+import { closedBrowserCode, keptHqSessions, keptBrowserStanding } from "./keptSessions";
 
 const hq = sharedHq("https://hq.example");
 const orgId = "org-studio";
@@ -108,11 +108,13 @@ it("CDS-BROWSER-CLOSE: Signing out forgets the browser standing and keeps the br
   const api = accountHqApi(client, orgId, hq)!;
   await api.structure();
   expect(api.thisBrowser()?.known).toBe(true);
+  expect(keptHqSessions.read(keptHqKey(orgId, hq))?.browserId).toBe("here");
   closedBrowserCode.write("here");
   expect(closedBrowserCode.read()).toBe("here");
   await closeAccountLifetime();
   openAccountLifetime(person);
   expect(accountHqApi(client, orgId, hq)?.thisBrowser()).toBeNull();
+  expect(keptBrowserStanding(hq.address).read() === null).toBe(true);
   expect(closedBrowserCode.read()).toBeNull();
   expect(key !== null && key === (await publicKey())).toBe(true);
 });

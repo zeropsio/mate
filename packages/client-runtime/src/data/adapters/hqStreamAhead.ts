@@ -50,7 +50,11 @@ import {
   type ZeropsMembershipRow,
   type ZeropsOrganizationAhead,
 } from "../../zerops/accountScope.ts";
-import { browserToCheck, readStanding } from "../../zerops/hq/browserStanding.ts";
+import {
+  replacementWithdrawal,
+  browserToCheck,
+  readStanding,
+} from "../../zerops/hq/browserStanding.ts";
 import { prove, type DoorBrowser } from "../../zerops/hq/browserKey.ts";
 import { addressNames, type AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
@@ -74,6 +78,8 @@ interface StreamSocket {
 /** What HQ's door answers (`POST /api/door`, mate-hq `spec/sign-in.md`). */
 export interface DoorAhead {
   readonly browser?: DoorBrowser;
+  readonly proofKey?: string | undefined;
+  readonly withdrawn?: boolean;
   readonly session: string;
   readonly expiresAt: string;
   readonly orgId: string;
@@ -335,7 +341,7 @@ export function makeHqDoorAhead(
   const end = () => {
     if (answered === null || !own) return;
     own = false;
-    host.endSession(answered.session);
+    if (!answered.withdrawn) host.endSession(answered.session);
   };
   const release = () => {
     if (given) return;
@@ -347,6 +353,7 @@ export function makeHqDoorAhead(
     answered = answer;
     if (answer === null) return;
     if (given) return end();
+    if (answer.withdrawn) return;
     const kept = host.keptSession(answer.orgId);
     if (kept !== null) end();
     if (!waitForCheck || kept !== null)
@@ -500,12 +507,14 @@ export function openHqStreamAhead(
   let chooses = false;
   const signal = AbortSignal.timeout(DOOR_MS);
   const { accessToken, expiresAt } = access;
-  const check = browserToCheck(
-    readStanding({ getItem: (key) => storage.getItem(accountKey(userId, key)) }, address),
+  const standing = readStanding(
+    { getItem: (key) => storage.getItem(accountKey(userId, key)) },
+    address,
   );
+  const check = browserToCheck(standing);
   const door = (check === null ? prove(accessToken, opening.browserName) : Promise.resolve({}))
-    .then((browser) =>
-      fetch(`${address}/api/door`, {
+    .then(async (browser) => {
+      const response = await fetch(`${address}/api/door`, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -517,11 +526,15 @@ export function openHqStreamAhead(
           ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
         }),
         signal,
-      }),
-    )
-    .then((response) => {
+      });
       chooses = response.status === DOOR_CHOOSES;
-      return response.ok ? (response.json() as Promise<DoorAhead>) : null;
+      if (!response.ok) return null;
+      const answer = (await response.json()) as DoorAhead;
+      const proofKey =
+        "key" in browser && typeof browser.key === "string" ? browser.key : undefined;
+      const withdrawal = replacementWithdrawal(standing, answer, proofKey, Date.now(), address);
+      if (withdrawal) void fetch(withdrawal.url, withdrawal.init).catch(() => undefined);
+      return { ...answer, proofKey, withdrawn: withdrawal !== null };
     })
     .then(
       (answer) => answer,
@@ -558,9 +571,8 @@ export function openHqStreamAhead(
           },
   };
   page.__mateHqStreamAhead = mine;
-  if (check !== null) return;
   void door.then((answer) => {
-    if (answer !== null && page.__mateHqStreamAhead === mine)
+    if (answer !== null && !answer.withdrawn && check === null && page.__mateHqStreamAhead === mine)
       askTicket({ orgId: answer.orgId, session: keptSession(answer.orgId) ?? answer.session });
   });
 }

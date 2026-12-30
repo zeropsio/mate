@@ -4,7 +4,10 @@ import { scopeOf, type FamilySpec } from "./spec.ts";
 
 declare module "../model.ts" {
   interface FamilyValues {
-    readonly hqBrowsers: { readonly list: HqBrowsers; readonly standing: BrowserStanding | null };
+    readonly hqBrowsers: {
+      readonly list: HqBrowsers;
+      readonly standing: Pick<BrowserStanding, "id" | "known"> | null;
+    };
   }
 }
 export const hqBrowsersFamily: FamilySpec<"hqBrowsers"> = {

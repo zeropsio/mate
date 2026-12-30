@@ -18,6 +18,20 @@ export function browserNotices(
   return { questions, own: own?.id === closed ? null : own };
 }
 
+export function missingEnds({
+  presses,
+  questions,
+  rows,
+}: Pick<Page, "presses" | "questions" | "rows">) {
+  return [...presses].filter(
+    ([id, press]) =>
+      press.act === "end" &&
+      (press.state === "unknown" || press.state === "ending") &&
+      !questions.some((q) => q.id === id) &&
+      !rows.some((row) => row.id === id && row.known),
+  );
+}
+
 export function browserRows({
   claims,
   rows,

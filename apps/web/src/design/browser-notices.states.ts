@@ -6,6 +6,7 @@ export default {
     { id: "waiting", label: "Confirming" },
     { id: "ending", label: "Signing out" },
     { id: "unknown", label: "The answer was lost" },
+    { id: "missing", label: "Sign-out unanswered after the browser disappeared" },
     { id: "refused", label: "HQ refused confirmation" },
     { id: "success", label: "Confirmed for one Mate" },
     { id: "ended", label: "Signed out" },

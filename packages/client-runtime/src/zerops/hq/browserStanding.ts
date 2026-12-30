@@ -6,10 +6,13 @@ export const BROWSER_SIGNED_OUT = "This browser was signed out from another one.
 export interface BrowserStanding {
   readonly id: string;
   readonly known: boolean;
+  readonly key: string;
+  readonly at: number;
   readonly doubted?: boolean;
 }
 
-export function browserToCheck(standing: BrowserStanding | null) {
+export function browserToCheck(standing: BrowserStanding | null, heldKey?: string | null) {
+  if (heldKey && heldKey !== standing?.key) return null;
   return standing && (!standing.known || standing.doubted) ? standing : null;
 }
 
@@ -32,12 +35,35 @@ export function readStanding(
   if (!entry || typeof entry !== "object" || !("id" in entry) || !("known" in entry)) return null;
   const { id, known } = entry;
   if (typeof id !== "string" || !id || typeof known !== "boolean") return null;
-  return { id, known, ...("doubted" in entry && entry.doubted === true ? { doubted: true } : {}) };
+  if (!("key" in entry) || !("at" in entry)) return null;
+  const { key, at } = entry;
+  if (typeof key !== "string" || !key || typeof at !== "number" || !Number.isFinite(at))
+    return null;
+  return {
+    id,
+    known,
+    key,
+    at,
+    ...("doubted" in entry && entry.doubted === true ? { doubted: true } : {}),
+  };
 }
 
 export function browserStanding(storage: KeptSessionStorage, address: string) {
-  const read = () => readStanding(storage, address);
+  let current: BrowserStanding | null = null;
+  let seenAt = -Infinity;
+  /** Another tab's later answer replaces this one's; without storage this page's own stays. */
+  const read = () => {
+    const kept = readStanding(storage, address);
+    if (kept && kept.at > seenAt) {
+      current = kept;
+      seenAt = kept.at;
+    }
+    return current;
+  };
   const save = (value: BrowserStanding | null) => {
+    read();
+    current = value;
+    if (value) seenAt = value.at;
     const entries = load(storage);
     if (value === null) delete entries[address];
     else entries[address] = value;
@@ -50,11 +76,57 @@ export function browserStanding(storage: KeptSessionStorage, address: string) {
   };
   return {
     read,
-    keep: ({ id, known }: BrowserStanding) => save({ id, known }),
+    keep: ({ id, known, key, at }: BrowserStanding) => save({ id, known, key, at }),
     forget: () => save(null),
     doubt: () => {
       const current = read();
       if (current) save({ ...current, doubted: true });
+    },
+  };
+}
+
+const DAY_MS = 86_400_000;
+
+export function missingBrowser(
+  check: BrowserStanding,
+  rows: readonly unknown[],
+  key: string | null,
+  now: number,
+) {
+  let known = 0;
+  for (const row of rows) {
+    if (row !== null && typeof row === "object") {
+      if ("id" in row && row.id === check.id) return "present";
+      if ("known" in row && row.known === false) continue;
+    }
+    known++;
+  }
+  return key === check.key && now - check.at < 59 * DAY_MS && known < 100 ? "ended" : "unknown";
+}
+
+export function replacementWithdrawal(
+  standing: BrowserStanding | null,
+  answer: { readonly session: string; readonly browser?: { readonly id?: string } },
+  key: string | undefined,
+  now: number,
+  origin: string,
+) {
+  const id = answer.browser?.id;
+  if (
+    !standing ||
+    standing.key !== key ||
+    !id ||
+    standing.id === id ||
+    now - standing.at >= 60 * DAY_MS
+  )
+    return null;
+  return {
+    url: origin + "/api/me/browsers/" + encodeURIComponent(id),
+    init: {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + answer.session },
+      keepalive: true,
+      signal: AbortSignal.timeout(5_000),
     },
   };
 }

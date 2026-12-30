@@ -17,6 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
+import { useNewBrowsers } from "../zerops/browsers";
+import type { Ring } from "../appShell/bell.logic";
 import { isTabShown } from "../zerops/browserSignals";
 import { useRingsHere } from "../zerops/bellDevice";
 import { useMateBells } from "../zerops/bellMates";
@@ -36,6 +38,8 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import {
+  browserNotifications,
+  holdFrontWindow,
   attentionWatch,
   observedEnvironments,
   watchMates,
@@ -128,6 +132,7 @@ export function ThreadNotificationCoordinator() {
     (settings) => settings.inAppNotificationsEnabled,
   );
   const ringsHere = useBellHere();
+  useBrowserNotifications(hasDesktopNotifications(mode), ringsHere);
   const pending = useRef(
     new Map<string, { environmentId: EnvironmentId; notification: Notification }>(),
   );
@@ -347,4 +352,56 @@ function MatesNotifications({
   ]);
 
   return null;
+}
+
+function followFrontWindow() {
+  let release: (() => void) | undefined;
+  const changed = () => {
+    release?.();
+    release = undefined;
+    if (!isTabShown() || !document.hasFocus()) return;
+    release = holdFrontWindow();
+  };
+  changed();
+  window.addEventListener("focus", changed);
+  window.addEventListener("blur", changed);
+  document.addEventListener("visibilitychange", changed);
+  return () => {
+    release?.();
+    window.removeEventListener("focus", changed);
+    window.removeEventListener("blur", changed);
+    document.removeEventListener("visibilitychange", changed);
+  };
+}
+
+function showBrowserNotification(words: Ring, click: () => void) {
+  const notification = new Notification(words.title, { body: words.body, tag: words.tag });
+  notification.addEventListener("click", click);
+  return notification;
+}
+
+function useBrowserNotifications(alerts: boolean, push: boolean) {
+  const { questions } = useNewBrowsers();
+  const desktop = typeof window !== "undefined" && window.desktopBridge !== undefined;
+  const watch = useMemo(
+    () => browserNotifications(showBrowserNotification, () => window.focus()),
+    [],
+  );
+  useEffect(() => {
+    if (desktop) return followFrontWindow();
+  }, [desktop]);
+  useEffect(() => {
+    if (!desktop) return;
+    watch(questions, {
+      desktop,
+      alerts:
+        alerts && typeof Notification !== "undefined" && Notification.permission === "granted",
+      push,
+      foreground: isTabShown() && document.hasFocus(),
+    });
+  }, [desktop, watch, questions, alerts, push]);
+  useEffect(
+    () => () => watch([], { desktop, alerts: false, push: false, foreground: false }),
+    [watch, desktop],
+  );
 }

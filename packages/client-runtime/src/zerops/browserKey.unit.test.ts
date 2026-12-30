@@ -1,7 +1,12 @@
 import { afterEach, expect, it } from "vite-plus/test";
 
-import { hqStreamAhead, openHqStreamAhead } from "../data/adapters/hqStreamAhead.ts";
+import {
+  hqStreamAhead,
+  openHqStreamAhead,
+  releaseHqStreamAhead,
+} from "../data/adapters/hqStreamAhead.ts";
 import { browserCode, kind, prepare, prove, publicKey, signText } from "./hq/browserKey.ts";
+import { browserStanding } from "./hq/browserStanding.ts";
 import { makeHqApi } from "./hq/client.ts";
 
 const address = "https://hq.example";
@@ -60,6 +65,7 @@ function client(bodies: Body[], refuseFirst = false) {
     },
     browser: {
       userId: "user",
+      key: async () => "original",
       prove: (token: string) => prove(token, name),
       standing: { read: () => null, keep() {}, forget() {}, doubt() {} },
       ended() {},
@@ -199,11 +205,38 @@ it("ZV-WINDOWKEY: A refused open, a clone failure or an aborted write leaves a w
     install("indexedDB", store);
     prepare();
     const browser = await prove("token", name);
+    const refuse = () => {
+      throw new Error("Unavailable");
+    };
+    const standing = browserStanding(
+      { getItem: refuse, setItem: refuse, removeItem: refuse },
+      address,
+    );
+    standing.keep({ id: "window", known: false, key: browser.key!, at: 0 });
+    expect(standing.read()?.id).toBe("window");
+    standing.forget();
+    expect(standing.read()).toBeNull();
     expect(kind(), fault).toBe("window");
     expect(store.kept() === undefined).toBe(true);
     expect(await verified({ accessToken: "token", browser }), fault).toBe(true);
     expect("key" in browser && browser.key === (await publicKey())).toBe(true);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | kept && kept.at > seenAt → false && kept
+it("ZV-TABSTANDING: A tab judges by the standing another tab of the browser got later, and one it forgot stays forgotten", () => {
+  const kept = new Map<string, string>();
+  const shared = {
+    getItem: (name: string) => kept.get(name) ?? null,
+    setItem: (name: string, value: string) => void kept.set(name, value),
+    removeItem: () => undefined,
+  };
+  const [slept, used] = [browserStanding(shared, address), browserStanding(shared, address)];
+  slept.keep({ id: "before", known: true, key: "key", at: 1 });
+  used.keep({ id: "after", known: false, key: "key", at: 2 });
+  expect(slept.read()?.id).toBe("after");
+  slept.forget();
+  expect(slept.read()).toBeNull();
 });
 
 // witness: packages/client-runtime/src/zerops/hq/browserKey.ts | const LIMIT_MS = 1500; → const LIMIT_MS = 3000;
@@ -295,7 +328,23 @@ it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed 
       close() {}
     },
   );
-  const standing = { id: "here", known: true, doubted: true };
+  const legacy = { id: "here", known: true, doubted: true };
+  const saved = JSON.stringify({ [address]: legacy });
+  const kept = browserStanding({ getItem: () => saved, setItem() {}, removeItem() {} }, address);
+  expect(kept.read() === null).toBe(true);
+  const standing = { ...legacy, key: "original", at: 0 };
+  const failedDelete = browserStanding(
+    {
+      getItem: () => JSON.stringify({ [address]: standing }),
+      setItem() {},
+      removeItem() {
+        throw new Error("Unavailable");
+      },
+    },
+    address,
+  );
+  failedDelete.forget();
+  expect(failedDelete.read() === null).toBe(true);
   openHqStreamAhead(
     {
       hqOrigin: address,
@@ -318,6 +367,7 @@ it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed 
   const api = makeHqApi({
     address,
     orgId: "org",
+    now: () => 0,
     openedAhead: hqStreamAhead(address, "org", "user")!,
     openSocket: () => {
       throw new Error("Unexpected socket");
@@ -326,6 +376,7 @@ it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed 
     accessToken: async () => ({ token: "access", expiresAt: "2099-01-01T00:00:00Z" }),
     browser: {
       userId: "user",
+      key: async () => "original",
       prove: async () => ({ proof: true }),
       standing: { read: () => standing, keep() {}, doubt() {}, forget() {} },
       ended: () => {
@@ -343,4 +394,53 @@ it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed 
   expect(result).toMatchObject({ code: "browser_signed_out" });
   expect(ended).toBe(1);
   expect(deleted).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (!answered.withdrawn) host.endSession → if (answered.withdrawn) host.endSession
+it("ZV-BOOTMOVE: Even an untaken boot session for a replaced browser only withdraws its own question", async () => {
+  const key = await publicKey();
+  const saved = JSON.stringify({
+    [address]: { key, id: "before", known: true, at: Date.parse("2099-01-01") },
+  });
+  const calls: string[] = [];
+  const door = Promise.withResolvers<void>();
+  install("fetch", async (url: string, init: RequestInit) => {
+    calls.push(init.method + " " + new URL(url).pathname);
+    if (init.method === "DELETE") return new Response(null, { status: 204 });
+    door.resolve();
+    return Response.json({
+      session: "fresh",
+      orgId: "org",
+      expiresAt: "2099-01-01T00:00:00Z",
+      browser: { id: "after", known: false, code: "019067" },
+    });
+  });
+  install(
+    "WebSocket",
+    class extends EventTarget {
+      constructor() {
+        super();
+        calls.push("socket");
+      }
+      close() {}
+    },
+  );
+  openHqStreamAhead(
+    {
+      hqOrigin: address,
+      storage: { getItem: (key) => (key.endsWith("hq-browsers.v1") ? saved : null) },
+      addressed: "org",
+      pathname: "/",
+      names: null,
+      appVersion: "0.0.0",
+      hosted: true,
+      browserName: name,
+    },
+    "user",
+    { accessToken: "boot", expiresAt: "2099-01-01T00:00:00Z" },
+  );
+  await door.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  releaseHqStreamAhead("user");
+  expect(calls).toEqual(["POST /api/door", "DELETE /api/me/browsers/after"]);
 });

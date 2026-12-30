@@ -24,7 +24,7 @@ export const liveBrowsers: Projection<string, readonly HqNewBrowser[] | null> = 
 export function browserView(
   list: HqBrowsers | null,
   live: readonly HqNewBrowser[] | null,
-  standing: BrowserStanding | null,
+  standing: Pick<BrowserStanding, "id" | "known"> | null,
 ) {
   const claims =
     !list || !live || !standing || list.this !== standing.id
@@ -40,7 +40,7 @@ export function browserView(
       code: known ? undefined : code,
       firstUsedAt,
       lastUsedAt,
-      own: id === list?.this,
+      own: claims !== "unread" && id === list?.this,
     }),
   );
   const here = list?.browsers.find((row) => row.id === list.this);

@@ -34,6 +34,6 @@ export function useBrowsers() {
 }
 
 export function useNewBrowsers() {
-  const { questions, own, claims, presses, confirm, end, said } = useBrowserPage(true);
-  return { questions, own, claims, presses, confirm, end, said };
+  const { rows, questions, own, claims, presses, confirm, end, said } = useBrowserPage(true);
+  return { rows, questions, own, claims, presses, confirm, end, said };
 }

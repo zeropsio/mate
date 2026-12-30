@@ -10,6 +10,8 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
 
 import {
+  browserNotifications,
+  holdFrontWindow,
   attentionWatch,
   watchMates,
   WORDS_WAIT_MS,
@@ -223,4 +225,56 @@ it("RPB-WORDSWAIT: A question that comes before its words rings once, with them,
       [late, adaAt(null)],
     ]),
   ).toEqual(["", "", ""]);
+});
+
+// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | !foreground && !held?.some → !foreground || !held?.some
+it("RPB-BROWSERRING: Only a background desktop app rings once per browser question and closes it on withdrawal", async () => {
+  const shown: string[] = [];
+  const closed: string[] = [];
+  let wordsMatch = true;
+  let click = () => {};
+  let focused = false;
+  const makeWindow = () =>
+    browserNotifications(
+      (words, press) => {
+        shown.push(words.tag);
+        wordsMatch &&= words.body === "Code 019 067 · Phone";
+        click = press;
+        return {
+          close: () => {
+            closed.push(words.tag);
+          },
+        };
+      },
+      () => {
+        focused = true;
+      },
+    );
+  const watch = makeWindow();
+  const other = makeWindow();
+  const question = { id: "one", name: "Phone", code: "019067" };
+  const enabled = { desktop: true, alerts: true, foreground: false, push: false };
+  for (const off of [{ desktop: false }, { alerts: false }, { foreground: true }, { push: true }]) {
+    watch([{ ...question, id: JSON.stringify(off) }], { ...enabled, ...off });
+  }
+  const leave = holdFrontWindow();
+  other([{ ...question, id: "in-front" }], enabled);
+  await new Promise((resolve) => setImmediate(resolve));
+  await leave();
+  expect(shown).toHaveLength(0);
+  watch([question], enabled);
+  watch([question], enabled);
+  other([question], enabled);
+  await new Promise((resolve) => setImmediate(resolve));
+  await expect.poll(() => shown).toEqual(["browser:one"]);
+  click();
+  expect(focused).toBe(true);
+  other([], enabled);
+  watch([], enabled);
+  watch([question, { ...question, id: "two" }], enabled);
+  await new Promise((resolve) => setImmediate(resolve));
+  await expect.poll(() => shown).toEqual(["browser:one", "browser:two"]);
+  watch([], enabled);
+  expect(wordsMatch).toBe(true);
+  expect(closed).toEqual(shown);
 });

@@ -19,6 +19,7 @@ import {
   canOfferBell,
   browserNotices,
   browserRows,
+  missingEnds,
   browserOutcome,
   takeOut,
   offersBell,
@@ -35,6 +36,9 @@ it("BRUI-QUESTION: A question returns on remount until HQ drops it and appears o
   const retry = renderToStaticMarkup(stateElement(browsers, "unknown"));
   expect(retry).toContain("Not me");
   expect(retry).not.toContain('disabled=""');
+  const presses = new Map([[question.id, pressed("unknown")]]);
+  expect(missingEnds({ ...known, presses })).toHaveLength(0);
+  expect(missingEnds({ ...only, presses }).map(([id]) => id)).toEqual([question.id]);
   expect(browserNotices({ ...known, questions: [] }, false, null).questions).toEqual([]);
 });
 

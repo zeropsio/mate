@@ -66,7 +66,7 @@ export const KeptHqSession = Schema.Struct({
   address: Schema.String,
   token: Schema.String,
   expiresAtEpochMs: Schema.Number,
-  proved: Schema.optionalKey(Schema.Boolean),
+  browserId: Schema.optionalKey(Schema.String),
 });
 export type KeptHqSession = typeof KeptHqSession.Type;
 

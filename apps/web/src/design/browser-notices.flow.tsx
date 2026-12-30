@@ -34,6 +34,15 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     waiting: at(answer(pressed("confirming"))),
     ending: at(answer(pressed("ending"))),
     unknown: at(answer(pressed("unknown"))),
+    missing: at({
+      ...start,
+      reader: {
+        ...known,
+        rows: [],
+        questions: [],
+        presses: new Map([[question.id, pressed("unknown")]]),
+      },
+    }),
     refused: at(answer(pressed("refused", "The code changed. Compare it again."))),
     success: at(answer(pressed("confirmed"), true)),
     ended: at(answer(pressed("ended"), true)),

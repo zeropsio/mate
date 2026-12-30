@@ -32,7 +32,7 @@ import {
 import type { ZeropsApiClient } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
-import { prove } from "@t3tools/client-runtime/zerops/browserKey";
+import { prove, publicKey } from "@t3tools/client-runtime/zerops/browserKey";
 import { hqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import { mateTicketAhead } from "@t3tools/client-runtime/data/mateTicketAhead";
 import { doorBrowserName } from "./openingAhead";
@@ -98,10 +98,10 @@ export function accountHqApi(
           : {
               token: kept.token,
               expiresAtMs: kept.expiresAtEpochMs,
-              ...(kept.proved === undefined ? {} : { proved: kept.proved }),
+              ...(kept.browserId === undefined ? {} : { browserId: kept.browserId }),
             };
       },
-      keep: ({ token, expiresAt, proved }) => {
+      keep: ({ token, expiresAt, browserId }) => {
         const expiresAtEpochMs = Date.parse(expiresAt);
         if (!isCurrent()) {
           endHqSession({ address: hq.address, token, expiresAtEpochMs });
@@ -114,7 +114,7 @@ export function accountHqApi(
           address: hq.address,
           token,
           expiresAtEpochMs,
-          ...(proved === undefined ? {} : { proved }),
+          ...(browserId === undefined ? {} : { browserId }),
         });
         if (displaced !== null)
           keptHqSessions.keep(`${keptKey}:displaced:${displaced.token}`, displaced);
@@ -127,6 +127,7 @@ export function accountHqApi(
     accessToken,
     browser: {
       userId: accountId,
+      key: publicKey,
       prove: (token) => prove(token, doorBrowserName()),
       standing: keptBrowserStanding(hq.address),
       ended: () => {

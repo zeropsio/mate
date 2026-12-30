@@ -6,11 +6,11 @@ import type { StructureSocketHandlers } from "./hq/structureSocket.ts";
 
 const address = "https://hq.example";
 const end = 3600000;
-const known = { id: "here", known: true };
+const known = { id: "here", known: true, key: "original", at: 0 };
 const doubted = { ...known, doubted: true };
 const signal = new AbortController().signal;
 const listen = { open() {}, message() {}, close() {} };
-type Held = { token: string; expiresAtMs: number; proved?: boolean };
+type Held = { token: string; expiresAtMs: number; browserId?: string };
 
 function page(initial: BrowserStanding | null = null, restored: Held | null = null) {
   const storage = new Map<string, string>();
@@ -33,6 +33,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
   const state = {
     press: async (_init: RequestInit) => new Response(null, { status: 204 }),
     beforeRead: async () => {},
+    key: known.key,
     now: 0,
     ended: 0,
     deleted: 0,
@@ -69,7 +70,8 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
       },
       browser: {
         userId: "person",
-        prove: async () => ({ proof: true }),
+        key: async () => state.key,
+        prove: async () => ({ proof: true, key: state.key }),
         standing,
         ended: () => {
           state.ended++;
@@ -77,11 +79,11 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
       },
       kept: {
         read: () => kept,
-        keep: ({ token, expiresAt, proved }) => {
+        keep: ({ token, expiresAt, browserId }) => {
           kept = {
             token,
             expiresAtMs: Date.parse(expiresAt),
-            ...(proved === undefined ? {} : { proved }),
+            ...(browserId === undefined ? {} : { browserId }),
           };
         },
         forget: (token) => {
@@ -119,10 +121,46 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
     });
   return Object.assign(state, { load });
 }
+const replacement = (token: string) =>
+  Response.json({
+    session: token,
+    expiresAt: "2099-01-01T00:00:00Z",
+    browser: { id: "phone", known: false, code: "019067" },
+  });
+
+async function moved(expired: boolean) {
+  const p = page();
+  const api = p.load();
+  await api.openScopeSocket(listen, signal);
+  await api.structure();
+  p.now = expired ? end : end - 1;
+  if (expired) p.close();
+  p.door = async (token) => replacement(token);
+  const cleanup: boolean[] = [];
+  p.press = async (init) => {
+    cleanup.push(
+      init.method === "DELETE" &&
+        !!init.signal &&
+        new Headers(init.headers).get("Authorization") === "Bearer session-2",
+    );
+    throw new TypeError("Offline");
+  };
+  const result = await api.structure().then(
+    () => null,
+    (cause: unknown) => cause,
+  );
+  expect(result).toMatchObject({ code: "browser_signed_out" });
+  expect(cleanup).toEqual([true]);
+  expect(p.used.includes(true)).toBe(false);
+  expect(p.ended).toBe(1);
+  expect(p.kept()).toBeNull();
+  await expect(api.structure()).rejects.toMatchObject({ code: "browser_signed_out" });
+}
+
 const old = { token: "old", expiresAtMs: end };
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (answer.session !== token) → if (answer.session === token)
-it("ZV-SESSIONMOVE: A renewal moves the waiting call, writes, tickets and sockets to the session HQ returned", async () => {
+it("ZV-SESSIONMOVE: A renewal moves calls and sockets to the issued session unless HQ replaces the same key’s browser", async () => {
   const p = page();
   const api = p.load();
   await api.structure();
@@ -134,10 +172,11 @@ it("ZV-SESSIONMOVE: A renewal moves the waiting call, writes, tickets and socket
   expect(p.used.slice(1)).toEqual([true, true, true, true]);
   expect(p.kept()?.token === "session-2").toBe(true);
   expect(p.kept()?.expiresAtMs).toBe(2 * end);
+  await moved(false);
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | needsProof = browser !== undefined && !named → needsProof = browser !== undefined && named
-it("ZV-RESTOREPROOF: HQ takes a kept session before one background proof and the next load skips that proof", async () => {
+// witness: packages/client-runtime/src/zerops/hq/client.ts | needsProof = browser !== undefined; → needsProof = browser === undefined;
+it("ZV-RESTOREPROOF: HQ takes a kept session before background proof and only a matching browser and key skip that proof", async () => {
   const p = page(null, old);
   const answer = Promise.withResolvers<Response>();
   p.door = () => answer.promise;
@@ -160,14 +199,43 @@ it("ZV-RESTOREPROOF: HQ takes a kept session before one background proof and the
   );
   await api.structure();
   await api.structure();
-  expect(p.kept()?.proved).toBe(true);
+  expect(p.kept()?.browserId).toBe(known.id);
   await p.load().structure();
   expect(p.doors).toHaveLength(1);
+  p.key = "replacement";
+  const fresh = p.load();
+  const late = Promise.withResolvers<Response>();
+  const changed: string[] = [];
+  fresh.onBrowserChange(() => changed.push(fresh.thisBrowser()?.id ?? ""));
+  p.door = () => late.promise;
+  await fresh.structure();
+  expect(fresh.thisBrowser() === null).toBe(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(p.doors).toHaveLength(2);
+  late.resolve(replacement("session-2"));
+  await new Promise((resolve) => setImmediate(resolve));
+  await fresh.structure();
+  expect(p.used.at(-1)).toBe(true);
+  expect(fresh.thisBrowser()?.id).toBe("phone");
+  expect(changed).toEqual(["phone"]);
+  const otherOrg = page(known, { ...old, browserId: "elsewhere" });
+  await otherOrg.load().structure();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(otherOrg.doors).toEqual([[true, true]]);
+  const another = page({ ...known, known: false }, { ...old, browserId: known.id });
+  another.key = "new";
+  another.door = async (token) => replacement(token);
+  const reopened = another.load();
+  await reopened.structure();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(another.doors).toEqual([[true, true]]);
+  expect(reopened.thisBrowser()?.id).toBe("phone");
+  expect(p.ended).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | browser.standing.doubt() → browser.standing.forget()
 it("ZV-ORGEND: An early socket close checks the browser by id before naming it again", async () => {
-  const p = page(known, { ...old, proved: true });
+  const p = page(known, { ...old, browserId: known.id });
   p.list = async () => Response.json({ known: false, browsers: [{ id: "here" }] });
   const api = p.load();
   await api.openScopeSocket(listen, signal);
@@ -179,12 +247,12 @@ it("ZV-ORGEND: An early socket close checks the browser by id before naming it a
   ]);
   expect(p.lists).toBe(1);
   expect(p.ended).toBe(0);
-  expect(api.thisBrowser()).toEqual(known);
+  expect(api.thisBrowser()).toEqual({ id: known.id, known: true });
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | browser?.ended(); → browser?.standing.doubt();
 it("ZV-BROWSEREND: Two refused calls and a closed socket end one unnamed session and sign out once", async () => {
-  const p = page(known, { ...old, proved: true });
+  const p = page(known, { ...old, browserId: known.id });
   const api = p.load();
   await api.openScopeSocket(listen, signal);
   p.refused = true;
@@ -226,7 +294,8 @@ it("ZV-LISTDOWN: A failed or timed out browser list leaves the unnamed session u
       await p.load().structure();
       expect(p.lists).toBe(1);
       expect(p.doors).toEqual([[false, false]]);
-      expect(p.kept()?.proved).toBe(false);
+      expect(p.kept()?.browserId).toBeUndefined();
+      expect(p.kept()).not.toBeNull();
       expect(p.standing()).toEqual(doubted);
       expect(p.ended).toBe(0);
     }
@@ -236,9 +305,9 @@ it("ZV-LISTDOWN: A failed or timed out browser list leaves the unnamed session u
   }
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | const check = named ? null : browserToCheck(thisBrowser()); → const check = null;
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const check = visible ? null : browserToCheck(standing(), heldKey); → const check = null;
 it("ZV-RELOADDOUBT: A kept unnamed session of a doubted browser is checked before it shows its key", async () => {
-  const p = page(doubted, { ...old, proved: false });
+  const p = page(doubted, old);
   const api = p.load();
   await api.structure();
   await new Promise((resolve) => setImmediate(resolve));
@@ -266,8 +335,8 @@ it("ZV-LATEVERDICT: A list that arrives after the account changes cannot sign ou
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | now() < expiresAtMs → now() <= expiresAtMs
-it("ZV-NATURALEND: A known browser proves itself directly after natural expiry", async () => {
-  const p = page(known, { ...old, proved: true });
+it("ZV-NATURALEND: A known browser proves itself directly after natural expiry and rejects a replaced id within 60 days", async () => {
+  const p = page(known, { ...old, browserId: known.id });
   const api = p.load();
   await api.openScopeSocket(listen, signal);
   p.now = end;
@@ -276,6 +345,14 @@ it("ZV-NATURALEND: A known browser proves itself directly after natural expiry",
   await api.structure();
   expect(p.doors).toEqual([[false, true]]);
   expect(p.lists).toBe(0);
+  await moved(true);
+  const expired = page(known);
+  expired.now = 60 * 86_400_000;
+  expired.door = async (token) => replacement(token);
+  const after = expired.load();
+  await after.structure();
+  expect(after.thisBrowser()?.id).toBe("phone");
+  expect(expired.ended).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (session !== held) return; → if (session === null) return;
@@ -309,7 +386,8 @@ it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket
 it("ZV-BROWSERLIST: The browser list skips unreadable entries and keeps the remaining questions", async () => {
   const p = page();
   const row = {
-    ...known,
+    id: known.id,
+    known: known.known,
     firstUsedAt: "2026-01-01",
     lastUsedAt: "2026-02-01",
     name: "Browser",
@@ -332,7 +410,7 @@ const shown = { id: "phone", key: "sample", number: "14", code: "019067" };
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | mate-browser-yes-v1 → mate-browser-door-v1
 it("ZV-BROWSERYES: Confirmation signs the person, both keys and the number with this browser's private key", async () => {
-  const p = page(known, { ...old, proved: true });
+  const p = page(known, { ...old, browserId: known.id });
   const own = (await publicKey())!;
   const key = await crypto.subtle.importKey(
     "raw",
@@ -389,7 +467,7 @@ it("ZV-BROWSERCOMPARE: A changed key, number or browser stops confirmation befor
 it("ZV-BROWSERPROOF: Confirm and sign out renew an unproven session once and a second refusal asks for a reload", async () => {
   for (const confirm of [true, false]) {
     for (const again of [true, false]) {
-      const p = page(known, { ...old, proved: true });
+      const p = page(known, { ...old, browserId: known.id });
       const api = p.load();
       const calls: boolean[] = [];
       p.press = async (init) => {
@@ -410,4 +488,45 @@ it("ZV-BROWSERPROOF: Confirm and sign out renew an unproven session once and a s
       expect(calls).toEqual([true, true]);
     }
   }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | known < 100 → known <= 100
+it("ZV-LISTDOUBT: An old standing or a full list cannot establish sign-out and a damaged row still names its browser", async () => {
+  for (const [days, count, present] of [
+    [59, 0, false],
+    [1, 100, false],
+    [1, 0, true],
+  ] as const) {
+    const p = page(doubted);
+    p.now = days * 86400000;
+    p.list = async () =>
+      Response.json({
+        known: false,
+        browsers: present
+          ? [{ id: "here", known: null }]
+          : Array.from({ length: count }, (_, i) => ({ id: String(i), known: true })),
+      });
+    p.door = async (token, proof) =>
+      proof
+        ? present
+          ? Response.json({ session: token, expiresAt: "2099-01-01T00:00:00Z", browser: known })
+          : replacement(token)
+        : Response.json({ session: token, expiresAt: "2099-01-01T00:00:00Z" });
+    const api = p.load();
+    expect(
+      await api.structure().then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(true);
+    expect(api.thisBrowser()?.id).toBe(present ? "here" : "phone");
+    expect(p.ended).toBe(0);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | answer.status !== 204 → answer.status === 204
+it("ZV-ENDRECEIPT: Only a 204 confirms that HQ ended the browser sessions", async () => {
+  const p = page();
+  p.press = async () => new Response(null, { status: 200 });
+  await expect(p.load().endBrowser("phone")).rejects.toMatchObject({ kind: "uncertain" });
 });

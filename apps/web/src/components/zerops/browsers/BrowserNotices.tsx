@@ -1,9 +1,17 @@
+import type { BrowserPress } from "@t3tools/client-runtime/data";
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
 import { useEffect, useRef } from "react";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
 import type { useNewBrowsers } from "~/zerops/browsers";
-import { browserNotices, browserOutcome, ownWords } from "./browserDisplay";
+import { BrowserActions } from "./BrowserActions";
+import {
+  browserName,
+  missingEnds,
+  browserNotices,
+  browserOutcome,
+  ownWords,
+} from "./browserDisplay";
 import { QuestionToast } from "./QuestionToast";
 
 export function BrowserNotices({
@@ -88,7 +96,41 @@ export function BrowserNotices({
       said?.(id);
     }
   }, [presses, said, signOut, thisBrowser, mates]);
-  return questions.map((question) => (
-    <QuestionToast key={question.id} question={question} reader={reader} />
-  ));
+  return (
+    <>
+      {questions.map((question) => (
+        <QuestionToast key={question.id} question={question} reader={reader} />
+      ))}
+      {missingEnds(reader).map(([id, press]) => (
+        <MissingEnd key={id} id={id} press={press} end={reader.end} />
+      ))}
+    </>
+  );
+}
+
+function MissingEnd({
+  id,
+  press,
+  end,
+}: {
+  id: string;
+  press: BrowserPress;
+  end: ReturnType<typeof useNewBrowsers>["end"];
+}) {
+  useEffect(() => {
+    const name = browserName(press.name);
+    const toast = noticeDoor.add(
+      noticeDoor.stacked({
+        type: "warning",
+        timeout: 0,
+        data: { standing: true },
+        title: name,
+        description: <BrowserActions name={name} press={press} end={() => void end?.(id)} />,
+      }),
+    );
+    return () => {
+      noticeDoor.close(toast);
+    };
+  }, [id, press, end]);
+  return null;
 }

@@ -11,6 +11,8 @@ import type { EnvironmentId, MateAttention, ThreadId } from "@t3tools/contracts"
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
 
+import { outcomeOf } from "../appShell/appShell.logic";
+import { browserRing, type Ring } from "../appShell/bell.logic";
 import type { WaitNotice } from "../zerops/waitingKinds";
 import type { askNotice } from "../zerops/waitingNotice";
 import type { openCrewWait } from "../zerops/waitingOpens";
@@ -275,4 +277,70 @@ export function observedEnvironments(
     if (view.identity?.environmentId !== undefined) observed.add(view.identity.environmentId);
   }
   return observed;
+}
+
+const frontLock = "mate:desktop-front";
+export function holdFrontWindow() {
+  const front = Promise.withResolvers<void>();
+  const released = outcomeOf(
+    navigator.locks.request(frontLock, { mode: "shared" }, () => front.promise),
+  );
+  return () => {
+    front.resolve();
+    return released;
+  };
+}
+
+type BrowserQuestion = { id: string; code: string; name: string | undefined };
+type BrowserAlerts = { desktop: boolean; alerts: boolean; push: boolean; foreground: boolean };
+
+export function browserNotifications(
+  show: (words: Ring, click: () => void) => { close: () => void },
+  focus: () => void,
+) {
+  const seen = new Set<string>();
+  const open = new Map<string, () => void>();
+  return (
+    questions: readonly BrowserQuestion[],
+    { desktop, alerts, push, foreground }: BrowserAlerts,
+  ) => {
+    const enabled = desktop && alerts && !push;
+    for (const [id, close] of open) {
+      if (!enabled || !questions.some((q) => q.id === id)) {
+        close();
+        open.delete(id);
+      }
+    }
+    for (const { id, name, code } of questions) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!enabled) continue;
+      const words = browserRing(id, name, code);
+      const done = Promise.withResolvers<void>();
+      let notice: { close: () => void } | undefined;
+      const dismiss = () => {
+        notice?.close();
+        notice = undefined;
+      };
+      open.set(id, () => {
+        dismiss();
+        done.resolve();
+      });
+      // One window holds the question until withdrawal, even after a click.
+      void navigator.locks
+        .request(words.tag, { ifAvailable: true }, async (lock) => {
+          if (!lock) return;
+          const { held } = await navigator.locks.query();
+          if (!open.has(id)) return;
+          if (!foreground && !held?.some((entry) => entry.name === frontLock)) {
+            notice = show(words, () => {
+              dismiss();
+              focus();
+            });
+          }
+          await done.promise;
+        })
+        .catch(() => undefined);
+    }
+  };
 }
