@@ -2307,6 +2307,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (composerTerminalContextsRef.current.some((context) => context.pointed === true)) return;
     if (joinPointed(selection)) joinedOnTurnRef.current = true;
   }, [composerTerminalContextsRef, joinPointed]);
+  /**
+   * The person takes it off: it stays off until they point at something else on the canvas, so
+   * their next turn to the box does not join it again.
+   */
+  const takeOffPointed = useCallback(() => {
+    pendingDesignRef.current = null;
+    joinedOnTurnRef.current = false;
+    const standing = composerTerminalContextsRef.current.find(
+      (context) => context.pointed === true,
+    );
+    if (standing !== undefined)
+      removeComposerDraftTerminalContext(composerDraftTarget, standing.id);
+  }, [composerDraftTarget, composerTerminalContextsRef, removeComposerDraftTerminalContext]);
   /** Turned away from the box without a word: what joined on the turn leaves again. */
   const turnAwayFromBox = useCallback(() => {
     if (!joinedOnTurnRef.current) return;
@@ -3913,9 +3926,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       body={pointedContext.text}
                       environmentId={environmentId}
                       label={pointedContext.terminalLabel}
-                      onRemove={() =>
-                        removeComposerDraftTerminalContext(composerDraftTarget, pointedContext.id)
-                      }
+                      onRemove={takeOffPointed}
                     />
                   </div>
                 )}
