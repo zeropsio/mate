@@ -3,15 +3,16 @@
  * settings. Apart from the composer's own control, so a page that sets the access loads no
  * composer, and the settings load this only where they show it (`LazyMateAccessSelect`).
  */
-import type { RuntimeMode } from "@t3tools/contracts";
 import { LockIcon, LockOpenIcon, PenLineIcon, SparklesIcon, type LucideIcon } from "lucide-react";
 
 import { Text } from "~/components/ui/text";
 import type { MateAccess } from "~/zerops/useMateRunsAs";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
+type Access = NonNullable<MateAccess["mode"]>;
+
 const COMPOSER_ACCESS: Record<
-  RuntimeMode,
+  Access,
   { readonly label: string; readonly description: string; readonly icon: LucideIcon }
 > = {
   "approval-required": {
@@ -36,10 +37,18 @@ const COMPOSER_ACCESS: Record<
   },
 };
 
-const ACCESS_MODES = Object.keys(COMPOSER_ACCESS) as RuntimeMode[];
+const ACCESS_MODES = Object.keys(COMPOSER_ACCESS) as Access[];
 
-/** One access as a control says it: its name, what it allows and its picture. */
-export const accessChoice = (mode: RuntimeMode) => COMPOSER_ACCESS[mode];
+/** One access by its name. */
+export function AccessWord({ mode }: { readonly mode: Access }) {
+  return COMPOSER_ACCESS[mode].label;
+}
+
+/** One access by its picture. */
+export function AccessMark({ mode }: { readonly mode: Access }) {
+  const Mark = COMPOSER_ACCESS[mode].icon;
+  return <Mark aria-hidden="true" />;
+}
 
 /** What each access allows, as every control of it lists them. */
 export function AccessPopup() {

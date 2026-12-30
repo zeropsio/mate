@@ -20,7 +20,7 @@ import { Row } from "../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Text } from "../ui/text";
-import { accessChoice, AccessPopup } from "./accessChoices";
+import { AccessMark, AccessPopup, AccessWord } from "./accessChoices";
 import { type EffortOption, EffortScale, ModeToggle } from "./EffortScale";
 import { useTraitsControls } from "./TraitsPicker";
 
@@ -30,7 +30,7 @@ export type ComposerTraitsInput = Parameters<typeof useTraitsControls>[0];
 /** One of the menu's smaller choices, a quiet select at the menu's foot: what it is, then its value. */
 function FootChoice<Value extends string>(props: {
   readonly label: string;
-  readonly said: string;
+  readonly said: ReactNode;
   readonly value: Value;
   readonly onValueChange: (value: Value) => void;
   readonly children: ReactNode;
@@ -244,7 +244,7 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
     <FootChoice
       label="Access"
       onValueChange={props.onRuntimeModeChange}
-      said={accessChoice(props.runtimeMode).label}
+      said={<AccessWord mode={props.runtimeMode} />}
       value={props.runtimeMode}
     >
       <AccessPopup />
@@ -268,8 +268,6 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
   readonly runtimeMode: RuntimeMode;
   readonly onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
-  const access = accessChoice(props.runtimeMode);
-  const AccessIcon = access.icon;
   return (
     <Tooltip>
       <Select
@@ -293,8 +291,10 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
             />
           }
         >
-          <AccessIcon aria-hidden="true" />
-          <SelectValue className="min-w-0">{access.label}</SelectValue>
+          <AccessMark mode={props.runtimeMode} />
+          <SelectValue className="min-w-0">
+            <AccessWord mode={props.runtimeMode} />
+          </SelectValue>
           <ChevronDownIcon aria-hidden="true" />
         </TooltipTrigger>
         <AccessPopup />
