@@ -28,6 +28,10 @@ export interface HealOutput {
 /** How far around the place a found source may lie, in the place's own radius. */
 const SEARCH_FROM = 1.1;
 const SEARCH_TO = 4;
+/** More fine detail inside the place than in its ring, by this much, is a blemish of its own. */
+const SHARP = 2;
+/** How far apart two hues (red and green shares of the light) may be to be the same stuff. */
+const HUE_SPREAD = 0.0004;
 
 export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
   const n = w * h;
@@ -90,6 +94,12 @@ export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
     }
     return s / Math.max(1, ring.length);
   };
+  // A soft blemish (dust, a smudge, a shadow) leaves the texture under it: only its light is
+  // put right, and nothing is brought in from elsewhere.
+  if (!source) {
+    const soft = lightOnly(pixels, w, h, mask, hole, { x0, y0, x1, y1 });
+    if (soft) return { pixels: soft, source: { dx: 0, dy: 0 } };
+  }
   let pick = source;
   if (!pick) {
     const r = Math.max(4, Math.max(x1 - x0, y1 - y0) / 2 + 1);
@@ -180,6 +190,144 @@ export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
       }
   }
   return { pixels: out, source: pick };
+}
+
+/**
+ * A soft blemish taken out, the place's own texture kept. Dust and smudges take light away from all
+ * three colours alike, so a pixel keeps its hue under them: the light each pixel should have is
+ * read from ring pixels of the same hue nearby (a branch's from the branch, the sky's from the
+ * sky), the ratio of the light it has to that is the blemish, smoothed, and only ever darkening;
+ * the place is divided by it. Null when the place holds fine detail its ring has not (a crumb, a
+ * hair): that needs texture from elsewhere.
+ */
+function lightOnly(
+  pixels: Uint8Array,
+  w: number,
+  h: number,
+  mask: Uint8Array,
+  hole: Uint8Array,
+  box: { x0: number; y0: number; x1: number; y1: number },
+): Uint8Array | null {
+  const size = Math.max(box.x1 - box.x0, box.y1 - box.y0) + 1;
+  const r = Math.max(2, Math.round(size / 16));
+  const bx = Math.max(0, box.x0 - 3 * r),
+    by = Math.max(0, box.y0 - 3 * r);
+  const bw = Math.min(w, box.x1 + 3 * r + 1) - bx,
+    bh = Math.min(h, box.y1 + 3 * r + 1) - by;
+  const at = (x: number, y: number) => (by + y) * w + bx + x;
+  const blurred = [0, 1, 2].map((c) => {
+    const v = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++)
+      for (let x = 0; x < bw; x++) v[y * bw + x] = pixels[at(x, y) * 4 + c]!;
+    return boxBlur(boxBlur(v, bw, bh, r), bw, bh, r);
+  });
+  // Fine detail (what the blur took out) inside the place and outside it.
+  let fineIn = 0,
+    nIn = 0,
+    fineOut = 0,
+    nOut = 0;
+  for (let y = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++) {
+      const i = at(x, y),
+        k = y * bw + x;
+      let f = 0;
+      for (let c = 0; c < 3; c++) f += (pixels[i * 4 + c]! - blurred[c]![k]!) ** 2;
+      if (hole[i]) {
+        fineIn += f;
+        nIn++;
+      } else {
+        fineOut += f;
+        nOut++;
+      }
+    }
+  if (fineIn / Math.max(1, nIn) > SHARP * (fineOut / Math.max(1, nOut)) + 25) return null;
+  // Light and hue of the blurred picture; the ring: pixels outside the place, close to it.
+  const light = new Float32Array(bw * bh),
+    hue = new Float32Array(bw * bh * 2);
+  for (let k = 0; k < bw * bh; k++) {
+    const s = blurred[0]![k]! + blurred[1]![k]! + blurred[2]![k]! + 3;
+    light[k] = s;
+    hue[k * 2] = (blurred[0]![k]! + 1) / s;
+    hue[k * 2 + 1] = (blurred[1]![k]! + 1) / s;
+  }
+  const ring: Array<number> = [];
+  for (let y = 0; y < bh; y += 2)
+    for (let x = 0; x < bw; x += 2) {
+      if (hole[at(x, y)]) continue;
+      let near = false;
+      for (let d = 2; d <= 2 * r && !near; d += 2)
+        for (const [ex, ey] of [
+          [d, 0],
+          [-d, 0],
+          [0, d],
+          [0, -d],
+        ] as const) {
+          const xx = x + ex,
+            yy = y + ey;
+          if (xx >= 0 && yy >= 0 && xx < bw && yy < bh && hole[at(xx, yy)]) near = true;
+        }
+      if (near) ring.push(y * bw + x);
+    }
+  if (ring.length === 0) return null;
+  // The blemish: the light a pixel has over the light the same hue has round the place.
+  const dim = new Float32Array(bw * bh).fill(1);
+  const reach2 = (size / 2) ** 2;
+  for (let y = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++) {
+      const k = y * bw + x;
+      if (!hole[at(x, y)]) continue;
+      let sum = 0,
+        weight = 0;
+      for (const j of ring) {
+        const dr = hue[k * 2]! - hue[j * 2]!,
+          dg = hue[k * 2 + 1]! - hue[j * 2 + 1]!;
+        const jx = j % bw,
+          jy = (j / bw) | 0;
+        const wgt =
+          Math.exp(-(dr * dr + dg * dg) / HUE_SPREAD) *
+          Math.exp(-((jx - x) ** 2 + (jy - y) ** 2) / reach2);
+        sum += wgt * light[j]!;
+        weight += wgt;
+      }
+      if (weight > 1e-6) dim[k] = Math.min(1, light[k]! / (sum / weight));
+    }
+  const smooth = boxBlur(boxBlur(dim, bw, bh, 2 * r), bw, bh, 2 * r);
+  const out = pixels.slice();
+  for (let y = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++) {
+      const i = at(x, y);
+      if (!hole[i]) continue;
+      const f = Math.max(0.2, Math.min(1, smooth[y * bw + x]!));
+      const a = mask[i]! / 255;
+      for (let c = 0; c < 3; c++) {
+        const was = pixels[i * 4 + c]!;
+        out[i * 4 + c] = Math.max(0, Math.min(255, Math.round(was * (1 - a) + (was / f) * a)));
+      }
+    }
+  return out;
+}
+
+/** The mean over a (2r + 1) window along rows, then along columns, edges held. */
+function boxBlur(v: Float32Array, w: number, h: number, r: number): Float32Array {
+  const a = new Float32Array(v.length),
+    b = new Float32Array(v.length);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let x = -r; x <= r; x++) s += v[y * w + Math.min(w - 1, Math.max(0, x))]!;
+    for (let x = 0; x < w; x++) {
+      a[y * w + x] = s / (2 * r + 1);
+      s += v[y * w + Math.min(w - 1, x + r + 1)]! - v[y * w + Math.max(0, x - r)]!;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let y = -r; y <= r; y++) s += a[Math.min(h - 1, Math.max(0, y)) * w + x]!;
+    for (let y = 0; y < h; y++) {
+      b[y * w + x] = s / (2 * r + 1);
+      s += a[Math.min(h - 1, y + r + 1) * w + x]! - a[Math.max(0, y - r) * w + x]!;
+    }
+  }
+  return b;
 }
 
 /** Laplace inside `free`, the rest fixed: coarse grids first, then over-relaxation at full size. */
