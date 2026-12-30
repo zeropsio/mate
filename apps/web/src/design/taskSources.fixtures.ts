@@ -46,3 +46,17 @@ export const sourceHooks = [
     approval: "all",
   },
 ] as const;
+
+export const stoppedSchedule = {
+  stands: {
+    word: "maker-left",
+    label: "Stopped",
+    line: "Whoever made it left the organisation, so it does not run.",
+    tone: "warning",
+    moving: false,
+    since: "2026-12-30T14:05:00.000Z",
+    seen: null,
+  },
+  may: [{ act: "adopt", basis: "1" }],
+  nextAt: null,
+} as const;

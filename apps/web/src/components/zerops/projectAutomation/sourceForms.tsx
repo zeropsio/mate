@@ -4,8 +4,7 @@
  * the room its final shape takes. The project page's Automation section opens them; they lived in
  * Settings while sources were set there.
  */
-import { clockWords, hostTimeZone } from "@t3tools/shared/dateWords";
-import { useHourClock } from "../../../hooks/useHourClock";
+import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
   AppIntakeRead,
@@ -53,7 +52,9 @@ import {
   channelLine,
   type slackRefusal,
   scheduleLine,
-  scheduleNextLine,
+  scheduleReading,
+  scheduleFormRequest,
+  workingWords,
 } from "../../settings/taskSourcesSettings.logic";
 import { emptied, useOwnWrite } from "../../settings/useOwnWrite";
 import { tasksWaitingWords } from "../SidebarMateRow.logic";
@@ -604,7 +605,6 @@ export function AppSchedulesView({
 }) {
   const { read, write, again } = controls;
   const setting = read.setting;
-  const busy = working(read.action);
   const make = (request: HqScheduleRequest) => {
     write({ kind: "schedule-make", request });
   };
@@ -624,7 +624,7 @@ export function AppSchedulesView({
             <ul className="grid gap-1.5" data-zerops-surface="settings-schedules-list">
               {setting.held.map((schedule) => (
                 <ScheduleLine
-                  busy={busy}
+                  controls={controls}
                   key={schedule.id}
                   onDelete={() => {
                     write({ kind: "schedule-delete", scheduleId: schedule.id });
@@ -641,11 +641,6 @@ export function AppSchedulesView({
   );
 }
 
-/**
- * A new schedule's form: its name, how often and when, in which time zone, and its brief; filled
- * in from `initial` where there is one, whose name stands: by it the Mate's card, and HQ, know the
- * schedule as made.
- */
 function ScheduleForm({
   name,
   action,
@@ -678,26 +673,30 @@ function ScheduleForm({
         event.preventDefault();
         if (!ready) return;
         own.send(() => {
-          if (initial === undefined) setTitle(emptied(title));
+          setTitle(emptied(title));
           setBrief(emptied(brief));
         });
-        onMake({
-          name: title.trim(),
-          brief: brief.trim(),
-          rule: {
-            every,
-            ...(every === "week" ? { day } : {}),
-            at,
-            timeZone: timeZone.trim(),
-          },
-        });
+        onMake(
+          scheduleFormRequest(
+            {
+              name: title.trim(),
+              brief: brief.trim(),
+              rule: {
+                every,
+                ...(every === "week" ? { day } : {}),
+                at,
+                timeZone: timeZone.trim(),
+              },
+            },
+            initial,
+          ),
+        );
       }}
     >
       <div className="flex flex-wrap items-end gap-2">
         <TextField
           label={`${name}'s new schedule`}
           onChange={setTitle}
-          disabled={initial !== undefined}
           value={title}
           width="w-48"
         />
@@ -797,25 +796,54 @@ function TimeField({
   );
 }
 
+export function ScheduleDetails({
+  schedule,
+  controls,
+}: {
+  readonly schedule: HqScheduleView;
+  readonly controls: Controls<"hqAppSchedules">;
+}) {
+  const { setting, action } = controls.read;
+  const adopting = action.scheduleId === schedule.id && working(action);
+  const offer =
+    setting.state === "known" && !setting.stale && (!setting.checking || adopting)
+      ? schedule.may?.find(({ act }) => act === "adopt")
+      : undefined;
+  return (
+    <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+      <Text variant="label">{schedule.name}</Text>
+      <Text variant="note">{scheduleLine(schedule.rule)}</Text>
+      <SourceReading reading={scheduleReading(schedule)} />
+      {offer && (
+        <Button
+          className="justify-self-start"
+          disabled={working(action)}
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            controls.write({ kind: "schedule-adopt", scheduleId: schedule.id, basis: offer.basis })
+          }
+        >
+          {adopting ? workingWords("schedule-adopt") : "Run it in my name"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function ScheduleLine({
   schedule,
-  busy,
+  controls,
   onDelete,
 }: {
   readonly schedule: HqScheduleView;
-  readonly busy: boolean;
+  readonly controls: Controls<"hqAppSchedules">;
   readonly onDelete: () => void;
 }) {
-  const clock = useHourClock();
   return (
     <li className="flex min-w-0 items-center gap-2">
-      <div className="grid min-w-0 flex-1">
-        <p className="truncate text-caption text-foreground">{schedule.name}</p>
-        <Text render={<p />} truncate variant="note">
-          {`${scheduleLine(schedule.rule)} · ${scheduleNextLine(schedule.nextAt, (iso) => clockWords(iso, "weekdayDayTime", clock))}`}
-        </Text>
-      </div>
-      <Button disabled={busy} onClick={onDelete} size="sm" variant="ghost">
+      <ScheduleDetails schedule={schedule} controls={controls} />
+      <Button disabled={working(controls.read.action)} onClick={onDelete} size="sm" variant="ghost">
         Delete
       </Button>
     </li>

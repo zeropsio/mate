@@ -9,14 +9,19 @@ import type { TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
-import { useId, useState } from "react";
 
 import { useProposalDecision } from "~/zerops/proposalRecord";
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useScheduleCard } from "~/zerops/useTaskSourceSettings";
 
 /** The schedule as HQ takes it: in the Mate's zone, else the zone of the person who presses. */
-export function scheduleAskRequest(ask: ScheduleAsk, localZone: string): HqScheduleRequest {
+export function scheduleAskRequest(
+  ask: ScheduleAsk,
+  localZone: string,
+  projectId: string,
+  threadId: string,
+) {
   return {
+    card: `schedule:${projectId}:${threadId}:${ask.key}`,
     name: ask.name,
     brief: ask.brief,
     rule: { ...ask.rule, timeZone: ask.timeZone ?? localZone },
@@ -29,22 +34,11 @@ export type SchedulePress =
   | { readonly kind: "working" }
   | { readonly kind: "refused"; readonly words: string };
 
-/**
- * What became of the ask: the rule HQ lists or accepted, else, by HQ's record that it was answered,
- * `deleted`, or `created` for a reader HQ lists no schedules to. `null` while either is read,
- * `undefined` for an ask nobody answered.
- */
-export type ScheduleAskEnd =
-  | Pick<HqScheduleView, "rule">
-  | "deleted"
-  | "created"
-  | null
-  | undefined;
+export type ScheduleAskEnd = HqScheduleView | "deleted" | "created" | null | undefined;
 
 declare const read: unique symbol;
 type Word =
   | "listed"
-  | "accepted"
   | "working"
   | "refused"
   | "unresolved"
@@ -69,34 +63,44 @@ function standing(
   return { word, made, press } as Standing;
 }
 
-/**
- * The listed rule includes edits. Only this card's own acceptance can stand in for a failed read.
- * `answered`: whether HQ holds the ask as answered, `null` while that is read. `lists`: whether HQ
- * lists the project's schedules to the reader.
- */
 export function scheduleAskStanding(
-  ask: Pick<ScheduleAsk, "name">,
+  request: HqScheduleRequest,
   { setting, action }: TaskSourceSettingValue<"hqAppSchedules">,
-  { answered, lists }: { readonly answered: boolean | null; readonly lists: boolean },
+  {
+    answered,
+    lists,
+    after,
+  }: { readonly answered: boolean | null; readonly lists: boolean; readonly after: number | null },
 ): Standing {
   if (!lists)
     return answered === true ? standing("created", "created") : standing("not-known", undefined);
-  if (setting.state === "known") {
-    const name = ask.name.toLowerCase();
-    const listed = setting.held.find((schedule) => schedule.name.trim().toLowerCase() === name);
+  if (setting.state === "known" && request.card !== null) {
+    const listed = setting.held.find((schedule) => schedule.card === request.card);
     if (listed !== undefined) return standing("listed", listed);
+    if (
+      answered &&
+      after !== null &&
+      setting.sequence !== undefined &&
+      setting.sequence > after &&
+      !setting.stale &&
+      !setting.checking &&
+      !setting.unread &&
+      setting.held.every((schedule) => schedule.card != null)
+    )
+      return standing("deleted", "deleted");
   }
-  if (action.acceptedSchedule !== undefined)
-    return standing("accepted", { rule: action.acceptedSchedule });
-  if (action.kind === "working") return standing("working", undefined, { kind: "working" });
-  if (action.kind === "failed" || action.kind === "unresolved")
+  if (answered || (action.kind === "done" && action.verb === "schedule-make"))
+    return standing("created", "created");
+  if (action.kind === "working" && action.verb === "schedule-make")
+    return standing("working", undefined, { kind: "working" });
+  if (action.verb === "schedule-make" && (action.kind === "failed" || action.kind === "unresolved"))
     return standing(action.kind === "failed" ? "refused" : "unresolved", undefined, {
       kind: "refused",
       words: action.words,
     });
   if (setting.state === "known" && !setting.stale) {
     if (answered === null) return standing("not-known", null);
-    return answered ? standing("deleted", "deleted") : standing("absent", undefined);
+    return standing("absent", undefined);
   }
   return standing(
     "not-known",
@@ -120,22 +124,21 @@ export function useScheduleAsk(
     readonly zone: string;
   },
 ) {
-  const card = useId();
-  // A press the person left for the form is over: the next one is a request of its own.
-  const [round, setRound] = useState(0);
-  const schedules = useAppTaskSource("hqAppSchedules", appId, `${card}:${ask.key}:${round}`);
-  const request = scheduleAskRequest(ask, zone);
-  // HQ keeps what became of the ask under this id, whoever made or deleted its schedule.
-  const kept = useProposalDecision(
-    `schedule:${projectId ?? ""}:${threadRef.threadId}:${ask.key}`,
-    projectId,
-  );
+  const request = scheduleAskRequest(ask, zone, projectId ?? "", threadRef.threadId);
+  const kept = useProposalDecision(request.card, projectId);
   const answered =
     kept.known || kept.unread || kept.unreachable ? kept.decision?.state === "done" : null;
+  const { controls, after } = useScheduleCard(
+    appId,
+    request.card,
+    answered === true,
+    kept.readAgain,
+  );
+  const result = scheduleAskStanding(request, controls.read, { answered, lists, after });
   return {
-    ...scheduleAskStanding(ask, schedules.read, { answered, lists }),
+    ...result,
     request,
-    create: () => schedules.write({ kind: "schedule-make", request }),
-    forget: () => setRound((current) => current + 1),
+    controls,
+    create: () => controls.write({ kind: "schedule-make", request }),
   };
 }

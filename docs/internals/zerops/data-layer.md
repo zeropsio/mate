@@ -560,6 +560,10 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   reads refresh on entry and after a write. If HQ omits `stands`, only an explicit delivery failure
   or Slack signature refusal gives evidence. Silence leaves the source’s standing unknown.
 
+- HQ binds a schedule to its proposal ID. A name can change or belong to several schedules.
+  Only a complete list started after approval can prove deletion. An unbound schedule leaves that
+  question open. HQ supplies the last run and decides who may adopt the schedule.
+
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).
   A Board held from a read at the revision Navigation holds now is not read again when a screen

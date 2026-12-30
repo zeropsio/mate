@@ -25,6 +25,7 @@ export type TaskSourceWrites = Pick<
   | "makeWebhook"
   | "deleteWebhook"
   | "makeSchedule"
+  | "adoptSchedule"
   | "deleteSchedule"
   | "setTaskLimits"
   | "stopAppTask"
@@ -236,6 +237,8 @@ export function makeTaskSourceExecutor(options: {
               return api.deleteWebhook(appId, write.webhookId);
             case "schedule-make":
               return api.makeSchedule(appId, write.request);
+            case "schedule-adopt":
+              return api.adoptSchedule(appId, write.scheduleId, write.basis);
             case "schedule-delete":
               return api.deleteSchedule(appId, write.scheduleId);
             case "task-limits":
@@ -387,7 +390,11 @@ export function makeTaskSourceExecutor(options: {
                               write.kind === "github-suspend" ||
                               write.kind === "github-resume"
                             ? installationRefusal(cause, "installation")
-                            : undefined) ??
+                            : write.kind === "schedule-adopt" && cause.reason === "schedule_changed"
+                              ? "The schedule changed. Check its next run."
+                              : write.kind === "schedule-make" && cause.reason === "decided"
+                                ? "Someone already answered this card."
+                                : undefined) ??
                       (typed.some((value) => cause.message.includes(value))
                         ? "What was entered wasn't accepted."
                         : cause.message),

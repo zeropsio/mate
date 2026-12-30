@@ -1,6 +1,7 @@
 import { agentCard } from "@t3tools/shared/agentCards";
 import { expect, it } from "vite-plus/test";
 
+import { scheduleFormRequest } from "../settings/taskSourcesSettings.logic";
 import { scheduleAskRequest, scheduleAskStanding } from "./scheduleAsk.logic";
 
 const fence = (fields: Record<string, unknown>) =>
@@ -13,12 +14,12 @@ const fence = (fields: Record<string, unknown>) =>
 
 const requestOf = (fields: Record<string, unknown>) => {
   const ask = agentCard("schedule-ask", fence(fields));
-  return ask === null ? null : scheduleAskRequest(ask, "Europe/Prague");
+  return ask === null ? null : scheduleAskRequest(ask, "Europe/Prague", "p", "t");
 };
 
 // witness: packages/shared/src/agentCards.ts | `${match[1]!.padStart(2, "0")}:${match[2]!}` → `${match[1]!}:${match[2]!}`
 it("AK1: A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed", () => {
-  expect(requestOf({ every: "day", at: "3:00" })).toEqual({
+  expect(requestOf({ every: "day", at: "3:00" })).toMatchObject({
     name: "Nightly dependency update",
     brief: "Update the dependencies, run the tests, and open a change when they pass.",
     rule: { every: "day", at: "03:00", timeZone: "Europe/Prague" },
@@ -41,78 +42,102 @@ it("AK1: A schedule ask proposes the schedule its fence names, its weekday and i
   expect(agentCard("schedule-ask", "every night at three")).toBeNull();
 });
 
-// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | if (action.acceptedSchedule !== undefined) → if (action.kind === "done")
-it("AK-SCHEDULE: A card uses its own answer until the refreshed list says which rule exists.", () => {
-  const request = requestOf({ every: "day", at: "08:00" })!;
-  const other = { ...request, id: "b", name: "Other", nextAt: null };
-  const edited = {
-    ...other,
-    name: request.name.toUpperCase(),
-    brief: "Check updates",
-    rule: { ...request.rule, at: "09:00" },
-  };
-  const known = { state: "known", held: [other], stale: false, checking: false } as const;
-  const idle = { kind: "idle" } as const;
+const ask = agentCard("schedule-ask", fence({ every: "day", at: "08:00" }))!;
+const card = `schedule:p:t:${ask.key}`;
+const request = requestOf({ every: "day", at: "08:00" })!;
+const other = { ...request, id: "b", card: "schedule:p:t:other", nextAt: null };
+const edited = { ...other, id: "a", card, name: "Updates", rule: { ...request.rule, at: "09:00" } };
+const known = {
+  state: "known",
+  held: [{ ...other, name: "Other" }],
+  stale: false,
+  checking: false,
+  sequence: 2,
+} as const;
+const idle = { kind: "idle" } as const;
+const approved = { answered: true, lists: true, after: 1 };
+
+// witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | initial?.card ?? null → null
+it("AK-CARDEDIT: An edited schedule keeps the original card key while manual setup answers no card.", () => {
+  expect(request.card).toBe(card);
+  const fields = { name: edited.name, brief: "A new brief", rule: edited.rule };
+  expect(scheduleFormRequest(fields, request)).toEqual({ ...fields, card });
+  expect(scheduleFormRequest(fields)).toEqual({ ...fields, card: null });
+  expect(scheduleFormRequest(fields, scheduleFormRequest(request)).card).toBeNull();
+});
+
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | action.kind === "working" && action.verb === "schedule-make" → action.kind === "working" && action.verb === "schedule-delete"
+it("AK-SCHEDULE: A card shows its own press until HQ answers, without guessing which rule it made.", () => {
   const done = { kind: "done", verb: "schedule-make" } as const;
-  const accepted = { ...done, acceptedSchedule: request.rule };
-  const stale = { ...known, stale: true };
   const failed = { state: "failed", words: "Read failed" } as const;
   for (const [setting, action, word, made, press] of [
     [{ state: "unread" }, idle, "not-known", null, idle],
     [{ state: "reading" }, idle, "not-known", null, idle],
     [{ state: "withheld" }, idle, "not-known", undefined, idle],
-    [stale, idle, "not-known", undefined, idle],
+    [{ ...known, stale: true }, idle, "not-known", undefined, idle],
     [failed, idle, "not-known", undefined, idle],
-    [known, done, "absent", undefined, idle],
-    [stale, accepted, "accepted", { rule: request.rule }, idle],
-    [failed, accepted, "accepted", { rule: request.rule }, idle],
+    [known, done, "created", "created", idle],
+    [failed, done, "created", "created", idle],
     [known, { kind: "working", verb: "schedule-make" }, "working", undefined, { kind: "working" }],
     [
       known,
-      { kind: "failed", words: "No" },
+      { kind: "failed", verb: "schedule-make", words: "No" },
       "refused",
       undefined,
       { kind: "refused", words: "No" },
     ],
     [
       known,
-      { kind: "unresolved", words: "Lost" },
+      { kind: "unresolved", verb: "schedule-make", words: "Lost" },
       "unresolved",
       undefined,
       { kind: "refused", words: "Lost" },
     ],
-    [{ ...known, held: [other, edited] }, done, "listed", edited, idle],
   ] as const) {
-    const asked = { answered: false, lists: true };
-    expect(scheduleAskStanding(request, { setting, action, revealed: null }, asked)).toEqual({
-      word,
-      made,
-      press,
-    });
+    expect(
+      scheduleAskStanding(
+        request,
+        { setting, action, revealed: null },
+        { ...approved, answered: false },
+      ),
+    ).toEqual({ word, made, press });
   }
 });
 
-// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | return answered ? standing("deleted", "deleted") : standing("absent", undefined); → return standing("absent", undefined);
-it("AK-SCHEDULEEND: An answered schedule ask reads as deleted once HQ lists no schedule of its name, and as created to a person HQ lists no schedules to; until HQ answered both, and where it did not list them, nothing is claimed; breaks: a deleted schedule's card asks again as if nobody had answered it, or a standing one reads as deleted", () => {
-  const request = requestOf({ every: "day", at: "08:00" })!;
-  const held = { ...request, id: "a", nextAt: null };
-  const known = { state: "known", stale: false, checking: false } as const;
-  const word = (
-    setting: Parameters<typeof scheduleAskStanding>[1]["setting"],
-    answered: boolean | null,
-    lists = true,
-  ) =>
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | schedule.card === request.card → schedule.name === request.name
+it("AK-SCHEDULEEND: Only the schedule bound to this card supplies its edited rule, even after a lost answer.", () => {
+  for (const action of [
+    idle,
+    { kind: "failed", verb: "schedule-make", words: "Decided" },
+    { kind: "unresolved", verb: "schedule-make", words: "Lost" },
+  ] as const) {
+    const setting = { ...known, held: [other, edited] };
+    expect(
+      scheduleAskStanding(request, { setting, action, revealed: null }, approved).made,
+    ).toEqual(edited);
+  }
+  expect(
     scheduleAskStanding(
       request,
-      { setting, action: { kind: "idle" }, revealed: null },
-      { answered, lists },
-    ).word;
-  expect(word({ ...known, held: [held] }, true)).toBe("listed");
-  expect(word({ ...known, held: [] }, true)).toBe("deleted");
-  expect(word({ ...known, held: [] }, false)).toBe("absent");
-  expect(word({ ...known, held: [] }, null)).toBe("not-known");
-  expect(word({ ...known, held: [], stale: true }, true)).toBe("not-known");
-  expect(word({ state: "reading" }, true)).toBe("not-known");
-  expect(word({ state: "withheld" }, true, false)).toBe("created");
-  expect(word({ state: "withheld" }, false, false)).toBe("not-known");
+      { setting: { ...known, held: [other] }, action: idle, revealed: null },
+      { ...approved, answered: false },
+    ).word,
+  ).toBe("absent");
+});
+
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | setting.sequence > after → setting.sequence >= after
+it("AK-CARDREMOVED: Only a complete list started after approval proves deletion, and an unbound schedule leaves it uncertain.", () => {
+  const word = (setting: Parameters<typeof scheduleAskStanding>[1]["setting"], lists = true) =>
+    scheduleAskStanding(request, { setting, action: idle, revealed: null }, { ...approved, lists })
+      .word;
+  const empty = { ...known, held: [] };
+  expect(word({ ...empty, sequence: 1 })).toBe("created");
+  expect(word(empty)).toBe("deleted");
+  expect(word(known)).toBe("deleted");
+  expect(word({ ...known, held: [{ ...other, name: "Legacy", card: null }] })).toBe("created");
+  expect(word({ ...empty, stale: true })).toBe("created");
+  expect(word({ ...empty, checking: true })).toBe("created");
+  expect(word({ ...empty, unread: 1 })).toBe("created");
+  expect(word({ state: "failed", words: "Lost" })).toBe("created");
+  expect(word({ state: "withheld" }, false)).toBe("created");
 });

@@ -1380,6 +1380,11 @@ export interface HqApi {
   /** An application's schedules (`GET /api/apps/:appId/schedules`). */
   readonly schedules: (appId: string) => Promise<ReadonlyArray<HqScheduleView>>;
   readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
+  readonly adoptSchedule: (
+    appId: string,
+    scheduleId: string,
+    basis: "1",
+  ) => Promise<HqScheduleView>;
   readonly deleteSchedule: (appId: string, scheduleId: string) => Promise<void>;
   /**
    * An application's tasks: queued, at work, and the latest that ended
@@ -3760,6 +3765,14 @@ export function makeHqApi(input: {
             method: "POST",
             body: JSON.stringify(request satisfies HqScheduleRequest),
           },
+          true,
+        ),
+      ),
+    adoptSchedule: async (appId, scheduleId, basis) =>
+      readSchedule(
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/schedules/${encodeURIComponent(scheduleId)}/adopt`,
+          { method: "POST", body: JSON.stringify({ basis }) },
           true,
         ),
       ),

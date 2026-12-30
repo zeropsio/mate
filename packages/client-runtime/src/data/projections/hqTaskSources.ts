@@ -5,7 +5,7 @@
  * setting as it was after saying it changed — and, for an application's webhooks, the one made
  * from this screen with its secret, while the screen stays open.
  */
-import type { HqAppTask, HqScheduleRule, HqWebhookView } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqWebhookView } from "@t3tools/shared/hqIntake";
 import {
   settingId,
   settingRequestId,
@@ -44,6 +44,7 @@ export type SettingValue<T> =
       readonly held: T;
       /** How many of an application's tasks HQ sent that this build could not read; absent: none. */
       readonly unread?: number;
+      readonly sequence?: number;
       readonly stale: boolean;
       readonly checking: boolean;
     }
@@ -97,10 +98,9 @@ function writeAction(
     fact.revision.kind === "mate-link" &&
     fact.revision.sequence > request.value.after;
   const shown = refreshed || (request.value.after !== null && stream.fault !== null);
-  if (write.kind === "schedule-make" && action.kind === "done" && shown && !refreshed)
-    return { ...action, acceptedSchedule: write.request.rule };
   const stands: TaskWriteAction =
     action.kind === "done" && !shown ? { kind: "working", verb } : action;
+  if (write.kind === "schedule-adopt") return { ...stands, scheduleId: write.scheduleId };
   return write.kind === "github-accept"
     ? { ...stands, installationId: write.installationId }
     : stands;
@@ -186,6 +186,9 @@ export const taskSourceSetting: Projection<
                   ...(tasks.value.unread === undefined ? {} : { unread: tasks.value.unread }),
                 }
               : { held: fact.value as SettingHeld<TaskSourceSetting> }),
+            ...(key.family === "hqAppSchedules" && fact.revision.kind === "mate-link"
+              ? { sequence: fact.revision.sequence }
+              : {}),
             stale: stream.fault !== null,
             checking: stream.phase === "connecting" || stream.phase === "baselining",
           }
@@ -221,8 +224,7 @@ interface AppTaskWritesKey {
 export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
   /** Which write it is, on a refused or unanswered one too; absent: none was made. */
   readonly verb?: TaskSourceWrite["kind"];
-  /** HQ accepted this rule, but the read after the write failed. */
-  readonly acceptedSchedule?: HqScheduleRule;
+  readonly scheduleId?: string;
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;
   /** Which GitHub installation the `github-accept` accepts. */

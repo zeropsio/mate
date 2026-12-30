@@ -4,6 +4,7 @@ import {
   HqDiscordChannelView,
   HqIntakeView,
   HqSlackView,
+  HqScheduleView,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import { HqNavigationIntake } from "@t3tools/shared/hqStream";
@@ -11,14 +12,24 @@ import * as Schema from "effect/Schema";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
-import { heard, neverHeard, refused, sourceHooks } from "../../design/taskSources.fixtures";
+import {
+  heard,
+  neverHeard,
+  refused,
+  sourceHooks,
+  stoppedSchedule,
+} from "../../design/taskSources.fixtures";
 import { SlackSettingsView } from "../settings/TaskSourcesSettings";
 import {
   sourceRows,
   webhookDisplay,
   type SourceReads,
 } from "../zerops/projectAutomation/projectAutomation.logic";
-import { AppIntakeView, AppWebhooksView } from "../zerops/projectAutomation/sourceForms";
+import {
+  AppSchedulesView,
+  AppIntakeView,
+  AppWebhooksView,
+} from "../zerops/projectAutomation/sourceForms";
 import { TaskSourcesView } from "../zerops/projectAutomation/TaskSourcesPage";
 
 const known = <T>(held: T) => ({ state: "known", held, stale: false, checking: false }) as const;
@@ -200,4 +211,39 @@ it("AK-SOURCEREMOVED: Removing one webhook leaves the other of the same name wit
   expect(form).not.toContain(refused.line);
   expect(list({ webhooks: known(pair.slice(0, 1)) })).not.toContain(refused.line);
   expect(sources({ webhooks: { state: "withheld" } })).toMatchObject({ rows: [], withheld: true });
+});
+
+const schedule = {
+  id: "s",
+  name: "Upkeep",
+  brief: "Check updates",
+  rule: { every: "day", at: "09:00", timeZone: "UTC" },
+  nextAt: null,
+} as const;
+const scheduleForm = (held: HqScheduleView) =>
+  renderToStaticMarkup(
+    createElement(AppSchedulesView, { name: "App", controls: controls([held]) }),
+  );
+
+// witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | "The last run is unknown." → "It has not run yet."
+it("AK-RUNUNKNOWN: Without a last run from HQ the schedule and its source row say the result is unknown.", () => {
+  for (const page of [list({ schedules: known([schedule]) }), scheduleForm(schedule)]) {
+    expect(page).toContain("The last run is unknown.");
+    expect(page).not.toContain("Paused");
+    expect(page).not.toContain("Run it in my name");
+  }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | act === "adopt" → act !== "adopt"
+it("AK-ADOPT: The refreshed schedule shows the next run and retires the adopting Admin’s offer.", () => {
+  const read = Schema.decodeUnknownSync(HqScheduleView);
+  const before = read({ ...schedule, ...stoppedSchedule });
+  expect(scheduleForm(before)).toContain("Run it in my name");
+  const after = read({ ...before, may: [], nextAt: "2027-01-04T09:00:00Z" });
+  for (const page of [scheduleForm(after), list({ schedules: known([after]) })]) {
+    expect(page).toContain(stoppedSchedule.stands.line);
+    expect(page).toContain("Next ");
+    expect(page).not.toContain("Run it in my name");
+  }
+  expect(scheduleForm(after)).toContain("Delete");
 });

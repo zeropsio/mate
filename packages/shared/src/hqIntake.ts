@@ -267,6 +267,7 @@ export const HqScheduleRule = Schema.Struct({
 export type HqScheduleRule = typeof HqScheduleRule.Type;
 
 export const HqScheduleRequest = Schema.Struct({
+  card: Schema.NullOr(TrimmedNonEmptyString),
   name: TrimmedNonEmptyString,
   brief: TrimmedNonEmptyString,
   rule: HqScheduleRule,
@@ -278,7 +279,20 @@ export const HqScheduleView = Schema.Struct({
   name: Schema.String,
   brief: Schema.String,
   rule: HqScheduleRule,
-  /** When it is next due, ISO; null while paused. */
+  card: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  last: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        due: Schema.String,
+        became: Schema.Literals(["ran", "earlier-running", "maker-left", "maker-may-not"]),
+        taskId: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
+  stands: Schema.optionalKey(Says),
+  may: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ act: Schema.Literal("adopt"), basis: Schema.Literal("1") })),
+  ),
   nextAt: Schema.NullOr(Schema.String),
 });
 export type HqScheduleView = typeof HqScheduleView.Type;

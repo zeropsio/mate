@@ -32,7 +32,7 @@ import type {
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { letGoAfterHandOver } from "./useDetailHolds";
@@ -130,9 +130,39 @@ function useAppHost(appId: string | null, scheduleCard?: string) {
 export function useAppTaskSource<F extends AppSetting>(
   family: F,
   appId: string | null,
-  scheduleCard?: string,
 ): TaskSourceControls<F> {
-  const { host, key } = useAppHost(appId, scheduleCard);
+  return useAppSource(family, useAppHost(appId));
+}
+
+export function useScheduleCard(
+  appId: string | null,
+  card: string,
+  approved: boolean,
+  readDecision: () => void,
+) {
+  const target = useAppHost(appId, card);
+  const controls = useAppSource("hqAppSchedules", target, readDecision);
+  const { host, key } = target;
+  const [baseline, setBaseline] = useState<{
+    key: typeof key;
+    host: typeof host;
+    after: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!approved || host === null || key === null) return;
+    setBaseline({ key, host, after: host.schedulesAfterDecision(key) });
+  }, [approved, host, key]);
+  return {
+    controls,
+    after: baseline?.key === key && baseline.host === host ? baseline.after : null,
+  };
+}
+
+function useAppSource<F extends AppSetting>(
+  family: F,
+  { host, key }: ReturnType<typeof useAppHost>,
+  readDecision?: () => void,
+): TaskSourceControls<F> {
   const read = useProjection(
     taskSourceSetting,
     key === null ? null : { family, ...key },
@@ -151,7 +181,10 @@ export function useAppTaskSource<F extends AppSetting>(
   return {
     read,
     write: (change) => {
-      if (host !== null && key !== null) void host.write(key, change);
+      if (host === null || key === null) return;
+      const sent = host.write(key, change);
+      if (change.kind === "schedule-make" && change.request.card !== null && readDecision)
+        void sent.finally(readDecision);
     },
     again: () => {
       if (host !== null && key !== null) host.again(family, key);

@@ -10,6 +10,8 @@ import { scheduleDays } from "@t3tools/shared/scheduleWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqScheduleRule,
+  HqScheduleRequest,
+  HqScheduleView,
   HqSlackChannels,
   HqSlackView,
   HqTaskLimitsView,
@@ -92,9 +94,28 @@ export function scheduleLine(rule: HqScheduleRule): string {
   return `${days[0]!.toUpperCase()}${days.slice(1)} at ${rule.at}, ${rule.timeZone}`;
 }
 
-/** When a schedule runs next, in the viewer's words for a moment (`moment`); or that it rests. */
-export function scheduleNextLine(nextAt: string | null, moment: (iso: string) => string): string {
-  return nextAt === null ? "Paused" : `Next ${moment(nextAt)}`;
+export function scheduleFormRequest(
+  fields: Omit<HqScheduleRequest, "card">,
+  initial?: HqScheduleRequest,
+): HqScheduleRequest {
+  return { ...fields, card: initial?.card ?? null };
+}
+
+export function scheduleReading(schedule: HqScheduleView) {
+  const status = schedule.stands?.line.trim()
+    ? schedule.stands
+    : {
+        label: "Unknown",
+        line: "The last run is unknown.",
+        tone: "neutral" as const,
+      };
+  return {
+    label: status.label,
+    line: status.line,
+    tone: status.tone,
+    policy: null,
+    nextAt: schedule.nextAt,
+  };
 }
 
 /** What a write under way says on its press's line. */
@@ -120,6 +141,8 @@ export function workingWords(verb: TaskSourceWrite["kind"]): string {
     case "webhook-make":
     case "schedule-make":
       return "Making…";
+    case "schedule-adopt":
+      return "Taking over…";
     case "webhook-delete":
     case "schedule-delete":
       return "Deleting…";

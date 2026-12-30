@@ -555,6 +555,7 @@ function scheduleCards() {
         {
           kind: "schedule-make",
           request: {
+            card: `schedule:p:t:${name}`,
             name,
             brief: made.brief,
             rule: name === "A" ? { ...rule, timeZone: "Europe/Unknown" } : rule,
@@ -598,8 +599,8 @@ it("AD-SCHEDULE: Each schedule card keeps its own answer when another card in th
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts | && shown && !refreshed → && shown && !refreshed && fact.kind === "known"
-it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card keeps the accepted rule.", async () => {
+// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts | const shown = refreshed || → const shown = refreshed &&
+it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card knows the make succeeded.", async () => {
   const cards = scheduleCards();
   try {
     await cards.press("B");
@@ -608,9 +609,74 @@ it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card ke
       new HqError({ ...refusal, kind: "refused", message: hqRefusalWords(refusal) }),
     );
     await cards.refreshed();
-    expect(cards.action("B").acceptedSchedule).toEqual(cards.made.rule);
+    expect(cards.action("B")).toEqual({ kind: "done", verb: "schedule-make" });
   } finally {
     cards.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | api.adoptSchedule(appId, write.scheduleId, write.basis) → api.adoptSchedule(appId, appId, write.basis)
+it("AD-ADOPT: After adoption, a conflict or a lost answer, a delayed list cannot restore the old offer.", async () => {
+  for (const answer of ["accepted", "conflict", "lost"]) {
+    const store = makeAccountStore(AtomRegistry.make());
+    const earlier = Promise.withResolvers<readonly HqScheduleView[]>();
+    const started = Promise.withResolvers<void>();
+    const adopted = {
+      id: "s",
+      name: "Upkeep",
+      brief: "Check updates",
+      rule: { every: "day", at: "09:00", timeZone: "UTC" },
+      nextAt: "2027-01-04T09:00:00Z",
+      may: [],
+    } as const;
+    const before = { ...adopted, nextAt: null, may: [{ act: "adopt", basis: "1" }] } as const;
+    let sent: readonly string[] | undefined;
+    const sources = makeTaskSourceSettings({
+      store,
+      makeId: () => "request",
+      api: hqOf({
+        schedules: async () => {
+          if (sent) return [adopted];
+          started.resolve();
+          return earlier.promise;
+        },
+        adoptSchedule: async (...args) => {
+          sent = args;
+          if (answer === "conflict")
+            throw new HqError({
+              kind: "refused",
+              status: 409,
+              code: "conflict",
+              reason: "schedule_changed",
+              message: "Changed",
+            });
+          if (answer === "lost")
+            throw new HqError({ kind: "uncertain", code: "network", message: "Lost" });
+          return adopted;
+        },
+      }),
+    });
+    const family = "hqAppSchedules";
+    const release = sources.demandApp(family, APP);
+    try {
+      await started.promise;
+      const after = answer === "accepted" ? sources.schedulesAfterDecision(APP) : 0;
+      await sources.write(APP, {
+        kind: "schedule-adopt",
+        scheduleId: before.id,
+        basis: before.may[0].basis,
+      });
+      expect(sent).toEqual([APP.appId, before.id, "1"]);
+      earlier.resolve([before]);
+      await until(store, () => streamOf(store.state(), settingScope(family, APP)).phase === "live");
+      const { setting } = taskSourceSetting.derive(readsOfState(store.state()), { family, ...APP });
+      expect(setting).toMatchObject({ state: "known", held: [adopted] });
+      expect(setting.state === "known" && setting.sequence).toBeGreaterThan(after);
+    } finally {
+      release();
+      sources.close();
+      store.close();
+    }
   }
 });
 

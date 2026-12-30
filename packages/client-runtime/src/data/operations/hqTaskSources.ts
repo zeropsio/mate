@@ -47,6 +47,7 @@ export type TaskSourceWrite =
   | { readonly kind: "webhook-make"; readonly name: string }
   | { readonly kind: "webhook-delete"; readonly webhookId: string }
   | { readonly kind: "schedule-make"; readonly request: HqScheduleRequest }
+  | { readonly kind: "schedule-adopt"; readonly scheduleId: string; readonly basis: "1" }
   | { readonly kind: "schedule-delete"; readonly scheduleId: string }
   | { readonly kind: "task-limits"; readonly limits: HqTaskLimitsRequest }
   /** One of an application's tasks stopped from its board. */
@@ -157,6 +158,7 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
     case "webhook-delete":
       return "hqAppWebhooks";
     case "schedule-make":
+    case "schedule-adopt":
     case "schedule-delete":
       return "hqAppSchedules";
     case "task-limits":

@@ -16,7 +16,11 @@ import type {
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
-import { slackChannelChoices, type slackRefusal } from "../../settings/taskSourcesSettings.logic";
+import {
+  scheduleReading,
+  slackChannelChoices,
+  type slackRefusal,
+} from "../../settings/taskSourcesSettings.logic";
 import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
 
 /**
@@ -221,6 +225,7 @@ export function sourceRows(reads: SourceReads): {
         id: schedule.id,
         title: schedule.name,
         detail: scheduleWhen(schedule.rule),
+        reading: scheduleReading(schedule),
         meta: null,
       });
   const reading =

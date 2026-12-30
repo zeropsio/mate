@@ -21,10 +21,10 @@ import type { ChatMessage } from "~/types";
 import { useAddAutomatedMates } from "~/zerops/newMate";
 import { scheduleAsksSetAside } from "~/zerops/scheduleAsksSetAside";
 import { useAddMateOffer } from "~/zerops/useHqOffers";
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { scheduleLine } from "../settings/taskSourcesSettings.logic";
+import { Problem } from "../settings/automationParts";
+import { scheduleFormRequest, scheduleLine } from "../settings/taskSourcesSettings.logic";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Fact, Facts } from "../ui/facts";
@@ -33,7 +33,7 @@ import { useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutoma
 import { SourceForm, sourceFormTitle } from "../zerops/projectAutomation/TaskSourcesPage";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "../ui/sheet";
 import { hostTimeZone } from "@t3tools/shared/dateWords";
-import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
+import { AppSchedulesView, ScheduleDetails } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
 import { type SchedulePress, useScheduleAsk } from "./scheduleAsk.logic";
@@ -90,16 +90,16 @@ function ScheduleAskCard({
   const addAutomatedMates = useAddAutomatedMates();
   const navigate = useNavigate();
   const setAside = use(ScheduleAskContext).has(ask.key);
-  const [editing, setEditing] = useState(false);
-  const form = useAppTaskSource("hqAppSchedules", editing ? appId : null);
+  const [editing, setEditing] = useState<HqScheduleRequest | null>(null);
   const [zone] = useState(hostTimeZone);
-  const { request, made, press, create, forget } = useScheduleAsk(ask, {
+  const { request, made, press, create, controls } = useScheduleAsk(ask, {
     appId,
     lists: schedule,
     projectId: mate?.projectId,
     threadRef,
     zone,
   });
+  if (editing?.card && (made || editing.card !== request.card)) setEditing(null);
   // A Mate HQ names a project of but no application yet is unread, not in no project.
   const project =
     mate === undefined
@@ -116,6 +116,7 @@ function ScheduleAskCard({
         ask={ask}
         automatedMates={automatedMates}
         made={made}
+        controls={controls}
         mate={mate?.name}
         onAddAutomatedMates={
           groupId !== null && addOffer(groupId).kind === "allowed"
@@ -126,9 +127,7 @@ function ScheduleAskCard({
         }
         onCreate={create}
         onEdit={() => {
-          // What the form makes is its own write: this card's press no longer stands for it.
-          forget();
-          setEditing(true);
+          setEditing(made === "deleted" ? scheduleFormRequest(request) : request);
         }}
         onNotNow={() => {
           // The words lead, so the conversation reads them back; anything typed goes with them.
@@ -146,15 +145,15 @@ function ScheduleAskCard({
         request={request}
         setAside={setAside}
       />
-      {editing ? (
+      {editing && schedule ? (
         <ScheduleFormSheet
           onClose={() => {
-            setEditing(false);
+            setEditing(null);
           }}
         >
           <AppSchedulesView
-            controls={form}
-            initial={request}
+            controls={controls}
+            initial={editing}
             name={
               project === null || project === undefined || project === "" ? "This project" : project
             }
@@ -213,6 +212,7 @@ export function ScheduleAskCardView({
   admin,
   automatedMates,
   made,
+  controls,
   press,
   setAside,
   onCreate,
@@ -228,6 +228,7 @@ export function ScheduleAskCardView({
   /** An Owner or Admin: who may add a schedule. */
   readonly admin: boolean;
   readonly automatedMates: number | null;
+  readonly controls: ReturnType<typeof useScheduleAsk>["controls"];
   readonly made: ReturnType<typeof useScheduleAsk>["made"];
   readonly press: SchedulePress;
   readonly setAside: boolean;
@@ -247,7 +248,7 @@ export function ScheduleAskCardView({
       : made === "created"
         ? { kind: "done", words: "Schedule created", told: null }
         : made !== null && made !== undefined
-          ? { kind: "done", words: `Scheduled · ${scheduleLine(made.rule)}`, told: null }
+          ? { kind: "done", words: "Made.", told: null }
           : setAside
             ? { kind: "notNow", words: "Not now" }
             : project === null
@@ -296,8 +297,8 @@ export function ScheduleAskCardView({
             ) : state.kind === "done" ? (
               <InlineButton onClick={onOpenAutomation}>Open in Automation</InlineButton>
             ) : state.kind === "failed" && press.kind === "refused" ? (
-              <Button onClick={onCreate} size="md" variant="secondary">
-                Try again
+              <Button onClick={onEdit} size="md" variant="secondary">
+                Edit…
               </Button>
             ) : undefined
           }
@@ -324,7 +325,12 @@ export function ScheduleAskCardView({
       where={named === undefined ? null : { scope: "project", detail: named }}
       why={live && ask.why !== undefined ? { who: name, words: ask.why } : null}
     >
-      {live ? (
+      {made && typeof made === "object" ? (
+        <>
+          <ScheduleDetails schedule={made} controls={controls} />
+          {controls.read.action.verb === "schedule-adopt" && <Problem read={controls.read} />}
+        </>
+      ) : live ? (
         <div className="mt-1 grid min-w-0 gap-4">
           <section className="grid min-w-0 gap-1">
             <Text render={<h3 />} variant="label">

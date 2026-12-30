@@ -88,6 +88,7 @@ import {
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import "../index.css";
+import { stoppedSchedule } from "./taskSources.fixtures";
 import { startAskFixtures } from "./startAsk.fixtures";
 
 const params = new URLSearchParams(location.search);
@@ -1707,13 +1708,15 @@ const SCHEDULE_ASK = agentCard(
     at: "03:00",
   }),
 )!;
-const SCHEDULE_REQUEST = scheduleAskRequest(SCHEDULE_ASK, "Europe/Prague");
+const SCHEDULE_REQUEST = scheduleAskRequest(SCHEDULE_ASK, "Europe/Prague", "p", "t");
 
 type ScheduleAskState =
   | "ready"
   | "none"
   | "working"
   | "made"
+  | "stopped"
+  | "created"
   | "deleted"
   | "refused"
   | "member"
@@ -1722,7 +1725,9 @@ const SCHEDULE_ASK_STATES: ReadonlyArray<readonly [ScheduleAskState, string]> = 
   ["ready", "Waiting"],
   ["none", "No automated Mates"],
   ["working", "Creating"],
-  ["made", "Created"],
+  ["made", "Made"],
+  ["stopped", "Stopped"],
+  ["created", "Decision only"],
   ["deleted", "Deleted since"],
   ["refused", "Refused"],
   ["member", "Not an Admin"],
@@ -1742,6 +1747,26 @@ function ScheduleSetUp() {
     () => SCHEDULE_ASK_STATES.find(([id]) => id === params.get("schedule"))?.[0] ?? "ready",
   );
   const [editing, setEditing] = useState(params.get("schedule") === "edit");
+  const schedule = {
+    ...SCHEDULE_REQUEST,
+    id: "s",
+    nextAt: state === "stopped" ? null : "2027-01-04T02:00:00Z",
+    ...(state === "stopped" ? stoppedSchedule : {}),
+  };
+  const controls = {
+    read: {
+      setting: {
+        state: "known",
+        held: state === "made" || state === "stopped" ? [schedule] : [],
+        stale: false,
+        checking: false,
+      },
+      action: { kind: "idle" },
+      revealed: null,
+    },
+    write: () => undefined,
+    again: () => undefined,
+  } as const;
   return (
     <Specimen
       chips={
@@ -1758,11 +1783,12 @@ function ScheduleSetUp() {
         admin={state !== "member"}
         ask={SCHEDULE_ASK}
         automatedMates={state === "none" ? 0 : 2}
+        controls={controls}
         made={
-          state === "made"
-            ? { rule: SCHEDULE_REQUEST.rule }
-            : state === "deleted"
-              ? "deleted"
+          state === "made" || state === "stopped"
+            ? schedule
+            : state === "deleted" || state === "created"
+              ? state
               : undefined
         }
         mate={MATE}
@@ -1786,16 +1812,8 @@ function ScheduleSetUp() {
           }}
         >
           <AppSchedulesView
-            controls={{
-              read: {
-                setting: { state: "known", held: [], stale: false, checking: false },
-                action: { kind: "idle" },
-                revealed: null,
-              },
-              write: () => undefined,
-              again: () => undefined,
-            }}
-            initial={SCHEDULE_REQUEST}
+            controls={controls}
+            initial={state === "deleted" ? { ...SCHEDULE_REQUEST, card: null } : SCHEDULE_REQUEST}
             name="Acme store"
           />
         </ScheduleFormSheet>

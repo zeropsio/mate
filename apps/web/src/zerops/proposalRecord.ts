@@ -578,7 +578,7 @@ export function useProposalDecisions(
 interface ProposalDecisionHandle extends ProposalRecordEntry {
   /** HQ is not open here yet: nothing can be decided. */
   readonly unreachable: boolean;
-  /** Asks HQ again what was decided of it, after a read HQ did not answer (`unread`). */
+  /** Reads the decision again, including after a write whose answer was lost. */
   readonly readAgain: () => void;
   /** Records `next`; null once HQ took it, else why not (`makeProposalRecord`'s `record`). */
   readonly record: (next: ProposalDecision) => Promise<string | null>;
@@ -640,8 +640,8 @@ export function useProposalDecision(
     [at, id, projectId],
   );
   const readAgain = useCallback(() => {
-    if (at !== null) void record.read(at, [id]);
-  }, [at, id]);
+    if (at !== null && drawn.generation === record.drawing().generation) void record.reread(at, id);
+  }, [at, id, drawn.generation]);
   const write = useCallback(
     async (next: ProposalDecision) =>
       at === null || projectId === undefined

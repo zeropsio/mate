@@ -256,6 +256,7 @@ export function makeTaskSourceSettings(options: {
     const release = reads.demand(spec);
     if (
       spec.family === "hqAppWebhooks" ||
+      spec.family === "hqAppSchedules" ||
       spec.family === "hqAppDiscord" ||
       spec.family === "hqAppSlack" ||
       spec.family === "hqSlack" ||
@@ -597,6 +598,12 @@ export function makeTaskSourceSettings(options: {
     demandRepo: (family: RepoSetting, key: RepoSettingKey) =>
       demandFollowed(specOf(family, key), key),
     wantTask,
+    schedulesAfterDecision: (key: AppSettingKey) => {
+      const spec = specOf("hqAppSchedules", key);
+      const after = reads.started(spec);
+      reads.again(spec);
+      return after;
+    },
     again: (family: TaskSourceSetting, key: SettingKey) =>
       reads.again(specOf(family, key as never)),
     write,
