@@ -48,7 +48,15 @@ const RECORD: ComputerRecord = { id: "0123456789abcdef", computer, person: EVA, 
 /** Zerops of the test's own: `keys` is what it lists, and it answers while it is `up`. */
 const zerops = () => {
   const keys = new Set<string>();
-  const world = { keys, up: true, reads: 0, owner: EVA as MateOwner, silentAfterRemoval: false };
+  const peers = new Map<string, { ipv4: string; ipv6: string }>();
+  const world = {
+    keys,
+    peers,
+    up: true,
+    reads: 0,
+    owner: EVA as MateOwner,
+    silentAfterRemoval: false,
+  };
   return world;
 };
 
@@ -78,7 +86,15 @@ const entryOver = (
         if (!world.up) return undefined;
         return {
           project: { publicKey: keyOf(9) },
-          peers: [...keys].map((publicKey) => ({ publicKey, ipv4: {}, setup: "a whole config" })),
+          peers: [...keys].map((publicKey) => {
+            const peer = world.peers.get(publicKey);
+            return {
+              publicKey,
+              ipv4: { assignedIpAddress: peer?.ipv4 },
+              ipv6: peer && { assignedIpAddress: peer.ipv6 },
+              setup: "a whole config",
+            };
+          }),
         };
       }),
       remove: (key) =>
@@ -122,6 +138,142 @@ const WAY = {
   answer: "way",
   way: { project: { publicKey: keyOf(9) }, peer: { publicKey: MINE, ipv4: {} } },
 } as const;
+
+const withAddresses = () => {
+  const world = zerops();
+  world.peers.set(MINE, { ipv4: "10.0.0.5/32", ipv6: "fda0::5/128" });
+  world.peers.set(THEIRS, { ipv4: "10.0.0.6", ipv6: "fda0::6" });
+  return world;
+};
+
+const addresses = (paths: ReturnType<typeof computerPaths>) =>
+  NodeFS.existsSync(paths.addresses)
+    ? JSON.parse(NodeFS.readFileSync(paths.addresses, "utf8"))
+    : undefined;
+
+// witness: apps/server/src/zerops/computer/entry.ts | [peer["ipv4"], peer["ipv6"]] → [peer["ipv4"]]
+it.effect(
+  "YC-ADDRESSES: When the Mate answers with the way, both addresses of the listed computer are on disk without prefix lengths",
+  () =>
+    Effect.gen(function* () {
+      const { service, paths, keys, word, ask } = yield* entryOver(withAddresses());
+      expect(addresses(paths)).toBeUndefined();
+      yield* ask(MINE, yield* word);
+      yield* service.letIn(MINE);
+      keys.add(MINE);
+      expect((yield* ask(MINE, undefined)).answer).toBe("way");
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+      expect(NodeFS.statSync(paths.addresses).mode & 0o777).toBe(0o600);
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/entry.ts | allowed && !unique.has(canonical) → allowed
+it.effect(
+  "YC-UNIQUE: Only a listed key let in here contributes addresses, and each must belong to just one peer",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { service, paths, keys, word, ask } = yield* entryOver(world);
+      yield* ask(MINE, yield* word);
+      yield* service.letIn(MINE);
+      keys.add(THEIRS);
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: [] });
+      world.peers.set(THEIRS, { ipv4: "10.0.0.5", ipv6: "fda0::6" });
+      keys.add(MINE);
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["fda0::5"] });
+      world.peers.set(THEIRS, { ipv4: "10.0.0.6", ipv6: "FDA0:0:0:0:0:0:0:5" });
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5"] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (kept) yield* saveAddresses; → if (!kept) yield* saveAddresses;
+it.effect(
+  "YC-ADDRESSDECISION: While Zerops is silent each decision updates just that computer's addresses from the last readable list",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { service, paths, keys, word, ask, changed } = yield* entryOver(world);
+      keys.add(THEIRS);
+      keys.add(MINE);
+      yield* ask(MINE, yield* word);
+      yield* service.letIn(MINE);
+      yield* service.wayOf(MINE);
+      world.up = false;
+      yield* ask(THEIRS, yield* word);
+      yield* service.letIn(THEIRS);
+      expect(addresses(paths)).toEqual({
+        addresses: ["10.0.0.5", "10.0.0.6", "fda0::5", "fda0::6"],
+      });
+      yield* service.refuse(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.6", "fda0::6"] });
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.6", "fda0::6"] });
+      endKey(paths, THEIRS);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(addresses(paths)).toEqual({ addresses: [] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (lastReadable === undefined && keys.size > 0) return Effect.void; →
+it.effect(
+  "YC-ADDRESSRESTART: A restart keeps the file until Zerops answers or the last key is taken back",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const first = yield* entryOver(world);
+      yield* first.ask(MINE, yield* first.word);
+      yield* first.press(MINE);
+      yield* first.service.wayOf(MINE);
+      world.up = false;
+      const { paths, service } = yield* entryOver(world, first.paths);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+      yield* service.refuse(MINE);
+      expect(addresses(paths)).toEqual({ addresses: [] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (NodeUtil.isDeepStrictEqual(previous, addresses)) return Effect.void; →
+it.effect(
+  "YC-ADDRESSWRITE: The same list leaves the file in place and restores it if it is missing",
+  () =>
+    Effect.gen(function* () {
+      const { service, paths, word, ask, press } = yield* entryOver(withAddresses());
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+      const before = NodeFS.statSync(paths.addresses).ino;
+      yield* service.wayOf(MINE);
+      expect(NodeFS.statSync(paths.addresses).ino).toBe(before);
+      NodeFS.rmSync(paths.addresses);
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | const file = paths.addresses; → if (warned.size > 0) return Effect.void; const file = paths.addresses;
+it.effect(
+  "YC-ADDRESSRETRY: A failed file write leaves the press and answer intact and the next look writes the addresses",
+  () =>
+    Effect.gen(function* () {
+      const { service, paths, word, ask, keys, changed } = yield* entryOver(withAddresses());
+      const next = `${paths.addresses}.new`;
+      NodeFS.mkdirSync(next);
+      yield* ask(MINE, yield* word);
+      expect(yield* service.letIn(MINE)).toBeUndefined();
+      keys.add(MINE);
+      expect((yield* ask(MINE, undefined)).answer).toBe("way");
+      NodeFS.rmdirSync(next);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+    }),
+);
 
 // witness: apps/server/src/zerops/computer/entry.ts | return found.asked.ask.key === key ? "waits" : "used"; → return "waits";
 it.effect(

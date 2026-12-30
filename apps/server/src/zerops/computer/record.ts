@@ -64,6 +64,7 @@ export const computerPaths = (baseDir: string) => {
     ended: (id: string) => `${dir}/${id}.ended`,
     /** What the person decided about each computer's key: let in, or taken back (`entry.ts`). */
     keys: `${dir}/keys`,
+    addresses: `${baseDir}/computer-addresses.json`,
   };
 };
 export type ComputerPaths = ReturnType<typeof computerPaths>;

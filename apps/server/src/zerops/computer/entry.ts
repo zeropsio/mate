@@ -9,6 +9,7 @@
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 
 import { type ZeropsComputerAsk, ZeropsComputerSystem } from "@t3tools/contracts";
 import { isComputerKey } from "@t3tools/shared/computerKey";
@@ -130,6 +131,27 @@ export const wayIn = (body: unknown, key: string): Way | "unreadable" | undefine
   if (!isObject(peer)) return undefined;
   const { publicKey, ipv4, ipv6 } = peer;
   return { project: body["project"], peer: { publicKey, ipv4, ipv6 } };
+};
+
+export const addressesOf = (body: unknown, keys: ReadonlySet<string>): string[] => {
+  if (!isObject(body) || !isObject(body["project"]) || !Array.isArray(body["peers"])) return [];
+  const unique = new Map<string, string | undefined>();
+  for (const peer of body["peers"]) {
+    if (!isObject(peer)) continue;
+    const allowed = typeof peer["publicKey"] === "string" && keys.has(peer["publicKey"]);
+    for (const family of [peer["ipv4"], peer["ipv6"]]) {
+      if (!isObject(family)) continue;
+      const assigned = family["assignedIpAddress"];
+      if (typeof assigned !== "string") continue;
+      const [address] = assigned.split("/", 1);
+      if (!address || address.includes("%") || !NodeNet.isIP(address)) continue;
+      const canonical = NodeNet.isIPv6(address)
+        ? new NodeNet.SocketAddress({ address, family: "ipv6" }).address
+        : address;
+      unique.set(canonical, allowed && !unique.has(canonical) ? address : undefined);
+    }
+  }
+  return [...unique.values()].filter((address) => address !== undefined).sort();
 };
 
 /** The person let a computer in with this key. */

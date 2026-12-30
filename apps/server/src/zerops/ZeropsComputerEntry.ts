@@ -7,6 +7,7 @@
  *
  * @module ZeropsComputerEntry
  */
+import * as NodeFS from "node:fs";
 import * as NodeUtil from "node:util";
 
 import type {
@@ -18,7 +19,9 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
@@ -27,6 +30,7 @@ import { ServerConfig } from "../config.ts";
 import { readComputerRecords } from "./computer/attach.ts";
 import { forgetComputer } from "./computer/client.ts";
 import {
+  addressesOf,
   type Answer,
   type Asking,
   decidedKeys,
@@ -61,6 +65,12 @@ const LOOK_LATER = "1 hour";
 const NOT_ASKING = "It no longer asks. Paste a new line on that computer.";
 const NO_OWNER_YET = "The Mate doesn't know yet whose it is. Try again in a moment.";
 const NOT_KEPT = "The Mate could not write it down, so nothing changed. Try again.";
+
+const AddressFile = Schema.fromJsonString(
+  Schema.Struct({ addresses: Schema.Array(Schema.String) }),
+);
+const decodeAddresses = Schema.decodeUnknownOption(AddressFile);
+const encodeAddresses = Schema.encodeSync(AddressFile);
 
 export interface EntryOptions {
   readonly paths: ComputerPaths;
@@ -104,6 +114,45 @@ export const make = (options: EntryOptions) =>
     let listed: { readonly at: number; readonly body: unknown } | undefined;
     /** The last list that was one: what the page shows never waits for Zerops. */
     let lastList: unknown;
+    // A removal clears the page's list. The watcher still needs the other computers' addresses.
+    let lastReadable: unknown;
+    const warned = new Set<string>();
+    const saveAddresses = Effect.suspend(() => {
+      const file = paths.addresses;
+      try {
+        const decisions = decidedKeys(paths);
+        const keys = new Set(
+          decisions.flatMap(({ key, decided }) => (isLetIn(decided) ? [key] : [])),
+        );
+        if (lastReadable === undefined && keys.size > 0) return Effect.void;
+        const exists = NodeFS.existsSync(file);
+        if (!exists && decisions.length === 0) return Effect.void;
+        const previous = exists
+          ? Option.getOrUndefined(decodeAddresses(NodeFS.readFileSync(file, "utf8")))?.addresses
+          : undefined;
+        const addresses = addressesOf(lastReadable, keys);
+        if (NodeUtil.isDeepStrictEqual(previous, addresses)) return Effect.void;
+        const next = encodeAddresses({ addresses });
+        try {
+          NodeFS.writeFileSync(`${file}.new`, next, { mode: 0o600 });
+          NodeFS.renameSync(`${file}.new`, file);
+        } catch (error) {
+          if (
+            (error as NodeJS.ErrnoException).code === "ENOSPC" &&
+            previous?.some((address) => !addresses.includes(address))
+          ) {
+            NodeFS.truncateSync(file);
+          }
+          throw error;
+        }
+        return Effect.void;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "unknown";
+        if (warned.has(code)) return Effect.void;
+        warned.add(code);
+        return Effect.logWarning(`zerops computers: could not update ${file} (${code})`);
+      }
+    });
 
     /** For the page: what cannot be read just now is no yes to show. */
     const decided = () => {
@@ -156,8 +205,12 @@ export const make = (options: EntryOptions) =>
             if (listed === undefined || at - listed.at >= keptMs) {
               const body = yield* options.list;
               listed = { at, body };
-              if (wayIn(body, "") !== "unreadable") lastList = body;
+              if (wayIn(body, "") !== "unreadable") {
+                lastList = body;
+                lastReadable = body;
+              }
             }
+            yield* saveAddresses;
             return listed.body;
           }),
         )
@@ -202,6 +255,7 @@ export const make = (options: EntryOptions) =>
 
     /** One look at Zerops' list; says whether it is worth another one soon. */
     const look = Effect.gen(function* () {
+      yield* saveAddresses;
       if (decidedKeys(paths).length === 0) return false;
       let body = yield* read(0);
       const kept = keysKept();
@@ -215,6 +269,7 @@ export const make = (options: EntryOptions) =>
         // A press that never reached Zerops lets nobody in later.
         if (isLetIn(decided) && !listedNow && !kept.has(key) && now() - decided.at >= TAKEN_MS) {
           endKey(paths, key, now());
+          yield* saveAddresses;
         }
         if (decided !== "ended" || !listedNow) continue;
         again = true;
@@ -290,6 +345,7 @@ export const make = (options: EntryOptions) =>
                 return false;
               }
             });
+            if (kept) yield* saveAddresses;
             yield* say;
             return kept ? undefined : { refused: NOT_KEPT };
           }),
@@ -300,6 +356,7 @@ export const make = (options: EntryOptions) =>
           const decided = decidedOn(paths, key);
           if (decided === undefined && !asking().some((ask) => ask.key === key)) return;
           yield* Effect.sync(() => endKey(paths, key, now()));
+          yield* saveAddresses;
           yield* say;
           // It came just as it was taken back.
           for (const { id, key: with_ } of readComputerRecords(paths).computers) {
