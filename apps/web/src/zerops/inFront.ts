@@ -3,7 +3,14 @@
  * conversation, a photo shared to its message. What stands open over the conversation folds. And
  * whether the person sees a conversation now, so that nothing rings for it.
  */
-import { useCallback, useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type RefObject,
+} from "react";
 import { create } from "zustand";
 
 import { useIsMobile } from "../hooks/useMediaQuery";
@@ -23,10 +30,19 @@ export function coverConversation(): () => void {
   };
 }
 
-/** On a phone what is `open` hides the conversation under it; on a wider screen it stays in sight. */
-export function useCoversConversation(open: boolean): void {
-  const hides = useIsMobile() && open;
-  useEffect(() => (hides ? coverConversation() : undefined), [hides]);
+type Surface = "menu" | "sheet" | "inline";
+
+export function hidesConversation(surface: Surface, mobile: boolean, maximized: boolean): boolean {
+  return surface === "menu" ? mobile : surface === "sheet" || maximized;
+}
+
+export function useCoversConversation(
+  open: boolean,
+  surface: Surface = "menu",
+  maximized = false,
+): void {
+  const hides = hidesConversation(surface, useIsMobile(), maximized) && open;
+  useLayoutEffect(() => (hides ? coverConversation() : undefined), [hides]);
 }
 
 /** Whether this page shows the conversation, `<environment>/<thread>`, with nothing over it. */
@@ -41,20 +57,16 @@ export const mayFold = (
   panel: { readonly querySelector: (selectors: string) => unknown } | null,
 ): boolean => !written && panel?.querySelector("iframe") == null;
 
-/**
- * Folds what stands open over the conversation as something is asked in front; written in since it
- * opened or framing a page (in `panel`), it stays, as its words are kept nowhere else. It takes the
- * returned `onInput`.
- */
+/** Keep drafts when a notification opens. A sheet reports input through the returned handler. */
 export function useFoldsForAsk(
   open: boolean,
   fold: () => void,
-  panel?: RefObject<HTMLElement | null>,
+  sheet?: RefObject<HTMLElement | null>,
 ): () => void {
-  useCoversConversation(open);
+  useCoversConversation(open, sheet ? "sheet" : "menu");
   const written = useRef(false);
   const asked = useEffectEvent(() => {
-    if (open && mayFold(written.current, panel?.current ?? null)) fold();
+    if (open && mayFold(written.current, sheet?.current ?? null)) fold();
   });
   useEffect(() => {
     written.current = false;

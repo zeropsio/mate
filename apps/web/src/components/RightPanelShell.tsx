@@ -11,6 +11,7 @@ import {
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";
+import { useCoversConversation } from "~/zerops/inFront";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
 import { usePanelGlide, usePanelSpread } from "./rightPanelGlide";
@@ -163,6 +164,7 @@ export function PreviewPanelShell(props: {
     props.aloneWhereNarrow === true &&
     rowWidth !== undefined &&
     !designFitsBeside(rowWidth);
+  useCoversConversation(isInline && !props.aside, "inline", props.maximized || alone);
   usePanelSpread(
     hostRef,
     isInline && props.maximized === true,

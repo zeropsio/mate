@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vite-plus/test";
 import { conversationAsked, seesMessage } from "../appShell/bell.logic";
 import { hearWorker } from "../appShell/notificationPress";
-import { coverConversation, mayFold } from "./inFront";
+import { coverConversation, hidesConversation, mayFold } from "./inFront";
 
 const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {
@@ -19,6 +19,21 @@ it("CDS-FRAMEDWORDS: What stands open folds for a shared photo or a pressed noti
   expect(mayFold(false, panel(null))).toBe(true);
   expect(mayFold(true, panel(null))).toBe(false);
   expect(mayFold(false, panel("iframe"))).toBe(false);
+});
+
+// witness: apps/web/src/zerops/inFront.ts | surface === "menu" ? mobile : surface === "sheet" || maximized → mobile
+it("CDS-PANELCOVER: A sheet or a maximized panel hides the conversation at any width; breaks: a question stays silent behind a tablet's panel.", () => {
+  const table = [
+    ["menu", true, false, true],
+    ["menu", false, false, false],
+    ["sheet", true, false, true],
+    ["sheet", false, false, true],
+    ["inline", false, false, false],
+    ["inline", false, true, true],
+  ] as const;
+  for (const [surface, mobile, maximized, hidden] of table) {
+    expect(hidesConversation(surface, mobile, maximized)).toBe(hidden);
+  }
 });
 
 // witness: apps/web/src/zerops/inFront.ts | covers === 0 && → covers >= 0 &&
