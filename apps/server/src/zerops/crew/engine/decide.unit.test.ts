@@ -6436,6 +6436,46 @@ it("CD-LONGPIECE: A piece its builder has worked on for two hours in a run goes 
   expect([askedAfter(1), askedAfter(1), askedAfter(1), askedAfter(1)]).toEqual([0, 1, 0, 1]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts | const begun = task.attemptRows?.at(-1)?.startedAt; → const begun = task.attemptRows?.[0]?.startedAt;
+it("CD-LONGAFTERBACK: A piece sent back counts its two hours from then, and its lead is asked about each round on its own; breaks: the lead that has just read a piece and sent it back is asked a minute later whether to cut it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Buttons", brief: "Buttons." }],
+  });
+  w.end("lead");
+  w.quiet();
+  w.start("backend");
+  const hour = 60 * 60_000;
+  const asked: Array<boolean> = [];
+  const passes = (hours: number): void => {
+    const before = w.turns("lead").length;
+    w.advance(hours * hour);
+    for (const wake of w.armed("piece-long"))
+      if (wake.dueAt <= w.now) w.fire("piece-long", wake.key);
+    asked.push(w.turns("lead").length > before);
+    if (asked.at(-1) === true) {
+      w.run("lead");
+      w.end("lead");
+    }
+  };
+  passes(2);
+  passes(1.9);
+  finish(w, "backend");
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "Not green." } });
+  w.end("lead");
+  w.quiet();
+  w.start("backend");
+  passes(0.2);
+  passes(1.8);
+  expect(asked).toEqual([true, false, false, true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },
 it("CD-REBUILT: A piece sent back and built again carries no verdict on its new version, and its reviewer's send-back stays on the review piece with its time; breaks: the rebuilt piece's sheet leads with the old send-back and offers only Accept it anyway", () => {
   const w = new CrewWorld();
