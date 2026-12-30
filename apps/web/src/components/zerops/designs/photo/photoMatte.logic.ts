@@ -17,6 +17,10 @@ export interface MatteInput {
   readonly side?: number;
   /** Where the person pressed (pixels): only pieces of the subject that hold a press stay. */
   readonly pressed?: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  /** Every piece stays, however small (a sky seen through needles is many). */
+  readonly allPieces?: boolean;
+  /** Pixels surely in (a byte a pixel, non-zero: in), beside the model's own sure part. */
+  readonly seeds?: Uint8Array;
 }
 
 /**
@@ -199,7 +203,7 @@ export function cutMatte(input: MatteInput): Cut {
         (g[r1 + c0]! * (1 - tx) + g[r1 + c1]! * tx) * ty;
       const i = y * w + x;
       model[i] = Math.round(at(answer) * 255);
-      if (at(sure) >= 0.5) state[i] = IN;
+      if (at(sure) >= 0.5 || (input.seeds !== undefined && input.seeds[i]! > 0)) state[i] = IN;
       else if (at(env) > 0) state[i] = ENV;
       if (state[i]) {
         ex0 = Math.min(ex0, x);
@@ -264,7 +268,15 @@ export function cutMatte(input: MatteInput): Cut {
     }
   }
   const modelAt = (i: number) => model[i]! / 255;
-  closeUp(mask, w, h, modelAt, queue, input.pressed ? pressedPart(input, model) : null);
+  closeUp(
+    mask,
+    w,
+    h,
+    modelAt,
+    queue,
+    input.pressed ? pressedPart(input, model) : null,
+    input.allPieces ?? false,
+  );
   const groundLike = (i: number) => share[binOf(i * 4)]! < 1;
   const changed = edge(
     pixels,
@@ -352,6 +364,7 @@ function closeUp(
   modelAt: (i: number) => number,
   queue: Int32Array,
   reached: Uint8Array | null,
+  allPieces: boolean,
 ): void {
   const label = new Int32Array(mask.length);
   // Pieces of one kind (subject or ground), four-connected: their pixels in `queue`, from `start`.
@@ -402,7 +415,7 @@ function closeUp(
     const n = p.end - p.start;
     if (p.kind) {
       const id = label[queue[p.start]!]!;
-      const loose = held.size > 0 ? !held.has(id) : n < largest / 100;
+      const loose = allPieces ? false : held.size > 0 ? !held.has(id) : n < largest / 100;
       if (loose) for (let q = p.start; q < p.end; q++) mask[queue[q]!] = 0;
       continue;
     }
