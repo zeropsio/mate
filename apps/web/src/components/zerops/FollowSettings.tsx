@@ -31,6 +31,7 @@ import {
   type FollowValue,
   pickIsChosen,
 } from "~/zerops/follow.logic";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
 
 import { SettingsGroup, SettingsRow } from "../settings/settingsLayout";
@@ -214,6 +215,8 @@ function FollowRule({
   // Set by the last pointer press or key; the arrow keys move the focus and save nothing.
   const chosen = useRef(false);
   const { press } = row;
+  // Beside a press there is no room for both on a phone: where it comes from stands under the title.
+  const phone = useIsMobile();
   return (
     <SettingsGroup
       action={
@@ -224,9 +227,11 @@ function FollowRule({
               <span className="sr-only">Saving…</span>
             </span>
           ) : null}
-          <Text data-follow-source="" variant="description">
-            {row.source}
-          </Text>
+          {phone ? null : (
+            <Text data-follow-source="" variant="description">
+              {row.source}
+            </Text>
+          )}
           {press === null ? null : (
             // Its words end on the cards' edge.
             <Button
@@ -244,7 +249,7 @@ function FollowRule({
       bare
       id={id}
       level={heading}
-      line={said === null ? undefined : said}
+      line={said === null ? (phone ? row.source : undefined) : said}
       title={row.title}
     >
       <RadioGroup

@@ -237,7 +237,7 @@ export function RepoStandingRow({
   readonly openChanges: number | undefined;
 }) {
   const waiting =
-    standing.holdsChanges && openChanges !== undefined && openChanges > 0
+    standing.stopped !== null && openChanges !== undefined && openChanges > 0
       ? `${String(openChanges)} ${oneOrMany(openChanges, "change waits", "changes wait")} for it`
       : null;
   return (
@@ -249,15 +249,15 @@ export function RepoStandingRow({
         </LogoTile>
       }
       line={
-        waiting === null && standing.note === null ? undefined : (
+        standing.stopped === null && standing.note === null ? undefined : (
           <>
-            {waiting}
-            {waiting !== null && standing.note !== null ? " · " : null}
+            {standing.stopped === null ? null : `${standing.stopped}. `}
+            {waiting === null ? null : `${waiting}. `}
             {standing.note}
           </>
         )
       }
-      title={standing.words}
+      title={standing.stopped === null ? standing.words : "GitHub is disconnected"}
     />
   );
 }

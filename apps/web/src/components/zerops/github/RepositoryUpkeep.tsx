@@ -77,8 +77,8 @@ export interface RepoStanding {
   readonly words: ReactNode;
   readonly fix: ReactNode;
   readonly note: ReactNode;
-  /** Its link to GitHub stopped: the changes open on it wait for it. */
-  readonly holdsChanges: boolean;
+  /** Its link to GitHub stopped, and why: the changes open on it wait for it. */
+  readonly stopped: string | null;
 }
 
 type Slots = {
@@ -557,7 +557,7 @@ function useRepositoryUpkeepSlots(
             ) : authority !== null && (state.fix === "connect" || state.fix === "reconnect") ? (
               authority
             ) : null,
-          holdsChanges: state.fix === "reconnect" || state.fix === "replace-token",
+          stopped: state.fix === "reconnect" || state.fix === "replace-token" ? state.line : null,
         }
       : null;
   const limit = limitOffered ? (
