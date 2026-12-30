@@ -11,6 +11,7 @@ import { useCallback } from "react";
 import type { ComposerThreadTarget } from "../composerDraftStore";
 import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import { getStartedThreadModelChangeBlockReason } from "./ChatView.logic";
+import type { KeptChoices } from "./chat/ModelPickerAccounts.logic";
 import { noticeDoor } from "~/lib/notices";
 
 /**
@@ -55,7 +56,12 @@ export function useProviderModelSelect({
   );
 
   const onProviderModelSelect = useCallback(
-    (instanceId: ProviderInstanceId, model: string) => {
+    (
+      instanceId: ProviderInstanceId,
+      model: string,
+      // Another account of the same agent keeps the model's choices (the picker's account rows).
+      options?: KeptChoices,
+    ) => {
       if (!activeThread) return;
       // Model normalization and custom model lookup stay scoped to that exact instance; an
       // unknown instance resolves no model, and the server remains authoritative too. The picker
@@ -81,6 +87,7 @@ export function useProviderModelSelect({
       const nextModelSelection: ModelSelection = {
         instanceId,
         model: resolvedModel,
+        ...(options === undefined || options.length === 0 ? {} : { options }),
       };
       const modelChangeBlockReason = getStartedThreadModelChangeBlockReason({
         providers: providerStatuses,

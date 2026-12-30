@@ -50,6 +50,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   unavailable?: boolean;
   jumpLabel?: string | null;
   disabledReason?: string | null;
+  /** A limit of this model alone, once it runs low (`modelLimitLeft`): said in place of what it is for. */
+  limit?: { readonly left: number; readonly words: string } | null;
   onToggleFavorite: () => void;
 }) {
   const ProviderIcon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
@@ -71,6 +73,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
     .filter((part) => part !== null && part !== undefined)
     .join(" · ");
   const line = props.showProvider ? whole : firstClause(whole);
+  const limit = props.showProvider ? null : (props.limit ?? null);
 
   const row = (
     <ComboboxItem
@@ -89,14 +92,26 @@ export const ModelListRow = memo(function ModelListRow(props: {
         <TooltipWhole render={<span className="min-w-24 max-w-full truncate font-medium" />}>
           {name}
         </TooltipWhole>
-        {fact === null && line === "" ? null : (
+        {fact === null && line === "" && limit === null ? null : (
           <span className="contents max-sm:pointer-coarse:flex max-sm:pointer-coarse:max-w-full max-sm:pointer-coarse:gap-2">
             {fact === null ? null : (
               <span className="shrink-0">
                 <Text variant="meta">{fact}</Text>
               </span>
             )}
-            {line === "" ? null : line === whole ? (
+            {limit !== null ? (
+              <span className="min-w-0 flex-1 truncate">
+                <Text variant="meta">
+                  <span
+                    className={
+                      limit.left === 0 ? "text-status-failed-text" : "text-status-attention-text"
+                    }
+                  >
+                    {limit.words}
+                  </span>
+                </Text>
+              </span>
+            ) : line === "" ? null : line === whole ? (
               <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
                 <Text variant="meta">{line}</Text>
               </TooltipWhole>

@@ -55,7 +55,11 @@ const WINDOW_WORDS = {
   monthly: "this month",
 } as const;
 
-/** What is left of an agent's plan, by the window that runs out first; none where it reports none. */
+/**
+ * What is left of an agent's plan, by the window that runs out first, and when that same window
+ * is back (`resets`, none once it is used up: its words say until when); none where it reports
+ * none.
+ */
 export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentLimitClock) {
   const until = planLimitedUntil(limits, clock.now);
   const windows = limits?.windows ?? [];
@@ -68,6 +72,7 @@ export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentL
   return {
     left,
     words: until === null ? `${String(left)}% left ${when}` : `Used up until ${clock.until(until)}`,
+    resets: until === null ? formatResetsIn(tightest, clock.now) : null,
     every: windows.map((window) => ({
       id: window.id,
       words: [
@@ -77,6 +82,34 @@ export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentL
         .filter((part) => part !== null)
         .join(", "),
     })),
+  };
+}
+
+/** Under this share left, what is left is said in amber: it runs out soon. */
+export const PLAN_LOW_LEFT = 15;
+
+/**
+ * A limit of one model alone (`seven_day_<model>`, the model's name in its slug), once it runs
+ * low: what is left of it this week, or until when it is used up. `null` while it has room, or
+ * where the account names no such limit.
+ */
+export function modelLimitLeft(
+  limits: ServerProvider["usageLimits"],
+  slug: string,
+  clock: AgentLimitClock,
+): { readonly left: number; readonly words: string } | null {
+  const own = limits?.windows.find(
+    (window) => window.id.startsWith("seven_day_") && slug.includes(window.id.slice(10)),
+  );
+  if (own === undefined) return null;
+  const left = remainingPercent(own);
+  if (left > PLAN_LOW_LEFT) return null;
+  return {
+    left,
+    words:
+      left === 0 && own.resetsAt !== undefined
+        ? `Used up until ${clock.until(own.resetsAt)}`
+        : `${String(left)}% left this week`,
   };
 }
 

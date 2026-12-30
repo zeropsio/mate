@@ -1023,6 +1023,27 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "AgentPanel",
       "useAgentPickerPanel",
       "useMateAgentPicker",
+      "ModelPickerAgentPanels",
+    ],
+    derive: [],
+  },
+  {
+    // An agent's accounts as the model picker lists them, a row each under its head, and Add an
+    // account: whose each is, by its address and plan or as its login last said, what is left of
+    // it, the reader's accounts on their other Mates, and the press each starts.
+    concept: "an agent's accounts in the model picker",
+    owner: [`${WEB}/components/chat/ModelPickerAccounts.logic.ts`],
+    answer: [
+      "PickerAgent",
+      "pickerAgents",
+      "PickerAccounts",
+      "usePickerAccounts",
+      "accountRows",
+      "AddWay",
+      "addWays",
+      "AgentsPage",
+      "KeptChoices",
+      "keptChoices",
     ],
     derive: [],
   },
@@ -1089,6 +1110,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "agentPlanLeft",
       "agentUsageLimitLines",
       "continueOnAgent",
+      "modelLimitLeft",
+      "PLAN_LOW_LEFT",
     ],
     derive: [],
   },

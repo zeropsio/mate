@@ -316,6 +316,8 @@ Source words and the product words that replace them:
 - rebase, merge main into it → **bring the merged code into it**
 - main, on main, today's main → **the merged code**, **today's merged code**
 - provider → **coding agent**
+- login, a login's typed name (an agent's account) → its **address and plan**; a key's **Paid by use**; a second
+  account, a key or an agent not signed in yet → **Add an account**
 - pairing → **Sign in with Zerops**
 - Connections → **Devices**
 - worktree, Local checkout, lane → **its own copy of {Mate}'s code**

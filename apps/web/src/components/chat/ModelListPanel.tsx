@@ -17,6 +17,7 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
+import type { OpenZeropsAgentSignIn } from "../zerops/useZeropsAgentSignInDialog";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -24,12 +25,30 @@ import { ZeropsAgentPickerPanel } from "../zerops/ZeropsAgentPickerPanel";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
 import { AgentPanelGround } from "./AgentPanelGround";
 import { agentPanel, modelListState, useRetryModelList } from "./modelListState";
-import type { ModelPickerAgentPanels } from "./ModelPickerContent";
+
+/** What an agent that has no models to pick from shows, and the press that signs it in. */
+export interface ModelPickerAgentPanels {
+  /**
+   * What stands in place of `entry`'s models (its sign-in, a list that could not be read), `null`
+   * where they are listed. `requestClose` lets the panel's own press close the picker before it
+   * opens anything on top of it.
+   */
+  readonly render: (entry: ProviderInstanceEntry, requestClose: () => void) => ReactNode | null;
+  /** Signs the agent in, where that is all it needs: its row starts it, with no page between. */
+  readonly signIn: (entry: ProviderInstanceEntry) => (() => void) | null;
+  /** The Mate these agents run on: the open picker reads its accounts there. */
+  readonly environmentId: EnvironmentId;
+  /** Opens the sign-in of `agentId`, of its login `loginId` where it is not the agent's own. */
+  readonly openSignIn: (agentId: ZeropsAgentId, loginId?: string) => void;
+  /** Whether this viewer can run `entry` now, as the composer's gate reads it. */
+  readonly availability: (entry: ProviderInstanceEntry) => ZeropsAgentAvailability | undefined;
+}
 
 /**
  * A picker's `agentPanels` for the agents of one Mate: an agent's sign-in while it cannot run, else
  * the panel for an agent whose models cannot be shown, with its Try again; `null` for one whose
- * models are listed. One that only needs signing in says so by `signIn`, the press itself.
+ * models are listed. One that only needs signing in says so by `signIn`, the press itself: a login
+ * beyond the agent's own signs that login in.
  */
 export function useAgentPickerPanel({
   environmentId,
@@ -41,7 +60,7 @@ export function useAgentPickerPanel({
   /** Each agent's sign-in, as `resolveZeropsProviderAvailability` reads it; none on a Mate it does not read. */
   readonly availability: ReadonlyMap<ProviderInstanceId, ZeropsAgentAvailability> | undefined;
   /** Opens the sign-in dialog, which its caller draws outside the picker. */
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
+  readonly onSignIn: OpenZeropsAgentSignIn;
   /** Whether another agent runs the conversation now, so this one would continue it. */
   readonly continues?: ((entry: ProviderInstanceEntry) => boolean) | undefined;
 }): ModelPickerAgentPanels {
@@ -53,7 +72,7 @@ export function useAgentPickerPanel({
       return panel?.kind === "sign-in" &&
         panel.availability.kind === "needs-sign-in" &&
         panel.availability.ended === undefined
-        ? () => onSignIn(panel.agentId)
+        ? () => onSignIn(panel.agentId, entry.isDefault ? undefined : entry.instanceId)
         : null;
     },
     [availability, onSignIn],
@@ -69,7 +88,9 @@ export function useAgentPickerPanel({
             availability={panel.availability}
             continues={continues?.(entry) ?? false}
             onCancel={cancel}
-            onOpenDialog={onSignIn}
+            onOpenDialog={(agentId) =>
+              onSignIn(agentId, entry.isDefault ? undefined : entry.instanceId)
+            }
             requestClosePicker={requestClosePicker}
           />
         );
@@ -77,7 +98,14 @@ export function useAgentPickerPanel({
     },
     [availability, cancel, continues, onSignIn, retry],
   );
-  return useMemo(() => ({ render, signIn }), [render, signIn]);
+  const availabilityOf = useCallback(
+    (entry: ProviderInstanceEntry) => availability?.get(entry.instanceId),
+    [availability],
+  );
+  return useMemo(
+    () => ({ render, signIn, environmentId, openSignIn: onSignIn, availability: availabilityOf }),
+    [availabilityOf, environmentId, onSignIn, render, signIn],
+  );
 }
 
 /**

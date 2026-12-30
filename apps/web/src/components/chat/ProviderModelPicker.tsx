@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
+import { keptChoices, type KeptChoices } from "./ModelPickerAccounts.logic";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import {
@@ -99,7 +100,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   agentPanels?: ComponentProps<typeof ModelPickerContent>["agentPanels"];
   /** Where the keyboard starts when it opens (`ModelPickerContent`). */
   startOn?: "models" | "effort" | "access";
-  onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
+  /**
+   * `options`: the model's choices as they stand, carried to another account of the agent on the
+   * same model; absent for any other pick, which starts on the model's own defaults.
+   */
+  onInstanceModelChange: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    options?: KeptChoices,
+  ) => void;
 }) {
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
   const isMenuOpen = props.open ?? uncontrolledIsMenuOpen;
@@ -229,9 +238,18 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     };
   }, [isMenuOpen]);
 
-  const handleInstanceModelChange = (instanceId: ProviderInstanceId, model: string) => {
+  const handleInstanceModelChange = (
+    instanceId: ProviderInstanceId,
+    model: string,
+    keepsChoices?: boolean,
+  ) => {
     if (props.disabled) return;
-    props.onInstanceModelChange(instanceId, model);
+    const descriptors = keepsChoices === true ? props.composer?.traits.descriptors : undefined;
+    props.onInstanceModelChange(
+      instanceId,
+      model,
+      descriptors === undefined ? undefined : keptChoices(descriptors),
+    );
     setIsMenuOpen(false);
   };
 

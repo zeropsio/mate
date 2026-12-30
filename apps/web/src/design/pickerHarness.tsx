@@ -10,7 +10,8 @@
  * `?instance=codex` for a model with no traits, whose column holds only the
  * access and fits; `?instance=opencode` for models from OpenCode's own source and
  * another's, each source said once on its row; `?started=1` for a conversation under way;
- * `?plan=low|spent` for what is left of the plan; `?others=<state>` for two agents more that cannot
+ * `?plan=low|spent` for what is left of the plan; `?accounts=two|spent|ended|three` for a second
+ * Claude account (used up on the first, signed out on the second, beside a key); `?others=<state>` for two agents more that cannot
  * run yet: `cannot-run`, `sign-in`, `signing-in`, `someone-else`, `unreachable`, `loading`, `none`; `?here=<state>` for
  * the running agent itself in one of them; `?instance=codex&fast=1` for a Fast that says its cost). Open it at the owner's 1786 × 1000 and at a short window
  * (1786 × 700): the room above the composer is what the menu must fit in from
@@ -24,6 +25,7 @@
  */
 import {
   agentIdForDriverKind,
+  EnvironmentId,
   EventId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -45,7 +47,7 @@ import {
 } from "~/components/chat/ComposerModelControl";
 import { ContextWindowMeter } from "~/components/chat/ContextWindowMeter";
 import { ModelListPanel } from "~/components/chat/ModelListPanel";
-import type { ModelPickerAgentPanels } from "~/components/chat/ModelPickerContent";
+import type { ModelPickerAgentPanels } from "~/components/chat/ModelListPanel";
 import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
 import { TraitsPicker, getTraitsSectionVisibility } from "~/components/chat/TraitsPicker";
 import type { ModelEsque } from "~/components/chat/providerIconUtils";
@@ -230,7 +232,9 @@ function provider(
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   models: ReadonlyArray<ServerProviderModel>,
-  extra: Partial<Pick<ServerProvider, "usageLimits" | "status" | "auth" | "message">> = {},
+  extra: Partial<
+    Pick<ServerProvider, "usageLimits" | "status" | "auth" | "message" | "displayName">
+  > = {},
 ): ServerProvider {
   return {
     instanceId,
@@ -276,8 +280,55 @@ const WAITING = params.has("others")
     )
   : [];
 
+/** A Claude account more (`?accounts=`): with room, signed out, or beside a key. */
+const ACCOUNTS = params.get("accounts");
+const CLAUDE_HOME_ID = ProviderInstanceId.make("claudeAgent-home");
+const CLAUDE_KEY_ID = ProviderInstanceId.make("claudeAgent-key");
+const SECOND_ACCOUNTS =
+  ACCOUNTS === null
+    ? []
+    : [
+        provider(
+          CLAUDE_HOME_ID,
+          CLAUDE,
+          CLAUDE_MODELS,
+          ACCOUNTS === "ended"
+            ? { displayName: "Claude Code", status: "error", auth: { status: "unauthenticated" } }
+            : {
+                displayName: "Claude Code",
+                usageLimits: plan(4, 3),
+                auth: {
+                  status: "authenticated",
+                  email: "ada@home.example",
+                  label: "Claude Max Subscription",
+                },
+              },
+        ),
+        ...(ACCOUNTS === "three"
+          ? [
+              provider(CLAUDE_KEY_ID, CLAUDE, CLAUDE_MODELS, {
+                displayName: "Claude API key",
+                auth: { status: "authenticated", type: "apiKey", label: "Claude API Key" },
+                usageLimits: {
+                  checkedAt: "2026-09-29T07:00:00.000Z",
+                  windows: [],
+                  unavailable: { reason: "unsupported" },
+                },
+              }),
+            ]
+          : []),
+      ];
+
 const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
-  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS, { usageLimits: plan(38, PLAN_USED) }),
+  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS, {
+    usageLimits: plan(38, ACCOUNTS === "spent" ? 100 : PLAN_USED),
+    auth: {
+      status: "authenticated",
+      email: "ada@work.example",
+      label: "Claude Ultra Subscription",
+    },
+  }),
+  ...SECOND_ACCOUNTS,
   provider(CODEX_ID, CODEX, CODEX_MODELS, { usageLimits: plan(12, 24) }),
   provider(OPENCODE_ID, OPENCODE, OPENCODE_MODELS),
   ...WAITING,
@@ -286,6 +337,7 @@ const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
 /** The state an agent is in instead of listing models: `?here=` for Claude, `?others=` for the two more. */
 function standsIn(instanceId: ProviderInstanceId): string | null {
   if (instanceId === CLAUDE_ID) return params.get("here");
+  if (instanceId === CLAUDE_HOME_ID) return ACCOUNTS === "ended" ? "sign-in" : null;
   if (CANNOT_RUN) return null;
   return WAITING.some((entry) => entry.instanceId === instanceId) ? params.get("others") : null;
 }
@@ -328,6 +380,14 @@ const AGENT_PANELS: ModelPickerAgentPanels = {
     );
   },
   signIn: (entry) => (standsIn(entry.instanceId) === "sign-in" ? () => undefined : null),
+  environmentId: EnvironmentId.make("design-picker"),
+  openSignIn: () => undefined,
+  availability: (entry) => {
+    const state = standsIn(entry.instanceId);
+    return state === "sign-in" || state === "signing-in" || state === "someone-else"
+      ? SIGN_INS[state]
+      : { kind: "ready" };
+  },
 };
 
 const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<ModelEsque> =>
@@ -343,6 +403,7 @@ const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<Mo
 
 const MODEL_OPTIONS = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>([
   [CLAUDE_ID, toOptions(CLAUDE_MODELS)],
+  ...SECOND_ACCOUNTS.map((account) => [account.instanceId, toOptions(CLAUDE_MODELS)] as const),
   [CODEX_ID, toOptions(CODEX_MODELS)],
   [OPENCODE_ID, toOptions(OPENCODE_MODELS)],
 ]);
@@ -353,6 +414,9 @@ const MODEL_OPTIONS = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>([
  */
 const CATALOG = new Map([
   [CLAUDE_ID, { driver: CLAUDE, models: CLAUDE_MODELS }],
+  ...SECOND_ACCOUNTS.map(
+    (account) => [account.instanceId, { driver: CLAUDE, models: CLAUDE_MODELS }] as const,
+  ),
   [CODEX_ID, { driver: CODEX, models: CODEX_MODELS }],
   [OPENCODE_ID, { driver: OPENCODE, models: OPENCODE_MODELS }],
 ]);

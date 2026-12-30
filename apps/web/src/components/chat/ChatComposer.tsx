@@ -277,6 +277,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
 import { useAgentLimitClock } from "./agentUsageLimit";
 import { useAgentPickerPanel } from "./ModelListPanel";
+import type { KeptChoices } from "./ModelPickerAccounts.logic";
 import { UnavailableAgentControl } from "./AgentAvailability";
 import {
   applyProviderInstanceSettings,
@@ -607,7 +608,11 @@ interface ChatComposerProps {
     cursorAdjacentToMention: boolean,
   ) => void;
 
-  onProviderModelSelect: (instanceId: ProviderInstanceId, model: string) => void;
+  onProviderModelSelect: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    options?: KeptChoices,
+  ) => void;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   /** The status of the agent the conversation runs on, as admission reads it (the model control's dot). */
   agentStatus: ServerProvider | null;

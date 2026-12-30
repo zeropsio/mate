@@ -349,7 +349,11 @@ export function collectLimitSources(
   );
 }
 
-function accountKey(driver: ServerProvider["driver"], email: string | undefined): string | null {
+/** One subscription account, whichever Mate it is signed in on: its agent and its address. */
+export function accountKey(
+  driver: ServerProvider["driver"],
+  email: string | undefined,
+): string | null {
   const normalizedEmail = email?.trim().toLowerCase();
   return normalizedEmail ? `${driver}:${normalizedEmail}` : null;
 }

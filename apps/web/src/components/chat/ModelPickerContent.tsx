@@ -20,12 +20,17 @@ import {
 } from "react";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
+import type { ModelPickerAgentPanels } from "./ModelListPanel";
+import { ModelPickerAccountList, ModelPickerAddAccount } from "./ModelPickerAccounts";
 import {
-  ModelPickerAgentHead,
-  ModelPickerAgentRows,
-  ModelPickerOtherAgents,
-  ModelPickerStepHead,
-} from "./ModelPickerAgents";
+  accountRows,
+  addWays,
+  pickerAgents,
+  usePickerAccounts,
+  type PickerAgent,
+} from "./ModelPickerAccounts.logic";
+import { ModelPickerAgentHead, ModelPickerOtherAgents } from "./ModelPickerAgents";
+import { agentPlanLeft, modelLimitLeft, useAgentLimitClock } from "./agentUsageLimit";
 import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
@@ -81,18 +86,6 @@ type ModelPickerItem = {
   textOnly?: boolean | undefined;
 };
 
-/** What an agent that has no models to pick from shows, and the press that signs it in. */
-export interface ModelPickerAgentPanels {
-  /**
-   * What stands in place of `entry`'s models (its sign-in, a list that could not be read), `null`
-   * where they are listed. `requestClose` lets the panel's own press close the picker before it
-   * opens anything on top of it.
-   */
-  readonly render: (entry: ProviderInstanceEntry, requestClose: () => void) => ReactNode | null;
-  /** Signs the agent in, where that is all it needs: its row starts it, with no page between. */
-  readonly signIn: (entry: ProviderInstanceEntry) => (() => void) | null;
-}
-
 export function resolveModelPickerSelectedModel(input: {
   driverKind: ProviderDriverKind | undefined;
   model: string;
@@ -142,8 +135,8 @@ function cannotRunReason(entry: {
   return entry.snapshot.message?.trim() || `${entry.displayName} can't run right now.`;
 }
 
-/** Where the menu stands: an agent's models, its older ones, or the agents that need a sign-in. */
-type PickerStep = "models" | "older" | "sign-ins";
+/** Where the menu stands: an agent's accounts and models, its older ones, or Add an account. */
+type PickerStep = "models" | "older" | "add";
 
 /** A no-op `requestClose` for callers that only need to know whether a panel exists, never render it. */
 function noopRequestClose(): void {}
@@ -237,7 +230,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    * once, the arrows moving the scale or Enter opening the access.
    */
   startOn?: "models" | "effort" | "access";
-  onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
+  /** `keepsChoices`: another account of the same agent on the same model, its effort kept. */
+  onInstanceModelChange: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    keepsChoices?: boolean,
+  ) => void;
 }) {
   const {
     keybindings: providedKeybindings,
@@ -429,6 +427,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return instanceIds.size > 0 ? instanceIds : undefined;
   }, [instanceEntries, props.agentPanels]);
 
+  const pickerInstanceEntries = useMemo(
+    () => instanceEntries.filter(isProviderInstancePickerVisible),
+    [instanceEntries],
+  );
+  // An agent a line, its accounts under its head: the one each opens on lists its models.
+  const agents = useMemo(
+    () => pickerAgents(pickerInstanceEntries, props.activeInstanceId, panelInstanceIds),
+    [panelInstanceIds, pickerInstanceEntries, props.activeInstanceId],
+  );
+  // Each agent's models once, of the account it opens on (and of the one shown, if another).
+  const listedInstanceIds = useMemo(
+    () => new Set([...agents.map((agent) => agent.chosen.instanceId), selectedInstanceId]),
+    [agents, selectedInstanceId],
+  );
+
   // Flatten models into a searchable array. One pass over the
   // instance-keyed map; each model carries its instance id + driver kind
   // so the list row can render the right icon and display name without
@@ -442,7 +455,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         // its models — stale options shouldn't appear in the picker.
         continue;
       }
-      if (isModelPickerEntryPaneled(entry, props.agentPanels)) {
+      if (
+        !listedInstanceIds.has(instanceId) ||
+        isModelPickerEntryPaneled(entry, props.agentPanels)
+      ) {
         continue;
       }
       for (const model of models) {
@@ -479,39 +495,31 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   }, [
     modelOptionsByInstance,
     entryByInstanceId,
+    listedInstanceIds,
     props.activeInstanceId,
     props.agentPanels,
     activeModelSlug,
   ]);
 
   const isSearching = searchQuery.trim().length > 0;
-  const pickerInstanceEntries = useMemo(
-    () => instanceEntries.filter(isProviderInstancePickerVisible),
-    [instanceEntries],
-  );
+  const limitClock = useAgentLimitClock();
   const otherAgents = useMemo(() => {
-    const ready: Array<(typeof pickerInstanceEntries)[number]> = [];
-    const waiting: typeof ready = [];
+    const ready: Array<PickerAgent> = [];
+    // Nobody can run it here yet: it waits on a sign-in, in Add an account.
+    const waiting: Array<PickerAgent> = [];
     // Signed in but unable to run: listed, standing off, with its Mate's reason.
-    const cannotRun: Array<{ readonly entry: (typeof ready)[number]; readonly reason: string }> =
-      [];
-    for (const entry of pickerInstanceEntries) {
-      if (entry.instanceId === props.activeInstanceId) continue;
-      if (isProviderInstancePickerReady(entry) && !panelInstanceIds?.has(entry.instanceId))
-        ready.push(entry);
-      else if (selectableUnavailableInstanceIds?.has(entry.instanceId)) waiting.push(entry);
+    const cannotRun: Array<{ readonly agent: PickerAgent; readonly reason: string }> = [];
+    for (const agent of agents) {
+      if (agent.driverKind === activeEntry?.driverKind) continue;
+      if (agent.runs) ready.push(agent);
+      else if (selectableUnavailableInstanceIds?.has(agent.chosen.instanceId)) waiting.push(agent);
       else {
-        const reason = cannotRunReason(entry);
-        if (reason !== null) cannotRun.push({ entry, reason });
+        const reason = cannotRunReason(agent.chosen);
+        if (reason !== null) cannotRun.push({ agent, reason });
       }
     }
     return { ready, waiting, cannotRun };
-  }, [
-    panelInstanceIds,
-    props.activeInstanceId,
-    selectableUnavailableInstanceIds,
-    pickerInstanceEntries,
-  ]);
+  }, [activeEntry?.driverKind, agents, selectableUnavailableInstanceIds]);
 
   // Filter models based on search query and selected instance
   const filteredModels = useMemo(() => {
@@ -600,10 +608,23 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const offersOlder = !isSearching && step === "models" && olderModels.length > 0;
 
   const selectedEntry = entryByInstanceId.get(selectedInstanceId);
+  const selectedAgent = agents.find((agent) => agent.driverKind === selectedEntry?.driverKind);
+  const { onRequestClose } = props;
+  const requestClose = useCallback(() => onRequestClose?.(), [onRequestClose]);
+  const accounts = usePickerAccounts(props.agentPanels, pickerInstanceEntries, requestClose);
+  // Somebody else's account says so on its row, and a second account of the reader's is Add an
+  // account's: where this Mate takes one, its row stands alone, with no models under it. A Mate
+  // that takes none still offers its own panel's way on.
+  const theirsAlone =
+    selectedEntry !== undefined &&
+    accounts.addAccount !== null &&
+    props.agentPanels?.availability(selectedEntry)?.kind === "someone-else";
   const selectedInstancePanel =
-    selectedEntry !== undefined
-      ? (props.agentPanels?.render(selectedEntry, () => props.onRequestClose?.()) ?? null)
-      : null;
+    selectedEntry === undefined
+      ? null
+      : theirsAlone
+        ? false
+        : (props.agentPanels?.render(selectedEntry, () => props.onRequestClose?.()) ?? null);
 
   const signInOf: ModelPickerAgentPanels["signIn"] = (entry) => {
     const press = props.agentPanels?.signIn(entry) ?? null;
@@ -614,13 +635,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     };
   };
 
-  // One that is someone else's, or that the Mate cannot reach, waits on more than a sign-in.
-  const waitingTitle = otherAgents.waiting.every((entry) => signInOf(entry) !== null)
-    ? "Sign in another agent"
-    : "More agents";
+  const adding = addWays({
+    agents,
+    waiting: otherAgents.waiting,
+    accounts,
+    clock: limitClock,
+    signIn: (agent) => signInOf(agent.chosen),
+    requestClose,
+  });
 
   const handleModelSelect = useCallback(
-    (modelSlug: string, instanceId: ProviderInstanceId) => {
+    (modelSlug: string, instanceId: ProviderInstanceId, keepsChoices?: boolean) => {
       if (getModelDisabledReason?.(instanceId, modelSlug)) {
         return;
       }
@@ -637,11 +662,25 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       // normalization rules, so pass the driver kind here.
       const resolvedModel = resolveSelectableModel(entry.driverKind, modelSlug, options);
       if (resolvedModel) {
-        onInstanceModelChange(instanceId, resolvedModel);
+        onInstanceModelChange(instanceId, resolvedModel, keepsChoices);
       }
     },
     [entryByInstanceId, getModelDisabledReason, modelOptionsByInstance, onInstanceModelChange],
   );
+
+  // Another account of the agent: the same model and effort where its plan has the model, else
+  // the plan's own first one.
+  const pickAccount = (entry: PickerAgent["chosen"]) => {
+    const options = (modelOptionsByInstance.get(entry.instanceId) ?? []).filter(
+      (option) => !option.isUnavailable,
+    );
+    const keeps = options.some((option) => option.slug === activeModelSlug);
+    const model = keeps
+      ? activeModelSlug
+      : (options.find((option) => !option.isLegacy) ?? options[0])?.slug;
+    if (model === undefined) goTo(entry.instanceId, "models", true);
+    else handleModelSelect(model, entry.instanceId, keeps);
+  };
 
   const toggleFavorite = useCallback(
     (instanceId: ProviderInstanceId, model: string) => {
@@ -711,7 +750,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   // The list's height is its first row's, as many times as it has rows: known before they are drawn.
   const [rowHeight, setRowHeight] = useState(MODEL_LIST_ESTIMATED_ITEM_SIZE);
   // The list is unmounted while a provider's own panel shows, so the listener follows it.
-  const modelListMounted = selectedInstancePanel === null && step !== "sign-ins";
+  const modelListMounted = selectedInstancePanel === null && step !== "add";
   useLayoutEffect(() => {
     if (!modelListMounted) return;
     const read = () => {
@@ -768,8 +807,24 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     isSearching || (step === "models" && visibleModels.length > LISTED_AT_A_GLANCE);
   // The list keeps a row it has drawn until one of these changes.
   const modelListExtraData = useMemo(
-    () => ({ activeModelKey, favoritesSet, isSearching, modelJumpLabelByKey, step }),
-    [activeModelKey, favoritesSet, isSearching, modelJumpLabelByKey, step],
+    () => ({
+      activeModelKey,
+      entryByInstanceId,
+      favoritesSet,
+      isSearching,
+      limitClock,
+      modelJumpLabelByKey,
+      step,
+    }),
+    [
+      activeModelKey,
+      entryByInstanceId,
+      favoritesSet,
+      isSearching,
+      limitClock,
+      modelJumpLabelByKey,
+      step,
+    ],
   );
 
   useEffect(() => {
@@ -792,7 +847,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         event.preventDefault();
         event.stopPropagation();
         const next = adjacentModelPickerProvider({
-          entries: pickerInstanceEntries,
+          entries: agents.map((agent) => agent.chosen),
           selectedInstanceId,
           direction: command === "modelPicker.nextProvider" ? 1 : -1,
           selectableUnavailableInstanceIds,
@@ -832,7 +887,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     props.activeInstanceId,
     selectableUnavailableInstanceIds,
     selectedInstanceId,
-    pickerInstanceEntries,
+    agents,
   ]);
 
   useLayoutEffect(() => {
@@ -864,26 +919,42 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           data-model-picker-content="true"
           id={MODEL_PICKER_CONTENT_ID}
         >
-          {isSearching ? null : step === "sign-ins" ? (
-            <ModelPickerStepHead onBack={goBack} title={waitingTitle} />
-          ) : selectedEntry === undefined ? null : (
-            <ModelPickerAgentHead
-              entries={instanceEntries}
-              entry={selectedEntry}
-              older={step === "older"}
-              onBack={goBack}
-            />
+          {isSearching || step === "add" ? null : selectedEntry === undefined ||
+            selectedAgent === undefined ? null : (
+            <>
+              <ModelPickerAgentHead
+                agent={selectedAgent}
+                older={step === "older"}
+                onBack={goBack}
+              />
+              {step === "older" ? null : (
+                <ModelPickerAccountList
+                  rows={accountRows({
+                    agent: selectedAgent,
+                    shown: selectedEntry,
+                    home: atHome,
+                    panels: props.agentPanels,
+                    accounts,
+                    clock: limitClock,
+                    cannotRun: cannotRunReason,
+                    onPick: pickAccount,
+                    onView: (entry) => goTo(entry.instanceId, "models", true),
+                    requestClose,
+                  })}
+                />
+              )}
+            </>
           )}
 
           {/* Main content area */}
-          {step === "sign-ins" && !isSearching ? (
-            <ModelPickerAgentRows
-              agents={otherAgents.waiting}
-              entries={instanceEntries}
-              onOpen={(instanceId) => goTo(instanceId, "models", true)}
-              signIn={signInOf}
+          {step === "add" && !isSearching ? (
+            <ModelPickerAddAccount
+              elsewhere={adding.elsewhere}
+              onBack={() => goTo(selectedInstanceId, "models", false)}
+              onOpen={(agent) => goTo(agent.chosen.instanceId, "models", true)}
+              ways={adding.ways}
             />
-          ) : selectedInstancePanel !== null ? (
+          ) : selectedInstancePanel === false ? null : selectedInstancePanel !== null ? (
             selectedInstancePanel
           ) : (
             <Combobox
@@ -919,7 +990,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 }
               }}
             >
-              <div className="flex min-h-0 flex-col overflow-hidden">
+              <div
+                className={cn(
+                  "flex min-h-0 flex-col overflow-hidden",
+                  // The accounts above it are the agent's, the models below the one picked's.
+                  !isSearching && step === "models" && "border-rule border-t",
+                )}
+              >
                 {/* Search bar */}
                 <div
                   className={showsSearch ? "border-b border-rule py-1.5 ps-1.5 pe-3.5" : "sr-only"}
@@ -1047,6 +1124,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             unavailable={model.isUnavailable === true}
                             jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                             disabledReason={disabledReason}
+                            limit={modelLimitLeft(
+                              entryByInstanceId.get(model.instanceId)?.snapshot.usageLimits,
+                              model.slug,
+                              limitClock,
+                            )}
                             onToggleFavorite={() => toggleFavorite(model.instanceId, model.slug)}
                           />
                         );
@@ -1078,14 +1160,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           )}
           {isSearching || goBack !== null ? null : (
             <ModelPickerOtherAgents
-              entries={instanceEntries}
-              onOpen={(instanceId) => goTo(instanceId, "models", true)}
-              onOpenSignIns={() => goTo(selectedInstanceId, "sign-ins", true)}
               cannotRun={otherAgents.cannotRun}
-              ready={otherAgents.ready}
-              signIn={signInOf}
-              waiting={otherAgents.waiting}
-              waitingTitle={waitingTitle}
+              onAdd={
+                adding.elsewhere.length + adding.ways.length > 0
+                  ? () => goTo(selectedInstanceId, "add", true)
+                  : null
+              }
+              onOpen={(agent) => goTo(agent.chosen.instanceId, "models", true)}
+              ready={otherAgents.ready.map((agent) => ({
+                agent,
+                left: agentPlanLeft(agent.chosen.snapshot, limitClock)?.words ?? null,
+              }))}
             />
           )}
           {atHome ||
@@ -1094,7 +1179,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           props.runsOn === null ? null : (
             <p className="shrink-0 border-rule border-t px-4 py-2.5">
               <Text variant="note">
-                {`Your next message goes to ${selectedEntry?.displayName ?? "it"}.`}
+                {`Your next message goes to ${
+                  selectedEntry?.driverKind === activeEntry?.driverKind
+                    ? (selectedEntry?.snapshot.auth.email ?? selectedEntry?.displayName ?? "it")
+                    : (selectedAgent?.name ?? "it")
+                }.`}
               </Text>
             </p>
           )}

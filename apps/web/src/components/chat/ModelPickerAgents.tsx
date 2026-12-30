@@ -1,60 +1,28 @@
 /**
- * The model picker's agents: the one whose models it lists, at its head with what is left of its
- * plan, and under the models every other agent the person can go on with, a line each. One that is
- * signed in but cannot run stands off on its line, its Mate's reason its tooltip. Agents that need a
- * sign-in first fold into one line, in the words the Mate's settings use.
+ * The model picker's agents: the one whose models it lists at its head, and under the models every
+ * other agent the person can go on with, a line each with what is left of its account. One that is
+ * signed in but cannot run stands off on its line, its Mate's reason under its name. The agents that
+ * need a sign-in first, a second account and a key are behind one line, Add an account.
  */
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
-import type { ProviderInstanceId } from "@t3tools/contracts";
 import { ChevronLeftIcon, ChevronRightIcon, UserPlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { Button } from "../ui/button";
-import { Meter } from "../ui/meter";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { agentPlanLeft, useAgentLimitClock } from "./agentUsageLimit";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import type { PickerAgent } from "./ModelPickerAccounts.logic";
 
-type Agent = ProviderInstanceEntry;
-
-function PlanLeft({ agent }: { readonly agent: Agent }) {
-  const plan = agentPlanLeft(agent.snapshot, useAgentLimitClock());
-  if (plan === null) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex items-center gap-2" />}>
-        <span className="w-12">
-          <Meter
-            label="Plan left"
-            tone={plan.left === 0 ? "danger" : plan.left <= 15 ? "warning" : "neutral"}
-            value={plan.left / 100}
-          />
-        </span>
-        <Text variant="meta">{plan.words}</Text>
-      </TooltipTrigger>
-      <TooltipPopup side="top" variant="rich">
-        {plan.every.map((window) => (
-          <span className="block" key={window.id}>
-            {window.words}
-          </span>
-        ))}
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
-
-function AgentIcon(props: { readonly entry: Agent; readonly entries: ReadonlyArray<Agent> }) {
+/** An agent's mark: its maker's glyph, never an account's badge. */
+export function AgentMark({ driverKind }: { readonly driverKind: PickerAgent["driverKind"] }) {
   return (
     <ProviderInstanceIcon
-      accentColor={props.entry.accentColor}
       className="size-4"
-      displayName={props.entry.displayName}
-      driverKind={props.entry.driverKind}
+      displayName=""
+      driverKind={driverKind}
       iconClassName="size-4"
-      showBadge={shouldShowInstanceBadge(props.entry, props.entries)}
+      showBadge={false}
     />
   );
 }
@@ -63,7 +31,6 @@ function AgentIcon(props: { readonly entry: Agent; readonly entries: ReadonlyArr
 export function ModelPickerStepHead(props: {
   readonly title: string;
   readonly lead?: ReactNode;
-  readonly end?: ReactNode;
   readonly onBack: (() => void) | null;
 }) {
   return (
@@ -79,36 +46,33 @@ export function ModelPickerStepHead(props: {
       <span className="min-w-0 flex-1 truncate">
         <Text variant="heading">{props.title}</Text>
       </span>
-      {props.end}
     </div>
   );
 }
 
-/** Whose models the picker lists, with what is left of its plan. */
+/** Whose models the picker lists: the agent, by its own name. */
 export function ModelPickerAgentHead(props: {
-  readonly entry: Agent;
-  readonly entries: ReadonlyArray<Agent>;
+  readonly agent: PickerAgent;
   /** Its older models are what is listed. */
   readonly older: boolean;
   readonly onBack: (() => void) | null;
 }) {
   return (
     <ModelPickerStepHead
-      end={props.older ? undefined : <PlanLeft agent={props.entry} />}
-      lead={<AgentIcon entries={props.entries} entry={props.entry} />}
+      lead={<AgentMark driverKind={props.agent.driverKind} />}
       onBack={props.onBack}
-      title={props.older ? `Older ${props.entry.displayName} models` : props.entry.displayName}
+      title={props.older ? `Older ${props.agent.name} models` : props.agent.name}
     />
   );
 }
 
-function AgentRow(props: {
-  readonly entry: Agent;
-  readonly entries: ReadonlyArray<Agent>;
-  readonly meta: string | null;
-  /** Its row signs it in, rather than stepping into its models. */
+/** An agent a line: one that only needs signing in starts that at once, another opens its page. */
+export function ModelPickerAgentRow(props: {
+  readonly agent: PickerAgent;
+  readonly meta: ReactNode;
+  /** Its row signs it in, rather than opening its page. */
   readonly onSignIn?: (() => void) | null;
-  readonly onOpen: (instanceId: ProviderInstanceId) => void;
+  readonly onOpen: () => void;
 }) {
   const signsIn = props.onSignIn ?? null;
   return (
@@ -121,115 +85,60 @@ function AgentRow(props: {
         )
       }
       controlStays
-      lead={<AgentIcon entries={props.entries} entry={props.entry} />}
+      lead={<AgentMark driverKind={props.agent.driverKind} />}
       meta={props.meta === null ? undefined : <Text variant="meta">{props.meta}</Text>}
-      onClick={signsIn ?? (() => props.onOpen(props.entry.instanceId))}
+      onClick={signsIn ?? props.onOpen}
       pressable
       render={<button type="button" />}
       size="bar"
-      title={props.entry.displayName}
+      title={props.agent.name}
     />
-  );
-}
-
-/** A signed-in agent that cannot run: its row stands off, and says why under its name. */
-function CannotRunRow(props: {
-  readonly entry: Agent;
-  readonly entries: ReadonlyArray<Agent>;
-  readonly reason: string;
-}) {
-  return (
-    <Row
-      lead={<AgentIcon entries={props.entries} entry={props.entry} />}
-      line={props.reason}
-      lineWraps
-      meta={<Text variant="meta">Unavailable</Text>}
-      size="bar"
-      title={<Text variant="description">{props.entry.displayName}</Text>}
-    />
-  );
-}
-
-/** Agents a line each: one that only needs signing in starts that at once, another opens. */
-export function ModelPickerAgentRows(props: {
-  readonly agents: ReadonlyArray<Agent>;
-  readonly entries: ReadonlyArray<Agent>;
-  /** The press that signs an agent in, where that is all it needs. */
-  readonly signIn: (entry: Agent) => (() => void) | null;
-  readonly onOpen: (instanceId: ProviderInstanceId) => void;
-}) {
-  return (
-    <div className="flex shrink-0 flex-col px-2 pb-2">
-      {props.agents.map((entry) => (
-        <AgentRow
-          entries={props.entries}
-          entry={entry}
-          key={entry.instanceId}
-          meta={null}
-          onOpen={props.onOpen}
-          onSignIn={props.signIn(entry)}
-        />
-      ))}
-    </div>
   );
 }
 
 /**
- * The other agents: `ready` can go on with the conversation now, `cannotRun` are signed in but
- * cannot run (with their Mate's reason), `waiting` need a sign-in first.
+ * The other agents: `ready` can go on with the conversation now, with what is left of the account
+ * each opens on; `cannotRun` are signed in but cannot run, with their Mate's reason. Then the one
+ * door to add an account, where there is one.
  */
 export function ModelPickerOtherAgents(props: {
-  readonly entries: ReadonlyArray<Agent>;
-  readonly ready: ReadonlyArray<Agent>;
-  readonly cannotRun: ReadonlyArray<{ readonly entry: Agent; readonly reason: string }>;
-  readonly waiting: ReadonlyArray<Agent>;
-  readonly waitingTitle: string;
-  readonly signIn: (entry: Agent) => (() => void) | null;
-  readonly onOpen: (instanceId: ProviderInstanceId) => void;
-  readonly onOpenSignIns: () => void;
+  readonly ready: ReadonlyArray<{ readonly agent: PickerAgent; readonly left: ReactNode }>;
+  readonly cannotRun: ReadonlyArray<{ readonly agent: PickerAgent; readonly reason: string }>;
+  readonly onOpen: (agent: PickerAgent) => void;
+  /** Opens Add an account; absent where there is nothing to add. */
+  readonly onAdd: (() => void) | null;
 }) {
-  const clock = useAgentLimitClock();
-  if (props.ready.length + props.cannotRun.length + props.waiting.length === 0) return null;
-  const [only] = props.waiting;
+  if (props.ready.length + props.cannotRun.length === 0 && props.onAdd === null) return null;
   return (
     <div className="flex shrink-0 flex-col border-rule border-t p-2" data-model-picker-agents="">
-      {props.ready.map((entry) => (
-        <AgentRow
-          entries={props.entries}
-          entry={entry}
-          key={entry.instanceId}
-          meta={agentPlanLeft(entry.snapshot, clock)?.words ?? null}
-          onOpen={props.onOpen}
+      {props.ready.map(({ agent, left }) => (
+        <ModelPickerAgentRow
+          agent={agent}
+          key={agent.driverKind}
+          meta={left}
+          onOpen={() => props.onOpen(agent)}
         />
       ))}
-      {props.cannotRun.map(({ entry, reason }) => (
-        <CannotRunRow
-          entries={props.entries}
-          entry={entry}
-          key={entry.instanceId}
-          reason={reason}
+      {props.cannotRun.map(({ agent, reason }) => (
+        <Row
+          key={agent.driverKind}
+          lead={<AgentMark driverKind={agent.driverKind} />}
+          line={<span className="text-status-failed-text">{reason}</span>}
+          lineWraps
+          size="bar"
+          title={<Text variant="description">{agent.name}</Text>}
         />
       ))}
-      {only === undefined ? null : props.waiting.length === 1 ? (
-        <AgentRow
-          entries={props.entries}
-          entry={only}
-          meta={null}
-          onOpen={props.onOpen}
-          onSignIn={props.signIn(only)}
-        />
-      ) : (
+      {props.onAdd === null ? null : (
         <Row
           control={<ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />}
           controlStays
           lead={<UserPlusIcon aria-hidden />}
-          onClick={props.onOpenSignIns}
+          onClick={props.onAdd}
           pressable
           render={<button type="button" />}
           size="bar"
-          title={
-            <Text variant="description">{`${props.waitingTitle} (${String(props.waiting.length)})`}</Text>
-          }
+          title={<Text variant="description">Add an account</Text>}
         />
       )}
     </div>
