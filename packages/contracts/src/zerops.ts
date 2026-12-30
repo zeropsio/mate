@@ -1194,7 +1194,17 @@ export const ZeropsComputerDoorReason = Schema.Struct({
   /** Text, so that a word from a newer HQ still asks. */
   kind: Schema.String,
   at: Schema.String,
+  /** When it ended; with a time nobody watched, the end of it. */
+  until: Schema.optional(Schema.NullOr(Schema.String)),
   way: Schema.optional(Schema.String),
+  /** Who did it, as Zerops names them; the person's id where it was one. */
+  by: Schema.optional(
+    Schema.Struct({ kind: Schema.String, userId: Schema.optional(Schema.NullOr(Schema.String)) }),
+  ),
+  /** What Mate's own people said they came for. */
+  why: Schema.optional(Schema.String),
+  /** The new browser gave the work to another of the person's Mates. */
+  elsewhere: Schema.optional(Schema.Boolean),
   visits: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -1210,6 +1220,7 @@ export const ZeropsComputerDoorReason = Schema.Struct({
   browser: Schema.optional(
     Schema.Struct({
       key: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
       standing: Schema.String,
       number: Schema.optional(Schema.String),
       yesKey: Schema.optional(Schema.String),
@@ -1224,7 +1235,8 @@ export type ZeropsComputerDoorReason = typeof ZeropsComputerDoorReason.Type;
 export const ZeropsComputerDoorAsked = Schema.Struct({
   random: Schema.String,
   numbers: Schema.Array(Schema.Number),
-  reasons: Schema.Array(ZeropsComputerDoorReason),
+  /** As HQ sent them, whole: a field this page doesn't know is signed too. */
+  reasons: Schema.Array(Schema.Unknown),
   /** The Stop it lifts too, by its name. */
   stopped: Schema.NullOr(Schema.Number),
   rights: Schema.Unknown,
@@ -1245,6 +1257,8 @@ export const ZeropsComputerDoor = Schema.Struct({
   asked: Schema.optional(ZeropsComputerDoorAsked),
   /** The browsers it takes a yes from, by their public keys. */
   knows: Schema.Array(Schema.String),
+  /** The Mate asked for the computer since it closed. */
+  wanted: Schema.optional(Schema.Literal(true)),
   /** The person keeps it open for entries and changes; a new browser still closes it. */
   keptOpen: Schema.optional(Schema.Literal(true)),
 });
@@ -1476,6 +1490,13 @@ export const ZeropsComputerAct = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("stop-all") }),
   Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
+  /** The yes to a computer that closed, signed by this browser under `computerDoorYesText`. */
+  Schema.Struct({
+    kind: Schema.Literal("open-door"),
+    random: Schema.String,
+    key: Schema.String,
+    signature: Schema.String,
+  }),
   Schema.Struct({ kind: Schema.Literal("go-ahead"), on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
   Schema.Struct({ kind: Schema.Literal("lend-less") }),

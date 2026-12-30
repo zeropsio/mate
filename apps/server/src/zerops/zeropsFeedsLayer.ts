@@ -54,6 +54,7 @@ import { goAheadVerb } from "./computer/goAheadVerb.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
 import * as ZeropsComputerEntryModule from "./ZeropsComputerEntry.ts";
 import { ThreadToolPolicyRegistry } from "../spi/threadToolPolicy.ts";
+import * as ZeropsComputerDoorsModule from "./ZeropsComputerDoors.ts";
 import * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
@@ -669,6 +670,7 @@ const liveLayer = Layer.mergeAll(
   DesignsLive,
   DesignMakesLive,
 ).pipe(
+  Layer.provideMerge(ZeropsComputerDoorsModule.layer),
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),
   // Reuse the exact layer the auth boundary reads; a second instance would be a second list.

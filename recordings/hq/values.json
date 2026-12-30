@@ -33,6 +33,9 @@
           "board": {
             "protocol": 7
           },
+          "computers": {
+            "protocol": 1
+          },
           "previews": {
             "protocol": 7
           },
@@ -111,6 +114,18 @@
             "askedAt": null
           }
         ]
+      },
+      "version": 1
+    },
+    "operator": {
+      "operator": {
+        "computers": {
+          "days": 3,
+          "byKind": {
+            "visit": 4
+          }
+        },
+        "update": null
       },
       "version": 1
     }

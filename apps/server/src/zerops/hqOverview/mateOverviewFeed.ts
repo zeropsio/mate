@@ -93,6 +93,10 @@ export interface OverviewSources {
     /** What moves it and nothing else here tells: another owner. */
     readonly changes: Stream.Stream<unknown>;
   };
+  readonly computers?: {
+    readonly counted: Effect.Effect<MateOperator["computers"]>;
+    readonly changes: Stream.Stream<void>;
+  };
   /** The Board frames it reads (`MATE_BOARD_PROTOCOL`). */
   readonly board?: { readonly protocol: number };
   /**
@@ -156,6 +160,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
+          ...(sources.computers === undefined ? {} : { computers: { protocol: 1 } }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
           ...(previews === undefined ? {} : { previews: { protocol: previews } }),
           ...(changesProtocol === undefined ? {} : { changes: { protocol: changesProtocol } }),
@@ -171,13 +176,17 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ? {}
           : { crews: yield* sources.crew.inventory.snapshot }),
       });
-      const operator = mateOperatorOf({
-        update: (yield* sources.update.current) ?? null,
-        ...(sources.connections === undefined
-          ? {}
-          : { connections: yield* sources.connections.counts }),
-        ...(status === undefined ? {} : { zcpStatus: status }),
-      });
+      const counted = yield* sources.computers?.counted ?? Effect.undefined;
+      const operator = {
+        ...mateOperatorOf({
+          update: (yield* sources.update.current) ?? null,
+          ...(sources.connections === undefined
+            ? {}
+            : { connections: yield* sources.connections.counts }),
+          ...(status === undefined ? {} : { zcpStatus: status }),
+        }),
+        ...(counted === undefined ? {} : { computers: counted }),
+      };
       const held = yield* Ref.updateAndGet(runs, (last) => heldRuns(last, status ?? null));
       return {
         summary,
@@ -190,6 +199,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
       changes: Stream.mergeAll(
         [
           sources.domainEvents,
+          ...(sources.computers === undefined ? [] : [sources.computers.changes]),
           ...(sources.providers === undefined ? [] : [sources.providers.changes]),
           ...(sources.zcpStatus === undefined ? [] : [sources.zcpStatus.changes]),
           ...(sources.connections === undefined ? [] : [sources.connections.changes]),

@@ -19,9 +19,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
@@ -31,6 +29,8 @@ import { readComputerRecords } from "./computer/attach.ts";
 import { forgetComputer } from "./computer/client.ts";
 import {
   addressesOf,
+  encodeAddresses,
+  savedAddresses,
   type Answer,
   type Asking,
   decidedKeys,
@@ -66,12 +66,6 @@ const NOT_ASKING = "It no longer asks. Paste a new line on that computer.";
 const NO_OWNER_YET = "The Mate doesn't know yet whose it is. Try again in a moment.";
 const NO_OWNER = "This Mate has no owner, so nobody's computer can be connected to it.";
 const NOT_KEPT = "The Mate could not write it down, so nothing changed. Try again.";
-
-const AddressFile = Schema.fromJsonString(
-  Schema.Struct({ addresses: Schema.Array(Schema.String) }),
-);
-const decodeAddresses = Schema.decodeUnknownOption(AddressFile);
-const encodeAddresses = Schema.encodeSync(AddressFile);
 
 export interface EntryOptions {
   readonly paths: ComputerPaths;
@@ -138,19 +132,17 @@ export const make = (options: EntryOptions) =>
           }
         }
         if (!exists && decisions.length === 0) return Effect.void;
-        const previous = exists
-          ? Option.getOrUndefined(decodeAddresses(NodeFS.readFileSync(file, "utf8")))?.addresses
-          : undefined;
-        const addresses = addressesOf(lastReadable, keys);
+        const previous = savedAddresses(file);
+        const addresses = { ...addressesOf(lastReadable, keys), vouched: true };
         if (NodeUtil.isDeepStrictEqual(previous, addresses)) return Effect.void;
-        const next = encodeAddresses({ addresses });
+        const next = encodeAddresses(addresses);
         try {
           NodeFS.writeFileSync(`${file}.new`, next, { mode: 0o600 });
           NodeFS.renameSync(`${file}.new`, file);
         } catch (error) {
           if (
             (error as NodeJS.ErrnoException).code === "ENOSPC" &&
-            previous?.some((address) => !addresses.includes(address))
+            previous?.addresses.some((address) => !addresses.addresses.includes(address))
           ) {
             NodeFS.truncateSync(file);
           }

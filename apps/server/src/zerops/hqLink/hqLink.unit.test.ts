@@ -299,6 +299,7 @@ const rig = (
     readonly automation?: Parameters<typeof makeZeropsHqLink>[0]["automation"];
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly usage?: UsageLink;
+    readonly closeForBrowser?: Effect.Effect<void>;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
     readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
     readonly loaderMissedHq?: Effect.Effect<boolean>;
@@ -385,6 +386,9 @@ const rig = (
       ...(options.automation === undefined ? {} : { automation: options.automation }),
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
+      ...(options.closeForBrowser === undefined
+        ? {}
+        : { closeForBrowser: options.closeForBrowser }),
       ...(options.end === undefined ? {} : { end: options.end }),
       ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
       ...(options.loaderMissedHq === undefined ? {} : { loaderMissedHq: options.loaderMissedHq }),
@@ -3513,13 +3517,20 @@ it.effect(
         command: { protocol: LINK_COMMAND_PROTOCOL },
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
         board: { protocol: MATE_BOARD_PROTOCOL },
+        computers: {
+          counted: Effect.succeed({ days: 3, byKind: { visit: 4 } }),
+          changes: Stream.empty,
+        },
         previews: Effect.succeed(zcpPreviewsProtocol(zcp)),
         changesProtocol: Effect.succeed(zcpChangesProtocol(zcp)),
       });
       yield* TestClock.adjust(Duration.zero);
-      const summary = Option.getOrThrow(yield* feed.report).summary;
+      const { summary, operator } = Option.getOrThrow(yield* feed.report);
+      expect(summary.identity.computers).toEqual({ protocol: 1 });
+      expect(operator?.computers).toEqual({ days: 3, byKind: { visit: 4 } });
       const { sockets } = yield* rig({
         overview: () => summary,
+        operator: () => operator!,
         run: "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
       });
       const socket = yield* linked(sockets, 0);
@@ -3679,4 +3690,26 @@ it.effect(
         ]);
       }),
     ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(options.closeForBrowser, ackDelivery(frame.delivery)) → Effect.andThen(ackDelivery(frame.delivery), options.closeForBrowser)
+it.effect(
+  "HL-COMPUTERS: A new browser's delivery waits for the computers before the ack and the next frame",
+  () =>
+    Effect.gen(function* () {
+      const closed = yield* Deferred.make<void>();
+      const { sockets } = yield* rig({ closeForBrowser: Deferred.await(closed) });
+      const socket = yield* linked(sockets, 0);
+      const before = socket.sent.length;
+      socket.hear({ type: "close-computers", delivery: deliveryIdOf(8) });
+      socket.hear({ type: "ping" });
+      yield* TestClock.adjust(Duration.zero);
+      expect(socket.sent.slice(before)).toEqual([]);
+      yield* Deferred.succeed(closed, undefined);
+      yield* TestClock.adjust(Duration.zero);
+      expect(socket.sent.slice(before)).toEqual([
+        { type: "delivery-ack", id: deliveryIdOf(8) },
+        { type: "pong" },
+      ]);
+    }),
 );

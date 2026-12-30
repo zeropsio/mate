@@ -26,6 +26,17 @@ import type { TicketAdmission } from "../zerops/ZeropsTicketDoor.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
+/** What a page sends by itself of the operator's calls: it starts no work of the Mate's. */
+const PAGE_CALLS: ReadonlySet<string> = new Set([
+  WS_METHODS.serverReportClientActivity,
+  WS_METHODS.engineRecordPageHeight,
+  WS_METHODS.subscribeZeropsComputers,
+  WS_METHODS.subscribeTerminalEvents,
+  WS_METHODS.subscribeTerminalMetadata,
+  WS_METHODS.zeropsComputerPicture,
+  WS_METHODS.enginePrepareSession,
+] satisfies WsRpcMethod[]);
+
 /**
  * Who may call each RPC, declared once (docs/architecture/server-doors.md). Typed over the whole
  * group, so an RPC added without an entry is a type error; a name outside the group is refused.
@@ -338,10 +349,26 @@ export const rpcScopeAuthorizationLayer = (
   acting: Effect.Effect<MateActing>,
   /** Fires whenever `acting` may have moved (`mateActingChanges`). */
   actingChanges: Stream.Stream<void> = Stream.never,
+  checkBrowser?: Effect.Effect<boolean>,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const { scope: requiredScope, door } = rpcAccessOf(rpc._tag);
-    return Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
+    const works = door !== "read" && door !== "work" && !PAGE_CALLS.has(rpc._tag);
+    const checked =
+      checkBrowser === undefined || !works
+        ? Effect.void
+        : Effect.flatMap(checkBrowser, (ok) =>
+            ok
+              ? Effect.void
+              : Effect.fail(
+                  new EnvironmentAuthorizationError({
+                    message: "Mate can't check this browser just now. Try again.",
+                    requiredScope,
+                  }),
+                ),
+          );
+    const now = Effect.isEffect(access) ? access : Effect.succeed(access);
+    return Effect.flatMap(Effect.andThen(checked, now), (current) => {
       if ("scopes" in current)
         return current.scopes.includes(requiredScope)
           ? effect

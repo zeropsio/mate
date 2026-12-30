@@ -1,4 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
+import * as NodeStream from "node:stream";
+import * as NodeReadline from "node:readline";
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
@@ -17,10 +19,16 @@ import {
   readComputerRecords,
   writeComputerRecord,
 } from "./attach.ts";
-import { askJson, endComputer, openCurrentLink, openLink, type Session } from "./client.ts";
+import { ask, askJson, endComputer, openCurrentLink, openLink, type Session } from "./client.ts";
 import { decidedOn, endKey, letKeyIn } from "./entry.ts";
-import { type ComputerRecord, computerPaths } from "./record.ts";
-import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, type Hello, NOT_OWN_WORK_WORDS } from "./wire.ts";
+import { describeComputer, type ComputerRecord, computerPaths } from "./record.ts";
+import {
+  type DoorClosing,
+  ATTACH_ELSEWHERE,
+  ATTACH_FORGOTTEN,
+  type Hello,
+  NOT_OWN_WORK_WORDS,
+} from "./wire.ts";
 
 const MINE = Buffer.alloc(32, 1).toString("base64");
 const THEIRS = Buffer.alloc(32, 2).toString("base64");
@@ -48,7 +56,12 @@ const comes = async (
   } = {},
 ): Promise<number | "stays"> => {
   const host = NodeHttp2.createServer();
-  host.on("stream", (stream) => {
+  host.on("stream", (stream, headers) => {
+    if (headers[":path"] === "/door") {
+      stream.respond({ ":status": 404 });
+      stream.end('"unknown"');
+      return;
+    }
     more.said?.();
     stream.respond({ ":status": 200 });
     stream.end(JSON.stringify({ computer, entry: { key: MINE } }));
@@ -61,7 +74,7 @@ const comes = async (
   const link = NodeNet.connect(port, "127.0.0.1");
   link.on("error", () => {});
   const hello = { project: "P1", id: RECORD.id, claim: true, ...more.hello };
-  const ended = attach(hello, paths, () => owner, link, link, more.who);
+  const ended = attach(hello, paths, () => owner, link, link, more.who, paths.dir + "/watch");
   const came = await Promise.race([
     ended,
     new Promise<"stays">((resolve) => setTimeout(() => resolve("stays"), 1_000)),
@@ -285,3 +298,240 @@ it("YC-HANDOVER: The next owner's own turn cannot use an unnamed VPN computer un
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// witness: apps/server/src/zerops/computer/record.ts | if (computer.door?.words) → if (computer.door?.keptOpen)
+it("YC-DOORWORDS: Status gives the agent the computer's whole reason for staying closed", () => {
+  const words = "Somebody came in. Ask the person to let you in again.";
+  expect(
+    describeComputer({
+      ...computer,
+      here: true,
+      door: { state: "closed", inForce: true, knows: [], reasons: [], words },
+    }),
+  ).toContain(words);
+});
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const active = { inForce: true, waits: true, cuts: false, closedFor: [] };
+const line = (value: unknown) => JSON.stringify(value) + "\n";
+const through = async (
+  mode: "old" | "active" | "counting" | "slow",
+  test: (link: {
+    session: Session;
+    seen: string[];
+    proofs: string[];
+    closings: DoorClosing[];
+    away: () => void;
+    close: () => void;
+    resume: () => void;
+    received: () => number;
+    picture: () => void;
+  }) => Promise<void>,
+) => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "link-"));
+  const paths = computerPaths(dir);
+  const watch = dir + "/door";
+  const proofs: string[] = [];
+  const seen: string[] = [];
+  const closings: DoorClosing[] = [];
+  let peer: NodeNet.Socket | undefined;
+  let number = 1;
+  const watcher = NodeNet.createServer((socket) => {
+    peer = socket;
+    socket.on("error", () => {});
+    socket.write(line({ hello: { container: "c", number } }));
+    const input = NodeReadline.createInterface({ input: socket });
+    input.on("line", (text) => {
+      const { read, mine } = JSON.parse(text);
+      if (mine) proofs.push(mine);
+      if (!read) return;
+      if (mode === "active" && number === 1) {
+        socket.write(line({ closing: { number: ++number, kind: "visit", visit: 1, at: 1 } }));
+        socket.write(line({ closing: { number: ++number, kind: "variables", at: 2 } }));
+      }
+      socket.write(line({ read, number }));
+    });
+  });
+  if (mode !== "counting" && mode !== "old")
+    await new Promise<void>((resolve, reject) =>
+      watcher.once("error", reject).listen(watch, resolve),
+    );
+  let received = 0;
+  let held: NodeHttp2.ServerHttp2Stream | undefined;
+  let window: NodeHttp2.ServerHttp2Stream | undefined;
+  const here = { ...active, waits: mode !== "counting", inForce: mode !== "counting" };
+  const host = NodeHttp2.createServer().on("stream", async (stream, headers) => {
+    stream.on("error", () => {});
+    const url = new URL(headers[":path"]!, "http://computer");
+    const path = url.pathname;
+    seen.push(path);
+    if (path === "/state") return stream.end(JSON.stringify({ computer, entry: { key: MINE } }));
+    if (path === "/door") {
+      if (mode === "old") {
+        await wait(60);
+        stream.respond({ ":status": 404 });
+        return stream.end('"unknown"');
+      }
+      return stream.write(line(here));
+    }
+    if (path === "/door/closing" && mode === "old") {
+      stream.respond({ ":status": 404 });
+      return stream.end('"unknown"');
+    }
+    if (path === "/door/closing") {
+      closings.push(JSON.parse(Buffer.from(url.searchParams.get("said")!, "base64url").toString()));
+      if (mode === "slow" && closings.at(-1)?.kind === "visit") {
+        held = stream;
+        return;
+      }
+      return stream.end(JSON.stringify(here));
+    }
+    if (path === "/copy/files") {
+      stream.on("data", (bytes: Buffer) => {
+        received += bytes.length;
+      });
+      stream.on("end", () => stream.end("{}"));
+      return;
+    }
+    if (path === "/window") {
+      window = stream;
+      return stream.write("first");
+    }
+    stream.resume();
+    stream.end("{}");
+  });
+  await new Promise<void>((resolve, reject) =>
+    host.once("error", reject).listen(dir + "/host", resolve),
+  );
+  const link = NodeNet.connect(dir + "/host");
+  link.on("error", () => {});
+  const slow = new NodeStream.Writable({
+    write(bytes: Buffer, _, done) {
+      setTimeout(() => {
+        if (!link.destroyed) link.write(bytes);
+        done();
+      }, bytes.length / 125);
+    },
+  });
+  letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
+  NodeFS.writeFileSync(
+    paths.addresses,
+    JSON.stringify({
+      vouched: true,
+      addresses: ["10.0.0.5", "10.0.0.6"],
+      byKey: { [MINE]: ["10.0.0.5"], [THEIRS]: ["10.0.0.6"] },
+    }),
+  );
+  const ended = attach(
+    { project: "P", id: RECORD.id, claim: true },
+    paths,
+    () => EVA,
+    link,
+    mode === "slow" ? slow : link,
+    async () => ({ cgroup: "0::/system.slice/zerops@mate.service", server: true }),
+    watch,
+  );
+  let session: Session | undefined;
+  try {
+    await expect.poll(() => NodeFS.existsSync(paths.record(RECORD.id))).toBe(true);
+    session = (await openLink(paths.socket(RECORD.id)))!;
+    await test({
+      session,
+      seen,
+      proofs,
+      closings,
+      away: () => peer?.destroy(),
+      close: () =>
+        peer?.write(line({ closing: { number: ++number, kind: "visit", visit: number, at: 4 } })),
+      resume: () => held?.end(JSON.stringify(here)),
+      received: () => received,
+      picture: () => window?.write("next"),
+    });
+  } finally {
+    session?.destroy();
+    link.destroy();
+    slow.destroy();
+    peer?.destroy();
+    watcher.close();
+    host.close();
+    await ended;
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+// witness: apps/server/src/zerops/computer/watch.ts | visit: `${hello.container}:${visit}` → visit: String(visit)
+it("YC-BEFORE: Every closing through the watcher's read precedes the run and only the admitted key is vouched for", () =>
+  through("active", async ({ session, seen, proofs, closings }) => {
+    await askJson(session, "POST", "/runs", {});
+    expect(seen.slice(-3)).toEqual(["/door/closing", "/door/closing", "/runs"]);
+    expect(closings.slice(-2)).toMatchObject([
+      { visit: "c:1", number: 2 },
+      { kind: "variables", number: 3 },
+    ]);
+    expect(proofs).toEqual(["10.0.0.5"]);
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | if (!waits) break; → break;
+it("YC-REWATCH: Across a watcher restart a run waits but Stop, ending a run and taking clicks back pass", () =>
+  through("active", async ({ session, seen, proofs, away, closings }) => {
+    await expect.poll(() => proofs.length).toBe(1);
+    away();
+    const run = askJson(session, "POST", "/runs", {});
+    await askJson(session, "POST", "/stop", {});
+    await askJson(session, "DELETE", "/runs/x");
+    await askJson(session, "POST", "/hands", { seconds: 0 });
+    await wait(300);
+    expect(seen).not.toContain("/runs");
+    expect(closings).toContainEqual(expect.objectContaining({ kind: "unwatched", number: 0 }));
+    await run;
+    expect(proofs).toEqual(["10.0.0.5", "10.0.0.5"]);
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | error.status === 404 → error.status === 400
+it("YC-BEFOREDOOR: An older connector answers a run as before after one door request", () =>
+  through("old", async ({ session, seen }) => {
+    const run = askJson(session, "POST", "/runs", {}).catch(() => "lost");
+    expect(await Promise.race([run, wait(500)])).toEqual({});
+    expect(seen).toEqual(["/state", "/door", "/runs"]);
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | const COUNTING_MS = 250; → const COUNTING_MS = 500;
+it("YC-COUNTING: With an older loader counting reports the gap and lets a run go within a quarter second", () =>
+  through("counting", async ({ session, closings }) => {
+    const run = askJson(session, "POST", "/runs", {});
+    expect(await Promise.race([run, wait(350)])).toEqual({});
+    expect(closings).toContainEqual(expect.objectContaining({ kind: "unwatched", number: 0 }));
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | let allowance = 256 * 1024; → let allowance = WINDOW;
+it(
+  "YC-PACED: Uploads share one second of a slow line and a closing pauses both directions until answered",
+  () =>
+    through("slow", async ({ session, received, close, resume, picture, closings }) => {
+      const screen = await ask(session, "GET", "/window");
+      let shown = "";
+      screen.on("data", (chunk) => {
+        shown += chunk;
+      });
+      const copies = [1, 2].map(() =>
+        ask(session, "PUT", "/copy/files", (s) => s.end(Buffer.alloc(384 * 1024))).catch(
+          () => undefined,
+        ),
+      );
+      await expect.poll(received, { timeout: 4000 }).toBeGreaterThan(300 * 1024);
+      close();
+      await expect.poll(() => closings.at(-1)?.kind, { timeout: 1650 }).toBe("visit");
+      picture();
+      await wait(1100);
+      const paused = received();
+      expect(paused).toBeLessThan(768 * 1024);
+      await wait(180);
+      expect(received()).toBe(paused);
+      expect(shown).toBe("first");
+      resume();
+      await expect.poll(() => shown).toBe("firstnext");
+      await Promise.all(copies);
+      expect(received()).toBe(768 * 1024);
+    }),
+  14000,
+);

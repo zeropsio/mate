@@ -70,6 +70,7 @@ import {
   type KeptComputers,
 } from "./computer/record.ts";
 import {
+  type DoorYes,
   type HandsAnswer,
   type HandsAsked,
   type HostMade,
@@ -821,10 +822,17 @@ export const layer = Layer.effect(
                     return came.kept ? undefined : { refused: LEND_LESS_UNSAVED, stopHolds: true };
                   },
                 );
+              case "open-door":
               case "go-on":
                 return Effect.map(
                   once(id, (session) =>
-                    askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
+                    act.kind === "open-door"
+                      ? askJson<Pressed>(session, "POST", "/door/yes", {
+                          random: act.random,
+                          key: act.key,
+                          signature: act.signature,
+                        } satisfies DoorYes)
+                      : askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
                   ),
                   (read) => {
                     const refused = read === "not-answered" ? GO_ON_UNKNOWN : read.answer.refused;

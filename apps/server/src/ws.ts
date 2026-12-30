@@ -7,6 +7,7 @@ import { ZeropsToldToStop } from "./zerops/ZeropsToldToStop.ts";
 import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
+import { ZeropsComputerDoors } from "./zerops/ZeropsComputerDoors.ts";
 import { hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
 import { ZeropsMateOwner } from "./zerops/ZeropsMateOwner.ts";
 import { mateActingChanges, mateActingOf } from "./zerops/mateActing.ts";
@@ -497,6 +498,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     // or refuse the key, while the socket stays open.
     const acting = yield* mateActingOf(session.subject);
     const actingChanges = yield* mateActingChanges;
+    const checkBrowser = ticketed && (yield* ZeropsComputerDoors).acts(ticketed.sessionId);
     if (ticketed !== undefined)
       yield* terminalsEndWithOperator({
         connection: ticketed,
@@ -519,7 +521,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         ),
         Effect.provide(
           Layer.merge(
-            rpcScopeAuthorizationLayer(access, acting, actingChanges),
+            rpcScopeAuthorizationLayer(access, acting, actingChanges, checkBrowser),
             rpcInstrumentationLayer,
           ),
         ),

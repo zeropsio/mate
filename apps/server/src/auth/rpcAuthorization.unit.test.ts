@@ -645,3 +645,52 @@ it.effect(
       ).toEqual({ read: false, work: true, administer: true, operate: false });
     }),
 );
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | !PAGE_CALLS.has(rpc._tag) → true
+// witness: apps/server/src/auth/RpcAuthorization.ts | door !== "read" && door !== "work" && → true &&
+it.effect(
+  "AU-BROWSER: What a page reads and sends by itself passes while HQ refuses the browser's first work",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
+      const access = yield* admitted(connections, "operator");
+      const ran: string[] = [];
+      let checked = 0;
+      const automatic = [
+        WS_METHODS.serverReportClientActivity,
+        WS_METHODS.engineRecordPageHeight,
+        WS_METHODS.subscribeZeropsComputers,
+        WS_METHODS.subscribeTerminalEvents,
+        WS_METHODS.subscribeTerminalMetadata,
+        WS_METHODS.zeropsComputerPicture,
+        WS_METHODS.enginePrepareSession,
+        WS_METHODS.subscribeEngineRows,
+        WS_METHODS.projectsReadFile,
+      ];
+      yield* Effect.gen(function* () {
+        const authorize = yield* RpcScopeAuthorization;
+        for (const name of [...automatic, WS_METHODS.engineSend]) {
+          const rpc = WsRpcGroup.requests.get(name)!;
+          const handler = Effect.sync(() => {
+            ran.push(name);
+          }).pipe(Effect.andThen(Effect.die("handled")));
+          const exit = yield* Effect.exit(Effect.scoped(authorize(handler, metadata(rpc))));
+          if (name === WS_METHODS.engineSend) expect(refusal(exit)).toBe(REFUSED);
+        }
+      }).pipe(
+        Effect.provide(
+          rpcScopeAuthorizationLayer(
+            access,
+            Effect.succeed("acts"),
+            Stream.never,
+            Effect.sync(() => {
+              checked++;
+              return false;
+            }),
+          ),
+        ),
+      );
+      expect(checked).toBe(1);
+      expect(ran).toEqual(automatic);
+    }),
+);

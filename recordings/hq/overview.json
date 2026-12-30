@@ -32,6 +32,9 @@
         "board": {
           "protocol": 7
         },
+        "computers": {
+          "protocol": 1
+        },
         "previews": {
           "protocol": 7
         },

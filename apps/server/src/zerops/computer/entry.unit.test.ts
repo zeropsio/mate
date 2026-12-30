@@ -146,10 +146,15 @@ const withAddresses = () => {
   return world;
 };
 
-const addresses = (paths: ReturnType<typeof computerPaths>) =>
+const saved = (paths: ReturnType<typeof computerPaths>) =>
   NodeFS.existsSync(paths.addresses)
     ? JSON.parse(NodeFS.readFileSync(paths.addresses, "utf8"))
     : undefined;
+
+const addresses = (paths: ReturnType<typeof computerPaths>) => {
+  const file = saved(paths);
+  return file && { addresses: file.addresses };
+};
 
 // witness: apps/server/src/zerops/computer/entry.ts | [peer["ipv4"], peer["ipv6"]] → [peer["ipv4"]]
 it.effect(
@@ -163,6 +168,11 @@ it.effect(
       keys.add(MINE);
       expect((yield* ask(MINE, undefined)).answer).toBe("way");
       expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+      expect(saved(paths)).toEqual({
+        addresses: ["10.0.0.5", "fda0::5"],
+        vouched: true,
+        byKey: { [MINE]: ["10.0.0.5", "fda0::5"] },
+      });
       expect(NodeFS.statSync(paths.addresses).mode & 0o777).toBe(0o600);
     }),
 );

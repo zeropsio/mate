@@ -1,5 +1,6 @@
 import { DesignMakes } from "./design/designMakesLayer.ts";
 import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
+import { ZeropsComputerDoors } from "./ZeropsComputerDoors.ts";
 import { ZeropsTicketDoor } from "./ZeropsTicketDoor.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
@@ -363,6 +364,7 @@ interface InventorySource {
 }
 
 interface ZeropsHqLinkOptions {
+  readonly closeForBrowser?: Effect.Effect<void>;
   /** Where the update drain asks HQ's policy: this link installs its ask from its welcome. */
   readonly health?: Stream.Stream<MateHealth>;
   readonly usage?: UsageLink;
@@ -1644,6 +1646,10 @@ export const makeZeropsHqLink = (
             return options.designs?.heard(frame) ?? Effect.void;
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
+          case "close-computers":
+            return options.closeForBrowser === undefined
+              ? Effect.void
+              : Effect.andThen(options.closeForBrowser, ackDelivery(frame.delivery));
           case "close-session": {
             // Acknowledged once the session's connections closed.
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
@@ -2127,7 +2133,9 @@ export const layer = (
         }
       }
       const messages = yield* ZeropsMateMessages;
+      const computers = yield* ZeropsComputerDoors;
       const feed = yield* mateOverviewFeed({
+        computers,
         providers: {
           probes: providers.probes,
           // Unread, the overview is not sent: never a Mate told to wait for its person's sign-in.
@@ -2190,6 +2198,7 @@ export const layer = (
         connect: connectLinkSocket,
         toldToStop: (yield* ZeropsToldToStop).told,
         end: connections.end,
+        closeForBrowser: computers.closeForBrowser,
         welcomed: (admission) =>
           Effect.andThen(connections.welcomed(admission), ticketDoor.refreshKeys).pipe(
             // What HQ makes for the Mate is read again on every link: a long HQ stop loses no box.

@@ -14,8 +14,9 @@ import type * as NodeStream from "node:stream";
 
 import { isComputerKey } from "@t3tools/shared/computerKey";
 
-import { askJson, endComputer, sendAway } from "./client.ts";
-import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn } from "./entry.ts";
+import { watchDoor } from "./watch.ts";
+import { ask, askJson, ComputerAnswer, endComputer, sendAway, type Session } from "./client.ts";
+import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn, savedAddresses } from "./entry.ts";
 import { readWork, isOwnWork, refusedWork } from "./ownWork.ts";
 import {
   type ComputerPaths,
@@ -28,7 +29,8 @@ import {
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
-  forward,
+  type DoorClosing,
+  type DoorHere,
   type Hello,
   type HostState,
   NOT_THEIR_WORK,
@@ -207,6 +209,7 @@ export const attach = async (
   input: NodeStream.Readable,
   output: NodeStream.Writable,
   who = readWork,
+  watchPath?: string,
 ): Promise<number> => {
   const claimedFor = hello.claim ? owner() : undefined;
   const link = await socketOf(input, output);
@@ -246,7 +249,9 @@ export const attach = async (
             why: denied.why,
             message: refusalWords(computer.name, denied.why, denied.active),
           });
-        forward(session, stream, headers);
+        void door
+          .pass(stream, headers)
+          .catch(() => stream.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR));
       },
       () => refuse(NOT_OWN_WORK_WORDS),
     );
@@ -300,16 +305,247 @@ export const attach = async (
 
   // The first question tells the computer that it was kept; the next ones come later.
   if (!session.destroyed) session.ping(() => {});
+  const door = followDoor(session, paths, own, watchPath);
   const unwatch = watchLink(session, link, () => session.destroy());
   const look = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.
     if (wasEnded(paths, hello.id)) askJson(session, "POST", "/forget").catch(() => {});
   }, ENDED_LOOK_MS);
   await ended;
+  door.stop();
   unwatch();
   clearInterval(look);
   if (NodeFS.existsSync(socket) && NodeFS.statSync(socket).ino === mine) {
     NodeFS.rmSync(socket, { force: true });
   }
   return 0;
+};
+
+export const closingPath = (event: DoorClosing) =>
+  "/door/closing?said=" + Buffer.from(JSON.stringify(event)).toString("base64url");
+
+export async function* doorStates(session: Session, path: string) {
+  const stream = await ask(session, "GET", path);
+  stream.setEncoding("utf8");
+  let rest = "";
+  for await (const chunk of stream) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) yield JSON.parse(line) as DoorHere;
+  }
+}
+
+const COUNTING_MS = 250;
+const READ_MS = 500;
+
+/** The ping follows the bytes whose writes completed. All uploads share what the line can take in a second. */
+const pace = (session: Session) => {
+  let allowance = 256 * 1024;
+  let outstanding = 0;
+  let written = 0;
+  let pinging = false;
+  let started = 0;
+  let delivered = 0;
+  let room = Promise.withResolvers<void>();
+  const measure = () => {
+    if (pinging || !written || session.destroyed || session.closed) return;
+    const bytes = written;
+    written = 0;
+    pinging = true;
+    session.ping((error) => {
+      if (error) return session.destroy();
+      outstanding -= bytes;
+      delivered += bytes;
+      if (delivered >= allowance || !outstanding) {
+        const now = performance.now();
+        allowance = Math.max(
+          64 * 1024,
+          Math.min(WINDOW, Math.floor((delivered * 1000) / Math.max(now - started, 1))),
+        );
+        started = now;
+        delivered = 0;
+      }
+      pinging = false;
+      room.resolve();
+      room = Promise.withResolvers<void>();
+      measure();
+    });
+  };
+  session.once("close", () => room.resolve());
+  return {
+    get room() {
+      return outstanding >= allowance ? room.promise : undefined;
+    },
+    write(to: NodeHttp2.ClientHttp2Stream, bytes: Buffer) {
+      const part = bytes.subarray(0, allowance - outstanding);
+      if (!outstanding) started = performance.now();
+      outstanding += part.length;
+      to.write(part, () => {
+        written += part.length;
+        measure();
+      });
+      return part.length;
+    },
+  };
+};
+
+const followDoor = (
+  session: Session,
+  paths: ComputerPaths,
+  key: string | undefined,
+  path?: string,
+) => {
+  const uploads = pace(session);
+  const known = Promise.withResolvers<void>();
+  let old = false;
+  let starting: DoorClosing[] | undefined = [];
+  let waits = true;
+  let paused: Promise<void> | undefined;
+  const close = (path: string) => {
+    const reply = askJson<DoorHere>(session, "POST", path);
+    if (waits) {
+      const before = paused;
+      const until = Promise.all([before, reply]).then(() => {
+        if (paused === until) paused = undefined;
+      });
+      paused = until;
+      void until.catch(() => session.destroy());
+    }
+    return reply;
+  };
+  const send = (event: DoorClosing) => {
+    if (old) return;
+    if (starting) starting.push(event);
+    else void close(closingPath(event)).catch(() => session.destroy());
+  };
+  const addresses = key ? savedAddresses(paths.addresses)?.byKey?.[key] : undefined;
+  let watched = false;
+  const watcher = watchDoor(path, send, (hello) => {
+    if (!hello || watched) send({ number: 0, kind: "unwatched", at: Date.now() });
+    watched = !!hello;
+    if (hello && addresses) {
+      for (const address of addresses) watcher.mine(address);
+    }
+  });
+  const follow = async () => {
+    try {
+      for await (const here of doorStates(session, "/door")) {
+        waits = here.waits;
+        if (starting) {
+          const queued = starting;
+          starting = undefined;
+          for (const event of queued) send(event);
+          known.resolve();
+        }
+      }
+      session.destroy();
+    } catch (error) {
+      if (error instanceof ComputerAnswer && error.status === 404) old = true;
+      else session.destroy();
+    } finally {
+      starting = undefined;
+      known.resolve();
+    }
+  };
+  void follow();
+
+  return {
+    stop: watcher.stop,
+    pass: async (asked: NodeHttp2.ServerHttp2Stream, headers: NodeHttp2.IncomingHttpHeaders) => {
+      const method = headers[":method"] ?? "GET";
+      const path = headers[":path"] ?? "/";
+      const url = new URL(path, "http://computer");
+      const first = url.pathname.split("/")[1]!;
+      if (url.pathname === "/door/closing" && method === "POST") {
+        await known.promise;
+        if (old) {
+          asked.respond({ ":status": 404 }, { endStream: true });
+          return;
+        }
+        asked.resume();
+        const reply = await close(path);
+        if (!asked.closed) asked.end(JSON.stringify(reply));
+        return;
+      }
+      const lent =
+        ["copy", "get", "list", "open", "device", "press", "window", "hands"].includes(first) ||
+        (first === "runs" && method !== "DELETE");
+
+      const began = Date.now();
+      let hands: Buffer | undefined;
+      if (first === "hands") {
+        const parts: Buffer[] = [];
+        let size = 0;
+        for await (const part of asked.iterator({
+          destroyOnReturn: false,
+        }) as AsyncIterable<Buffer>) {
+          parts.push(part);
+          size += part.length;
+          if (size > 4096) break;
+        }
+        hands = Buffer.concat(parts);
+      }
+      const ends = hands && hands.length <= 4096 && JSON.parse(hands.toString()).seconds === 0;
+      if (lent && !ends) {
+        await known.promise;
+        while (!old && !asked.closed && !session.destroyed) {
+          const attempt = Date.now();
+          const left = waits ? READ_MS : COUNTING_MS - (attempt - began);
+          if (left <= 0) break;
+          const hello = watcher.hello;
+          const read = await watcher.read(left);
+          if (read !== undefined && hello === watcher.hello) break;
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.max(0, left - (Date.now() - attempt))),
+          );
+          if (!waits) break;
+        }
+      }
+      if (asked.closed || asked.destroyed) return;
+      if (session.destroyed || session.closed) {
+        asked.respond({ ":status": 503 }, { endStream: true });
+        return;
+      }
+      const paced = lent && !old && !ends;
+      const passed = session.request({ ":method": method, ":path": path });
+      asked.once("close", () => passed.close(NodeHttp2.constants.NGHTTP2_CANCEL));
+      const cut = () => asked.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
+      passed.on("error", cut);
+      passed.on("close", () => {
+        if (!asked.headersSent && !asked.closed)
+          asked.respond({ ":status": 503 }, { endStream: true });
+      });
+      const pass = async (upload: boolean) => {
+        const from = upload ? asked : passed;
+        const to = upload ? passed : asked;
+        const chunks = async function* () {
+          if (upload && hands) yield hands;
+          yield* from as AsyncIterable<Buffer>;
+        };
+        for await (const chunk of chunks()) {
+          let bytes = chunk;
+          while (bytes.length > 0) {
+            if (asked.destroyed || to.destroyed || session.destroyed) return;
+            const wait = paced && (paused ?? (upload ? uploads.room : undefined));
+            if (wait) {
+              await wait;
+              continue;
+            }
+            if (upload && paced) bytes = bytes.subarray(uploads.write(passed, bytes));
+            else {
+              await new Promise<void>((resolve) => to.write(bytes, () => resolve()));
+              break;
+            }
+          }
+        }
+        if (!to.closed) to.end();
+      };
+      passed.once("response", (answer) => {
+        if (asked.closed) return;
+        asked.respond({ ":status": answer[":status"] ?? 502 });
+        void pass(false).catch(cut);
+      });
+      if (!passed.writableEnded) void pass(true).catch(cut);
+    },
+  };
 };

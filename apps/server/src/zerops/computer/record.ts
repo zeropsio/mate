@@ -183,6 +183,7 @@ export const describeComputer = (
   if (!computer.here) {
     return `${who} is not here now. It comes back by itself when it wakes and has a network, also after a restart. If it does not, the person pastes the line for it from Your computers, in the side panel, on that computer again.`;
   }
+  if (computer.door?.words) return `${who} is connected. ${computer.door.words}`;
   if (computer.stopped !== undefined) {
     return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
   }

@@ -133,12 +133,15 @@ export const wayIn = (body: unknown, key: string): Way | "unreadable" | undefine
   return { project: body["project"], peer: { publicKey, ipv4, ipv6 } };
 };
 
-export const addressesOf = (body: unknown, keys: ReadonlySet<string>): string[] => {
-  if (!isObject(body) || !isObject(body["project"]) || !Array.isArray(body["peers"])) return [];
-  const unique = new Map<string, string | undefined>();
+export const addressesOf = (body: unknown, keys: ReadonlySet<string>) => {
+  const byKey: Record<string, string[]> = {};
+  if (!isObject(body) || !isObject(body["project"]) || !Array.isArray(body["peers"]))
+    return { addresses: [], byKey };
+  const unique = new Map<string, { address: string; key: string } | undefined>();
   for (const peer of body["peers"]) {
     if (!isObject(peer)) continue;
-    const allowed = typeof peer["publicKey"] === "string" && keys.has(peer["publicKey"]);
+    const key = peer["publicKey"];
+    const allowed = typeof key === "string" && keys.has(key);
     for (const family of [peer["ipv4"], peer["ipv6"]]) {
       if (!isObject(family)) continue;
       const assigned = family["assignedIpAddress"];
@@ -148,10 +151,33 @@ export const addressesOf = (body: unknown, keys: ReadonlySet<string>): string[] 
       const canonical = NodeNet.isIPv6(address)
         ? new NodeNet.SocketAddress({ address, family: "ipv6" }).address
         : address;
-      unique.set(canonical, allowed && !unique.has(canonical) ? address : undefined);
+      unique.set(canonical, allowed && !unique.has(canonical) ? { address, key } : undefined);
     }
   }
-  return [...unique.values()].filter((address) => address !== undefined).sort();
+  const addresses: string[] = [];
+  for (const pair of unique.values()) {
+    if (!pair) continue;
+    addresses.push(pair.address);
+    (byKey[pair.key] ??= []).push(pair.address);
+  }
+  return { addresses: addresses.sort(), byKey };
+};
+
+const AddressFile = Schema.fromJsonString(
+  Schema.Struct({
+    addresses: Schema.Array(Schema.String),
+    vouched: Schema.optionalKey(Schema.Boolean),
+    byKey: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+  }),
+);
+export const encodeAddresses = Schema.encodeSync(AddressFile);
+const decodeAddresses = Schema.decodeUnknownOption(AddressFile);
+export const savedAddresses = (file: string) => {
+  try {
+    return Option.getOrUndefined(decodeAddresses(NodeFS.readFileSync(file, "utf8")));
+  } catch {
+    return undefined;
+  }
 };
 
 /** The person let a computer in with this key. */

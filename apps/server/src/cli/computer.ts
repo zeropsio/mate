@@ -520,10 +520,12 @@ const unlessStopped = async (target: Target, coming: Promise<number>): Promise<n
   try {
     return await coming;
   } catch (error) {
-    if (isRefused(error)) throw error;
+    if (isRefused(error) || (error instanceof ComputerAnswer && error.status === 409)) throw error;
     const session = await openLink(target.socket);
     const state = session && askJson<HostState>(session, "GET", "/state");
     const computer = (await state?.catch(() => undefined))?.computer;
+    session?.close();
+    if (computer?.door?.words) throw new ComputerFailure(computer.door.words, NOT_ALLOWED_EXIT);
     if (computer?.stopped !== undefined) throw new ComputerFailure(STOPPED_WORDS, NOT_ALLOWED_EXIT);
     if (computer?.loan?.over !== undefined) throw new ComputerFailure(OVER_WORDS, NOT_ALLOWED_EXIT);
     throw error;
