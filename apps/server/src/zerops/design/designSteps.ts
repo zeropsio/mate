@@ -2910,12 +2910,6 @@ export function putTogether(input: {
   readonly theirs: ReadonlyArray<Theirs>;
   readonly dropped: ReadonlyArray<Theirs>;
   readonly lost: ReadonlyArray<LostHere>;
-  /**
-   * Whether another Mate's live step waits on one of the ready steps, as that Mate judges its own
-   * steps: it waits with them unsaved and goes once they are saved. Asked only where it decides
-   * (ready steps that alone change nothing of the project), so it folds no more than then.
-   */
-  readonly waitedOn: () => boolean;
 } {
   const key = (step: { readonly seat: string; readonly file: string }) =>
     `${step.seat}\n${step.file}`;
@@ -2930,7 +2924,7 @@ export function putTogether(input: {
     ...input.mine.map(({ step }) => step),
     ...input.theirs.map(({ step }) => step),
   ]);
-  const asked = {
+  const put = designOps({
     project: input.project,
     holds,
     known: input.log,
@@ -2938,8 +2932,7 @@ export function putTogether(input: {
     mine: input.mine.map(({ step }) => step),
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
-  };
-  const put = designOps(asked);
+  });
   const readyKeys = new Set(put.ready.map(stepFileKey));
   const waitingKeys = new Set(put.waiting.map(stepFileKey));
   const lostBy = Map.groupBy(put.lost, ({ step }) => stepFileKey(step));
@@ -3002,37 +2995,6 @@ export function putTogether(input: {
       return [file, holdsSaid([...live, ...above.filter(named(file))], upTo, [], gone)] as const;
     }),
   );
-  // Another Mate waits on a step of this Mate's that alone changes nothing (a move of a thing a save
-  // took away, which its own undo brings back): saved, it lets that Mate's step go, which no save of
-  // its own could; else each waits on the other until the let-go (`within`).
-  const waitedOn = () => {
-    const readySteps = ready.map(({ step }) => step);
-    if (readySteps.length === 0 || theirs.length === 0) return false;
-    const readyKeys = new Set(readySteps.map(stepFileKey));
-    const own = input.mine.map(({ step }) => step);
-    const mateOf = (seat: string) => seat.split(".")[0]!;
-    return [...new Set(theirs.map(({ step }) => mateOf(step.seat)))].some((other) => {
-      const ofOther = theirs.flatMap(({ step }) => (mateOf(step.seat) === other ? [step] : []));
-      const rest = theirs.flatMap(({ step }) => (mateOf(step.seat) === other ? [] : [step]));
-      const waiting = (known: ReadonlyArray<OpStep>, unsaved: ReadonlyArray<OpStep>) =>
-        new Set(
-          designOps({
-            ...asked,
-            known,
-            seat: other,
-            mine: ofOther,
-            theirs: [...unsaved, ...rest],
-          }).waiting.map(stepFileKey),
-        );
-      const now = waiting(input.log, own);
-      if (now.size === 0) return false;
-      const once = waiting(
-        [...input.log, ...readySteps],
-        own.filter((step) => !readyKeys.has(stepFileKey(step))),
-      );
-      return [...now].some((key) => !once.has(key));
-    });
-  };
   return {
     save: put.save,
     see: put.see,
@@ -3042,7 +3004,6 @@ export function putTogether(input: {
     theirs,
     dropped,
     lost,
-    waitedOn,
   };
 }
 

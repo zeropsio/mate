@@ -99,8 +99,8 @@ const later = () => withSave(standing({}), commit, at);
 const sides = () => [saver(), colleague(), later()];
 const pageIn = (side: Standing) => side.project.get(FILE)!;
 
-// witness: apps/server/src/zerops/design/designOneSave.ts | any: touched.length > 0 || Object.keys(ids).length > 0 }; → any: touched.length > 0 };
-it("DG-SAVEOWED: A thing cut and pasted back where it was is owed a save though no byte of the design changed, and an edit taken back is owed none; breaks: a colleague keeps the cut thing, and what they do to it next is lost under the pasted one", () => {
+// witness: apps/server/src/zerops/design/designRecord.ts |         (!changed.includes(file) && sameIds(project[file]?.ids, ids)) →         !changed.includes(file)
+it("DG-SAVEOWED: A save of a thing cut and pasted back where it was says the elements the page holds now, though no byte of the design changed, and one of an edit taken back says none; breaks: a colleague keeps the cut thing, and what they do to it next is lost under the pasted one", () => {
   const files = new Map([[FILE, "id-of-text"]]);
   const owed = (page: IdText) =>
     changedBy({
@@ -113,7 +113,6 @@ it("DG-SAVEOWED: A thing cut and pasted back where it was is owed a save though 
   assert.deepStrictEqual(owed(pasted), {
     touched: [],
     ids: { [FILE]: [headline!, newCard, para!] },
-    any: true,
   });
   const undo: OpStep = {
     seat: "juno.a",
@@ -121,7 +120,7 @@ it("DG-SAVEOWED: A thing cut and pasted back where it was is owed a save though 
     file: FILE,
     ops: [{ op: "undo", of: { seat: "juno.a", clock: 1 } }],
   };
-  assert.isFalse(owed(on(start, cut, undo)).any);
+  assert.deepStrictEqual(owed(on(start, cut, undo)), { touched: [], ids: {} });
 });
 
 // witness: apps/server/src/zerops/design/designOneSave.ts | const by = one === undefined ? here?.by : handIn(said, one); → const by = here?.by ?? one?.by;

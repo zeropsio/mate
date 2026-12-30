@@ -1,5 +1,5 @@
 /**
- * One save of a design, the same on every side: when this Mate owes one, and what any Mate's record
+ * One save of a design, the same on every side: what it says it changed, and what any Mate's record
  * holds once it is taken in. The Mate that made it, a colleague's that heard its steps live and
  * one that opens the design later all put the same commit on their record here, so its elements,
  * its authors and its undo never differ by who did the taking.
@@ -13,8 +13,7 @@ import { stepFileKey, takeSave } from "./designSteps.ts";
 
 /**
  * What a save of `saved` changes of the project: the files whose bytes differ (`touched`) and the
- * ids to say. A thing taken out and put back as it was is another thing, though no byte says so:
- * nothing changed only where both are empty.
+ * ids to say. A thing taken out and put back as it was is another thing, though no byte says so.
  */
 export const changedBy = (input: {
   readonly saved: ReadonlyMap<string, IdText>;
@@ -25,14 +24,13 @@ export const changedBy = (input: {
 }): {
   readonly touched: ReadonlyArray<string>;
   readonly ids: Readonly<Record<string, ReadonlyArray<Id>>>;
-  readonly any: boolean;
 } => {
   const { files, projectFiles } = input;
   const touched = [...new Set([...files.keys(), ...projectFiles.keys()])]
     .filter((file) => files.get(file) !== projectFiles.get(file))
     .toSorted();
   const ids = idsToSay(input.saved, touched, input.project);
-  return { touched, ids, any: touched.length > 0 || Object.keys(ids).length > 0 };
+  return { touched, ids };
 };
 
 /** What of a design's record a save changes, the project's files with their texts. */

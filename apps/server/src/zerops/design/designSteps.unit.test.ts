@@ -4917,7 +4917,7 @@ describe("a section a writer left out, kept by the law, and written again", () =
   });
 });
 
-describe("a save another Mate's live step waits on", () => {
+describe("a step resting on another Mate's live step", () => {
   const now = 100_000;
   const at = (seat: string, clock: number, ops: OpStep["ops"]): OpStep => ({
     seat,
@@ -4933,20 +4933,8 @@ describe("a save another Mate's live step waits on", () => {
       from: step.seat.split(".")[0]!,
       by: { kind: "mate" as const, id: step.seat.split(".")[0]!, name: "Mate" },
     }));
-  const cardOf = (...things: ReadonlyArray<string>) =>
-    `<!doctype html>\n<html>\n<body>\n  <div class="card">${things.map((one) => `<div class="${one}">${one}</div>`).join("")}</div>\n</body>\n</html>\n`;
-  const deleted = (
-    seat: string,
-    clock: number,
-    id: string,
-    was: string,
-    parent: string,
-    after: string | null,
-  ) => at(seat, clock, [{ op: "delete", id, was, ids: [id], parent, after }]);
   const undo = (seat: string, clock: number, of: number) =>
     at(seat, clock, [{ op: "undo", of: { seat, clock: of } }]);
-  const moved = (seat: string, clock: number, id: string, parent: string, after: string | null) =>
-    at(seat, clock, [{ op: "move", id, parent, after: null, from: { parent, after } }]);
   const put = (
     seat: string,
     project: IdText,
@@ -5006,86 +4994,6 @@ describe("a save another Mate's live step waits on", () => {
         heading(saved.save.get(HOME)!),
       ],
       [0, [55], 'Plants to swap near <span class="font-normal">you fern</span>'],
-    );
-  });
-
-  // witness: apps/server/src/zerops/design/designSteps.ts |       return [...now].some((key) => !once.has(key)); →       return false;
-  it("DG-SAVECIRCLE: Fern at Hull moves k0 in its card, unseen by Ana's deletion of it (saved at Juno), and Ana takes her deletion back: Hull's move, which alone changes nothing, is what Juno's undo waits on, so Hull saves it and Juno's undo can go; breaks: Juno says saving for her undo and Hull for Fern's later style on k0, each waiting on the other until the let-go 45 s later", () => {
-    const text = cardOf("h4", "k0");
-    const project = { text, ids: idsOf(text, K1) };
-    const [card, h4, k0] = [...project.ids.values()];
-    const gone = deleted("juno.a", 155, k0!, '<div class="k0">k0</div>', card!, h4!);
-    const move = moved("hull.f", 156, k0!, card!, h4!);
-    const back = undo("juno.a", 158, 155);
-    const style = at("hull.f", 245, [
-      { op: "class", id: k0!, name: "left-66", to: true, from: false },
-    ]);
-    const atHull = put("hull", project, [move, style], [back], [gone]);
-    const atJuno = put("juno", project, [back], [move, style], [gone]);
-    assert.deepStrictEqual(
-      [
-        atHull.ready.map(({ step }) => step.clock),
-        atHull.waitedOn(),
-        atJuno.ready.length,
-        atJuno.waitedOn(),
-      ],
-      [[156], true, 0, false],
-    );
-    // Once Hull's save holds the move, Juno's undo goes.
-    assert.deepStrictEqual(
-      put("juno", project, [back], [style], [gone, move]).ready.map(({ step }) => step.clock),
-      [158],
-    );
-  });
-
-  // witness: apps/server/src/zerops/design/designSteps.ts |       return [...now].some((key) => !once.has(key)); →       return false;
-  it("DG-SAVERING: three Mates in a ring, each with a move that alone changes nothing and an undo that waits on the next Mate's move: each saves its move, so no order leaves two waiting; breaks: all three say saving until the let-go", () => {
-    const text = cardOf("x", "y", "z");
-    const project = { text, ids: idsOf(text, K1) };
-    const [card, x, y, z] = [...project.ids.values()];
-    const was = (one: string) => `<div class="${one}">${one}</div>`;
-    const log = [
-      deleted("ana.t", 10, x!, was("x"), card!, null),
-      deleted("ben.t", 11, y!, was("y"), card!, x!),
-      deleted("cai.t", 12, z!, was("z"), card!, y!),
-    ];
-    const steps = {
-      ana: [moved("ana.t", 20, z!, card!, y!), undo("ana.t", 30, 10)],
-      ben: [moved("ben.t", 21, x!, card!, null), undo("ben.t", 31, 11)],
-      cai: [moved("cai.t", 22, y!, card!, x!), undo("cai.t", 32, 12)],
-    };
-    const others = (one: keyof typeof steps) =>
-      (Object.keys(steps) as Array<keyof typeof steps>).flatMap((seat) =>
-        seat === one ? [] : steps[seat],
-      );
-    assert.deepStrictEqual(
-      (Object.keys(steps) as Array<keyof typeof steps>).map((one) =>
-        put(one, project, steps[one], others(one), log).waitedOn(),
-      ),
-      [true, true, true],
-    );
-  });
-
-  // witness: apps/server/src/zerops/design/designSteps.ts |       return [...now].some((key) => !once.has(key)); →       return false;
-  it("DG-SAVENEEDSMADE: another Mate's step on a box Ana put in and took back unsaved waits on her steps, so her Mate saves them though they change nothing; one on what the project holds does not; breaks: Ben's change of her box, taken back while he worked in it, is never saved, and it goes for everybody", () => {
-    const text = cardOf("h1");
-    const project = { text, ids: idsOf(text, K1) };
-    const [, h1] = [...project.ids.values()];
-    const box = "s:juno.a:4:0";
-    const own = [
-      at("juno.a", 4, [
-        { op: "insert", id: box, parent: "body", after: null, html: "<div>box</div>" },
-      ]),
-      undo("juno.a", 5, 4),
-    ];
-    const his = (id: string) =>
-      at("mira.b", 7, [{ op: "attr", id, name: "data-x", to: "40", from: null }]);
-    assert.deepStrictEqual(
-      [
-        put("juno", project, own, [his(box)], []).waitedOn(),
-        put("juno", project, own, [his(h1!)], []).waitedOn(),
-      ],
-      [true, false],
     );
   });
 });

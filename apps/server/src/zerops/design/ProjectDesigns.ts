@@ -881,8 +881,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /**
    * When the design's oldest step of this Mate's own was taken that no save pass has taken up yet,
    * from the record: a start, or a pass put off for somebody drawing, does not begin its wait
-   * anew. One a pass took up and left unsaved (it waits on another's save, changes nothing, or HQ
-   * refused it) is that pass's to take up again, never a reason for a pass per stroke.
+   * anew. One a pass took up and left unsaved (it waits on another's save, or HQ refused it) is
+   * that pass's to take up again, never a reason for a pass per stroke.
    */
   const unsavedSince = (name: string): number | null => {
     const after = savedThrough.get(name) ?? -Infinity;
@@ -4020,24 +4020,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }),
         );
       // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
-      // fold made of the project is no work of this Mate's to sign.
-      // Ready steps that change nothing of the project stay this Mate's, saved by no save of their
-      // own: whether a save is owed is asked of the fold, so once another's save makes them count
-      // (it took back the same value), the next pass finds the project otherwise and saves them.
-      // Unless another Mate's live step waits on them (it needs what they made, or rests on where
-      // they put a thing): that step goes only with a save holding them, so one is made, its files
-      // as they were, and the thing stands by that step's save (SAVES-OPS §6c). The let-go of a
-      // live step (`OTHERS_SAVE_WITHIN_MS`) stays the last way out, never the way.
-      const { touched, ids, any } = changedBy({
+      // fold made of the project is no work of this Mate's to sign. Every ready step is saved, also
+      // where together they change no byte (a bold and its undo): its files then as they were, read
+      // only for its steps, listed by no history. So a step of a Mate's own ends in a save, as it
+      // ends at every other Mate, which lets it go once that seat goes quiet unsaved; and whatever
+      // another's step rests on it stands by that save.
+      const { touched, ids } = changedBy({
         saved: put.save,
         files: committed,
         projectFiles: theirs,
         project: kept.project,
       });
-      if (ready.length === 0 || (!any && !put.waitedOn())) {
+      if (ready.length === 0) {
         savedThrough.set(name, passDecided);
         leaveHands(drawn.get(name));
-        yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.
         if (put.mine.length > ready.length)
           return { _tag: "settled", saved: { _tag: "saving" } } as const;
@@ -4260,7 +4256,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Its own steps to save are `settle`'s to save.
       if (ready.length > 0) return null;
       drawn.delete(name);
-      yield* tellAgain(name, ready, put.see);
       if (put.mine.length > 0) return { _tag: "settled", saved: { _tag: "saving" } } as const;
       if (committed.size === 0) return { _tag: "settled", saved: null } as const;
       return {
@@ -5448,21 +5443,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   );
   /** By another Mate and design, the run its last frame came from. */
   const runsOf = new Map<string, string>();
-  /** By design, this Mate's own steps already told once more by `tellAgain`. */
-  const toldAgain = new Map<string, ReadonlySet<string>>();
-  /**
-   * This Mate's own ready steps that no save carries (together they change nothing of the
-   * project), told live once more: the others know them only by their frames, and a lost one
-   * (an undo) would show there until its time runs out. Each is told again once; a Mate that heard
-   * it knows it by its stamp.
-   */
-  const tellAgain = (name: string, ready: ReadonlyArray<Mine>, see: ReadonlyMap<string, IdText>) =>
-    Effect.gen(function* () {
-      const said = toldAgain.get(name);
-      const again = ready.filter(({ step }) => said?.has(stepFileKey(step)) !== true);
-      toldAgain.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
-      yield* tellSteps(name, again, see);
-    });
   /**
    * `steps` of this Mate's own told live, with the files as `see` holds them: one change for each
    * run of them by one hand, in their order, as a change names one hand a file.

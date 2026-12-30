@@ -4166,12 +4166,11 @@ export function designOps(input: {
       return within ? [piece.ids.get(n)!] : [];
     });
   };
-  // Whether another Mate's unsaved steps in a file will be saved: whether they change the page
-  // that stands once my steps before mine here are saved, the question its Mate asks before it
-  // saves (`save` below; a save that changes nothing is made by nobody). A step that will never be
-  // saved is nothing to wait for (a drag and its undo, a move and the move back).
+  // Whether another Mate's unsaved steps in a file change the page that stands once my steps
+  // before mine here are saved. Steps that change nothing of it (a drag and its undo, a move and
+  // the move back) are nothing to wait for: what they took out is back where it was.
   const saving = new Map<string, boolean>();
-  const willSave = (their: OpStep, step: OpStep) => {
+  const changesPage = (their: OpStep, step: OpStep) => {
     const mate = their.seat.split(".")[0];
     const key = `${mate}\n${their.file}\n${stepKey(step)}`;
     let answer = saving.get(key);
@@ -4221,7 +4220,7 @@ export function designOps(input: {
       their.file === step.file &&
       unsaved.has(stepKey(their)) &&
       later(step, their) &&
-      willSave(their, step)
+      changesPage(their, step)
         ? their.ops.flatMap((one) => takingsOf(one))
         : [],
     );
@@ -4275,7 +4274,7 @@ export function designOps(input: {
         unsaved.has(stepKey(their)) &&
         later(step, their) &&
         their.ops.some((one) => (one.op === "move" || one.op === "restore") && one.id === id) &&
-        willSave(their, step),
+        changesPage(their, step),
     );
   // A page made again under a name another's earlier unsaved drop freed rests on that drop: saved
   // before it, HQ would meet two pages of one name.
