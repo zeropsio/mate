@@ -93,7 +93,7 @@ export interface DoorClosing {
   readonly computer?: boolean | undefined;
 }
 
-/** A line of `GET /door?port=<the Mate's own port>`, at its start and at each change. Whoever follows it can ask HQ. */
+/** A line of `GET /door?port=<where the Mate's server tells the time>`, at its start and at each change. Whoever follows it can ask HQ. */
 export interface DoorHere {
   readonly inForce: boolean;
   /** What begins work there waits at the Mate until the watcher has read everything. */

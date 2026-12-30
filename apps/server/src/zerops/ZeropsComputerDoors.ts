@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import type { AddressInfo } from "node:net";
 import * as NodeUtil from "node:util";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -411,6 +413,26 @@ export const make = ({
     return { anyInForce, acts, closeForBrowser, counted, changes: Stream.fromPubSub(changed) };
   });
 
+/**
+ * Tells the time to whoever asks from outside this server, over IPv4 and IPv6: there a computer proves which address is
+ * its own. The Mate itself listens only within. 0 when it cannot listen, then no address is proven and the computer asks.
+ */
+export const tellTime = Effect.acquireRelease(
+  Effect.promise(
+    () =>
+      new Promise<NodeHttp.Server>((resolve) => {
+        const server = NodeHttp.createServer({ maxHeaderSize: 4096 }, (_, response) => {
+          response.writeHead(204, { connection: "close" }).end();
+        });
+        server.requestTimeout = server.headersTimeout = 5000;
+        server.maxConnections = 64;
+        server.on("error", () => resolve(server));
+        server.listen(0, () => resolve(server));
+      }),
+  ),
+  (server) => Effect.sync(() => void server.close()),
+).pipe(Effect.map((server) => (server.address() as AddressInfo | null)?.port ?? 0));
+
 export const layer = Layer.effect(
   ZeropsComputerDoors,
   Effect.gen(function* () {
@@ -441,6 +463,6 @@ export const layer = Layer.effect(
         Effect.timeout("10 seconds"),
         Effect.catch(() => Effect.undefined),
       );
-    return yield* make({ paths: computerPaths(config.baseDir), port: config.port, post });
+    return yield* make({ paths: computerPaths(config.baseDir), port: yield* tellTime, post });
   }),
 );

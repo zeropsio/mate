@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
@@ -16,7 +17,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { runReportingFailure } from "../../cli/computer.ts";
 import { ServerConfig } from "../../config.ts";
-import { browserWords, make } from "../ZeropsComputerDoors.ts";
+import { browserWords, make, tellTime } from "../ZeropsComputerDoors.ts";
 import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import { layer, ZeropsComputers } from "../ZeropsComputers.ts";
 import { computerPaths } from "./record.ts";
@@ -512,6 +513,29 @@ it.live(
         expect(code).toBe(77);
       } finally {
         console.error = error;
+      }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | server.listen(0, () => → server.listen(0, "127.0.0.1", () =>
+it.live(
+  "YC-OWNLOGIN: A computer can prove the address it logs in from, over IPv6 as well; breaks: its own login closes it",
+  () =>
+    Effect.gen(function* () {
+      const port = yield* tellTime;
+      for (const host of ["127.0.0.1", "::1"]) {
+        const said = yield* Effect.promise(
+          () =>
+            new Promise<NodeHttp.IncomingMessage | string>((resolve) =>
+              NodeHttp.get({ host, port, path: "/", agent: false }, resolve).on("error", (error) =>
+                resolve(error.message),
+              ),
+            ),
+        );
+        expect(typeof said === "string" ? said : said.statusCode).toBe(204);
+        expect(
+          typeof said !== "string" && Number.isFinite(Date.parse(said.headers.date ?? "")),
+        ).toBe(true);
       }
     }).pipe(Effect.scoped),
 );
