@@ -62,11 +62,6 @@ export const HqMediaKeys = Schema.Struct({
 });
 export type HqMediaKeys = typeof HqMediaKeys.Type;
 
-/** `GET /api/media/keys`: which own keys the person keeps here, for their page in another one. */
-export const HqOwnMediaKeys = Schema.Struct({
-  own: Schema.Array(Schema.Struct({ provider: MediaProvider, pays: Schema.Array(MediaUse) })),
-});
-
 export interface HqMediaKeyRequest {
   readonly key: string;
   readonly pays: ReadonlyArray<MediaUse>;

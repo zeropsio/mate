@@ -8,6 +8,7 @@ import { hqAutoUpdatePolicyFamily } from "./hqAutoUpdatePolicy.ts";
 import { hqBellFamily } from "./hqBell.ts";
 import { hqVoiceFamily } from "./hqVoice.ts";
 import { hqMediaKeysFamily } from "./hqMediaKeys.ts";
+import { hqMadeUsageFamily } from "./hqMadeUsage.ts";
 import { hqAssistantsFamily } from "./hqAssistants.ts";
 import { hqAssistantRequestFamily } from "./hqAssistantRequest.ts";
 import { hqVoiceUsageFamily } from "./hqVoiceUsage.ts";
@@ -91,6 +92,7 @@ import { mateBrowserFrameFamily } from "./mateBrowserFrame.ts";
 import { personComputersFamily } from "./personComputers.ts";
 import { mateDesignFamily } from "./mateDesign.ts";
 import { mateDesignWritingFamily } from "./mateDesignWriting.ts";
+import { mateDesignMakingFamily } from "./mateDesignMaking.ts";
 import { hqChangeMetadataFamily } from "./hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "./hqChangeCommits.ts";
 import { hqLiveWorkFamily } from "./hqLiveWork.ts";
@@ -174,6 +176,9 @@ function defineFamilies(families: ReadonlyArray<AnyFamilySpec>): ReadonlyArray<A
   return families;
 }
 
+/** What a Mate makes on HQ's media keys, and the keys themselves (mate-hq `spec/media.md`). */
+const MEDIA_FAMILIES = [mateDesignMakingFamily, hqMediaKeysFamily, hqMadeUsageFamily] as const;
+
 export const FAMILIES = defineFamilies([
   agentUsageFamily,
   mateShellFamily,
@@ -251,7 +256,6 @@ export const FAMILIES = defineFamilies([
   hqPersonaTemplatesFamily,
   hqBellFamily,
   hqVoiceFamily,
-  hqMediaKeysFamily,
   hqAssistantsFamily,
   mateSetupFamily,
   ...Object.values(MATE_FEED_FAMILIES),
@@ -329,6 +333,7 @@ export const FAMILIES = defineFamilies([
   mateDesignWritingFamily,
   mateUpdateAvailabilityFamily,
   mateUpdateRequestFamily,
+  ...MEDIA_FAMILIES,
 ]);
 
 const byFamily = new Map<string, AnyFamilySpec>(FAMILIES.map((spec) => [spec.family, spec]));

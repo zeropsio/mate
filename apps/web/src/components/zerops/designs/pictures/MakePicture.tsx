@@ -9,10 +9,10 @@
  * this conversation's agent would be asked for, with no turn, so its rows give way to them.
  */
 import { ImagePlusIcon } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { VoiceCardSurface } from "~/components/voice/VoiceSetUp";
-import { madeTitle, nearestRatio, type MadeAct, type MadeKind } from "~/zerops/made/madeStanding";
+import { madeTitle, nearestRatio, type CardAct, type CardKind } from "~/zerops/made/madeStanding";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -29,7 +29,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { actById, pictureTarget, type CanvasActHost } from "../canvas/canvasActs";
 import type { DesignMaker } from "../agent";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { idOfElement } from "../elementIds";
 import { MadeCard } from "./MadeCard";
+import { madeAgain } from "./MakingBoxes";
 import {
   PICTURE_SIGN_INS,
   pictureRoute,
@@ -72,8 +74,8 @@ const PICTURE_ACT_IDS = [
 
 /** The rows the key makes, by what the selection is: a box takes new ones, a picture its own acts. */
 const MADE_ROWS: ReadonlyArray<{
-  readonly kind: MadeKind;
-  readonly act: MadeAct;
+  readonly kind: CardKind;
+  readonly act: CardAct;
   readonly onPicture: boolean | "both";
 }> = [
   { kind: "picture", act: "new", onPicture: "both" },
@@ -98,9 +100,18 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const store = useDesignSessionStore();
   const press = useRef<HTMLButtonElement>(null);
   const made = host.agent?.made;
-  const [card, setCard] = useState<{ kind: MadeKind; act: MadeAct } | null>(
+  const [card, setCard] = useState<{ kind: CardKind; act: CardAct } | null>(
     made?.shown === undefined ? null : { kind: made.shown.kind, act: made.shown.act },
   );
+  // A failed box's Try again chose the box: its card opens here, asked before or after this came.
+  useEffect(() => {
+    const open = () => {
+      const kind = madeAgain.take(store);
+      if (kind !== null) setCard({ kind, act: "new" });
+    };
+    open();
+    return madeAgain.hear(open);
+  }, [store]);
   // Read again whenever what the selection is to a picture changes, as a word.
   useDesignSession((s) => {
     const target = pictureTarget(s);
@@ -120,6 +131,7 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       ? []
       : MADE_ROWS.filter((row) => row.onPicture === "both" || row.onPicture === onPicture);
   if (acts.length === 0 && madeRows.length === 0) return null;
+  const pictureOffer = made?.offerOf("picture") ?? null;
   const groups = new Map<string, { route: PictureRoute; acts: typeof acts }>();
   for (const act of acts) {
     const mate = MATE_ACTS[act.id];
@@ -191,11 +203,11 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
           <MenuGroup>
             {groups.size === 0 ? null : <MenuSeparator />}
             <MenuGroupLabel>
-              {made.offer.payer === null
+              {pictureOffer === null || pictureOffer.payer === null
                 ? "On a key"
-                : made.offer.payer === "own"
+                : pictureOffer.payer === "own"
                   ? "On your key"
-                  : `On ${made.offer.organization}’s key`}
+                  : `On ${pictureOffer.organization}’s key`}
             </MenuGroupLabel>
             {madeRows.map((row) => (
               <MenuItem key={`${row.kind}-${row.act}`} onClick={() => setCard(row)}>
@@ -227,8 +239,8 @@ function MadeSurface({
   onClose,
 }: {
   readonly made: DesignMaker;
-  readonly kind: MadeKind;
-  readonly act: MadeAct;
+  readonly kind: CardKind;
+  readonly act: CardAct;
   readonly anchor: RefObject<HTMLButtonElement | null>;
   readonly onClose: () => void;
 }) {
@@ -237,6 +249,13 @@ function MadeSurface({
     const box = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
     return box === undefined ? "1:1" : nearestRatio(box.width, box.height);
   });
+  // The box by its lasting id: the Mate finds it there however the page moved meanwhile.
+  const box = useDesignSession((s) =>
+    s.selection.kind !== "nodes" || s.selection.nodes.length !== 1
+      ? null
+      : `${s.selection.screen}\u0000${idOfElement(s, s.selection.screen, s.selection.nodes[0]!) ?? ""}`,
+  );
+  const [screen, element] = (box ?? "\u0000").split("\u0000") as [string, string];
   const from = useDesignSession((s) => {
     const target = pictureTarget(s);
     return target === null || target.kind === "box" || target.file === null
@@ -259,14 +278,27 @@ function MadeSurface({
         from={from}
         key={`${kind}-${act}`}
         kind={kind}
-        offer={made.offer}
+        offer={made.offerOf(kind)}
         presses={{
-          ...made.presses,
+          ask: made.presses.ask,
+          takeBack: made.presses.takeBack,
+          letIt: () => made.presses.letIt(kind),
+          check: () => made.presses.check(kind),
+          saveKey: (provider, key, who) => made.presses.saveKey(kind, provider, key, who),
           make: (ask) =>
-            made.presses.make(ask).then((failure) => {
-              if (failure === null) onClose();
-              return failure;
-            }),
+            element === ""
+              ? Promise.resolve("The box is being read: try again in a moment.")
+              : made.presses
+                  .make({
+                    ...ask,
+                    act: ask.kind === "video" || ask.act === "alive" ? "video" : ask.act,
+                    screen,
+                    element,
+                  })
+                  .then((failure) => {
+                    if (failure === null) onClose();
+                    return failure;
+                  }),
         }}
         ratio={ratio}
       />

@@ -1,6 +1,5 @@
 /** Settings › Voice and pictures as its keys' half reads: one key per provider, what it pays for. */
-import type { MediaProvider } from "@t3tools/contracts";
-import type { KeyGiver } from "~/zerops/made/madeStanding";
+import type { KeyGiver, KeyProvider } from "~/zerops/made/madeStanding";
 import type { VoiceWords } from "./voice.logic";
 
 /** What a key may pay for. */
@@ -22,9 +21,9 @@ export interface MediaKey {
 export interface MediaKeysRead {
   readonly whose: "organization" | "own";
   readonly organization: string;
-  readonly keys: Partial<Record<MediaProvider, MediaKey>>;
-  readonly onPays: (provider: MediaProvider, pays: ReadonlyArray<KeyUse>) => void;
-  readonly onLimit: (provider: MediaProvider, limit: "month" | "person", usd: number) => void;
-  readonly onSave: (provider: MediaProvider, key: string) => Promise<VoiceWords | null>;
-  readonly onRemove: (provider: MediaProvider) => void;
+  readonly keys: Partial<Record<KeyProvider, MediaKey>>;
+  readonly onPays: (provider: KeyProvider, pays: ReadonlyArray<KeyUse>) => void;
+  readonly onLimit: (provider: KeyProvider, limit: "month" | "person", usd: number) => void;
+  readonly onSave: (provider: KeyProvider, key: string) => Promise<VoiceWords | null>;
+  readonly onRemove: (provider: KeyProvider) => void;
 }

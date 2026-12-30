@@ -10,8 +10,8 @@ import {
 } from "./pictures/pictures.logic";
 import { subagentModelsOf, type SubagentModel } from "./versions/versionModels";
 
-import type { MadeAct, MadeKind, MadeOffer } from "~/zerops/made/madeStanding";
-import type { MadeDraft, MadePresses } from "./pictures/MadeCard";
+import type { CardAct, CardOffer, MakerPresses, CardKind } from "~/zerops/made/madeStanding";
+import type { MadeDraft } from "./pictures/MadeCard";
 
 export interface DesignAgent {
   readonly pictures: ReadonlySet<PictureAct>;
@@ -31,12 +31,13 @@ export interface DesignAgent {
 }
 
 export interface DesignMaker {
-  readonly offer: MadeOffer;
-  readonly presses: MadePresses;
+  /** HQ's offer of a kind to the person here; null while it is read. */
+  readonly offerOf: (kind: CardKind) => CardOffer | null;
+  readonly presses: MakerPresses;
   /** A design state's card, open as it shows it. */
   readonly shown?: {
-    readonly kind: MadeKind;
-    readonly act: MadeAct;
+    readonly kind: CardKind;
+    readonly act: CardAct;
     readonly draft?: MadeDraft;
   };
 }

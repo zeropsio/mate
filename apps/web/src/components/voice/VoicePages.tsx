@@ -12,6 +12,7 @@ import {
   useMateSound,
   useOrganizationVoice,
   useVoiceOrganization,
+  type useMadeUsage,
   type useVoiceUsage,
   useYourVoice,
 } from "~/zerops/voice/useVoicePages";
@@ -24,6 +25,7 @@ import { voiceAskWords } from "~/zerops/voice/voiceStanding";
 
 import { VoicePick } from "./voiceFields";
 import { YOUR_VOICE } from "./voicePlaces";
+import { MadeUsage } from "./MadeUsage";
 import { MediaKeys } from "./MediaKeys";
 import { YourVoice } from "./VoiceSettings";
 import { VoiceUsage } from "./VoiceUsage";
@@ -138,4 +140,35 @@ export function VoiceMonthUsage({
     return <MateFace {...face(key)} size={24} state="idle" />;
   };
   return <VoiceUsage {...shown.month} days={days} lead={lead} month={name} />;
+}
+
+/** Usage › Pictures and videos. */
+export function MadeMonthUsage({
+  month: { shown, name, days, refresh, organization },
+}: {
+  readonly month: ReturnType<typeof useMadeUsage>;
+}) {
+  if (shown.state === "reading")
+    return (
+      <Card>
+        <Loading height={298} label="Pictures and videos" shape="area" />
+      </Card>
+    );
+  if (shown.state === "failed")
+    return (
+      <Card>
+        <EmptyState action={<InlineButton onClick={refresh}>Try again</InlineButton>} size="list">
+          {shown.words}
+        </EmptyState>
+      </Card>
+    );
+  return (
+    <MadeUsage
+      days={days}
+      lead={() => undefined}
+      month={name}
+      organization={shown.whole ? undefined : organization}
+      rows={shown.rows}
+    />
+  );
 }

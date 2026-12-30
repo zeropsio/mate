@@ -4,7 +4,12 @@
  * (mate-hq `spec/voice.md`). The month and its days are UTC, as OpenAI bills them.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { voiceUsageRead, type VoiceUsageRead } from "@t3tools/client-runtime/data";
+import {
+  madeUsageRead,
+  type MadeUsageRead,
+  voiceUsageRead,
+  type VoiceUsageRead,
+} from "@t3tools/client-runtime/data";
 import { DEFAULT_VOICE_SOUND, type EnvironmentId } from "@t3tools/contracts";
 import { dayWords } from "@t3tools/shared/dateWords";
 import { enumerateDays } from "@t3tools/shared/usageFormat";
@@ -26,6 +31,8 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { mateEnvironmentOf } from "~/zerops/useZeropsMates";
 import { useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
+
+import type { MadeUsageRow } from "~/zerops/made/madeUsage.logic";
 
 import { useMateBuildsCalls, useMateHeard, useVoicePresses, useVoiceStanding } from "./useVoice";
 import { checkEnds } from "./voice.logic";
@@ -138,5 +145,58 @@ export function useVoiceUsage(wanted: boolean) {
       const row = mates[key];
       return { tint, shape, mark: row === undefined || row.application === null };
     },
+  };
+}
+
+const MADE_READING = Atom.make<MadeUsageRead>({ state: "reading" });
+
+/** Usage › Pictures and videos this month, its rows named as the page says them. */
+export function useMadeUsage(wanted: boolean) {
+  const today = new Date(useNowMs(wanted)).toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const orgId = useAccountOrgId();
+  const host = useSettingsReadHost("madeUsage");
+  const store = useAccountStoreForAdapters();
+  const organization = useZeropsSessionOptional()?.activeOrganization;
+  const called = usePersonNames(organization?.id);
+  const at = useMemo(() => (orgId === null ? null : { orgId, month }), [month, orgId]);
+  useEffect(() => {
+    if (wanted && host !== null && at !== null) return host.demand(at);
+  }, [at, host, wanted]);
+  const read = useAtomValue(
+    !wanted || store === null || at === null ? MADE_READING : store.data.project(madeUsageRead, at),
+  );
+  const refresh = useCallback(() => {
+    if (host !== null && at !== null) host.again(at);
+  }, [at, host]);
+  const shown = useMemo(
+    () =>
+      read.state !== "known"
+        ? read
+        : {
+            state: "known" as const,
+            whole: read.usage.whole,
+            rows: read.usage.rows.map((row): MadeUsageRow => ({
+              day: row.day,
+              payer: row.payer === "own" ? "own" : "organization",
+              project: row.appName ?? "No project",
+              mate: row.mate ?? "Chief",
+              person: row.userId === null ? null : (called(row.userId) ?? "Somebody"),
+              kind: row.kind,
+              model: row.model,
+              made: row.made,
+              failed: row.failed,
+              seconds: row.seconds,
+              usd: row.usd,
+            })),
+          },
+    [called, read],
+  );
+  return {
+    shown,
+    refresh,
+    organization: organization?.name ?? "Your organization",
+    name: dayWords(today, "month", "UTC"),
+    days: useMemo(() => enumerateDays(`${today.slice(0, 7)}-01`, today), [today]),
   };
 }

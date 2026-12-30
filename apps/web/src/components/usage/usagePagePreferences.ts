@@ -10,7 +10,7 @@ const STORAGE_KEY = "t3code:usage-page-preferences:v1";
 const DEFAULT_PREFERENCES = { metric: "limits", windowDays: 30 } as const;
 const UsagePagePreferencesSchema = Schema.Struct({
   metric: clientPreference(
-    Schema.Literals(["cost", "tokens", "voice", "limits"]),
+    Schema.Literals(["cost", "tokens", "voice", "made", "limits"]),
     DEFAULT_PREFERENCES.metric,
   ),
   windowDays: clientPreference(Schema.Literals([1, 7, 30, 90]), DEFAULT_PREFERENCES.windowDays),
@@ -26,7 +26,8 @@ const usagePagePreferences = storedValue(
 /** A project entry starts with a metric that can show that project's usage. */
 export function readUsagePagePreferences(projectId?: string): UsagePagePreferences {
   const saved = usagePagePreferences.read();
-  return projectId !== undefined && (saved.metric === "limits" || saved.metric === "voice")
+  return projectId !== undefined &&
+    (saved.metric === "limits" || saved.metric === "voice" || saved.metric === "made")
     ? { ...saved, metric: "cost" }
     : saved;
 }

@@ -8,7 +8,7 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-/** A box of a page, light whatever the app's theme: what the layer lies over. */
+/** A box of a page: what the layer lies over. */
 export function MakingStage({
   small = false,
   children,
@@ -18,7 +18,7 @@ export function MakingStage({
 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-card bg-[linear-gradient(135deg,#cfe3d2,#efe6d0)] ${small ? "h-20 w-32" : "h-48 w-full"}`}
+      className={`relative overflow-hidden rounded-card bg-muted ${small ? "h-20 w-32" : "h-48 w-full"}`}
     >
       {children}
     </div>

@@ -565,6 +565,7 @@ export { makeMateDesigns, type MateDesigns, type PictureBoxes } from "./adapters
 export { type MateDesignKey } from "./families/mateDesign.ts";
 export { type MateDesignRead } from "./projections/mateDesign.ts";
 export { mateDesignWriting, type MateDesignWritingRead } from "./projections/mateDesignWriting.ts";
+export { mateDesignMaking } from "./projections/mateDesignMaking.ts";
 export {
   type MateDesignWritingValue,
   type PageBeingWritten,
@@ -676,6 +677,8 @@ export {
   type OrgVoice,
   voiceUsageRead,
   type VoiceUsageRead,
+  madeUsageRead,
+  type MadeUsageRead,
 } from "./projections/hqVoice.ts";
 export {
   assistantRequestRead,

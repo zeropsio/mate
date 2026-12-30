@@ -1,6 +1,8 @@
 /** Voice of an organization as its viewer may know it, its media keys, and a month of its calls. */
 import { type HqMediaKey, type HqMediaKeys, keyPaying } from "@t3tools/shared/hqMediaKeys";
+import type { HqMadeUsage } from "@t3tools/shared/hqMade";
 import type { HqVoice, HqVoiceUsage } from "@t3tools/shared/hqVoice";
+import { madeUsageId, type MadeUsageKey, madeUsageScope } from "../families/hqMadeUsage.ts";
 import { voiceUsageId, type VoiceUsageKey, voiceUsageScope } from "../families/hqVoiceUsage.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -61,6 +63,24 @@ export const voiceUsageRead: Projection<VoiceUsageKey, VoiceUsageRead> = {
     const fact = read.fact("hqVoiceUsage", voiceUsageId(key));
     if (fact.kind === "known") return { state: "known", usage: fact.value };
     const { fault } = read.stream(voiceUsageScope(key));
+    return fault === null ? { state: "reading" } : { state: "failed", words: fault.message };
+  },
+  equals: sameValue,
+};
+
+export type MadeUsageRead =
+  | { readonly state: "reading" }
+  | { readonly state: "known"; readonly usage: HqMadeUsage }
+  | { readonly state: "failed"; readonly words: string };
+
+/** Facts: `hqMadeUsage`. Question: what did a month of pictures and videos come to? Demand: detail. */
+export const madeUsageRead: Projection<MadeUsageKey, MadeUsageRead> = {
+  name: "madeUsageRead",
+  keyOf: madeUsageId,
+  derive: (read, key) => {
+    const fact = read.fact("hqMadeUsage", madeUsageId(key));
+    if (fact.kind === "known") return { state: "known", usage: fact.value };
+    const { fault } = read.stream(madeUsageScope(key));
     return fault === null ? { state: "reading" } : { state: "failed", words: fault.message };
   },
   equals: sameValue,

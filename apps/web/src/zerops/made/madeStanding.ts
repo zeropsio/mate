@@ -4,21 +4,41 @@
  * state is said in. HQ decides every answer (`zeropsio/mate-hq:spec/media.md`); nothing here
  * chooses a payer, a model or a price.
  */
+import { usdWords } from "@t3tools/shared/usageFormat";
 import { listSome } from "@t3tools/shared/listWords";
 
-import { OPENAI_BILLING_URL, OPENAI_KEYS_URL } from "~/zerops/voice/voice.logic";
+import { OPENAI_BILLING_URL, OPENAI_KEYS_URL, type VoiceWords } from "~/zerops/voice/voice.logic";
 
-/** The providers a media key is on. Calls go to OpenAI only, videos to OpenRouter only. */
-export type MediaProvider = "openrouter" | "openai";
+/** The contract's literals (`KeyProvider`, `CardKind`, `MadeAct`), as a card reads them. */
+export type KeyProvider = "openrouter" | "openai";
+export type CardKind = "picture" | "video";
+type MadeAct = "new" | "another" | "change" | "wider" | "cutout" | "video";
 
-export const PROVIDER_NAMES: Readonly<Record<MediaProvider, string>> = {
+/**
+ * A make into a box as a canvas draws it (`DesignMaking`): from the Mate taking it until its file
+ * stands in the box, or a failure until read.
+ */
+export interface MakingBox {
+  readonly id: string;
+  readonly screen: string;
+  readonly element: string;
+  readonly kind: CardKind;
+  readonly by:
+    | { readonly kind: "person"; readonly id: string; readonly name: string }
+    | { readonly kind: "mate"; readonly name: string; readonly face?: string };
+  readonly since: number;
+  readonly file?: string;
+  readonly failed?: string;
+}
+
+export const PROVIDER_NAMES: Readonly<Record<KeyProvider, string>> = {
   openrouter: "OpenRouter",
   openai: "OpenAI",
 };
 
 /** Where a key of each provider is made, and where its credit is added. */
 export const PROVIDER_PAGES: Readonly<
-  Record<MediaProvider, { readonly keys: string; readonly credit: string }>
+  Record<KeyProvider, { readonly keys: string; readonly credit: string }>
 > = {
   openrouter: {
     keys: "https://openrouter.ai/settings/keys",
@@ -28,25 +48,23 @@ export const PROVIDER_PAGES: Readonly<
 };
 
 /** Where a key of each provider is made and how its keys begin, for the field that takes one. */
-export const keyMakerOf = (provider: MediaProvider) => ({
+export const keyMakerOf = (provider: KeyProvider) => ({
   name: PROVIDER_NAMES[provider],
   keys: PROVIDER_PAGES[provider].keys,
   begins: provider === "openrouter" ? "sk-or-" : "sk-",
 });
 
-export type MadeKind = "picture" | "video";
-
 /**
  * What a make does: a new one from words, another take of a picture, a picture changed by words,
  * the same scene wider, its subject cut out, or a video over a picture (its first frame).
  */
-export type MadeAct = "new" | "another" | "change" | "wider" | "cutout" | "alive";
+export type CardAct = "new" | "another" | "change" | "wider" | "cutout" | "alive";
 
 /** A picture model HQ offers, with the acts it takes and its price as HQ guesses it. */
 export interface PictureModel {
   readonly id: string;
   readonly name: string;
-  readonly acts: ReadonlyArray<MadeAct>;
+  readonly acts: ReadonlyArray<CardAct>;
   readonly ratios: ReadonlyArray<string>;
   /** A token-priced picture's price before it is made is a guess: said "about". */
   readonly aboutUsd: number;
@@ -60,8 +78,10 @@ export interface VideoModel {
   readonly seconds: ReadonlyArray<number>;
   readonly ratios: ReadonlyArray<string>;
   /** As the provider names it: `720p`. */
-  readonly resolution: string;
-  readonly sound: boolean;
+  /** As the provider names it, `720p`, where HQ's table says it. */
+  readonly resolution?: string;
+  /** Whether it comes with sound; a design's video plays muted either way. */
+  readonly sound?: boolean;
 }
 
 /** What is wrong with the key that pays: it stays the one used, and says so. */
@@ -90,7 +110,7 @@ export interface KeyGiver {
 }
 
 /** HQ's offer to the person who presses, on this Mate. */
-export interface MadeOffer {
+export interface CardOffer {
   readonly organization: string;
   /** Who may set the organisation's key: its Owners and Admins, by name. */
   readonly admins: ReadonlyArray<string>;
@@ -102,14 +122,14 @@ export interface MadeOffer {
     /** A key is there that does not pay for this kind; its giver can let it. */
     | {
         readonly reason: "not-on";
-        readonly provider: MediaProvider;
+        readonly provider: KeyProvider;
         readonly giver: KeyGiver;
         /** The key cannot pay for it at all: an OpenAI key makes no videos. */
         readonly never?: true;
       }
     /** Somebody else's Mate: only the organisation's key pays here, and there is none. */
     | { readonly reason: "not-here"; readonly mateOf: string };
-  readonly provider?: MediaProvider;
+  readonly provider?: KeyProvider;
   readonly pictures: { readonly models: ReadonlyArray<PictureModel> } | null;
   readonly videos: { readonly models: ReadonlyArray<VideoModel> } | null;
   /** What may still be spent this month by the limit that binds first, and that limit. */
@@ -119,22 +139,18 @@ export interface MadeOffer {
   readonly ask?: PicturesAsk | null;
 }
 
-export const adminNamesOf = (offer: Pick<MadeOffer, "admins">): string => listSome(offer.admins);
+export const adminNamesOf = (offer: Pick<CardOffer, "admins">): string => listSome(offer.admins);
 
 /** Whose key it is, as a press's line says it. */
-export const payerWords = (offer: MadeOffer): string =>
+export const payerWords = (offer: CardOffer): string =>
   offer.payer === "own" ? "Your key" : `${offer.organization}’s key`;
-
-/** Dollars as a price or a limit says them: `$38`, `$37.20`, `$0.48`. */
-export const usdWords = (usd: number): string =>
-  Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
 
 /** A video's price, exactly: what HQ will hold the make to. */
 export const videoPrice = (model: VideoModel, seconds: number): number =>
   Math.round(model.perSecondUsd * seconds * 100) / 100;
 
 /** The kind's own word for the card's title, by act. */
-export const MADE_TITLES: Readonly<Record<MadeAct, string>> = {
+export const MADE_TITLES: Readonly<Record<CardAct, string>> = {
   new: "Make a picture",
   another: "Make another like this",
   change: "Change it by words",
@@ -143,11 +159,11 @@ export const MADE_TITLES: Readonly<Record<MadeAct, string>> = {
   alive: "Bring it to life",
 };
 
-export const madeTitle = (kind: MadeKind, act: MadeAct): string =>
+export const madeTitle = (kind: CardKind, act: CardAct): string =>
   kind === "video" && act === "new" ? "Make a video" : MADE_TITLES[act];
 
 /** What the words field asks for; null where the act takes none. */
-export const wordsAsked = (kind: MadeKind, act: MadeAct): string | null =>
+export const wordsAsked = (kind: CardKind, act: CardAct): string | null =>
   kind === "video"
     ? "What happens in it?"
     : act === "new"
@@ -159,11 +175,11 @@ export const wordsAsked = (kind: MadeKind, act: MadeAct): string | null =>
           : null;
 
 /** Whether the make can go without words. */
-export const wordsOptional = (act: MadeAct): boolean =>
+export const wordsOptional = (act: CardAct): boolean =>
   act === "another" || act === "wider" || act === "cutout";
 
 /** The trouble's one line, as the card's foot says it. */
-export function madeTroubleWords(offer: MadeOffer, trouble: MadeTrouble): string {
+export function madeTroubleWords(offer: CardOffer, trouble: MadeTrouble): string {
   const provider = PROVIDER_NAMES[offer.provider ?? "openrouter"];
   const whose = offer.payer === "own" ? "your key" : `${offer.organization}’s key`;
   switch (trouble.reason) {
@@ -197,12 +213,12 @@ export type MadeStep =
   /** A key is there that does not pay for this kind. */
   | {
       readonly step: "not-on";
-      readonly provider: MediaProvider;
+      readonly provider: KeyProvider;
       readonly giver: KeyGiver;
       readonly never: boolean;
     };
 
-export function madeStep(offer: MadeOffer, kind: MadeKind, keyOpen: boolean): MadeStep {
+export function madeStep(offer: CardOffer, kind: CardKind, keyOpen: boolean): MadeStep {
   const videos = kind === "video";
   if (offer.payer !== null && (kind === "picture" ? offer.pictures : offer.videos) !== null) {
     if (keyOpen && offer.trouble?.reason === "key-refused")
@@ -228,7 +244,7 @@ export function madeStep(offer: MadeOffer, kind: MadeKind, keyOpen: boolean): Ma
 }
 
 /** The line a card without a key says, beside its presses. */
-export function missingWords(offer: MadeOffer, kind: MadeKind): string {
+export function missingWords(offer: CardOffer, kind: CardKind): string {
   const things = kind === "video" ? "Videos" : "Pictures";
   const missing = offer.missing ?? { reason: "no-key" as const };
   const names = adminNamesOf(offer);
@@ -266,4 +282,40 @@ export function nearestRatio(width: number, height: number): string {
   for (const each of RATIOS)
     if (Math.abs(Math.log(each[1]) - own) < Math.abs(Math.log(best[1]) - own)) best = each;
   return best[0];
+}
+
+/**
+ * HQ's `invalid/key_provider`: the key was pasted under the other provider. Said beside the field,
+ * naming the provider the key's own beginning says it is.
+ */
+export const keyProviderWords = (typed: string): string =>
+  typed.trim().startsWith("sk-or-")
+    ? "This is an OpenRouter key: choose OpenRouter above."
+    : "This is an OpenAI key: choose OpenAI above.";
+
+/** What a card of the Mate's maker sends: through the Mate (a make) or to HQ (a key, an ask). */
+export interface MakerPresses {
+  readonly make: (ask: {
+    readonly screen: string;
+    readonly element: string;
+    readonly kind: CardKind;
+    readonly act: MadeAct;
+    readonly model: string;
+    readonly words: string;
+    readonly ratio: string;
+    readonly seconds?: number;
+    readonly price?: number;
+  }) => Promise<string | null>;
+  readonly saveKey: (
+    kind: CardKind,
+    provider: KeyProvider,
+    key: string,
+    who: "everyone" | "me",
+  ) => Promise<VoiceWords | null>;
+  readonly ask: () => void;
+  readonly takeBack: () => void;
+  readonly letIt: (kind: CardKind) => void;
+  readonly check: (kind: CardKind) => void;
+  /** A failure read, or a made file put in its box here as the person's own change. */
+  readonly done: (id: string, how: "read" | "placed") => void;
 }

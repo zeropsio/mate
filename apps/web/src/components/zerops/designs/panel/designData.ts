@@ -33,6 +33,7 @@ import {
   useDesignAssetUrls,
   useDesignHands,
   useDesignWriting,
+  useDesignMaking,
   useDesigns,
   useDesignRoot,
   useDesignsRead,
@@ -210,6 +211,7 @@ export function useDesignSource(
   const { read, saved, comes } = useStandingDesign(environmentId, path, mate, thread, codeFolder);
   const hands = useDesignHands(environmentId, path);
   const writing = useDesignWriting(environmentId, path);
+  const making = useDesignMaking(environmentId, path);
   const appWrites = useDesignAppWrites(environmentId, thread);
   // Only the person using the Mate changes its designs; anyone who reads it looks (`designDoor`).
   const reach = useMateReach(environmentId);
@@ -249,13 +251,14 @@ export function useDesignSource(
             mayEdit,
             hands,
             ...(writing === undefined ? {} : { writing }),
+            ...(making === null ? {} : { making }),
             library,
             appWrites,
             ...(lastSave === undefined ? {} : { lastSave }),
             ...(saved === null ? {} : { saved }),
             ...(comes ? { comes: true as const } : {}),
           },
-    [appWrites, comes, hands, lastSave, library, mayEdit, path, read, saved, writing],
+    [appWrites, comes, hands, lastSave, library, making, mayEdit, path, read, saved, writing],
   );
 }
 

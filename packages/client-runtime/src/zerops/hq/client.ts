@@ -1,11 +1,6 @@
 import type { MediaProvider } from "@t3tools/contracts";
 import { HqMadeUsage } from "@t3tools/shared/hqMade";
-import {
-  type HqMediaKeyChange,
-  type HqMediaKeyRequest,
-  HqOwnMediaKeys,
-  type MediaUse,
-} from "@t3tools/shared/hqMediaKeys";
+import type { HqMediaKeyChange, HqMediaKeyRequest } from "@t3tools/shared/hqMediaKeys";
 import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
@@ -1500,10 +1495,6 @@ export interface HqApi {
   readonly openVoiceCall: (request: HqVoiceCallRequest) => Promise<HqVoiceCallOpened>;
   /** The call's figures so far; with a trace it is over (`POST /api/voice/calls/:id/report`). */
   readonly reportVoiceCall: (id: string, report: HqVoiceCallReport) => Promise<void>;
-  /** The person's own keys in this organization and what each pays for (`GET /api/media/keys`). */
-  readonly ownMediaKeys: () => Promise<
-    ReadonlyArray<{ readonly provider: MediaProvider; readonly pays: ReadonlyArray<MediaUse> }>
-  >;
   /** The pictures and videos of a UTC month, `YYYY-MM` (`GET /api/made/usage`). */
   readonly madeUsage: (month: string) => Promise<HqMadeUsage>;
   /** The calls of a UTC month, `YYYY-MM` (`GET /api/voice/usage`). */
@@ -2260,7 +2251,6 @@ const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
 const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
 const readVoiceCall = decoded(HqVoiceCallOpened, "a call");
-const readOwnMediaKeys = decoded(HqOwnMediaKeys, "your keys");
 const readMadeUsage = decoded(HqMadeUsage, "the pictures and videos");
 
 /** Whose a media key is, as its door says it. */
@@ -4014,7 +4004,6 @@ export function makeHqApi(input: {
         true,
       );
     },
-    ownMediaKeys: async () => (await readOwnMediaKeys(await authorized("/api/media/keys"))).own,
     madeUsage: async (month) =>
       readMadeUsage(await authorized(`/api/made/usage?month=${encodeURIComponent(month)}`)),
     voiceUsage: async (month) =>

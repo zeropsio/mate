@@ -19,6 +19,7 @@ import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeTierTags } from "./hqTierTags.ts";
 import { makeFollow } from "./hqFollow.ts";
 import { makeVoiceUsage } from "./hqVoiceUsage.ts";
+import { makeMadeUsage } from "./hqMadeUsage.ts";
 import { makeAssistantRequest } from "./hqAssistantRequest.ts";
 
 const factories = {
@@ -40,6 +41,7 @@ const factories = {
   tierTags: makeTierTags,
   follow: makeFollow,
   voiceUsage: makeVoiceUsage,
+  madeUsage: makeMadeUsage,
   assistantRequest: makeAssistantRequest,
 };
 

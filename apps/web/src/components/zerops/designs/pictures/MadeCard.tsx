@@ -6,7 +6,7 @@
  * Its press hands the make to the Mate (`designs.make`); the box shows it from then on.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import {
   organizationVoiceLink as organizationKeysLink,
@@ -34,16 +34,16 @@ import {
   PROVIDER_NAMES,
   PROVIDER_PAGES,
   troubleAgain,
-  usdWords,
   wordsAsked,
   wordsOptional,
   type VideoModel,
-  type MadeAct,
-  type MadeKind,
-  type MadeOffer,
-  type MediaProvider,
+  type CardAct,
+  type CardOffer,
   type PictureModel,
+  type CardKind,
+  type KeyProvider,
 } from "~/zerops/made/madeStanding";
+import { usdWords } from "@t3tools/shared/usageFormat";
 import type { VoiceWords } from "~/zerops/voice/voice.logic";
 
 import {
@@ -55,8 +55,8 @@ import {
 
 /** What a press of Make hands the Mate. */
 export interface MakeRequest {
-  readonly kind: MadeKind;
-  readonly act: MadeAct;
+  readonly kind: CardKind;
+  readonly act: CardAct;
   readonly model: string;
   readonly words: string;
   readonly ratio: string;
@@ -70,7 +70,7 @@ export interface MadePresses {
   readonly make: (ask: MakeRequest) => Promise<string | null>;
   /** Tries the key and keeps it; null once kept. */
   readonly saveKey: (
-    provider: MediaProvider,
+    provider: KeyProvider,
     key: string,
     who: "everyone" | "me",
   ) => Promise<VoiceWords | null>;
@@ -90,13 +90,14 @@ export interface MadeDraft {
   readonly refused?: string;
   readonly keyOpen?: boolean;
   readonly key?: VoiceKeyDraft;
-  readonly provider?: MediaProvider;
+  readonly provider?: KeyProvider;
 }
 
 export interface MadeCardProps {
-  readonly kind: MadeKind;
-  readonly act: MadeAct;
-  readonly offer: MadeOffer;
+  readonly kind: CardKind;
+  readonly act: CardAct;
+  /** HQ's offer to the person; null while it is read, the press turning until it is. */
+  readonly offer: CardOffer | null;
   /** The picture it starts from, as the page loads it; none for a new one. */
   readonly from?: string | null | undefined;
   /** The box's own shape: what a new picture is made at, `5:6`. */
@@ -111,12 +112,24 @@ const ratioValue = (ratio: string): number => {
 };
 
 /** A make's model: the first HQ offers that takes the act. */
-const modelsFor = (offer: MadeOffer, kind: MadeKind, act: MadeAct) =>
+const modelsFor = (offer: CardOffer, kind: CardKind, act: CardAct) =>
   kind === "video"
     ? (offer.videos?.models ?? [])
     : (offer.pictures?.models ?? []).filter((model) => model.acts.includes(act));
 
-export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: MadeCardProps) {
+/** What stands while the offer is read: the make's own shape, its press turning. */
+const READING: CardOffer = {
+  organization: "",
+  admins: [],
+  admin: false,
+  payer: "organization",
+  pictures: { models: [] },
+  videos: { models: [] },
+};
+
+export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }: MadeCardProps) {
+  const reading = read === null;
+  const offer = read ?? READING;
   const [keyOpen, setKeyOpen] = useState(draft?.keyOpen ?? false);
   const [words, setWords] = useState(draft?.words ?? "");
   const models = modelsFor(offer, kind, act);
@@ -141,6 +154,14 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
     !sending &&
     (wordsOptional(act) || words.trim().length > 0);
 
+  // "Save and make": once the key is kept and HQ's offer says it pays, the make goes as pressed.
+  const [makeOnce, setMakeOnce] = useState(false);
+  useEffect(() => {
+    if (makeOnce && ready) {
+      setMakeOnce(false);
+      make();
+    }
+  });
   const make = () => {
     if (!ready || model === null) return;
     setSending(true);
@@ -214,7 +235,7 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
             ))}
           </ToggleGroup>
           <Text variant="meta">
-            {video.sound ? video.resolution : `${video.resolution}, silent`}
+            {[video.resolution, video.sound === true ? null : "silent"].filter(Boolean).join(", ")}
           </Text>
         </div>
       )}
@@ -238,7 +259,10 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
           draft={draft}
           videos={step.videos}
           onBack={keyOpen ? () => setKeyOpen(false) : undefined}
-          onSaved={() => setKeyOpen(false)}
+          onSaved={() => {
+            setKeyOpen(false);
+            setMakeOnce(true);
+          }}
           organization={offer.organization}
           presses={presses}
           who={step.who}
@@ -283,7 +307,15 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
                   )}
                   <Button disabled={!ready} size="sm" type="submit" variant="primary">
                     {/* The Mate takes it in a moment: the press keeps its size meanwhile. */}
-                    <SpinnerOver waitsFor={sending ? "Handing it to the Mate" : undefined}>
+                    <SpinnerOver
+                      waitsFor={
+                        sending
+                          ? "Handing it to the Mate"
+                          : reading
+                            ? "Reading what it costs"
+                            : undefined
+                      }
+                    >
                       {price === null ? "Make it" : `Make it · ${usdWords(price)}`}
                     </SpinnerOver>
                   </Button>
@@ -332,8 +364,8 @@ function FootLine({
   step,
   refused,
 }: {
-  readonly offer: MadeOffer;
-  readonly kind: MadeKind;
+  readonly offer: CardOffer;
+  readonly kind: CardKind;
   readonly step: "make" | "ask" | "not-on";
   readonly refused: string | null;
 }) {
@@ -385,8 +417,8 @@ function FootPresses({
   presses,
   onKey,
 }: {
-  readonly offer: MadeOffer;
-  readonly kind: MadeKind;
+  readonly offer: CardOffer;
+  readonly kind: CardKind;
   readonly step: ReturnType<typeof madeStep>;
   readonly presses: MadePresses;
   readonly onKey: () => void;
@@ -496,7 +528,7 @@ function KeyStep({
   readonly onSaved: () => void;
 }) {
   const key = useVoiceKeyDraft(draft?.key);
-  const [provider, setProvider] = useState<MediaProvider>(
+  const [provider, setProvider] = useState<KeyProvider>(
     videos ? "openrouter" : (draft?.provider ?? "openrouter"),
   );
   const [chosen, setChosen] = useState<"everyone" | "me">("everyone");

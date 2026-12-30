@@ -11,6 +11,10 @@ import {
   EnvironmentAuthorizationError,
   WS_METHODS,
   type DesignBrought,
+  type DesignMakeAccepted,
+  type DesignMakeInput,
+  type MadeKind,
+  type MadeOffer,
   type DesignPictured,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -31,6 +35,7 @@ import { designWriteSend } from "../operations/executors/mateDesignWrite.ts";
 import type { AccountStore } from "../store.ts";
 import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
 import { startMateDesignWriting } from "./mateDesignWriting.ts";
+import { startMateDesignMaking } from "./mateDesignMaking.ts";
 import { makeDesignHistoryReads } from "./mateDesignHistory.ts";
 import {
   designAssetSend,
@@ -44,6 +49,8 @@ import {
 
 /** A page's reading, its pictures copied and its screen written: the server's own bounds, and a little. */
 const BRING_PAGE_BOUND_MS = 60_000;
+/** A make's ask passes the Mate to HQ, with a picture to start from uploaded first. */
+const MADE_BOUND_MS = 45_000;
 const isDesignError = Schema.is(DesignError);
 const isAuthorization = Schema.is(EnvironmentAuthorizationError);
 
@@ -73,6 +80,32 @@ export function makeMateDesigns(options: {
   const held = new Map<string, { count: number; readonly stop: () => void }>();
   /** The streams of the pages being written, by design, while a canvas holds them. */
   const writingHeld = new Map<string, { count: number; readonly stop: () => void }>();
+  /** The streams of what is being made into a design's boxes, by design, while a canvas holds them. */
+  const makingHeld = new Map<string, { count: number; readonly stop: () => void }>();
+  /** Holds one stream of `held` per design until the last release. */
+  const holdIn = (
+    held: Map<string, { count: number; readonly stop: () => void }>,
+    key: MateDesignKey,
+    start: () => { readonly stop: () => void },
+  ): (() => void) => {
+    if (closed) return () => {};
+    const id = mateDesignId(key);
+    let entry = held.get(id);
+    if (entry === undefined) {
+      entry = { count: 0, ...start() };
+      held.set(id, entry);
+    }
+    entry.count++;
+    const holding = entry;
+    let released = false;
+    return () => {
+      if (released || closed) return;
+      released = true;
+      if (--holding.count > 0) return;
+      holding.stop();
+      held.delete(id);
+    };
+  };
   /** The streams nobody holds, left open, the one let go longest ago first. */
   const lingering = new Map<string, { readonly timer: unknown; readonly unwatch: () => void }>();
   const unlinger = (id: string) => {
@@ -144,23 +177,66 @@ export function makeMateDesigns(options: {
      * only a canvas that shows the design asks, of a Mate that tells them (`designWriting`).
      */
     holdWriting(key: MateDesignKey): () => void {
-      if (closed) return () => {};
-      const id = mateDesignId(key);
-      let entry = writingHeld.get(id);
-      if (entry === undefined) {
-        entry = { count: 0, ...startMateDesignWriting({ key, store, registry }) };
-        writingHeld.set(id, entry);
-      }
-      entry.count++;
-      const holding = entry;
-      let released = false;
-      return () => {
-        if (released || closed) return;
-        released = true;
-        if (--holding.count > 0) return;
-        holding.stop();
-        writingHeld.delete(id);
-      };
+      return holdIn(writingHeld, key, () => startMateDesignWriting({ key, store, registry }));
+    },
+    /**
+     * Holds the stream of what is being made into one design's boxes until the returned release:
+     * only a canvas that shows the design asks, of a Mate that makes them (`designMaking`).
+     */
+    holdMaking(key: MateDesignKey): () => void {
+      return holdIn(makingHeld, key, () => startMateDesignMaking({ key, store, registry }));
+    },
+    /** HQ's offer of a kind to the signed-in person, as the Mate asks it; why not, in words. */
+    async madeOffer(environmentId: string, kind: MadeKind): Promise<MadeOffer> {
+      const answer = await answerOf(
+        registry
+          .run(environmentId as EnvironmentId, request(WS_METHODS.designsMadeOffer, { kind }))
+          .pipe(Effect.timeout(MADE_BOUND_MS)),
+      );
+      if (answer._tag === "Success") return answer.success;
+      const error = answer.failure;
+      if (neverLeft(error)) throw new Error("The Mate is not connected.");
+      if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+      throw new Error("The Mate did not answer in time: try again.");
+    },
+    /**
+     * A press's make into a box: HQ's id and price once the Mate asked it, else why not in words.
+     * A lost answer is not sent again: the box shows it where it was asked.
+     */
+    async make(
+      key: MateDesignKey,
+      input: Omit<DesignMakeInput, "path" | "writer">,
+      writer: string | undefined,
+    ): Promise<DesignMakeAccepted> {
+      const answer = await answerOf(
+        registry
+          .run(
+            key.environmentId as EnvironmentId,
+            request(WS_METHODS.designsMake, {
+              ...input,
+              path: key.path,
+              ...(writer === undefined ? {} : { writer }),
+            }),
+          )
+          .pipe(Effect.timeout(MADE_BOUND_MS)),
+      );
+      if (answer._tag === "Success") return answer.success;
+      const error = answer.failure;
+      if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was made.");
+      if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+      throw new Error("The Mate's answer was lost: the box shows it if it was asked.");
+    },
+    /** A failure read, or a made file put in its box by this canvas: the Mate's list lets it go. */
+    async madeDone(key: MateDesignKey, id: string, how: "read" | "placed"): Promise<void> {
+      await answerOf(
+        registry.run(
+          key.environmentId as EnvironmentId,
+          request(how === "read" ? WS_METHODS.designsMadeRead : WS_METHODS.designsMadePlaced, {
+            path: key.path,
+            id,
+          }),
+        ),
+      );
     },
     write: writes.write,
     putAsset: writes.putAsset,
@@ -266,6 +342,8 @@ export function makeMateDesigns(options: {
       held.clear();
       for (const entry of writingHeld.values()) entry.stop();
       writingHeld.clear();
+      for (const entry of makingHeld.values()) entry.stop();
+      makingHeld.clear();
     },
   };
 }

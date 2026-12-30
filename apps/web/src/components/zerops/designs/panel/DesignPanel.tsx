@@ -3,6 +3,7 @@
  * them from the Mate, turns what the canvas points at into the composer's one design chip, and
  * takes the room while a design is open, the conversation kept beside it.
  */
+import { useDesignMaker } from "~/zerops/designs/useDesignMaker";
 import { Spinner } from "~/components/ui/spinner";
 import { designFileKind, folderInWords } from "@t3tools/shared/design/format";
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
@@ -107,7 +108,7 @@ import { pageInView, type DesignSessionStore } from "../designSession";
 import type { DesignLastSave, DesignSource } from "../source";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
-import { useStopDesignHand } from "~/zerops/designs/useDesign";
+import { useDesignWriter, useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
 import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
 
@@ -468,9 +469,12 @@ export function DesignPanel(props: DesignPanelProps) {
   const [signOpen, setSignOpen] = useState(false);
   // Ages in the list, the history, and the sign's "Drawn last by Dana, 5 minutes ago".
   const now = useNowMs();
+  // The Mate's own maker on a key, beside the agent: no turn, its card under the Picture press.
+  const writer = useDesignWriter(environmentId);
+  const made = useDesignMaker(environmentId, path, writer);
   const agent = useMemo(
-    () =>
-      designAgentOf({
+    () => ({
+      ...designAgentOf({
         driver: props.driver,
         models: props.driverModels,
         drawers: props.drawers,
@@ -478,7 +482,10 @@ export function DesignPanel(props: DesignPanelProps) {
         signIn: props.onSignInDrawer,
         severalAgents: props.severalAgents,
       }),
+      ...(made === undefined ? {} : { made }),
+    }),
     [
+      made,
       props.driver,
       props.driverModels,
       props.drawers,

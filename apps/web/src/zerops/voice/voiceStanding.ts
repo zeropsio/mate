@@ -1,5 +1,4 @@
 /** Whose OpenAI key a person's calls run on, and what is wrong with it. */
-import type { OrgVoice } from "@t3tools/client-runtime/data";
 import { listSome, oneOrMany } from "@t3tools/shared/listWords";
 
 import { keyTroubleWords, type VoiceTrouble } from "./voice.logic";
@@ -45,8 +44,15 @@ export const voiceTrouble = ({ own, shared }: VoiceStanding): VoiceTrouble | und
  * a language chosen on a page is not that; a key of one's own is kept beside its bill. Somebody who
  * left and came back has no language, and is told again.
  */
-export const knowsTheCall = ({ own, language, called }: OrgVoice): boolean =>
-  language !== null && (own !== null || called);
+export const knowsTheCall = ({
+  own,
+  language,
+  called,
+}: {
+  readonly own: object | null;
+  readonly language: string | null;
+  readonly called: boolean;
+}): boolean => language !== null && (own !== null || called);
 
 export const adminNames = ({ admins }: VoiceStanding): string => listSome(admins);
 

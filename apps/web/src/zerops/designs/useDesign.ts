@@ -11,6 +11,7 @@ import {
   designAppWrites,
   turnDesignFolders,
   mateDesignsAtom,
+  mateDesignMaking,
   mateFeedAtom,
   shownHqMateIdentitiesAtom,
   type MateDesignWriteAnswer,
@@ -35,6 +36,7 @@ import {
   type DesignBy,
   type DesignFileEdit,
   type DesignList,
+  type DesignMaking,
   type DesignSummary,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -190,6 +192,11 @@ export interface DesignRead {
    */
   /** One of its pictures traced to SVG on the Mate (`flat` colours or `bw`); writes nothing. */
   readonly vectorise?: (file: string, look: "flat" | "bw") => Promise<string>;
+  /**
+   * One of the Mate's makes let go: a failure read, or a made file put in its box by this canvas as
+   * the person's own change (`designs.madePlaced`).
+   */
+  readonly madeDone?: (id: string, how: "read" | "placed") => Promise<void>;
   readonly copyFrom?: (
     from: string,
     files: ReadonlyArray<string>,
@@ -540,6 +547,11 @@ export function useDesign(
         : host.vectorise(key, file, look),
     [host, key],
   );
+  const madeDone = useCallback(
+    (id: string, how: "read" | "placed") =>
+      host === null || key === null ? Promise.resolve() : host.madeDone(key, id, how),
+    [host, key],
+  );
   const copyFrom = useCallback(
     (from: string, files: ReadonlyArray<string>) =>
       host === null || key === null
@@ -640,6 +652,7 @@ export function useDesign(
       takeFont,
       copyFrom,
       vectorise,
+      madeDone,
       appFiles,
       appMatches,
       appFile,
@@ -668,6 +681,7 @@ export function useDesign(
       takeFont,
       read.state,
       vectorise,
+      madeDone,
       write,
     ],
   );
@@ -790,4 +804,26 @@ export function useDesignWriting(
       hear: (listener) => appAtomRegistry.subscribe(atom, listener),
     };
   }, [asked, data, environmentId, path]);
+}
+
+const NOT_MAKING = Atom.make<ReadonlyArray<DesignMaking> | null>(null);
+
+/**
+ * What the Mate makes into a design's boxes now, held while the canvas that calls this shows: the
+ * Mate's own list (`subscribeDesignMaking`). Null until it told it, and for a Mate that makes none
+ * (`designMaking`), which is never asked.
+ */
+export function useDesignMaking(
+  environmentId: EnvironmentId | null,
+  path: string | null,
+): ReadonlyArray<DesignMaking> | null {
+  const host = useAtomValue(mateDesignsAtom);
+  const makes =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.designMaking === true;
+  const asked = makes && environmentId !== null && path !== null;
+  useEffect(() => {
+    if (!asked || host === null) return;
+    return host.holdMaking({ environmentId, path });
+  }, [asked, environmentId, host, path]);
+  return useProjection(mateDesignMaking, asked ? { environmentId, path } : null, NOT_MAKING);
 }

@@ -250,9 +250,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/call/CallLooks.tsx`,
       `${WEB}/zerops/voice/call/callChanges.ts`,
       `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,
+      // The media keys that pay for calls, pictures and videos, as Settings › Voice and pictures sets them.
+      `${WEB}/zerops/voice/useMediaKeys.ts`,
+      `${WEB}/zerops/voice/mediaKeys.logic.ts`,
     ],
     answer: [
       "useVoiceStanding",
+      "useMediaKeys",
+      "useHqMediaKeys",
+      "useMadeUsage",
+      "MediaKeysRead",
+      "MediaKey",
+      "KeyUse",
       "useVoicePresses",
       "useMayCall",
       "useMateHeard",
@@ -540,6 +549,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/designs/panel/designData.ts`,
       // A turn's pages as it left them, read from the design's history for its reply.
       `${WEB}/components/zerops/designs/app/usePagesThen.ts`,
+      `${WEB}/zerops/designs/useDesignMaker.ts`,
       `${RUNTIME}/designList.ts`,
       `${RUNTIME}/designStanding.ts`,
       `${RUNTIME}/designSitting.ts`,
@@ -551,6 +561,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignHands",
       // The pages agents are writing in it now, a picture of the work under way.
       "useDesignWriting",
+      // What the Mate makes into its boxes on a key, and its maker's offer and presses.
+      "useDesignMaking",
+      "useDesignMaker",
+      "DesignMakerRead",
       "DesignWritingRead",
       "useStopDesignHand",
       "DesignHandStop",

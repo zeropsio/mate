@@ -6,16 +6,17 @@
 import type { DesignAgent, DesignMaker } from "~/components/zerops/designs/agent";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { MadeDraft } from "~/components/zerops/designs/pictures/MadeCard";
-import type { DesignMaking } from "~/components/zerops/designs/source";
+import type { MakingBox } from "~/zerops/made/madeStanding";
 import type { ScreenNode } from "@t3tools/shared/design/model";
-import type { MadeAct, MadeKind, MadeOffer } from "~/zerops/made/madeStanding";
+import type { CardAct, CardOffer } from "~/zerops/made/madeStanding";
+import type { MadeKind } from "@t3tools/contracts";
 
 import { canvasScene } from "./canvas.fixtures";
 import { NOW } from "./time.fixtures";
 
 const ORGANIZATION = "Hearth & Hull";
 
-const PICTURES: MadeOffer["pictures"] = {
+const PICTURES: CardOffer["pictures"] = {
   models: [
     {
       id: "quill-3",
@@ -35,7 +36,7 @@ const PICTURES: MadeOffer["pictures"] = {
   ],
 };
 
-const VIDEOS: MadeOffer["videos"] = {
+const VIDEOS: CardOffer["videos"] = {
   models: [
     {
       id: "reel-fast",
@@ -50,7 +51,7 @@ const VIDEOS: MadeOffer["videos"] = {
 };
 
 /** The organisation's key pays Ana's makes on her own Mate: $38 of her $50 left this month. */
-const ORG_KEY: MadeOffer = {
+const ORG_KEY: CardOffer = {
   organization: ORGANIZATION,
   admins: ["Mira"],
   admin: false,
@@ -61,9 +62,9 @@ const ORG_KEY: MadeOffer = {
   left: { usd: 38, of: 50 },
 };
 
-const OWN_KEY: MadeOffer = { ...ORG_KEY, payer: "own", left: { usd: 18.6, of: 25 } };
+const OWN_KEY: CardOffer = { ...ORG_KEY, payer: "own", left: { usd: 18.6, of: 25 } };
 
-const NO_KEY_CLEAN: MadeOffer = {
+const NO_KEY_CLEAN: CardOffer = {
   organization: ORGANIZATION,
   admins: ["Mira"],
   admin: false,
@@ -123,15 +124,15 @@ export const MADE_OFFERS = {
   },
   "refused-owner": { ...ORG_KEY, admin: true, trouble: { reason: "key-refused" } },
   "refused-member": { ...ORG_KEY, trouble: { reason: "key-refused" } },
-} satisfies Record<string, MadeOffer>;
+} satisfies Record<string, CardOffer>;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const madeHost = (
-  offer: MadeOffer,
-  shown?: { kind: MadeKind; act: MadeAct; draft?: MadeDraft },
+  offer: CardOffer,
+  shown?: { kind: MadeKind; act: CardAct; draft?: MadeDraft },
 ): DesignMaker => ({
-  offer,
+  offerOf: () => offer,
   presses: {
     make: () => wait(700).then(() => null),
     saveKey: () => wait(900).then(() => null),
@@ -139,6 +140,7 @@ const madeHost = (
     takeBack: () => {},
     letIt: () => {},
     check: () => {},
+    done: () => {},
   },
   ...(shown === undefined ? {} : { shown }),
 });
@@ -166,13 +168,13 @@ type IdOf = (pick: (node: ScreenNode) => boolean, nth?: number) => string | null
 const HERO = (node: ScreenNode) => node.attributes.get("class")?.includes("aspect-[5/6]") === true;
 const ROOM = (node: ScreenNode) => node.attributes.get("class")?.includes("aspect-[4/3]") === true;
 
-const ANA = { kind: "person", id: "p-ana", name: "Ana", picture: null } as const;
-const MIRA = { kind: "person", id: "p-mira", name: "Mira", picture: null } as const;
+const ANA = { kind: "person", id: "p-ana", name: "Ana" } as const;
+const MIRA = { kind: "person", id: "p-mira", name: "Mira" } as const;
 
 /** Juno makes four pictures at once and a video, for Ana, Mira and its own agent. */
-const SEVERAL = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
+const SEVERAL = (idOf: IdOf): ReadonlyArray<MakingBox> => {
   const now = NOW;
-  const at = (pick: typeof HERO, nth: number, making: Omit<DesignMaking, "screen" | "element">) => {
+  const at = (pick: typeof HERO, nth: number, making: Omit<MakingBox, "screen" | "element">) => {
     const element = idOf(pick, nth);
     return element === null ? [] : [{ ...making, screen: "home.html", element }];
   };
@@ -189,7 +191,7 @@ const SEVERAL = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
   ];
 };
 
-const FAILED = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
+const FAILED = (idOf: IdOf): ReadonlyArray<MakingBox> => {
   const element = idOf(HERO);
   const room = idOf(ROOM, 1);
   return [
@@ -225,7 +227,7 @@ const FAILED = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
 type Scene = {
   readonly on?: "box" | "photo";
   readonly offer?: keyof typeof MADE_OFFERS;
-  readonly card?: { kind: MadeKind; act: MadeAct; draft?: MadeDraft };
+  readonly card?: { kind: MadeKind; act: CardAct; draft?: MadeDraft };
   readonly codex?: boolean;
   readonly making?: "several" | "failed";
 };

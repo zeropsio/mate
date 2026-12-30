@@ -116,14 +116,8 @@ import {
   toldLinesAfter,
 } from "./people/toldOnce";
 import { pageNamedBy, whoWrote, writerOfText } from "./people/whoWrote";
-import type {
-  DesignEdit,
-  DesignHand,
-  DesignLibrary,
-  DesignMaking,
-  DesignSource,
-  PagesWriting,
-} from "./source";
+import type { MakingBox } from "~/zerops/made/madeStanding";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, PagesWriting } from "./source";
 import { pageSoFar } from "@t3tools/shared/design/pageSoFar";
 import { pictureOver } from "./pictureOver";
 import type { Piece } from "./stage/closePiece";
@@ -703,7 +697,7 @@ export interface DesignSessionState {
   /** What the conversation beside the canvas has its Mate do now (`DesignSource.doing`). */
   readonly doing: { readonly conversation: string; readonly words: string } | null;
   /** What the Mate makes into boxes now (`DesignSource.making`). */
-  readonly making: ReadonlyArray<DesignMaking>;
+  readonly making: ReadonlyArray<MakingBox>;
   /**
    * The screen the person was on as that turn began: what they asked about, where its Mate's hand
    * comes in and waits. Null for none (a new design: the hand comes where its page will stand).
@@ -1206,6 +1200,8 @@ export interface DesignSessionActions {
   readonly takeFont: NonNullable<DesignSource["takeFont"]>;
   /** One of its pictures traced to SVG on the Mate; writes nothing. */
   readonly vectorise: (file: string, look: "flat" | "bw") => Promise<string>;
+  /** One of the Mate's makes let go: read, or put in its box here (`DesignRead.madeDone`). */
+  readonly madeDone: (id: string, how: "read" | "placed") => void;
   /** Files of the design at `from` copied into this one; where each landed. */
   readonly copyFrom: (
     from: string,
@@ -1482,7 +1478,7 @@ const speck = (box: { readonly width: number; readonly height: number }, zoom: n
 /** How many of them come live with one move of the drag. */
 const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
-const NO_MAKING: ReadonlyArray<DesignMaking> = [];
+const NO_MAKING: ReadonlyArray<MakingBox> = [];
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
@@ -5405,6 +5401,7 @@ export function createDesignSession(
           ? Promise.reject(new Error("Tracing waits until the Mate is back."))
           : (latest.vectorise?.(file, look) ??
             Promise.reject(new Error("Pictures cannot be traced here."))),
+      madeDone: (id, how) => void latest.madeDone?.(id, how),
       copyFrom: (from, files) =>
         latest.copyFrom?.(from, files) ??
         Promise.reject(new Error("This design cannot copy from another here.")),

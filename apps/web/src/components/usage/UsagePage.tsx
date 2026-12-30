@@ -74,8 +74,8 @@ import {
   type UsageMetric,
 } from "./usageShortcuts";
 import { sortModelsByTokens } from "./usageBreakdown";
-import { VoiceMonthUsage } from "../voice/VoicePages";
-import { useVoiceUsage } from "../../zerops/voice/useVoicePages";
+import { MadeMonthUsage, VoiceMonthUsage } from "../voice/VoicePages";
+import { useMadeUsage, useVoiceUsage } from "../../zerops/voice/useVoicePages";
 import { UsageModelDialog } from "./UsageModelDialog";
 import { providersWithUsage } from "./usageProviders";
 import {
@@ -177,7 +177,9 @@ export function UsagePage({
   } = useAgentUsage(
     window,
     requestedScope,
-    preferences.metric !== "limits" && preferences.metric !== "voice",
+    preferences.metric !== "limits" &&
+      preferences.metric !== "voice" &&
+      preferences.metric !== "made",
   );
   // Costs HQ hides from this reader are not offered: Cost then shows tokens, and no cost reads $0.
   const costsHidden = usageCostsHidden(report);
@@ -185,6 +187,10 @@ export function UsagePage({
   const showingLimits = metric === "limits";
   const showingVoice = metric === "voice";
   const voiceShown = useVoiceUsage(showingVoice);
+  const showingMade = metric === "made";
+  const madeShown = useMadeUsage(showingMade);
+  // Voice and pictures are read a month at a time, with no scope of the page's own.
+  const showingMonth = showingVoice || showingMade;
   const unpriced = costsHidden ? "Hidden" : "Unpriced";
   const { identities, labels } = useMemo(
     () =>
@@ -328,7 +334,7 @@ export function UsagePage({
     event.preventDefault();
     event.stopPropagation();
     if (metricOption) selectMetric(metricOption.value);
-    if (periodOption && !showingLimits && !showingVoice) selectWindow(periodOption.days);
+    if (periodOption && !showingLimits && !showingMonth) selectWindow(periodOption.days);
   });
   useEffect(() => {
     globalThis.window.addEventListener("keydown", onUsageKeyDown, true);
@@ -336,6 +342,10 @@ export function UsagePage({
   }, []);
 
   const refreshWindow = () => {
+    if (showingMade) {
+      madeShown.refresh();
+      return;
+    }
     if (showingVoice) {
       voiceShown.refresh();
       return;
@@ -416,9 +426,11 @@ export function UsagePage({
           {(
             showingVoice
               ? voiceShown.shown.state === "reading"
-              : showingLimits
-                ? limits.page.reading && baseline !== "unavailable"
-                : settling
+              : showingMade
+                ? madeShown.shown.state === "reading"
+                : showingLimits
+                  ? limits.page.reading && baseline !== "unavailable"
+                  : settling
           ) ? (
             <Spinner />
           ) : (
@@ -443,7 +455,7 @@ export function UsagePage({
             }),
           )}
         >
-          {showingLimits || showingVoice ? null : (
+          {showingLimits || showingMonth ? null : (
             <UsageScopeFilters
               filters={filters}
               scope={scope}
@@ -455,7 +467,7 @@ export function UsagePage({
             />
           )}
           {/* The period does not apply to Limits: it stays where it stands, off, so nothing moves. */}
-          {showingVoice ? (
+          {showingMonth ? (
             <SettingsChoice
               label="Usage period"
               onChange={() => {}}
@@ -481,6 +493,8 @@ export function UsagePage({
         </SettingsViews>
         {showingVoice ? (
           <VoiceMonthUsage month={voiceShown} />
+        ) : showingMade ? (
+          <MadeMonthUsage month={madeShown} />
         ) : showingLimits ? (
           baseline === "unavailable" ? (
             <Card>
@@ -704,7 +718,7 @@ export function UsagePage({
             </SettingsGroup>
           </>
         )}
-        {!showingLimits && !showingVoice && !settling && report !== null ? (
+        {!showingLimits && !showingMonth && !settling && report !== null ? (
           <UsageCoverage
             report={report}
             labels={labels}

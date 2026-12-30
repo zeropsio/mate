@@ -13,6 +13,7 @@ import {
   toldAfter,
 } from "@t3tools/client-runtime/data/fixtures";
 import type { DesignText, ScreenNode } from "@t3tools/shared/design/model";
+import type { MakingBox } from "~/zerops/made/madeStanding";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
@@ -33,12 +34,7 @@ import type { ToldHand } from "@t3tools/shared/design/toldHands";
 
 import { loopRoom } from "./peopleRoom.fixtures";
 import type { PageBeingWritten } from "@t3tools/client-runtime/data";
-import type {
-  DesignHand,
-  DesignMaking,
-  DesignSource,
-  PagesWriting,
-} from "~/components/zerops/designs/source";
+import type { DesignHand, DesignSource, PagesWriting } from "~/components/zerops/designs/source";
 
 export const DESIGN_PATH = "app/design/checkout";
 
@@ -1415,7 +1411,7 @@ export function canvasScene(
   made: {
     readonly making?: (
       idOf: (pick: (node: ScreenNode) => boolean, nth?: number) => string | null,
-    ) => ReadonlyArray<DesignMaking>;
+    ) => ReadonlyArray<MakingBox>;
   } = {},
 ): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
@@ -1426,7 +1422,7 @@ export function canvasScene(
   // panel mounted anew handed it before: nothing read between the two.
   let saved = false;
   let hands: ReadonlyArray<DesignHand> = [];
-  let making: ReadonlyArray<DesignMaking> = [];
+  let making: ReadonlyArray<MakingBox> = [];
   let removedBy: NonNullable<DesignSource["removedBy"]> = new Map();
   const appCode =
     kind === "system-apart"

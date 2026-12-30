@@ -252,8 +252,8 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
     "a month of an organization's calls, asked while Usage › Voice or Organization › Voice is open (useVoiceUsage)",
   ],
   [
-    `${hqClient}client.ts GET /api/voice/key`,
-    "whether the person keeps a key in another organization, whose stream is not open; You › Voice asks once (useYourVoice)",
+    `${hqClient}client.ts GET /api/made/usage`,
+    "a month of an organization's pictures and videos, asked while Usage › Pictures and videos is open (useMadeUsage)",
   ],
   [
     `${hqClient}client.ts GET /api/me/browsers`,

@@ -19,6 +19,7 @@ import { askConfirm } from "~/confirmDialog";
 import { noticeDoor } from "~/lib/notices";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOfficialHq } from "~/zerops/accountHq";
+import { keyProviderWords } from "~/zerops/made/madeStanding";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
@@ -97,7 +98,9 @@ export function useMediaKeys(whose: "own" | "organization"): MediaKeysRead | nul
           });
           return null;
         } catch (cause) {
-          return refusedWords(cause);
+          return cause instanceof HqError && cause.reason === "key_provider"
+            ? { text: keyProviderWords(key) }
+            : refusedWords(cause);
         }
       },
       onPays: (provider, pays) => {

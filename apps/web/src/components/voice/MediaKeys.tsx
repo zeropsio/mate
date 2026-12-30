@@ -14,12 +14,8 @@ import { Meter } from "~/components/ui/meter";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
-import {
-  keyMakerOf,
-  type MediaProvider,
-  PROVIDER_NAMES,
-  usdWords,
-} from "~/zerops/made/madeStanding";
+import { keyMakerOf, PROVIDER_NAMES, type KeyProvider } from "~/zerops/made/madeStanding";
+import { usdWords } from "@t3tools/shared/usageFormat";
 import type { KeyUse, MediaKey, MediaKeysRead } from "~/zerops/voice/mediaKeys.logic";
 import type { VoiceWords } from "~/zerops/voice/voice.logic";
 
@@ -29,10 +25,10 @@ export type { KeyUse, MediaKey };
 
 export interface MediaKeysProps extends MediaKeysRead {
   /** A design state's open form, and what is typed in it. */
-  readonly formOpen?: { readonly provider: MediaProvider; readonly draft?: VoiceKeyDraft };
+  readonly formOpen?: { readonly provider: KeyProvider; readonly draft?: VoiceKeyDraft };
 }
 
-const USES_BY_PROVIDER: Readonly<Record<MediaProvider, ReadonlyArray<KeyUse>>> = {
+const USES_BY_PROVIDER: Readonly<Record<KeyProvider, ReadonlyArray<KeyUse>>> = {
   openai: ["calls", "pictures"],
   openrouter: ["pictures", "videos"],
 };
@@ -69,7 +65,7 @@ function ProviderKey({
   onRemove,
   initialOpen,
 }: MediaKeysProps & {
-  readonly provider: MediaProvider;
+  readonly provider: KeyProvider;
   readonly initialOpen: MediaKeysProps["formOpen"];
 }) {
   const key = keys[provider];
@@ -231,7 +227,7 @@ function KeyForm({
   onSave,
   onClose,
 }: {
-  readonly provider: MediaProvider;
+  readonly provider: KeyProvider;
   readonly initial?: VoiceKeyDraft | undefined;
   readonly onSave: (key: string) => Promise<VoiceWords | null>;
   readonly onClose: () => void;
