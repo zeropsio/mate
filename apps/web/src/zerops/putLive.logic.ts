@@ -977,8 +977,20 @@ export function putLivePlanServices(
     haOffered: service.runtime || HA_VARIANTS.test(service.type),
     servers: service.runtime ? undefined : highlyAvailableCopies(service.type),
     declared: service.runtime ? { least: service.copies, most: service.mostCopies } : undefined,
+    containerLeast: service.least,
+    variantMemory: service.runtime ? undefined : variantMemory(service.type),
     limits: limitsOf(service.type),
   }));
+}
+
+/**
+ * The least GB Zerops takes a type on, by variant, where it is above what a container is taken at
+ * rest (`PRICE_LIST.rest`): `verticalAutoscaling.minRam` of its import schema, read 2026-12-30.
+ */
+function variantMemory(type: string): PlanService["variantMemory"] {
+  if (/^postgresql\b/u.test(type)) return { single: 0.25, ha: 1 };
+  if (/^elasticsearch\b/u.test(type)) return { single: 0.75, ha: 0.75 };
+  return undefined;
 }
 
 /**

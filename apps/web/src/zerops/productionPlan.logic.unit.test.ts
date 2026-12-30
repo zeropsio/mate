@@ -17,7 +17,7 @@ import {
   type PlanService,
 } from "./productionPlan.logic";
 import { publicAsks, publicNames, publicPartsOf, publicSent } from "./publicParts.logic";
-import type { PutLiveShapeChoice } from "./putLive.logic";
+import { putLivePlanServices, type PutLiveShapeChoice } from "./putLive.logic";
 
 const app: PlanService = {
   hostname: "app",
@@ -153,6 +153,44 @@ describe("productionPlan", () => {
     ]);
     expect(dedicated.total?.from).toBeCloseTo(6 + 1.5 + 0.1);
     expect(dedicated.total?.upTo).toBeCloseTo(3 * 6 + 2 * 3 + 0.1);
+  });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |       memoryGb: Math.min(Math.max(memoryGb, declared, variant), most), →       memoryGb: Math.min(memoryGb, most),
+  it("CDS-PLAN-LEAST: A service is priced on no less than HQ imports it with: a highly available PostgreSQL on Zerops' 1 GB, a part under High availability on what its setup declares; breaks: a person pays more for a production at rest than the lowest price they read", () => {
+    const priced = (shape: "small" | "available", edits: PlanEdits, ...lines: string[]) =>
+      productionPlan(
+        putLivePlanServices(["services:", ...lines].join("\n"), () => PLATFORM_LIMITS),
+        shape,
+        edits,
+      ).rows[0]?.price;
+    // mate-hq's own example (R-CHOICE-SIZED-IMPORT): it imports minRam 1 and maxRam 2.
+    const database = [
+      "  - hostname: db",
+      "    type: postgresql:single@18",
+      "    verticalAutoscaling:",
+      "      minRam: 0.25",
+      "      maxRam: 0.5",
+    ];
+    expect(priced("available", {}, ...database)?.from).toBeCloseTo(3 * (0.6 + 3 + 0.1));
+    expect(priced("small", {}, ...database)?.from).toBeCloseTo(0.6 + 1.5 + 0.1);
+    // A size chosen under the variant's least is raised to it.
+    expect(priced("available", { db: { memory: 0.5 } }, ...database)?.upTo).toBeCloseTo(
+      3 * (2 * 0.6 + 3 + 0.1),
+    );
+    const search = [
+      "  - hostname: search",
+      "    type: meilisearch@1.20",
+      "    verticalAutoscaling:",
+      "      minCpu: 2",
+      "      minRam: 1.5",
+      "      minDisk: 5",
+    ];
+    expect(priced("available", {}, ...search)?.from).toBeCloseTo(2 * 0.6 + 1.5 * 3 + 0.5);
+    expect(priced("available", { search: { memory: 1 } }, ...search)?.from).toBeCloseTo(
+      2 * 0.6 + 3 + 0.5,
+    );
+    // Standard lowers the memory, never the processor or the disk.
+    expect(priced("small", {}, ...search)?.from).toBeCloseTo(2 * 0.6 + 1.5 + 0.5);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |             : ha === given.ha && upTo === given.upTo →             : false

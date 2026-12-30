@@ -35,6 +35,16 @@ export interface PlanService {
    * its 2 to 4 (mate-hq spec/delivery.md, production shape).
    */
   readonly declared?: { readonly least: number; readonly most: number | undefined } | undefined;
+  /** The least a container of it holds, as its setup declares it (`recipeTierRunning`). */
+  readonly containerLeast?:
+    | {
+        readonly cores: number | undefined;
+        readonly memoryGb: number | undefined;
+        readonly diskGb: number | undefined;
+      }
+    | undefined;
+  /** The least memory Zerops takes a managed service's type on, by its variant. */
+  readonly variantMemory?: { readonly single: number; readonly ha: number } | undefined;
   /** A runtime's line; `undefined` until HQ's review answers it, and on a managed service. */
   readonly line?: ContainersLine | undefined;
   /** What the organization may set it to (`serviceTypeLimits`, `useServiceTypeLimits`). */
@@ -252,7 +262,7 @@ export function editPlan(
 /**
  * Zerops' price list (docs billing/pricing, read 2026-12-21), per 30 days: a core $0.60 shared or
  * $6 dedicated, RAM $0.75 per 0.25 GB, disk $0.05 per 0.5 GB, the Serious core $10. A container at
- * rest is taken at 1 core, its least RAM and 1 GB of disk; a highly available database's proxies
+ * rest is taken at `rest`, or at more where HQ imports it with a higher least; a highly available database's proxies
  * are free.
  */
 export const PRICE_LIST = {
@@ -281,19 +291,39 @@ export interface Price {
   readonly upTo: number;
 }
 
+/**
+ * What a container holds at rest and grown to its limit. HQ imports the least the setup declares,
+ * but Standard lowers its memory to the variant's own least, and it raises any size to that least.
+ */
+function containerSizes(service: PlanService, shape: ProductionShape, settings: RunSettings) {
+  const { cores, memoryGb, diskGb } = PRICE_LIST.rest;
+  const { containerLeast: least, variantMemory } = service;
+  const variant = (settings.ha ? variantMemory?.ha : variantMemory?.single) ?? 0;
+  const declared = shape === "available" ? (least?.memoryGb ?? 0) : 0;
+  const most = Math.max(settings.memory, variant);
+  return {
+    rest: {
+      cores: Math.min(Math.max(cores, least?.cores ?? 0), Math.max(cores, settings.cores)),
+      memoryGb: Math.min(Math.max(memoryGb, declared, variant), most),
+    },
+    grown: { cores: settings.cores, memoryGb: most },
+    diskGb: Math.max(diskGb, least?.diskGb ?? 0),
+  };
+}
+
 /** A month of the service in dollars; `undefined` where its containers are not counted. */
-export function priceOf(service: PlanService, settings: RunSettings): Price | undefined {
+export function priceOf(
+  service: PlanService,
+  shape: ProductionShape,
+  settings: RunSettings,
+): Price | undefined {
   const containers = containersOf(service, settings);
   if (containers === undefined) return undefined;
   const core = PRICE_LIST.core[settings.cpu];
-  const container = (cores: number, memoryGb: number) =>
-    cores * core + memoryGb * PRICE_LIST.ramPerGb + PRICE_LIST.rest.diskGb * PRICE_LIST.diskPerGb;
-  return {
-    from:
-      containers.rest *
-      container(PRICE_LIST.rest.cores, Math.min(PRICE_LIST.rest.memoryGb, settings.memory)),
-    upTo: containers.grown * container(settings.cores, settings.memory),
-  };
+  const { rest, grown, diskGb } = containerSizes(service, shape, settings);
+  const container = ({ cores, memoryGb }: typeof rest) =>
+    cores * core + memoryGb * PRICE_LIST.ramPerGb + diskGb * PRICE_LIST.diskPerGb;
+  return { from: containers.rest * container(rest), upTo: containers.grown * container(grown) };
 }
 
 export const gigabytes = (value: number) => `${String(value)} GB`;
@@ -388,7 +418,7 @@ export function productionPlan(
       settings,
       parts: planParts(service, settings, why === undefined ? containers : undefined),
       why,
-      price: unread(service) ? undefined : priceOf(service, settings),
+      price: unread(service) ? undefined : priceOf(service, shape, settings),
       edited: KEYS.some((key) => settings[key] !== preset[key]),
     };
   });

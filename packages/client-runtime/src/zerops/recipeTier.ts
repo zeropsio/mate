@@ -238,8 +238,9 @@ export function recipeTierServices(yaml: string): ReadonlyArray<RecipeTierServic
 /**
  * How each service of the tier runs, as written: whether it has code of its own (a runtime),
  * whether it is highly available (a `:ha` type or the legacy `mode: HA`), and the copies it starts
- * on (`minContainers`, one where it says none). What a production's shape is weighed against before
- * the person answers who it is for. Object storage runs no container of the project's, so it is
+ * on (`minContainers`, one where it says none), and the least a container of it holds (`minCpu`,
+ * `minRam` and `minDisk` of its `verticalAutoscaling`). What a production's shape is weighed against
+ * before the person answers who it is for. Object storage runs no container of the project's, so it is
  * not among them. `undefined` when it declares none.
  */
 export function recipeTierRunning(yaml: string):
@@ -250,6 +251,11 @@ export function recipeTierRunning(yaml: string):
       readonly highlyAvailable: boolean;
       readonly copies: number;
       readonly mostCopies: number | undefined;
+      readonly least: {
+        readonly cores: number | undefined;
+        readonly memoryGb: number | undefined;
+        readonly diskGb: number | undefined;
+      };
     }>
   | undefined {
   const tier = parseTier(yaml);
@@ -259,6 +265,13 @@ export function recipeTierRunning(yaml: string):
     if (item.hostname === undefined || type.startsWith("object-storage")) return [];
     const copies = Number(ownScalar(item, "minContainers") ?? "1");
     const most = Number(ownScalar(item, "maxContainers") ?? "0");
+    const scaledAt = ownKeyAt(item, "verticalAutoscaling");
+    const scaling =
+      scaledAt === undefined ? undefined : ownBlock(item.lines, scaledAt, item.opening.length);
+    const least = (key: string) => {
+      const value = Number(scaling?.get(key) ?? "0");
+      return Number.isFinite(value) && value > 0 ? value : undefined;
+    };
     return [
       {
         hostname: item.hostname,
@@ -267,6 +280,7 @@ export function recipeTierRunning(yaml: string):
         highlyAvailable: type.includes(":ha") || ownScalar(item, "mode") === "HA",
         copies: Number.isFinite(copies) && copies >= 1 ? copies : 1,
         mostCopies: Number.isFinite(most) && most >= 1 ? most : undefined,
+        least: { cores: least("minCpu"), memoryGb: least("minRam"), diskGb: least("minDisk") },
       },
     ];
   });
