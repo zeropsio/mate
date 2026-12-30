@@ -23,7 +23,7 @@ import {
   type SpendSeries,
   type SpendState,
 } from "@t3tools/client-runtime/data";
-import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
@@ -53,8 +53,6 @@ import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { Card } from "~/components/ui/card";
 import { Section } from "~/components/ui/section";
-
-import { spendFigure } from "../project/projectSetup.logic";
 
 const READING_COMPUTE = Atom.make<ProjectsComputeRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -260,18 +258,18 @@ export function SpendBars({
                   <ChartReadoutRow
                     color="var(--color-spend-compute)"
                     label="Compute"
-                    value={formatUsd(row.computeUsd)}
+                    value={row.computeAmount}
                   />
                   <ChartReadoutRow
                     color="var(--color-spend-tokens)"
                     label="Model tokens"
-                    value={spendFigure(row.tokensUsd, row.tokensUnpriced)}
+                    value={row.tokensAmount}
                   />
                 </ChartReadout>
               ) : (
                 <ChartReadoutLine
                   title={tooltipDay(row.day, today ?? "")}
-                  value={formatUsd(row.computeUsd)}
+                  value={row.computeAmount}
                 />
               )}
             </PopoverPopup>
@@ -302,7 +300,7 @@ export function SpendBars({
               payload={at}
               openOnHover
               delay={0}
-              aria-label={`${tooltipDay(row.day, today ?? "")}: compute ${formatUsd(row.computeUsd)}${series.tokensRead ? `, model tokens ${spendFigure(row.tokensUsd, row.tokensUnpriced)}` : ""}`}
+              aria-label={`${tooltipDay(row.day, today ?? "")}: compute ${row.computeAmount}${series.tokensRead ? `, model tokens ${row.tokensAmount}` : ""}`}
               render={<div />}
               {...mark(at)}
               className={cn(

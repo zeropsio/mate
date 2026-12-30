@@ -271,6 +271,8 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
 
 interface SpendDayRow {
   readonly day: SpendDay;
+  readonly computeAmount: string;
+  readonly tokensAmount: string;
   readonly computeUsd: number;
   readonly tokensUsd: number;
   /** Some of the day's tokens have no price in HQ: its tokens' cost is a floor. */
@@ -436,15 +438,32 @@ export function joinSpend(
       totalUsd: computeUsd + tokensUsd,
     };
   });
-  const sum = (pick: (row: SpendDayRow) => number) =>
+  const sum = (pick: (row: (typeof days)[number]) => number) =>
     days.reduce((total, row) => total + pick(row), 0);
   const totalUsd = sum((row) => row.totalUsd);
   const computeUsd = sum((row) => row.computeUsd);
   const tokensUsd = sum((row) => row.tokensUsd);
   const { total, parts } = shareCents([computeUsd, tokensUsd]);
+  const computeCents = shareCents(
+    days.map((row) => row.computeUsd),
+    parts[0],
+  );
+  const tokensCents = shareCents(
+    days.map((row) => row.tokensUsd),
+    parts[1],
+  );
   const amount = sharedFigure(totalUsd, total, totalUsd);
   return {
-    days,
+    days: days.map((row, at) => ({
+      ...row,
+      computeAmount: sharedFigure(row.computeUsd, computeCents.parts[at] ?? 0, totalUsd),
+      tokensAmount: sharedFigure(
+        row.tokensUsd,
+        tokensCents.parts[at] ?? 0,
+        totalUsd,
+        row.tokensUnpriced,
+      ),
+    })),
     computeUsd,
     tokensUsd,
     [displayedCents]: total,

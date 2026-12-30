@@ -19,6 +19,6 @@ export function peopleCount(
 }
 
 /** A spend figure in words: "at least" leads one that holds tokens HQ has no price for. */
-export function spendFigure(usd: number, atLeast: boolean): string {
+function spendFigure(usd: number, atLeast: boolean): string {
   return `${atLeast ? "at least " : ""}${formatUsd(usd)}`;
 }

@@ -287,6 +287,31 @@ it("PJ-CHART-CENTS: The chart announces compute and model tokens that add up to 
   expect([floor.amount, floor.tokensAmount]).toEqual(["$0.07", "at least $0.03"]);
 });
 
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | computeAmount: sharedFigure(row.computeUsd, computeCents.parts[at] ?? 0, totalUsd), → computeAmount: formatUsd(row.computeUsd),
+it("PJ-DAILYCENTS: Daily compute and model token amounts add up to their displayed Spend totals", () => {
+  const first = "2026-11-29";
+  const today = "2026-11-30";
+  const compute = { days: [first, today], usd: [0.256, 0.206] };
+  const tokens = new Map([
+    [first, 0.194],
+    [today, 0.19],
+  ]);
+  for (const [read, amount] of [
+    [null, "$0.46"],
+    [tokens, "$0.85"],
+  ] as const) {
+    const series = joinSpend(compute, read, today);
+    expect(series).toMatchObject({
+      amount,
+      computeAmount: "$0.46",
+      days: [
+        { computeAmount: "$0.26", tokensAmount: read ? "$0.20" : "$0.00" },
+        { computeAmount: "$0.20", tokensAmount: read ? "$0.19" : "$0.00" },
+      ],
+    });
+  }
+});
+
 // witness: packages/client-runtime/src/data/families/projectSpend.ts | else byService[item.stackId] = (byService[item.stackId] ?? 0) + item.sumTotalPrice; → else byService[item.stackId] = item.sumTotalPrice;
 it("PJ242: A place's service costs are billing's 30 days grouped by service, named by the service owner, and add up to what billing says the place cost; breaks: a service in Places shows one day's cost, or the services of a place add up to less than its total", () => {
   const byService = projectSpendFamily.sampled!.decode(
