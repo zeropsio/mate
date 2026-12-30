@@ -1008,6 +1008,28 @@ it("YC-TOOLSPLACED: A connector whose tools did not get in place does not say th
   expect(placeTools(root, packed.toString("base64"))).toBe(true);
 });
 
+// witness: apps/server/src/zerops/computer/host/macTools.ts | NodePath.join(toolsIn(root), "own") → NodePath.join(toolsIn(root), "own.old")
+it("YC-RETIREDHELPER: The connector removes only the retired helper after a successful update; breaks: the old executable stays beside its replacement", () =>
+  withFolder(async (root) => {
+    const packed = await NodeFS.promises.readFile(
+      NodePath.join(import.meta.dirname, "connector/tools.tgz"),
+    );
+    const tools = toolsIn(root);
+    NodeFS.mkdirSync(tools, { recursive: true });
+    const retired = NodePath.join(tools, "own");
+    const other = NodePath.join(tools, "own.txt");
+    NodeFS.writeFileSync(retired, "old");
+    NodeFS.writeFileSync(other, "keep");
+    for (const [archive, remains] of [
+      [packed.subarray(0, 4_000), true],
+      [packed, false],
+    ] as const) {
+      placeTools(root, archive.toString("base64"));
+      expect(NodeFS.existsSync(retired)).toBe(remains);
+      expect(NodeFS.readFileSync(other, "utf8")).toBe("keep");
+    }
+  }));
+
 // witness: apps/server/src/zerops/computer/host/macApp.ts | /^(?:# )?designated → /^designated
 it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one from before; breaks: an update takes back a permission it could keep, or leaves a dead entry in the Mac's lists", () => {
   const ours = `identifier "io.zerops.mate.connector" and certificate leaf = H"e9"`;

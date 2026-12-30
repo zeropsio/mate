@@ -24,5 +24,9 @@ export const placeTools = (root: string, tools = packed): boolean => {
     ["-xzf", "-", "-C", toolsIn(root)],
     { input: Buffer.from(tools, "base64") },
   );
+  const retired = NodePath.join(toolsIn(root), "own");
+  if (status === 0 && NodeFS.lstatSync(retired, { throwIfNoEntry: false })?.isFile()) {
+    NodeFS.rmSync(retired, { force: true });
+  }
   return status === 0;
 };
