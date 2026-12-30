@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { TurnId } from "@t3tools/contracts";
+import { mateStands, type MateStandsInput } from "./mate/mateStands.ts";
+import { ThreadId, TurnId } from "@t3tools/contracts";
 
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
 import { NO_CONTAINER_LINE } from "../../zerops/candidates.ts";
@@ -131,4 +132,54 @@ it("PJ-KEYDETAIL: Settings explains a key without its project and clears the rea
   const reason = "This Mate's key has no access to its project.";
   expect([chip.detail, chip.row?.text]).toEqual([reason, reason]);
   expect(mateStateChip(auto).detail).not.toBe(reason);
+});
+
+const restart = { kind: "mate_restart", id: "op", phase: "accepted", at: "now", acceptedAt: "now" };
+function currentStanding(change: Partial<MateStandsInput>) {
+  return mateStands({
+    name: "Mate",
+    act: null,
+    link: "up",
+    current: true,
+    computer: "running",
+    fresh: false,
+    allowed: ["open", "restart", "stop", "update"],
+    conversation: {
+      known: true,
+      signIn: UNKNOWN_MATE_SIGN_IN,
+      asks: [],
+      asksComplete: true,
+      main: {
+        threadId: ThreadId.make("main"),
+        working: true,
+        pause: null,
+        failedRun: null,
+        line: null,
+      },
+    },
+    ...change,
+  });
+}
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | held && power.has(action) → false
+it("PJ-RETURNED: A returned server ends Starting or Restarting while the open operation still holds power presses.", () => {
+  for (const kind of ["mate_start", "mate_restart"]) {
+    const returned = currentStanding({ operation: { ...restart, kind } });
+    expect(returned.label).toBe("Working");
+    expect(returned.actions).toEqual(["open"]);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | failedUpdate: input.failedUpdate → failedUpdate: undefined
+it("PJ-BESIDE: A failed update and a failed Stage remain beside the current work.", () => {
+  const failures = { failedUpdate: "mate 1.2", workFailures: ["stage"] } as const;
+  expect(currentStanding(failures)).toMatchObject({ label: "Working", beside: failures });
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | link === "down" || link === "never" → link === "never"
+it("PJ-RELINK: During grace the Mate keeps working until HQ says its link is down.", () => {
+  expect((["up", "down"] as const).map((link) => currentStanding({ link }).label)).toEqual([
+    "Working",
+    "Not answering",
+  ]);
 });

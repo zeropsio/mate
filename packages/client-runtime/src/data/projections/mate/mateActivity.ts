@@ -1,4 +1,7 @@
 /** The activity of the Mates shown in one organization. */
+import { heldAskOf } from "../viewer/needsYou.ts";
+import type { HqWait } from "@t3tools/shared/hqStream";
+import type { MateConversationInput } from "./mateStands.ts";
 import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
 import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
@@ -157,16 +160,7 @@ function toldKind(
   return othersWork ? "working" : unread ? "done" : "idle";
 }
 
-/**
- * Attention decides what the Mate is doing, except where its conversation's own record does
- * (`toldKind`). Words for its conversation come from the followed shell, the engine row, the
- * matching overview, or the held shell in that order.
- */
-export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivity | undefined {
-  const { attention, live, unseen } = input.attention;
-  if (attention === null) return undefined;
-  const threadId = activityThreadId(attention);
-  if (threadId === null) return undefined;
+function activitySource(input: MateActivityInput, attention: MateAttention, threadId: ThreadId) {
   const environmentId = attention.source.environmentId;
   const main = input.overview?.main ?? null;
   const engineRow = input.overview?.conversations?.find(
@@ -186,6 +180,125 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
       : thread === undefined
         ? undefined
         : threadAgentActivity(thread, input.visitedAt, input);
+  return {
+    read,
+    row,
+    thread,
+    shell,
+    known: row ? row.state.kind !== "unknown" : words !== undefined,
+  };
+}
+
+export function mateConversation(
+  input: MateActivityInput,
+  signIn: MateConversationInput["signIn"],
+  waits: readonly HqWait[],
+  upcoming: (iso: string) => string,
+): MateConversationInput {
+  const { attention, live } = input.attention;
+  if (!live || !attention)
+    return { known: false, signIn, asks: [], asksComplete: false, main: null };
+  const { questions, mainThreadId: threadId, source } = attention;
+  const overview = input.overview;
+  const matches =
+    overview?.presence.overview === "live" &&
+    (overview.identity?.environmentId === undefined ||
+      overview.identity.environmentId === source.environmentId);
+  const shell =
+    input.followed &&
+    input.shell?.id === threadId &&
+    input.shell.environmentId === source.environmentId
+      ? input.shell
+      : null;
+  const main =
+    threadId === null || (!matches && !shell)
+      ? undefined
+      : activitySource(
+          { ...input, overview: matches ? overview : null, shell },
+          attention,
+          threadId,
+        );
+  const mainRead = main?.known ? main.read : undefined;
+  const asks = questions.flatMap<MateConversationInput["asks"][number]>((q) => {
+    if (q.kind === "failed") return [];
+    const row = matches
+      ? overview.conversations?.find((item) => String(item.conversationId) === q.threadId)
+      : undefined;
+    const line =
+      row?.state.kind === "waiting" &&
+      rowKind(row.state) === q.kind &&
+      (q.turnId === null || String(row.activeRunId) === q.turnId)
+        ? row.state.words
+        : undefined;
+    const held =
+      matches && q.id !== undefined && heldAskOf(overview.asks ?? {}, q.id) !== undefined;
+    const asked = waits.some((w) => w.kind === "mate" && w.key === q.threadId && w.need === q.kind);
+    return [
+      {
+        threadId: q.threadId,
+        requestId: q.id ?? null,
+        kind: q.kind,
+        forViewer: held ? false : asked || null,
+        who: held ? "an Owner or Admin" : null,
+        line:
+          mainRead?.threadId === q.threadId
+            ? mainRead.kind === q.kind && (q.turnId === null || mainRead.turnId === q.turnId)
+              ? (mainRead.question ?? null)
+              : null
+            : (line ?? null),
+      },
+    ];
+  });
+  const failure = questions.find(
+    (question) => question.threadId === threadId && question.kind === "failed",
+  );
+  const limit = mainRead?.limit;
+  const until = limit?.kind === "limited" && limit.resetsAt ? upcoming(limit.resetsAt) : null;
+  const pause =
+    limit?.kind === "limited"
+      ? {
+          until,
+          line: until
+            ? `${limit.provider} is at its limit. It goes on at ${until}.`
+            : `${limit.provider} is at its limit and gave no time.`,
+        }
+      : null;
+  const failedRun =
+    limit?.kind !== "expired" && (failure || mainRead?.kind === "failed")
+      ? {
+          errorLine: mainRead?.errorLine,
+          interruption: failure?.interruption ?? mainRead?.interruption,
+        }
+      : null;
+  return {
+    known: threadId === null ? matches && attention.working === 0 : mainRead !== undefined,
+    signIn,
+    asks,
+    asksComplete: !attention.truncated && attention.waiting === questions.length,
+    main:
+      threadId === null
+        ? null
+        : {
+            threadId,
+            pause,
+            failedRun,
+            working: attention.working > 0 && mainRead !== undefined && underWay(mainRead.kind),
+            line: mainRead?.liveStep?.words ?? mainRead?.subject ?? null,
+          },
+  };
+}
+
+/**
+ * Attention decides what the Mate is doing, except where its conversation's own record does
+ * (`toldKind`). Words for its conversation come from the followed shell, the engine row, the
+ * matching overview, or the held shell in that order.
+ */
+export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivity | undefined {
+  const { attention, live, unseen } = input.attention;
+  if (attention === null) return undefined;
+  const threadId = activityThreadId(attention);
+  if (threadId === null) return undefined;
+  const { read, row, thread, shell } = activitySource(input, attention, threadId);
   if (read === undefined) return undefined;
 
   // A shell this page no longer follows says where it stood then: attention decides over it.

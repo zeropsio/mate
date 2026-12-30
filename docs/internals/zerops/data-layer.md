@@ -131,7 +131,10 @@ Controls that need HQ stay as they are; a write while HQ is away is answered at 
 never queued. A wait for fresh HQ evidence (an accepted write's settlement, a birth's end) waits for a
 live HQ.
 
-HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
+HQ owns a Mate's act and link, even when it has no overview. A null act lets the link and
+computer decide while an open operation can still hold its presses. A failed update belongs
+beside that answer. During HQ silence a fresh Zerops reading can establish a stop.
+The browser's own probe supplies reachability
 of the Mate's public address from that browser, since it takes a separate path. Zerops pushes a
 status late, so while HQ says the link is live only a deletion says the Mate is down
 (`containerMachine`).
@@ -397,6 +400,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The account's Mate activity projection takes its working verdict from the Mate's latest
   attention. Conversation shells, engine rows and HQ's overview supply the conversation's
   words, with their own ordering. Their revisions do not establish the order of attention.
+  Questions can come from any conversation. Only the main conversation supplies the Mate's
+  pause, failed run and work state. Incomplete attention cannot prove that the Mate is free.
 - The Mate overview supplies its sign-in verdict and current login signers. HQ's person facts
   supply the reader's entry and name the owner the Mate waits for. The direct agent-auth feed
   supplies progress on an active sign-in. The client runtime projects the Mate's sign-in standing

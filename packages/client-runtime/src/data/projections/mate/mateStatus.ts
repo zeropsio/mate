@@ -117,7 +117,7 @@ export interface MateStoppedRun {
  * refusal in its own words, never a provider's raw error, which only its conversation and its page
  * show.
  */
-function mateStoppedReason(
+export function mateStoppedReason(
   { errorLine: error, interruption }: MateStoppedRun,
   mateName: string,
 ): {

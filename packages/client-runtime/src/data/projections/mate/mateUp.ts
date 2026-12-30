@@ -35,7 +35,7 @@ const NO_CONNECTIONS: ReadonlyMap<string, EnvironmentId> = new Map();
 export function zeropsContainerOf(
   read: ProjectionReads,
   key: MateProjectKey,
-): Pick<ZeropsCandidate, "group" | "service" | "project"> | undefined {
+): ZeropsCandidate | undefined {
   const project = read.fact("project", key.projectId);
   if (project.kind !== "known") return undefined;
   const { status } = project.value;

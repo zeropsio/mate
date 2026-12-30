@@ -11,7 +11,7 @@ import {
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { readHqMateSummary, type HqWait } from "@t3tools/shared/hqStream";
 
 import {
   mateFaceOf,
@@ -19,7 +19,12 @@ import {
   threadAgentActivity,
   type AgentActivityThread,
 } from "./mate/agentActivity.ts";
-import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
+import { mateStands } from "./mate/mateStands.ts";
+import {
+  mateConversation,
+  projectMateActivity,
+  type MateActivityInput,
+} from "./mate/mateActivity.ts";
 import { conversationsAtWork, overlayEngineRow } from "./mateEngine.ts";
 import { projectMateLimit } from "./mateLimit.ts";
 
@@ -817,4 +822,78 @@ it("PJ-STANDS-HQ: HQ's word of a conversation that lags its own record brings ba
   expect(
     read(true, { ...late, stands: stood("working", "Working", "mate", true, ["stop"]) }),
   ).toEqual(over);
+});
+
+function standingFor(source: MateActivityInput, waits: readonly HqWait[] = []) {
+  return mateStands({
+    name: "Mate",
+    act: null,
+    link: "up",
+    current: true,
+    computer: "not known",
+    fresh: false,
+    allowed: ["answer"],
+    conversation: mateConversation(source, { kind: "unknown" }, waits, (iso) => iso),
+  });
+}
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | asks.find((item) => item.forViewer) → asks[0]
+it("PJ-ASK-RECIPIENT: A known question for the reader wins across conversations even on an incomplete report.", () => {
+  const other = ThreadId.make("other");
+  const source = {
+    ...input,
+    attention: {
+      ...input.attention,
+      attention: {
+        ...attention,
+        truncated: true,
+        waiting: 51,
+        questions: [
+          { threadId, kind: "approval", turnId: null },
+          { threadId: other, kind: "input", turnId: null, id: "request" },
+        ] as const,
+      },
+    },
+  };
+  expect(standingFor(source, [{ kind: "mate", key: other, need: "input" }])).toMatchObject({
+    word: "needs_you",
+    ask: { threadId: other, requestId: "request" },
+  });
+  expect(standingFor(source)).toMatchObject({ word: "waits_on", label: "Waiting for an answer" });
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | question.threadId === threadId && question.kind === "failed" → question.kind === "failed"
+it("PJ-MAIN-WORK: A secondary failure or run cannot replace the main conversation's pause, failure, work or rest.", () => {
+  const other = ThreadId.make("other");
+  const read = (row: ConversationRow, failed = other) =>
+    standingFor({
+      ...input,
+      followed: false,
+      overview: { ...overview, conversations: [row] },
+      attention: {
+        ...input.attention,
+        attention: {
+          ...attention,
+          waiting: 1,
+          questions: [{ threadId: failed, kind: "failed", turnId: null }],
+        },
+      },
+    });
+  expect(read(engineRow)?.word).toBe("working");
+  const idle: ConversationRow = { ...engineRow, activeRunId: null, state: { kind: "idle" } };
+  expect(read(idle)?.word).toBe("free");
+  expect(
+    read({ ...idle, state: { kind: "paused" }, pause: { about: [], resetsAt: since + 60000 } })
+      ?.word,
+  ).toBe("paused");
+  expect(read(idle, threadId)?.word).toBe("work_stopped");
+  expect(read({ ...idle, state: { kind: "unknown" } })?.word).toBe("unknown");
+  expect(standingFor({ ...input, followed: false, overview: null }).word).toBe("unknown");
+  const empty = {
+    ...input,
+    followed: false,
+    attention: { ...input.attention, attention: { ...attention, mainThreadId: null, working: 0 } },
+    overview: { presence: overview.presence },
+  };
+  expect(standingFor(empty).word).toBe("free");
 });

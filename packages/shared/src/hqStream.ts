@@ -1517,6 +1517,25 @@ export type HqNavigationProject = typeof HqNavigationProject.Type;
  * them moves this key.
  */
 export const HqMateParts = Schema.Struct({
+  /** A null act rules out an open act that still decides the Mate's state. */
+  act: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Literals([
+        "being_deleted",
+        "being_made",
+        "making_stopped",
+        "stopping",
+        "no_computer",
+        "handing_over",
+        "starting",
+        "restarting",
+      ]),
+    ),
+  ),
+  link: Schema.optionalKey(
+    Schema.Literals(["up", "never", "down", "key_refused", "update", "restart", "needs_update"]),
+  ),
+  failedUpdate: Schema.optionalKey(Schema.NonEmptyString),
   /**
    * The Mate's lifecycle state as HQ decides it: `elsewhere`, `handing_over`, `key_refused`, `update_failed`,
    * `being_born`, `online`, `offline`, `starting` or `no_container`; absent where the reader may not
