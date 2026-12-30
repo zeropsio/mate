@@ -2679,7 +2679,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       finished,
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
+  // witness: apps/server/src/zerops/design/designSteps.ts |       heldBefore.has(stepFileKey(step)), →       false,
   it("DG-CHECKSAVER: A Mate whose log is cut to its day reads another's save of a page made again from the page its saves hold, so the save's steps give its text; breaks: a day after the agent wrote a page anew, every save of a look on it is said not to give its text, a warning each time", () => {
     const P = "plans.html";
     const old = page("p1");

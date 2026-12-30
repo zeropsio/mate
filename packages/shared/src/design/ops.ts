@@ -4448,7 +4448,14 @@ export function knownFor(
       ]),
     );
     const names = new Set(ops.flatMap(namedBy).filter((id) => id !== "body"));
-    return { things, names };
+    // What it took out or moved away: a later step that names one of them finds where it stood only
+    // by this one.
+    const took = new Set(
+      ops.flatMap((op) =>
+        op.op === "delete" ? [op.id, ...op.ids] : op.op === "move" ? [op.id] : [],
+      ),
+    );
+    return { things, names, took };
   };
   const meets = (a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) =>
     [...a.things].some((id) => b.names.has(id)) || [...b.things].some((id) => a.names.has(id));
@@ -4482,7 +4489,12 @@ export function knownFor(
     const it = shape(step);
     if (
       before.some(
-        (one) => one.step.file === step.file && later(step, one.step) && meets(one.it, it),
+        (one) =>
+          one.step.file === step.file &&
+          ((later(step, one.step) && meets(one.it, it)) ||
+            // ... and a saved step that took out or moved what a fresh one names, earlier or later
+            // (211: an insert after a box a saved deletion took out went first without it).
+            [...it.took].some((id) => one.it.names.has(id))),
       )
     )
       context.add(stepKey(step));
@@ -4607,6 +4619,28 @@ export const needsOf = (op: Op): ReadonlyArray<Id> =>
       : op.op === "head" || !("id" in op) || op.op === "token" || op.op === "entry"
         ? []
         : [op.id];
+
+/**
+ * The text a save of `file` holds: its saved page, the saved steps as context (those a fold of what
+ * it carries reads, `knownFor`), exactly the steps it carries. The one way that text is made: the
+ * saving Mate writes it (`designOps`), every Mate that takes the save in folds it again to check it.
+ */
+export const saveText = (
+  file: string,
+  page: IdText | null,
+  saved: ReadonlyArray<OpStep>,
+  carried: ReadonlyArray<OpStep>,
+  holds: (step: OpStep) => boolean,
+): IdText | null => {
+  const own = carried.filter((step) => step.file === file);
+  const project = new Map(page === null ? [] : [[file, page] as const]);
+  const context = knownFor(
+    saved.filter((step) => step.file === file),
+    own,
+    project,
+  );
+  return fileNow(file, page, [...context, ...own], { holds }).file;
+};
 
 /**
  * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `see`, the project with every step known
@@ -4969,7 +5003,6 @@ export function designOps(input: {
   }
   const ours = new Set(mine.map(stepKey));
   const own = (seat: string) => seat === input.seat || seat.startsWith(`${input.seat}.`);
-  const waitingIn = new Set(waiting.map(({ file }) => file));
   const see = new Map(input.project);
   const save = new Map(input.project);
   const lost: Array<LostOp> = [];
@@ -5010,9 +5043,7 @@ export function designOps(input: {
             (own(one.step.seat) && one.by !== undefined && heard.has(stepKey(one.by))),
       ),
     );
-    // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
-    const same = !waitingIn.has(file) && !theirs.some((step) => step.file === file);
-    const saved = (same ? shown : fold(file, [...known, ...ready])).file;
+    const saved = saveText(file, input.project.get(file) ?? null, input.known, ready, held);
     if (saved === null) save.delete(file);
     else save.set(file, saved);
   }

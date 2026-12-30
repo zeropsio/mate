@@ -14,6 +14,7 @@ import {
   madeIds,
   pageMade,
   pageNow,
+  saveText,
   undoOf,
   type Op,
   type OpStep,
@@ -821,6 +822,41 @@ describe("a page put together of ops on its elements' ids", () => {
       checked++;
     });
     expect(checked).toBeGreaterThan(1000);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |             [...it.took].some((id) => one.it.names.has(id))), →             false),
+  it("DSG-OPS-SAVEGIVESTEXT: A save's text is what its carried steps give on its saved page, by the one fold every Mate that takes it in folds again: Ana's box put after one Mira's saved deletion took out, stamped after it, stands where that one stood; breaks: Juno's save puts it first while every other Mate reads it after A, the save's steps do not give its text and Juno's next steps wait for good (211, 1344)", () => {
+    const base = `<!doctype html>\n<html>\n<body>\n${["A", "B", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
+    const ids = [...idsOf(base, "p0").values()];
+    const [A, B] = [ids[0]!, ids[1]!];
+    const gone = step("mira.ben", 5, {
+      op: "delete",
+      id: B,
+      ids: [B],
+      parent: "body",
+      after: A,
+      was: `<div data-k="B">B</div>`,
+    });
+    const saved = fileNow(FILE, project(base), [gone]).file!;
+    const box = step("juno.ana", 6, {
+      op: "insert",
+      id: "s:juno.ana:6:0",
+      parent: "body",
+      after: B,
+      html: `<div data-k="X">X</div>`,
+    });
+    const put = designOps({
+      project: new Map([[FILE, saved]]),
+      holds: new Map(),
+      known: [gone],
+      seat: "juno",
+      mine: [box],
+      theirs: [],
+    });
+    const order = (text: string | undefined) =>
+      [...(text ?? "").matchAll(/data-k="(\w)"/gu)].map((match) => match[1]).join("");
+    const taken = saveText(FILE, saved, [gone], put.ready, (one) => one === gone);
+    expect([order(put.save.get(FILE)?.text), order(taken?.text)]).toEqual(["AXC", "AXC"]);
   });
 
   // witness: packages/shared/src/design/ops.ts |     !undone.has(stepKey(drop.step)) && →     true &&

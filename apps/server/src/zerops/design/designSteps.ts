@@ -30,6 +30,7 @@ import {
   withKey,
   pageMade,
   placedOf,
+  saveText,
   type Id,
   type IdMap,
   idsOf,
@@ -581,9 +582,9 @@ const carriedSave = (
       (step) => step.file === file && !carriedKeys.has(stepFileKey(step)),
     );
     const heldBefore = new Set(savedBefore.map(stepFileKey));
-    const folded = fileNow(file, before, [...savedBefore, ...own], {
-      holds: (step) => heldBefore.has(stepFileKey(step)),
-    }).file;
+    const folded = saveText(file, before, savedBefore, own, (step) =>
+      heldBefore.has(stepFileKey(step)),
+    );
     const same = folded?.text === after && [...ids].every(([at, id]) => folded.ids.get(at) === id);
     if (!same) unlike.push(file);
   }
@@ -665,10 +666,11 @@ export function takeSave(input: {
         ? new Map(said.map((id, at) => [at, id] as const))
         : carriedIds(file, before, after, save.sha);
     project.set(file, { text: after, ids });
+    const inLog = new Set(input.log.map(stepFileKey));
     const put =
       own.length === 0
         ? before
-        : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own]).file;
+        : saveText(file, before, input.log, own, (step) => inLog.has(stepFileKey(step)));
     const rest = fileOps(file, put, after, stamp);
     if (rest.length === 0) continue;
     // What the diff made is called as the save calls it, place by place.
