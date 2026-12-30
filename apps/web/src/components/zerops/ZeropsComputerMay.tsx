@@ -46,10 +46,11 @@ const allOf = (system: ComputerSystem, level: ComputerLevel): string =>
     .join(" · ");
 
 /** What is not closed yet, or not for sure, on a computer that only exchanges files; empty where all is. */
-function closingWords(one: ComputerView): string {
+function closingWords(one: ComputerView, refused: boolean): string {
   const { levelEnding, levelUnkept, ran, system } = one.computer;
   if (levelEnding === true) return "What it ran there before is still ending.";
-  if (levelUnkept === true) {
+  // The answer to the press says it first, under these rows.
+  if (levelUnkept === true && !refused) {
     return `${sentenceCase(YOURS[system])} couldn't save that. It keeps trying; after a restart, check here what holds.`;
   }
   return ran === true
@@ -99,7 +100,7 @@ export function MayDo({
   );
   const ask = useAppsAsk(one, onAct);
   const here = one.presence === "here";
-  const closing = closingWords(one);
+  const closing = closingWords(one, refused !== undefined);
   // What macOS still withholds stands in the boxes, so they are open until it is settled.
   const wants = here && level === "apps" && apps !== "on";
   const open = changing || wants;

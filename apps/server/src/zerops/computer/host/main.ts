@@ -187,6 +187,10 @@ const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
 /** A write the disk refuses ends nothing: the program goes on by what it knows. */
+/** For whoever helps the person: the system's own words on one line, before what it means for them. */
+const cause = (error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+};
 const tryWrite = (write: () => void) => {
   try {
     write();
@@ -1148,7 +1152,7 @@ const setUp = async (
     }
     line?.leave();
   } catch (error) {
-    console.error(error);
+    cause(error);
     // Without its settings nothing starts here, so a computer that was not connected is not.
     tryWrite(() =>
       before === undefined
@@ -1314,7 +1318,7 @@ const allowsIn = (root: string): Allows | undefined =>
   NodeFS.existsSync(settingsFile(root)) ? allowedIn(root) : undefined;
 const NOT_SAVED = "What you chose is not saved.";
 const AGAIN = "Then paste the line again.";
-const UNSAVED_WORDS = "The last change here could not be saved. Return sets all of this anew.";
+const UNSAVED_WORDS = `The last change here could not be saved. ${keyOf(SYSTEM)} sets all of this anew.`;
 
 /** All a Return goes by: what is allowed, for how long, and the Stop. Where it changed, the person reads it anew. */
 const holdsIn = (root: string) =>
@@ -1466,7 +1470,7 @@ const connect = async (given: Connecting): Promise<void> => {
         else NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
         writes = takeLine(root);
       } catch (error) {
-        console.error(error);
+        cause(error);
         if (known && now !== undefined && allowsIn(root) === undefined) return end(GONE_WORDS);
         return end(unsavedWords(root, who, now === undefined));
       }
