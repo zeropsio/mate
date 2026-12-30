@@ -1,9 +1,7 @@
 /**
- * Words typed to a Mate in the jump box and not taken by it. The box alone holds them; when it goes
- * away and its person did not close it (a pressed notification, another organization, the Mate
- * leaving the menu), they wait in that Mate's own message, unsent, as a draft its row shows. Words
- * whose send failed stay held (`heldWords`) as the box's field reads, so no end of the page loses
- * them, and go to that message once the box goes away, whoever closed it.
+ * When the jump box closes by itself, unsent words wait in the Mate's draft.
+ * After a failed send, `heldWords` keeps edits until the box closes, even if the person closes it.
+ * If the Mate leaves the menu, a notice shows the unsent words instead.
  *
  * @module zerops/boxWords
  */
@@ -117,23 +115,32 @@ export function takeFromBox(held: HeldWords): (() => void) | null {
 }
 
 /** The box goes away and its person did not close it. */
-export function keepBoxWords(): void {
+export function keepBoxWords(reason: "closed" | "gone" = "closed"): void {
   const words = typed;
   typed = null;
   const text = words?.text.trim() ?? "";
-  if (words === null || handOver(words) || text === "") return;
+  if (words === null || text === "") return;
   // Pressed Send already: `useHeldWordsSend` sees to them.
   if (wordsGoingTo(useHeldWords.getState().byProject, words.projectId)?.text === text) return;
-  if (words.threadRef !== null) {
-    placeInComposer(words.threadRef, text);
-    saveComposerDrafts();
-    return;
+  let description: string;
+  if (reason === "gone") {
+    description = words.text;
+    const held = refusedOf(words);
+    if (held !== null) dropHeldWords(held, "mate gone");
+  } else {
+    if (handOver(words)) return;
+    if (words.threadRef !== null) {
+      placeInComposer(words.threadRef, text);
+      saveComposerDrafts();
+      return;
+    }
+    description = `It has no conversation yet. You wrote: ${text}`;
   }
   noticeDoor.add(
     noticeDoor.stacked({
       type: "error",
       title: `Not sent to ${words.name}`,
-      description: `It has no conversation yet. You wrote: ${text}`,
+      description,
       timeout: 0,
     }),
   );

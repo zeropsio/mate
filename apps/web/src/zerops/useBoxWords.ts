@@ -1,6 +1,6 @@
 /**
  * What is typed to a Mate in the jump box, told to `boxWords` while the box is open, so it waits at
- * that Mate when the box goes away by itself. A Mate gone from the menu takes its words at once.
+ * that Mate when the box goes away by itself. If the Mate leaves the menu, a notice shows the words.
  *
  * @module zerops/useBoxWords
  */
@@ -80,7 +80,7 @@ export function useBoxWords(
     !listed.some((mate) => mate.projectId === writtenTo);
   useEffect(() => {
     if (!gone) return;
-    keepBoxWords();
+    keepBoxWords("gone");
     setDraft(null);
     if (targetId === writtenTo) setTargetId(null);
   }, [gone, setDraft, setTargetId, targetId, writtenTo]);

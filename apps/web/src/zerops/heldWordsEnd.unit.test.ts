@@ -156,6 +156,27 @@ function send(step: "failed" | "sent", text = TEXT): void {
   endHeldWords(held, step, { threadRef, failure: "Not sent.", open: () => {} });
 }
 
+// witness: apps/web/src/zerops/boxWords.ts | if (reason === "gone") → if (reason === "gone" && words.threadRef === null)
+it("CDS-BOXWORDS-GONE: When the recipient leaves the menu, a persistent notice lets you copy unsent words even after a failed send.", () => {
+  const text = "Check the totals\n  and the dates";
+  for (const failed of [false, true]) {
+    reset();
+    if (failed) {
+      const box = pressed();
+      send("failed");
+      box.write(text);
+    } else {
+      setBoxWords({ projectId: "p", name: "Target", threadRef, text, close: () => {} });
+    }
+    hideBoxWords();
+    keepBoxWords("gone");
+    keepBoxWords("gone");
+    expect(told).toMatchObject([{ type: "error", description: text, timeout: 0 }]);
+    expect(draft()).toBe("");
+    expect(useHeldWords.getState().byProject).toEqual({});
+  }
+});
+
 // witness: apps/web/src/zerops/boxWords.ts | if (text === "") dropHeldWords(held, "erased"); → if (text === "") return;
 it("CDS-BOXWORDS-FAILED: Words whose send failed under the box's field are held as the field has them and stand in no draft; once the box goes away they go to the message of the conversation it writes to, and what a person wrote there stays; breaks: a message after a failed send is thrown away, or a sentence of the person's own draft is.", () => {
   const later = scopeThreadRef(EnvironmentId.make("env-ada"), ThreadId.make("talk-ada-2"));
