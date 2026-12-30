@@ -1,3 +1,19 @@
+type TourState = {
+  readonly attempt: number;
+  readonly phase: "waiting" | "slow" | "ready";
+};
+
+export function advanceTour(state: TourState, event: "timeout" | "ready" | "retry"): TourState {
+  switch (event) {
+    case "timeout":
+      return state.phase === "waiting" ? { ...state, phase: "slow" } : state;
+    case "ready":
+      return { ...state, phase: "ready" };
+    case "retry":
+      return { attempt: state.attempt + 1, phase: "waiting" };
+  }
+}
+
 /**
  * What the tour's page says to the page that frames it (the docs' `/mate/tour`): `ready` once it
  * runs, `close` for Escape pressed inside the frame. Anything else, or from anyone else, is nothing.

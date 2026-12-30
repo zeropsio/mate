@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { tourWord } from "./mateTour.logic";
+import { advanceTour, tourWord } from "./mateTour.logic";
+
+// witness: apps/web/src/components/zerops/mateTour.logic.ts | { ...state, phase: "slow" } → { attempt: state.attempt + 1, phase: "slow" }
+it("MN-TOURLATE: The tour can start after the retry offer appears; breaks: a slow browser discards the player before it can answer", () => {
+  const waiting = { attempt: 0, phase: "waiting" } as const;
+  const slow = { attempt: 0, phase: "slow" } as const;
+  const playing = { attempt: 0, phase: "ready" } as const;
+  const retried = { attempt: 1, phase: "waiting" } as const;
+  for (const [state, event, expected] of [
+    [waiting, "timeout", slow],
+    [waiting, "ready", playing],
+    [waiting, "retry", retried],
+    [slow, "timeout", slow],
+    [slow, "ready", playing],
+    [slow, "retry", retried],
+    [playing, "timeout", playing],
+    [playing, "ready", playing],
+    [playing, "retry", retried],
+  ] as const) {
+    expect(advanceTour(state, event)).toEqual(expected);
+  }
+});
 
 describe("tourWord", () => {
   const window = {};

@@ -1,18 +1,17 @@
 import { ExternalLinkIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { MATE_DOCS_URL, ZEROPS_DOCS_URL } from "~/zerops/zeropsDocs";
 
+import { Alert, AlertAction, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
-import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
-import { tourWord } from "./mateTour.logic";
+import { advanceTour, tourWord } from "./mateTour.logic";
 
-/** How long the docs have to say their player runs. */
-const ANSWER_MS = 10_000;
+const RETRY_AFTER_MS = 10_000;
 
 /**
  * The docs' tour of Mate (`/mate/tour`), played in a frame: the film, its sound and the guides it
@@ -65,8 +64,7 @@ function TourFrame({
   readonly last: boolean;
   readonly onClose: () => void;
 }) {
-  const [attempt, setAttempt] = useState(0);
-  const [phase, setPhase] = useState<"waiting" | "ready" | "failed">("waiting");
+  const [{ attempt, phase }, dispatch] = useReducer(advanceTour, { attempt: 0, phase: "waiting" });
   // The theme it opened in: another address would start the film over.
   const { resolvedTheme } = useTheme();
   const [url] = useState(() => `${ZEROPS_DOCS_URL}/mate/tour?docusaurus-theme=${resolvedTheme}`);
@@ -78,13 +76,13 @@ function TourFrame({
 
   useEffect(() => {
     // A missing docs page answers 200 with another page, so only its own word says it runs.
-    const timer = setTimeout(() => setPhase("failed"), ANSWER_MS);
+    const timer = setTimeout(() => dispatch("timeout"), RETRY_AFTER_MS);
     const onMessage = (message: MessageEvent<unknown>) => {
       const word = tourWord(message, { url, window: frame.current?.contentWindow ?? null });
       if (word === "close") close.current();
       if (word !== "ready") return;
       clearTimeout(timer);
-      setPhase("ready");
+      dispatch("ready");
     };
     window.addEventListener("message", onMessage);
     return () => {
@@ -102,55 +100,41 @@ function TourFrame({
     <div className={cn("@container min-h-0", last && "overflow-hidden sm:rounded-b-sheet")}>
       {/* The film's own shape, 5:3 or 6:7 where it is narrow, over its 44 px of controls. */}
       <div className="relative h-[calc(100cqw*7/6+2.75rem)] max-h-full @min-[35rem]:h-[calc(100cqw*3/5+2.75rem)]">
-        {phase === "failed" ? (
-          <div className="grid h-full place-items-center p-6">
-            <Failure
-              action={
-                <>
-                  <Button
-                    onClick={() => {
-                      setPhase("waiting");
-                      setAttempt(attempt + 1);
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    Try again
-                  </Button>
-                  <Button
-                    render={<a href={MATE_DOCS_URL} rel="noreferrer" target="_blank" />}
-                    size="sm"
-                    variant="ghost-muted"
-                  >
-                    Open the documentation
-                    <ExternalLinkIcon aria-hidden="true" />
-                  </Button>
-                </>
-              }
-              cause="The tour didn't load."
-            >
-              Our documentation, where it plays from, isn't answering.
-            </Failure>
+        {phase === "waiting" ? (
+          <Loading className="absolute inset-0" label="The tour" shape="area" />
+        ) : null}
+        {phase === "slow" ? (
+          <div className="absolute inset-0 grid place-items-center p-6">
+            <Alert layout="wrap">
+              <AlertTitle>The tour is taking longer than usual to load.</AlertTitle>
+              <AlertAction>
+                <Button onClick={() => dispatch("retry")} size="sm" variant="secondary">
+                  Try again
+                </Button>
+                <Button
+                  render={<a href={MATE_DOCS_URL} rel="noreferrer" target="_blank" />}
+                  size="sm"
+                  variant="ghost-muted"
+                >
+                  Open the documentation
+                  <ExternalLinkIcon aria-hidden="true" />
+                </Button>
+              </AlertAction>
+            </Alert>
           </div>
-        ) : (
-          <>
-            {phase === "ready" ? null : (
-              <Loading className="absolute inset-0" label="The tour" shape="area" />
-            )}
-            <iframe
-              // The player starts with its sound and can fill the screen.
-              allow="autoplay; fullscreen"
-              className={phase === "ready" ? "size-full" : "invisible size-full"}
-              key={attempt}
-              ref={frame}
-              // Its scripts, its own origin (its files, and the one its messages are checked by), and
-              // its guides in new tabs, which are ordinary pages. It may not move this page.
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-              src={url}
-              title="How Mate works"
-            />
-          </>
-        )}
+        ) : null}
+        <iframe
+          // The player starts with its sound and can fill the screen.
+          allow="autoplay; fullscreen"
+          className={phase === "ready" ? "size-full" : "invisible size-full"}
+          key={attempt}
+          ref={frame}
+          // Its scripts, its own origin (its files, and the one its messages are checked by), and
+          // its guides in new tabs, which are ordinary pages. It may not move this page.
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          src={url}
+          title="How Mate works"
+        />
       </div>
     </div>
   );
