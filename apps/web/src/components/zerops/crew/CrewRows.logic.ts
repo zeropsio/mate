@@ -26,13 +26,17 @@ import {
   crewAskToCommitWord,
   crewCommitEditAsk,
   crewGoneDependency,
+  crewNeedSentence,
   crewPreviewRecovery,
   crewShipAsk,
   crewShipAskPress,
   crewReworkMessage,
   crewRowVerbLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { crewNeedOwner } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewNeedOwner,
+  crewNeedsByHandle,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewAgentRefusal } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewAttention, CrewCommand, CrewSnapshot } from "@t3tools/contracts";
 
@@ -70,6 +74,26 @@ export type CrewRowAction =
   /** A draft the Mate is handed, confirmed first. */
   | (Labelled & { readonly kind: "ask"; readonly ask: string })
   | (Labelled & { readonly kind: "command"; readonly command: CrewCommand });
+
+export function crewDeliveryFix(
+  crew: CrewSnapshot,
+  handle: string,
+  deliveryId: string | undefined,
+  mateName: string,
+  clock: Parameters<typeof crewNeedSentence>[3],
+) {
+  const needs = crewNeedsByHandle(crew.attention, crew.crewmates).get(handle);
+  const row = needs?.find(
+    ({ id }) =>
+      deliveryId === undefined || id === deliveryId || `${crew.crewId}/${id}` === deliveryId,
+  );
+  if (row?.kind !== "delivery-failed") return null;
+  const [action] = crewNeedActions(row, crew, mateName, []);
+  return {
+    words: crewNeedSentence(row, crew, mateName, clock),
+    action: action?.kind === "command" ? action : null,
+  };
+}
 
 const labelled = (verb: keyof typeof CREW_ROW_VERBS, mateName: string): Labelled => ({
   label: CREW_ROW_VERBS[verb],

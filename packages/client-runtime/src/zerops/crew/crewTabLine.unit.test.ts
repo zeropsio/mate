@@ -301,6 +301,23 @@ it("CA71: A crewmate's page in a new crew with no name yet says the crew where t
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | crewNeedKind(first) === "agent-refused" || first.kind === "delivery-failed" → crewNeedKind(first) === "agent-refused"
+it("CA-DELIVERYFIX: A failed delivery opens the page of the crewmate who can resolve it even when a conversation exists", () => {
+  const { crewmates } = crewSnapshotFixture();
+  const opens = (handle: string | null) => {
+    const line = shown({
+      crewId: "second",
+      crewmates,
+      needs: [{ kind: "delivery-failed", handle }],
+    });
+    return line.kind === "give" ? line.need?.opens : null;
+  };
+  expect([null, "backend"].map(opens)).toEqual([
+    { kind: "page", crewId: "second", handle: "lead" },
+    { kind: "page", crewId: "second", handle: "backend" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | needs: crewNeedsByHandle(card.needs, card.crewmates).get(handle) ?? [], → needs: card.needs,
 it("CA-MATEWAITS: A crewmate's page says what of its crew waits on the reader at it, counting the rest, and opens its conversation: a builder's piece to accept on the builder, the lead's plan on the lead even where the need names nobody, and nothing on a crewmate nothing waits on; breaks: a builder whose work waits for your Accept reads on its page as if nothing waited, or the lead's plan goes unsaid", () => {
   const crewmates = [

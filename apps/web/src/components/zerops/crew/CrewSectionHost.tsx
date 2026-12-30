@@ -22,6 +22,8 @@
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
 import { useCrewRunSheet } from "~/components/ask/useCrewRunSheet";
+import { crewCommandKey, useCrewAct } from "../../../zerops/crew/crewAct";
+import { Failure } from "../../ui/failure";
 import { useHourClock } from "../../../hooks/useHourClock";
 import {
   crewCardKind,
@@ -119,7 +121,7 @@ import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
 import { useCrewRunFrom } from "./useCrewRunFrom";
-import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
+import { CREW_ORIGIN, crewDeliveryFix, crewNeedFixable } from "./CrewRows.logic";
 import { useCrewGiving } from "../../../zerops/crew/useCrewGiving";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { useCrewOpenLogins } from "./useCrewLimit";
@@ -242,6 +244,7 @@ export function CrewSectionHost({
   const navigate = useNavigate();
   const clock = useHourClock();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
+  const crewAct = useCrewAct(`${environmentId}:${crewId}`, snapshot, commands);
   const fromMain = useCrewRunFrom(environmentId);
   // A new crew the page holds has no files on the Mate to read until Create crew writes them.
   const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, held === null);
@@ -623,6 +626,11 @@ export function CrewSectionHost({
         })
       : setView({ kind: "crewmate", handle: opens.handle, crew: opens.crewId });
   // A crewmate's page says what of its crew waits on the reader at it, as the card's line does.
+  const delivery =
+    view?.handle == null || !created || snapshot === null
+      ? null
+      : crewDeliveryFix(snapshot, view.handle, view.deliveryId, mateName, clock);
+  const fix = crewRunLock(access) === null ? delivery?.action : null;
   const pageNeed =
     view?.handle == null || !created || snapshot === null
       ? null
@@ -662,7 +670,28 @@ export function CrewSectionHost({
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
             environmentId={environmentId}
             need={
-              pageNeed?.opens.kind === "conversation" ? (
+              delivery !== null ? (
+                <Failure
+                  action={
+                    fix == null ? null : (
+                      <Button
+                        disabled={busy || crewAct.pressing !== null}
+                        onClick={() => crewAct.press(fix.command)}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        {crewAct.pressing?.key === crewCommandKey(fix.command)
+                          ? crewAct.pressing.word
+                          : fix.label}
+                      </Button>
+                    )
+                  }
+                  cause={delivery.words}
+                  size="line"
+                >
+                  {commands.errorAt(null)}
+                </Failure>
+              ) : view.deliveryId === undefined && pageNeed?.opens.kind === "conversation" ? (
                 <NeedPress need={pageNeed} onNeed={onNeed} pushed={false} />
               ) : null
             }

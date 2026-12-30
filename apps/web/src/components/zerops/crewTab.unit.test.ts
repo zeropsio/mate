@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
 
-import { crewNeedActions } from "./crew/CrewRows.logic";
+import { crewDeliveryFix, crewNeedActions } from "./crew/CrewRows.logic";
 import { crewSetupProcess } from "./crew/CrewSetupProcess.logic";
 
 // witness: apps/web/src/components/zerops/crew/CrewSetupProcess.logic.ts | Date.parse(lane.stoodAt) - Date.parse(lane.startedAt) → Date.parse(lane.startedAt) - Date.parse(lane.stoodAt)
@@ -128,6 +128,51 @@ it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another 
     ["claudeAgent"],
     [],
     ["passStop", "continueOn"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | `${crew.crewId}/${id}` === deliveryId → `${handle}/${id}` === deliveryId
+it("MN-DELIVERYFIX: Fix shows the selected failed delivery on an idle crew and retries only a delivery the crew can send again", () => {
+  const first = {
+    id: "crew/second/e/crew.deliver/1",
+    kind: "delivery-failed" as const,
+    handle: null,
+    taskId: null,
+    text: "The conversation did not wait.",
+    paths: [],
+    host: null,
+    at: "2026-12-06T14:01:00.000Z",
+  };
+  const report = {
+    ...first,
+    id: "crew/second/e/crew.deliver/2",
+    text: "The run's report didn't reach the conversation that started it.",
+    retry: true as const,
+  };
+  const crew = crewSnapshotFixture({
+    crewId: "second",
+    crews: ["main", "second"],
+    run: null,
+    attention: [first, report],
+  });
+  const fix = (id: string) => {
+    const delivery = crewDeliveryFix(crew, "lead", id, "the owner", "24-hour");
+    return delivery === null
+      ? null
+      : [delivery.words, delivery.action?.label, delivery.action?.command];
+  };
+  const retry = [
+    report.text,
+    "Try again",
+    { _tag: "operationContinue", handle: "lead", operationId: report.id },
+  ];
+  const ids = [first.id, report.id, `second/${report.id}`, `main/${report.id}`, "gone"];
+  expect(ids.map(fix)).toEqual([
+    [first.text, "Not now", { _tag: "operationDiscard", handle: "lead", operationId: first.id }],
+    retry,
+    retry,
+    null,
+    null,
   ]);
 });
 

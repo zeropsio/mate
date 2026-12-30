@@ -21,6 +21,7 @@ export type CrewTabView = {
   readonly kind: "crewmate";
   readonly handle: string | null;
   readonly seat?: CrewMemberKind;
+  readonly deliveryId?: string;
   readonly crew?: string;
 };
 

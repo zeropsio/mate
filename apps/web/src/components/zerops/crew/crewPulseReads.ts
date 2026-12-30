@@ -152,7 +152,12 @@ export function useCrewWaits({
             : tab === null
               ? null
               : () =>
-                  openCrewView(tab, { kind: "crewmate", handle: opens.handle, crew: opens.crewId });
+                  openCrewView(tab, {
+                    kind: "crewmate",
+                    handle: opens.handle,
+                    crew: opens.crewId,
+                    ...(need.kind === "delivery-failed" ? { deliveryId: need.id } : {}),
+                  });
         return {
           crewId,
           words,

@@ -214,9 +214,8 @@ function crewTabNeed(
   return {
     words,
     more: card.needs.length - 1,
-    // What its agent refused is answered on its page, where what it runs on is picked.
     opens:
-      crewNeedKind(first) === "agent-refused"
+      crewNeedKind(first) === "agent-refused" || first.kind === "delivery-failed"
         ? { kind: "page", handle: crewmate.handle, crewId: card.crewId }
         : crewSeatOpens(
             {

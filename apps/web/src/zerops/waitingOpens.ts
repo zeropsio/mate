@@ -14,6 +14,7 @@ export function openCrewWait(
   openCrewView(thread, {
     kind: "crewmate",
     handle: crewmate.handle,
+    ...(need.kind === "row" && need.row === "delivery-failed" ? { deliveryId: need.rowId } : {}),
     ...(need.crewId !== undefined ? { crew: need.crewId } : {}),
   });
 }
