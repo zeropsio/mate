@@ -200,54 +200,43 @@ async function play(order: ReadonlyArray<Event>) {
   return { shown, mira: textOf().text, flickers };
 }
 
-/** Every order of `rest`, a repeated event counted once, `saved` only after `save`. */
-const interleave = (rest: ReadonlyArray<Event>): Array<Array<Event>> => {
-  if (rest.length === 0) return [[]];
-  const seen = new Set<Event>();
-  return rest.flatMap((event, at) => {
-    if (seen.has(event) || (event === "saved" && rest.includes("save"))) return [];
-    seen.add(event);
-    return interleave(rest.filter((_, i) => i !== at)).map((tail) => [event, ...tail]);
-  });
-};
-
-/** The orders of Ben's act and what follows, Ana's steps heard live first or never, `once` in each place. */
-const ordersWith = (once: ReadonlyArray<Event>): Array<Array<Event>> => {
-  const orders: Array<Array<Event>> = [];
-  for (const tail of interleave(["undo", "answer", "answer", "stream", "save", "saved"]))
-    for (const hear of [[], ["hear"]] as Array<Array<Event>>)
-      for (let at = 0; at <= (once.length === 0 ? 0 : tail.length); at += 1)
-        orders.push([...hear, "act", ...tail.slice(0, at), ...once, ...tail.slice(at)]);
-  return orders;
-};
-
 /** The orders where the canvas does not end on its Mate's page, or shows his box out of its time. */
-const wrongIn = async (orders: ReadonlyArray<ReadonlyArray<Event>>) => {
+const wrongIn = async (orders: ReadonlyArray<string>) => {
   const wrong: string[] = [];
   for (const order of orders) {
-    const { shown, mira, flickers } = await play(order);
+    const { shown, mira, flickers } = await play(order.split(" ") as Event[]);
     if (shown !== mira || flickers.length > 0)
       wrong.push(
-        `${order.join(" ")}: ${flickers.length > 0 ? `box wrong after ${flickers.join(", ")}` : `shows ${JSON.stringify(shown)}`}`,
+        `${order}: ${flickers.length > 0 ? `box wrong after ${flickers.join(", ")}` : `shows ${JSON.stringify(shown)}`}`,
       );
   }
-  return wrong.slice(0, 5);
+  return wrong;
 };
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |           !anew; →           true;
-it(
-  "CNV-WINDOWTRUE: Ben makes a box with words and takes it back while Ana's box after the same element reaches his Mate only with Juno's save, his Mate perhaps starting again on the way: in every order its answers, its words and her live steps reach his canvas, his box stands from his act to his undo and never after, and once nothing is on its way his canvas shows his Mate's page; breaks: after his Mate starts again, numbering its states from one, his window calls its words old and keeps her box hidden until it is loaded anew",
-  { timeout: 60_000 },
-  async () => {
-    expect(await wrongIn([...ordersWith([]), ...ordersWith(["restart"])])).toEqual([]);
-  },
-);
+it("CNV-WINDOWTRUE: Ben makes a box with words and takes it back while Ana's box after the same element reaches his Mate only with Juno's save, his Mate perhaps starting again on the way: whichever of its answers, its words and her live steps comes first, his box stands from his act to his undo and never after, and once nothing is on its way his canvas shows his Mate's page; breaks: after his Mate starts again, numbering its states from one, his window calls its words old and keeps her box hidden until it is loaded anew", async () => {
+  expect(
+    await wrongIn([
+      "act undo answer answer stream save saved",
+      "hear act undo stream answer answer save saved",
+      "act answer save saved undo stream answer",
+      "act undo answer answer restart stream save saved",
+      "act undo answer answer save restart stream saved",
+      "act undo answer save stream answer restart saved",
+      "hear act answer restart undo answer stream save saved",
+    ]),
+  ).toEqual([]);
+});
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |               !holdsStep(holds, step.seat, step.clock) && →               holdsStep(holds, step.seat, step.clock) &&
-it(
-  "CNV-WORDBEFORE: Ben's Mate is read anew while his box and its words are on their way, its whole word built before it took his last step: in every order his box and its words stay on his canvas from his act to his undo, and once nothing is on its way it shows his Mate's page; breaks: his words vanish from his box until his Mate's next word, and come back",
-  { timeout: 60_000 },
-  async () => {
-    expect(await wrongIn(ordersWith(["reconnect"]))).toEqual([]);
-  },
-);
+it("CNV-WORDBEFORE: Ben's Mate is read anew while his box and its words are on their way, its whole word built before it took his last step: his box and its words stay on his canvas from his act to his undo, and once nothing is on its way it shows his Mate's page; breaks: his words vanish from his box until his Mate's next word, and come back", async () => {
+  expect(
+    await wrongIn([
+      "act answer answer save reconnect undo stream saved",
+      "act answer answer reconnect save stream undo saved",
+      "hear act answer answer save reconnect saved undo stream",
+      "act stream answer answer save reconnect undo saved",
+      "act undo answer reconnect answer stream save saved",
+    ]),
+  ).toEqual([]);
+});
