@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { graceOver, liveScopes, liveZerops, ORG } from "../__fixtures__/account.ts";
+import { knownRoster } from "../accountRuntime/listings.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import { projectsScope } from "../families/project.ts";
 import {
@@ -57,6 +58,33 @@ it("PJ36: A project taken from the viewer is withheld, never claimed deleted, an
   expect(
     gone(apply(live(), [{ kind: "access", family: "project", id: "a", access: "denied" }])),
   ).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/accountRuntime/listings.ts | roster.read === "reading" || reason === "forbidden" → roster.read === "reading"
+it("PJ-ROSTER-DENIED: A denied project list hides previously loaded projects while an expired session leaves them stale", () => {
+  for (const [outcome, expected] of [
+    ["authoritative-denial", { state: "failed", failure: { kind: "refused", code: "forbidden" } }],
+    [
+      "definitive-refusal",
+      {
+        state: "known",
+        value: [{ id: "a" }, { id: "b" }],
+        freshness: { kind: "stale", reason: { failure: { kind: "unauthorized" } } },
+      },
+    ],
+  ] as const) {
+    const state = apply(live(), [
+      {
+        kind: "stream",
+        key: SCOPE,
+        now: 1,
+        event: { kind: "fault", fault: { outcome, message: "refused" }, jitter: 0 },
+      },
+    ]);
+    expect(knownRoster(organizationProjects.derive(readsOfState(state), ORG), 1)).toMatchObject(
+      expected,
+    );
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/projects.ts | (hqLinkOf(read, orgId).kind !== "live" || → (true ||

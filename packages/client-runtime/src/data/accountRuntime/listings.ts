@@ -57,23 +57,21 @@ export interface OrganizationListing {
 }
 
 /**
- * The roster as knowledge: unread until asked for, reading until its first baseline, failed where
- * it was refused before; once read, known with what it holds — partial while anything of it is
- * still open, and stale while its source is down. `since` is when this reader first saw it wait
- * or fall behind the way it does now.
+ * A denial hides the roster even after its first baseline. Other failures leave a known roster stale.
  */
 export function knownRoster(
   roster: OrganizationProjects,
   since: number,
 ): Known<ReadonlyArray<ProjectValue>> {
+  const reason = roster.unavailableReason;
   const failure =
-    roster.unavailableReason === undefined
+    reason === undefined
       ? null
-      : roster.unavailableReason === "refused"
-        ? ({ kind: "refused", code: "refused", words: "Zerops refused the project list." } as const)
-        : ({ kind: "unauthorized" } as const);
+      : reason === "expired-session"
+        ? ({ kind: "unauthorized" } as const)
+        : ({ kind: "refused", code: reason, words: "Zerops refused the project list." } as const);
   if (roster.read === "unread") return { state: "unread", waitingFor: null };
-  if (roster.read === "reading")
+  if (roster.read === "reading" || reason === "forbidden")
     return failure === null
       ? { state: "reading", sinceMs: since, attempt: 1 }
       : { state: "failed", failure, atMs: since, attempt: 1, retryAtMs: null };
