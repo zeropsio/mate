@@ -54,6 +54,12 @@ export interface Taken {
   readonly mask: Uint8Array;
 }
 
+/**
+ * A layer mask's surface on the screen: kept as a layer of its own, under this key, so a brush
+ * paints it, a step back takes the paint off and it is read and written like any layer.
+ */
+export const maskKey = (id: number) => -id;
+
 export interface PhotoScreen {
   setPicture(width: number, height: number): void;
   /** A layer's texture, with `pixels` in it or clear. */
@@ -273,11 +279,18 @@ uniform vec3 uView;
 uniform vec4 uRect;
 uniform bool uHasLayerMask;
 uniform sampler2D uLayerMask;
+// A stroke on this layer's mask: the mask as the stroke leaves it (the merge's own arithmetic).
+uniform bool uMaskStroke;
 uniform bool uAdjust;
 uniform sampler2D uTable;
 out vec4 frag;
 ${BLEND_GLSL}
 ${STROKE_GLSL}
+float maskAt(vec2 uv, vec2 lp) {
+  float m = texture(uLayerMask, uv).r;
+  if (uMaskStroke) m = mix(m, uBrush.r, min(texture(uMask, uv).r * selAt(lp + uRect.xy), 1.0) * uBrush.a);
+  return m;
+}
 void main() {
   vec4 d = texelFetch(uBack, ivec2(gl_FragCoord.xy), 0);
   vec2 sp = vec2(gl_FragCoord.x, uTarget.y - gl_FragCoord.y);
@@ -297,7 +310,7 @@ void main() {
     s = vec4(texelFetch(uTable, ivec2(int(floor(r1 * 255.0 + 0.5)), 0), 0).a,
       texelFetch(uTable, ivec2(int(floor(g1 * 255.0 + 0.5)), 0), 0).a,
       texelFetch(uTable, ivec2(int(floor(b1 * 255.0 + 0.5)), 0), 0).a, d.a);
-    if (uHasLayerMask) s.a *= texture(uLayerMask, uv).r;
+    if (uHasLayerMask) s.a *= maskAt(uv, lp);
     s.a *= cov * uOpacity;
     vec4 o = over(uMode, d, s);
     frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
@@ -308,7 +321,7 @@ void main() {
     vec4 paint = uClone ? texture(uSrc, uv + vec2(uFrom) / uRect.zw) : vec4(uBrush.rgb, 1.0);
     s = stroked(s, texture(uMask, uv).r * selAt(lp + uRect.xy), paint);
   }
-  if (uHasLayerMask) s.a *= texture(uLayerMask, uv).r;
+  if (uHasLayerMask) s.a *= maskAt(uv, lp);
   s.a *= cov * uOpacity;
   vec4 o = over(uMode, d, s);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
@@ -570,7 +583,6 @@ export function createPhotoScreen(
 
   const layers = new Map<number, LayerTex>();
   const kept = new Map<Region, Kept>();
-  const masks = new Map<number, WebGLTexture>();
   const tables = new Map<number, WebGLTexture>();
   let selection: WebGLTexture | null = null;
   let hover: {
@@ -670,8 +682,16 @@ export function createPhotoScreen(
         gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
         bind(0, cur.tex);
         bind(5, table);
-        brushUniforms(u, false);
-        const lm = l.mask === undefined ? undefined : masks.get(l.mask);
+        const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
+        if (onMask && v.scale < 1 && stroke!.maskStale) {
+          gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          stroke!.maskStale = false;
+        }
+        brushUniforms(u, onMask);
+        gl.uniform1i(u("uStroke"), 0);
+        gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
+        const lm = l.mask === undefined ? undefined : layers.get(maskKey(l.mask))?.tex;
         gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
         bind(4, lm ?? null);
         magnify(4, lm, v);
@@ -699,21 +719,25 @@ export function createPhotoScreen(
         gl.TEXTURE_MIN_FILTER,
         v.scale < 1 && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
       );
-      if (stroke?.key === l.key && v.scale < 1 && stroke.maskStale) {
-        gl.bindTexture(gl.TEXTURE_2D, stroke.mask);
+      const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
+      const onLayer = stroke?.key === l.key;
+      if ((onLayer || onMask) && v.scale < 1 && stroke!.maskStale) {
+        gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
         gl.generateMipmap(gl.TEXTURE_2D);
-        stroke.maskStale = false;
+        stroke!.maskStale = false;
       }
-      brushUniforms(u, stroke?.key === l.key);
+      brushUniforms(u, onLayer || onMask);
+      gl.uniform1i(u("uStroke"), onLayer ? 1 : 0);
+      gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
       magnify(1, t.tex, v);
-      if (stroke?.key === l.key) magnify(2, stroke.mask, v);
-      if (stroke?.key === l.key)
+      if (onLayer || onMask) magnify(2, stroke!.mask, v);
+      if (onLayer || onMask)
         gl.texParameteri(
           gl.TEXTURE_2D,
           gl.TEXTURE_MIN_FILTER,
           v.scale < 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
         );
-      const lm = l.mask === undefined ? undefined : masks.get(l.mask);
+      const lm = l.mask === undefined ? undefined : layers.get(maskKey(l.mask))?.tex;
       gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
       bind(4, lm ?? null);
       magnify(4, lm, v);
@@ -945,7 +969,9 @@ export function createPhotoScreen(
           gl.useProgram(mergeProg.p);
           gl.uniform1i(mergeProg.u("uSrc"), 1);
           gl.uniform2i(mergeProg.u("uAt"), x0, y0);
-          const lay = order.find((l) => l.key === s.key);
+          const lay = order.find(
+            (l) => l.key === s.key || (l.mask !== undefined && maskKey(l.mask) === s.key),
+          );
           gl.uniform2f(mergeProg.u("uOff"), lay?.x ?? 0, lay?.y ?? 0);
           bind(1, t.tex);
           stroke = s;
@@ -1048,12 +1074,15 @@ export function createPhotoScreen(
       dirty = true;
     },
     putMask(id, w, h, mask) {
-      const old = masks.get(id);
-      if (old) gl.deleteTexture(old);
-      const tex = texture(w, h, gl.R8, 1, false);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, mask);
-      masks.set(id, tex);
-      dirty = true;
+      const rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < mask.length; i++) {
+        const v = mask[i]!;
+        rgba[i * 4] = v;
+        rgba[i * 4 + 1] = v;
+        rgba[i * 4 + 2] = v;
+        rgba[i * 4 + 3] = 255;
+      }
+      this.putLayer(maskKey(id), w, h, rgba);
     },
     putTable(key, table) {
       let tex = tables.get(key);
