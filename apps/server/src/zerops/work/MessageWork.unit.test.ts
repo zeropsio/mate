@@ -89,6 +89,20 @@ it("WM-PREVIEW-ASK: a Mate asked by another ends its answer with its Draft's pre
   expect(toldOf(message("ask"), OWNER)).toContain("end your answer with its preview address");
 });
 
+// witness: apps/server/src/zerops/work/MessageWork.ts | ${mateMessageVerb(message)} → answered
+it("WM-NOANSWER: If the sender was removed before answering, the agent hears why without being told it answered", () => {
+  for (const [end, verb, words] of [
+    ["declined", "did not answer", "The sender was removed before it could answer."],
+    ["answered", "answered", "The work is ready."],
+  ] as const) {
+    const told = toldOf({ ...message("answer"), inReplyTo: "ask", end, words }, OWNER);
+    expect(told.split("\n\n").slice(0, 2)).toEqual([
+      expect.stringContaining(` ${verb} the message you sent it`),
+      words,
+    ]);
+  }
+});
+
 // witness: apps/server/src/zerops/work/MessageWork.ts | give it to your owner as a link → give it to your owner
 it("WM-PREVIEW-LINK: an answer's or follow-up's preview address goes on to the owner as a link", () => {
   for (const kind of ["answer", "follow-up"] as const)

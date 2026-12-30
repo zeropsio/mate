@@ -332,6 +332,14 @@ export const mateMessageSenderName = (
   return mate || project || "Another Mate";
 };
 
+export const mateMessageVerb = (
+  message: Pick<Exclude<MateMessageItem, { kind: "notice" }>, "kind" | "end">,
+): "asked" | "answered" | "did not answer" | "followed up" => {
+  if (message.kind === "ask") return "asked";
+  if (message.kind === "follow-up") return "followed up";
+  return message.end === "declined" ? "did not answer" : "answered";
+};
+
 /** The heading used wherever a notice's conversation is shown. */
 export const mateMessageNoticeHeading = (
   about:

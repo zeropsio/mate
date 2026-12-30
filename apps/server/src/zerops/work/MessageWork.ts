@@ -74,6 +74,7 @@ import {
   mateMessageItemOf,
   mateMessageNamesOf,
   mateMessageSenderName,
+  mateMessageVerb,
 } from "@t3tools/contracts";
 import { namesWritersOwnPicture } from "@t3tools/shared/filePreview";
 import { leaseMayBeOfApp } from "@t3tools/shared/hqChanges";
@@ -233,7 +234,7 @@ export const toldOf = (
         ];
   if (message.kind === "answer") {
     return [
-      `${sender} answered the message you sent it:`,
+      `${sender} ${mateMessageVerb(message)} the message you sent it:`,
       peerWords(message.words, name, attached),
       ...theirs,
       CARRY_ON,

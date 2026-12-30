@@ -37,6 +37,7 @@ import {
   type MateMessageItem,
   type MateNoticeCheck,
   mateMessageSenderName,
+  mateMessageVerb,
   type ScopedThreadRef,
   type ServerProviderSkill,
 } from "@t3tools/contracts";
@@ -102,14 +103,7 @@ type AssistantAsk = Extract<Sent, { readonly assistant: unknown }>;
 /** A message another Mate sent: an ask, an answer or a follow-up. */
 type MateSent = Exclude<Sent, AssistantAsk>;
 
-/**
- * What follows the sender's name: for a message its project, and HQ's mark that a person approved
- * sending it, named as `approver` (the sender stays the Mate that wrote it); that it answered for an
- * answer.
- */
 function headingRest(item: MateSent, name: string, approver: "you" | string | null): string | null {
-  if (item.kind === "answer") return "answered";
-  if (item.kind === "follow-up") return "followed up";
   const project = item.from.projectName.trim();
   const parts = [
     ...(project === "" || project === name ? [] : [project]),
@@ -366,7 +360,7 @@ function PeerMessageRow({
 }) {
   const look = useMateLook(item.from.projectId);
   const approver = useRecordedPerson(item.approval?.by ?? null);
-  const rest = headingRest(item, name, approver);
+  const verb = mateMessageVerb(item);
   // Another Mate's answer to what this Mate asked it folds into the asking turn when it stands
   // right under it: the Mate goes through it in its own words there, so it is never a second full
   // copy. Standing alone (it came while the Mate worked on), it is read whole, as any message.
@@ -376,11 +370,11 @@ function PeerMessageRow({
   return (
     <SpeakerTurn
       face={<MateFace mark={name === CHIEF_NAME} size={20} state="idle" {...look} />}
-      meta={answered ? "answered" : item.kind === "ask" ? rest : null}
+      meta={answered ? verb : item.kind === "ask" ? headingRest(item, name, approver) : null}
       name={name}
       surface="mate-message"
       to={answered ? undefined : mateName}
-      verb={peerVerb(item.kind)}
+      verb={verb}
       other={{ tint: look.tint }}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
@@ -446,11 +440,6 @@ function AssistantMessageRow({
   );
 }
 
-/** What another Mate did with its message: asked, answered, or followed up an answer. */
-function peerVerb(kind: "ask" | "answer" | "follow-up"): "asked" | "answered" | "followed up" {
-  return kind === "answer" ? "answered" : kind === "follow-up" ? "followed up" : "asked";
-}
-
 /**
  * The mark of a message that reached the Mate in its work: its sender's face, a connected
  * assistant's mark, a notice's mark.
@@ -485,7 +474,7 @@ export function MateMessageRunLine({
     <p className="min-w-0 truncate" data-chat-kind="mate-message">
       <span className="font-medium text-foreground">{mateMessageSenderName(item)}</span>
       <Text className="ms-1.5" render={<span />} variant="voice">
-        {peerVerb(item.kind)}
+        {mateMessageVerb(item)}
       </Text>
       {line === "" ? null : <span className="ms-1.5 text-foreground">{line}</span>}
     </p>

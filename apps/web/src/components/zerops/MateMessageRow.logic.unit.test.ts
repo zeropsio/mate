@@ -15,6 +15,7 @@ import {
   noticeChanges,
   repairNotice,
 } from "../../design/mate-notice.fixtures.ts";
+import { MateMessageRunLine } from "./MateMessageRow.tsx";
 import {
   approvedByWords,
   assistantForWords,
@@ -153,6 +154,19 @@ it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the hea
     pushed: true,
     conflict: false,
   });
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.tsx | {mateMessageVerb(item)} → {mateMessageVerb({ kind: item.kind })}
+it("MN-NOANSWER: The conversation says whether the sender answered, even when a removal ends the wait", () => {
+  const from = { projectId: "p", projectName: "", mateName: "" };
+  for (const [end, verb] of [
+    ["declined", "did not answer"],
+    ["answered", "answered"],
+  ] as const) {
+    const item = { id: "reply", kind: "answer", inReplyTo: "ask", from, end } as const;
+    const row = renderToStaticMarkup(createElement(MateMessageRunLine, { item, line: "" }));
+    expect(row).toContain(verb);
+  }
 });
 
 // witness: packages/contracts/src/mateMessage.ts | return message.assistant.name.trim() || "An assistant"; → return "Another Mate";
