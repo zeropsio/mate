@@ -103,61 +103,89 @@ export interface PhotoWork {
   close(): void;
 }
 
-export function startPhotoWork(): PhotoWork {
-  const worker = new Worker(new URL("./photo.worker.ts", import.meta.url), { type: "module" });
+/** One worker, started at its first request; requests to it are answered in order. */
+function lane(start: () => Worker) {
+  let worker: Worker | null = null;
   const waiting = new Map<number, { ok: (r: WorkReply) => void; no: (e: Error) => void }>();
   let next = 0;
-  // A worker that cannot start or dies answers every request waiting on it with its error.
-  worker.addEventListener("error", (e: ErrorEvent) => {
-    for (const w of waiting.values()) w.no(new Error(e.message || "The editor's worker stopped"));
-    waiting.clear();
-  });
-  worker.addEventListener("message", (e: MessageEvent<WorkReply>) => {
-    const w = waiting.get(e.data.id);
-    waiting.delete(e.data.id);
-    if (!w) return;
-    if (e.data.kind === "failed") w.no(new Error(e.data.error));
-    else w.ok(e.data);
-  });
-  const ask = (req: Omit<WorkRequest, "id">, transfer: Array<Transferable>) =>
-    new Promise<WorkReply>((ok, no) => {
-      const id = ++next;
-      waiting.set(id, { ok, no });
-      worker.postMessage({ ...req, id }, transfer);
+  const up = () => {
+    if (worker) return worker;
+    const w = start();
+    // A worker that cannot start or dies answers every request waiting on it with its error.
+    w.addEventListener("error", (e: ErrorEvent) => {
+      for (const one of waiting.values())
+        one.no(new Error(e.message || "The editor's worker stopped"));
+      waiting.clear();
     });
+    w.addEventListener("message", (e: MessageEvent<WorkReply>) => {
+      const one = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      if (!one) return;
+      if (e.data.kind === "failed") one.no(new Error(e.data.error));
+      else one.ok(e.data);
+    });
+    worker = w;
+    return w;
+  };
+  return {
+    ask: (req: Omit<WorkRequest, "id">, transfer: Array<Transferable>) =>
+      new Promise<WorkReply>((ok, no) => {
+        const id = ++next;
+        waiting.set(id, { ok, no });
+        up().postMessage({ ...req, id }, transfer);
+      }),
+    close: () => worker?.terminate(),
+  };
+}
+
+export function startPhotoWork(): PhotoWork {
+  // Three workers: the heavy libraries (ag-psd, the cut-out runtime) load only when first needed.
+  const base = lane(
+    () => new Worker(new URL("./photo.worker.ts", import.meta.url), { type: "module" }),
+  );
+  const psd = lane(
+    () => new Worker(new URL("./photoPsd.worker.ts", import.meta.url), { type: "module" }),
+  );
+  const cutout = lane(
+    () => new Worker(new URL("./photoSubject.worker.ts", import.meta.url), { type: "module" }),
+  );
   const buffers = (...arrays: ReadonlyArray<Uint8Array | null | undefined>) =>
     arrays.flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []));
   return {
     heal: async (input) => {
-      const r = await ask({ kind: "heal", input }, buffers(input.pixels));
+      const r = await base.ask({ kind: "heal", input }, buffers(input.pixels));
       return (r as Extract<WorkReply, { kind: "heal" }>).out;
     },
     select: async (was, op, make) => {
-      const r = await ask(
+      const r = await base.ask(
         { kind: "select", input: { was, op, make } },
         buffers(was, make.kind === "wand" ? make.pixels : make.kind === "mask" ? make.mask : null),
       );
       return (r as Extract<WorkReply, { kind: "select" }>).mask;
     },
     subject: async (input) =>
-      (await ask({ kind: "subject", input }, buffers(input.small, input.pixels))) as Extract<
+      (await cutout.ask({ kind: "subject", input }, buffers(input.small, input.pixels))) as Extract<
         WorkReply,
         { kind: "subject" }
       >,
     openPsd: async (bytes) =>
       (
-        (await ask({ kind: "openPsd", input: bytes }, buffers(bytes))) as Extract<
+        (await psd.ask({ kind: "openPsd", input: bytes }, buffers(bytes))) as Extract<
           WorkReply,
           { kind: "openPsd" }
         >
       ).opened,
     writePsd: async (input) => {
-      const r = (await ask(
+      const r = (await psd.ask(
         { kind: "writePsd", input },
         buffers(input.composite, ...input.layers.flatMap((l) => [l.pixels, l.mask])),
       )) as Extract<WorkReply, { kind: "writePsd" }>;
       return { bytes: r.bytes, notes: r.notes };
     },
-    close: () => worker.terminate(),
+    close: () => {
+      base.close();
+      psd.close();
+      cutout.close();
+    },
   };
 }
