@@ -56,7 +56,7 @@ export default {
     {
       id: "nursery-place-many-parts",
       label:
-        "Nursery Demo Production: eight parts, its front door on six domains, an address turning on, a part with none; two stopped services, one to delete",
+        "Nursery Demo Production: eight parts, its front door on six domains, an address turning on, a part with none; two stopped services, one to delete; one that runs nothing",
     },
   ],
 } as const satisfies FlowStates;

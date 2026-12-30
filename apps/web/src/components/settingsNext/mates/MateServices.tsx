@@ -38,7 +38,12 @@ import { useMateRow } from "~/zerops/useMateRow";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
 import { usePlaceFacts } from "../places/PlacePage";
-import { PlaceServiceList, ServiceMarkTile } from "../places/PlaceServiceList";
+import {
+  NOT_RUNNING,
+  PlaceServiceList,
+  readsDead,
+  ServiceMarkTile,
+} from "../places/PlaceServiceList";
 import { bandServiceRows, type BandServiceRow } from "../places/places.logic";
 import { RESOURCE_METRICS } from "../resources.logic";
 import { mateServiceLines } from "./mateServices.logic";
@@ -145,6 +150,7 @@ function ServiceResource({
  */
 function serviceLine(row: BandServiceRow): ReactNode {
   const { usage, standing } = row;
+  if (readsDead(row)) return <ServiceStanding standing={NOT_RUNNING} />;
   if (usage !== undefined && !row.stopped)
     return (
       <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1" data-service-use="">

@@ -1,3 +1,4 @@
+import { grantedNothing } from "@t3tools/client-runtime/zerops/topology";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatCents } from "@t3tools/shared/usageFormat";
@@ -185,6 +186,13 @@ function ServiceStanding({
 
 const STOPPED = { mark: "stopped", words: CHANGE_SITES_WORDS.stopped } as const;
 
+/** Active on the platform with nothing granted to run on (`grantedNothing`): its figures would read 0. */
+export const NOT_RUNNING = { mark: "failed", words: "Not running" } as const;
+
+/** Whether a service's figures say that nothing runs in it. */
+export const readsDead = ({ stopped, usage }: BandServiceRow): boolean =>
+  !stopped && usage !== undefined && usage !== "waiting" && grantedNothing(usage);
+
 /**
  * How a stopped service stands, in the mark and word every such part wears (a Draft pool sleeps),
  * with why HQ stopped it in its tooltip where HQ did.
@@ -290,7 +298,8 @@ function ServiceRow({
         {action.trouble}
       </Text>
     );
-  const usage = row.stopped ? undefined : row.usage;
+  const dead = readsDead(row);
+  const usage = row.stopped || dead ? undefined : row.usage;
   if (phone) {
     const shown = {
       badges: serviceBadges(row),
@@ -309,6 +318,8 @@ function ServiceRow({
       lead: <ServiceMarkTile mark={row.mark} size="md" />,
       line: row.stopped ? (
         <StoppedStanding row={row} />
+      ) : dead ? (
+        <ServiceStanding standing={NOT_RUNNING} />
       ) : usage === undefined ? undefined : (
         figuresSaid(usage)
       ),
@@ -329,11 +340,15 @@ function ServiceRow({
     children: (
       <>
         {usage === undefined ? (
-          // Stopped (a Draft pool asleep) or metering nothing: one cell across the three.
+          // Stopped (a Draft pool asleep), not running or metering nothing: one cell across the three.
           <Cell span={3}>
             {row.stopped ? (
               <Text render={<span />} variant="description">
                 <StoppedStanding row={row} />
+              </Text>
+            ) : dead ? (
+              <Text render={<span />} variant="description">
+                <ServiceStanding standing={NOT_RUNNING} />
               </Text>
             ) : null}
             {own === null ? null : <span className="ms-auto flex pe-4">{own}</span>}

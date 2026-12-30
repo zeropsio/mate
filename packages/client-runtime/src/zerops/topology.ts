@@ -55,6 +55,13 @@ export interface ZeropsServiceUsage {
   readonly diskGb: ZeropsStatPair;
 }
 
+/**
+ * Whether its containers were granted nothing to run on. The platform keeps such a service `ACTIVE`,
+ * yet no process runs in it and its address answers an error (a live production, 2026-12-30).
+ */
+export const grantedNothing = (usage: ZeropsServiceUsage): boolean =>
+  usage.cores.limit === 0 && usage.memoryGb.limit === 0;
+
 /** One bucket of a service's history: what it held and used over the hour starting at `at`. */
 export interface ZeropsUsageSample {
   readonly at: string;

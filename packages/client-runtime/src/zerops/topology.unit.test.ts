@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ZeropsProject } from "./api/project.ts";
 import type { ZeropsService } from "./api/service.ts";
-import { projectTopology } from "./topology.ts";
+import { grantedNothing, projectTopology } from "./topology.ts";
 
 const project: ZeropsProject = { id: "p1", name: "weather", status: "ACTIVE" };
 
@@ -41,4 +41,15 @@ it("ZV129: System services are left out of a project's topology but zcp never is
     ["app", "runtimes"],
     ["db", "data"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/topology.ts |   usage.cores.limit === 0 && usage.memoryGb.limit === 0; →   usage.diskGb.limit === 0;
+it("TOPO-GRANT: A service whose containers were granted no CPU and no memory runs nothing, whatever its status says, and one granted some that uses none does run; breaks: a production that answers 502 stands in its list as 0 CPU, as if it were idle", () => {
+  const usage = (cores: number, memory: number) => ({
+    containers: 1,
+    cores: { used: 0, limit: cores },
+    memoryGb: { used: 0, limit: memory },
+    diskGb: { used: 0.006, limit: 1 },
+  });
+  expect([grantedNothing(usage(0, 0)), grantedNothing(usage(1, 0.5))]).toEqual([true, false]);
 });

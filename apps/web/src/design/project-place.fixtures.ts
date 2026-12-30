@@ -80,6 +80,13 @@ const usage = (cores: number, memoryGb: number, diskGb: number, containers = 1) 
 });
 
 /** A metered service's row on the page, with its 30 days' cents. */
+const GRANTED_NOTHING = {
+  containers: 1,
+  cores: { used: 0, limit: 0 },
+  memoryGb: { used: 0, limit: 0 },
+  diskGb: { used: 0.01, limit: 1 },
+};
+
 const service = (
   serviceId: string,
   type: string,
@@ -242,7 +249,8 @@ export const placeWorkAnswers: Partial<Record<PlaceWorkKey, Partial<PlacePageRec
       service("api", "Node.js 22", "runtime", usage(0.08, 0.3, 0.1), 640),
       service("admin", "Node.js 22", "runtime", usage(0.01, 0.12, 0.1), 210),
       service("docs", "Static 1.0", "static", usage(0.01, 0.04, 0.02), 90),
-      service("status", "Static 1.0", "static", usage(0.01, 0.04, 0.02), 90),
+      // Active, and granted nothing to run on.
+      service("status", "Static 1.0", "static", GRANTED_NOTHING, 90),
       service("search", "Meilisearch 1.10", "data", usage(0.04, 0.44, 0.6), 410),
       service("db", "PostgreSQL 17", "data", usage(0.05, 0.31, 0.4), 980),
       stoppedService("worker", 30, { why: "No longer in the setup", deletable: true }),
