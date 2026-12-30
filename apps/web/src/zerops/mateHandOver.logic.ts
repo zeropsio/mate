@@ -51,7 +51,7 @@ const cannotOpenWords = {
  * The person's role on the project as HQ decides it: their grant, else their organization role. A
  * role nobody could read refuses nobody here, since HQ reads it again.
  */
-function cannotOpen(
+export function cannotOpen(
   member: ZeropsOrganizationMember,
   grants: ReadonlyMap<string, ProjectGrant> | undefined,
 ): string | undefined {

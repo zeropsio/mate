@@ -14,7 +14,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { AccessOperationRow } from "./AccessOperationRow";
 import { TeamRoleEditor } from "./TeamRoleEditor";
 import { Button } from "../ui/button";
-import { Select } from "../ui/select";
+import { Select, SelectPopup } from "../ui/select";
 import { MemberProjectAccess } from "./MemberProjectAccess";
 import { MemberTakeOverView } from "./MemberTakeOver";
 import { accessProjects, editedAccess, NO_EDITS, withChoice } from "./teamMember.logic";
@@ -267,6 +267,62 @@ it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, o
       ["key-brook", undefined],
       ["key-brook", pavel.userId],
     ]);
+  } finally {
+    act(() => view.unmount());
+  }
+});
+
+// witness: apps/web/src/components/settings/MemberTakeOver.tsx | cannotOpen(person.membership, byMember) → cannotOpen(person.membership, undefined)
+it("TI-TAKEOVER-ACCESS: A key cannot stay with or go to someone who can only read its project or has no access.", () => {
+  const { takeOver } = teamMemberFixtures["member-take-over"].state.detail;
+  const item = takeOver.read.list.list.items.find(
+    (key) => key.kind === "mate-key" && key.ownerUserId !== takeOver.member,
+  )!;
+  const people = takeOver.people.map((person, index) => ({
+    ...person,
+    membership: { id: String(index), roleCode: "BASIC_USER" },
+  }));
+  const owner = people.find((person) => person.userId === item.ownerUserId)!;
+  const next = people.find((person) => person !== owner && person.userId !== takeOver.member)!;
+  const page = (roleCode: string) => {
+    const props = {
+      ...takeOver,
+      people,
+      grants: {
+        [item.projectId]: {
+          status: "ready" as const,
+          grants: [
+            { clientUserId: owner.membership.id, roleCode: "READ_ONLY" },
+            { clientUserId: next.membership.id, roleCode },
+          ],
+        },
+      },
+    };
+    return createElement(MemberTakeOverView, props);
+  };
+  let view!: ReactTestRenderer;
+  act(() => {
+    view = create(page("ADMIN"));
+  });
+  try {
+    const row = () => view.root.find((node) => node.props.item === item);
+    const replace = () => row().findByType(Button).props.disabled;
+    expect(replace()).toBe(true);
+    act(() => row().findByType(Select).props.onValueChange(next.userId));
+    for (const [role, disabled] of [
+      ["ADMIN", false],
+      ["NO_ACCESS", true],
+      ["READ_ONLY", true],
+    ] as const) {
+      act(() => view.update(page(role)));
+      const choices = row().findByType(SelectPopup).props.children;
+      expect(choices).toContainEqual(
+        expect.objectContaining({
+          props: expect.objectContaining({ value: next.userId, disabled }),
+        }),
+      );
+      expect(replace()).toBe(disabled);
+    }
   } finally {
     act(() => view.unmount());
   }

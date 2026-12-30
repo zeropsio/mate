@@ -8,9 +8,12 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqTakeOverItem, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
-import type { MemberTakeOverRead } from "@t3tools/client-runtime/data";
+import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
+import type { MemberTakeOverRead, ProjectGrantsRead } from "@t3tools/client-runtime/data";
 import { useState } from "react";
 
+import { cannotOpen } from "~/zerops/mateHandOver.logic";
+import { Text } from "../ui/text";
 import { Button } from "../ui/button";
 import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
@@ -22,17 +25,7 @@ import { SettingsGroup, SettingsLines, SettingsRow } from "./settingsLayout";
 interface TakeOverPerson {
   readonly userId: string;
   readonly name: string;
-}
-
-/** Whom a Mate's key goes to without a pick: its owner, when an active member other than the leaver. */
-function keyGoesTo(
-  item: HqTakeOverItem,
-  member: string,
-  people: ReadonlyArray<TakeOverPerson>,
-): TakeOverPerson | null {
-  if (item.kind !== "mate-key" || item.ownerUserId === undefined || item.ownerUserId === member)
-    return null;
-  return people.find(({ userId }) => userId === item.ownerUserId) ?? null;
+  readonly membership?: ZeropsOrganizationMember | undefined;
 }
 
 const kindWords = { "mate-key": "Mate key", "deploy-token": "Deploy token" } as const;
@@ -48,6 +41,7 @@ function TakeOverRow({
   item,
   member,
   people,
+  grants,
   busy,
   replacing,
   onReplace,
@@ -55,16 +49,24 @@ function TakeOverRow({
   readonly item: HqTakeOverItem;
   readonly member: string;
   readonly people: ReadonlyArray<TakeOverPerson>;
+  readonly grants: ProjectGrantsRead["grants"];
   readonly busy: boolean;
   /** The operation this viewer's replace of it started, while the list still holds it. */
   readonly replacing: HqTakeOverStarted["kind"] | undefined;
   readonly onReplace: (ownerUserId?: string) => void;
 }) {
-  const owner = keyGoesTo(item, member, people);
+  const byMember = grants && new Map(grants.map((grant) => [grant.clientUserId, grant]));
+  const candidates = people
+    .filter(({ userId }) => userId !== member)
+    .map((person) => ({
+      ...person,
+      refused: person.membership && cannotOpen(person.membership, byMember),
+    }));
+  const owner = candidates.find(({ userId }) => userId === item.ownerUserId) ?? null;
   const picks = item.kind === "mate-key" && item.inUse;
   const [picked, setPicked] = useState<string | null>(null);
-  const candidates = people.filter(({ userId }) => userId !== member);
-  const receiver = candidates.find(({ userId }) => userId === picked) ?? owner;
+  const selected = candidates.find(({ userId }) => userId === picked) ?? owner;
+  const receiver = selected?.refused === undefined ? selected : null;
   const line =
     replacing !== undefined
       ? replacingWords[replacing]
@@ -72,11 +74,13 @@ function TakeOverRow({
         ? "Mate no longer uses it: it is only deleted."
         : item.kind === "deploy-token"
           ? "Replaced by one you mint; the environment deploys with yours."
-          : receiver === null
-            ? "Its owner is leaving: pick who gets the Mate."
-            : receiver === owner
-              ? `Replaced by one you mint; the Mate stays with ${receiver.name}.`
-              : `Replaced by one you mint; the Mate goes to ${receiver.name}.`;
+          : selected?.refused !== undefined
+            ? selected.refused
+            : receiver === null
+              ? "Its owner is leaving: pick who gets the Mate."
+              : receiver === owner
+                ? `Replaced by one you mint; the Mate stays with ${receiver.name}.`
+                : `Replaced by one you mint; the Mate goes to ${receiver.name}.`;
   return (
     <SettingsRow
       control={
@@ -93,10 +97,24 @@ function TakeOverRow({
               >
                 <SelectValue>{receiver?.name ?? "New owner"}</SelectValue>
               </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {candidates.map(({ userId, name }) => (
-                  <SelectItem key={userId} hideIndicator value={userId}>
+              <SelectPopup
+                align="end"
+                alignItemWithTrigger={false}
+                className="max-w-(--available-width)"
+              >
+                {candidates.map(({ userId, name, refused }) => (
+                  <SelectItem
+                    key={userId}
+                    disabled={refused !== undefined}
+                    explained
+                    value={userId}
+                  >
                     {name}
+                    {refused === undefined ? null : (
+                      <Text className="block" variant="meta">
+                        {refused}
+                      </Text>
+                    )}
                   </SelectItem>
                 ))}
               </SelectPopup>
@@ -126,9 +144,11 @@ export function MemberTakeOverView({
   member,
   memberName,
   people,
+  grants,
   onReplace,
   onAgain,
 }: {
+  readonly grants?: Readonly<Record<string, ProjectGrantsRead>>;
   readonly read: MemberTakeOverRead;
   /** The leaving member's Zerops user id. */
   readonly member: string;
@@ -158,6 +178,7 @@ export function MemberTakeOverView({
               {list.list.items.map((item) => (
                 <TakeOverRow
                   busy={working}
+                  grants={grants?.[item.projectId]?.grants}
                   item={item}
                   key={item.tokenId}
                   member={member}

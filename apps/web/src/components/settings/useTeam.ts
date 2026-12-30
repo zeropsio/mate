@@ -296,6 +296,7 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
 
   return {
     view,
+    members: members.members,
     grants,
     clientId,
     organizationName,

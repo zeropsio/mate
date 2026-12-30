@@ -511,15 +511,13 @@ function TeamMember({
     !person.you &&
     !person.pending;
   const takeOver = useMemberTakeOver(takesOver ? person?.userId : undefined);
-  const people = useMemo(
-    () =>
-      view.kind === "people"
-        ? view.people.flatMap(({ userId, name, pending }) =>
-            userId === undefined || pending ? [] : [{ userId, name }],
-          )
-        : [],
-    [view],
-  );
+  const people = useMemo(() => {
+    if (view.kind !== "people") return [];
+    const members = new Map(team.members.map((member) => [member.id, member]));
+    return view.people.flatMap(({ key, userId, name, pending }) =>
+      userId === undefined || pending ? [] : [{ userId, name, membership: members.get(key) }],
+    );
+  }, [team.members, view]);
   // HQ names the person by their Zerops account (ZEROPS-067); without one the presses are disabled.
   const userId = person?.userId;
   const { continueAccessChange, deleteAccessChange } = team;
@@ -579,6 +577,7 @@ function TeamMember({
                   onAgain: takeOver.again,
                   onReplace: takeOver.replace,
                   people,
+                  grants: takeOver.grants,
                   read: takeOver.read,
                 },
               }
