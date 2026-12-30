@@ -210,6 +210,7 @@ import {
   anewOver,
   keptLines,
   type KeptWord,
+  madeGone,
   OWN_CONVERSATION,
   nameNow,
   pageKeyOf,
@@ -3727,9 +3728,57 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               },
             ],
       );
-      if (agents.size > 0 || rewritten.length > 0) {
+      // A page a conversation here made that another hand deleted, renamed or wrote anew: said to
+      // it at its next words, the last of them (`madeGone`).
+      const made = came.came.some(
+        ({ step }) =>
+          step.ops.some((op) => op.op === "drop") ||
+          (step.ops.some((op) => op.op === "insert") && step.ops.some((op) => op.op === "delete")),
+      )
+        ? madeGone(
+            came.came,
+            [...record.log, ...record.mine, ...record.theirs],
+            yield* projectOf(record),
+            mate.id,
+            ({ step, by, conversation }) =>
+              by?.kind === "person"
+                ? by.name
+                : step.seat.split(".")[0] === mate.id
+                  ? conversation === undefined
+                    ? "somebody"
+                    : OWN_CONVERSATION
+                  : // A Mate known by name since its step was heard is named so.
+                    `${matesCalled.get(step.seat.split(".")[0]!) ?? by?.name ?? "another Mate"}'s agent`,
+            (step) =>
+              record.log.some(
+                (one) =>
+                  one.step.seat === step.seat &&
+                  one.step.clock === step.clock &&
+                  one.step.file === step.file,
+              ),
+            told,
+            at,
+          )
+        : [];
+      if (agents.size > 0 || rewritten.length > 0 || made.length > 0) {
         const keys = yield* keysOf(kept);
         const copies = { ...kept.copies };
+        for (const { conversation, key, word } of made) {
+          const copy = copies[conversation];
+          if (copy === undefined) continue;
+          const was = copy.kept?.[key] ?? { who: [], cut: false, removal: false };
+          copies[conversation] = {
+            ...copy,
+            kept: {
+              ...copy.kept,
+              // The last of them, by the name it knows the page by.
+              [key]: {
+                ...was,
+                made: was.made === undefined ? word : { ...word, page: was.made.page },
+              },
+            },
+          };
+        }
         for (const { file, conversation, by } of rewritten) {
           const copy = copies[conversation];
           const key = keys.get(file);

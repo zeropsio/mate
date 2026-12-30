@@ -27,6 +27,7 @@ import {
   keysChanged,
   keyValueOf,
   withKey,
+  pageMade,
   placedOf,
   type Id,
   type IdMap,
@@ -53,6 +54,7 @@ import {
 
 import type { DesignCopy, Mine, Theirs } from "./designRecord.ts";
 import { contentId } from "./designFiles.ts";
+import { saysAnew } from "./designWholeWrite.ts";
 import { type DesignSaveRecord, saveHolds } from "./designSave.ts";
 
 /** A step's place in the order: its counter and its seat. */
@@ -1977,6 +1979,141 @@ export type KeptWord = {
   readonly lost?: ReadonlyArray<AgentLoss>;
   /** Its write made a step the Mate could not keep (`stepWhole`): not taken, the design's stands. */
   readonly untaken?: boolean;
+  /** A page it made that another deleted, renamed or wrote anew since (`madeGone`): the last. */
+  readonly made?: MadeGone;
+};
+
+/**
+ * What became of a page a conversation made, by another's hand: deleted, renamed (`to`) or
+ * written anew. `page`: the name the conversation knows it by; `history`: a save holds the page
+ * as it was, so History brings it back.
+ */
+export type MadeGone = {
+  readonly how: "deleted" | "renamed" | "replaced";
+  readonly by: string;
+  readonly page: string;
+  readonly to?: string;
+  readonly history: boolean;
+};
+
+/**
+ * Of the steps new here, each that deletes, renames or writes anew a page a conversation of this
+ * Mate made (`mate`; through renames, the first make), by another hand: a person, another
+ * conversation here, another Mate. Told once each (`told`), by the page's key at its make
+ * (`pageKeyOf`), to that conversation; one that did it itself hears nothing, and a step taken in
+ * longer than its while before `now` tells nothing, as in `changedAfter`. A page standing before
+ * every step known, or made by no conversation here, has no maker to tell. `hand`: how the hand is
+ * named to an agent; `saved`: whether a save holds a step.
+ */
+export const madeGone = (
+  came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
+  project: ReadonlyMap<string, IdText>,
+  mate: string,
+  hand: (one: {
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }) => string,
+  saved: (step: OpStep) => boolean,
+  told: Set<string>,
+  now: number,
+): ReadonlyArray<{
+  readonly conversation: string;
+  readonly key: string;
+  readonly word: MadeGone;
+}> => {
+  const all = steps.map(({ step }) => step);
+  const on = (file: string, until: number) =>
+    all.filter((step) => step.file === file && step.clock < until);
+  const same = (one: OpStep, two: OpStep) => one.seat === two.seat && one.clock === two.clock;
+  /** The make a page standing under `file` before `until` came from, a rename followed back. */
+  const madeOf = (file: string, until: number, depth = 0): OpStep | null => {
+    const made = pageMade(file, project.get(file) ?? null, on(file, until));
+    if (made === null || made === "before") return null;
+    const make = all.find((step) => step.file === file && same(step, made as OpStep));
+    const text = make?.ops.find((op) => op.op === "make");
+    if (make === undefined || text?.op !== "make") return null;
+    // Made by a rename (one step takes the page away under one name, as it was, to this one).
+    const from = all.find(
+      (step) =>
+        same(step, make) &&
+        step.file !== file &&
+        step.ops.some((op) => op.op === "drop" && op.was === text.text),
+    );
+    if (from === undefined) return make;
+    return depth > 16 ? null : madeOf(from.file, make.clock, depth + 1);
+  };
+  return came.flatMap((one) => {
+    const { step } = one;
+    if (!["screen", "part"].includes(designFileKind(step.file)) || now - one.at > AFTER_MS)
+      return [];
+    const drop = step.ops.find((op) => op.op === "drop");
+    // A page said anew takes out what held words and puts in its own (`saysAnew`), folded below
+    // only for a page a conversation here made.
+    const anew =
+      drop === undefined &&
+      step.ops.some((op) => op.op === "insert") &&
+      step.ops.some((op) => op.op === "delete");
+    if (drop === undefined && !anew) return [];
+    const make = madeOf(step.file, step.clock);
+    const maker =
+      make === null
+        ? undefined
+        : steps.find(
+            (other) =>
+              same(other.step, make) &&
+              other.step.file === make.file &&
+              other.by?.kind !== "person",
+          );
+    const conversation = make?.seat === mate ? maker?.conversation : undefined;
+    if (make === null || conversation === undefined) return [];
+    const to =
+      drop?.op !== "drop"
+        ? undefined
+        : all.find(
+            (other) =>
+              same(other, step) &&
+              other.file !== step.file &&
+              other.ops.some((op) => op.op === "make" && op.text === drop.was),
+          )?.file;
+    const how =
+      drop !== undefined
+        ? to === undefined
+          ? "deleted"
+          : "renamed"
+        : saysAnew(
+              step.file,
+              fileNow(step.file, project.get(step.file) ?? null, on(step.file, step.clock)).file,
+              step.ops,
+            )
+          ? "replaced"
+          : null;
+    if (how === null) return [];
+    // Its own act, here, it knows of.
+    if (one.conversation === conversation && step.seat === mate) return [];
+    const key = pageKeyOf(make.file, make, all);
+    const once = `${stepFileKey(step)}\nmade\n${conversation}`;
+    if (key === null || told.has(once)) return [];
+    told.add(once);
+    return [
+      {
+        conversation,
+        key,
+        word: {
+          how,
+          by: hand(one),
+          page: step.file,
+          ...(to === undefined ? {} : { to }),
+          history: saved(make),
+        },
+      },
+    ];
+  });
 };
 
 /**
@@ -2008,6 +2145,7 @@ export const keptJoin = (
   ...(was?.over === undefined ? {} : { over: was.over }),
   ...(was?.lost === undefined ? {} : { lost: was.lost }),
   ...(was?.untaken === true ? { untaken: true } : {}),
+  ...(was?.made === undefined ? {} : { made: was.made }),
 });
 
 /**
@@ -2119,9 +2257,20 @@ export const keptLines = (
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
   Object.entries(kept).flatMap(
-    ([key, { who, cut, removal, emptied, replaced, over, lost, untaken }]) => {
+    ([key, { who, cut, removal, emptied, replaced, over, lost, untaken, made }]) => {
+      // A page it made, by the name it knows it by: said wherever the page is now, or gone.
+      const maker =
+        made === undefined
+          ? []
+          : [
+              made.how === "renamed"
+                ? `${upperFirst(made.by)} renamed ${made.page}, which you made, to ${made.to ?? made.page}.`
+                : made.how === "deleted"
+                  ? `${upperFirst(made.by)} deleted ${made.page}, which you made${made.history ? "; it is in History" : ""}.`
+                  : `${upperFirst(made.by)} replaced ${made.page}, which you made${made.history ? "; yours is in History" : ""}.`,
+            ];
       const page = nameOf(key);
-      if (page === null) return [];
+      if (page === null) return maker;
       // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
       const text = ["screen", "part", "theme", "manifest"].includes(designFileKind(page));
       if (!text && replaced !== undefined)
@@ -2134,8 +2283,9 @@ export const keptLines = (
         ];
       const names = who.join(" and ");
       const read = "Read the page again before you say what it holds.";
-      const lines: Array<string> = [];
-      if (replaced !== undefined)
+      const lines: Array<string> = [...maker];
+      // Its page written anew is said once: by the maker's line where it made it.
+      if (replaced !== undefined && made?.how !== "replaced")
         lines.push(
           `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
         );

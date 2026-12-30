@@ -176,6 +176,16 @@ const DesignCopy = Schema.Struct({
             }),
           ),
         ),
+        /** A page it made that another deleted, renamed or wrote anew since: the last (`MadeGone`). */
+        made: Schema.optionalKey(
+          Schema.Struct({
+            how: Schema.Literals(["deleted", "renamed", "replaced"]),
+            by: Schema.String,
+            page: Schema.String,
+            to: Schema.optionalKey(Schema.String),
+            history: Schema.Boolean,
+          }),
+        ),
       }),
     ),
   ),

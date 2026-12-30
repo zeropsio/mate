@@ -362,3 +362,35 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         for (const { conversation, key, word } of made) { →         for (const { conversation, key, word } of []) {
+it.live(
+  "DG-MAKERTOLD: Another conversation renames a page an agent made and then deletes it before the agent's next words: the agent hears one line, the last of them by the name it knows the page by, once; its own removal of a page of its own is told nothing; breaks: the agent believes its page stands, or hears of each act and again at every message",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copyOf = (c: string) => mate.inCopy.replace("/c1/", `/${c}/`).replace("/home.html", "");
+      const turnOf = (c: string, act: Effect.Effect<void, PlatformError.PlatformError>) =>
+        Effect.gen(function* () {
+          yield* mate.project.copyFor(c, ["summit"], false).pipe(Effect.tap(({ said }) => said));
+          yield* act;
+          yield* Effect.sleep("1500 millis");
+          yield* mate.project.turnEnded(c);
+          yield* Effect.sleep("1000 millis");
+        });
+      yield* turnOf("c1", fs.writeFileString(`${copyOf("c1")}/dawn.html`, DAY));
+      yield* turnOf("c1", fs.writeFileString(`${copyOf("c1")}/dusk.html`, EVENING));
+      yield* turnOf("c1", fs.remove(`${copyOf("c1")}/dusk.html`));
+      yield* turnOf("c2", fs.rename(`${copyOf("c2")}/dawn.html`, `${copyOf("c2")}/noon.html`));
+      yield* turnOf("c2", fs.remove(`${copyOf("c2")}/noon.html`));
+      const first = yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* first.said;
+      const again = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [first.kept, again.kept],
+        [["Another conversation of yours deleted dawn.html, which you made."], []],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
