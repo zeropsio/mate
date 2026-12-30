@@ -80,6 +80,10 @@ export interface ManualTaskDraft {
     | undefined;
   readonly choice: ComposerTaskChoice;
   readonly take?: HqPutTaskRequest["take"];
+  /** Why its pictures cannot go yet (`ComposerPictures.blockReason`). */
+  readonly waits: string | null;
+  /** How many files, contexts and comments stand beside its text. */
+  readonly besidePictures: number;
 }
 
 /**
@@ -104,6 +108,8 @@ export function useManualTaskPut(appId: string | null, card: string) {
           from: task.from,
           choice: task.choice,
           take: task.take,
+          waits: task.waits,
+          besidePictures: task.besidePictures,
         }),
       send: (request: HqPutTaskRequest, files: ReadonlyArray<Blob>) =>
         writes === null ? Promise.resolve(null) : writes.put(card, request, files),

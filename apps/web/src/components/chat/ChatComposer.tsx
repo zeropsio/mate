@@ -1368,6 +1368,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // A manual task's put: its title and the text as the brief, with the text's pictures, from this
   // conversation, and no Mate turn. Put, the composer is empty and back in Chat; its trace card
   // stands in the conversation from HQ's Board.
+  const picturesWait = composerPictures.blockReason;
   const putManualTask = useCallback(async () => {
     if (boardTask === null || !taskWrites.ready || activeThreadId === null) return;
     if (taskPut.kind === "working") return;
@@ -1383,6 +1384,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         ...putAtItem(promptHistoryMessages),
       },
       choice: taskChoice,
+      waits: picturesWait,
+      besidePictures:
+        composerFiles.length + composerTerminalContexts.length + composerReviewComments.length,
     });
     if (put.kind === "blocked") {
       setTaskRefusal(put.reason);
@@ -1405,8 +1409,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     boardTask,
     clearComposerDraftPromptAndImages,
     composerDraftTarget,
+    composerFiles.length,
     composerImagesRef,
+    composerReviewComments.length,
+    composerTerminalContexts.length,
     leaveTaskMode,
+    picturesWait,
     promptHistoryMessages,
     promptRef,
     resetComposerTrigger,
@@ -4197,7 +4205,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           !hasSendableContent ||
                           taskPut.kind === "working" ||
                           (composerMode === "manual"
-                            ? !taskWrites.ready || taskTitle.trim() === ""
+                            ? !taskWrites.ready || taskTitle.trim() === "" || picturesWait !== null
                             : isSendBusy || heldSend !== null)
                         }
                         // The caret stays where it was in the text.

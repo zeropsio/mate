@@ -130,6 +130,28 @@ it("CS-CREWTAKE: A New task written for a crew names the crew's take in its own 
   });
 });
 
+// witness: apps/web/src/zerops/composerTask.ts |   if (waits !== null) return { kind: "blocked", reason: waits }; →
+it("CS-PUT-WHOLE: A task as written is not put while a picture of it is still being made, nor with anything but pictures beside its text, and the press says why; breaks: what a person cropped out of a picture reaches the Board, or a file, a Terminal passage or a review comment they attached is gone and the Board never had it", () => {
+  const put = (extra: Partial<Parameters<typeof manualTaskPut>[0]>) =>
+    manualTaskPut({
+      title: "Fix",
+      brief: "the cart",
+      over: 0,
+      from: FROM,
+      choice: ANY_MATE_NORMAL,
+      ...extra,
+    });
+  expect([
+    put({ waits: "Picture still preparing" }),
+    put({ besidePictures: 1 }),
+    put({ waits: null, besidePictures: 0 }).kind,
+  ]).toEqual([
+    { kind: "blocked", reason: "Picture still preparing" },
+    { kind: "blocked", reason: "Only pictures go with a task." },
+    "ready",
+  ]);
+});
+
 // witness: apps/web/src/zerops/composerTask.ts |   if (brief === "") return { kind: "blocked", reason: "Say how it should be done." }; →   if (brief === " ") return { kind: "blocked", reason: "Say how it should be done." };
 it("CS48: A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board", () => {
   const put = (title: string, brief: string, over = 0) =>

@@ -27,6 +27,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
+import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
 import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerops/composerTask";
@@ -215,6 +216,8 @@ export function NewBoardTaskDialog({
                   draft: draft.brief,
                   pictures: images,
                   choice,
+                  waits: picturesBlockReason(images),
+                  besidePictures: 0,
                   ...(forCrew?.take === undefined ? {} : { take: forCrew.take() }),
                 });
                 if (checked.kind === "ready") {
@@ -347,6 +350,7 @@ export function NewBoardTaskView({
     brief: briefOfDraft(brief, images),
     over,
     choice: ANY_MATE_NORMAL,
+    waits: preparing,
   });
   const pressable = onPut !== undefined && preparing === null && !putting;
   const submit = () => {

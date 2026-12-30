@@ -22,6 +22,9 @@ import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import type { BoardFace } from "./useBoardTasks";
 
+/** Said where something other than a picture would go with a task. */
+export const ONLY_PICTURES_GO = "Only pictures go with a task.";
+
 export type ComposerMode = "chat" | "auto" | "manual";
 
 /** Who takes a manual task and whether it goes first: the menu's lower part. */
@@ -119,6 +122,10 @@ export function manualTaskPut(input: {
   readonly choice: ComposerTaskChoice;
   /** Taken in the put's own write: a New task written for a crew. */
   readonly take?: HqPutTaskRequest["take"];
+  /** Why its pictures are not what the person sees yet (`picturesBlockReason`). */
+  readonly waits?: string | null;
+  /** How much stands beside its text that the Board does not take: files, contexts, comments. */
+  readonly besidePictures?: number;
 }):
   | { readonly kind: "ready"; readonly request: HqPutTaskRequest }
   | { readonly kind: "blocked"; readonly reason: string } {
@@ -131,6 +138,9 @@ export function manualTaskPut(input: {
       reason: `The title holds ${String(BOARD_TITLE_MAX)} characters.`,
     };
   if (brief === "") return { kind: "blocked", reason: "Say how it should be done." };
+  const waits = input.waits ?? null;
+  if (waits !== null) return { kind: "blocked", reason: waits };
+  if ((input.besidePictures ?? 0) > 0) return { kind: "blocked", reason: ONLY_PICTURES_GO };
   if (input.over > 0)
     return {
       kind: "blocked",
