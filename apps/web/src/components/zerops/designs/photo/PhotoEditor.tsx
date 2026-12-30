@@ -20,7 +20,7 @@ import {
   SplineIcon,
   SunMoonIcon,
   Redo2Icon,
-  ScanFaceIcon,
+  MousePointerClickIcon,
   SquareDashedIcon,
   WandSparklesIcon,
   StampIcon,
@@ -73,7 +73,7 @@ import {
 } from "./photoAdjust.logic";
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
-import { MODEL_SIDE } from "./photoSubject";
+import { SAM_SIDE } from "./photoSam";
 import type { Cut } from "./photoMatte.logic";
 import type { Note } from "./photoPsd.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
@@ -114,7 +114,7 @@ type Step =
   /** Several made by one press, undone as one. */
   | { readonly kind: "together"; readonly steps: ReadonlyArray<Step> };
 
-type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal" | "tone";
+type Tool = "hand" | "wand" | "lasso" | "pick" | "brush" | "clone" | "heal" | "tone";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -554,6 +554,7 @@ export function PhotoEditor() {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("brush");
+  const toolRef = useRef(tool);
   const [brush, setBrush] = useState({
     size: 80,
     softness: 0.7,
@@ -587,9 +588,7 @@ export function PhotoEditor() {
   const wandRef = useRef(wandHands);
   const [selected, setSelected] = useState(false);
   const selection = useRef<Uint8Array | null>(null);
-  const [selecting, setSelecting] = useState<"wand" | "lasso" | "subject" | "selection" | null>(
-    null,
-  );
+  const [selecting, setSelecting] = useState<"wand" | "lasso" | "pick" | "selection" | null>(null);
   const [featherBy, setFeatherBy] = useState(8);
   const nextMask = useRef(1);
   // Masks' bytes (the card holds them too), for writing a Photoshop file.
@@ -609,6 +608,7 @@ export function PhotoEditor() {
     wandRef.current = wandHands;
     toneRef.current = tone;
     activeRef.current = active;
+    toolRef.current = tool;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
   const undoList = useRef<Array<Step>>([]);
@@ -710,8 +710,12 @@ export function PhotoEditor() {
   );
 
   // ── History ──
+  // How often each layer's pixels changed: Select an object reads a layer again once they have.
+  const pixelsAt = useRef(new Map<number, number>());
   const pushStep = useCallback((step: Step) => {
     undoList.current.push(step);
+    for (const r of regionsOf(step))
+      pixelsAt.current.set(r.key, (pixelsAt.current.get(r.key) ?? 0) + 1);
     for (const r of redoList.current.flatMap(regionsOf)) screen.current?.forget(r);
     redoList.current = [];
     while (
@@ -730,6 +734,8 @@ export function PhotoEditor() {
       if (!p || !step) return;
       (back ? redoList.current : undoList.current).push(step);
       setSteps({ back: undoList.current.length, forward: redoList.current.length });
+      for (const r of regionsOf(step))
+        pixelsAt.current.set(r.key, (pixelsAt.current.get(r.key) ?? 0) + 1);
       const apply = (one: Step) => {
         if (one.kind === "together") {
           for (const s of back ? one.steps.toReversed() : one.steps) apply(s);
@@ -796,55 +802,161 @@ export function PhotoEditor() {
     | (NonNullable<Cut["colours"]> & { readonly layer: number; readonly selection: Uint8Array })
     | null
   >(null);
-  const selectSubject = useCallback(
-    async (op: SelectOp) => {
-      const p = picRef.current;
+  // ── Select an object: Segment Anything reads the chosen layer once, then answers each press ──
+  // The layer read last and how its pixels stood then: a stroke on it means reading it again.
+  const readFor = useRef<{ key: number; at: number; done: Promise<void> } | null>(null);
+  const [reading, setReading] = useState(false);
+  const readLayer = useCallback(() => {
+    const p = picRef.current;
+    const s = screen.current;
+    const w = work.current;
+    const layer = p?.layers.find((l) => l.key === activeRef.current);
+    if (!p || !s || !w || !layer || layer.adjust) return null;
+    const at = pixelsAt.current.get(layer.key) ?? 0;
+    const was = readFor.current;
+    if (was && was.key === layer.key && was.at === at) return was.done;
+    const small = s.squeeze(layer.key, SAM_SIDE, SAM_SIDE);
+    const read = s.readLayer(layer.key);
+    if (!small || !read) return null;
+    setReading(true);
+    const done = w
+      .read({
+        small,
+        pixels: read.pixels,
+        w: read.w,
+        h: read.h,
+        ox: layer.x,
+        oy: layer.y,
+        size: { w: p.w, h: p.h },
+        base: import.meta.env.BASE_URL,
+      })
+      .then((got) => {
+        stats.log.push(`read on ${got.on}: ${Math.round(got.ms)} ms`);
+      })
+      .catch((error: unknown) => {
+        readFor.current = null;
+        setFailed(failureWords(error, "The picture could not be read"));
+      })
+      .finally(() => setReading(false));
+    readFor.current = { key: layer.key, at, done };
+    return done;
+  }, []);
+  // The object being made: its presses, the selection it was made on and how it meets it, and the
+  // selection it gave (another hand's selection ends it).
+  const object = useRef<{
+    layer: number;
+    presses: Array<{ x: number; y: number; keep: boolean }>;
+    base: Uint8Array | null;
+    op: SelectOp;
+    gave: Uint8Array | null;
+  } | null>(null);
+  const pressesFor = useCallback(
+    (at: { x: number; y: number }, e: { shiftKey: boolean; altKey: boolean }) => {
+      const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
+      if (!layer) return null;
+      const here = { x: at.x - layer.x, y: at.y - layer.y };
+      const o = object.current;
+      const going = o && o.layer === layer.key && o.gave === selection.current;
+      if (going && (e.shiftKey || e.altKey)) {
+        return { ...o, presses: [...o.presses, { ...here, keep: !e.altKey }] };
+      }
+      return {
+        layer: layer.key,
+        presses: [{ ...here, keep: true }],
+        base: e.shiftKey || e.altKey ? selection.current : null,
+        op: opOf(e),
+        gave: null,
+      };
+    },
+    [],
+  );
+  const pickObject = useCallback(
+    async (at: { x: number; y: number }, e: { shiftKey: boolean; altKey: boolean }) => {
       const s = screen.current;
       const w = work.current;
-      const layer = p?.layers.find((l) => l.key === activeRef.current);
-      if (!p || !s || !w || !layer || selecting) return;
-      setSelecting("subject");
+      const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
+      if (!s || !w || !layer || selecting) return;
+      setSelecting("pick");
       try {
-        const side = MODEL_SIDE;
-        const small = s.squeeze(layer.key, side, side);
-        const read = s.readLayer(layer.key);
-        if (!small || !read) return;
+        await readLayer();
+        const next = pressesFor(at, e);
+        if (!next) return;
         const t0 = performance.now();
-        const got = await w.subject({
-          small,
-          pixels: read.pixels,
-          w: read.w,
-          h: read.h,
-          ox: layer.x,
-          oy: layer.y,
-          size: { w: p.w, h: p.h },
-          base: import.meta.env.BASE_URL,
-        });
-        stats.matte = { side, values: got.matte };
+        const got = await w.pick(next.presses);
+        stats.matte = { side: Math.round(Math.sqrt(got.matte.length)), values: got.matte };
         stats.log.push(
-          `subject on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
+          `object on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
         );
         const before = selection.current;
-        const mask = await w.select(before?.slice() ?? null, op, { kind: "mask", mask: got.mask });
-        selection.current = mask;
-        // The subject's own border colours go with this selection while it stands as it is.
-        cutColours.current = got.colours && { layer: layer.key, selection: mask, ...got.colours };
-        setSelected(true);
-        s.putSelection(mask);
-        pushStep({ kind: "selection", before, after: mask });
+        const made = await w.select(next.base?.slice() ?? null, next.op, {
+          kind: "mask",
+          mask: got.mask,
+        });
+        const after = made.some((v) => v > 0) ? made : null;
+        selection.current = after;
+        object.current = { ...next, gave: after };
+        // The object's own border colours go with this selection while it stands as it is.
+        cutColours.current =
+          after && got.colours ? { layer: layer.key, selection: after, ...got.colours } : null;
+        setSelected(after !== null);
+        s.putHover(null);
+        s.putSelection(after);
+        pushStep({ kind: "selection", before, after });
         want();
       } catch (error) {
-        setFailed(failureWords(error, "The subject could not be found"));
-        stats.log.push(`subject failed: ${String(error)}`);
+        setFailed(failureWords(error, "The object could not be selected"));
       } finally {
         setSelecting(null);
       }
     },
-    [pushStep, selecting, want],
+    [pressesFor, pushStep, readLayer, selecting, want],
+  );
+  // The object a press would take, shown under the pointer: the model's own answer, one at a time.
+  const hovering = useRef<{
+    busy: boolean;
+    inside: boolean;
+    next: { x: number; y: number; shiftKey: boolean; altKey: boolean } | null;
+  }>({
+    busy: false,
+    inside: false,
+    next: null,
+  });
+  const hoverAt = useCallback(
+    (at: { x: number; y: number; shiftKey: boolean; altKey: boolean } | null) => {
+      const h = hovering.current;
+      h.next = at;
+      h.inside = at !== null;
+      if (h.busy) return;
+      const s = screen.current;
+      const w = work.current;
+      const run = async () => {
+        while (h.next) {
+          const q = h.next;
+          h.next = null;
+          const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
+          const ready = readFor.current;
+          if (!s || !w || !layer || !ready || ready.key !== layer.key) return;
+          const next = pressesFor(q, q);
+          if (!next) return;
+          const t0 = performance.now();
+          const got = await w.hover(next.presses);
+          stats.log.push(`hover ${Math.round(performance.now() - t0)} ms`);
+          if (toolRef.current !== "pick" || !h.inside) {
+            s.putHover(null);
+          } else s.putHover(got.mask, got.side, { x: layer.x, y: layer.y, w: layer.w, h: layer.h });
+          want();
+        }
+      };
+      h.busy = true;
+      void run().finally(() => {
+        h.busy = false;
+      });
+    },
+    [pressesFor, want],
   );
 
   // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
-  // The mask takes the selection over, so the selection goes; a subject's own border colours,
+  // The mask takes the selection over, so the selection goes; an object's own border colours,
   // found with it, go onto the layer. One step back undoes all three.
   const maskLayer = useCallback(() => {
     const p = picRef.current;
@@ -1154,7 +1266,15 @@ export function PhotoEditor() {
       g.setLineDash([]);
       g.lineDashOffset = 0;
     }
-    if (!p || tool === "hand" || tool === "wand" || tool === "lasso" || spaceHeld.current) return;
+    if (
+      !p ||
+      tool === "hand" ||
+      tool === "wand" ||
+      tool === "lasso" ||
+      tool === "pick" ||
+      spaceHeld.current
+    )
+      return;
     const cross = (x: number, y: number) => {
       g.beginPath();
       g.moveTo(x - 7, y);
@@ -1249,6 +1369,10 @@ export function PhotoEditor() {
     if (tool === "lasso") {
       if (selecting) return;
       drag.current = { kind: "lasso", points: [at], op: opOf(e) };
+      return;
+    }
+    if (tool === "pick") {
+      void pickObject(at, e);
       return;
     }
     const layer = p.layers.find((l) => l.key === activeRef.current);
@@ -1349,6 +1473,8 @@ export function PhotoEditor() {
     const r = stage.current!.getBoundingClientRect();
     pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
     const d = drag.current;
+    if (tool === "pick" && !d && !selecting)
+      hoverAt({ ...toPicture(e), shiftKey: e.shiftKey, altKey: e.altKey });
     if (d?.kind === "lasso") {
       for (const ev of e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])
         d.points.push(toPicture(ev));
@@ -1502,6 +1628,10 @@ export function PhotoEditor() {
         }),
         readPicture: () => screen.current?.readPicture(),
         selection: () => selection.current,
+        /** Select an object, as a press at (x, y) in picture pixels would. */
+        pickObject: (x: number, y: number, shiftKey = false, altKey = false) =>
+          pickObject({ x, y }, { shiftKey, altKey }),
+        readLayer,
         /** Draws `n` whole frames, each waited for on the card: what a frame really costs (ms). */
         drawTimed: (n: number) => {
           const g = gl.current?.getContext("webgl2");
@@ -1685,13 +1815,24 @@ export function PhotoEditor() {
         onPointerDown={onDown}
         onPointerLeave={() => {
           pointer.current = null;
+          hoverAt(null);
+          screen.current?.putHover(null);
+          want();
           drawOver();
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onWheel={onWheel}
         ref={stage}
-        style={{ cursor: !pic ? "default" : tool === "hand" ? "grab" : "none" }}
+        style={{
+          cursor: !pic
+            ? "default"
+            : tool === "hand"
+              ? "grab"
+              : tool === "wand" || tool === "lasso" || tool === "pick"
+                ? "crosshair"
+                : "none",
+        }}
       >
         <canvas className="absolute inset-0 size-full" ref={gl} />
         <canvas className="pointer-events-none absolute inset-0 size-full" ref={over} />
@@ -1762,24 +1903,25 @@ export function PhotoEditor() {
             onTool={setTool}
             tool="lasso"
           />
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label="Select subject"
-                  disabled={!pic || selecting !== null}
-                  onClick={(e) => void selectSubject(opOf(e))}
-                  size="icon-sm"
-                  variant="ghost"
-                />
-              }
-            >
-              <SpinnerOver waitsFor={selecting === "subject" ? "Finding the subject" : undefined}>
-                <ScanFaceIcon />
+          <ToolPress
+            current={tool}
+            icon={
+              <SpinnerOver
+                waitsFor={
+                  reading ? "Reading the picture" : selecting === "pick" ? "Selecting" : undefined
+                }
+              >
+                <MousePointerClickIcon />
               </SpinnerOver>
-            </TooltipTrigger>
-            <TooltipPopup>Select subject</TooltipPopup>
-          </Tooltip>
+            }
+            name="Select an object"
+            onTool={(t) => {
+              setTool(t);
+              void readLayer();
+            }}
+            tip="Select an object · press it; ⇧ takes in more, ⌥ leaves out"
+            tool="pick"
+          />
           <Popover>
             <Tooltip>
               <TooltipTrigger

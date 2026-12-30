@@ -27,7 +27,14 @@ export type SelectMake =
   | { readonly kind: "invert"; readonly size: Size }
   | { readonly kind: "mask"; readonly mask: Uint8Array };
 
-export interface SubjectInput {
+/** Presses on a layer (its pixels): each takes in, or leaves out, what is under it. */
+export type Presses = ReadonlyArray<{
+  readonly x: number;
+  readonly y: number;
+  readonly keep: boolean;
+}>;
+
+export interface LayerInput {
   /** The layer squeezed to the model's square. */
   readonly small: Uint8Array;
   /** The layer itself, for the matte step. */
@@ -53,7 +60,18 @@ export type WorkRequest =
         readonly make: SelectMake;
       };
     }
-  | { readonly id: number; readonly kind: "subject"; readonly input: SubjectInput }
+  /** The layer read once by Segment Anything; `small` is its square. */
+  | { readonly id: number; readonly kind: "read"; readonly input: LayerInput }
+  /** The thing under these points of the layer read last (layer pixels): as it is, or worked. */
+  | {
+      readonly id: number;
+      readonly kind: "pick" | "hover";
+      readonly input: ReadonlyArray<{
+        readonly x: number;
+        readonly y: number;
+        readonly keep: boolean;
+      }>;
+    }
   | { readonly id: number; readonly kind: "openPsd"; readonly input: Uint8Array }
   | {
       readonly id: number;
@@ -71,16 +89,24 @@ export type WorkReply =
   | { readonly id: number; readonly kind: "select"; readonly mask: Uint8Array }
   | {
       readonly id: number;
-      readonly kind: "subject";
-      /** The subject, a byte a picture pixel. */
+      readonly kind: "cut";
+      /** The object, a byte a picture pixel. */
       readonly mask: Uint8Array;
-      /** The subject's own colours along its border, in the layer's own place. */
+      /** The object's own colours along its border, in the layer's own place. */
       readonly colours: Cut["colours"];
       readonly on: string;
       /** The model's own answer, its side square, 0…1. */
       readonly matte: Float32Array;
       readonly modelMs: number;
       readonly matteMs: number;
+    }
+  | { readonly id: number; readonly kind: "read"; readonly on: string; readonly ms: number }
+  /** The model's own answer, a byte a cell, `side` square over the layer. */
+  | {
+      readonly id: number;
+      readonly kind: "hover";
+      readonly mask: Uint8Array;
+      readonly side: number;
     }
   | { readonly id: number; readonly kind: "openPsd"; readonly opened: Opened }
   | {
@@ -95,7 +121,9 @@ export interface PhotoWork {
   heal(input: HealInput): Promise<HealOutput>;
   /** The new selection; `was` is handed over (its buffer goes to the worker). */
   select(was: Uint8Array | null, op: SelectOp, make: SelectMake): Promise<Uint8Array>;
-  subject(input: SubjectInput): Promise<Extract<WorkReply, { kind: "subject" }>>;
+  read(input: LayerInput): Promise<Extract<WorkReply, { kind: "read" }>>;
+  pick(points: Presses): Promise<Extract<WorkReply, { kind: "cut" }>>;
+  hover(points: Presses): Promise<Extract<WorkReply, { kind: "hover" }>>;
   /** A Photoshop file opened: its layers and what the editor leaves out. */
   openPsd(bytes: Uint8Array): Promise<Opened>;
   writePsd(
@@ -148,7 +176,7 @@ export function startPhotoWork(): PhotoWork {
     () => new Worker(new URL("./photoPsd.worker.ts", import.meta.url), { type: "module" }),
   );
   const cutout = lane(
-    () => new Worker(new URL("./photoSubject.worker.ts", import.meta.url), { type: "module" }),
+    () => new Worker(new URL("./photoCut.worker.ts", import.meta.url), { type: "module" }),
   );
   const buffers = (...arrays: ReadonlyArray<Uint8Array | null | undefined>) =>
     arrays.flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []));
@@ -164,10 +192,20 @@ export function startPhotoWork(): PhotoWork {
       );
       return (r as Extract<WorkReply, { kind: "select" }>).mask;
     },
-    subject: async (input) =>
-      (await cutout.ask({ kind: "subject", input }, buffers(input.small, input.pixels))) as Extract<
+    read: async (input) =>
+      (await cutout.ask({ kind: "read", input }, buffers(input.small, input.pixels))) as Extract<
         WorkReply,
-        { kind: "subject" }
+        { kind: "read" }
+      >,
+    pick: async (points) =>
+      (await cutout.ask({ kind: "pick", input: points }, [])) as Extract<
+        WorkReply,
+        { kind: "cut" }
+      >,
+    hover: async (points) =>
+      (await cutout.ask({ kind: "hover", input: points }, [])) as Extract<
+        WorkReply,
+        { kind: "hover" }
       >,
     openPsd: async (bytes) =>
       (
