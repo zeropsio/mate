@@ -314,6 +314,9 @@ function ToolPress({
           const at = details.event?.target;
           if (at instanceof Element && at.closest("[data-picture]")) return;
         }
+        // A press on the picture moves the focus to what holds the editor (over a design's canvas):
+        // the focus going is no reason for a standing card to go.
+        if (!next && stands && on && details.reason === "focus-out") return;
         setOpen(next && (on || stands) && card !== undefined);
       }}
       // Another hand picked: its card goes with it.
@@ -1203,6 +1206,8 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
   const [notesSeen, setNotesSeen] = useState(true);
   // The layers card is open: ⌫ there deletes the layer chosen in it.
   const layersOpen = useRef(false);
+  // A card or menu stood open as the last key came: its Esc was the card's.
+  const cardAtKey = useRef(false);
   const [layersCard, setLayersCard] = useState(false);
   const [active, setActive] = useState(0);
   // The chosen layer, when it is a layer of light: its settings stand in the layers card.
@@ -3269,7 +3274,9 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       const mod = e.metaKey || e.ctrlKey;
       const d = drag.current;
       if (e.key === "Escape") {
-        // Esc while a hand holds the layer puts it back as it was; else it lets the layer go.
+        // Esc lets go of what is in hand, one thing a press: a layer pulled goes back as it was, a
+        // card closes (its own), a layer held is let go, the grey picker stops, a selection goes.
+        // With nothing in hand, in a design, it leaves as Done does.
         if (d?.kind === "move" || d?.kind === "scale" || d?.kind === "turn") {
           const p = picRef.current;
           const before = lookFrom.current;
@@ -3277,13 +3284,20 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
           lookFrom.current = null;
           if (p && before) show({ ...p, layers: before });
           setPlaceNote(null);
-        } else if (
-          heldRef.current &&
-          !document.querySelector('[data-slot="popover-popup"],[data-slot="menu-popup"]')
-        ) {
+        } else if (cardAtKey.current) {
+          // The card's own Esc.
+        } else if (heldRef.current) {
           settleLook();
           choose(null);
-        }
+        } else if (pickingRef.current !== null) setPicking(null);
+        else if (selection.current && picRef.current) {
+          const p = picRef.current;
+          void makeSelection("selection", "replace", () => ({
+            kind: "lasso",
+            points: [],
+            size: { w: p.w, h: p.h },
+          }));
+        } else if (photo && !d) void done();
         return;
       }
       const arrow = (
@@ -3359,9 +3373,18 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") spaceHeld.current = false;
     };
+    // Whether a card or menu stood open as the key came (before it closes itself on Esc).
+    const before = () => {
+      cardAtKey.current =
+        document.querySelector(
+          '[data-slot="popover-popup"],[data-slot="menu-popup"],[data-slot="select-popup"]',
+        ) !== null;
+    };
+    window.addEventListener("keydown", before, { capture: true });
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      window.removeEventListener("keydown", before, { capture: true });
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
@@ -3370,7 +3393,11 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     choose,
     copyNow,
     deleteLayer,
+    done,
     fitView,
+    makeSelection,
+    photo,
+    setPicking,
     settleLook,
     show,
     toMove,

@@ -1,7 +1,7 @@
 /**
  * The others on the canvas, through the design's room (`DesignRoom`): each person's pointer with
  * their name, what they selected (a thin outline in their colour) and the text they type in ("Mira
- * is typing here", on the element, before anyone's words are at stake), what they drag and the
+ * is typing here", on the element, before anyone's words are at stake; "Ana edits this photo"), what they drag and the
  * box they draw out, both riding their pointer as it plays here (`personHand`). It says the
  * person's own the same way: the pointer and its path wherever it moves on the canvas, the
  * selection, the text being typed, what is dragged or drawn out.
@@ -1688,6 +1688,15 @@ const PersonElements = memo(function PersonElements({
           lane={lane}
           person={person}
           words={`${person.name} is typing here`}
+        />
+      ) : selPlace && first && person.here.photo ? (
+        // Their photo editor is open on the picture they chose: said always, as typing is.
+        <HeldBy
+          at={{ x: selPlace.x + first.x, y: selPlace.y + first.y }}
+          lane={lane}
+          person={person}
+          ref={named}
+          words={`${person.name} edits this photo`}
         />
       ) : selPlace && first && nameShown ? (
         <HeldBy
