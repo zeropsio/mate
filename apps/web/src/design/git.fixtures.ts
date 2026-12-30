@@ -328,7 +328,24 @@ const question = {
   askedAt: at,
   repos: ["site"],
 } satisfies KeptQuestion;
-const asked = keptQuestion(question);
+export const unlistedQuestion = {
+  ...question,
+  appId: "missing",
+  appName: "Lost project",
+  projectName: null,
+  repos: ["admin", "api", "docs", "mailer", "search", "web", "worker"],
+  setup: true,
+  environments: [
+    { id: "1", name: "preview", tier: "stage", target: "git" },
+    { id: "2", name: "production", tier: "production", target: "outside" },
+    { id: "3", name: "sandbox", tier: "stage", target: "zerops" },
+  ],
+} satisfies KeptQuestion;
+const asked = keptQuestion({
+  ...question,
+  setup: true,
+  environments: unlistedQuestion.environments,
+});
 const requestId = "kept-git/git-fixture/old/2026-11-25T12%3A00%3A00Z/1";
 const pending: Commit = {
   kind: "operation-recorded",
@@ -449,6 +466,33 @@ export const gitFixtures = {
   "kept-tab": fixture("/git?tab=kept", apps, projects, [list]),
   "kept-tab-empty": fixture("/git?tab=kept", [store], [storeMate], [listed([storeDetail])]),
   asked: fixture("/git", askedApps, projects, askedDetails),
+  "asked-legacy": fixture("/git", askedApps, projects, [
+    listed([...details, oldDetail]),
+    keptQuestion(question),
+  ]),
+  "asked-setup": fixture(
+    "/git?appId=dmx",
+    [setup],
+    [],
+    [
+      setupDetail,
+      keptQuestion({
+        ...question,
+        appId: setup.id,
+        appName: setup.name,
+        projectName: null,
+        repos: [],
+        setup: true,
+        environments: [],
+      }),
+    ],
+  ),
+  "asked-empty": fixture(
+    "/git?appId=old",
+    [old],
+    [],
+    [detail("old", []), keptQuestion({ ...question, repos: [], setup: false, environments: [] })],
+  ),
   "asked-pending": fixture("/git", askedApps, projects, [...askedDetails, pending]),
   "asked-refused": fixture("/git", askedApps, projects, [...askedDetails, pending, refused]),
   "asked-unconfirmed": fixture("/git", askedApps, projects, [
@@ -456,16 +500,7 @@ export const gitFixtures = {
     pending,
     unconfirmed,
   ]),
-  "asked-unlisted": fixture("/git", apps, projects, [
-    list,
-    keptQuestion({
-      ...question,
-      appId: "missing",
-      appName: "Lost project",
-      projectName: null,
-      repos: ["admin", "api", "docs", "mailer", "search", "web", "worker"],
-    }),
-  ]),
+  "asked-unlisted": fixture("/git", apps, projects, [list, keptQuestion(unlistedQuestion)]),
   deleting: fixture("/git", [...apps, deleting, failed], projects, [
     listed([...details, deletingDetail, failedDetail]),
   ]),
