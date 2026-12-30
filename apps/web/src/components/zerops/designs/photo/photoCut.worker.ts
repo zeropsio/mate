@@ -31,7 +31,7 @@ serveWork(async (req) => {
       };
     }
     const t1 = performance.now();
-    const made = matteInBox(pixels, w, h, got.matte, req.input);
+    const made = matteInBox(pixels, w, h, got.matte);
     const mask = place(made.mask, { w, h }, ox, oy, size);
     const t2 = performance.now();
     return {
@@ -56,13 +56,7 @@ serveWork(async (req) => {
  * that is most of the time saved. The answer is a square of cells over the layer; the box is whole
  * cells, so the cells keep their place.
  */
-function matteInBox(
-  pixels: Uint8Array,
-  w: number,
-  h: number,
-  matte: Float32Array,
-  presses: ReadonlyArray<{ readonly x: number; readonly y: number; readonly keep: boolean }>,
-): Cut {
+function matteInBox(pixels: Uint8Array, w: number, h: number, matte: Float32Array): Cut {
   const n = SAM_MASK;
   let c0 = n,
     r0 = n,
@@ -104,7 +98,7 @@ function matteInBox(
     mw,
     mh,
     side: Math.max(w, h),
-    pressed: presses.filter((p) => p.keep).map((p) => ({ x: p.x - x0, y: p.y - y0 })),
+    shown: true,
   });
   const mask = new Uint8Array(w * h);
   for (let y = 0; y < bh; y++) mask.set(cut.mask.subarray(y * bw, (y + 1) * bw), (y0 + y) * w + x0);

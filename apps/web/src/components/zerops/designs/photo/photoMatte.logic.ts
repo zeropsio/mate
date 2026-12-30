@@ -15,8 +15,11 @@ export interface MatteInput {
   readonly mh: number;
   /** The whole layer's longer side, when these pixels are a part of it: the border's width. */
   readonly side?: number;
-  /** Where the person pressed (pixels): only pieces of the subject that hold a press stay. */
-  readonly pressed?: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  /**
+   * The model's answer was shown to the person (an outline under the pointer): every piece lying on
+   * it stays, as shown, and only what grew off it goes.
+   */
+  readonly shown?: boolean;
   /** Every piece stays, however small (a sky seen through needles is many). */
   readonly allPieces?: boolean;
   /** Pixels surely in (a byte a pixel, non-zero: in), beside the model's own sure part. */
@@ -65,47 +68,10 @@ export function growMatte(matte: Float32Array, mw: number, mh: number): Float32A
   return out;
 }
 
-/**
- * What the presses reached in the model's own answer: the cells of at least one half joined to a
- * press (eight ways), as a byte a pixel.
- */
-function pressedPart(input: MatteInput, model: Uint8Array): Uint8Array {
-  const { w, h, mw, mh, matte } = input;
-  const cells = new Uint8Array(mw * mh);
-  const stack: Array<number> = [];
-  for (const at of input.pressed ?? []) {
-    const c =
-      Math.min(mh - 1, Math.max(0, Math.floor((at.y / h) * mh))) * mw +
-      Math.min(mw - 1, Math.max(0, Math.floor((at.x / w) * mw)));
-    if (matte[c]! >= 0.5 && !cells[c]) {
-      cells[c] = 1;
-      stack.push(c);
-    }
-  }
-  while (stack.length > 0) {
-    const c = stack.pop()!;
-    const cx = c % mw,
-      cy = (c / mw) | 0;
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const x = cx + dx,
-          y = cy + dy;
-        if (x < 0 || y < 0 || x >= mw || y >= mh) continue;
-        const k = y * mw + x;
-        if (cells[k] || matte[k]! < 0.5) continue;
-        cells[k] = 1;
-        stack.push(k);
-      }
-  }
-  const out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const row = Math.min(mh - 1, Math.floor(((y + 0.5) * mh) / h)) * mw;
-    for (let x = 0; x < w; x++)
-      out[y * w + x] =
-        cells[row + Math.min(mw - 1, Math.floor(((x + 0.5) * mw) / w))]! && model[y * w + x]! >= 128
-          ? 1
-          : 0;
-  }
+/** The model's own answer (cells of at least one half), as a byte a pixel. */
+function answerPart(input: MatteInput, model: Uint8Array): Uint8Array {
+  const out = new Uint8Array(input.w * input.h);
+  for (let i = 0; i < out.length; i++) out[i] = model[i]! >= 128 ? 1 : 0;
   return out;
 }
 
@@ -274,7 +240,7 @@ export function cutMatte(input: MatteInput): Cut {
     h,
     modelAt,
     queue,
-    input.pressed ? pressedPart(input, model) : null,
+    input.shown ? answerPart(input, model) : null,
     input.allPieces ?? false,
   );
   const groundLike = (i: number) => share[binOf(i * 4)]! < 1;
@@ -354,8 +320,8 @@ function likeness(fg: Float32Array, bg: Float32Array): Float32Array {
 /**
  * Ground the subject closes in on all sides becomes the subject where the model calls it so (a
  * shadow inside a wing), and stays ground where it does not (sky between crossed legs). Then the
- * pieces no press touched go (a scrap beside a knee); with no presses, pieces under a hundredth of
- * the largest (a twig end the model took in).
+ * pieces off the answer the person was shown go; with none shown, pieces under a hundredth of the
+ * largest (a twig end the model took in).
  */
 function closeUp(
   mask: Uint8Array,
@@ -407,8 +373,8 @@ function closeUp(
   }
   let largest = 0;
   for (const p of sizes) if (p.kind) largest = Math.max(largest, p.end - p.start);
-  // The pieces of the cut that lie on what the presses reached in the model's own answer (a frame
-  // the step between its tubes broke stays whole); no other piece stays.
+  // The pieces of the cut that lie on the model's own answer, the one the person was shown (a frame
+  // the step between its tubes broke stays whole, a far piece shown stays); no other piece stays.
   const held = new Set<number>();
   if (reached) for (let i = 0; i < mask.length; i++) if (mask[i] && reached[i]) held.add(label[i]!);
   for (const p of sizes) {
