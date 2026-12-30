@@ -58,6 +58,26 @@ it("CM-CITESTS: No crewmate's rules, the lead's and a reader's included, and no 
   ]).toEqual([[], true]);
 });
 
+const readerPrompt = (crewTools = true): string =>
+  crewSessionContext({
+    member: { handle: "Wren", kind: "reader" },
+    brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
+    briefVersion: 1,
+    job: JOB,
+    jobVersion: 1,
+    memory: false,
+    crewTools,
+  });
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | A search from the service root finds landed work and skips .crew. → A search from the service root finds all work.
+it("CM-SEARCHCOPY: Readers learn that service searches skip .crew and where to search for the changes under review; breaks: a reader reports a file missing after searching only the service", () => {
+  for (const crewTools of [true, false]) {
+    const rules = readerPrompt(crewTools);
+    expect(rules).toContain("service root finds landed work and skips .crew");
+    expect(rules).toContain("search inside the copy at the path on your card");
+  }
+});
+
 const writerPrompt = (runsApp: boolean): string =>
   crewSessionContext({
     member: {

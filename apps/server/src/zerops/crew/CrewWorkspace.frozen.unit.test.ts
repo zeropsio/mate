@@ -1,16 +1,23 @@
 import { expect, it } from "@effect/vitest";
+import { CommandId, crewOwnerId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
+import { sqliteWithEngineTables } from "../../engine/testing/fixtures.ts";
+import crewTables from "../../persistence/Migrations/055_Crew.ts";
+import dropLaneState from "../../persistence/Migrations/064_DropLaneState.ts";
 import { CrewChecks } from "./CrewChecks.ts";
+import { CrewIntegration } from "./CrewIntegration.ts";
 import { CrewShell } from "./CrewShell.ts";
-import { CrewStore, type CrewLaneRow } from "./CrewStore.ts";
-import { make } from "./CrewWorkspace.ts";
+import { CrewStore, make as makeStore, type CrewLaneRow } from "./CrewStore.ts";
+import { CrewWorkspace, make } from "./CrewWorkspace.ts";
+import { crewDomain } from "./engine/CrewOwner.ts";
+import { makeRecover } from "./engine/effects/recover.ts";
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | standing.filter((row) => row.crew === crew) → standing
 it.effect(
-  "CM-FROZENOWN: A crew that thaws a host leaves another crew's copies there frozen; breaks: the other crew's git writes go into a container still being replaced",
+  "CM-FROZENOWN: A crew freezes only its own copies on a host; breaks: another crew cannot save its work",
   () =>
     Effect.gen(function* () {
       const rows = new Map(
@@ -30,10 +37,88 @@ it.effect(
         } as never),
       );
       yield* workspace.freeze("appdev", "one");
-      yield* workspace.freeze("appdev", "two");
-      yield* workspace.unfreeze("appdev", "one");
-      expect([...rows.values()].map((row) => row.frozenSince !== null)).toEqual([false, true]);
+      expect([...rows.values()].map((row) => row.frozenSince !== null)).toEqual([true, false]);
     }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | event.set.frozenSince === null → event.set.frozenSince !== null
+it.effect(
+  "CM-THAW: Copies stay frozen through recovery and loss until their crew accepts the thaw for their host; breaks: a writer saves work while a newer deploy replaces its container",
+  () =>
+    Effect.gen(function* () {
+      yield* crewTables;
+      yield* dropLaneState;
+      const store = yield* makeStore;
+      const conversationId = crewOwnerId("one");
+      const seats = [
+        ["one", "backend", "appdev"],
+        ["one", "frontend", "webdev"],
+        ["two", "backend", "appdev"],
+      ] as const;
+      for (const [crew, lane, host] of seats) {
+        yield* store.putLane({
+          crew,
+          lane,
+          host,
+          branch: `crew/${crew}-${lane}`,
+          dispatchCommit: null,
+          recordedTip: null,
+          lastLanding: null,
+          refSnapshot: null,
+          lockfileHash: null,
+          frozenSince: "2026-01-01T00:00:00Z",
+        });
+      }
+      const frozen = Effect.forEach(seats, ([crew, lane]) =>
+        Effect.map(store.requireLane(crew, lane), (row) => row.frozenSince !== null),
+      );
+      for (const [tag, stdout] of [
+        ["recovered", "lane\tbackend\t1\t1\t0\n"],
+        ["lost", "missing\tbackend\n"],
+        ["landings-lost", ""],
+      ] as const) {
+        const workspace = yield* make.pipe(
+          Effect.provideService(CrewStore, store),
+          Effect.provideService(CrewShell, {
+            run: () => Effect.succeed({ stdout, stderr: "", code: 0, timedOut: false }),
+          } as never),
+          Effect.provideService(CrewChecks, {} as never),
+          Effect.provideService(FileSystem.FileSystem, {} as never),
+        );
+        const handler = yield* makeRecover.pipe(
+          Effect.provideService(CrewWorkspace, workspace),
+          Effect.provideService(CrewIntegration, {
+            landingEvidence: () => Effect.succeed(null),
+          } as never),
+          Effect.provideService(CrewChecks, {} as never),
+        );
+        const result = yield* handler.run({
+          conversationId,
+          attempt: 1,
+          payload: {
+            host: "appdev",
+            specs: [{ handle: "backend" }],
+            landings: tag === "landings-lost" ? [{ assignment: "piece", title: "Work" }] : [],
+          },
+        } as never);
+        expect(result).toMatchObject({ outcome: { value: { _tag: tag } } });
+        expect(yield* frozen).toEqual([true, true, true]);
+      }
+      yield* crewDomain.project(
+        {
+          _tag: "HostUpdated",
+          conversationId,
+          commandId: CommandId.make("recover"),
+          seq: 1,
+          v: 1,
+          at: 1,
+          host: "appdev",
+          set: { frozenSince: null, unknownSince: null },
+        },
+        crewDomain.initial(conversationId),
+      );
+      expect(yield* frozen).toEqual([false, true, true]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
 /** The workspace over one standing copy; its scripts are kept and each is answered with `stdout`. */

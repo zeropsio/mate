@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  crewIdOfOwner,
   CrewCommandError,
   CrewRefusalReason,
   type CommandId,
@@ -162,10 +163,19 @@ const isMemoryChange = (op: unknown): op is CrewMemoryChange =>
   "kind" in op &&
   (op.kind === "put" || op.kind === "delete" || op.kind === "none");
 
-const projectCrew = (event: CrewEvent, state: CrewState) =>
-  event._tag === "MemoryChanged" && isMemoryChange(event.op)
+const projectCrew = (event: CrewEvent, state: CrewState) => {
+  if (event._tag === "HostUpdated" && event.set.frozenSince === null) {
+    return Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      sql`
+        UPDATE crew_lane SET frozen_since = NULL
+        WHERE crew = ${crewIdOfOwner(state.ownerId)} AND host = ${event.host}
+      `.pipe(Effect.asVoid),
+    );
+  }
+  return event._tag === "MemoryChanged" && isMemoryChange(event.op)
     ? memoryChange(state.ownerId, event.handle, event.op)
     : Effect.void;
+};
 
 /** The crew, as the engine hosts it. */
 export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, CrewEventDraft> = {

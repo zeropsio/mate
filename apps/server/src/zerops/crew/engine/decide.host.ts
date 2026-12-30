@@ -177,10 +177,7 @@ const noteLosses = (b: Builder, host: string, losses: ReadonlyArray<string>): vo
   });
 };
 
-/**
- * The host's copies are back: it thaws, unless its deploy is read again meanwhile. The recovery
- * thawed the copies on the host itself, so they freeze there again until that read answers.
- */
+/** If another deploy read is pending, the host stays frozen until that read answers. */
 export const copiesBack = (
   b: Builder,
   host: string,
@@ -189,7 +186,6 @@ export const copiesBack = (
 ): void => {
   if (!reading(b, host)) return thaw(b, host, lost, losses);
   noteLosses(b, host, losses);
-  if (hostFrozen(b.state, host)) b.effect({ kind: "crew.host.freeze", host }, host, { host });
 };
 
 /**

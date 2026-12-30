@@ -19,7 +19,6 @@ it.effect(
         } as never),
         Effect.provideService(CrewWorkspace, {
           recover: () => Effect.succeed({ _tag: "recovered", readded: [], setups: {}, unread: [] }),
-          unfreeze: () => Effect.void,
         } as never),
         Effect.provideService(CrewChecks, {} as never),
       );

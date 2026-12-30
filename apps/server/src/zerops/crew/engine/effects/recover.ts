@@ -1,8 +1,7 @@
 /**
  * `crew.recover` (replay-safe): after a self-deploy, a container replacement,
  * or whenever a copy's directory is missing, a host's copies brought back from their branches and
- * set up again — or what was lost named — and the host thawed (`CrewWorkspace.recover`,
- * unchanged).
+ * set up again, or what was lost named. The crew owner decides when to thaw the host.
  *
  * The landings that must still be in your tree come with the effect (`landings`): the engine
  * keeps its tasks, not the git core's tables. One that no branch but the copies' own has in its
@@ -45,7 +44,7 @@ export interface RecoverPayload {
 
 export type RecoverValue =
   | RecoverOutcome
-  /** Landings no longer in your tree's history: nothing was brought back; the host thawed. */
+  /** Landings no longer in your tree's history: nothing was brought back. */
   | {
       readonly _tag: "landings-lost";
       readonly landings: ReadonlyArray<{ readonly assignment: string; readonly title: string }>;
@@ -70,7 +69,6 @@ export const makeRecover = Effect.gen(function* () {
             }),
           );
           if (lost.length > 0) {
-            yield* workspace.unfreeze(payload.host, crewIdOfOwner(row.conversationId));
             return done({ _tag: "landings-lost", landings: lost } satisfies RecoverValue);
           }
           const specs = payload.specs.map((spec) => ({

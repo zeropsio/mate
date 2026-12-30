@@ -1,7 +1,6 @@
 /**
  * `crew.host.freeze` (replay-safe): a self-deploy started on a host, so no
- * copy of the crew there is written, set up or reset until `crew.recover` thaws it (`CrewWorkspace.freeze`,
- * unchanged). It queues on the host's lane, so the recovery that thaws it always comes after.
+ * copy of the crew there is written, set up or reset until the crew accepts recovery.
  *
  * A freeze's evidence is the copies' freeze time. Run again after a crash, the handler finds every
  * copy of the crew on the host already frozen and answers with them, keeping the time the deploy began.

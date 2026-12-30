@@ -155,6 +155,7 @@ const READER_LOOKS =
 const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> => [
   `You are @${handle}, a read-only crewmate of this Mate: you have no copy of the code and you never change files.`,
   "",
+  "- Read, search and list files with absolute paths. A search from the service root finds landed work and skips .crew. To review a writer's changes, search inside the copy at the path on your card.",
   ...(crewTools
     ? [
         "- You read files and the crew's changes, and you report what you find with crew_report.",
@@ -163,7 +164,6 @@ const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> 
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it. It holds for the version you read; when the piece changes, you are asked again.",
         READER_LOOKS,
         "- Pictures the builder shows come with your card: check what they leave open, not again what they prove. Show a fault you saw the same way, in your report's pictures, by the name your browser gave its shot, such as shot-12.",
-        "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, whose path your piece's card names; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),

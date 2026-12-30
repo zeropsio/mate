@@ -692,7 +692,7 @@ it("CD-DEPLOYINRECOVERY: A deploy that starts while a missing copy comes back ke
     w.state.hosts.appdev?.frozenSince != null,
     w.pending("crew.host.freeze", "appdev") !== undefined,
     w.pending("crew.deploy.poll", "appdev") !== undefined,
-  ]).toEqual([true, true, true]);
+  ]).toEqual([true, false, true]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.ts | for (const host of frozenHosts(b.state)) readDeploy(b, host); → for (const host of frozenHosts(b.state)) if (b.state.hosts[host] === undefined) readDeploy(b, host);
@@ -3513,7 +3513,6 @@ it.effect(
           prepareDispatch: unused,
           followTree: unused,
           freeze: unused,
-          unfreeze: unused,
           recover: unused,
           sweep: unused,
           cleanup: unused,
@@ -4053,7 +4052,6 @@ const treeOnlyWorkspace = CrewWorkspace.of(
       prepareDispatch: unused,
       followTree: () => Effect.succeed(undefined),
       freeze: unused,
-      unfreeze: unused,
       recover: unused,
       sweep: unused,
       standsOn: unused,
