@@ -18,6 +18,7 @@ import {
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
+  shareCents,
   type OrganizationBilling,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
@@ -261,6 +262,30 @@ function lastsWords(days: number): string {
   return `${String(Math.floor(days / 365))} years`;
 }
 
+function creditParts(balance: NonNullable<OrganizationBilling["balance"]>, total: number) {
+  const amounts = [balance.credit, balance.promoCredit];
+  const [toppedUp, promo] =
+    total < 0.01
+      ? []
+      : shareCents(amounts, Number(formatUsd(total).replace(/\D/gu, ""))).parts;
+  const dollars = (value: number, cents: number | undefined) =>
+    cents === undefined ? value : (Math.sign(value) * Math.abs(cents)) / 100;
+  return [
+    {
+      label: "Topped up",
+      value: balance.credit,
+      displayValue: dollars(balance.credit, toppedUp),
+      color: "var(--color-spend-compute)",
+    },
+    {
+      label: "Promo",
+      value: balance.promoCredit,
+      displayValue: dollars(balance.promoCredit, promo),
+      color: PROMO_COLOR,
+    },
+  ];
+}
+
 function CreditCard({
   billing,
   addCredit,
@@ -326,14 +351,7 @@ function CreditCard({
             format={formatUsd}
             label="Credit"
             legend
-            parts={[
-              {
-                label: "Topped up",
-                value: balance.credit,
-                color: "var(--color-spend-compute)",
-              },
-              { label: "Promo", value: balance.promoCredit, color: PROMO_COLOR },
-            ]}
+            parts={creditParts(balance, total)}
           />
         )}
       </div>

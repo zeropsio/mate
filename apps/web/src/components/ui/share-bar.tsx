@@ -6,6 +6,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 export interface ShareBarPart {
   readonly label: string;
   readonly value: number;
+  readonly displayValue?: number;
   /** The part's series colour, best a token: `var(--color-series-1)`. */
   readonly color: string;
 }
@@ -36,9 +37,10 @@ function ShareBar({
   const visible = said.filter((part) => part.value > 0);
   const total = visible.reduce((sum, part) => sum + part.value, 0);
   if (total <= 0) return null;
+  const amount = (part: ShareBarPart) => format(part.displayValue ?? part.value);
   const bar = (
     <div
-      aria-label={`${label}: ${said.map((part) => `${part.label} ${format(part.value)}`).join(", ")}`}
+      aria-label={`${label}: ${said.map((part) => `${part.label} ${amount(part)}`).join(", ")}`}
       className="flex h-2 w-full min-w-0 gap-0.5"
       data-slot="share-bar"
       role="img"
@@ -62,7 +64,7 @@ function ShareBar({
                 label={part.label}
                 value={
                   <>
-                    {format(part.value)}
+                    {amount(part)}
                     <span className="text-muted-foreground">
                       {" "}
                       · {formatPercent(part.value / total)}
@@ -86,7 +88,7 @@ function ShareBar({
             color={part.color}
             key={part.label}
             label={part.label}
-            value={format(part.value)}
+            value={amount(part)}
           />
         ))}
       </Legend>
