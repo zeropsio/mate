@@ -207,6 +207,8 @@ import {
   agentLost,
   askersOf,
   agentCalled,
+  keptName,
+  metRemoval,
   anewHeard,
   remadeAfter,
   goneWith,
@@ -1153,16 +1155,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           !held.unread.has(file) &&
           (held.files.get(file) ?? null) !== (copy.files[file]?.id ?? null),
       );
-      if (changed.length === 0) return;
+      // At a put-in, its own write that met a removal it could not know of (`metRemoval`) is taken
+      // again: on no page of the design, or said where a person's removal stands.
+      const remake = final ? metRemoval(taken, conversation, held.files) : NO_NAMES;
+      if (changed.length === 0 && remake.size === 0) return;
       yield* tell(
         name,
-        yield* writesOf(name, taken, changed, conversation),
+        yield* writesOf(name, taken, [...new Set([...changed, ...remake])], conversation),
         false,
         yield* options.link.live,
         conversation,
         undefined,
         decides,
         inPlace,
+        remake,
       );
     });
   /**
@@ -1992,6 +1998,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     decides = true,
     /** The files the call that decides changed where they stand (`DesignLooks.part`). */
     inPlace: ReadonlySet<string> = NO_NAMES,
+    /** Its own writes that met a removal they could not know of, taken again (`metRemoval`). */
+    remake: ReadonlySet<string> = NO_NAMES,
   ): Effect.Effect<
     { readonly record: DesignRecord; readonly putRight: ReadonlySet<string> },
     DesignGitError | PlatformError.PlatformError
@@ -2097,7 +2105,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             on = fromDisk.has(name) ? found.on : found.on.slice(0, 1);
           } else {
             const held = inCopy[file];
-            if ((held?.id ?? null) === now.id) return UNCHANGED;
+            if ((held?.id ?? null) === now.id && !remake.has(file)) return UNCHANGED;
             // What was coming when the Mate stopped is there: put in, no write.
             if (was.coming?.[file]?.id === now.id) return UNCHANGED;
             // Its page under another name now: the write is on that page as it last knew it.
@@ -2630,17 +2638,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // is gone, or the page it holds there was taken away since it came into its copy. A write
         // there is on no page of the design, as a new page's is (`nameOf`), here at a name free.
         const keysHere = yield* keysNow;
+        // Its own write that met a removal it could not know of is on no page either, under its
+        // name or, that name taken by a page made since, under a free one (`metRemoval`).
         const drop =
-          there === file &&
-          (meant !== undefined
-            ? nameNow(file, meant, keysHere) === null
-            : copy !== undefined &&
-              was !== undefined &&
-              aside === undefined &&
-              now.text !== null &&
-              isPageFile(file) &&
-              (inCopy[file]?.id ?? null) !== null &&
-              !keysHere.has(file))
+          remake.has(file) ||
+          (there === file &&
+            (meant !== undefined
+              ? nameNow(file, meant, keysHere) === null
+              : copy !== undefined &&
+                was !== undefined &&
+                aside === undefined &&
+                now.text !== null &&
+                isPageFile(file) &&
+                (inCopy[file]?.id ?? null) !== null &&
+                !keysHere.has(file)))
             ? dropOf(file)
             : undefined;
         // Written whole after an agent took it away, it is a page of its own at that name. Taken
@@ -2649,7 +2660,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // beside, as a refused write is (`keptOut`).
         if (drop !== undefined && copy !== undefined && was !== undefined && now.text !== null) {
           const hers = drop.by?.kind === "person";
-          if (!hers && waits && backSaid(drop)) {
+          if (!hers && waits && backSaid(drop) && !remake.has(file)) {
             owed.add(file);
             continue;
           }
@@ -5900,6 +5911,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     decides = true,
     /** The files the call that decides changed where they stand. */
     inPlace: ReadonlySet<string> = NO_NAMES,
+    /** Its own writes that met a removal they could not know of, taken again (`metRemoval`). */
+    remake: ReadonlySet<string> = NO_NAMES,
   ) =>
     Effect.gen(function* () {
       for (const { was, text } of writes)
@@ -5924,6 +5937,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         aside,
         decides,
         inPlace,
+        remake,
       );
       if (taken !== record) yield* keepRecord(name, taken);
       // Only a step made here is an act: a canvas's write its steps already took is none again.
@@ -6530,12 +6544,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const kept = record.copies?.[conversation]?.kept;
             if (kept === undefined) return { name, kept: {}, lines: [] };
             const keys = [...(yield* keysOf(record))];
-            // A file that is no text has no page key: its word is kept under its name.
-            const lines = keptLines(
-              kept,
-              (key) =>
-                keys.find(([, one]) => one === key)?.[0] ??
-                (isDesignFileName(key) && !isDesignTextFile(key) ? key : null),
+            const files = record.copies?.[conversation]?.files ?? {};
+            const lines = keptLines(kept, (key) =>
+              keptName(key, keys, (file) => files[file] !== undefined),
             );
             return { name, kept, lines };
           }),

@@ -57,8 +57,8 @@ import {
 } from "@t3tools/shared/design/ops";
 import { wordsIn } from "@t3tools/shared/design/words";
 
-import type { DesignCopy, Mine, Theirs } from "./designRecord.ts";
-import { contentId } from "./designFiles.ts";
+import type { DesignCopy, DesignRecord, Mine, Theirs } from "./designRecord.ts";
+import { contentId, isDesignTextFile } from "./designFiles.ts";
 import { saysAnew } from "./designWholeWrite.ts";
 import { type DesignSaveRecord, saveHolds } from "./designSave.ts";
 
@@ -2388,6 +2388,59 @@ export type AgentLoss = {
   readonly into?: true;
   /** The thing it was on, by id: what one step took is one thing, however many ops were on it. */
   readonly on: string;
+};
+
+/**
+ * The pages of a conversation's copy that hold its own last write, which the design no longer
+ * holds because a removal ordered before that write's step reached this Mate only after the write
+ * was taken: the write met a removal it could not know of. `held`: the copy's files as they stand
+ * (by their name in git). The name is free, or taken by a page made after the removal. Once taken
+ * again (a page of its own, or the removal said and its copy given the design), it is none.
+ */
+export const metRemoval = (
+  record: Pick<DesignRecord, "log" | "theirs" | "mine" | "folder" | "copies">,
+  conversation: string,
+  held: ReadonlyMap<string, string>,
+): ReadonlySet<string> => {
+  const copy = record.copies?.[conversation];
+  if (copy === undefined) return new Set();
+  const steps = [...record.log, ...record.theirs, ...record.mine];
+  return new Set(
+    Object.entries(copy.files).flatMap(([file, one]) => {
+      if (!["screen", "part"].includes(designFileKind(file))) return [];
+      if (one.id === null || held.get(file) !== one.id || copy.read[file]?.id !== one.id) return [];
+      const on = steps.filter(({ step }) => step.file === file);
+      const own = on.findLast(
+        ({ step, ...it }) =>
+          "conversation" in it && it.conversation === conversation && step.ops.length > 0,
+      );
+      const drop = on.findLast(({ step }) => step.ops.some((op) => op.op === "drop"));
+      if (own === undefined || drop === undefined) return [];
+      const free =
+        record.folder[file] === undefined ||
+        on.some(
+          ({ step }) => step.clock > drop.step.clock && step.ops.some((op) => op.op === "make"),
+        );
+      return free && drop.step.clock < own.step.clock && (drop.at ?? 0) > (own.at ?? Infinity)
+        ? [file]
+        : [];
+    }),
+  );
+};
+
+/**
+ * The name a word kept for a conversation is said by (`keptLines`): the page its key means now (a
+ * name and its page's key, `pages`); a file that is no text (a picture, a font) by its own name,
+ * where its copy holds it (`held`); none for any other key. A page gone is said only by what a
+ * word names of it itself, never by its key.
+ */
+export const keptName = (
+  key: string,
+  pages: Iterable<readonly [string, string | null]>,
+  held: (file: string) => boolean,
+): string | null => {
+  for (const [file, one] of pages) if (one === key) return file;
+  return !isDesignTextFile(key) && held(key) ? key : null;
 };
 
 /** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
