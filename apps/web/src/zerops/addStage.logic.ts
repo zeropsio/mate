@@ -218,6 +218,10 @@ export function movedAnswers(moved: StageRecipeMoved | undefined, draft: StageDr
   return moved !== undefined && !draft.ownMate && moved.branch === stageBranch(draft);
 }
 
+function stageRecipe(revision: string, yaml: string): StageFiles["recipe"] {
+  return { state: "present", tier: { kind: "tier", tier: "stage", revision, yaml } };
+}
+
 /**
  * The files the sheet stands on now: the ones HQ refused the last press with, while they answer
  * this draft and no newer read has arrived; else the ones read.
@@ -231,10 +235,14 @@ export function stageFilesNow(
   const recipeHead = headRead(read);
   const settled = file.kind === "main" ? recipe.state !== "loading" : file.kind !== "unknown";
   if (moved === undefined || !movedAnswers(moved, draft) || (settled && recipeHead !== moved.over))
-    return { recipe, file, recipeHead };
+    return {
+      recipe: file.kind === "branch" ? stageRecipe(file.revision, file.yaml) : recipe,
+      file,
+      recipeHead,
+    };
   const { revision, importYaml: yaml } = moved;
   return {
-    recipe: { state: "present", tier: { kind: "tier", tier: "stage", revision, yaml } },
+    recipe: stageRecipe(revision, yaml),
     file: { kind: "main" },
     recipeHead: revision,
   };

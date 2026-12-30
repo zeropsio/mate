@@ -85,6 +85,21 @@ it("CDS-STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's f
     expect(shown(read(main, { kind }), undefined, BRANCH).sends).toBeUndefined();
 });
 
+// witness: apps/web/src/zerops/addStage.logic.ts | file.kind === "branch" ? stageRecipe(file.revision, file.yaml) : recipe → recipe
+it("CDS-STAGE-BRANCH-TIER: A branch with its own Stage setup supplies the tier even when main has none; breaks: Add a Stage stays disabled after the branch is priced", () => {
+  const missing = { state: "absent" as const, tier: undefined };
+  for (const main of [missing, present("main", "db")]) {
+    const files = read(main, onBranch("release", "app"));
+    expect(shown(files, undefined, BRANCH)).toEqual({
+      services: ["app"],
+      held: false,
+      sends: "release",
+    });
+    expect(stageFilesNow(files, undefined, BRANCH).recipe.tier).toEqual(tier("release", "app"));
+  }
+  expect(shown(read(missing), undefined, BRANCH).held).toBe(true);
+});
+
 // witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };
 it("CDS-STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
   const main = present("main", "app", "search");
