@@ -120,6 +120,16 @@ export const billingFixtures = {
       tone: "low",
     },
   },
+  /** Topped-up credit 32 cents below zero while promo credit remains (an organization read 2026-12-11). */
+  "below-zero": {
+    ...base,
+    billing: {
+      ...known,
+      balance: { ...balance, credit: -0.32, promoCredit: 56.71 },
+      total: 56.39,
+      daysLeft: 56.39 / spending.runwayPerDay,
+    },
+  },
   "refill-due": {
     ...base,
     billing: {

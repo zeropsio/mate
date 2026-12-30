@@ -13,7 +13,8 @@ export interface ShareBarPart {
 /**
  * A whole split into its parts, as one bar: cost by type, a balance by where it came from, spend by
  * person. Each part is a pill as long as its share, 2 px apart, in its series colour; hovering one
- * says its name, amount and share. Empty parts are left out, and nothing renders without a total.
+ * says its name, amount and share. Empty parts are left out, and nothing renders without a total. A
+ * part below zero has no length: the legend and the label say it with its sign.
  *
  * - `label` names the whole for assistive technology, which hears every part's amount.
  * - `format` writes an amount: `formatUsd`, `formatTokens`.
@@ -31,12 +32,13 @@ function ShareBar({
   readonly format: (value: number) => string;
   readonly legend?: boolean;
 }) {
-  const visible = parts.filter((part) => part.value > 0);
+  const said = parts.filter((part) => part.value !== 0);
+  const visible = said.filter((part) => part.value > 0);
   const total = visible.reduce((sum, part) => sum + part.value, 0);
   if (total <= 0) return null;
   const bar = (
     <div
-      aria-label={`${label}: ${visible.map((part) => `${part.label} ${format(part.value)}`).join(", ")}`}
+      aria-label={`${label}: ${said.map((part) => `${part.label} ${format(part.value)}`).join(", ")}`}
       className="flex h-2 w-full min-w-0 gap-0.5"
       data-slot="share-bar"
       role="img"
@@ -79,7 +81,7 @@ function ShareBar({
     <div className="flex min-w-0 flex-col gap-3">
       {bar}
       <Legend>
-        {visible.map((part) => (
+        {said.map((part) => (
           <LegendItem
             color={part.color}
             key={part.label}

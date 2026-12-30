@@ -329,10 +329,10 @@ function CreditCard({
             parts={[
               {
                 label: "Topped up",
-                value: Math.max(0, balance.credit),
+                value: balance.credit,
                 color: "var(--color-spend-compute)",
               },
-              { label: "Promo", value: Math.max(0, balance.promoCredit), color: PROMO_COLOR },
+              { label: "Promo", value: balance.promoCredit, color: PROMO_COLOR },
             ]}
           />
         )}
