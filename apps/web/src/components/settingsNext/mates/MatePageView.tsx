@@ -36,6 +36,7 @@ export const MATE_SUB_PAGE_TITLES = {
   tools: "Tools",
   addresses: "Addresses",
   vault: "Vault",
+  entries: "Who came in",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -122,6 +123,7 @@ export interface MatePageViewProps {
   readonly services?: ReactNode;
   /** Who may ask it (`MateAsksSetting`): after How it works, what it lets other Mates do. */
   readonly asks?: ReactNode;
+  readonly entries?: ReactNode;
   /** How changes move, folded shut under Advanced (`FollowSettingsFold`), last. */
   readonly follow?: ReactNode;
   readonly costAndVersion: MateCostAndVersion;
@@ -232,6 +234,8 @@ export function MatePageView(props: MatePageViewProps) {
       {props.howItWorks}
 
       {props.asks}
+
+      {props.entries}
 
       {props.services === undefined ? null : <Section title="Services">{props.services}</Section>}
 

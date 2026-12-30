@@ -2,18 +2,39 @@
  * Settings reads the organization's activity through the account, one page at a time.
  * Each page stays demanded while the screen shows it.
  */
-import { activityPage, type ActivityPageRead } from "@t3tools/client-runtime/data";
+import {
+  activityPage,
+  initialStream,
+  organizationMembers,
+  peopleOfMembers,
+  shownProjectsAtom,
+  type ActivityPageRead,
+  type MembersRead,
+} from "@t3tools/client-runtime/data";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { hqNavigationAtom } from "~/state/zerops";
+import { hqNavigationAtom, hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
+import { useDetailDemand, useProjection } from "./accountData";
 import { useSettingsReadHost } from "./accountSettingsReads";
+import { useRecordedMateFaces } from "./mateFaces";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 
 const UNREAD: ActivityPageRead = { state: "unread" };
+
+const UNREAD_MEMBERS = Atom.make<MembersRead>({
+  fact: { kind: "unknown" },
+  coverage: "unknown",
+  stream: initialStream({ parent: null, mode: "sampled" }),
+  link: null,
+  members: [],
+  status: "loading",
+  settled: false,
+  refused: false,
+});
 
 /**
  * Whether the person's role reads no activity: an owner and an admin alone do. The role is the one
@@ -28,6 +49,43 @@ export function useActivityWithheld(): boolean {
 export function useApplicationName(): (id: string) => string | undefined {
   const apps = useAtomValue(hqNavigationAtom, ({ structure }) => structure?.apps);
   return useCallback((id) => apps?.find((app) => app.id === id)?.name, [apps]);
+}
+
+/** How a line of the organization's activity names people, Mates, projects and applications. */
+export function useActivityNames() {
+  const orgId = useAccountOrgId();
+  const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
+  useDetailDemand("organizationMembers", undefined, clientId);
+  const { members } = useProjection(
+    organizationMembers,
+    orgId === null || clientId === null ? null : { orgId, clientId },
+    UNREAD_MEMBERS,
+  );
+  const projects = useAtomValue(shownProjectsAtom, (roster) => roster.projects);
+  const mates = useRecordedMateFaces();
+  const application = useApplicationName();
+  const placements = useAtomValue(hqPlacementsAtom);
+  const placementsCurrent = useAtomValue(
+    hqPlacementStatusAtom,
+    ({ complete, live }) => complete && live,
+  );
+  return useMemo(() => {
+    const people = peopleOfMembers(members);
+    const named = new Map(projects.map((project) => [project.id, project.name]));
+    return {
+      person: (id: string) => people.get(id)?.called,
+      picture: (id: string) => people.get(id)?.avatarUrl,
+      mate: (id: string) => mates[id]?.name,
+      mateLook: (id: string) => {
+        const mate = mates[id];
+        return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
+      },
+      project: (id: string) => named.get(id),
+      application,
+      listedByHq:
+        placementsCurrent && placements !== null ? (id: string) => placements.has(id) : null,
+    };
+  }, [members, projects, mates, application, placements, placementsCurrent]);
 }
 
 /** Whose activity a screen shows: what people did, or everything. */

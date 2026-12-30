@@ -4,6 +4,8 @@ import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/Ma
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { MateServiceList } from "~/components/settingsNext/mates/MateServices";
+import { MateEntriesView } from "~/components/settingsNext/mates/MateEntries";
+import { mateEntriesFixtures } from "./mate-entries.fixtures";
 import { MateAsksSettingView } from "~/components/settingsNext/mates/MateAsksSetting";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
@@ -156,6 +158,11 @@ export function MateFlowView({
           )
         }
         whose={record.whose}
+        entries={
+          record.whose === "Yours" ? (
+            <MateEntriesView {...mateEntriesFixtures.older} section />
+          ) : undefined
+        }
         asks={
           !record.automated ? (
             <MateAsksSettingView

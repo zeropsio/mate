@@ -108,6 +108,13 @@ function lengthSaid(at: string, endedAt: string): string {
   return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
 }
 
+export function sessionReads(label: string | null) {
+  const reads = (label ?? "")
+    .split(",")
+    .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
+  return reads.length === 0 ? null : `to read ${listWords(reads)}`;
+}
+
 /** A diagnostic session's length and what the operator said it was for (HQ does not check it), as its line's note. */
 function sessionNote(entry: {
   readonly at: string;
@@ -119,16 +126,13 @@ function sessionNote(entry: {
     entry.endedAt === undefined || entry.endedAt === null
       ? null
       : lengthSaid(entry.at, entry.endedAt);
-  const reads = (entry.subjectLabel ?? "")
-    .split(",")
-    .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
-  const toRead = reads.length === 0 ? null : `to read ${listWords(reads)}`;
+  const toRead = sessionReads(entry.subjectLabel);
   const session = [length, toRead].filter((part) => part !== null).join(", ");
   return [session, entry.why].filter(Boolean).join(": ") || null;
 }
 
 /** Which way somebody came into a Mate's computer. */
-const WAYS: Readonly<Record<string, string>> = {
+export const WAYS: Readonly<Record<string, string>> = {
   ssh: "over SSH",
   zerops: "from Zerops",
   code: "in VS Code",
@@ -142,7 +146,8 @@ function lastedSaid({ at, endedAt, seenAt }: HqActivityEntry): string | null {
     : null;
 }
 
-const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+export const sentence = (words: string): string =>
+  `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 /** A visit's way and length; what no name stands for is said. */
 function visitSaid(entry: HqActivityEntry): string | null {
@@ -161,7 +166,7 @@ function triesSaid({ at, seenAt, times }: HqActivityEntry): string {
   return [tries, "It did not get in."].filter(Boolean).join(" ");
 }
 
-const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
+export const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
   ok: null,
   refused: "Refused",
   failed: "Failed",
@@ -570,7 +575,7 @@ function doerSaid(entry: HqActivityEntry, names: ActivityNames): string {
   return entry.unknownWho ? "Somebody" : activityWho(entry.actor, names);
 }
 
-function activityWho(actor: HqActivityActor, names: ActivityNames): string {
+export function activityWho(actor: HqActivityActor, names: ActivityNames): string {
   switch (actor.kind) {
     case "person":
       return names.person(actor.userId) ?? "A person";
@@ -599,6 +604,8 @@ const HAPPENED: Readonly<Record<string, (change: string) => string>> = {
   git_password_revoked: () => "A Git password was revoked",
   project_key_revoked: () => "A project's key stopped working",
 };
+
+export const bareAction = (action: string) => action.replaceAll("_", " ");
 
 function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
   const happened = entry.actor.kind === "core" ? HAPPENED[entry.action] : undefined;
@@ -648,7 +655,7 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
     case "main_rewound":
       return "moved the default branch back to an earlier commit";
     default:
-      return entry.action.replaceAll("_", " ");
+      return bareAction(entry.action);
   }
 }
 
@@ -683,7 +690,7 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
   }
 }
 
-function activityFace(actor: HqActivityActor, names: ActivityNames): ActivityFace {
+export function activityFace(actor: HqActivityActor, names: ActivityNames): ActivityFace {
   switch (actor.kind) {
     case "person":
       return {
@@ -839,14 +846,7 @@ export function activityFeed(
     at = end;
   }
 
-  const days: Array<{ key: string; at: string; items: ActivityItem[] }> = [];
-  for (const item of items) {
-    const at = item.kind === "one" ? item.line.at : item.at;
-    const key = new Date(at).toDateString();
-    const day = days.at(-1);
-    if (day?.key === key) day.items.push(item);
-    else days.push({ key, at, items: [item] });
-  }
+  const days = activityDays(items, (item) => (item.kind === "one" ? item.line.at : item.at));
 
   const open = index === -1 ? undefined : pages[index];
   const next = shown.at(-1)?.page.next ?? null;
@@ -863,4 +863,17 @@ export function activityFeed(
     stale: shown.some(({ stale }) => stale),
     tail,
   };
+}
+
+export function activityDays<T>(items: readonly T[], atOf: (item: T) => string) {
+  const days: Array<{ key: string; at: string; items: T[] }> = [];
+  for (const item of items) {
+    const at = atOf(item);
+    const key = new Date(at).toDateString();
+    const day = days.at(-1);
+    if (day?.key === key) day.items.push(item);
+    else days.push({ key, at, items: [item] });
+  }
+
+  return days;
 }

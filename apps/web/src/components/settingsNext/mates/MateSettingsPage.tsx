@@ -51,6 +51,7 @@ import { MateServiceList, useMateServices } from "./MateServices";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { FollowSettingsFold } from "~/components/zerops/FollowSettings";
 
+import { MateEntries } from "./MateEntries";
 import { MateAsksSetting } from "./MateAsksSetting";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
@@ -173,6 +174,16 @@ export function MateSettingsPage({
       return <ComingMatePage member={member} />;
     case "mate":
       if (member === undefined) return <MatePageLoading />;
+      if (sub === "entries")
+        return (
+          <MateEntries
+            key={target.projectId}
+            projectId={target.projectId}
+            groupId={groupId}
+            mate={mateKey}
+            section={false}
+          />
+        );
       return (
         <ExistingMatePage
           addresses={addresses}
@@ -464,6 +475,15 @@ function ExistingMatePage({
         )
       }
       automated={automatedKey !== undefined}
+      entries={
+        <MateEntries
+          key={projectId}
+          projectId={projectId}
+          groupId={groupId}
+          mate={mateKey}
+          section
+        />
+      }
       dialogs={
         <>
           {actions.dialogs}

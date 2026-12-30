@@ -79,20 +79,20 @@ export const HqActivityPage = Schema.Struct({
 });
 export type HqActivityPage = typeof HqActivityPage.Type;
 
-export const HqMateEntry = Schema.Struct({
+export const HqMateEntryRow = Schema.Struct({
   ...HqActivityEntry.fields,
   outcome: Schema.String,
   actor: Schema.Union([HqActivityActor, Schema.Struct({ kind: Schema.Literal("unknown") })]).pipe(
     Schema.catchDecoding(() => Effect.succeedSome({ kind: "unknown" } as const)),
   ),
 });
-export type HqMateEntry = typeof HqMateEntry.Type;
+export type HqMateEntryRow = typeof HqMateEntryRow.Type;
 
 const addedTime = Schema.NullOr(Schema.String).pipe(
   Schema.withDecodingDefaultKey(Effect.succeed(null)),
 );
 export const HqMateEntriesPage = Schema.Struct({
-  entries: Schema.Array(HqMateEntry),
+  entries: Schema.Array(HqMateEntryRow),
   next: HqActivityPage.fields.next,
   keptSince: Schema.NullOr(Schema.String),
   watchedUntil: Schema.NullOr(Schema.String),

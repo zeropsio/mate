@@ -45,7 +45,7 @@ export function makeMateEntries({
     const release = reads.demand(spec);
     const visits = () => {
       const parts = readsOfState(store.state()).fact("mateParts", key.projectId);
-      return parts.kind === "known" ? parts.value.visits : undefined;
+      if (parts.kind === "known") return parts.value.visits;
     };
     let seen = visits();
     const unsubscribe = store.subscribe(() => {

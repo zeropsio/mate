@@ -769,13 +769,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // it as the menu does.
     concept: "whether the person reads the organization's activity, and its projects' names",
     owner: [`${WEB}/zerops/useActivity.ts`],
-    answer: ["useActivityWithheld", "useApplicationName"],
+    answer: ["useActivityNames", "useActivityWithheld", "useApplicationName"],
     derive: [],
   },
   {
     concept: "who entered a Mate's server and whether the reader owns it",
     owner: [`${WEB}/zerops/useMateEntries.ts`],
     answer: ["useMateEntries", "useMateEntriesMine"],
+    derive: [],
+  },
+  {
+    // A Mate's page and its list by day render this feed; only HQ's word says that nobody came in.
+    concept: "the lines of who came into a Mate's server",
+    owner: [`${WEB}/components/settingsNext/mates/mateEntries.logic.ts`],
+    answer: ["entriesAccess", "mateEntriesFeed", "EntriesPage", "MateEntryLine"],
     derive: [],
   },
   {
@@ -3268,7 +3275,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: [
       "HqActivityActor",
       "HqActivityEntry",
-      "HqMateEntry",
+      "HqMateEntryRow",
       "HqMateEntriesPage",
       "HqAiKeyView",
       "HqChannelView",

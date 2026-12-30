@@ -6,29 +6,17 @@
  */
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
-import {
-  initialStream,
-  organizationMembers,
-  peopleOfMembers,
-  shownProjectsAtom,
-  type MembersRead,
-} from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
 import { BotIcon, ChevronRightIcon, KeyRoundIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { useRecordedMateFaces } from "~/zerops/mateFaces";
-import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
-import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
+import { useAccountOrgId } from "~/zerops/accountData";
 import {
   type ActivityShow,
+  useActivityNames,
   useActivityOpened,
   useActivityPages,
   useActivityWithheld,
-  useApplicationName,
 } from "~/zerops/useActivity";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { GitHubIcon } from "../Icons";
 import { Badge } from "../ui/badge";
@@ -62,54 +50,8 @@ import {
   useSettingsSearchTarget,
 } from "./settingsLayout";
 
-const UNREAD_MEMBERS = Atom.make<MembersRead>({
-  fact: { kind: "unknown" },
-  coverage: "unknown",
-  stream: initialStream({ parent: null, mode: "sampled" }),
-  link: null,
-  members: [],
-  status: "loading",
-  settled: false,
-  refused: false,
-});
-
-function useActivityNames(): ActivityNames {
-  const orgId = useAccountOrgId();
-  const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
-  useDetailDemand("organizationMembers", undefined, clientId);
-  const { members } = useProjection(
-    organizationMembers,
-    orgId === null || clientId === null ? null : { orgId, clientId },
-    UNREAD_MEMBERS,
-  );
-  const projects = useAtomValue(shownProjectsAtom, (roster) => roster.projects);
-  const mates = useRecordedMateFaces();
-  const application = useApplicationName();
-  const placements = useAtomValue(hqPlacementsAtom);
-  const placementsCurrent = useAtomValue(
-    hqPlacementStatusAtom,
-    ({ complete, live }) => complete && live,
-  );
-  return useMemo(() => {
-    const people = peopleOfMembers(members);
-    const named = new Map(projects.map((project) => [project.id, project.name]));
-    return {
-      person: (id) => people.get(id)?.called,
-      picture: (id) => people.get(id)?.avatarUrl,
-      mate: (id) => mates[id]?.name,
-      mateLook: (id) => {
-        const mate = mates[id];
-        return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
-      },
-      project: (id) => named.get(id),
-      application,
-      listedByHq: placementsCurrent && placements !== null ? (id) => placements.has(id) : null,
-    };
-  }, [members, projects, mates, application, placements, placementsCurrent]);
-}
-
 /** Who did it, at a row's size: a person, a Mate's face, or the mark of a hand that is no one's. */
-function Face({ face }: { readonly face: ActivityFace }) {
+export function ActivityFaceMark({ face }: { readonly face: ActivityFace }) {
   switch (face.kind) {
     case "person":
       return <PersonAvatar name={face.name} picture={face.picture} size={32} />;
@@ -180,7 +122,7 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
       <Row
         // As wide as an entry's chevron, so every time stands in one column.
         control={<span aria-hidden="true" className="size-4" />}
-        lead={<Face face={line.face} />}
+        lead={<ActivityFaceMark face={line.face} />}
         line={line.subject === null ? undefined : activityReferenceLabel(line.subject)}
         lineWraps
         meta={<At at={line.at} />}
@@ -203,7 +145,7 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
               className="size-4 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
             />
           }
-          lead={<Face face={many.face} />}
+          lead={<ActivityFaceMark face={many.face} />}
           meta={<At at={many.at} />}
           pressable
           render={<CollapsibleTrigger />}

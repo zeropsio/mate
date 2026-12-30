@@ -7,8 +7,8 @@ import { useAccountOrgId, useAccountStoreForAdapters } from "./accountData";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useMineMates } from "./mateScope";
 
-export function useMateEntriesMine(projectId: string): boolean {
-  return useMineMates()?.includes(projectId) === true;
+export function useMateEntriesMine(projectId: string): boolean | undefined {
+  return useMineMates()?.includes(projectId);
 }
 
 export function useMateEntries(projectId: string, count: number) {
