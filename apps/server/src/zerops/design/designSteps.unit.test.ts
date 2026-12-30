@@ -4154,7 +4154,7 @@ it("DG-DRAWNKEPT: A thing a person drew after an agent last saw the page is neve
   assert.notInclude(left(18), "box");
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |     : [...putAway(input, met.without, true).values()]; →     : [];
+// witness: apps/server/src/zerops/design/designSteps.ts |   return [...putAway(input, met.without, true).values()].filter(({ op }) => !back.has(op.id)); →   return [];
 it("DG-COMMANDOVER: What a person set or typed, and an agent's whole write as taken then wrote over or left out, is hers to be told of, whether the agent had read it or not; where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -5251,6 +5251,54 @@ it("DG-BACKASHERS: An agent writes a page whole from what it had, after a person
       ["h1 Cabins (page)", "p Old words (hers)", "p Last (page)"],
       ["h1 Cabins (page)", "p Old words (hers)", "p Last (page)", "p Quite new words (agent's)"],
     ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   return [...putAway(input, met.without, true).values()].filter(({ op }) => !back.has(op.id)); →   return [...putAway(input, met.without, true).values()];
+it("DG-BACKNOTCHANGED: Ana's box she took back, written back by an agent where it stood, is no change of hers: the Mate tells her nothing of where it stands, and her canvas says who brought it back; breaks: she reads that the agent changed where her box stands", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const file = "home.html";
+  const base = `<title>Home</title>\n<body>\n  <h1>Cabins</h1>\n</body>\n`;
+  const page0 = { text: base, ids: idsOf(base, "c0") };
+  const box = '<div data-name="Rectangle" class="absolute left-[200px]">Ana0</div>';
+  const steps: ReadonlyArray<Mine> = [
+    {
+      step: {
+        seat: "juno.a",
+        clock: 2,
+        file,
+        ops: [{ op: "insert", id: "s:juno.a:2:0", parent: "body", after: "c:c0:0", html: box }],
+      },
+      by: ana,
+    },
+    {
+      step: {
+        seat: "juno.a",
+        clock: 4,
+        file,
+        ops: [{ op: "undo", of: { seat: "juno.a", clock: 2 } }],
+      },
+      by: ana,
+    },
+  ];
+  const reading = fileNow(file, page0, [steps[0]!.step]).file!;
+  const page = fileNow(
+    file,
+    page0,
+    steps.map(({ step }) => step),
+  ).file!;
+  const after = reading.text;
+  const stamp = { seat: "fern", clock: 99 };
+  const asked = wishOf(
+    fewestChanges(file, [page], after, stamp).ops,
+    new Set(reading.ids.values()),
+    new Set(),
+  );
+  const judged = { file, page, steps, after, said: asked.ops, saw: -1 };
+  const said = theirsStand(judged);
+  assert.deepEqual(
+    [said.map((op) => op.op), takenBy({ ...judged, said }).map(({ op }) => op.op)],
+    [["restore"], []],
   );
 });
 

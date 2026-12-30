@@ -2151,9 +2151,11 @@ export const whoseStep = (
  */
 export const takenBy = (input: JudgedWrite): ReadonlyArray<Overwritten> => {
   const met = meetable(input);
-  return met === null || met.without === null
-    ? []
-    : [...putAway(input, met.without, true).values()];
+  if (met === null || met.without === null) return [];
+  // A thing of hers the write brings back as it was (`backAsTheirs`) takes nothing of hers: her
+  // canvas tells her who brought it back.
+  const back = new Set(input.said.flatMap((op) => (op.op === "restore" ? [op.id] : [])));
+  return [...putAway(input, met.without, true).values()].filter(({ op }) => !back.has(op.id));
 };
 
 /** Whether nothing of a person's can be judged against an agent's write (theirsStand keeps all of hers). */
@@ -2202,14 +2204,6 @@ export function judgedSteps<T extends { readonly step: OpStep; readonly by?: Des
     : [{ step: { ...stamp, file, ops: [...ops] }, by: UNSEEN_BY }, ...steps];
 }
 
-/**
- * An agent's write (`said`), less what of it would put away a change a person made that stands
- * against it: one its copy never held (her steps later than `saw`, its last put-in), or one made
- * during the work (`during`). Of the same thing her words, or a look of hers, stand; the rest of
- * the write (its other values, its things and their places) is taken. One that its copy held and
- * the write changes otherwise stands: the later. Of the agent's ops on that thing, the first whose
- * leaving out keeps hers goes; where none alone does, all its values on that thing go.
- */
 /**
  * A thing a person took away (deleted it, or took back its making) that a write puts in again with
  * the same bytes at the same place (the same parent, after the same thing or what is left of it)
@@ -2298,9 +2292,18 @@ const backAsTheirs = (input: JudgedWrite, said: ReadonlyArray<Op>): ReadonlyArra
   );
 };
 
+/** An agent's write as the law takes it (`theLaw`), with what of a person's it brings back as theirs. */
 export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> =>
   backAsTheirs(input, theLaw(input));
 
+/**
+ * An agent's write (`said`), less what of it would put away a change a person made that stands
+ * against it: one its copy never held (her steps later than `saw`, its last put-in), or one made
+ * during the work (`during`). Of the same thing her words, or a look of hers, stand; the rest of
+ * the write (its other values, its things and their places) is taken. One that its copy held and
+ * the write changes otherwise stands: the later. Of the agent's ops on that thing, the first whose
+ * leaving out keeps hers goes; where none alone does, all its values on that thing go.
+ */
 const theLaw = (input: JudgedWrite): ReadonlyArray<Op> => {
   const met = meetable(input);
   if (met === null) return input.said;
