@@ -54,7 +54,7 @@ export function DraftChip({
         render={
           <Button
             aria-label={titled}
-            className="shrink-0"
+            className="flex shrink-0"
             onClick={(press) =>
               pressDraft({ appId, number: leads, openReview, from: press.currentTarget })
             }

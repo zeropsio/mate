@@ -598,8 +598,9 @@ export function NowLine({
           </span>
         )}
         {chips.length === 0 ? null : (
-          // Its own presses over the line's: each goes to its Draft's card.
-          <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
+          // Its own presses over the line's: each goes to its Draft's card. They stand on the middle
+          // of the line, whichever it wraps to.
+          <span className="pointer-events-auto relative z-1 ms-2 inline-flex h-lh items-center gap-1 align-top">
             {chips.map((draft) => (
               <DraftChip draft={draft} key={`${draft.appId}#${draft.number}`} />
             ))}
