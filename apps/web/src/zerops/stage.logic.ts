@@ -94,11 +94,15 @@ export function stageRuleChoiceWords(
   source: string,
   name: string,
 ): { readonly title: string; readonly line: string } {
+  // `main` is the merged code, which a person never reads as a branch's name.
+  const merged = source === "main";
   return rule === "every-push"
-    ? { title: "Every push", line: `Right away, each time ${source} moves. Built-in.` }
+    ? merged
+      ? { title: "Every merge", line: "Also a push on GitHub." }
+      : { title: "Every push", line: `Right away, each time ${source} moves.` }
     : {
-        title: "Only manually",
-        line: `It stays on what it runs and shows Behind ${source} until someone presses Update ${name}.`,
+        title: "Only by hand",
+        line: `It says Out of date till someone presses Update ${name}.`,
       };
 }
 
@@ -133,7 +137,7 @@ export function stageTroubleSaid(
 export function branchProblem(branch: string): string | undefined {
   const name = branch.trim();
   if (name.length === 0) return "Name the branch.";
-  if (name === "main") return "That is main: choose main above.";
+  if (name === "main") return "That is the merged code: choose it above.";
   if (
     [...name].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f) ||
     /[\s~^:?*[\\]/.test(name) ||

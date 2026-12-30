@@ -83,7 +83,7 @@ it("CDS-STAGE-RULES: A Stage's form draws only the rules HQ offers that this bui
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts |     name.includes("..") || →     false ||
-it("CDS-STAGE-BRANCH: A branch name is refused where Git would refuse it, and main points back to the main choice; breaks: HQ answers bad_branch only after the press", () => {
+it("CDS-STAGE-BRANCH: A branch name is refused where Git would refuse it, and main points back to the merged code's choice; breaks: HQ answers bad_branch only after the press", () => {
   expect(
     ["release", "feature/a-1", "", "main", "a..b", "-x", "a b", "x.lock", "a/.b"].map(
       branchProblem,
@@ -92,7 +92,7 @@ it("CDS-STAGE-BRANCH: A branch name is refused where Git would refuse it, and ma
     undefined,
     undefined,
     "Name the branch.",
-    "That is main: choose main above.",
+    "That is the merged code: choose it above.",
     "Git does not take this as a branch name.",
     "Git does not take this as a branch name.",
     "Git does not take this as a branch name.",

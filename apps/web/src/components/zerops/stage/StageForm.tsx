@@ -101,7 +101,7 @@ function StageChoices(props: Parameters<typeof RadioGroup>[0]) {
   return <RadioGroup {...props} className="-mx-3" layout="list" />;
 }
 
-/** *Source*: main, or a branch people push to, its name under its words. */
+/** *Source*: the merged code, or a branch people push to, its name under its words. */
 export function StageSourceCard({
   source,
   branch,
@@ -134,12 +134,12 @@ export function StageSourceCard({
         value={source}
       >
         <StageChoice
-          line="The integrated work: every change after it merges in Mate. Built-in."
-          title="main"
+          line="Every change after it merges in Mate."
+          title="The merged code"
           value="main"
         />
         <StageChoice
-          line="A branch people push to outside Mate's changes, such as release. Its changes have no review in Mate."
+          line="Pushed to outside Mate, such as release, with no review here."
           title="A branch"
           value="branch"
         />
@@ -187,7 +187,7 @@ export function StageRuleCard({
     <StageFormCard
       line={
         <>
-          {`When ${source} moves, when does this Stage get it?`}
+          {`When ${source === "main" ? "a change merges" : `${source} moves`}, when does this Stage get it?`}
           {from === undefined || from === null ? null : <> {from}</>}
         </>
       }
