@@ -34,8 +34,12 @@ main() {
   echo "Setting up the Zerops Mate Connector. Connect this computer only to a Mate you trust."
   has ssh || install_linux openssh-client openssh-clients openssh openssh-client
 
-  work="$(mktemp -d)"
+  # Beside where it stays: a system may let nothing start from its folder for temporary files.
+  mkdir -p "$HOME/.zerops-mate"
+  chmod 700 "$HOME/.zerops-mate"
+  work="$(mktemp -d "$HOME/.zerops-mate/.setup.XXXXXX")"
   trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' HUP INT TERM
   get_node
   get_program || fail "The Zerops Mate Connector could not be downloaded from get.zerops.io. Nothing changed. Paste the line again in a few minutes."
   "$node" "$work/program.mjs" connect "$project" "${2:-zcp}" "${3:-}" "${4:-}" "${5:-}"
@@ -70,8 +74,6 @@ get_node() {
   mkdir "$work/node"
   tar -xzf "$work/node.tar.gz" -C "$work/node" --strip-components 1
   "$work/node/bin/node" --version >/dev/null 2>&1 || fail "The Zerops Mate Connector does not run on this system yet: Node.js does not start on it."
-  mkdir -p "$HOME/.zerops-mate"
-  chmod 700 "$HOME/.zerops-mate"
   rm -rf "$folder"
   mv "$work/node" "$folder"
 }

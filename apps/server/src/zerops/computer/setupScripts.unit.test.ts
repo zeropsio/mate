@@ -5,7 +5,7 @@ import { expect, it } from "@effect/vitest";
 
 import { CONNECTOR_RELEASES, CONNECTOR_RELEASES_HERE } from "@t3tools/shared/connectorReleases";
 
-import { NODE_DIGESTS, NODE_VERSION } from "./setupScripts.ts";
+import { NODE_DIGESTS, NODE_VERSION, renderSetup } from "./setupScripts.ts";
 
 const script = (name: string) =>
   NodeFS.readFileSync(new URL(`../../../../web/public/${name}`, import.meta.url), "utf8");
@@ -20,6 +20,19 @@ it("YC-SAMENODE: The line from the page gets the very Node.js the Mate's own set
     if (build.startsWith("win-"))
       expect(windows).toContain(`$build = '${build}'; $sum = '${digest}'`);
     else expect(unix).toContain(`build=${build} sum=${digest} ;;`);
+  }
+});
+
+// witness: apps/web/public/computer.sh | mktemp -d "$HOME/.zerops-mate/.setup.XXXXXX" → mktemp -d
+it("YC-SETUPHOME: What a setup starts before it is in its place lies in the person's own folder, never among temporary files; breaks: on a Linux that lets nothing start from there every setup says the system is not supported", () => {
+  const scripts = [
+    script("computer.sh"),
+    renderSetup("linux", { project: "P1", host: "zcp", program: Buffer.from("p") }),
+  ];
+  for (const each of scripts) {
+    const made = each.match(/\$\(mktemp[^)]*\)/g) ?? [];
+    expect(made.length).toBeGreaterThan(0);
+    for (const one of made) expect(one).toMatch(/"\$(HOME\/\.zerops-mate|base)\//);
   }
 });
 
