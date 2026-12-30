@@ -73,8 +73,8 @@ it("ED-COMMAND-NOTE: A slash command goes to the agent alone, and a note of lost
   expect(play(over).state.wakes[lostWakeId]).toMatchObject({ dueAt: T0 });
 });
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (crewCarriesOn(b.state)) return; → if (crewCarriesOn(b.state) && latest?.principal.kind === "crew") return;
-it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes no turn where its crew carries the task on", () => {
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | served === b.state.latestRunId → served !== b.state.latestRunId
+it("ED83: Lost background work wakes the agent once on the run it served and the note names the work", () => {
   const rows = [
     { steps: [...backgrounded, recovered()], text: lostNote(`“${SLEEP}”`) },
     {
@@ -95,8 +95,11 @@ it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes 
     expect(sendText(play([...woken, prepared(2), opened(2)]))).toEqual([text]);
     expect(state.runs[r(2)]).toBeUndefined();
   }
+});
 
-  const crewmate = play([
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (lost.length === 0) return; → if (lost.length === 0 || crewCarriesOn(b.state)) return;
+it("ED-CREWLOSS: A crewmate hears about lost background work on the next crew message without a turn of its own", () => {
+  const crewmate = [
     {
       command: {
         _tag: "AssignAgent",
@@ -110,12 +113,20 @@ it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes 
       by: crew,
     },
     ...backgrounded,
-    recovered(),
-  ]);
-  expect(
-    crewmate.log.filter((event) => event._tag === "WakeArmed" && event.kind === "lost-work"),
-  ).toEqual([]);
-  expect(Object.values(crewmate.state.wakes).map((wake) => wake.kind)).not.toContain("lost-work");
+  ];
+  const rows = [
+    { loss: recovered(), how: "by a restart" },
+    { loss: exited(["w1", SLEEP]), how: "when its session ended" },
+  ];
+  for (const { loss, how } of rows) {
+    const steps = [...crewmate, loss];
+    const { state } = play(steps);
+    expect(dueLostWork(Object.values(state.wakes))).toEqual([]);
+    expect(state.runs[r(2)]).toBeUndefined();
+    const next = [...steps, { command: send("next"), by: crew }, prepared(2), opened(2)];
+    expect(sendText(play(next))).toEqual([`${lostNote(`“${SLEEP}”`, how)}\n\nnext`]);
+    expect(play([...next, sent(2)]).state.wakes[lostWakeId]).toBeUndefined();
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.lostWork.ts | if (notes.length === 0 || !hearsWhere(run)) return words; → if (notes.length === 0 || hearsWhere(run)) return words;

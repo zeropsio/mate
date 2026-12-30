@@ -111,8 +111,6 @@ export const noteLostWork = (b: StepBuilder): void => {
   if (lost.length === 0) return;
   const latest = b.state.latestRunId === null ? undefined : b.state.runs[b.state.latestRunId];
   if (latest?.stopAsked != null) return;
-  // A crewmate's chat is its crew's to carry on: no turn of the engine's.
-  if (crewCarriesOn(b.state)) return;
   const hows = [...new Set(lost.map((work) => work.how!))];
   const text = hows
     .flatMap((how) => {
@@ -133,7 +131,7 @@ export const noteLostWork = (b: StepBuilder): void => {
     wakeId: lostWorkWakeId(b),
     lostRuns: [...new Set([...previous, ...runs])],
     kind: "lost-work",
-    dueAt: runPending(b.state) ? HELD_FOR_SEND : b.now,
+    dueAt: crewCarriesOn(b.state) || runPending(b.state) ? HELD_FOR_SEND : b.now,
     cron: null,
     principal: latest?.principal ?? ENGINE,
     // Its answer draws on the card of the run the work served, while that run is the latest.
@@ -202,13 +200,11 @@ export const spendLostWorkNote = (b: StepBuilder, run: RunRecord): void => {
   }
 };
 
-/**
- * A note held for a message that will not go any more fires on its own; a person's Stop's never
- * does.
- */
+/** After a Stop or in a crewmate's chat, a lost-work note waits for the next message. */
 export const releaseLostWork = (b: StepBuilder): void => {
   if (runPending(b.state)) return;
   for (const wake of [b.state.wakes[lostWorkWakeId(b)], ...cardNotes(b)]) {
+    if (wake?.kind === "lost-work" && crewCarriesOn(b.state)) continue;
     if (wake !== undefined && wake.dueAt === HELD_FOR_SEND) rearmLostWork(b, wake, b.now);
   }
 };
