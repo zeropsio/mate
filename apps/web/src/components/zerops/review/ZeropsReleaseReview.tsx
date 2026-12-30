@@ -41,6 +41,7 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
+import { countWords } from "@t3tools/shared/listWords";
 import { Fragment, use, useEffect, useId, useState, type ReactNode } from "react";
 import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
@@ -428,8 +429,8 @@ export function WhatGoesOut({
   /** Over the card's rows, where the reader's changes go out beside the team's: all or only theirs. */
   readonly filter?: ReactNode;
   /** How much goes out in one line, as the release's card says it over the rows. */
-  readonly said?: string | undefined;
-  readonly count?: string | undefined;
+  readonly said: string | undefined;
+  readonly count: string | undefined;
   /** How much goes out is still read: its line keeps its place over the rows'. */
   readonly reading?: boolean | undefined;
   readonly children: ReactNode;
@@ -1772,7 +1773,11 @@ function GitReleaseView(
       writing={!ready || checkedVersion?.error !== undefined || press.kind === "running"}
     >
       {rows.length === 0 && props.outside === undefined ? null : (
-        <WhatGoesOut count={String(rows.length)} outcome={outcome}>
+        <WhatGoesOut
+          count={String(rows.length)}
+          outcome={outcome}
+          said={rows.length === 0 ? undefined : countWords(rows.length, "change")}
+        >
           {rows.length === 0 ? null : (
             <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={rows} />
           )}
