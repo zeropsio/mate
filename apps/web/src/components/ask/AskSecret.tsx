@@ -5,7 +5,7 @@
  * write takes it, and the revealed value goes when it hides.
  */
 import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useState } from "react";
 
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -14,7 +14,7 @@ import { KEEP_HIDDEN } from "./ask.logic";
 import { Text } from "~/components/ui/text";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { secretSecondsLeft } from "./askSecret.logic";
+import { secretSecondsLeft, watchSecret } from "./askSecret.logic";
 import { CopyLine } from "~/components/ui/copy-line";
 
 /** No browser or password manager offers to save or fill what is typed here, shown or masked. */
@@ -142,17 +142,7 @@ export function AskRevealed({
   useEffect(() => {
     if (left <= 0) hide();
   }, [left]);
-  useEffect(() => {
-    const leave = () => {
-      if (document.visibilityState === "hidden" || !document.hasFocus()) hide();
-    };
-    window.addEventListener("blur", leave);
-    document.addEventListener("visibilitychange", leave);
-    return () => {
-      window.removeEventListener("blur", leave);
-      document.removeEventListener("visibilitychange", leave);
-    };
-  }, []);
+  useLayoutEffect(() => watchSecret(window, document, () => hide()).stop, []);
   return (
     <div className="grid min-w-0 gap-1.5" data-ask-revealed>
       <CopyLine label="the value" value={value} wrap />

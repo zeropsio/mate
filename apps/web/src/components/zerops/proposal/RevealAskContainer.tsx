@@ -24,7 +24,7 @@ import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -40,6 +40,8 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { useHeldFor } from "~/zerops/useHeldFor";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { canShowSecret, watchSecret } from "../../ask/askSecret.logic";
+import { KeptTimelineContext } from "../../chat/keptTimelineContext";
 import { SUDO_REFUSAL, revealRefusalWords } from "../vault/vaultGroups.logic";
 import { VaultStepUp } from "../vault/VaultStepUp";
 import { RevealAskCard } from "./RevealAskCard";
@@ -143,10 +145,37 @@ export function RevealAsk({
     reveal === undefined ||
     (!unreachable && (known ? operates === undefined : !decisionHandle.unread));
 
-  // Once the vault answered: the value revealed with the person's access, recorded, then shown.
-  const going = useRef(false);
+  const hide = () => {
+    setValue(null);
+    setPhase({ kind: "idle" });
+  };
+  const visible = use(KeptTimelineContext)?.shown ?? true;
+  const pending = useRef<ReturnType<typeof watchSecret> | null>(null);
+  const approve = useEffectEvent(() => {
+    if (decision !== undefined) return;
+    void record({
+      state: "running",
+      at: new Date().toISOString(),
+      ...(viewer === undefined ? {} : { by: viewer }),
+    });
+  });
+  useLayoutEffect(() => {
+    if (phase.kind !== "revealing" && phase.kind !== "shown") return;
+    if (!visible || !canShowSecret(document)) {
+      hide();
+      return;
+    }
+    if (phase.kind === "shown") {
+      approve();
+      return;
+    }
+    const request = watchSecret(window, document, hide);
+    pending.current = request;
+    return request.stop;
+  }, [phase.kind, visible]);
   useEffect(() => {
-    if (phase.kind !== "revealing" || going.current) return;
+    const request = pending.current;
+    if (phase.kind !== "revealing" || request === null || !request.check()) return;
     if (reveal === undefined) return;
     const found = revealTarget(view, proposal);
     if (found.kind === "reading") return;
@@ -154,8 +183,7 @@ export function RevealAsk({
       setPhase({ kind: "failed", words: found.words });
       return;
     }
-    going.current = true;
-    const firstReveal = decision === undefined;
+    pending.current = null;
     void (async () => {
       const answer = await reveal({
         projectId: proposal.projectId,
@@ -163,6 +191,7 @@ export function RevealAsk({
         scope: found.scope,
         id: found.id,
       });
+      if (!request.check()) return;
       if (!answer.ok) {
         const words = revealRefusalWords(answer.code);
         setPhase(
@@ -176,25 +205,11 @@ export function RevealAsk({
         );
         return;
       }
-      // The first reveal is the proposal's approval: a reload says to whom and when.
-      if (firstReveal) {
-        void record({
-          state: "running",
-          at: new Date().toISOString(),
-          ...(viewer === undefined ? {} : { by: viewer }),
-        });
-      }
       setValue(answer.value);
       setPhase({ kind: "shown" });
-    })().finally(() => {
-      going.current = false;
-    });
-  }, [decision, phase.kind, proposal, record, reveal, view, viewer]);
+    })();
+  }, [phase.kind, proposal, reveal, view]);
 
-  const hide = () => {
-    setValue(null);
-    setPhase({ kind: "idle" });
-  };
   const slow = useHeldFor(phase.kind === "revealing", SLOW_AFTER_MS);
   const state = revealAskState({
     phase,

@@ -164,7 +164,7 @@ export function ProposalCardContainer({
   }
   // A reveal approves nothing to run: the person sees a value, on their screen only.
   if (proposal.kind === "env.reveal")
-    return <RevealAsk environmentId={environmentId} proposal={proposal} />;
+    return <RevealAsk key={proposal.id} environmentId={environmentId} proposal={proposal} />;
   // A release is never made from the card: it opens the review.
   if (proposal.kind === "release.offer")
     return (
