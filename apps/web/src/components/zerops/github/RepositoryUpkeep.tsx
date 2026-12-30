@@ -70,7 +70,8 @@ export function RepositoryConnectDialog({
 
 /**
  * What the repository's state asks of the person, as a row's parts: its words with their mark, the
- * fix offered, and who can do it or what a press said. None while all is well.
+ * fix offered (Connect to GitHub where its code is only in Mate), and who can do it or what a press
+ * said. None while all is well.
  */
 export interface RepoStanding {
   readonly words: ReactNode;
@@ -511,7 +512,8 @@ function useRepositoryUpkeepSlots(
     </>
   );
   const standing: RepoStanding | null =
-    stateSays(state) || state.tone === "busy" || said !== null
+    // Something needs the person, a press is on its way, or there is a way on (Connect to GitHub).
+    stateSays(state) || state.tone === "busy" || said !== null || state.fix !== null
       ? {
           words: <StateWords state={state} />,
           fix: (

@@ -5,7 +5,9 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
+import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
 import { weather } from "~/design/project-code.fixtures";
+import { mirrorAuthorityLine } from "~/zerops/gitAuthority";
 import { NOW } from "~/design/time.fixtures";
 
 import { RepositoryUpkeepView } from "./github/RepositoryUpkeep";
@@ -147,4 +149,136 @@ it("MN-KEPT-SEEN: The confirm of Delete code closes once the question is asked a
     expect(button("Delete code")).toBeUndefined();
     expect(button("Delete code…")).toBeDefined();
   });
+});
+
+/** A repository page's upkeep as its frame places it: the ⋯ menu, then its standing's fix and note. */
+function upkeepHead(writes: boolean) {
+  return createElement(RepositoryUpkeepView, {
+    actions: {},
+    admin: writes,
+    authority: writes
+      ? null
+      : mirrorAuthorityLine({ kind: "refused", reason: "not_structure_writer" }),
+    apps: null,
+    dependencies: [],
+    entry: weather,
+    now: NOW,
+    onSetUpGithub: () => {},
+    orgId: "org",
+    orgName: "Org",
+    pressState: { kind: "none" },
+    project: "kettle",
+    projectName: "Kettle",
+    storage: {
+      view: { state: "withheld" },
+      offer: { kind: "refused", reason: "role" },
+      set: undefined,
+    },
+    writes,
+    children: ({ menu, standing }) =>
+      createElement("div", { "data-head": "" }, menu, standing?.fix, standing?.note),
+  });
+}
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | return input.writes ? press("Connect to GitHub", input.onConnect) : null; → return press("Connect to GitHub", input.onConnect);
+it("MN-CONNECT-OFFER: A repository kept in Mate offers Connect to GitHub… on its page to who may change remotes, and tells anyone else who can.", async () => {
+  for (const writes of [true, false])
+    await mounted(async (render) => {
+      await render(upkeepHead(writes));
+      const head = document.body.querySelector("[data-head]")!;
+      const trigger = head.querySelector<HTMLButtonElement>(
+        `[aria-label="More for ${weather.name}"]`,
+      );
+      if (trigger !== null) await act(async () => trigger.click());
+      const offered = [
+        ...head.querySelectorAll("button"),
+        ...document.querySelectorAll('[data-slot="menu-item"]'),
+      ]
+        .map((press) => press.textContent)
+        .filter((words) => words?.startsWith("Connect to GitHub"));
+      expect(offered, String(writes)).toEqual(
+        writes ? ["Connect to GitHub", "Connect to GitHub…"] : [],
+      );
+      // Who can stands where the press would.
+      expect(head.textContent?.includes("Only an Owner or Admin"), String(writes)).toBe(!writes);
+    });
+});
+
+/** A repository page's About as its frame places it: the figure with the upkeep's limit press. */
+function upkeepAbout(sets: boolean) {
+  const GiB = 2 ** 30;
+  // 4.71 GiB of 5: near the limit, where the figure says the limit's rule.
+  const usedBytes = 5_057_323_827;
+  const figure = { usedBytes, limitBytes: 5 * GiB, large: true, routeBodyLimitBytes: null };
+  return createElement(RepositoryUpkeepView, {
+    actions: {},
+    admin: sets,
+    apps: null,
+    dependencies: [],
+    entry: weather,
+    now: NOW,
+    onSetUpGithub: () => {},
+    orgId: "org",
+    orgName: "Org",
+    pressState: { kind: "none" },
+    project: "kettle",
+    projectName: "Kettle",
+    homeStorage: figure,
+    storage: {
+      view: {
+        state: "known",
+        answer: {
+          capGiB: 5,
+          usedBytes,
+          limitBytes: 5 * GiB,
+          billedGiB: 5,
+          priceUsdPer30Days: 0.1,
+        },
+        busy: false,
+        failed: false,
+      },
+      offer: sets ? { kind: "allowed" } : { kind: "refused", reason: "role" },
+      set: async () => {},
+    },
+    writes: sets,
+    children: ({ menu, storage, limit }) =>
+      createElement(
+        "div",
+        null,
+        menu,
+        createElement(
+          "div",
+          { "data-about": "" },
+          createElement(GitStorageFigure, { limit, storage: figure, view: storage }),
+        ),
+      ),
+  });
+}
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | const limitOffered = storage.offer.kind === "allowed" && storage.set !== undefined; → const limitOffered = storage.set !== undefined;
+it("MN-LIMIT-OFFER: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and, once, that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, who sets the limit does it without its price, or a nearly full repository's dialog says the limit's rule twice.", async () => {
+  for (const sets of [true, false])
+    await mounted(async (render) => {
+      await render(upkeepAbout(sets));
+      const about = document.body.querySelector("[data-about]")!;
+      const press = [...about.querySelectorAll("button")].find(
+        (each) => each.textContent === "Change limit…",
+      );
+      expect(press !== undefined, String(sets)).toBe(sets);
+      expect(about.textContent?.includes("$0.10 per 30 days"), String(sets)).toBe(sets);
+      const menu = document.body.querySelector<HTMLButtonElement>(
+        `[aria-label="More for ${weather.name}"]`,
+      );
+      if (menu !== null) await act(async () => menu.click());
+      expect(
+        [...document.querySelectorAll('[data-slot="menu-item"]')].some((item) =>
+          item.textContent?.includes("limit"),
+        ),
+      ).toBe(false);
+      if (press === undefined) return;
+      await act(async () => press.click());
+      const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+      expect(dialog).toContain("$0.10 per 30 days");
+      expect(dialog.split("At the limit a push is refused; reading still works.").length).toBe(2);
+    });
 });
