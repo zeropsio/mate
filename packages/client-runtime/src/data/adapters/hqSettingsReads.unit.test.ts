@@ -16,6 +16,7 @@ import { makeAccountSettingsReads } from "./hqSettingsReadHosts.ts";
 import { makeSettingsReads } from "./hqSettingsReads.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
 
 const hqAnswering = (status: number, body: unknown) =>
@@ -423,6 +424,7 @@ it("AD-ENTRIES-ACCESS: A missing route means HQ keeps no entries, while a missin
     [404, {}, "notKept"],
     [404, { code: "mate_not_found" }, "withheld"],
     [403, { code: "not_owner" }, "withheld"],
+    [403, {}, "withheld"],
     [403, { code: "forbidden", reason: "not_owner" }, "withheld"],
     [404, { code: "other" }, "failed"],
   ] as const) {
@@ -440,14 +442,21 @@ it("AD-ENTRIES-ACCESS: A missing route means HQ keeps no entries, while a missin
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | reads.again(pageRead({ ...key, before: null })) → void 0
-it("AD-ENTRIES-REFUSED: A refused older page withholds the Mate's newest entries too, and a page opened again after a refusal asks again", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | accessGroup: mateEntriesId({ ...key, before: null }) → accessGroup: mateEntriesId(key)
+it("AD-ENTRIES-REFUSED: A refusal on any page withholds the Mate's entries until HQ allows the read again", async () => {
+  vi.useFakeTimers();
   const store = makeAccountStore(AtomRegistry.make());
   navigation(store, 1);
   let api = hqAnswering(200, emptyPage);
   const entries = makeMateEntries({
     store,
-    api: { mateEntries: (...args) => api.mateEntries(...args) },
+    api: {
+      mateEntries: (...args) => {
+        const answer = api.mateEntries(...args);
+        api = hqAnswering(503, {});
+        return answer;
+      },
+    },
     signals: visible,
   });
   const release = entries.demand(first);
@@ -455,18 +464,57 @@ it("AD-ENTRIES-REFUSED: A refused older page withholds the Mate's newest entries
     await settled(store, mateEntriesLink(first));
     expect(pageOf(store).state).toBe("known");
     api = hqAnswering(403, { code: "forbidden", reason: "not_owner" });
-    entries.demand(second);
+    const releaseOlder = entries.demand(second);
     await settled(store, mateEntriesLink(second));
-    await settled(store, mateEntriesScope(first));
     expect(pageOf(store).state).toBe("withheld");
+    releaseOlder();
     release();
-    api = hqAnswering(200, emptyPage);
     entries.demand(first);
-    await settled(store, mateEntriesScope(first));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(streamOf(store.state(), mateEntriesLink(first)).phase).toBe("recovering");
+    expect(pageOf(store).state).toBe("withheld");
+    api = hqAnswering(200, emptyPage);
+    entries.again(first);
+    await vi.advanceTimersByTimeAsync(1);
     expect(pageOf(store).state).toBe("known");
   } finally {
     entries.close();
     store.close();
+    vi.useRealTimers();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (refused) yield* supervisor.signal("manual-retry"); → if (refused) yield* supervisor.signal("resume");
+it("AD-ENTRIES-REOPEN: Reopening a refused page after release asks HQ once, even if it still refuses", async () => {
+  vi.useFakeTimers();
+  const store = makeAccountStore(AtomRegistry.make());
+  navigation(store, 1);
+  let api = hqAnswering(403, { code: "not_owner" });
+  let calls = 0;
+  const entries = makeMateEntries({
+    store,
+    signals: visible,
+    api: {
+      mateEntries: (...args) => {
+        calls++;
+        return api.mateEntries(...args);
+      },
+    },
+  });
+  try {
+    for (const count of [1, 2, 3, 4]) {
+      if (count === 4) api = hqAnswering(200, emptyPage);
+      const release = entries.demand(first);
+      await vi.advanceTimersByTimeAsync(101);
+      expect(calls).toBe(count);
+      expect(pageOf(store).state).toBe(count === 4 ? "known" : "withheld");
+      release();
+      if (count !== 2) await vi.advanceTimersByTimeAsync(101);
+    }
+  } finally {
+    entries.close();
+    store.close();
+    vi.useRealTimers();
   }
 });
 

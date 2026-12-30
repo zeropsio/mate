@@ -128,8 +128,8 @@ it("GA33: Design state ids distinguish rows in the clone check so a new state ca
   ]);
 });
 
-// witness: scripts/check-owner-map.ts | if (names.length >= cloneTokens / 4) names.forEach(preserve); → if (names.length < cloneTokens / 4) names.forEach(preserve);
-it("GA-REGISTERS: Two long lists of different names are no clone, while a copied list is; breaks: one more name in a register is refused because another register is as long", () => {
+// witness: scripts/check-owner-map.ts | names.length === elements.length && names.length >= cloneTokens / 4 → names.length >= cloneTokens / 4
+it("GA-REGISTERS: Only a list made entirely of names can avoid a clone by renaming them", () => {
   const list = (prefix: string) =>
     `register([${Array.from({ length: 90 }, (_, index) => `${prefix}${index}`).join(", ")}]);`;
   const sources = new Map([
@@ -142,6 +142,18 @@ it("GA-REGISTERS: Two long lists of different names are no clone, while a copied
   expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([
     expect.stringContaining("Cross-file clone"),
   ]);
+
+  const mixed = (prefix: string) => {
+    const names = Array.from({ length: 38 }, (_, i) => `${prefix}${i}`);
+    return `register([${names.join(", ")}, ${"read(), ".repeat(20)}]);`;
+  };
+  sources.set(place, mixed("family"));
+  for (const prefix of ["family", "call"]) {
+    sources.set(project, mixed(prefix));
+    expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([
+      expect.stringContaining("Cross-file clone"),
+    ]);
+  }
 });
 
 // witness: scripts/check-owner-map.ts | if (finding.count > countFor(baseline[kind], key)) → if (finding.count >= countFor(baseline[kind], key))

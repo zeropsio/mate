@@ -168,10 +168,10 @@ function scan(
     MemberExpression(node) {
       if (!node.computed || node.property.type === "Literal") preserve(node.property);
     },
-    // A long list of names, as of every family or call, has one shape whatever it lists: its names tell it apart.
     ArrayExpression({ elements }) {
       const names = elements.filter((element) => element?.type === "Identifier");
-      if (names.length >= cloneTokens / 4) names.forEach(preserve);
+      if (names.length === elements.length && names.length >= cloneTokens / 4)
+        names.forEach(preserve);
     },
     // These spans need their parser's lexical context, even when they contain apparent comments.
     TemplateElement({ start, end, tail }) {

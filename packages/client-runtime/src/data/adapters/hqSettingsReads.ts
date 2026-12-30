@@ -89,6 +89,7 @@ export function makeSettingsReadHosts<Hosts extends Record<string, { readonly cl
 export interface SettingRead<F extends Family> {
   readonly family: F;
   readonly id: string;
+  readonly accessGroup?: string;
   readonly scope: ScopeKey;
   readonly link: LinkKey;
   /** HQ's answer. */
@@ -146,12 +147,32 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
     return revision?.kind === "mate-link" ? revision.sequence : 0;
   };
 
+  const failure = (cause: unknown): StreamFault => {
+    if (accessScope === "mateEntries" && cause instanceof HqError && cause.status === 403)
+      return { outcome: "authoritative-denial", message: cause.message, code: cause.code };
+    return credentialFailure(cause, accessScope);
+  };
+  const deny = (spec: SettingRead<Family>) => {
+    const withhold = (id: string) =>
+      store.dispatch({ kind: "access", family: spec.family, id, access: "denied" });
+    if (spec.accessGroup === undefined) return withhold(spec.id);
+    const publish = store.gather();
+    for (const { spec: page } of readings.values())
+      if (page.family === spec.family && page.accessGroup === spec.accessGroup) withhold(page.id);
+    publish();
+  };
+
   const demand = <F extends Family>(spec: SettingRead<F>): (() => void) => {
     if (closed) return () => {};
     const key = keyOf(spec);
     let entry = readings.get(key);
-    if (entry !== undefined) entry.count++;
-    else {
+    const refused =
+      accessScope === "mateEntries" && streamOf(store.state(), spec.link).phase === "refused";
+    if (entry !== undefined) {
+      entry.count++;
+      if (refused || (spec.accessGroup !== undefined && factOf(spec)?.access === "denied"))
+        again(spec);
+    } else {
       const made: Reading = {
         spec: spec as SettingRead<Family>,
         count: 1,
@@ -185,7 +206,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                       const answer = yield* Effect.result(
                         Effect.tryPromise({
                           try: spec.read,
-                          catch: (cause) => credentialFailure(cause, accessScope),
+                          catch: failure,
                         }),
                       ).pipe(
                         // A deadline that ends the attempt leaves the read unanswered.
@@ -203,13 +224,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                       if (Result.isFailure(answer)) {
                         // The retry must read: the value held is from before this read.
                         if (answer.failure.outcome === "transient") made.again = true;
-                        if (answer.failure.outcome === "authoritative-denial")
-                          store.dispatch({
-                            kind: "access",
-                            family: spec.family,
-                            id: spec.id,
-                            access: "denied",
-                          });
+                        if (answer.failure.outcome === "authoritative-denial") deny(spec);
                         return yield* Effect.fail(answer.failure);
                       }
                       store.dispatch({ kind: "baseline-begin", scope: spec.scope, generation });
@@ -248,6 +263,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                 Queue.offerUnsafe(changes, undefined);
               }
             };
+            if (refused) yield* supervisor.signal("manual-retry");
             return yield* supervisor.run;
           }),
         ),
