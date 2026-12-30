@@ -25,7 +25,7 @@ import {
   type CrewFilesPut,
   type CrewFilesSaved,
   type CrewSnapshot,
-  type CrewTaskHold,
+  type CrewTaskHeld,
   type CrewTaskPage,
   type CrewTaskPageInput,
 } from "@t3tools/contracts";
@@ -37,12 +37,6 @@ import type { UpdateIdleFacts } from "../../update/MateUpdateDrain.ts";
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 import { CREW_OFF_SNAPSHOT } from "./crewSnapshot.ts";
 import type { CrewTakenGive } from "./engine/crewTakenGive.ts";
-
-/** How one of the Mate's crews holds a Board task, and the take number its run was begun with. */
-export interface CrewTaskHeld {
-  readonly hold: CrewTaskHold;
-  readonly take?: number;
-}
 
 export interface CrewEngineService {
   readonly booted: Effect.Effect<void>;

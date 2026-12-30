@@ -628,6 +628,12 @@ export type CrewMissedTurn = typeof CrewMissedTurn.Type;
 export const CrewTaskHold = Schema.Literals(["works", "waits"]);
 export type CrewTaskHold = typeof CrewTaskHold.Type;
 
+/** How one of the Mate's crews holds a Board task, and the take number its run was begun with. */
+export interface CrewTaskHeld {
+  readonly hold: CrewTaskHold;
+  readonly take?: number;
+}
+
 /** The crew's latest run in any state; the run dialog takes its defaults from it. */
 export const CrewRun = Schema.Struct({
   id: CrewRunId,

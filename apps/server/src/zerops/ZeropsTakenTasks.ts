@@ -18,6 +18,7 @@ import {
   zeropsSubjectOf,
   type ChatImageAttachment,
   type ConversationAgent,
+  type CrewTaskHeld,
   type RunId,
   type ServerSettingsError,
   type TakenTaskBrief,
@@ -44,7 +45,6 @@ import {
   type TakenStanding,
   type TakenTaskAnswer,
 } from "../engine/ports.ts";
-import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { engineShellOf } from "./engineOverview.ts";
 import { taskBriefPictures, type TaskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";

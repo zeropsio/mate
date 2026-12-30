@@ -7,6 +7,7 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
+  type CrewTaskHeld,
 } from "@t3tools/contracts";
 import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -25,7 +26,6 @@ import { MateEngine } from "../engine/MateEngine.ts";
 import { TakenTasks, type TakenStanding } from "../engine/ports.ts";
 import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
-import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
 import { hqConflict } from "./testing/hqRefusals.ts";
 import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
@@ -438,7 +438,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | const held = yield* engine.taskTake(taskId); → const held = yield* Effect.andThen(stopId === undefined ? Effect.void : sendAck({ type: "task-stop-ack", taskId, stopId }), engine.taskTake(taskId));
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (held !== undefined && !(yield* release(taskId, held))) return false; → if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId }); if (held !== undefined && !(yield* release(taskId, held))) return false;
 it.effect(
   "RH18: A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release",
   () =>
@@ -730,7 +730,6 @@ it.effect(
         { status: 200, body: {} },
       ];
       const said: Array<TakenStanding["kind"]> = [];
-      const base = yield* ServerConfig.ServerConfig;
       for (const { status, body } of answers) {
         const { stillTaken } = yield* tasksAtHq((request) => {
           asked.push(`${request.method} ${request.url} ${request.headers.authorization}`);

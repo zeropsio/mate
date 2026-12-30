@@ -512,6 +512,8 @@ export interface RunRecord {
   readonly from?: {
     readonly conversationId: ConversationId;
     readonly task?: string;
+    /** HQ's number of the take `task`'s brief came with, which each word on the task names. */
+    readonly take?: number;
     /** The item its card stands in: its conversation keeps it in view while the run lives. */
     readonly item?: string;
     readonly itemId?: string;

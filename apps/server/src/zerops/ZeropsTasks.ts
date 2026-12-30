@@ -82,6 +82,7 @@ import {
   mateTaskSourceLink,
   ConversationId,
   type ConversationAgent,
+  type CrewTaskHeld,
   type MateTask,
   type MateTaskCommitAuthor,
   type MateTaskLimits,
@@ -126,7 +127,6 @@ import {
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
-import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { AUTOMATED_MODEL_SELECTION, ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { mainConversationAgent, pickReadyAgentWithoutSignIn } from "./ZeropsBootstrapModel.ts";

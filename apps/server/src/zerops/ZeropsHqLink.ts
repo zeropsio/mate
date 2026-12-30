@@ -194,7 +194,6 @@ import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
-import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import type { TakenCrewGive, TakenCrewGiveInput, TakenHeard } from "./ZeropsTakenTasks.ts";
 import { DesignLink, type DesignRelays } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
@@ -202,6 +201,7 @@ import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
   MATE_MESSAGES_PROTOCOL,
   MATE_BOARD_PROTOCOL,
+  type CrewTaskHeld,
   type MateTaskReport,
   type SessionSubject,
   TrimmedNonEmptyString,

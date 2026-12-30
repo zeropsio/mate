@@ -7674,7 +7674,7 @@ it("CD-MISSEDTURN: A task up next whose turn came while its builder's dev servic
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | state.upNext?.press.from?.task, → undefined,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | [state.upNext?.press.from, "waits"] as const, → [undefined, "waits"] as const,
 it("CD171: A crew holds the Board task its start up next is for as waiting, then its run's as worked while it works, and none once the run stopped; breaks: the Mate also works a task a crew was given, in its main conversation", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
