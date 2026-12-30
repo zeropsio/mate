@@ -119,11 +119,11 @@ export const makeStop = (
       return (begun = false) =>
         held === undefined && at === presses && isLent() && (begun || !door || door.open());
     },
-    /** What holds now, in words for the Mate; the person's Stop first. */
-    why: (): string | undefined => {
+    /** What holds now, in words for the Mate; the person's Stop first. `begun` work goes on while the door only judges. */
+    why: (begun = false): string | undefined => {
       if (held !== undefined) return STOPPED_WORDS;
       if (loan && !loan.open()) return OVER_WORDS;
-      const state = door?.why()?.state;
+      const state = begun && !door?.cuts() ? undefined : door?.why()?.state;
       return state && doorWords(state);
     },
     /** This answer goes on only while the Mate may work: files on their way, a picture not made yet. */

@@ -48,7 +48,7 @@ import { type Allowed, allowedIn, GOES_BY_IT, loanIn, save } from "./allowed.ts"
 import { type Loan, LOAN_MOST_MS } from "./loan.ts";
 import { takeLine } from "./line.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
-import { writeSettings } from "./settings.ts";
+import { readSettings, writeSettings } from "./settings.ts";
 import { partsIn, press } from "./sign.ts";
 import { stoppedIn } from "./stop.ts";
 import { digestOf } from "./update.ts";
@@ -1459,11 +1459,16 @@ const withDoor = async () => {
     };
   };
   const question = await follow(session);
-  const answer = async (fields = {}, link = session, asks = question) => {
+  const given = new Set<string>();
+  /** To the question that stands: what came in between asks a new one, as the Mate's end that starts to guard. */
+  const answer = async (fields = {}, link = session, asks = question): Promise<DoorHere> => {
+    let asked = await asks();
+    while (given.has(asked.random)) asked = await asks();
+    given.add(asked.random);
     const body = {
       projectId: "P1",
       since: null,
-      ...(await asks()),
+      ...asked,
       number: 1,
       inForce: true,
       owner: { userId: "one", since: null },
@@ -1481,7 +1486,8 @@ const withDoor = async () => {
     const response = await ask(link, "PUT", "/door/word", (stream) =>
       stream.end(JSON.stringify({ word })),
     );
-    return JSON.parse((await readAll(response)).toString()) as DoorHere;
+    const here = JSON.parse((await readAll(response)).toString()) as DoorHere;
+    return here.asks && !given.has(here.asks.random) ? answer(fields, link, asks) : here;
   };
   const close = (computer = false) => {
     const said = Buffer.from(
@@ -1560,6 +1566,36 @@ it("YC-DOORCOUNT: Counting lets work through, but after enforcement a restart wi
   expect(await refusal(runs(next, "true"))).toMatchObject({ status: 409 });
   expect((await t.answer({ number: 3 }, next, await t.follow(next))).cuts).toBe(false);
 }, 80000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (port) setTimeout(linkAnew, OLD_END_MS).unref(); → void linkAnew;
+it("YC-OLDLINK: A link made before the Mate's update, whose end there never follows the door, is made anew by itself; breaks: nobody guards the computer until it restarts, and whoever comes in works on there", async () => {
+  const mac = computer("programs");
+  const base = NodePath.join(mac.root, "../../../..");
+  const made = NodePath.join(base, "made");
+  // The Mate's end from before the door: it passes what is asked and asks nothing itself.
+  const end = `
+    import * as fs from "node:fs";
+    import * as net from "node:net";
+    fs.appendFileSync(${JSON.stringify(made)}, "x");
+    fs.rmSync(${JSON.stringify(mac.socket)}, { force: true });
+    net.createServer((from) => {
+      process.stdin.pipe(from).pipe(process.stdout);
+    }).listen(${JSON.stringify(mac.socket)});
+    process.stdin.on("end", () => process.exit());
+  `;
+  NodeFS.mkdirSync(NodePath.dirname(mac.socket), { recursive: true });
+  writeSettings(mac.root, {
+    ...readSettings(mac.root),
+    through: [process.execPath, "--input-type=module", "-e", end],
+  });
+  void mac.start();
+  await ask(await mac.link(), "GET", "/door?port=22");
+  expect(NodeFS.readFileSync(made, "utf8")).toBe("x");
+  await vi.waitFor(() => expect(NodeFS.readFileSync(made, "utf8")).toBe("xx"), {
+    interval: 500,
+    timeout: 30_000,
+  });
+}, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | gave: lastWork, →
 it("YC-DOORGAVE: The sign says from which browser the Mate last got work, as its server told it; breaks: the person sees it work and not that it is them on the phone", async () => {

@@ -44,7 +44,7 @@ export function useWantedDoor({
   const { busy, refused, run } = useComputerPress(act, `${mateName} did not answer. Try again.`);
   if (one === undefined) return null;
   const stands = doorOf(one.computer, door.key);
-  if (stands.is !== "closed") return null;
+  if (stands.is !== "closed" || stands.reasons.length === 0) return null;
   const { asked } = stands;
   return {
     id: "computer-door",

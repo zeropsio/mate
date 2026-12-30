@@ -15,7 +15,7 @@ import { askToAllow, listedName } from "@t3tools/shared/macAccess";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { doorWords } from "./wire.ts";
+import { doorWords, UPDATE_WORDS } from "./wire.ts";
 
 export const ComputerRecord = Schema.Struct({
   id: Schema.String,
@@ -30,6 +30,8 @@ export const ComputerRecord = Schema.Struct({
   key: Schema.optionalKey(Schema.String),
   /** The one it could enter with instead, once its person presses Switch: it does not come by it yet. */
   offers: Schema.optionalKey(Schema.String),
+  /** Its connector is from before the door and somebody may have come in: not used until it has updated. */
+  tooOld: Schema.optionalKey(Schema.Literal(true)),
 });
 export type ComputerRecord = typeof ComputerRecord.Type;
 
@@ -67,6 +69,8 @@ export const computerPaths = (baseDir: string) => {
     ended: (id: string) => `${dir}/${id}.ended`,
     /** What the person decided about each computer's key: let in, or taken back (`entry.ts`). */
     keys: `${dir}/keys`,
+    /** There once HQ or one of the computers said that the door is in force (`ZeropsComputerDoors`). */
+    inForce: `${dir}/door-in-force`,
     addresses: `${baseDir}/computer-addresses.json`,
   };
 };
@@ -95,6 +99,8 @@ export interface ComputerStatusReport {
     ZeropsComputer & {
       readonly id: string;
       readonly here: boolean;
+      /** `ComputerRecord.tooOld`. */
+      readonly tooOld?: true;
       /** With `blocked`: what to ask the person for, which zcp repeats. */
       readonly allow?: string;
     }
@@ -103,12 +109,13 @@ export interface ComputerStatusReport {
 
 /** One computer as `computer status` reports it. */
 export const reported = (
-  { id, computer }: Pick<ComputerRecord, "id" | "computer">,
+  { id, computer, tooOld }: Pick<ComputerRecord, "id" | "computer" | "tooOld">,
   here: boolean,
 ): ComputerStatusReport["computers"][number] => ({
   ...computer,
   id,
   here,
+  ...(tooOld ? { tooOld } : {}),
   ...(computer.apps === "blocked"
     ? { allow: askToAllow(listedName(computer.listedAs), computer.missing) }
     : {}),
@@ -191,6 +198,7 @@ export const describeComputer = (
   if (computer.loan?.over !== undefined) {
     return `${who} is connected, but the person lent it to you for a time and that is over. Do not try again: they lend it again at that computer, where Your computers, in the side panel, shows how. What you still run there goes on, and its result waits for you until then.`;
   }
+  if (computer.tooOld) return `${who} is connected. ${UPDATE_WORDS}`;
   if (computer.door?.inForce && computer.door.state !== "open")
     return `${who} is connected. ${doorWords(computer.door.state)}`;
   if (computer.level === "files") {

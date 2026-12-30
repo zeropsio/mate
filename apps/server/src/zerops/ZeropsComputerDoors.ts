@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeUtil from "node:util";
 import * as Clock from "effect/Clock";
@@ -60,6 +61,16 @@ export const browserWords = (params: URLSearchParams): string => {
   return system === undefined ? named : `${named} on ${system}`;
 };
 
+/** What HQ's word says of the organisation; the computer checks who signed it. */
+const wordInForce = (word: string): boolean | undefined => {
+  try {
+    const said = JSON.parse(Buffer.from(word.split(".")[1] ?? "", "base64url").toString("utf8"));
+    return typeof said.inForce === "boolean" ? said.inForce : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export class ZeropsComputerDoors extends Context.Service<
   ZeropsComputerDoors,
   {
@@ -92,7 +103,20 @@ export const make = ({
     const readKept = makeKeptReader(paths);
     const here = new Map<string, DoorHere>();
     const changed = yield* PubSub.sliding<void>(1);
-    const anyInForce = () => [...here.values()].some((d) => d.inForce);
+    let forced = NodeFS.existsSync(paths.inForce);
+    /** Known also while each computer is away, or too old to say it: work is given then too. */
+    const anyInForce = () =>
+      [...here.values()].some((d) => d.inForce) || (forced && readKept().computers.length > 0);
+    const keepForce = (now: boolean) => {
+      if (now === forced || (!now && [...here.values()].some((d) => d.inForce))) return;
+      forced = now;
+      try {
+        if (now) NodeFS.writeFileSync(paths.inForce, "");
+        else NodeFS.rmSync(paths.inForce, { force: true });
+      } catch {
+        // Told again after the next start, by a computer or by HQ.
+      }
+    };
     const counted = Effect.sync(() => {
       let days = 0;
       const kinds = new Map<string, number>();
@@ -109,6 +133,8 @@ export const make = ({
     const answered = new Set<string>();
     /** An HQ that takes none of it, or is away, is not asked at each call while nothing waits for it. */
     const askAgain = new Map<string, number>();
+    /** HQ may have counted their first work and its answer was lost. */
+    const unheard = new Set<string>();
     const asking = new Map<string, Fiber.Fiber<boolean>>();
     const sessions = new Map<string, Session>();
     const gave = new Map<string, { readonly from: string; at: number }>();
@@ -130,6 +156,26 @@ export const make = ({
           if (session && computerPerson(computer) === userId) yield* tellGave(session, from);
         }
       });
+    const open = (id: string) =>
+      Effect.acquireRelease(
+        Effect.promise(() => openLink(paths.socket(id))),
+        (session) => Effect.sync(() => session?.destroy()),
+      );
+    const closeForBrowser = Effect.gen(function* () {
+      const path = closingPath({ kind: "browser", number: 0, at: yield* Clock.currentTimeMillis });
+      yield* Effect.forEach(
+        readKept().computers,
+        ({ id }) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const session = yield* open(id);
+              if (session)
+                yield* Effect.tryPromise(() => askJson(session, "POST", path)).pipe(Effect.ignore);
+            }),
+          ),
+        { concurrency: "unbounded", discard: true },
+      );
+    }).pipe(Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }));
     const acts = (sessionId: string, by?: Gave) =>
       Effect.gen(function* () {
         if (by) yield* given(by);
@@ -139,10 +185,20 @@ export const make = ({
         let pending = asking.get(sessionId);
         if (!pending) {
           const check = post("acts", { sessionId }).pipe(
-            Effect.map((answer) => answer?.status === 204),
-            Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.succeed(false) }),
+            Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.undefined }),
+            Effect.flatMap((answer) => {
+              const ok = answer?.status === 200 || answer?.status === 204;
+              // HQ sends this Mate no word of it: its own computers close before the work goes.
+              const closes =
+                ok &&
+                (unheard.has(sessionId) ||
+                  (answer.body as { closes?: unknown } | undefined)?.closes === true);
+              return closes ? Effect.as(closeForBrowser, ok) : Effect.succeed(ok);
+            }),
             Effect.tap((ok) =>
               Effect.sync(() => {
+                if (ok) unheard.delete(sessionId);
+                else unheard.add(sessionId);
                 if (ok) answered.add(sessionId);
                 if (ok) askAgain.delete(sessionId);
                 else askAgain.set(sessionId, at + 60_000);
@@ -167,9 +223,9 @@ export const make = ({
         const { container } = hello;
         const silent = { status: 0, body: { code: "watcher_silent" } };
         const read = yield* Effect.promise(() => watcher.read());
-        if (read === undefined || watcher.hello !== hello) return silent;
+        if (typeof read !== "number" || watcher.hello !== hello) return silent;
         const told = yield* Effect.promise(() => watcher.told(read));
-        if (told === undefined || watcher.hello !== hello) return silent;
+        if (typeof told !== "number" || watcher.hello !== hello) return silent;
         return yield* post("word", { ...question, watcher: { container, number: told } });
       });
     const reply = (session: Session, asks: NonNullable<DoorHere["asks"]>) =>
@@ -181,13 +237,37 @@ export const make = ({
         const result =
           typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
         const code = result.code === "no_word" ? result.reason : result.code;
-        const failed = typeof code === "string" ? code : "unanswered";
+        const fails = (code: string) => askJson(session, "POST", "/door/failed", { code });
+        const { word: said } = result;
         yield* Effect.tryPromise(() =>
-          answer?.status === 200 && typeof result.word === "string"
-            ? askJson(session, "PUT", "/door/word", { word: result.word })
-            : askJson(session, "POST", "/door/failed", { code: failed }),
+          answer?.status !== 200 || typeof said !== "string"
+            ? fails(typeof code === "string" ? code : "unanswered")
+            : askJson(session, "PUT", "/door/word", { word: said }).catch((error: unknown) => {
+                // Asked for again only after a while, and the person reads why. One it leaves by is answered already.
+                if (
+                  error instanceof ComputerAnswer &&
+                  error.status === 409 &&
+                  !["gone", "owner"].includes(error.message)
+                )
+                  return fails("refused");
+                throw error;
+              }),
         ).pipe(Effect.timeout("10 seconds"));
+        if (answer?.status === 200 && typeof said === "string") hearForce(said);
       });
+    const hearForce = (word: string) => {
+      const now = wordInForce(word);
+      if (now !== undefined) keepForce(now);
+    };
+    /** A computer from before the door asks for no word, and the Mate has to know when to leave it alone. */
+    const askForce = Effect.gen(function* () {
+      while (true) {
+        const answer = yield* word({ random: NodeCrypto.randomBytes(32).toString("base64url") });
+        const said = (answer?.body as { word?: unknown } | undefined)?.word;
+        if (answer?.status === 200 && typeof said === "string") hearForce(said);
+        yield* Effect.sleep(answer?.status === 200 ? "1 hour" : "1 minute");
+      }
+    });
 
     const reported = new Set<string>();
     const report = (numbers: ReadonlyArray<number>) =>
@@ -208,11 +288,6 @@ export const make = ({
         }
       });
 
-    const open = (id: string) =>
-      Effect.acquireRelease(
-        Effect.promise(() => openLink(paths.socket(id))),
-        (session) => Effect.sync(() => session?.destroy()),
-      );
     const follow = (id: string) =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -230,6 +305,7 @@ export const make = ({
               Effect.gen(function* () {
                 const before = here.get(id);
                 here.set(id, door);
+                if (door.inForce) keepForce(true);
                 if (!NodeUtil.isDeepStrictEqual(before?.counted, door.counted))
                   yield* PubSub.publish(changed, undefined);
                 if (door.inForce) yield* report(door.closedFor);
@@ -252,7 +328,7 @@ export const make = ({
             return here.delete(id) ? PubSub.publish(changed, undefined) : Effect.void;
           }),
         ),
-        Effect.catch((error) => (error === "old" ? Effect.never : Effect.void)),
+        Effect.catch((error) => (error === "old" ? askForce : Effect.void)),
         Effect.andThen(Effect.sleep("1 second")),
         Effect.forever,
       );
@@ -286,21 +362,6 @@ export const make = ({
     });
     yield* Effect.forkScoped(watching);
 
-    const closeForBrowser = Effect.gen(function* () {
-      const path = closingPath({ kind: "browser", number: 0, at: yield* Clock.currentTimeMillis });
-      yield* Effect.forEach(
-        readKept().computers,
-        ({ id }) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const session = yield* open(id);
-              if (session)
-                yield* Effect.tryPromise(() => askJson(session, "POST", path)).pipe(Effect.ignore);
-            }),
-          ),
-        { concurrency: "unbounded", discard: true },
-      );
-    }).pipe(Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }));
     return { anyInForce, acts, closeForBrowser, counted, changes: Stream.fromPubSub(changed) };
   });
 
@@ -328,7 +389,7 @@ export const layer = Layer.effect(
         if (!response) return;
         return {
           status: response.status,
-          ...(path === "word" ? { body: yield* response.json } : {}),
+          ...(path === "word" || response.status === 200 ? { body: yield* response.json } : {}),
         };
       }).pipe(
         Effect.timeout("10 seconds"),

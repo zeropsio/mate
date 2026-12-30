@@ -12,7 +12,7 @@ import { Button } from "../ui/button";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner, SpinnerOver } from "../ui/spinner";
-import { type ComputerActed, doorOf, type DoorStands } from "./computer.logic";
+import { type ComputerActed, doorOf, type DoorStands, givesWords } from "./computer.logic";
 import { type ComputerAct, THERE, useComputerPress } from "./ZeropsComputerDetail";
 
 /** The computer settles most of what comes in by itself, sooner than anybody could read it. */
@@ -57,11 +57,16 @@ export function DoorWhy({
 }) {
   const clock = useHourClock();
   const { called, letIn: sign } = THERE[one.computer.system];
-  const why = doorWhy(stands.door.reasons, { mate: mateName, now, clock, nameOf: door?.nameOf });
+  const why = doorWhy(stands.reasons, { mate: mateName, now, clock, nameOf: door?.nameOf });
   const place = `${called.charAt(0).toUpperCase()}${called.slice(1)}`;
   return (
     <>
-      {[refused, why, one.computer.stopped === undefined ? undefined : "You stopped it there too."]
+      {[
+        refused,
+        why,
+        stands.stopped === undefined ? undefined : "You stopped it there too.",
+        stands.gives === undefined ? undefined : givesWords(stands.gives, mateName, now, clock),
+      ]
         .filter(Boolean)
         .join(" ")}
       {stands.asked === undefined ? (

@@ -60,6 +60,8 @@ export interface DoorOptions {
   ownWay?: () => string | undefined;
   /** Asks the server from this address now. The server's time of the answer, in milliseconds. */
   prove?: (address: string) => Promise<number | undefined>;
+  /** The disk lacks that the door is in force. */
+  unsaved?: (lacks: boolean) => void;
   changed?: () => void;
   now?: () => number;
   read?: (file: string) => string | undefined;
@@ -247,6 +249,9 @@ const KEEP_HELD_MS = 5 * 60_000;
 const STARTS_AGAIN_MS = 60_000;
 const KNOCK_LOOK_MS = 10_000;
 const NOT_CHECKED_LOOK_MS = 60_000;
+const GUARD_COMES_MS = 5_000;
+/** As long as a begin waits to hear who came in. */
+const UNGUARDED_MS = 20_000;
 const readFile = (file: string) => {
   try {
     return process.getBuiltinModule("node:fs").readFileSync(file, "utf8");
@@ -306,22 +311,34 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   }
   // HQ gave no Mate the number 0, so its word names everything.
   if (unreadable) record = { ...record, inForce: true, since: 0 };
+  let onDisk = record.inForce;
   let problem: string | undefined;
   let taking = false;
   let disabled = false;
   let needed = true;
   let heard = 0;
   let grace = 0;
+  /** What *Keep it open* doesn't pass over: a word asked from here on. A new browser, or time nobody could tell of one. */
+  let mustHear = heard;
+  let hears = true;
+  /** Follows the watcher for this computer and hands its closings on; without it an entry would go unheard. */
+  let guard: object | undefined;
+  let unguarded = now();
   let delay = 0,
     retry = 0;
   let pending: { random: string; since: number | null; heard: number; until: number } | undefined;
   let current: Challenge | undefined;
   let proofs = 0;
   const waiting = new Set<() => void>();
+  const keepsOpen = () => !hears && options.keepOpen?.() === true;
   const open = () =>
     !unreadable &&
-    (!record.inForce || (!needed && !problem && !disabled && !record.reasons.length && !proofs));
+    (!record.inForce ||
+      (!record.reasons.length &&
+        (keepsOpen() || (!!guard && !needed && !problem && !disabled && !proofs))));
+  const unheard = () => !guard && !keepsOpen();
   const judging = () =>
+    !!guard &&
     !problem &&
     !disabled &&
     !unreadable &&
@@ -347,8 +364,12 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     if (unreadable) return false;
     try {
       put(file, JSON.stringify(next));
+      if (next.inForce && !onDisk) options.unsaved?.(false);
+      onDisk = next.inForce;
     } catch (error) {
       if (next.inForce) {
+        // The next start would only count again.
+        if (!onDisk) options.unsaved?.(true);
         problem =
           (error as NodeJS.ErrnoException)?.code === "ENOSPC"
             ? "This " + computer + " is full."
@@ -464,10 +485,14 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     if (reason.kind !== "mate_entered" || reason.visitsMore || !reason.visits?.length) return true;
     return !reason.visits.every((visit) => passes(reason, visit, live));
   };
-  const requireWord = (until = 0) => {
+  const requireWord = (until = 0, mustBeHeard = false) => {
     grace = needed ? Math.min(grace, until) : until;
     needed = true;
     heard++;
+    if (mustBeHeard) {
+      hears = true;
+      mustHear = heard;
+    }
     retry = delay = 0;
     current = undefined;
     save(record);
@@ -491,11 +516,26 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         return notify();
       }
     }
-    requireWord(event.computer ? start + 12000 : 0);
+    requireWord(event.computer ? start + 12000 : 0, event.kind === "browser");
+  };
+  /** Whoever hands the closings on, from now until it is ended. Coming and going are closings too. */
+  const guarded = () => {
+    const mine = {};
+    guard = mine;
+    requireWord();
+    return () => {
+      if (guard !== mine) return;
+      guard = undefined;
+      unguarded = now();
+      requireWord();
+      setTimeout(notify, UNGUARDED_MS).unref();
+    };
   };
   const wants = () =>
     !disabled &&
     !taking &&
+    // Whoever comes to guard it needs a word asked after that.
+    (!!guard || !record.inForce || now() - unguarded >= GUARD_COMES_MS) &&
     (needed || record.reasons.some((r) => r.kind === "mate_knocked")) &&
     now() >= retry &&
     (!pending || now() >= pending.until);
@@ -506,12 +546,14 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     return since === null ? { random: pending.random } : { random: pending.random, since };
   };
   const failed = (code: string) => {
+    const unanswered = pending !== undefined;
     if (!pending || pending.heard === heard) {
       delay = Math.min(60_000, delay ? delay * 2 : 1000);
       retry = now() + delay;
     }
     pending = undefined;
-    if (record.inForce && needed)
+    // What the computer itself found wrong with the word says more.
+    if (record.inForce && needed && (unanswered || !problem))
       problem =
         code === "change_running" ? "A change at Zerops is still running. Trying again." : away;
     notify();
@@ -538,7 +580,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       return "HQ's answer doesn't match this question.";
     if (body.gone === true) {
       pending = undefined;
-      disabled = needed = true;
+      disabled = needed = hears = true;
       current = undefined;
       notify();
       return "gone";
@@ -565,7 +607,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       (previous?.userId !== owner?.userId ||
         (previous?.since && owner?.since && previous.since !== owner.since))
     ) {
-      disabled = needed = true;
+      disabled = needed = hears = true;
       current = undefined;
       notify();
       return "owner";
@@ -613,6 +655,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       return problem;
     }
     needed = q.heard !== heard || (record.more && !record.reasons.length);
+    if (q.heard >= mustHear) hears = false;
     if (!needed || record.more) grace = 0;
     if (current && named(current.reasons as readonly Reason[]) !== named(record.reasons))
       current = undefined;
@@ -628,6 +671,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       disabled ||
       problem ||
       proofs ||
+      unheard() ||
       !record.inForce ||
       (!record.reasons.length && stopped === null)
     )
@@ -696,7 +740,10 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         reasons,
       };
     if (judging()) return { state: "judging" as const, words: "Checking who came in.", reasons };
-    if (needed) return { state: "asking" as const, words: "Asking HQ who came in.", reasons };
+    if (unheard() && now() - unguarded >= UNGUARDED_MS)
+      return { state: "cannot" as const, words: away, reasons };
+    if (needed || unheard())
+      return { state: "asking" as const, words: "Asking HQ who came in.", reasons };
     return { state: "closed" as const, words: mate + " can't use this " + computer + ".", reasons };
   };
   const cuts = () => !open() && !judging();
@@ -716,8 +763,9 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     sight: () => {
       disabled = false;
       pending = undefined;
-      requireWord();
+      requireWord(0, true);
     },
+    guarded,
     cannotAsk: () => {
       disabled = true;
       needed = true;

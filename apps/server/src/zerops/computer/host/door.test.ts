@@ -83,6 +83,7 @@ const computer = (extra: Partial<DoorOptions> = {}) => {
       ...extra,
     });
   let door = start();
+  let unguard = door.guarded();
   const answer = (fields: object = {}, q = door.question()!) =>
     door.word(
       signed({
@@ -106,7 +107,13 @@ const computer = (extra: Partial<DoorOptions> = {}) => {
     get door() {
       return door;
     },
-    restart: () => (door = start()),
+    restart: () => {
+      door = start();
+      unguard = door.guarded();
+      return door;
+    },
+    guard: () => (unguard = door.guarded()),
+    unguard: () => unguard(),
     answer,
     ask,
     here,
@@ -131,6 +138,7 @@ it("DOOR-WORD: Only HQ's word for this Mate and this unanswered question can ope
     browsers: [],
   };
   const good = signed(body);
+  const kept = t.disk.file;
   for (const wrong of [
     signed({ ...body, random: "other" }),
     signed({ ...body, since: 0 }),
@@ -141,7 +149,7 @@ it("DOOR-WORD: Only HQ's word for this Mate and this unanswered question can ope
     signed({ ...body, reasons: null }),
   ]) {
     expect(await t.door.word(wrong)).toBeTruthy();
-    expect(t.disk.file).toBeUndefined();
+    expect(t.disk.file).toBe(kept);
   }
   expect(await t.door.word(good)).toBeUndefined();
   t.door.sight();
@@ -205,6 +213,114 @@ it("DOOR-ORDER: Work waits for a word asked after the latest closing or watcher 
   expect(t.door.open()).toBe(false);
   t.door.failed("watcher_silent");
   expect(t.door.why()?.words).toContain("Trying again");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | !!guard && !needed && !problem → !needed && !problem
+it("DOOR-GUARD: The computer is open only while somebody who hears of entries hands them on; breaks: an entry nobody tells it of, over a link from before the Mate's update or while the watcher is away, and the next work begins.", async () => {
+  const t = computer();
+  await t.answer();
+  expect(t.door.open()).toBe(true);
+  t.unguard();
+  expect(t.door.open()).toBe(false);
+  expect(t.door.cuts()).toBe(true);
+  t.time.now += 5000;
+  await t.answer();
+  expect(t.door.open()).toBe(false);
+  expect(t.door.said()).toMatchObject({ state: "asking", asked: undefined });
+  t.time.now += 15000;
+  expect(t.door.said()).toMatchObject({
+    state: "cannot",
+    words: "We can't ask who came in. Trying again.",
+  });
+  t.guard();
+  expect(t.door.open()).toBe(false);
+  await t.answer({ number: 2, reasons: [entry] });
+  expect(t.door.said()).toMatchObject({ state: "closed", reasons: [{ number: 2 }] });
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (guard !== mine) return; → if (!guard) return;
+it("DOOR-GUARDNEW: An entry while its watcher was away is heard of before anything begins, and the end of an older link changes nothing; breaks: the computer opens by a word from before whoever guards it now.", async () => {
+  const t = computer();
+  await t.answer();
+  const older = t.unguard;
+  const end = t.guard();
+  expect(t.door.open()).toBe(false);
+  const q = t.door.question()!;
+  t.guard();
+  await t.answer({}, q);
+  expect(t.door.open()).toBe(false);
+  await t.answer();
+  expect(t.door.open()).toBe(true);
+  end();
+  expect(t.door.open()).toBe(true);
+  older();
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | event.kind === "browser"); → true);
+it("DOOR-KEEPOPEN: With Keep it open a copy goes on while a colleague comes in, the watcher restarts or HQ is away; breaks: each visit cuts it, though its person said it stays open.", async () => {
+  let keep = true;
+  const t = computer({ keepOpen: () => keep });
+  await t.answer();
+  await t.door.closing({ kind: "visit", number: 2, at, way: "zerops" });
+  expect([t.door.open(), t.door.cuts()]).toEqual([true, false]);
+  t.door.question();
+  t.door.failed("watcher_silent");
+  t.unguard();
+  t.time.now += 30_000;
+  expect([t.door.open(), t.door.cuts()]).toEqual([true, false]);
+  keep = false;
+  expect(t.door.open()).toBe(false);
+  keep = true;
+  t.guard();
+  await t.answer({ number: 2, reasons: [entry] });
+  expect(t.door.open()).toBe(true);
+  t.door.closing(closing);
+  expect(t.door.open()).toBe(false);
+  const { known } = b;
+  await t.answer({
+    number: 3,
+    reasons: [{ ...change, number: 3, kind: "browser", browser: known }],
+  });
+  expect(t.door.open()).toBe(false);
+  t.door.yes(t.here());
+  expect(t.door.open()).toBe(true);
+  expect(
+    await t.answer(
+      { number: 3, owner: { ...owner, userId: "next" } },
+      (t.door.closing(change), t.door.question()!),
+    ),
+  ).toBe("owner");
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | requireWord(0, true); → requireWord();
+it("DOOR-KEEPOPENAWAY: A computer kept open that was off asks once who came before anything begins; breaks: a new browser begins work there before the computer hears of it.", async () => {
+  const t = computer({ keepOpen: () => true });
+  await t.answer();
+  t.door.sight();
+  expect(t.door.open()).toBe(false);
+  await t.answer();
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (!onDisk) options.unsaved?.(true); →
+it("DOOR-FIRSTFULL: On a full disk the first word in force holds the next start stopped until it is saved; breaks: started again, the computer only counts and is open to whoever came in.", async () => {
+  const said: boolean[] = [];
+  const t = computer({ unsaved: (lacks) => said.push(lacks) });
+  await t.answer({ inForce: false });
+  t.disk.full = true;
+  t.door.sight();
+  expect(await t.answer()).toContain("full");
+  expect(said.at(-1)).toBe(true);
+  t.disk.full = false;
+  t.door.closing(closing);
+  expect(said.at(-1)).toBe(false);
+  await t.answer();
+  t.disk.full = true;
+  said.length = 0;
+  t.door.closing(closing);
+  expect(said).toEqual([]);
 });
 
 // witness: apps/server/src/zerops/computer/host/door.ts | delay * 2 → delay
@@ -625,7 +741,7 @@ it("DOOR-FIRST: A failed first write keeps enforcement on until a fresh word can
   expect(t.restart().open()).toBe(false);
 });
 
-// witness: apps/server/src/zerops/computer/host/door.ts | if (record.inForce && needed) → if (record.inForce)
+// witness: apps/server/src/zerops/computer/host/door.ts | if (record.inForce && needed && (unanswered || !problem)) → if (record.inForce && (unanswered || !problem))
 it("DOOR-REFRESH: A failed refresh leaves an existing question answerable and a later verdict can withdraw it.", async () => {
   const t = computer();
   await t.answer();

@@ -1371,6 +1371,8 @@ export const ZeropsConnectedComputer = Schema.Struct({
   goAhead: Schema.optional(ZeropsComputerGoAhead),
   /** A newer connector is ready and starts once nothing of the person's Mates runs there. */
   updateWaits: Schema.optional(Schema.Literal(true)),
+  /** Its connector can't close for whoever comes in, and somebody may have: the Mate leaves it alone. */
+  updateNeeded: Schema.optional(Schema.Literal(true)),
   /** The app the Mate opened last, whose window the frames show. */
   app: Schema.optional(Schema.String),
   /**

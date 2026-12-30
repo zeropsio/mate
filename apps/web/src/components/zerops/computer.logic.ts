@@ -9,11 +9,17 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
-import type { ZeropsComputerDoor } from "@t3tools/contracts";
+import {
+  type ZeropsComputerDoor,
+  type ZeropsComputerDoorAsked,
+  ZeropsComputerDoorReason,
+} from "@t3tools/contracts";
 import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
 import { clockWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import type { HqMateEntriesPage } from "@t3tools/shared/hqActivity";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -73,27 +79,138 @@ export type DoorStands =
   | { readonly is: "cannot"; readonly words: string | undefined }
   | {
       readonly is: "closed";
-      readonly door: ZeropsComputerDoor;
       /** What a press here says yes to; none where only the computer itself takes it. */
-      readonly asked: ZeropsComputerDoor["asked"];
+      readonly asked: ZeropsComputerDoorAsked | undefined;
+      /** Why, and since which Stop: read from `asked` wherever there is one, so what is read is signed. */
+      readonly reasons: ReadonlyArray<ZeropsComputerDoorReason>;
+      readonly stopped: number | undefined;
+      /** What the yes gives the Mate; nothing without `asked`. */
+      readonly gives: DoorGives | undefined;
       /** It takes a yes from a browser, but not from this one. */
       readonly stranger: boolean;
     };
 
+export interface DoorGives {
+  readonly level: "files" | "programs" | "apps" | "before";
+  readonly keepOpen: boolean;
+  readonly howLong: HowLong;
+  readonly until: number | undefined;
+  /** What it was lent for is over: it is lent anew only there. */
+  readonly over: boolean;
+}
+
+const readReason = Schema.decodeUnknownOption(ZeropsComputerDoorReason);
+const readBareReason = Schema.decodeUnknownOption(
+  Schema.Struct({ number: Schema.Number, kind: Schema.String, at: Schema.String }),
+);
+const readRights = Schema.decodeUnknownOption(
+  Schema.Struct({
+    level: Schema.Literals(["files", "programs", "before"]),
+    apps: Schema.Boolean,
+    keepOpen: Schema.Boolean,
+  }),
+);
+const readEnd = Schema.decodeUnknownOption(
+  Schema.Struct({
+    kind: Schema.Literals(["work", "always"]),
+    until: Schema.optional(Schema.Number),
+    over: Schema.optional(Schema.Number),
+  }),
+);
+
+/** All of what a yes would say, for a person to read; nothing where this page can't read all of it. */
+export function readAsked(
+  asked: ZeropsComputerDoorAsked,
+):
+  | { readonly reasons: ReadonlyArray<ZeropsComputerDoorReason>; readonly gives: DoorGives }
+  | undefined {
+  const reasons = asked.reasons.flatMap((reason) => {
+    const read = readReason(reason);
+    if (Option.isSome(read)) return [read.value];
+    // One this page is too old for is told as "something changed", which a known kind would hide.
+    const bare = readBareReason(reason);
+    return Option.isSome(bare) ? [{ ...bare.value, kind: "unreadable" }] : [];
+  });
+  const rights = Option.getOrUndefined(readRights(asked.rights));
+  const end = Option.getOrUndefined(readEnd(asked.end));
+  if (reasons.length !== asked.reasons.length || rights === undefined || end === undefined)
+    return undefined;
+  return {
+    reasons,
+    gives: {
+      level: rights.level === "programs" && rights.apps ? "apps" : rights.level,
+      keepOpen: rights.keepOpen,
+      howLong: end.kind,
+      until: end.until,
+      over: end.over !== undefined,
+    },
+  };
+}
+
+const GIVES: Readonly<Record<DoorGives["level"], string>> = {
+  files: "exchange files there",
+  programs: "use your programs, files and accounts there",
+  apps: "use your programs, files, accounts and apps there",
+  before: "use it as before",
+};
+
+/** What the yes gives and until when: "Once you let it, Ellis can use your programs, files and accounts there …". */
+export function givesWords(
+  { level, keepOpen, howLong, until, over }: DoorGives,
+  mateName: string,
+  now: number,
+  clock: HourClock,
+): string {
+  if (over) return "";
+  const end =
+    howLong === "always"
+      ? "until you stop it"
+      : until === undefined
+        ? "for this work"
+        : `for this work, until ${whenWords(until, now, clock)} at the latest`;
+  return `Once you let it, ${mateName} can ${GIVES[level]} ${end}.${keepOpen ? " It stays open when somebody comes in." : ""}`;
+}
+
+/** What the update of a connector too old to close waits for. */
+export function updateNeededWords(
+  { runs, updateWaits }: Pick<ComputerView, "runs" | "updateWaits">,
+  called: string,
+): string {
+  if (updateWaits !== true) return `It updates by itself: ${called} looks for updates every hour.`;
+  const [run] = runs;
+  return runs.length === 1 && run !== undefined
+    ? `It updates by itself as soon as “${run.label}” ends.`
+    : "It updates by itself as soon as your Mates have nothing running there.";
+}
+
 /** `key` is this browser's own: nothing while it is still read. */
 export function doorOf(
-  { door }: Pick<ComputerView["computer"], "door">,
+  {
+    door,
+    stopped,
+    stoppedHere,
+  }: Pick<ComputerView["computer"], "door" | "stopped" | "stoppedHere">,
   key: string | null | undefined,
 ): DoorStands {
-  if (door === undefined || !door.inForce || door.state === "open") return { is: "open" };
+  // A Stop is lifted by the same signed yes, though nothing closed the door itself.
+  if (
+    door === undefined ||
+    !door.inForce ||
+    (door.state === "open" && stopped === undefined && (door.asked?.stopped ?? null) === null)
+  )
+    return { is: "open" };
   if (door.state === "judging" || door.state === "asking") return { is: "checking" };
   if (door.state === "cannot") return { is: "cannot", words: door.words };
   const known = key === undefined || (key !== null && door.knows.includes(key));
+  const read = door.asked === undefined || stoppedHere === true ? undefined : readAsked(door.asked);
+  const asked = known && read !== undefined ? door.asked : undefined;
   return {
     is: "closed",
-    door,
-    asked: known ? door.asked : undefined,
-    stranger: !known && door.asked !== undefined,
+    asked,
+    reasons: asked === undefined ? door.reasons : read!.reasons,
+    stopped: asked === undefined ? stopped : (asked.stopped ?? undefined),
+    gives: asked === undefined ? undefined : read!.gives,
+    stranger: !known && read !== undefined,
   };
 }
 

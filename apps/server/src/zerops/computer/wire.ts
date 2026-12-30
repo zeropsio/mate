@@ -204,6 +204,9 @@ export const CHECKING_WORDS =
   "The computer is checking who came into your Mate's server. Try once more in a minute.";
 export const CANNOT_CHECK_WORDS =
   "The computer can't find out who came into your Mate's server, so nothing starts there. Your person sees it too. Do not try again. Go on without this computer.";
+/** A connector from before the door cannot close itself, so the Mate leaves that computer alone. */
+export const UPDATE_WORDS =
+  "The program on that computer is older than your Mate, and it can't close itself when somebody comes into your Mate's server. Somebody may have, so nothing starts there until it has updated itself, which it does once nothing runs there. Do not try again. Go on without this computer.";
 /** What the Mate hears of a door that is not open, by its state. */
 export const doorWords = (state: string) =>
   state === "judging" || state === "asking"

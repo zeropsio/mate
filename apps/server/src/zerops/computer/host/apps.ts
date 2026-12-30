@@ -274,7 +274,7 @@ export interface AppsOptions {
   /** Seconds since anybody touched the Mac; macOS says it where this is left out. */
   readonly untouched?: () => Promise<number | undefined>;
   /** Why nothing may be begun here now, in words for the Mate: the person's Stop, or a loan that is over. */
-  readonly closed: () => string | undefined;
+  readonly closed: (begun?: boolean) => string | undefined;
   /** Whether the Mate's work was refused last because the computer could not note when it begins. */
   readonly unnoted?: () => boolean;
   /** Keeps the person's answer; says whether it holds, which a yes the disk refuses does not. */
@@ -935,7 +935,7 @@ export const makeApps = (options: AppsOptions) => {
       let failed: { readonly at: number; readonly code: number; readonly why: string } | undefined;
       for (const [at, one] of steps.entries()) {
         if (!wanted()) break;
-        const closed = options.closed();
+        const closed = options.closed(true);
         if (closed) {
           failed = { at, code: closedCode(), why: closed };
           break;

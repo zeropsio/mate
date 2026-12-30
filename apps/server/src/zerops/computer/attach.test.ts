@@ -8,7 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { ZeropsUserId } from "@t3tools/contracts";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 
 import { refusedWork, type Work } from "./ownWork.ts";
 import {
@@ -27,8 +27,10 @@ import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
   type Hello,
+  CANNOT_CHECK_WORDS,
   DOOR_WORDS,
   NOT_OWN_WORK_WORDS,
+  UPDATE_WORDS,
 } from "./wire.ts";
 
 const MINE = Buffer.alloc(32, 1).toString("base64");
@@ -319,10 +321,13 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 const active = { inForce: true, waits: true, cuts: false, closedFor: [] };
 const line = (value: unknown) => JSON.stringify(value) + "\n";
 const through = async (
-  mode: "old" | "active" | "counting" | "slow" | "shut",
+  mode: "old" | "active" | "counting" | "slow" | "shut" | "unwatched" | "blind" | "older",
   test: (link: {
     session: Session;
+    paths: ReturnType<typeof computerPaths>;
     seen: string[];
+    /** Each `/door?guard` the Mate's end opened, and whether it still holds. */
+    guards: boolean[];
     proofs: string[];
     closings: DoorClosing[];
     away: () => void;
@@ -331,9 +336,13 @@ const through = async (
     received: () => number;
     picture: () => void;
   }) => Promise<void>,
+  before?: (paths: ReturnType<typeof computerPaths>) => void,
 ) => {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "link-"));
   const paths = computerPaths(dir);
+  NodeFS.mkdirSync(paths.dir, { recursive: true });
+  before?.(paths);
+  const guards: boolean[] = [];
   const watch = dir + "/door";
   const proofs: string[] = [];
   const seen: string[] = [];
@@ -353,10 +362,10 @@ const through = async (
         socket.write(line({ closing: { number: ++number, kind: "visit", visit: 1, at: 1 } }));
         socket.write(line({ closing: { number: ++number, kind: "variables", at: 2 } }));
       }
-      socket.write(line({ read, number }));
+      socket.write(line(mode === "blind" ? { read, unknown: "look failed" } : { read, number }));
     });
   });
-  if (!["counting", "old", "shut"].includes(mode))
+  if (!["counting", "old", "shut", "unwatched"].includes(mode))
     await new Promise<void>((resolve, reject) =>
       watcher.once("error", reject).listen(watch, resolve),
     );
@@ -373,17 +382,23 @@ const through = async (
     stream.on("error", () => {});
     const url = new URL(headers[":path"]!, "http://computer");
     const path = url.pathname;
+    if (url.search === "?guard") {
+      const at = guards.push(true) - 1;
+      stream.on("close", () => (guards[at] = false));
+      stream.respond({ ":status": 200 });
+      return stream.write("\n");
+    }
     seen.push(path);
     if (path === "/state") return stream.end(JSON.stringify({ computer, entry: { key: MINE } }));
     if (path === "/door") {
-      if (mode === "old") {
+      if (["old", "older"].includes(mode)) {
         await wait(60);
         stream.respond({ ":status": 404 });
         return stream.end('"unknown"');
       }
       return stream.write(line(here));
     }
-    if (path === "/door/closing" && mode === "old") {
+    if (path === "/door/closing" && ["old", "older"].includes(mode)) {
       stream.respond({ ":status": 404 });
       return stream.end('"unknown"');
     }
@@ -432,7 +447,7 @@ const through = async (
     }),
   );
   const ended = attach(
-    { project: "P", id: RECORD.id, claim: true },
+    { project: "P", id: RECORD.id, claim: !NodeFS.existsSync(paths.record(RECORD.id)) },
     paths,
     () => EVA,
     link,
@@ -446,7 +461,9 @@ const through = async (
     session = (await openLink(paths.socket(RECORD.id)))!;
     await test({
       session,
+      paths,
       seen,
+      guards,
       proofs,
       closings,
       away: () => peer?.destroy(),
@@ -482,8 +499,8 @@ it("YC-BEFORE: Every closing through the watcher's read precedes the run and onl
 
 // witness: apps/server/src/zerops/computer/attach.ts | if (!waits) break; → break;
 it("YC-REWATCH: Across a watcher restart a run waits but Stop, ending a run and taking clicks back pass", () =>
-  through("active", async ({ session, seen, proofs, away, closings }) => {
-    await expect.poll(() => proofs.length).toBe(1);
+  through("active", async ({ session, seen, guards, proofs, away }) => {
+    await expect.poll(() => guards).toEqual([true]);
     away();
     const run = askJson(session, "POST", "/runs", {});
     await askJson(session, "POST", "/stop", {});
@@ -491,8 +508,9 @@ it("YC-REWATCH: Across a watcher restart a run waits but Stop, ending a run and 
     await askJson(session, "POST", "/hands", { seconds: 0 });
     await wait(300);
     expect(seen).not.toContain("/runs");
-    expect(closings).toContainEqual(expect.objectContaining({ kind: "unwatched", number: 0 }));
+    expect(guards).toEqual([false]);
     await run;
+    expect(guards).toEqual([false, true]);
     expect(proofs).toEqual(["10.0.0.5", "10.0.0.5"]);
   }));
 
@@ -512,12 +530,74 @@ it("YC-BEFOREDOOR: An older connector answers a run as before after one door req
     expect(seen).toEqual(["/state", "/door", "/runs"]);
   }));
 
+// witness: apps/server/src/zerops/computer/attach.ts | if (entered && !asked.closed) return refuse(UPDATE_WORDS); → if (false) return refuse(UPDATE_WORDS);
+it("YC-UPDATEFIRST: Once somebody comes in, a computer whose connector is from before the door starts nothing for the Mate and its record says it has to be updated; breaks: whoever took the Mate over works on through that computer", () =>
+  through("older", async ({ session, seen, close, paths }) => {
+    const run = () => askJson(session, "POST", "/runs", {});
+    expect(await run()).toEqual({});
+    // Counting ends while its link is up.
+    NodeFS.writeFileSync(paths.inForce, "");
+    expect(await run()).toEqual({});
+    close();
+    await expect.poll(() => readComputerRecords(paths).computers[0]?.tooOld).toBe(true);
+    expect(await run().catch((error: Error) => error.message)).toBe(UPDATE_WORDS);
+    expect(seen.filter((path) => path === "/runs")).toHaveLength(2);
+    // What runs there can still be ended.
+    await askJson(session, "DELETE", "/runs/x");
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | // Nobody can tell who came in before this link. → return;
+it("YC-UPDATEUNSEEN: A link of an older connector that came while the door was in force starts nothing, since nobody saw who had come in before it; breaks: an entry during a restart of the Mate opens the computer for good", () =>
+  through(
+    "older",
+    async ({ session, seen }) => {
+      const run = askJson(session, "POST", "/runs", {});
+      expect(await run.catch((error: Error) => error.message)).toBe(UPDATE_WORDS);
+      expect(seen).not.toContain("/runs");
+    },
+    ({ inForce }) => NodeFS.writeFileSync(inForce, ""),
+  ));
+
+// witness: apps/server/src/zerops/computer/attach.ts | markTooOld(false); → void markTooOld;
+it("YC-UPDATED: An updated connector's computer no longer says it has to be updated; breaks: the page asks for an update that is done", () =>
+  through(
+    "active",
+    async ({ paths }) => {
+      const still = () => readComputerRecords(paths).computers[0]?.tooOld;
+      for (let looks = 0; still() && looks < 20; looks++) await wait(50);
+      expect(still()).toBeUndefined();
+    },
+    (paths) => writeComputerRecord(paths, { ...RECORD, tooOld: true }),
+  ));
+
+// witness: apps/server/src/zerops/computer/attach.ts | if (waits && Date.now() - began >= ASKS_MS) return refuse(CANNOT_CHECK_WORDS); → if (waits && Date.now() - began >= ASKS_MS) return refuse(DOOR_WORDS);
+it("YC-NOBODYWATCHES: While nobody watches the Mate's server, or who watches it can't see who comes in, nothing starts at the computer, neither turning its apps on, and the Mate is told why after a while; breaks: the computer works for whoever came in unseen, or the Mate's work hangs without a word", async () => {
+  for (const mode of ["unwatched", "blind"] as const)
+    await through(mode, async ({ session, seen, guards }) => {
+      const said = ["/runs", "/apps"].map((path) =>
+        askJson(session, "POST", path, { on: true }).catch((error: Error) => error.message),
+      );
+      expect(await Promise.race([...said, wait(800)])).toBeUndefined();
+      const now = Date.now.bind(Date);
+      const later = vi.spyOn(Date, "now").mockImplementation(() => now() + 20_000);
+      try {
+        expect(await Promise.all(said)).toEqual([CANNOT_CHECK_WORDS, CANNOT_CHECK_WORDS]);
+      } finally {
+        later.mockRestore();
+      }
+      expect(seen).not.toContain("/runs");
+      expect(seen).not.toContain("/apps");
+      await askJson(session, "POST", "/apps", { on: false });
+      expect(guards).toEqual([]);
+    });
+});
+
 // witness: apps/server/src/zerops/computer/attach.ts | const COUNTING_MS = 250; → const COUNTING_MS = 500;
-it("YC-COUNTING: With an older loader counting reports the gap and lets a run go within a quarter second", () =>
-  through("counting", async ({ session, closings }) => {
+it("YC-COUNTING: With an older loader counting leaves the gap unguarded and lets a run go within a quarter second", () =>
+  through("counting", async ({ session, guards }) => {
     const run = askJson(session, "POST", "/runs", {});
     expect(await Promise.race([run, wait(350)])).toEqual({});
-    expect(closings).toContainEqual(expect.objectContaining({ kind: "unwatched", number: 0 }));
+    expect(guards).toEqual([]);
   }));
 
 // witness: apps/server/src/zerops/computer/attach.ts | let allowance = 256 * 1024; → let allowance = WINDOW;

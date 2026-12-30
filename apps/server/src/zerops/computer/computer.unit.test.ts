@@ -43,6 +43,8 @@ import { makeWhole, throughStreamer } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
+  CHECKING_WORDS,
+  DOOR_WORDS,
   END,
   type FileHead,
   FilesCut,
@@ -883,7 +885,7 @@ it("YC-STOPHOLDS: A Stop holds over a restart and the line pasted again until th
     expect([first.admit()(), before()]).toEqual([true, false]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/stop.ts | const at = held === undefined && isLent() ? presses : undefined; → const at = presses;
+// witness: apps/server/src/zerops/computer/host/stop.ts | const at = held === undefined && (loan?.open() ?? true) ? presses : undefined; → const at = presses;
 it("YC-STOPEARLY: What was asked for while the person's Stop held never acts, also once they let the Mate go on; breaks: a refused run starts by itself later", () =>
   withFolder(async (root) => {
     const stop = makeStop(root);
@@ -891,6 +893,17 @@ it("YC-STOPEARLY: What was asked for while the person's Stop held never acts, al
     const asked = stop.admit();
     stop.goOn(stop.held()!);
     expect([asked(), stop.admit()()]).toEqual([false, true]);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | const state = begun && !door?.cuts() ? undefined : door?.why()?.state; → const state = door?.why()?.state;
+it("YC-BEGUNGOESON: While the computer only checks who came in, what the Mate began goes on and nothing new begins; a closing ends both; breaks: each look at who came in tears a click in the middle of an app", () =>
+  withFolder(async (root) => {
+    let state: "judging" | "closed" = "judging";
+    const door = { cuts: () => state === "closed", open: () => false, why: () => ({ state }) };
+    const stop = makeStop(root, undefined, undefined, door as never);
+    expect([stop.why(), stop.why(true)]).toEqual([CHECKING_WORDS, undefined]);
+    state = "closed";
+    expect([stop.why(), stop.why(true)]).toEqual([DOOR_WORDS, DOOR_WORDS]);
   }));
 
 // witness: apps/server/src/zerops/computer/host/stop.ts | for (const one of which) one.close → for (const one of [] as Lent[]) one.close
@@ -1856,3 +1869,20 @@ it("YC-HELPER-CLI: Status and commands tell the owner how to stop a helper from 
       }
     });
   }));
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | ...(tooOld ? { updateNeeded: true as const } : {}), → ...{},
+it("YC-UPDATETOLD: The page hears which computer the Mate leaves alone until its connector updates; breaks: a person sees it connected like the others and never learns why the Mate works without it", () => {
+  const lines = { mac: "m", windows: "w", linux: "l" };
+  const says = computersState(
+    {
+      computers: [
+        { ...kept, tooOld: true },
+        { ...kept, id: "other" },
+      ],
+      unreadable: false,
+    },
+    new Map(),
+    lines,
+  );
+  expect(says.computers.map(({ updateNeeded }) => updateNeeded)).toEqual([true, undefined]);
+});

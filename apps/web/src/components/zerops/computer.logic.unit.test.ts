@@ -17,6 +17,9 @@ import {
   type ComputerActed,
   type WindowRefusal,
   doorOf,
+  givesWords,
+  readAsked,
+  updateNeededWords,
 } from "./computer.logic.ts";
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (/^win/iu.test(platform)) return "windows"; → if (/^windows/iu.test(platform)) return "windows";
@@ -320,8 +323,8 @@ it("MN-DOOR: A closed computer offers its press only to a browser it knows, and 
     numbers: [3],
     reasons: [],
     stopped: null,
-    rights: "work",
-    end: null,
+    rights: { level: "programs", apps: false, keepOpen: false },
+    end: { kind: "always" },
   };
   const door = {
     state: "closed" as const,
@@ -337,4 +340,93 @@ it("MN-DOOR: A closed computer offers its press only to a browser it knows, and 
   expect(doorOf({ door: { ...door, inForce: false } }, "mine")).toEqual({ is: "open" });
   expect(doorOf({ door: { ...door, state: "asking" } }, "mine")).toEqual({ is: "checking" });
   expect(doorOf({}, "mine")).toEqual({ is: "open" });
+});
+
+const cameIn = { number: 7, kind: "mate_entered", at: "2026-12-29T02:12:00Z" };
+const asksOf = (
+  rest: Partial<NonNullable<NonNullable<ComputerView["computer"]["door"]>["asked"]>> = {},
+) => ({
+  random: "r",
+  numbers: [7],
+  reasons: [cameIn],
+  stopped: null,
+  rights: { level: "programs", apps: true, keepOpen: false },
+  end: { kind: "work", until: new Date(2026, 11, 6, 14, 20).getTime() },
+  ...rest,
+});
+const closedBy = (rest: Parameters<typeof asksOf>[0] = {}) => ({
+  state: "closed",
+  inForce: true,
+  knows: ["mine"],
+  reasons: [cameIn],
+  asked: asksOf(rest),
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | reasons: asked === undefined ? door.reasons : read!.reasons, → reasons: door.reasons,
+it("MN-DOORSIGNED: A person reads the reasons their press signs, not others the Mate's server put beside them; breaks: they read that they deployed it, and let in whoever came in", () => {
+  const door = {
+    ...closedBy(),
+    reasons: [{ number: 7, kind: "mate_deployed", at: "2026-12-29T02:12:00Z" }],
+  };
+  expect(doorOf({ door }, "mine")).toMatchObject({ reasons: [cameIn] });
+  expect(doorOf({ door: closedBy({ stopped: 5 }) }, "mine")).toMatchObject({ stopped: 5 });
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (reasons.length !== asked.reasons.length || rights === undefined || end === undefined) → if (rights === undefined || end === undefined)
+it("MN-DOORUNREAD: What this page can't read is said to be something, or isn't pressed at all; breaks: a person says yes to a reason, a right or an end nobody showed them", () => {
+  const newer = { ...cameIn, visits: "many" };
+  expect(readAsked(asksOf({ reasons: [newer] }))?.reasons).toMatchObject([{ kind: "unreadable" }]);
+  for (const odd of [{ reasons: [cameIn, "?"] }, { rights: { level: "root" } }, { end: null }])
+    expect(doorOf({ door: closedBy(odd) }, "mine")).toMatchObject({
+      is: "closed",
+      asked: undefined,
+      stranger: false,
+    });
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | ? "until you stop it" → ? "for this work"
+it("MN-DOORGIVES: The question says what the Mate may do again and until when; breaks: a person lets it in for always, thinking of this work", () => {
+  const now = new Date(2026, 11, 5, 14, 20).getTime();
+  const words = (rest: Parameters<typeof asksOf>[0]) =>
+    givesWords(readAsked(asksOf(rest))!.gives, "Juno", now, "24-hour");
+  expect(words({})).toBe(
+    "Once you let it, Juno can use your programs, files, accounts and apps there for this work, until tomorrow 14:20 at the latest.",
+  );
+  expect(
+    words({ rights: { level: "files", apps: false, keepOpen: true }, end: { kind: "always" } }),
+  ).toBe(
+    "Once you let it, Juno can exchange files there until you stop it. It stays open when somebody comes in.",
+  );
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | (door.state === "open" && stopped === undefined && (door.asked?.stopped ?? null) === null) → door.state === "open"
+it("MN-STOPLIFTED: A Stop pressed on the page is lifted on the page, by the yes the computer takes; breaks: a person who stopped it from their phone reads Reload Mate and press again for ever", () => {
+  const door = {
+    ...closedBy({ reasons: [], numbers: [], stopped: 5 }),
+    state: "open",
+    reasons: [],
+  };
+  expect(doorOf({ door, stopped: 5 }, "mine")).toMatchObject({
+    is: "closed",
+    asked: { stopped: 5 },
+    reasons: [],
+  });
+  expect(doorOf({ door: { ...door, inForce: false }, stopped: 5 }, "mine")).toEqual({ is: "open" });
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | door.asked === undefined || stoppedHere === true ? undefined → door.asked === undefined ? undefined
+it("MN-STOPTHERE: A Stop pressed at the computer gets no press on the page; breaks: a person presses, and only then reads that it has to be there", () => {
+  const computerThere = { door: closedBy({ stopped: 5 }), stopped: 5, stoppedHere: true as const };
+  expect(doorOf(computerThere, "mine")).toMatchObject({ asked: undefined, stranger: false });
+  expect(doorOf(computerThere, "another")).toMatchObject({ asked: undefined, stranger: false });
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | return runs.length === 1 && run !== undefined → return runs.length > 5 && run !== undefined
+it("MN-UPDATENEEDED: A connector too old to close says what its update waits for; breaks: a person sees the Mate leave their Mac alone and can't tell what to end", () => {
+  const run = { id: "1", label: "npm run dev", startedAt: 0 };
+  expect(updateNeededWords({ runs: [run], updateWaits: true }, "that Mac")).toContain(
+    "“npm run dev” ends",
+  );
+  expect(updateNeededWords({ runs: [], updateWaits: true }, "that Mac")).toContain("your Mates");
+  expect(updateNeededWords({ runs: [run] }, "that Mac")).toContain("that Mac looks for updates");
 });

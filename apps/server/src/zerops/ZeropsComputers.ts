@@ -167,12 +167,13 @@ export const computersState = (
   entry?: ZeropsComputersState["entry"],
 ): ZeropsComputersState => ({
   type: "state",
-  computers: kept.computers.map(({ id, computer }) => {
+  computers: kept.computers.map(({ id, computer, tooOld }) => {
     const holds = goAhead(id);
     return {
       id,
       ...(heard.get(id) ?? quiet(computer, "asking")),
       ...(holds === undefined ? {} : { goAhead: holds }),
+      ...(tooOld ? { updateNeeded: true as const } : {}),
     };
   }),
   connect,

@@ -105,6 +105,7 @@ const onMac = async (
     /** Whether the person is at the Mac. */
     readonly atIt: (yes: boolean) => void;
   }) => Promise<void>,
+  closed: (begun?: boolean) => string | undefined = () => undefined,
 ) => {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-device-")),
@@ -141,7 +142,7 @@ const onMac = async (
       },
       goAhead,
       untouched: async () => (NodeFS.existsSync(present) ? 0 : 90),
-      closed: () => undefined,
+      closed,
       keep: () => true,
       changed: () => {
         if (made.state().apps === "on") resolve(made);
@@ -235,6 +236,19 @@ it("YC-HANDSWAIT: While the person uses the Mac the Mate looks and clicks nothin
     atIt(false);
     expect(await device("press", "Save")).toMatchObject({ code: 0 });
   }));
+
+// witness: apps/server/src/zerops/computer/host/apps.ts | const closed = options.closed(true); → const closed = options.closed();
+it("YC-STEPSGOON: Steps begun in an app are all done while the computer checks who came in; breaks: a form is left half filled at each look", () => {
+  let checks = false;
+  return onMac(
+    async ({ device, did }) => {
+      checks = true;
+      expect(await device("snapshot", "then", "read")).toMatchObject({ code: 0 });
+      expect(did()).toEqual(["snapshot", "read"]);
+    },
+    (begun) => (checks && !begun ? "It checks." : undefined),
+  );
+});
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | { who: by } → {}
 it("YC-THEIRYES: A yes written in one conversation lets only that one click; breaks: the person lets one Mate's work go on, and another conversation types under their hands", () =>

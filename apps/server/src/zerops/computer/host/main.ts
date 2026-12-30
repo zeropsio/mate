@@ -169,6 +169,9 @@ const OFFERED_EVERY_MS = 600_000;
 const FORGOTTEN_EVERY_MS = 600_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
+/** How long the Mate's end of a new link has to follow the door, and how often one that never does is linked anew. */
+const OLD_END_MS = 10_000;
+const ANEW_EVERY_MS = 600_000;
 /** How the Mate is told that the person stopped it here, or does not let it do this. */
 const STOPPED = 409;
 /** How far the hand in the Mate's folder reaches. */
@@ -409,6 +412,7 @@ const run = async (root: string): Promise<void> => {
     ownWay: () => addresses.ownWay(),
     prove: (address) => addresses.prove(address),
     changed: () => tellDoor(true),
+    unsaved: (lacks) => nextStart.lacks("door", lacks),
   });
   const addresses = ownAddresses(settings.host, door.held);
   const stop = makeStop(root, loan, nextStart, door);
@@ -647,6 +651,9 @@ const run = async (root: string): Promise<void> => {
   };
   const followers = new Set<() => void>();
   const askers = new Set<() => void>();
+  /** The followers of the Mate's end of the link; none where that end is from before the door. */
+  const ends = new Set<() => void>();
+  let anewAt = 0;
   let missed: NodeJS.Timeout | undefined;
   let cannotAsk = false;
   let cut = door.cuts();
@@ -785,9 +792,16 @@ const run = async (root: string): Promise<void> => {
   };
   let cutLink = () => {};
   let moved = false;
+  /** A link from before the Mate's update keeps its old end until it is made anew. */
+  const linkAnew = () => {
+    if (!askers.size || ends.size || Date.now() - anewAt < ANEW_EVERY_MS) return;
+    anewAt = Date.now();
+    moved = true;
+    takeWay();
+  };
   /** Links again by the way it was just given, once no answer on its way is cut by that. */
   const takeWay = () => {
-    if (!moved || busy.size > 0) return;
+    if (!moved || (busy.size > 0 && !door.cuts())) return;
     moved = false;
     cutLink();
   };
@@ -832,6 +846,7 @@ const run = async (root: string): Promise<void> => {
       changed();
     }
     tryWrite(takeNext);
+    linkAnew();
     takeWay();
     bringWaiting(serviceOf(root, settings.project));
     // A line pasted while something ran here left a new PATH: started again, the program has it.
@@ -881,7 +896,14 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, door.here());
     }
     if (route === "GET /door") {
-      // Its connector follows it too; only the Mate's server, which names its port, asks HQ.
+      // The Mate's end of the link holds this while it hears the watcher, and so guards the door.
+      if (url.searchParams.has("guard")) {
+        stream.respond({ ":status": 200 });
+        stream.write("\n");
+        stream.on("close", door.guarded());
+        return;
+      }
+      // That end follows it too; only the Mate's server, which names its port, asks HQ.
       const port = url.searchParams.get("port");
       if (port) addresses.follow(Number(port));
       if (port && cannotAsk) {
@@ -897,10 +919,12 @@ const run = async (root: string): Promise<void> => {
         stream.write(now + "\n");
       };
       followers.add(tell);
-      if (port) askers.add(tell);
+      (port ? askers : ends).add(tell);
+      if (port) setTimeout(linkAnew, OLD_END_MS).unref();
       stream.on("close", () => {
         followers.delete(tell);
         askers.delete(tell);
+        ends.delete(tell);
       });
       return tellDoor();
     }

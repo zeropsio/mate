@@ -243,8 +243,9 @@ function Glance({ one }: { readonly one: ComputerView }) {
   if (one.presence !== "here") return systemWords(one);
   const { apps, settingUp, stopped } = one.computer;
   const stands = doorOf(one.computer, undefined);
-  if (stands.is === "closed" && stands.door.reasons.length > 0)
+  if (stands.is === "closed" && stands.reasons.length > 0)
     return <StateWord tone="warning">Closed</StateWord>;
+  if (one.updateNeeded === true) return <StateWord tone="warning">Needs an update</StateWord>;
   if (stopped !== undefined) return <StateWord tone="neutral">Stopped by you</StateWord>;
   if (apps === "asking" && settingUp === true) {
     return (

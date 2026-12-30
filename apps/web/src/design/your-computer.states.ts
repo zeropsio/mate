@@ -47,6 +47,13 @@ export default {
     { id: "running-made", label: "A render running, pictures made", group: "At work" },
     { id: "update-waits", label: "A newer connector waits for what runs", group: "At work" },
     {
+      id: "update-needed",
+      label: "A connector too old to close, a run in its way",
+      group: "Closed",
+    },
+    { id: "update-needed-quiet", label: "A connector too old to close", group: "Closed" },
+    { id: "door-stop-web", label: "Stopped from the page, nobody came in", group: "Closed" },
+    {
       id: "update-asks-again",
       label: "A newer connector waits, and the Mac will ask once more",
       group: "At work",

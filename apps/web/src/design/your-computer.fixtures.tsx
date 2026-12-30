@@ -256,8 +256,8 @@ export const shutFor = (reasons: ReadonlyArray<Reason>, rest: Partial<Door> = {}
     numbers: reasons.map(({ number }) => number),
     reasons,
     stopped: null,
-    rights: null,
-    end: null,
+    rights: { level: "programs", apps: true, keepOpen: false },
+    end: { kind: "work", until: NOW + 72_000_000 },
   },
   knows: [HERE_KEY],
   ...rest,
@@ -363,7 +363,16 @@ export const yourComputerFixtures: Record<
   "door-browser": computersPage(view(shutMac(shutFor([newBrowser])))),
   "door-stranger": computersPage(view(shutMac(shutFor([entered], { knows: ["another"] })))),
   "door-stopped": computersPage(
-    view(shutMac(shutFor([entered]), {}, { stopped: NOW - 7_200_000 })),
+    view(
+      shutMac(
+        {
+          ...shutFor([entered]),
+          asked: { ...shutFor([entered]).asked!, stopped: NOW - 7_200_000 },
+        },
+        {},
+        { stopped: NOW - 7_200_000 },
+      ),
+    ),
   ),
   "door-stop-only": computersPage(
     view(shutMac(noYes(shutFor([])), {}, { stopped: NOW - 7_200_000, stoppedHere: true })),
@@ -392,6 +401,31 @@ export const yourComputerFixtures: Record<
           updateWaits: true,
         },
         "on",
+      ),
+    ),
+  ),
+  "update-needed": computersPage(
+    view(
+      mac(
+        {
+          runs: [{ id: "run-3", label: "npm run dev", startedAt: NOW - 187_200_000 }],
+          updateWaits: true,
+          updateNeeded: true,
+        },
+        "on",
+      ),
+    ),
+  ),
+  "update-needed-quiet": computersPage(view(mac({ updateNeeded: true }, "on"))),
+  "door-stop-web": computersPage(
+    view(
+      shutMac(
+        {
+          ...shutFor([], { state: "open" }),
+          asked: { ...shutFor([]).asked!, stopped: NOW - 7_200_000 },
+        },
+        {},
+        { stopped: NOW - 7_200_000 },
       ),
     ),
   ),

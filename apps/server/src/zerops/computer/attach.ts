@@ -36,11 +36,12 @@ import {
   NOT_THEIR_WORK,
   refusalWords,
   NOT_OWN_WORK,
-  CHECKING_WORDS,
+  CANNOT_CHECK_WORDS,
   DOOR_WORDS,
   NOT_OWN_WORK_WORDS,
   SESSION_WINDOW,
   socketOf,
+  UPDATE_WORDS,
   watchLink,
   WINDOW,
 } from "./wire.ts";
@@ -307,11 +308,12 @@ export const attach = async (
 
   // The first question tells the computer that it was kept; the next ones come later.
   if (!session.destroyed) session.ping(() => {});
-  const door = followDoor(session, paths, own, watchPath);
+  const door = followDoor(session, paths, hello.id, own, watchPath);
   const unwatch = watchLink(session, link, () => session.destroy());
   const look = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.
     if (wasEnded(paths, hello.id)) askJson(session, "POST", "/forget").catch(() => {});
+    door.look();
   }, ENDED_LOOK_MS);
   await ended;
   door.stop();
@@ -341,6 +343,9 @@ const COUNTING_MS = 250;
 const READ_MS = 500;
 /** As long as the computer itself holds a begin while it asks who came in. */
 const ASKS_MS = 20_000;
+/** How long the watcher may take to answer whoever guards the door by it, and how often it is asked. */
+const GUARD_READ_MS = 5_000;
+const GUARD_LOOK_MS = 10_000;
 
 /** The ping follows the bytes whose writes completed. All uploads share what the line can take in a second. */
 const pace = (session: Session) => {
@@ -396,6 +401,7 @@ const pace = (session: Session) => {
 const followDoor = (
   session: Session,
   paths: ComputerPaths,
+  id: string,
   key: string | undefined,
   path?: string,
 ) => {
@@ -406,6 +412,20 @@ const followDoor = (
   let waits = true;
   let last: DoorHere | undefined;
   let paused: Promise<void> | undefined;
+  const markTooOld = (tooOld: boolean) => {
+    const kept = readComputerRecord(paths.record(id));
+    if (!kept || kept === "unreadable" || (kept.tooOld === true) === tooOld) return;
+    const { tooOld: _, ...record } = kept;
+    writeComputerRecord(paths, tooOld ? { ...record, tooOld } : record);
+  };
+  const inForce = () => NodeFS.existsSync(paths.inForce);
+  let entered = false;
+  /** Somebody may have come in, and a connector from before the door cannot be told. */
+  const retire = () => {
+    if (!old || !inForce()) return;
+    entered = true;
+    markTooOld(true);
+  };
   const close = (path: string) => {
     const reply = askJson<DoorHere>(session, "POST", path);
     if (waits) {
@@ -419,19 +439,54 @@ const followDoor = (
     return reply;
   };
   const send = (event: DoorClosing) => {
-    if (old) return;
+    if (old) {
+      if (!event.computer) retire();
+      return;
+    }
     if (starting) starting.push(event);
     else void close(closingPath(event)).catch(() => session.destroy());
   };
   const addresses = key ? savedAddresses(paths.addresses)?.byKey?.[key] : undefined;
-  let watched = false;
+  /** Open while this end hears the watcher: the computer's door opens by itself only then (`door.guarded`). */
+  let guard: NodeHttp2.ClientHttp2Stream | undefined;
+  const leaveGuard = () => {
+    guard?.close(NodeHttp2.constants.NGHTTP2_CANCEL);
+    guard = undefined;
+  };
+  const keepGuard = () => {
+    if (guard || session.destroyed || session.closed) return;
+    const stream = session.request({ ":path": "/door?guard" });
+    guard = stream;
+    stream.on("error", () => {});
+    stream.on("close", () => {
+      if (guard === stream) guard = undefined;
+    });
+    stream.resume();
+  };
+  let stopped = false;
+  let wake = Promise.withResolvers<void>();
   const watcher = watchDoor(path, send, (hello) => {
-    if (!hello || watched) send({ number: 0, kind: "unwatched", at: Date.now() });
-    watched = !!hello;
-    if (hello && addresses) {
-      for (const address of addresses) watcher.mine(address);
+    if (hello) for (const address of addresses ?? []) watcher.mine(address);
+    else {
+      leaveGuard();
+      retire();
     }
+    wake.resolve();
   });
+  const stands = async () => {
+    await known.promise;
+    while (!old && !stopped && !session.destroyed) {
+      wake = Promise.withResolvers();
+      const { hello } = watcher;
+      const read = hello && (await watcher.read(GUARD_READ_MS));
+      if (typeof read === "number" && hello === watcher.hello) keepGuard();
+      else leaveGuard();
+      const timer = setTimeout(wake.resolve, guard ? GUARD_LOOK_MS : 1_000);
+      await wake.promise;
+      clearTimeout(timer);
+    }
+  };
+  void stands();
   const follow = async () => {
     try {
       for await (const here of doorStates(session, "/door")) {
@@ -441,13 +496,17 @@ const followDoor = (
           const queued = starting;
           starting = undefined;
           for (const event of queued) send(event);
+          markTooOld(false);
           known.resolve();
         }
       }
       session.destroy();
     } catch (error) {
-      if (error instanceof ComputerAnswer && error.status === 404) old = true;
-      else session.destroy();
+      if (error instanceof ComputerAnswer && error.status === 404) {
+        old = true;
+        // Nobody can tell who came in before this link.
+        retire();
+      } else session.destroy();
     } finally {
       starting = undefined;
       known.resolve();
@@ -456,7 +515,14 @@ const followDoor = (
   void follow();
 
   return {
-    stop: watcher.stop,
+    stop: () => {
+      stopped = true;
+      watcher.stop();
+      wake.resolve();
+    },
+    look: () => {
+      if (old && !inForce()) markTooOld((entered = false));
+    },
     pass: async (asked: NodeHttp2.ServerHttp2Stream, headers: NodeHttp2.IncomingHttpHeaders) => {
       const method = headers[":method"] ?? "GET";
       const path = headers[":path"] ?? "/";
@@ -465,6 +531,7 @@ const followDoor = (
       if (url.pathname === "/door/closing" && method === "POST") {
         await known.promise;
         if (old) {
+          retire();
           asked.respond({ ":status": 404 }, { endStream: true });
           return;
         }
@@ -473,13 +540,13 @@ const followDoor = (
         if (!asked.closed) asked.end(JSON.stringify(reply));
         return;
       }
-      const lent =
+      let lent =
         ["copy", "get", "list", "open", "device", "press", "window", "hands"].includes(first) ||
         (first === "runs" && method !== "DELETE");
 
       const began = Date.now();
-      let hands: Buffer | undefined;
-      if (first === "hands") {
+      let body: Buffer | undefined;
+      if (first === "hands" || (first === "apps" && method === "POST")) {
         const parts: Buffer[] = [];
         let size = 0;
         for await (const part of asked.iterator({
@@ -489,29 +556,40 @@ const followDoor = (
           size += part.length;
           if (size > 4096) break;
         }
-        hands = Buffer.concat(parts);
+        body = Buffer.concat(parts);
       }
-      const ends = hands && hands.length <= 4096 && JSON.parse(hands.toString()).seconds === 0;
+      const says = body && body.length <= 4096 ? JSON.parse(body.toString()) : undefined;
+      const ends = first === "hands" && says?.seconds === 0;
+      // To turn apps on is a begin, to turn them off is not.
+      if (first === "apps" && method === "POST") lent = says?.on !== false;
       if (lent && !ends) {
         await known.promise;
+        const refuse = (words: string) => {
+          asked.resume();
+          asked.respond({ ":status": 409 });
+          asked.end(JSON.stringify(words));
+        };
+        if (old && inForce()) {
+          // What it told before its answer is retired by here.
+          if (typeof (await watcher.read(READ_MS)) !== "number") retire();
+          if (entered && !asked.closed) return refuse(UPDATE_WORDS);
+        }
         while (!old && !asked.closed && !session.destroyed) {
           const attempt = Date.now();
           const left = waits ? READ_MS : COUNTING_MS - (attempt - began);
           if (left <= 0) break;
           const hello = watcher.hello;
           const read = await watcher.read(left);
-          if (read !== undefined && hello === watcher.hello) break;
-          // Closed there already, or asked about for long: who watches changes nothing of the answer.
-          if (
-            last?.cuts &&
-            (last.closedFor.length || Date.now() - began >= ASKS_MS) &&
-            !asked.closed
-          ) {
-            asked.resume();
-            asked.respond({ ":status": 409 });
-            asked.end(JSON.stringify(last.closedFor.length ? DOOR_WORDS : CHECKING_WORDS));
-            return;
+          if (typeof read === "number" && hello === watcher.hello) {
+            // Before the begin on the same link: the computer knows by then who guards it.
+            keepGuard();
+            break;
           }
+          if (read === "unknown") leaveGuard();
+          if (asked.closed) return;
+          // Closed there already: who watches changes nothing of the answer.
+          if (last?.cuts && last.closedFor.length) return refuse(DOOR_WORDS);
+          if (waits && Date.now() - began >= ASKS_MS) return refuse(CANNOT_CHECK_WORDS);
           await new Promise((resolve) =>
             setTimeout(resolve, Math.max(0, left - (Date.now() - attempt))),
           );
@@ -536,7 +614,7 @@ const followDoor = (
         const from = upload ? asked : passed;
         const to = upload ? passed : asked;
         const chunks = async function* () {
-          if (upload && hands) yield hands;
+          if (upload && body) yield body;
           yield* from as AsyncIterable<Buffer>;
         };
         for await (const chunk of chunks()) {

@@ -12,7 +12,11 @@ interface Message {
   readonly read?: string;
   readonly told?: string;
   readonly number?: number;
+  readonly unknown?: string;
 }
+
+/** A number: all up to it was handed on. `unknown`: it runs and cannot see who comes in. */
+export type WatcherRead = number | "unknown" | undefined;
 
 export const watchDoor = (
   path = "/var/lib/mate-loader/watch/door",
@@ -25,7 +29,7 @@ export const watchDoor = (
   let retry: NodeJS.Timeout | undefined;
   let sent = 0;
   const first = Promise.withResolvers<void>();
-  const pending = new Map<string, (number?: number) => void>();
+  const pending = new Map<string, (read?: WatcherRead) => void>();
   const send = (message: object) => socket.write(JSON.stringify(message) + "\n");
   const connect = () => {
     socket = NodeNet.connect(path);
@@ -57,7 +61,9 @@ export const watchDoor = (
               visit === undefined ? event : { ...event, visit: `${hello.container}:${visit}` },
             );
           } else {
-            pending.get(message.read ?? message.told ?? "")?.(message.number);
+            pending.get(message.read ?? message.told ?? "")?.(
+              message.unknown === undefined ? message.number : "unknown",
+            );
           }
         } catch {
           socket.destroy();
@@ -68,14 +74,14 @@ export const watchDoor = (
   };
   connect();
   const ask = (timeout: number, number?: number) =>
-    new Promise<number | undefined>((resolve) => {
+    new Promise<WatcherRead>((resolve) => {
       if (!hello || socket.destroyed) return resolve(undefined);
       const id = String(++sent);
       const timer = setTimeout(() => answer(), timeout);
-      const answer = (value?: number) => {
+      const answer = (value?: WatcherRead) => {
         clearTimeout(timer);
         pending.delete(id);
-        resolve(Number.isSafeInteger(value) ? value : undefined);
+        resolve(value === "unknown" || Number.isSafeInteger(value) ? value : undefined);
       };
       pending.set(id, answer);
       send(number === undefined ? { read: id } : { told: id, number });

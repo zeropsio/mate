@@ -29,6 +29,7 @@ import {
   FolderIcon,
   ImageIcon,
   ClockIcon,
+  DoorClosedIcon,
   MoonIcon,
   MousePointerClickIcon,
   RouteIcon,
@@ -57,7 +58,10 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import {
   appPlainName,
+  type DoorGives,
+  givesWords,
   makeWindowInput,
+  updateNeededWords,
   whenWords,
   type ComputerActed,
   type ComputerMay,
@@ -529,6 +533,7 @@ function StoppedRow({
   mateName,
   onAct,
   onLetIn,
+  gives,
 }: {
   /** The Stop, named by when it was pressed. */
   readonly stopped: number;
@@ -540,6 +545,8 @@ function StoppedRow({
   readonly onAct: ComputerAct;
   /** Where the computer's door is in force this browser's signed yes ends a Stop; null: only the computer does. */
   readonly onLetIn: (() => Promise<ComputerActed>) | null | undefined;
+  /** What that yes gives the Mate. */
+  readonly gives: DoorGives | undefined;
 }) {
   const clock = useHourClock();
   const { busy, refused, press, run } = useComputerPress(
@@ -576,7 +583,7 @@ function StoppedRow({
       }
       line={
         refused ??
-        `Nothing new starts there until you let it go on${onLetIn === null ? "" : ", here or"} at ${THERE[system].called}. What it changed or sent stays.${STAYS[system]}`
+        `Nothing new starts there until you let it go on${onLetIn === null ? "" : ", here or"} at ${THERE[system].called}. What it changed or sent stays.${STAYS[system]}${gives === undefined ? "" : ` ${givesWords(gives, mateName, now, clock)}`}`
       }
       lineWraps
       title={`Stopped ${at}${there ? `, at ${THERE[system].called}` : ""}`}
@@ -766,12 +773,25 @@ function RightNow({
   const stands = useDoorStands(one, door);
   // A Stop with nothing else in its way keeps its own row; both have one yes, on the door's.
   const shut =
-    here && stands.is !== "open" && (stands.is !== "closed" || stands.door.reasons.length > 0);
+    here && stands.is !== "open" && (stands.is !== "closed" || stands.reasons.length > 0);
   // Back and away again, it offers the way to connect it anew, folded.
   if (!away && again) setAgain(false);
   return (
     <PanelGroup data-zerops-computer-now={one.presence} title="Right now">
       <PanelRows>
+        <Fold show={here && one.updateNeeded === true}>
+          <Row
+            data-zerops-computer-update-needed=""
+            lead={
+              <LogoTile>
+                <DoorClosedIcon />
+              </LogoTile>
+            }
+            line={`Somebody may have come into ${mateName}'s server, and the connector there is too old to close for that. ${mateName} leaves ${THERE[one.computer.system].called} alone until it updates. ${updateNeededWords(one, THERE[one.computer.system].called)}${one.computer.asksAgain === true ? ` ${ASKS_AGAIN}` : ""}`}
+            lineWraps
+            title={`Update Mate on ${THERE[one.computer.system].called}`}
+          />
+        </Fold>
         <Fold show={shut}>
           <DoorRow
             door={door}
@@ -794,9 +814,10 @@ function RightNow({
                     ? null
                     : letIn(door, one.id, stands.asked, onAct)
               }
+              gives={stands.is === "closed" ? stands.gives : undefined}
               now={now}
               onAct={onAct}
-              stopped={stopped}
+              stopped={(stands.is === "closed" ? stands.stopped : undefined) ?? stopped}
               system={one.computer.system}
               there={one.computer.stoppedHere === true}
             />
@@ -885,7 +906,7 @@ function RightNow({
             </Fold>
           );
         })}
-        <Fold show={here && one.updateWaits === true}>
+        <Fold show={here && one.updateWaits === true && one.updateNeeded !== true}>
           <Row
             data-zerops-computer-update-waits=""
             lead={
@@ -905,6 +926,7 @@ function RightNow({
           show={
             here &&
             !shut &&
+            one.updateNeeded !== true &&
             stopped === undefined &&
             over === undefined &&
             one.app === undefined &&

@@ -104,6 +104,13 @@ const counting = {
   closedFor: [],
   counted: { days: 2, byKind: { visit: 3 } },
 };
+/** Whether it came to hold within a second. */
+const soon = (holds: () => boolean) =>
+  Effect.promise(async () => {
+    for (let looks = 0; !holds() && looks < 40; looks++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    return holds();
+  });
 const publish = (stream: NodeHttp2.ServerHttp2Stream, here: DoorHere) =>
   stream.write(JSON.stringify(here) + "\n");
 
@@ -229,6 +236,87 @@ it.live(
         ["acts", { sessionId: "a" }],
         ["acts", { sessionId: "b" }],
       ]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | return closes ? Effect.as(closeForBrowser, ok) : Effect.succeed(ok); → return Effect.succeed(ok);
+it.live(
+  "YC-NEWBROWSER: The first work from a browser HQ never saw work here waits until this Mate's own computers have closed, also when HQ's answer to it was lost before; breaks: whoever signed in elsewhere as the person has a command run on the computer before it closes",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, socket } = yield* connected;
+      const closings: NodeHttp2.ServerHttp2Stream[] = [];
+      socket.on("stream", (stream, headers) => {
+        if (headers[":path"]?.startsWith("/door/closing?")) closings.push(stream);
+        else publish(stream, { ...counting, inForce: true });
+      });
+      const answers = [{ status: 200, body: { closes: true } }, undefined, { status: 204 }];
+      const doors = yield* make({
+        paths,
+        port: 7890,
+        watch: folder + "/absent",
+        post: () => Effect.sync(() => answers.shift()),
+      });
+      yield* Effect.promise(async () => expect.poll(doors.anyInForce).toBe(true));
+      const waitsForIt = Effect.fn(function* (session: string, closed: number) {
+        const work = yield* Effect.forkScoped(doors.acts(session));
+        expect(yield* soon(() => closings.length === closed)).toBe(true);
+        expect(work.pollUnsafe()).toBeUndefined();
+        closings.at(-1)!.end(JSON.stringify(counting));
+        expect(yield* Fiber.join(work)).toBe(true);
+      });
+      yield* waitsForIt("first", 1);
+      expect(yield* doors.acts("lost")).toBe(false);
+      yield* waitsForIt("lost", 2);
+      expect(yield* doors.acts("first")).toBe(true);
+      expect(closings).toHaveLength(2);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | return fails("refused"); → return undefined;
+it.live(
+  "YC-REFUSEDWORD: A computer that refuses HQ's word is told it got none, so it asks again later and says why; breaks: it stays checking for good, or asks HQ without a pause",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, socket } = yield* connected;
+      const failed: unknown[] = [];
+      socket.on("stream", async (stream, headers) => {
+        const path = headers[":path"];
+        if (path?.startsWith("/door?"))
+          return publish(stream, { ...counting, asks: { random: "one" } });
+        const body = JSON.parse((await readAll(stream)).toString());
+        if (path === "/door/failed") failed.push(body);
+        else stream.respond({ ":status": 409 });
+        stream.end('"signed by a key it does not know"');
+      });
+      yield* make({
+        paths,
+        port: 7890,
+        watch: folder + "/absent",
+        post: () => Effect.succeed({ status: 200, body: { word: "w1.signed" } }),
+      });
+      yield* soon(() => failed.length > 0);
+      expect(failed).toEqual([{ code: "refused" }]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | (error === "old" ? askForce : Effect.void) → Effect.void
+it.live(
+  "YC-OLDFORCE: A Mate whose computers are all from before the door learns from HQ that it is in force, and knows it after a restart too; breaks: work goes on through a computer that can't close itself",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, socket } = yield* connected;
+      socket.on("stream", (stream) => {
+        stream.respond({ ":status": 404 });
+        stream.end('"unknown"');
+      });
+      const word = `w1.${Buffer.from(JSON.stringify({ inForce: true })).toString("base64url")}.s`;
+      const start = (post: Parameters<typeof make>[0]["post"]) =>
+        make({ paths, port: 7890, watch: folder + "/absent", post });
+      const doors = yield* start(() => Effect.succeed({ status: 200, body: { word } }));
+      expect(yield* soon(doors.anyInForce)).toBe(true);
+      const again = yield* start(() => Effect.undefined);
+      expect(again.anyInForce()).toBe(true);
     }).pipe(Effect.scoped),
 );
 
