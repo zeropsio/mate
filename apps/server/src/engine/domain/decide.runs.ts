@@ -54,6 +54,7 @@ import {
   cancelIdle,
   closeSession,
   sessionClosed,
+  STOP_GRACE_MS,
   stopWakeId,
   endStaleTools,
   expectAgentTurn,
@@ -666,11 +667,17 @@ export const endRun = (
   const deadline = b.state.wakes[stopWakeId(b, run)];
   if (deadline !== undefined)
     b.emit({ _tag: "WakeCancelled", wakeId: deadline.id, reason: "run ended" });
+  // Any other close under a Stop (its helpers', a failed interrupt's) says nothing of the agent.
+  const unanswered =
+    end.kind === "stopped" &&
+    source === "inferred-from-close" &&
+    run.stopAsked !== null &&
+    b.now >= run.stopAsked.at + STOP_GRACE_MS;
   b.emit({
     _tag: "RunEnded",
     runId: run.id,
     end,
-    source,
+    source: unanswered ? "stop-unanswered" : source,
     ...facts,
     ...(crew === undefined ? {} : { crew }),
     ...(recoverFirst ? { recoverFirst: true as const } : {}),

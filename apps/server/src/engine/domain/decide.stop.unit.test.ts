@@ -555,6 +555,20 @@ it("ED-STOP-BOUND: A single Stop gives the agent 45 seconds and ends the run wit
   }
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | b.now >= run.stopAsked.at + STOP_GRACE_MS → b.now < 0
+it("ED-STOP-UNANSWERED: A run whose agent let the Stop's time pass is recorded as one that did not answer, and one whose session closed at once is not; breaks: a person is told the agent ignored a Stop it never had time to answer, or never told it did", () => {
+  const asked = [...running, stop()];
+  const fire = deadline(asked);
+  const closed = settled("s1", "session.close", { kind: "ok" });
+  const sourceOf = (steps: Parameters<typeof play>[0]) => play(steps).state.runs[r(1)]?.endSource;
+  expect(sourceOf([...asked, fire, { command: closed, at: fire.at + 500 }])).toBe(
+    "stop-unanswered",
+  );
+  expect(sourceOf([...asked, fire, deadline([...asked, fire])])).toBe("stop-unanswered");
+  const failed = signal({ kind: "interrupt-failed", turn: T(1) });
+  expect(sourceOf([...asked, failed, closed])).toBe("inferred-from-close");
+});
+
 // witness: apps/server/src/engine/domain/decide.runs.ts | if (deadline !== undefined) → if (deadline !== undefined && source !== "inferred-from-restart")
 it("ED-STOP-FENCE: A second Stop closes once and an old deadline cannot stop the next run after a turn ends or the server restarts", () => {
   const asked = [...running, stop(), send("next")];

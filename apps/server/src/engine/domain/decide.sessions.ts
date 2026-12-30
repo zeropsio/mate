@@ -119,7 +119,7 @@ export const cancelIdle = (b: StepBuilder): void => {
 export const mayKeepBusySession = (reason: SessionCloseReason): boolean =>
   reason === "idle" || reason === "tools";
 
-const STOP_GRACE_MS = 45_000;
+export const STOP_GRACE_MS = 45_000;
 export const STOP_LIMIT_MS = 60_000;
 
 export const stopWakeId = (b: StepBuilder, run: RunRecord) =>
