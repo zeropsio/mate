@@ -1587,7 +1587,7 @@ it("MN101: What the person set says what the project becomes, and the summary ag
     }
     if (row.label === "made Production stays")
       expect(result.becomes.line).toBe(
-        "It stays in the menu with its Production; Delete project… under Advanced on its page deletes the rest any time.",
+        "It stays in the menu with its Production; Delete… in its Project settings deletes the rest any time.",
       );
     if (row.label === "external Production leaves")
       expect(result.goes).toContain(

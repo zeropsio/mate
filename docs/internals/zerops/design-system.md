@@ -649,8 +649,9 @@ shows the change the moment it lands.
     place, apart from any filter the head holds so it never reads as one of its choices, and
     while the sub-page shows it is the way back (`← Board`): a second press or Esc gives the page
     back, and the sub-page's next level goes up with `← <sub-page>`.
-  - One setting with a small closed set of values (how drafts start, who merges) unfolds in place
-    under its row (⌄) and saves on choice.
+  - One setting with a small closed set of values (how new work starts, who merges) is a row of
+    choice cards (`RadioCard`) under its heading on a settings page, where the value comes from and
+    its one press beside the heading; it saves on choice (who merges, naming people, with Save).
   - A quick choice while working (model, effort, access, ⋯, context) is a popover at its control,
     a bottom menu on touch, and never navigates.
   - A place the app bar names (the project, the Mate) is a card under the pointer: its head goes to

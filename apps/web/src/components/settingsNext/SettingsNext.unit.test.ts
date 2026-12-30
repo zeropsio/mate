@@ -119,48 +119,12 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
   });
 });
 
-/** The overview's presses, under its project settings, as drawn now. */
-function generalPresses(page: HTMLElement) {
-  const body = page.querySelector<HTMLElement>("[data-settings-general]");
-  return [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent);
-}
-
-/** Opens the overview's Advanced fold, as a person's press on its heading. */
-async function openAdvanced(page: HTMLElement) {
-  const fold = [...page.querySelectorAll<HTMLElement>("[data-settings-general] button")].find(
-    (press) => press.textContent === "Advanced",
-  );
-  await act(async () => fold?.click());
-}
-
-/** The overview's project settings as drawn: its presses with Advanced shut, then its name and last presses opened. */
-async function general(page: HTMLElement) {
-  const shut = generalPresses(page);
-  await openAdvanced(page);
-  return {
-    shut,
-    named: page.querySelector("[data-settings-general]")?.textContent?.includes("Kettle") ?? false,
-    last: generalPresses(page).slice(-2),
-  };
-}
-
-// witness: apps/web/src/components/zerops/FollowSettings.tsx | {children} → {null}
-it("SNP7: The overview folds the project's name, its Rename… press and Delete project… shut under Advanced, after the rules After Accept and After Merge.", async () => {
-  const drawnGeneral = await drawn("overview-kettle", general);
-  expect(drawnGeneral).toEqual({
-    shut: ["Advanced"],
-    named: true,
-    last: ["Rename…", "Delete project…"],
-  });
-});
-
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
-it("SNP8: The overview's Delete project… opens the project's delete page.", async () => {
-  const href = await drawn("overview-kettle", async (page) => {
-    await openAdvanced(page);
-    return [...page.querySelectorAll("[data-settings-general] a")]
-      .find((press) => press.textContent === "Delete project…")
-      ?.getAttribute("href");
-  });
+it("SNP8: The project settings page's Delete… opens the project's delete page.", async () => {
+  const href = await drawn("settings-kettle", (page) =>
+    [...page.querySelectorAll('[data-zerops-surface="project-settings-page"] a')]
+      .find((press) => press.textContent === "Delete…")
+      ?.getAttribute("href"),
+  );
   expect(href).toBe("/projects/kettle/delete");
 });

@@ -30,7 +30,7 @@ import { LinksSection } from "./links/LinksSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
-import { ProjectSettingsPage } from "./ProjectSettingsPage";
+import { ProjectOwnSettings } from "./ProjectSettingsPage";
 import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
 import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -154,7 +154,7 @@ function ProjectSettings({
       ) : null}
       {tab === "links" ? <LinksSection groupId={groupId} /> : null}
       {tab === "settings" ? (
-        <ProjectSettingsPage actions={offers.actions} groupId={groupId} name={groupName} />
+        <ProjectOwnSettings actions={offers.actions} groupId={groupId} name={groupName} />
       ) : null}
       {tab === "code" ? (
         <SettingsCodeTab

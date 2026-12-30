@@ -2125,6 +2125,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`usePreviewWake` beside the Browser: it wakes an asleep preview once it is shown, read through `previewWakeView`; `useCopyStart` on a stopped part's tile: its press sends the same wake, read through `copyStartView`",
   },
   {
+    // Who merges and releases a project, and its draft settings, as HQ's navigation holds them; one
+    // write through the account's operations (`set-mergers`).
+    concept: "who merges a project",
+    owner: [`${WEB}/zerops/useAppMergers.ts`],
+    answer: ["useAppMergers", "AppMergers", "MergingPress"],
+    derive: [],
+    read: "a project's settings page and its Merging row read and set it through `useAppMergers`",
+  },
+  {
     concept: "project access",
     owner: [
       `${PROJECTIONS}/project/projectAccess.ts`,

@@ -1,14 +1,13 @@
 /**
- * Who merges a project's changes and releases it, on the project's page: the Merging row of its
- * side column, whose line says where the setting stands, and the dialog its *Manage* opens —
- * everyone working on it, or only the organization's Owner and Admins and the people picked. An
- * Owner or Admin changes it with one Save; anyone else reads who merges and releases, by name:
- * whom to ask. HQ enforces it at the merge, the release and a production's deploy asked again
+ * Who merges a project's changes and releases it, on the project's settings page: everyone working
+ * on it, or only the organization's Owner and Admins and the people picked. An Owner or Admin
+ * changes it with one Save; anyone else reads who merges and releases, by name: whom to ask. HQ enforces it at the merge, the release and a production's deploy asked again
  * (`not_app_merger`).
  *
  * The limit holds in Mate. Where the project's code is on GitHub and `main` there takes a push past
- * Mate (`openMains`), whoever sets the limit is told so, with what closes it: on the row under its
- * line, and in the section while a limit is chosen.
+ * Mate (`openMains`), whoever sets the limit is told so, with what closes it, while a limit is
+ * chosen. The project page's Merging row and its window (`ProjectMergingRow`, `ProjectMerging`)
+ * go once that page leads here instead.
  */
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
@@ -24,10 +23,13 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../ui/alert
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { Failure } from "../../ui/failure";
-import { Label } from "../../ui/label";
-import { Radio, RadioGroup } from "../../ui/radio-group";
+import { Loading } from "../../ui/loading";
+import { RadioCard, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
+import { RadioMark } from "../../settings/settingsParts";
+import { PageRow, PageRows, RowSeat } from "../../settingsNext/pageRows";
+import { PersonAvatar } from "../primitives";
 import { SetupRow } from "../project/SetupCard";
 import { ProjectDraftSettings } from "./ProjectDraftSettings";
 import {
@@ -165,7 +167,9 @@ export function ProjectMergingLimit({
     () => mergingPeopleView(members, [...(people ?? []), ...draft.people]),
     [draft.people, members, people],
   );
-  if (people === undefined) return <Skeleton className="h-16 w-full" />;
+  // The cards' room: side by side, or one under the other on a phone.
+  if (people === undefined)
+    return <Loading className="h-19 max-sm:h-40" label="Who merges and releases" shape="area" />;
   const { save } = merging;
   return (
     <ProjectMergingView
@@ -187,10 +191,21 @@ export function ProjectMergingLimit({
   );
 }
 
-/** What merging and releasing do, and when limiting them helps. */
-const MERGING_IS =
-  "Merging adds a change to the project, and releasing puts it live. Limit this when not everyone working here should decide what goes live.";
+/** The two answers, as cards: what each means for who merges and puts a release live. */
+const MERGING_CHOICES = [
+  {
+    value: "everyone",
+    label: "Everyone working here",
+    effect: "Merges a change and puts a release live.",
+  },
+  { value: "limited", label: "Only people you pick", effect: "With the Owner and Admins." },
+] as const;
 
+/**
+ * Who merges and releases as two choice cards, the people picked under the second, what GitHub
+ * leaves open, and Save where the choice differs from what stands. Anyone but an Owner or Admin reads
+ * the cards held, and who merges by name.
+ */
 export function ProjectMergingView({
   current,
   draft,
@@ -218,74 +233,77 @@ export function ProjectMergingView({
   const saving = press.kind === "saving";
   const nowMs = useSecondsNowMs(saving);
   const cue = press.kind === "saving" && nowMs - press.sinceMs >= ACT_CUE_MS;
-  if (editable === false)
-    return (
-      <MergingRead choices={choices} current={current}>
-        {children}
-      </MergingRead>
-    );
+  const reader = editable === false;
   const locked = editable !== true || saving;
   const { enabled, tooMany } = mergingSave(current, draft);
-  const picked = new Set(draft.people);
+  // A reader reads what stands; whoever edits, the draft.
+  const limited = reader ? current !== null : draft.limited;
+  const picked = new Set(reader ? (current ?? []) : draft.people);
+  const asks = !reader && (enabled || saving || press.kind === "refused" || tooMany !== undefined);
   return (
-    <div className="flex flex-col gap-4" data-zerops-surface="project-merging">
-      <Text render={<p />} variant="description">
-        {MERGING_IS}
-      </Text>
+    <div className="flex min-w-0 flex-col gap-4" data-zerops-surface="project-merging">
       <RadioGroup
         aria-label={MERGING_TITLE}
         disabled={locked}
+        layout="columns"
         onValueChange={(value) => {
           onDraft({ ...draft, limited: value === "limited" });
         }}
-        value={draft.limited ? "limited" : "everyone"}
+        value={limited ? "limited" : "everyone"}
       >
-        <Label>
-          <Radio value="everyone" />
-          Everyone working on this project
-        </Label>
-        <Label>
-          <Radio value="limited" />
-          Only the Owner, Admins and people you pick
-        </Label>
+        {MERGING_CHOICES.map((choice) => (
+          <RadioCard
+            key={choice.value}
+            title={
+              <>
+                <RadioMark on={(choice.value === "limited") === limited} />
+                <span className="min-w-0 truncate">{choice.label}</span>
+              </>
+            }
+            value={choice.value}
+          >
+            <span className="ps-5.5">{choice.effect}</span>
+          </RadioCard>
+        ))}
       </RadioGroup>
-      {!draft.limited ? null : choices.kind === "reading" ? (
-        <div aria-busy="true" className="flex flex-col gap-2 ps-6">
-          <Skeleton className="h-5 w-56" />
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-5 w-52" />
-        </div>
+      {!limited ? null : choices.kind === "reading" ? (
+        <PageRows aria-busy="true">
+          <Loading count={3} label="Reading who can be picked" shape="rows" />
+        </PageRows>
       ) : choices.kind === "unreadable" ? (
-        <Failure cause={choices.line} className="ms-6" size="line" />
+        <Failure cause={choices.line} size="line" />
       ) : (
-        <ul
-          aria-label="People who merge and release"
-          className="flex max-h-80 flex-col overflow-y-auto ps-6"
-        >
-          {choices.people.map((person) => (
-            <li className="flex min-h-8 min-w-0 items-center gap-2" key={person.userId}>
-              <Label>
-                <Checkbox
-                  checked={person.always || picked.has(person.userId)}
-                  disabled={locked || person.always}
-                  onCheckedChange={(checked) => {
-                    onDraft(draftPicked(draft, person.userId, checked));
-                  }}
-                />
-                {person.name}
-              </Label>
-              <Text className="min-w-0" truncate variant="description">
-                {person.always ? `${person.role} · always` : person.role}
-              </Text>
-            </li>
+        <PageRows aria-label="People who merge and release" className="max-h-112 overflow-y-auto">
+          {(reader ? mergingNow(choices.people, current ?? []) : choices.people).map((person) => (
+            <PageRow
+              key={person.userId}
+              lead={
+                reader ? (
+                  <PersonAvatar name={person.name} size={32} />
+                ) : (
+                  <RowSeat>
+                    <Checkbox
+                      aria-label={person.name}
+                      checked={person.always || picked.has(person.userId)}
+                      disabled={locked || person.always}
+                      onCheckedChange={(checked) => {
+                        onDraft(draftPicked(draft, person.userId, checked));
+                      }}
+                    />
+                  </RowSeat>
+                )
+              }
+              line={person.always ? `${person.role}, always` : person.role}
+              title={person.name}
+            />
           ))}
-        </ul>
+        </PageRows>
       )}
       {editable === true && draft.limited
         ? open.map((main) => <OpenMainNote key={main.repository} main={main} />)
         : null}
-      {editable === true ? (
-        <div className="flex min-h-7 items-center gap-3">
+      {asks ? (
+        <div className="flex min-h-8 items-center gap-3">
           <Button disabled={!enabled || saving} onClick={onSave} size="sm" variant="primary">
             {cue ? <Spinner size="xs" /> : null}
             {saving ? SETTING_SAVING : "Save"}
@@ -298,6 +316,16 @@ export function ProjectMergingView({
             </Text>
           )}
         </div>
+      ) : null}
+      {reader && choices.kind === "unreadable" && current !== null ? (
+        <Text render={<p />} variant="description">
+          {`${mergingLine(current)}.`}
+        </Text>
+      ) : null}
+      {reader ? (
+        <Text render={<p />} variant="note">
+          {MERGERS_WRITERS}
+        </Text>
       ) : null}
       {children}
     </div>
@@ -340,59 +368,5 @@ function OpenMainNote({ main }: { readonly main: OpenMain }) {
         </AlertAction>
       )}
     </Alert>
-  );
-}
-
-/**
- * The section as anyone but an Owner or Admin reads it: who merges and releases here, by name, and
- * who changes that. Nothing to press.
- */
-function MergingRead({
-  current,
-  choices,
-  children,
-}: {
-  readonly current: MergersPeople;
-  readonly choices: MergingPeopleView;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3" data-zerops-surface="project-merging">
-      <p className="text-body text-foreground">
-        {current === null
-          ? "Everyone working on this project can merge and release."
-          : choices.kind === "unreadable"
-            ? `${mergingLine(current)}.`
-            : "Only these people merge and release here."}
-      </p>
-      {current === null ? null : choices.kind === "reading" ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
-          <Skeleton className="h-5 w-56" />
-          <Skeleton className="h-5 w-48" />
-        </div>
-      ) : choices.kind === "unreadable" ? (
-        <Text render={<p />} variant="description">
-          {choices.line}
-        </Text>
-      ) : (
-        <ul
-          aria-label="People who merge and release"
-          className="flex max-h-80 flex-col overflow-y-auto"
-        >
-          {mergingNow(choices.people, current).map((person) => (
-            <li className="flex min-h-7 min-w-0 items-center gap-2" key={person.userId}>
-              <Text variant="heading">{person.name}</Text>
-              <Text className="min-w-0" truncate variant="description">
-                {person.role}
-              </Text>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Text render={<p />} variant="description">
-        {MERGERS_WRITERS}
-      </Text>
-      {children}
-    </div>
   );
 }

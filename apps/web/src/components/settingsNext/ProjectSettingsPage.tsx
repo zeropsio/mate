@@ -1,16 +1,112 @@
-/** The project's own settings as a page under it (`?tab=settings`). */
-import type { ComponentProps } from "react";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 
+import { Button } from "~/components/ui/button";
+import { Section } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
 import { PageBody } from "~/components/ui/page";
+import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
+import { FollowSettings } from "~/components/zerops/FollowSettings";
+import { ProjectDraftSettings } from "~/components/zerops/projectMerging/ProjectDraftSettings";
+import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
+import { openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAppMergers } from "~/zerops/useAppMergers";
+import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 
-import { GeneralSection } from "./GeneralSection";
 import { backToProject, PageTop } from "./PageTop";
+import { PageRow, PageRows } from "./pageRows";
 
-export function ProjectSettingsPage(props: ComponentProps<typeof GeneralSection>) {
+/**
+ * The project's own settings as a page under it (`?tab=settings`), each a section: its name with Rename…, who merges and
+ * releases, how changes move (After Accept, After Merge), where new work starts while a change
+ * waits, what dropping a change does on GitHub, then Delete. Rename and Delete stand as the
+ * organization offers them (`rename_app`, `delete_app`); to anyone offered neither, who may.
+ */
+export function ProjectOwnSettings({
+  groupId,
+  name,
+  actions,
+}: {
+  readonly groupId: string;
+  /** HQ's name of the application; absent while unread. */
+  readonly name: string | undefined;
+  readonly actions: ReadonlyArray<"rename" | "delete">;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const merging = useAppMergers(groupId);
+  const orgId = useAccountOrgId();
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
+  const rules = useRepoGovernance(groupId).of;
+  const open = useMemo(() => openMains(repos, rules), [repos, rules]);
   return (
     <PageBody data-zerops-surface="project-settings-page">
-      <PageTop back={backToProject(props.groupId)} name="Project settings" />
-      <GeneralSection {...props} />
+      <PageTop back={backToProject(groupId)} name="Project settings" />
+      <PageRows>
+        <PageRow
+          end={
+            actions.includes("rename") ? (
+              <Button
+                disabled={name === undefined}
+                onClick={() => setRenaming(true)}
+                size="sm"
+                variant="secondary"
+              >
+                Rename…
+              </Button>
+            ) : undefined
+          }
+          line={actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined}
+          title={
+            name === undefined ? (
+              <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
+            ) : (
+              name
+            )
+          }
+        />
+      </PageRows>
+      {/* Absent outside an account, where nothing is saved. */}
+      {merging.save === undefined ? null : (
+        <Section title="Who merges and releases">
+          <ProjectMergingLimit merging={merging} open={open} />
+        </Section>
+      )}
+      <FollowSettings level={{ level: "application", appId: groupId }} />
+      <ProjectDraftSettings drafts={merging.drafts} />
+      {actions.includes("delete") ? (
+        <PageRows>
+          <PageRow
+            end={
+              <Button
+                className="-me-2.5"
+                render={
+                  <Link
+                    params={{ projectKey: groupId }}
+                    search={{}}
+                    to="/projects/$projectKey/delete"
+                  />
+                }
+                size="sm"
+                variant="destructive-ghost"
+              >
+                Delete…
+              </Button>
+            }
+            line="Its Mates go; you choose which places and code go too"
+            title={name === undefined ? "Delete the project" : `Delete ${name}`}
+          />
+        </PageRows>
+      ) : null}
+      {renaming && name !== undefined ? (
+        <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
+      ) : null}
     </PageBody>
   );
 }
