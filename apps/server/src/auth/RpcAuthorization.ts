@@ -13,6 +13,8 @@ import {
   WsRpcGroup,
   crewCommandReach,
   type CrewCommandInput,
+  type TerminalAttachInput,
+  type TerminalWriteInput,
   type ZeropsComputerAct,
   type ZeropsComputerActInput,
 } from "@t3tools/contracts";
@@ -39,7 +41,25 @@ const PAGE_CALLS: ReadonlySet<string> = new Set([
   WS_METHODS.subscribeTerminalMetadata,
   WS_METHODS.zeropsComputerPicture,
   WS_METHODS.enginePrepareSession,
+  WS_METHODS.serverRefreshProviders,
+  WS_METHODS.terminalResize,
 ] satisfies WsRpcMethod[]);
+/** The page's own variables (`projectScriptRuntimeEnv`): a shell started with another one could run code by it. */
+const PAGE_ENV = new Set(["T3CODE_PROJECT_ROOT", "T3CODE_WORKTREE_PATH"]);
+const TERMINAL_ANSWERS =
+  // eslint-disable-next-line no-control-regex
+  /^(?:\u001b(?:\[[0-9:;<=>?$!"' ]*[A-Za-z]|[\]P][\w;:/?>|+=$!. -]*(?:\u0007|\u001b\\)))+$/;
+/** What an open terminal's page sends by itself: it shows the screen again and its renderer answers the shell. */
+const pageSends = (method: string, payload: unknown): boolean => {
+  if (PAGE_CALLS.has(method)) return true;
+  if (method === WS_METHODS.terminalAttach)
+    return Object.keys((payload as TerminalAttachInput).env ?? {}).every((name) =>
+      PAGE_ENV.has(name),
+    );
+  if (method !== WS_METHODS.terminalWrite) return false;
+  const { reply, data } = payload as TerminalWriteInput;
+  return reply === true && TERMINAL_ANSWERS.test(data);
+};
 
 /**
  * What only takes away: a Stop, an end, a right taken back. HQ's word on the browser is asked before
@@ -401,7 +421,7 @@ export const rpcScopeAuthorizationLayer = (
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const { scope: requiredScope, door } = rpcAccessOf(rpc._tag);
-    const works = door !== "read" && door !== "work" && !PAGE_CALLS.has(rpc._tag);
+    const works = door !== "read" && door !== "work" && !pageSends(rpc._tag, payload);
     const checked =
       checkBrowser === undefined || !works || takesAway(rpc._tag, payload)
         ? Effect.void

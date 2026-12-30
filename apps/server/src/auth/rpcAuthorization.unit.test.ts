@@ -646,7 +646,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | !PAGE_CALLS.has(rpc._tag) → true
+// witness: apps/server/src/auth/RpcAuthorization.ts | !pageSends(rpc._tag, payload) → true
 // witness: apps/server/src/auth/RpcAuthorization.ts | door !== "read" && door !== "work" && → true &&
 it.effect(
   "AU-BROWSER: What a page reads and sends by itself passes while HQ refuses the browser's first work",
@@ -692,6 +692,70 @@ it.effect(
       );
       expect(checked).toBe(1);
       expect(ran).toEqual(automatic);
+    }),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | if (method === WS_METHODS.terminalAttach) → if (method === "")
+// witness: apps/server/src/auth/RpcAuthorization.ts | reply === true && TERMINAL_ANSWERS.test(data) → false
+// witness: apps/server/src/auth/RpcAuthorization.ts | reply === true && TERMINAL_ANSWERS.test(data) → reply === true
+// witness: apps/server/src/auth/RpcAuthorization.ts | PAGE_ENV.has(name), → true,
+it.effect(
+  "AU-TERMSHOWN: A page that shows an open terminal again gives no work, and its first typed line does; breaks: a person's computers close because they opened Mate in a new browser",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
+      const access = yield* admitted(connections, "operator");
+      const at = { threadId: "t", terminalId: "1" };
+      const attach = (env?: object) =>
+        [
+          WS_METHODS.terminalAttach,
+          { ...at, cwd: "/var/www", restartIfNotRunning: true, env },
+        ] as const;
+      const write = (data: string, reply?: true) =>
+        [WS_METHODS.terminalWrite, { ...at, data, reply }] as const;
+      const shows = [
+        attach(),
+        attach({ T3CODE_PROJECT_ROOT: "/var/www", T3CODE_WORKTREE_PATH: "/var/www/a" }),
+        [WS_METHODS.terminalResize, { ...at, cols: 80, rows: 24 }],
+        [WS_METHODS.serverRefreshProviders, {}],
+        write("\u001b[?62;22c", true),
+        write("\u001b]10;rgb:ffff/ffff/ffff\u001b\\\u001b[24;80R", true),
+        write("\u001bP>|ghostty 1.0\u001b\\", true),
+      ] as const;
+      const works = [
+        attach({ T3CODE_PROJECT_ROOT: "/var/www", BASH_ENV: "/tmp/x" }),
+        [WS_METHODS.terminalOpen, { ...at, cwd: "/var/www" }],
+        write("l"),
+        write("\u001b[A"),
+        write("computer run\r", true),
+        write("\u001b[0nls\r", true),
+        write("\u001b]10;x\nls\u0007", true),
+      ] as const;
+      const asked: unknown[] = [];
+      let now: unknown;
+      yield* Effect.gen(function* () {
+        const authorize = yield* RpcScopeAuthorization;
+        for (const [name, payload] of [...shows, ...works]) {
+          now = [name, payload];
+          const rpc = WsRpcGroup.requests.get(name)!;
+          yield* Effect.exit(
+            Effect.scoped(authorize(Effect.die("handled"), { ...metadata(rpc), payload })),
+          );
+        }
+      }).pipe(
+        Effect.provide(
+          rpcScopeAuthorizationLayer(
+            access,
+            Effect.succeed("acts"),
+            Stream.never,
+            Effect.sync(() => {
+              asked.push(now);
+              return true;
+            }),
+          ),
+        ),
+      );
+      expect(asked).toEqual(works);
     }),
 );
 
