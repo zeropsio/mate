@@ -1327,6 +1327,136 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
   ]);
 });
 
+type Standing = Partial<
+  Record<
+    | "waitsFor"
+    | "delivered"
+    | "inTurn"
+    | "pickupUnreported"
+    | "takenAt"
+    | "queued"
+    | "movedBehind"
+    | "movedByAgent"
+    | "stoppedUnread"
+    | "notDelivered",
+    unknown
+  >
+>;
+const standingOf = (state: AccountState, text: string) =>
+  (thread(state)?.messages.filter((message) => message.role === "user" && message.text === text) ??
+    []) as ReadonlyArray<Standing>;
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     const wait = waits.get(runId) ?? waits.get(turnRun); →     const wait = waits.get(runId);
+it("E12.4-WAITS: A message its agent does not have carries what the header says it waits for, one folded into another's turn that turn's reason, one the header names no reason for only that none is said; one whose run began carries none, and an older engine's says nothing; breaks: a message waiting on a limit reads as behind the work, or one already with its agent as waiting", () => {
+  const waiting = (n: number, more: object = {}) =>
+    engineRun("thread-ada", n, {
+      state: "queued",
+      admittedAt: null,
+      startedAt: null,
+      endedAt: null,
+      end: null,
+      ...more,
+    });
+  const asked = (n: number, text: string) =>
+    personItem(`thread-ada/r/${n}`, 1, text, { delivery: { state: "queued", at: null } as never });
+  const runs = [
+    engineRun("thread-ada", 1),
+    waiting(2),
+    waiting(3),
+    waiting(4, { state: "ended", end: { kind: "folded", into: "thread-ada/r/2" }, endedAt: 5 }),
+  ];
+  const items = [
+    personItem(run1, 1, "first"),
+    asked(2, "limited"),
+    asked(3, "unexplained"),
+    asked(4, "folded"),
+  ];
+  const until = Date.parse("2026-12-30T21:00:00.000Z");
+  const said = held({
+    runs,
+    items,
+    header: { waits: [{ runId: "thread-ada/r/2", on: "limit", until }] as never },
+  });
+  const limit = { on: "limit", until: "2026-12-30T21:00:00.000Z" };
+  expect(standingOf(said, "limited")[0]?.waitsFor).toEqual(limit);
+  expect(standingOf(said, "folded")[0]?.waitsFor).toEqual(limit);
+  expect(standingOf(said, "unexplained")[0]?.waitsFor).toEqual({ on: "unsaid" });
+  expect(standingOf(said, "first")[0]).toMatchObject({ delivered: true });
+  expect(standingOf(said, "first")[0]?.waitsFor).toBeUndefined();
+  expect(standingOf(held({ runs, items }), "limited")[0]?.waitsFor).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |         item.delivery.state === "queued" && item.delivery.inTurn !== true && started !== null →         item.delivery.state === "queued" && started !== null
+it("E12.4: A message sent into a turn is with its agent only once the agent reports taking it: untold, an agent that reports is waited on and one that does not is never; one whose words wait to enter the agent's own turn is not delivered though that turn began; a Stop's unread one stays unread; one moved behind its turn is one queued message beside its mark, with no second reading of it; breaks: a page says read or promises a read nobody reports, or offers a moved message to be sent twice", () => {
+  const live = { state: "running", turnState: "running", endedAt: null, end: null } as const;
+  const sentWith = (delivery: object, more: object = {}) =>
+    personItem(run1, 2, "And the docs", { delivery: delivery as never, ...more });
+  const standing = (delivery: object, steerTaken: boolean | undefined, run: object = live) =>
+    standingOf(
+      held({
+        runs: [engineRun("thread-ada", 1, run)],
+        items: [personItem(run1, 1, "first"), sentWith(delivery)],
+        header: {
+          waits: [],
+          session: {
+            driver: "codex",
+            model: null,
+            steer: true,
+            ...(steerTaken === undefined ? {} : { steerTaken }),
+          },
+        } as never,
+      }),
+      "And the docs",
+    )[0]!;
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const untold = standing({ state: "steered", at: T + 10 }, undefined);
+  expect(untold.pickupUnreported).toBe(true);
+  expect(untold.delivered).toBeUndefined();
+  expect(untold.takenAt).toBeUndefined();
+  expect(standing({ state: "steered", at: T + 10 }, true).pickupUnreported).toBeUndefined();
+  const taken = standing({ state: "steered", at: T + 10, takenAt: T + 20 }, undefined);
+  expect(taken.takenAt).toBeDefined();
+  expect(taken.pickupUnreported).toBeUndefined();
+  const outside = standing({ state: "queued", at: null, inTurn: true }, true);
+  expect(outside).toMatchObject({ inTurn: true });
+  expect(outside.delivered).toBeUndefined();
+  expect(outside.waitsFor).toBeUndefined();
+  const stopped = standing({ state: "steered", at: T + 10, unread: "waits" }, true, {
+    end: { kind: "stopped", by: { kind: "person", subject: "ana" } },
+  });
+  expect(stopped.stoppedUnread).toMatchObject({ waits: true });
+  expect(stopped.delivered).toBeUndefined();
+  // The move races the turn's end: the mark in the turn and its copy, which alone waits.
+  const moved = standingOf(
+    held({
+      runs: [
+        engineRun("thread-ada", 1, live),
+        engineRun("thread-ada", 2, {
+          state: "queued",
+          admittedAt: null,
+          startedAt: null,
+          endedAt: null,
+          end: null,
+        }),
+      ],
+      items: [
+        personItem(run1, 1, "first"),
+        sentWith({ state: "steered", at: T + 10 }, { movedTo: "thread-ada/r/2/i/1" }),
+        personItem("thread-ada/r/2", 1, "And the docs", {
+          delivery: { state: "queued", at: null } as never,
+        }),
+      ],
+      header: { waits: [{ runId: "thread-ada/r/2", on: "work", until: null }] } as never,
+    }),
+    "And the docs",
+  );
+  expect(moved.filter((one) => one.movedBehind === true)).toHaveLength(1);
+  expect(moved.filter((one) => one.queued === true)).toEqual([
+    expect.objectContaining({ movedByAgent: true, waitsFor: { on: "work" } }),
+  ]);
+  expect(moved.some((one) => one.notDelivered !== undefined)).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ? waitsBehind(run) →         ? queuedBehind(runs, run)
 it("PJ-QUEUE-ORDER: Two messages queued behind a working turn keep their order once that turn answers: the first heads the run that took it, the second waits behind that run, under its head and a line of its card, and after that run answers it stands under that answer; breaks: the message still waiting jumps above the one taken before it, under an answer a later turn already followed", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;

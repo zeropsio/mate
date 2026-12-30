@@ -162,25 +162,26 @@ export function ElapsedSince({
 export function MessageReceipt({
   receipt,
   speaker,
-  resetsAt = null,
-  timestampFormat = "locale",
+  held = null,
+  unreported = false,
 }: {
   /** Queued behind the run, the message says so under its bubble instead (`QueuedMessageLine`). */
   readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
   readonly speaker: ConversationSpeaker;
-  /** A held message's reset, when the limit names one. */
-  readonly resetsAt?: string | null;
-  readonly timestampFormat?: TimestampFormat;
+  /** When a held message goes, as its line says it. */
+  readonly held?: DeliveryWords | null;
+  /** Nothing will report the agent taking it: no read is promised. */
+  readonly unreported?: boolean;
 }) {
   if (receipt === "seen") return null;
   const label =
     receipt === "held"
-      ? resetsAt === null
-        ? "Sends when the limit resets"
-        : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`
+      ? (held?.line ?? "Sends when the limit resets")
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : `Not read yet — ${speaker.name} reads it at its next step`;
+        : unreported
+          ? "Sent during work"
+          : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -229,13 +230,11 @@ export function UnconfirmedMessageLine({ speakerName }: { readonly speakerName: 
  * not only in a hover (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12).
  */
 export function HeldMessageLine({
-  resetsAt,
-  timestampFormat,
+  words,
   onWithdraw,
 }: {
-  /** The limit's reset, when it names one. */
-  readonly resetsAt: string | null;
-  readonly timestampFormat: TimestampFormat;
+  /** When it goes (`deliveryWords`). */
+  readonly words: DeliveryWords;
   /** Takes the message back before it goes; null where it cannot be. */
   readonly onWithdraw: (() => void) | null;
 }) {
@@ -246,11 +245,7 @@ export function HeldMessageLine({
       variant="note"
       data-held-message-line=""
     >
-      <span>
-        {resetsAt === null
-          ? "Sends when the limit resets"
-          : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`}
-      </span>
+      <span>{words.line}</span>
       {onWithdraw === null ? null : <InlineButton onClick={onWithdraw}>Don't send</InlineButton>}
     </Text>
   );
@@ -265,9 +260,15 @@ export function QueuedMessageLine({
   why,
   takesBack,
   onTakeBack,
+  onRestore = null,
+  brief = false,
 }: {
   /** Why it waits, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
   readonly why: DeliveryWords;
+  /** It waits in an archive: restores the conversation, in the place of taking it back. */
+  readonly onRestore?: (() => void) | null;
+  /** On its way to its agent, mostly for a moment: it says so only once it stands. */
+  readonly brief?: boolean;
   /** The person may take it back, once the engine has it (never a read-along viewer). */
   readonly takesBack: boolean;
   /** `null` until the engine has it. */
@@ -275,7 +276,10 @@ export function QueuedMessageLine({
 }) {
   return (
     <Text
-      className="mt-1 flex items-center justify-end gap-3 pe-1.5"
+      className={cn(
+        "mt-1 flex items-center justify-end gap-3 pe-1.5",
+        brief && "transition-opacity delay-500 duration-200 starting:opacity-0",
+      )}
       render={<p />}
       variant="note"
       data-queued-message-line=""
@@ -286,7 +290,9 @@ export function QueuedMessageLine({
           {why.line}
         </span>
       </DeliveryWhy>
-      {onTakeBack !== null ? (
+      {onRestore !== null ? (
+        <InlineButton onClick={onRestore}>Restore</InlineButton>
+      ) : onTakeBack !== null ? (
         <InlineButton onClick={onTakeBack}>Take it back</InlineButton>
       ) : takesBack ? (
         // Its place until then: coming late, it pushed the words before it 76 px left.
@@ -301,8 +307,8 @@ export function QueuedMessageLine({
 /**
  * A message the Mate never read, under its bubble: steered into a turn the person stopped first, or
  * refused by its agent. Nothing reads it later. Send again starts a turn with it; Take it back puts
- * its words back in the composer. Both gone where the person may not (a read-along viewer) and for
- * one refused.
+ * its words back in the composer. Both gone where the person may not (a read-along viewer); one
+ * refused is only sent again, for it is nowhere to be taken back from.
  */
 export function StoppedMessageLine({
   why,

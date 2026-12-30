@@ -32,6 +32,7 @@ import {
   type CrewSeam,
   type ConversationHeader,
   type Item,
+  type MessageWait,
   type ItemFrom,
   type OrchestrationLatestTurn,
   type OrchestrationMessage,
@@ -233,6 +234,20 @@ interface EngineMessage extends OrchestrationMessage {
   readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
   /** When it was sent, where it stands later in the story than that (`createdAt`). */
   readonly sentAt?: string;
+  /**
+   * What it waits for, as its engine says in the conversation's header; `unsaid` where the engine
+   * names the reasons and has none for it. Absent: an older engine, which never says.
+   */
+  readonly waitsFor?: MessageWaitsFor;
+  /**
+   * Its agent has it, as the message a run of its own began with. Steered into a run, only
+   * `takenAt` says the agent's model took it.
+   */
+  readonly delivered?: true;
+  /** Its run is one the agent opened by itself, and its words are not in that turn yet. */
+  readonly inTurn?: true;
+  /** Nothing will report when the agent takes a message sent into this turn: a page promises none. */
+  readonly pickupUnreported?: true;
   /** A person's message no agent has yet, waiting or with its session still opening: the person may take it back. */
   readonly heldRunId?: string;
   /**
@@ -442,6 +457,40 @@ const waitsIn =
     return opening ? "opening" : null;
   };
 
+/** What a message waits for, as its page draws it (`EngineMessage.waitsFor`). */
+export interface MessageWaitsFor {
+  readonly on: MessageWait["on"] | "unsaid";
+  /** The usage limit's reset (ISO), where it is known. */
+  readonly until?: string;
+  /** How many messages go before it. */
+  readonly ahead?: number;
+}
+
+/**
+ * What each message its agent does not have waits for, by the header's list: its own run's entry,
+ * or the one of the run whose turn it was folded into. None for a message whose run began.
+ */
+const waitsForIn = (
+  header: ConversationHeader,
+  turnRunOf: (runId: string | null) => string | null,
+  startedAt: (runId: string) => number | null,
+): ((item: PersonItem) => MessageWaitsFor | undefined) => {
+  if (header.waits === undefined) return () => undefined;
+  const waits = new Map(header.waits.map((wait) => [wait.runId as string, wait]));
+  return ({ runId, delivery }) => {
+    const turnRun = turnRunOf(runId);
+    if (runId === null || turnRun === null || startedAt(turnRun) !== null) return undefined;
+    if (delivery.state !== "queued" || delivery.inTurn === true) return undefined;
+    const wait = waits.get(runId) ?? waits.get(turnRun);
+    if (wait === undefined) return { on: "unsaid" };
+    return {
+      on: wait.on,
+      ...(wait.until === null ? {} : { until: iso(wait.until) }),
+      ...(wait.ahead === undefined ? {} : { ahead: wait.ahead }),
+    };
+  };
+};
+
 function messageOf(
   item: Item,
   cardOf: CardOf,
@@ -481,7 +530,7 @@ function messageOf(
       // run's card, then jumped above it.
       const started = item.runId === null ? null : runStartedAt(item.runId);
       const delivery =
-        item.delivery.state === "queued" && started !== null
+        item.delivery.state === "queued" && item.delivery.inTurn !== true && started !== null
           ? ({ state: "delivered", at: started } as const)
           : item.delivery;
       // Queued behind a card that answered without it, it heads its own turn under that answer;
@@ -532,6 +581,8 @@ function messageOf(
         // Queued while its run waits in the engine's queue, behind another run or a usage
         // limit: once admitted, the run is the Mate taking it up (its snapshot, its session).
         ...(waits === "queued" ? { queued: true as const } : {}),
+        ...(delivery.state === "delivered" ? { delivered: true as const } : {}),
+        ...(item.delivery.inTurn === true ? { inTurn: true as const } : {}),
         ...(goesBack && item.runId !== null ? { heldRunId: item.runId } : {}),
         id: MessageId.make(personMessageId(item)),
         role: "user",
@@ -1914,6 +1965,10 @@ function engineThreadOf(
   };
   // A try the limit refused again says nothing new: the card keeps the limit's first words.
   const refusedTries = new Set(runs.filter(refusedUsageTry).map((run) => run.id as string));
+  const waitsFor = waitsForIn(header, turnRunOf, (runId) => runById.get(runId)?.startedAt ?? null);
+  // An engine that says what a message waits for says too whether its agent reports taking one.
+  const pickupUnreported =
+    header.waits !== undefined && header.session !== null && header.session.steerTaken !== true;
   // Messages the agent moved behind their turn (`queue_after_this`): each one's queued copy.
   const movedHere = new Set(
     items.flatMap((item) =>
@@ -1946,10 +2001,21 @@ function engineThreadOf(
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
       placedInOrder,
     );
+    const waiting = item.kind === "person" ? waitsFor(item) : undefined;
+    const untold =
+      pickupUnreported &&
+      item.kind === "person" &&
+      item.delivery.takenAt === undefined &&
+      (item.delivery.state === "steered" || item.delivery.inTurn === true);
     const message =
-      opened !== null && movedHere.has(item.id as string)
-        ? { ...opened, movedByAgent: true as const }
-        : opened;
+      opened === null
+        ? null
+        : {
+            ...opened,
+            ...(movedHere.has(item.id as string) ? { movedByAgent: true as const } : {}),
+            ...(waiting === undefined ? {} : { waitsFor: waiting }),
+            ...(untold ? { pickupUnreported: true as const } : {}),
+          };
     if (message !== null) messages.push(message);
     switch (item.kind) {
       case "call":

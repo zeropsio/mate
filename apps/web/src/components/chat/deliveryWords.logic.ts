@@ -1,3 +1,5 @@
+import type { MessageWaitsFor } from "@t3tools/client-runtime/data";
+
 /**
  * Where a message the person sent while the Mate worked stands, in words: the short line under its
  * bubble and, behind it (hover, or a tap on touch), why it stands there and who did what when. Each
@@ -16,12 +18,28 @@ export type MessageDelivery =
   /**
    * Steered into a run stopped before its agent read it: never read (b80 R3). `mine`: the viewer
    * wrote it and pressed that Stop; `waits`: its author may still send it again or take it back.
+   * `by`: who else pressed it, said to its author while they may still act.
    */
-  | { readonly kind: "stopped"; readonly mine: boolean; readonly waits: boolean }
+  | {
+      readonly kind: "stopped";
+      readonly mine: boolean;
+      readonly waits: boolean;
+      readonly by?: string;
+    }
   /** The agent moved it behind the run as another task (`queue_after_this`). */
   | { readonly kind: "moved" }
-  /** Waiting in the engine's queue behind the run at work: sent so, or moved there by the agent. */
-  | { readonly kind: "queued"; readonly by: "person" | "agent" };
+  /**
+   * No agent has it yet: sent so, or moved into the queue by the agent. `wait`: what the engine
+   * says it waits for; absent, only that it waits. `agent`: the agent's name, where it is known.
+   */
+  | {
+      readonly kind: "queued";
+      readonly by: "person" | "agent";
+      readonly wait?: MessageWaitsFor | undefined;
+      readonly agent?: string | null;
+    }
+  /** A usage limit holds it: until `resets` (said as a time), or with no reset known. */
+  | { readonly kind: "held"; readonly resets: string | null; readonly agent: string | null };
 
 export interface DeliveryWords {
   readonly line: string;
@@ -76,6 +94,11 @@ export function deliveryWords(
           .join(" "),
       };
     case "stopped":
+      if (!delivery.mine && delivery.waits && delivery.by !== undefined)
+        return {
+          line: `Not read: ${delivery.by} stopped ${speaker}`,
+          why: `${delivery.by} stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself. Send it again, or take it back to change it.`,
+        };
       if (!delivery.mine)
         return {
           line: `Not read: ${speaker} was stopped`,
@@ -89,13 +112,70 @@ export function deliveryWords(
       };
     case "moved":
       return { line: "Moved to its own task", why: separate };
-    case "queued":
-      return {
-        line: "Queued",
-        why:
-          delivery.by === "agent"
-            ? separate
-            : `Sent while ${speaker} was working: ${speaker} starts it after the current work.`,
-      };
+    case "queued": {
+      const said = waitWords(delivery.wait, speaker, delivery.agent ?? null);
+      const moved = delivery.by === "agent" && (delivery.wait?.on ?? "work") === "work";
+      return moved ? { line: said.line, why: separate } : said;
+    }
+    case "held":
+      return delivery.resets === null
+        ? {
+            line: `Sends when ${delivery.agent ?? "the agent"} takes work again, or with your next message`,
+            why: `${delivery.agent ?? "The agent"} is at its usage limit and did not say when it resets.`,
+          }
+        : {
+            line: `Sends when the limit resets ${delivery.resets}`,
+            why: `${delivery.agent ?? "The agent"} is at its usage limit.`,
+          };
   }
 }
+
+/** What a message waits for. One the engine gives no reason for says only that it waits. */
+function waitWords(
+  wait: MessageWaitsFor | undefined,
+  speaker: string,
+  agent: string | null,
+): DeliveryWords {
+  switch (wait?.on) {
+    case "work":
+      return {
+        line: `Queued · ${speaker} starts it after the current work`,
+        why: `Sent while ${speaker} was working: ${speaker} starts it after the current work.`,
+      };
+    case "messages": {
+      const ahead = wait.ahead ?? 0;
+      if (ahead < 1) return QUEUED(speaker);
+      return {
+        line: `Queued · after ${ahead === 1 ? "1 other message" : `${ahead} other messages`}`,
+        why: `${speaker} takes messages in the order they came, and ${ahead === 1 ? "one waits" : `${ahead} wait`} before this one.`,
+      };
+    }
+    case "crew":
+      return {
+        line: `Queued · ${speaker} starts it once the crew is ready`,
+        why: `${speaker}'s crew is being set up, and ${speaker} starts nothing new until it is ready.`,
+      };
+    case "restore":
+      return {
+        line: "Waits until this conversation is restored",
+        why: "This conversation is archived, and nothing in it runs until it is restored.",
+      };
+    case "agent":
+      return {
+        line: `${speaker} is starting ${agent ?? "its agent"}`,
+        why: `${agent ?? "The agent"} gets your message as soon as it is ready.`,
+      };
+    case "restart":
+      return {
+        line: `Goes again: ${speaker} restarted`,
+        why: `${speaker} restarted before its agent read this message, so it goes again by itself.`,
+      };
+    default:
+      return QUEUED(speaker);
+  }
+}
+
+const QUEUED = (speaker: string): DeliveryWords => ({
+  line: "Queued",
+  why: `${speaker} starts it as soon as it can.`,
+});

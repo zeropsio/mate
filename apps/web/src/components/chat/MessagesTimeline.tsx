@@ -144,6 +144,7 @@ import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
 import type { MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
+import type { ChatMessage } from "../../types";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import type { BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { useBoardPutsHere } from "~/zerops/useComposerTask";
@@ -340,6 +341,10 @@ interface MessagesTimelineProps {
   onTakeBackStopped?:
     | ((messageId: string, runId: string, itemId: string, again: boolean) => void)
     | null;
+  /** `TimelineRowSharedState.onSendAgain`. */
+  onSendAgain?: ((message: ChatMessage) => void) | null;
+  /** `TimelineRowSharedState.onRestore`. */
+  onRestore?: (() => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
   /** `TimelineRowSharedState.onTryAgain`. */
@@ -452,6 +457,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   usageContinueTries = false,
   onWithdrawHeldMessage = null,
   onTakeBackStopped = null,
+  onSendAgain = null,
+  onRestore = null,
   onTryAgain = null,
   onAimMessage = null,
   onSummarise = null,
@@ -1091,6 +1098,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     onUsageContinue,
     onWithdrawHeldMessage,
     onTakeBackStopped,
+    onSendAgain,
+    onRestore,
     onTryAgain,
     onAimMessage,
     onSummarise,

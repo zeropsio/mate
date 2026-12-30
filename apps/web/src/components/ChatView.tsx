@@ -159,6 +159,7 @@ import {
   MAX_TERMINALS_PER_GROUP,
   type ChatMessage,
   isImageAttachment,
+  isStoredAttachment,
 } from "../types";
 import { useTheme } from "../hooks/useTheme";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -2644,6 +2645,36 @@ function ConversationView(props: ChatViewProps) {
       );
     }
   };
+  /**
+   * Sends again a message its agent did not get, or may not have: a new message with its words,
+   * pictures and aim, sent as the composer's own. With other words in the box it only joins them,
+   * and the person sends them all. The one it repeats stays where it is, with what is known of it.
+   */
+  const onSendMessageAgain = (message: ChatMessage) => {
+    if (activeThreadRef === null) return;
+    const inBox = promptRef.current;
+    if (message.text.length > 0 && inBox.includes(message.text)) return focusComposer();
+    const composerHeld = composerHasPrompt || composerHasNonPromptContent || inBox.length > 0;
+    const prompt = putWordsBack({
+      target: composerDraftTarget,
+      environmentId: activeThreadRef.environmentId,
+      messages: [
+        {
+          text: message.text,
+          attachments: (message.attachments ?? []).filter(isStoredAttachment),
+          ...(message.forBoard === true ? { forBoard: true as const } : {}),
+        },
+      ],
+      ...(composerHeld ? {} : { aim: message.about ?? null }),
+    });
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
+    if (composerHeld) focusComposer();
+    else composerDrafts().requestSend(activeThreadRef, prompt);
+  };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
 
@@ -4331,6 +4362,25 @@ function ConversationView(props: ChatViewProps) {
   );
   // What stops the person writing takes the composer's own place, with its one way out (S6): the
   // conversation archived, a crewmate's earlier conversation.
+  const restoreConversation = useCallback(() => {
+    if (activeThreadRef === null) return;
+    setRestoringThreadKey(activeThreadKey);
+    // The action leaves its failure to its caller (Settings and the Undo toast say it in
+    // their own words); this place says it here.
+    void unarchiveThread(activeThreadRef)
+      .then((result) => {
+        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+          noticeDoor.add(
+            noticeDoor.stacked({
+              type: "error",
+              title: "Couldn't restore the conversation",
+              description: chatActionErrorMessage(squashAtomCommandFailure(result)),
+            }),
+          );
+        }
+      })
+      .finally(() => setRestoringThreadKey(null));
+  }, [activeThreadKey, activeThreadRef, unarchiveThread]);
   const composerPlace = useMemo(
     () =>
       composerPlaceNotice(
@@ -4342,25 +4392,7 @@ function ConversationView(props: ChatViewProps) {
           crewRetired: crewNotices?.retired ?? null,
         },
         {
-          restore: () => {
-            if (activeThreadRef === null) return;
-            setRestoringThreadKey(activeThreadKey);
-            // The action leaves its failure to its caller (Settings and the Undo toast say it in
-            // their own words); this place says it here.
-            void unarchiveThread(activeThreadRef)
-              .then((result) => {
-                if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-                  noticeDoor.add(
-                    noticeDoor.stacked({
-                      type: "error",
-                      title: "Couldn't restore the conversation",
-                      description: chatActionErrorMessage(squashAtomCommandFailure(result)),
-                    }),
-                  );
-                }
-              })
-              .finally(() => setRestoringThreadKey(null));
-          },
+          restore: restoreConversation,
           openCurrent: () => {
             const current = crewNotices?.retired?.currentThreadId ?? null;
             if (current === null) return;
@@ -4378,8 +4410,8 @@ function ConversationView(props: ChatViewProps) {
       crewNotices,
       environmentId,
       navigate,
+      restoreConversation,
       restoringThreadKey,
-      unarchiveThread,
     ],
   );
   // Where the person may not write here, no composer stands to end a send that waits: it is theirs
@@ -5747,6 +5779,8 @@ function ConversationView(props: ChatViewProps) {
     crewContinueOn,
     withdrawHeldMessage: onWithdrawHeldMessage,
     takeBackStopped: onTakeBackStopped,
+    sendMessageAgain: onSendMessageAgain,
+    restoreConversation,
     tryAgain,
     aimMessage,
     startFreshConversation: () => void startFreshConversation(),
@@ -6431,6 +6465,14 @@ function ConversationView(props: ChatViewProps) {
                           !watching && engineConversation ? handed.withdrawHeldMessage : null,
                         onTakeBackStopped:
                           !watching && engineConversation ? handed.takeBackStopped : null,
+                        onSendAgain:
+                          !watching && admission.canSend && engineConversation
+                            ? handed.sendMessageAgain
+                            : null,
+                        onRestore:
+                          watching || restoringThreadKey === activeThreadKey
+                            ? null
+                            : handed.restoreConversation,
                         // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
                         asker:
                           admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),

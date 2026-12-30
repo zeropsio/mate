@@ -266,12 +266,16 @@ where a test sentence names that row, and updates the row in the same commit.
   above both (3b2c243ea8). _Held by:_ CS-TAKENPLACE
 - A queued message stands after the working card, once, with Queued and Take it back; the card
   holds no line of it. When its run starts, that run's card follows it: message, its card, next
-  message, its card. _Why:_ Drawn between the message that started the run and the run's card, it
-  read as out of time order, the work seeming to answer it (the owner, 2026-12-18). Hover or tap on
+  message, its card. Queued says what the message waits for, from the engine's record alone: the
+  current work, how many messages stand ahead, the crew, a restore, the agent's start. An engine
+  that gives no reason gets the plain Queued; a limit is said only where the engine says it holds
+  the message. _Why:_ A message in an archived conversation read as behind work that did not run.
+  Drawn between the message that started the run and the run's card, it read as out of time order, the work seeming to answer it (the owner, 2026-12-18). Hover or tap on
   Queued says who queued it: the person, or the Mate as another task. Take it back is its author's
   alone, and so is Send again on one not read. _Why:_ Every person who may write was offered it, and
   a colleague's press moved another person's words into the colleague's composer. _Held by:_
-  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY, WR-OWNTAKEBACK
+  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY, WR-OWNTAKEBACK, E12.1, E12.1-WAITS,
+  E12.1-RECEIPT, E12.4-WAITS
 - The line of a run a person stopped names who pressed Stop, whoever reads it: "stopped by you", by
   their name, or by "a colleague" where no name is known. _Why:_ It read "stopped by you" to
   everybody who may write. _Held by:_ CS-ENDED-ONCE
@@ -306,13 +310,14 @@ where a test sentence names that row, and updates the row in the same commit.
 - Under that bubble one meta line says where it stands, from the engine's record alone: "<Mate>
   reads it after this step" while its step runs, "Read <time>" once the agent's model took it,
   "Sent during work" when the turn ended untold. Only Claude reports taking a message (its command
-  lifecycle on the message's own uuid); every other agent stays on the waiting line and then says
-  sent, never read. Hover or tap gives the line's reason in a sentence naming the Mate (#1042).
+  lifecycle on the message's own uuid); under every other agent the line says "Sent during work" at
+  once, never that it will be read. Hover or tap gives the line's reason in a sentence naming the Mate (#1042).
   _Why:_ "Sent" read as done while the message waited 40 s behind a step; the times had no who.
-  _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
+  _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, E12.4, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
 - A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
-  or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
+  or sent. Its author may Send again: a new message with the same words and pictures; the first stays
+  with what is known of it. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. The same holds once its turn has ended, for a message Claude itself refuses, and for one
   that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,

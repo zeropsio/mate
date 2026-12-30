@@ -16,6 +16,7 @@ import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { messageReceipt, unrecoveredFailures } from "./conversation.logic";
+import { personRowsOf } from "./timelineRows/personRows.logic";
 import {
   dismissThreadError,
   threadErrorDismissed,
@@ -267,15 +268,58 @@ it("CS-RECEIPT-REFUSED: a message that did not reach its agent is never read as 
     turns: [],
   } as never;
   const undrawn = { stretchByIndex: new Map(), turns: [] } as never;
-  const came = new Set(["t1"]);
   const sent = (notDelivered?: object) =>
-    ({ createdAt: "2026-12-19T00:00:01.000Z", turnId: "t1", notDelivered }) as never;
+    ({
+      createdAt: "2026-12-19T00:00:01.000Z",
+      turnId: "t1",
+      delivered: true,
+      notDelivered,
+    }) as never;
   const refused = sent({ state: "refused", why: "The agent would not take it." });
   for (const structure of [drawn, undrawn]) {
-    expect(messageReceipt(refused, structure, 0, came)).toBe("undelivered");
-    expect(messageReceipt(sent({ state: "unknown" }), structure, 0, came)).toBe("undelivered");
-    expect(messageReceipt(sent(), structure, 0, came)).toBe("seen");
+    expect(messageReceipt(refused, structure, 0)).toBe("undelivered");
+    expect(messageReceipt(sent({ state: "unknown" }), structure, 0)).toBe("undelivered");
+    expect(messageReceipt(sent(), structure, 0)).toBe("seen");
   }
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | return message.delivered === true ? "seen" : "sent"; → return message.turnId != null ? "seen" : "sent";
+it("E12.1-RECEIPT: Only the engine's word that a run of its own began with a message says its Mate has it, never the turn it names nor a turn after it; one whose words are not in the agent's own turn yet is only sent, though it stands at that turn's head; breaks: a message the Mate never got reads as read because a run named it", () => {
+  const undrawn = { stretchByIndex: new Map(), turns: [] } as never;
+  const head = {
+    stretchByIndex: new Map([[0, { aside: false, turnId: "t1", turnKey: "k" }]]),
+    turns: [],
+  } as never;
+  const message = (more: object) =>
+    ({ createdAt: "2026-12-19T00:00:01.000Z", turnId: "t1", ...more }) as never;
+  expect(messageReceipt(message({}), undrawn, 0)).toBe("sent");
+  expect(messageReceipt(message({ delivered: true }), undrawn, 0)).toBe("seen");
+  expect(messageReceipt(message({ inTurn: true }), head, 0)).toBe("sent");
+});
+
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | : entry.message.waitsFor !== undefined → : entry.message.waitsFor === undefined
+it("E12.1-WAITS: A waiting message is held by the limit only where its engine says the limit holds it: one in an archive or behind other messages says that, though the conversation is limited; one whose session opens has its line too; an older engine's queued message keeps the conversation's limit; breaks: a message in an archive promises to go when the limit resets", () => {
+  const receipt = (more: object) => {
+    const entry = {
+      kind: "message",
+      id: "m",
+      createdAt: "2026-12-19T00:00:01.000Z",
+      message: { id: "m", role: "user", text: "And the docs", ...more },
+    } as never;
+    const row = personRowsOf(
+      { timelineEntries: [entry], limit: { kind: "limited", resetsAt: null } as never },
+      [entry],
+      { stretchByIndex: new Map(), turns: [] } as never,
+      { briefIds: new Set(), briefTasks: new Map(), askHeads: new Set() as never },
+      { resumesToldByPause: new Set() } as never,
+    )(entry, 0, false);
+    return row?.kind === "message" ? row.receipt : null;
+  };
+  expect(receipt({ queued: true, waitsFor: { on: "limit" } })).toBe("held");
+  expect(receipt({ queued: true, waitsFor: { on: "restore" } })).toBe("queued");
+  expect(receipt({ queued: true, waitsFor: { on: "messages", ahead: 2 } })).toBe("queued");
+  expect(receipt({ waitsFor: { on: "agent" } })).toBe("queued");
+  expect(receipt({ queued: true })).toBe("held");
 });
 
 /** Messages sent one after another, each refused before the Mate did anything. */

@@ -317,7 +317,7 @@ it("CS-UNWRITTENCOMMAND: A command whose agent is still writing it is said as wr
   expect(stepNowWords(stepOf({ ...opened, command: "bun test" }))).toBe("Running a command");
 });
 
-// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |   return live ? { kind: "waiting" } : { kind: "sent" }; →   return { kind: "sent" };
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |   return live && message.pickupUnreported !== true ? { kind: "waiting" } : { kind: "sent" }; →   return live ? { kind: "waiting" } : { kind: "sent" };
 it("CS-SENT-INTO: A message sent into a working run says where it stands from the engine's record alone: queued, none in the card; taken, at the time its agent's model took it; told nothing yet, held by the running step while the turn lives and only sent once it ended, which is all an agent that reports no pickup ever says; breaks: a message behind a 40 s step reads as sent and done, or one an OpenCode turn ended on still reads as waiting", () => {
   expect(sentInto({ queued: true }, true)).toBeNull();
   expect(sentInto({ takenAt: "2026-12-18T20:32:00.000Z" }, true)).toEqual({
@@ -331,6 +331,8 @@ it("CS-SENT-INTO: A message sent into a working run says where it stands from th
   // An agent with no pickup signal (OpenCode, Codex steering): no takenAt ever.
   expect(sentInto({}, true)).toEqual({ kind: "waiting" });
   expect(sentInto({}, false)).toEqual({ kind: "sent" });
+  // An agent that reports taking nothing: no read is promised even while the turn lives.
+  expect(sentInto({ pickupUnreported: true }, true)).toEqual({ kind: "sent" });
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | if (not !== undefined) → if (not === null)

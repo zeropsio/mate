@@ -45,13 +45,18 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
-import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
-import { deliveryWords } from "./deliveryWords.logic";
+import {
+  formatChatTimestampTooltip,
+  formatDayAwareTimestamp,
+  spokenUpcomingTimestamp as spokenUpcoming,
+} from "../../timestampFormat";
+import { deliveryWords, type MessageDelivery } from "./deliveryWords.logic";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { ANSWER_CARD, ANSWER_CARD_BODY, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 import type { TurnId } from "@t3tools/contracts";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import {
@@ -325,6 +330,30 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
   // Queued behind the run, its line under the bubble says so and takes it back.
   const queued = row.receipt === "queued";
   const withdrawsHere = withdrawHeld !== null && !held && !queued;
+  const agent = ctx.driver == null ? null : agentNameOf(ctx.driver);
+  const { waitsFor } = row.message;
+  const sayDelivery = (delivery: MessageDelivery) =>
+    deliveryWords(delivery, ctx.speaker.name, (at) =>
+      formatDayAwareTimestamp(at, ctx.timestampFormat),
+    );
+  // Its engine says when this message's limit resets; an older one, only the conversation's limit.
+  const resetsAt =
+    waitsFor?.on === "limit"
+      ? (waitsFor.until ?? null)
+      : ctx.limit?.kind === "limited"
+        ? ctx.limit.resetsAt
+        : null;
+  const heldWords = held
+    ? sayDelivery({
+        kind: "held",
+        resets: resetsAt === null ? null : spokenUpcoming(resetsAt, ctx.timestampFormat),
+        agent,
+      })
+    : null;
+  const sendAgain =
+    own && notDelivered !== undefined && ctx.onSendAgain
+      ? () => ctx.onSendAgain?.(row.message)
+      : null;
 
   return (
     <>
@@ -352,7 +381,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         <MessageBubble
           className={cn("relative shrink-0", BUBBLE_ROOM)}
           data-message-aside={row.aside ? "true" : undefined}
-          queued={row.receipt === "queued"}
+          queued={queued && row.message.queued === true}
         >
           <MessageAuthorHeading>
             {messageAuthorWords({
@@ -481,8 +510,8 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             <MessageReceipt
               receipt={row.receipt}
               speaker={ctx.speaker}
-              resetsAt={ctx.limit?.kind === "limited" ? ctx.limit.resetsAt : null}
-              timestampFormat={ctx.timestampFormat}
+              held={heldWords}
+              unreported={row.message.pickupUnreported === true}
             />
           ) : null}
         </div>
@@ -490,52 +519,45 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       <ClosingRoom>
         {queued ? (
           <QueuedMessageLine
-            why={deliveryWords(
-              { kind: "queued", by: row.message.movedByAgent === true ? "agent" : "person" },
-              ctx.speaker.name,
-              (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
-            )}
+            why={sayDelivery({
+              kind: "queued",
+              by: row.message.movedByAgent === true ? "agent" : "person",
+              wait: waitsFor,
+              agent,
+            })}
+            brief={row.message.queued !== true}
+            onRestore={waitsFor?.on === "restore" ? (ctx.onRestore ?? null) : null}
             onTakeBack={withdrawHeld}
             takesBack={own && ctx.onWithdrawHeldMessage != null}
           />
         ) : null}
       </ClosingRoom>
-      {held ? (
-        <HeldMessageLine
-          onWithdraw={withdrawHeld}
-          resetsAt={ctx.limit?.kind === "limited" ? ctx.limit.resetsAt : null}
-          timestampFormat={ctx.timestampFormat}
-        />
-      ) : null}
+      {heldWords !== null ? <HeldMessageLine onWithdraw={withdrawHeld} words={heldWords} /> : null}
       {row.receipt === "stopped" ? (
         <StoppedMessageLine
-          why={deliveryWords(
-            {
-              kind: "stopped",
-              mine:
-                own &&
-                ctx.onTakeBackStopped != null &&
-                (stoppedUnread?.by === undefined || stopper === "you"),
-              waits: stoppedUnread?.waits === true,
-            },
-            ctx.speaker.name,
-            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
-          )}
+          why={sayDelivery({
+            kind: "stopped",
+            mine:
+              own &&
+              ctx.onTakeBackStopped != null &&
+              (stoppedUnread?.by === undefined || stopper === "you"),
+            waits: stoppedUnread?.waits === true,
+            // Its author reads whose Stop it was while they may still act on it.
+            ...(takeBackStopped !== null && stopper !== null && stopper !== "you"
+              ? { by: stopper }
+              : {}),
+          })}
           onSendAgain={takeBackStopped === null ? null : () => takeBackStopped(true)}
           onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}
         />
       ) : null}
       {row.receipt === "undelivered" && notDelivered !== undefined ? (
         <StoppedMessageLine
-          why={deliveryWords(
-            {
-              kind: notDelivered.state,
-              ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
-            },
-            ctx.speaker.name,
-            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
-          )}
-          onSendAgain={null}
+          why={sayDelivery({
+            kind: notDelivered.state,
+            ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
+          })}
+          onSendAgain={sendAgain}
           onTakeBack={null}
         />
       ) : null}

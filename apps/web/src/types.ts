@@ -1,5 +1,6 @@
 import type {
   ChatAttachment as ContractChatAttachment,
+  ChatFileAttachment,
   ChatImageAttachment as ContractChatImageAttachment,
   CrewCard as ContractCrewCard,
   MateMessageFrom,
@@ -17,6 +18,8 @@ import type {
   EnvironmentThread,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+
+import type { MessageWaitsFor } from "@t3tools/client-runtime/data";
 
 export type SessionPhase = "disconnected" | "connecting" | "ready" | "running";
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
@@ -48,6 +51,13 @@ export type ChatAttachment =
 // not narrow. Use this guard wherever image-only fields are read.
 export function isImageAttachment(attachment: ChatAttachment): attachment is ChatImageAttachment {
   return attachment.type === "image";
+}
+
+/** A picture or a file whose bytes can be read again; never one of a type this build does not know. */
+export function isStoredAttachment(
+  attachment: ChatAttachment,
+): attachment is ChatImageAttachment | ChatFileAttachment {
+  return attachment.type === "image" || attachment.type === "file";
 }
 
 /** A picture's size in pixels, by the target the text that shows it names. */
@@ -124,6 +134,14 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly notDelivered?:
     | { readonly state: "refused" | "unknown"; readonly why?: string | undefined }
     | undefined;
+  /** On an engine conversation, what a message its agent does not have waits for; absent, unsaid. */
+  readonly waitsFor?: MessageWaitsFor | undefined;
+  /** On an engine conversation, a run of its own began with it: its agent has it. */
+  readonly delivered?: true | undefined;
+  /** On an engine conversation, its words are not yet in the turn the agent opened by itself. */
+  readonly inTurn?: true | undefined;
+  /** On an engine conversation, nothing will report when the agent takes it. */
+  readonly pickupUnreported?: true | undefined;
   /** On an engine conversation, the run of a message no agent has yet, queued or opening its session: it can be taken back. */
   readonly heldRunId?: string | undefined;
   /**

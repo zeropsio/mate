@@ -25,6 +25,9 @@ import { CrewSeamActivity, CrewToldLine, CrewToldMark } from "../zerops/crew/Cre
 import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
+import { InlineButton } from "../ui/button";
+import { mayTakeBack } from "./timelineRows/words.logic";
+import type { ChatMessage } from "../../types";
 import { MateFace } from "../zerops/primitives";
 import type { PersonInto, RecordItem } from "./timelineRows/row";
 import { TimelineRowCtx } from "./timelineContext";
@@ -58,17 +61,36 @@ function ThoughtMark() {
  * Where a message the person sent into the run reached the Mate: "Read your message"; those still
  * waiting in the queue behind the run (`waiting`, how many in a row) have not reached it, and are next.
  */
-function ReadYourMessage({ into, moved }: { readonly into?: SentInto; readonly moved?: boolean }) {
-  const { asker, speaker, timestampFormat } = use(TimelineRowCtx);
+function ReadYourMessage({
+  into,
+  moved,
+  message,
+}: {
+  readonly into?: SentInto;
+  readonly moved?: boolean;
+  /** The message sent into the run: its author may send one its agent did not get again. */
+  readonly message?: ChatMessage;
+}) {
+  const { asker, speaker, timestampFormat, onSendAgain } = use(TimelineRowCtx);
+  const author = useRecordedPerson(message?.by ?? null);
   // Under a message sent into the run, its delivery in words (R3): held by the running step, read
   // when the model took it, or only sent where nobody told; one moved to a task of its own says so.
   if (into !== undefined) {
     const words = deliveryWords(moved === true ? { kind: "moved" } : into, speaker.name, (at) =>
       formatDayAwareTimestamp(at, timestampFormat),
     );
+    const again =
+      moved !== true &&
+      (into.kind === "refused" || into.kind === "unknown") &&
+      message !== undefined &&
+      onSendAgain != null &&
+      mayTakeBack({ recorded: message.by !== undefined, author });
     return (
-      <Text variant="meta">
+      <Text className="flex items-center justify-end gap-3" variant="meta">
         <DeliveryWhy words={words} />
+        {again ? (
+          <InlineButton onClick={() => onSendAgain(message)}>Send again</InlineButton>
+        ) : null}
       </Text>
     );
   }
@@ -93,7 +115,9 @@ function SentIntoRun({
   into,
   moved,
   fromCall,
+  message,
 }: {
+  readonly message: ChatMessage;
   readonly text: string;
   readonly files: Parameters<typeof AnswerFiles>[0]["attachments"];
   readonly into: SentInto;
@@ -106,7 +130,7 @@ function SentIntoRun({
       {fromCall ? <FromCallNote /> : null}
       {files.length > 0 ? <AnswerFiles attachments={files} /> : null}
       {text.trim().length > 0 ? <PersonMark words={text} /> : null}
-      <ReadYourMessage into={into} moved={moved} />
+      <ReadYourMessage into={into} message={message} moved={moved} />
     </div>
   );
 }
@@ -203,6 +227,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
               files={item.message.attachments ?? []}
               text={echo.words}
               into={item.into}
+              message={item.message}
               moved={item.message.movedBehind === true}
               fromCall={item.message.fromCall === true}
             />

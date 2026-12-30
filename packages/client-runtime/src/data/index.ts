@@ -903,6 +903,7 @@ export {
   type EngineCardPaging,
   type EngineLiveCall,
   type EngineRunCard,
+  type MessageWaitsFor,
 } from "./projections/mateEngine.ts";
 export {
   engineWork,

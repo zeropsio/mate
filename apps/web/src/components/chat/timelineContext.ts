@@ -18,6 +18,7 @@ import type {
   TurnId,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import type { ChatMessage } from "../../types";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { createContext, useMemo } from "react";
 import type { ConversationNotice } from "./ConversationRows";
@@ -141,6 +142,10 @@ export interface TimelineRowSharedState {
   onTakeBackStopped?:
     | ((messageId: string, runId: string, itemId: string, again: boolean) => void)
     | null;
+  /** Puts a message its agent did not get, or may not have, back in the composer and sends it. */
+  onSendAgain?: ((message: ChatMessage) => void) | null;
+  /** Restores the archived conversation. */
+  onRestore?: (() => void) | null;
   /**
    * Who the person's messages are headed with (`mateAsker`): the owner a read-along viewer reads
    * along with; absent, *You*.

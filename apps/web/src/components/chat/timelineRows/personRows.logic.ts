@@ -8,7 +8,6 @@ import { noticeMoot } from "../../zerops/MateMessageRow.logic";
 import { taskAskHeads } from "../../zerops/taskChapter.logic";
 import {
   type ConversationStructure,
-  turnsThatCame,
   type MessageEntry,
   crewCardOf,
   isResumePrompt,
@@ -33,6 +32,7 @@ export function sentInto(
     readonly notDelivered?:
       | { readonly state: "refused" | "unknown"; readonly why?: string | undefined }
       | undefined;
+    readonly pickupUnreported?: boolean | undefined;
   },
   live: boolean,
 ): PersonInto | null {
@@ -42,7 +42,8 @@ export function sentInto(
   if (not !== undefined)
     return not.why === undefined ? { kind: not.state } : { kind: not.state, why: not.why };
   if (message.takenAt !== undefined) return { kind: "taken", at: message.takenAt };
-  return live ? { kind: "waiting" } : { kind: "sent" };
+  // Only an agent that reports taking a message may be waited on for it.
+  return live && message.pickupUnreported !== true ? { kind: "waiting" } : { kind: "sent" };
 }
 
 /** The tasks' briefs in the conversation: which messages are them, and where each task came from. */
@@ -82,13 +83,12 @@ export function taskBriefsOf(
 
 /** Draws a message sent to the Mate as what it is: a person's words, a task, a Mate's, a crew's. */
 export function personRowsOf(
-  input: Pick<TimelineRowsInput, "timelineEntries" | "limit" | "latestTurn">,
+  input: Pick<TimelineRowsInput, "timelineEntries" | "limit">,
   entries: ReadonlyArray<TimelineEntry>,
   structure: ConversationStructure,
   { briefIds, briefTasks, askHeads }: TaskBriefs,
   { resumesToldByPause }: TurnPauses,
 ) {
-  const came = turnsThatCame(entries, input.latestTurn ?? null);
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
   const lastOfMateMessage = new Map<string, string>();
   const endedChanges = new Set<string>();
@@ -222,16 +222,21 @@ export function personRowsOf(
       id: entry.id,
       createdAt: entry.createdAt,
       message: entry.message,
-      // The engine queued it while the limit holds: it goes when the limit resets.
+      // What the engine says it waits for comes first; an older one names none, and a message it
+      // queued while the limit holds goes when the limit resets.
       // Steered into a turn the person stopped before the Mate read it: never read, said so.
       receipt:
         entry.message.stoppedUnread !== undefined
           ? "stopped"
           : entry.message.unconfirmed === true
             ? "unconfirmed"
-            : entry.message.queued === true && input.limit?.kind === "limited"
-              ? "held"
-              : messageReceipt(entry.message, structure, index, came),
+            : entry.message.waitsFor !== undefined
+              ? entry.message.waitsFor.on === "limit"
+                ? "held"
+                : "queued"
+              : entry.message.queued === true && input.limit?.kind === "limited"
+                ? "held"
+                : messageReceipt(entry.message, structure, index),
       aside,
       imageOnly: isImageOnlyPlaceholder(entry.message.text),
       showAssistantMeta: false,
