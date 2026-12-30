@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import type { OpStep } from "@t3tools/shared/design/ops";
 
 import {
   announcedWrite,
@@ -63,7 +64,7 @@ describe("a design's record beside its folder", () => {
       }),
   );
 
-  // witness: apps/server/src/zerops/design/designRecord.ts |     kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step)); →     true;
+  // witness: apps/server/src/zerops/design/designRecord.ts |     kept.has(stepFileKey(step)) || →     true ||
   it("DG-STEPSSTAY: No write of a design's record drops a step its Mate holds unsaved: one leaves this Mate's own or the others' live steps only into the log, under another file, or let go on purpose (the others' past their while); one that would vanish otherwise stays where it was and is named; breaks: Ben's card goes at HQ and at both Mates because a write from a record of before left his group's insert out of everything", () => {
     const step = (seat: string, clock: number, file = "home.html") => ({
       seat,
@@ -97,6 +98,42 @@ describe("a design's record beside its folder", () => {
         [],
         [{ step: "jade.ben\n239\nhome.html", from: "mine" }],
       ],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts |     logged(step); →     false;
+  it("DG-HEARDAPARTKEPT: Mira's page heard here under n-4.html that her save logged under n-5.html, its make and her step on it, leaves the live steps into the log under its new name and is not kept back as vanishing; her step on it the save did not hold stays live; breaks: the page heard under the old name is kept back by the record's own guard, stands under Juno's page's name for 45 s and is said as a step about to vanish", () => {
+    const text = "<!doctype html>\n<html><body><p>Mira's</p></body></html>\n";
+    const by = { kind: "mate" as const, id: "id-Mira", name: "Mira" };
+    const make = (file: string): OpStep => ({
+      seat: "id-Mira",
+      clock: 50,
+      file,
+      ops: [{ op: "make" as const, file, text }],
+    });
+    const edit = (file: string, clock: number): OpStep => ({
+      seat: "id-Mira",
+      clock,
+      file,
+      ops: [],
+    });
+    const heard = (step: OpStep) => ({ step, at: 0, from: "run", by });
+    const waits = heard(edit("n-4.html", 53));
+    const before = {
+      ...EMPTY_RECORD,
+      theirs: [heard(make("n-4.html")), heard(edit("n-4.html", 52)), waits],
+    };
+    const after = {
+      ...EMPTY_RECORD,
+      theirs: [waits],
+      log: [
+        { step: make("n-5.html"), at: 0 },
+        { step: edit("n-5.html", 52), at: 0 },
+      ],
+    };
+    const { record, vanished } = stepsKept(before, after, new Set());
+    assert.deepStrictEqual(
+      [record.theirs.map(({ step }) => `${String(step.clock)} ${step.file}`), vanished],
+      [["53 n-4.html"], []],
     );
   });
   // witness: apps/server/src/zerops/design/designRecord.ts |     if (now - at <= AFTER_MS || waiting.has(key.split("\n").slice(0, 3).join("\n"))) kept[key] = at; →     if (now - at <= AFTER_MS) kept[key] = at;

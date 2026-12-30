@@ -1292,6 +1292,48 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (there !== undefined) movedTo.set(`${step.seat}\n${step.file}`, there.file); →     if (false) movedTo.set(`${step.seat}\n${step.file}`, there.file);
+  it("DG-HEARDAPART: Mira's new page heard here live under a name Juno's page holds, which Mira named apart before her save, is the page her save carries under its new name: her make and her step on it heard under the old name are held by that save and logged under the new one; her step on it the save does not carry, and Juno's own page there, stay; breaks: Juno shows Mira's page under Juno's page's name for 45 s while it says saved, until her live steps go back by time", () => {
+    const OLD = "n-4.html";
+    const NEW = "n-5.html";
+    const theirs = page("Mira's");
+    const make = (file: string, text: string, seat: string, clock: number): OpStep => ({
+      seat,
+      clock,
+      file,
+      ops: [{ op: "make", file, text }],
+    });
+    const card = [...idsOf(theirs, "s:id-Mira:50").values()][1]!;
+    const red = (file: string, clock: number, name: string): OpStep => ({
+      seat: "id-Mira",
+      clock,
+      file,
+      ops: [{ op: "class", id: card, name, to: true, from: false }],
+    });
+    const heard = [make(OLD, theirs, "id-Mira", 50), red(OLD, 52, "red")];
+    const waits = red(OLD, 53, "blue");
+    const juno = make(OLD, page("Juno's"), "id-Juno", 47);
+    const carried = [make(NEW, theirs, "id-Mira", 50), red(NEW, 52, "red")];
+    const after = fileNow(NEW, null, carried).file!.text;
+    const took = takeSave({
+      project: new Map(),
+      save: { sha: K1, mate: "id-Mira", changed: new Map([[NEW, after]]), steps: carried },
+      steps: [juno, ...heard, waits],
+      log: [],
+      clock: 53,
+    });
+    assert.deepStrictEqual(
+      [
+        took.held.map((step) => `${step.seat}:${String(step.clock)}:${step.file}`),
+        took.logged.map((step) => `${step.seat}:${String(step.clock)}:${step.file}`).toSorted(),
+      ],
+      [
+        [`id-Mira:50:${OLD}`, `id-Mira:52:${OLD}`],
+        [`id-Mira:50:${NEW}`, `id-Mira:52:${NEW}`],
+      ],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop")); → .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "make"));
   it("DG-NAMEAPART: A page made here under a name another's save took meanwhile goes, with every step on it, to a free name, so both pages stand; one taken away here first and made again keeps its name; breaks: two people add a page at once and one of them is lost", () => {
     const text = page("one");
@@ -2526,7 +2568,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       0,
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |   const logged = [...carried, ...held.filter((step) => !carriedKeys.has(stepFileKey(step)))].filter( →   const logged = [...carried].filter(
+  // witness: apps/server/src/zerops/design/designSteps.ts |     ...held.filter((step) => !carriedKeys.has(stepFileKey(step)) && !carriedMoved(step)), →     ...[],
   it("DG-BOOKLOGGED: A step known here that a save's book claims and the save does not carry (an earlier save carried it, unread here) goes into the log, never out of the record; breaks: Jade's group leaves its own record while its undo stays, and Ben's card in it is lost", () => {
     const text = page("one");
     const ids = idsOf(text, K1);

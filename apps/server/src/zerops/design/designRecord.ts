@@ -13,7 +13,7 @@ import { DesignBy, DesignHolds, DesignOp, DesignUnread } from "@t3tools/contract
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { HoldsSaid } from "@t3tools/shared/design/holds";
 import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
-import { AFTER_MS, HOLDS_SAID_MS, stepFileKey } from "./designSteps.ts";
+import { AFTER_MS, carriedUnder, HOLDS_SAID_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -316,8 +316,16 @@ export const stepsKept = (
     ...keys(after.log, stepFileKey),
   ]);
   const live = new Set([...keys(after.mine, stamp), ...keys(after.theirs, stamp)]);
+  // A heard step a save logged under the name its page has now (`carriedUnder`).
+  const logged = carriedUnder(
+    before.theirs.map(({ step }) => step),
+    after.log.map(({ step }) => step),
+  );
   const stays = (step: Mine["step"]) =>
-    kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step));
+    kept.has(stepFileKey(step)) ||
+    live.has(stamp(step)) ||
+    letGo.has(stepFileKey(step)) ||
+    logged(step);
   const mine = before.mine.filter(({ step }) => !stays(step));
   const theirs = before.theirs.filter(({ step }) => !stays(step));
   if (mine.length === 0 && theirs.length === 0) return { record: after, vanished: [] };

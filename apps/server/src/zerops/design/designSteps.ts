@@ -490,6 +490,37 @@ export const carriedIds = (
 };
 
 /**
+ * Of steps heard live, which a save carries under the name their page has now (`saved`): a page
+ * its Mate named apart before it saved comes with its make by the same stamp and text under the new
+ * name, and each step of that Mate heard on the old name that is carried by its stamp on the new one
+ * is that step. One not carried waits for its own save as any.
+ */
+export const carriedUnder = (
+  heard: ReadonlyArray<OpStep>,
+  saved: ReadonlyArray<OpStep>,
+): ((step: OpStep) => boolean) => {
+  const makeText = (step: OpStep) => step.ops.find((op) => op.op === "make")?.text;
+  const keys = new Set(saved.map(stepFileKey));
+  const movedTo = new Map<string, string>();
+  for (const step of heard) {
+    const text = makeText(step);
+    if (text === undefined) continue;
+    const there = saved.find(
+      (one) =>
+        one.seat === step.seat &&
+        one.clock === step.clock &&
+        one.file !== step.file &&
+        makeText(one) === text,
+    );
+    if (there !== undefined) movedTo.set(`${step.seat}\n${step.file}`, there.file);
+  }
+  return (step) => {
+    const to = movedTo.get(`${step.seat}\n${step.file}`);
+    return to !== undefined && keys.has(stepFileKey({ ...step, file: to }));
+  };
+};
+
+/**
  * A save that carries its steps (SAVES-OPS.md §6c): the project is its text with the ids it names,
  * and it holds its steps by their own stamps, those heard here live and those never heard alike;
  * nothing is worked out from the text. Where the carried steps on what stood before do not give
@@ -512,15 +543,18 @@ const carriedSave = (
 } => {
   const { save } = input;
   const carriedKeys = new Set(carried.map(stepFileKey));
+  const carriedMoved = carriedUnder(input.steps, carried);
   const held = input.steps
-    .filter((step) => carriedKeys.has(stepFileKey(step)) || holds(step))
+    .filter((step) => carriedKeys.has(stepFileKey(step)) || carriedMoved(step) || holds(step))
     .toSorted((a, b) => a.clock - b.clock);
   const logKeys = new Set(input.log.map(stepFileKey));
   // What it holds is logged, carried or not: a step known here its book claims and an earlier save
-  // carried, unread here, is saved all the same, never dropped from the record.
-  const logged = [...carried, ...held.filter((step) => !carriedKeys.has(stepFileKey(step)))].filter(
-    (step) => !logKeys.has(stepFileKey(step)),
-  );
+  // carried, unread here, is saved all the same, never dropped from the record. One heard under the
+  // name its page had before is logged as carried, under the new one.
+  const logged = [
+    ...carried,
+    ...held.filter((step) => !carriedKeys.has(stepFileKey(step)) && !carriedMoved(step)),
+  ].filter((step) => !logKeys.has(stepFileKey(step)));
   const project = new Map(input.project);
   const unlike: Array<string> = [];
   for (const [file, after] of save.changed) {

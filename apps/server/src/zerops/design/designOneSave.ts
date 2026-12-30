@@ -95,9 +95,17 @@ export const withSave = (
   const heard = new Map(theirs.map((one) => [stepFileKey(one.step), one]));
   const inSave = new Map((carried ?? []).map((one) => [stepFileKey(one.step), one]));
   const held = new Set(took.held);
+  // A step heard under the name its page had before its Mate named it apart: heard as the same
+  // take, by its stamp.
+  const heardAs = new Map(
+    theirs
+      .filter((one) => held.has(one.step))
+      .map((one) => [`${one.step.seat}\n${String(one.step.clock)}`, one] as const),
+  );
   const logged = took.logged.map((step): Logged => {
     const key = stepFileKey(step);
-    const here = own.get(key) ?? heard.get(key);
+    const here =
+      own.get(key) ?? heard.get(key) ?? heardAs.get(`${step.seat}\n${String(step.clock)}`);
     const one = inSave.get(key);
     const by = one === undefined ? here?.by : handIn(said, one);
     const conversation = own.get(key)?.conversation;
