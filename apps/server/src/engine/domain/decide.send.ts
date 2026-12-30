@@ -44,7 +44,11 @@ import { isUsageWake } from "./evolve.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
 const sendTarget = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>) => {
-  if (command.into === undefined) return sleepingTurn(b.state);
+  if (command.into === undefined) {
+    // A turn being stopped takes nothing more.
+    const asleep = b.state.closing === null ? sleepingTurn(b.state) : undefined;
+    return asleep?.run.stopAsked === null ? asleep : undefined;
+  }
   const { principal } = b.envelope;
   if (
     principal.kind !== "person" ||

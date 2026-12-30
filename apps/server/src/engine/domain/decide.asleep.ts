@@ -20,14 +20,7 @@ export const sleepingTurn = (
 ): { readonly run: RunRecord; readonly sessionId: SessionId } | undefined => {
   const run = activeRun(state);
   const { session } = state;
-  if (
-    run === undefined ||
-    !run.awaitsMessage ||
-    run.stopAsked !== null ||
-    state.closing !== null ||
-    session === null
-  )
-    return undefined;
+  if (run === undefined || !run.awaitsMessage || session === null) return undefined;
   if (run.state !== "running" && run.state !== "waiting") return undefined;
   if (run.sessionId !== session.id) return undefined;
   return { run, sessionId: session.id };
@@ -41,13 +34,14 @@ export const asleep = (state: ConversationState, run: RunRecord): boolean =>
   sleepingTurn(state)?.run.id === run.id &&
   run.state === "running" &&
   run.unresponsiveSince !== null &&
+  run.stopAsked === null &&
   !workLives(state) &&
   !Object.values(state.items).some((item) => item.runId === run.id && item.body.kind === "call");
 
 /** The turn to end: asleep, with someone waiting whom only its end lets go. */
 const heldUpBy = (state: ConversationState): RunRecord | undefined => {
   const run = activeRun(state);
-  if (run === undefined || !asleep(state, run)) return undefined;
+  if (run === undefined || !asleep(state, run) || state.closing !== null) return undefined;
   if (paused(state) || state.heldBy !== null || state.archived) return undefined;
   return nextQueued(state) === undefined ? undefined : run;
 };
