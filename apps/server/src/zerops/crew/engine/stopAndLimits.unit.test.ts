@@ -1,4 +1,4 @@
-import type { ChatImageAttachment } from "@t3tools/contracts";
+import { BootId, type ChatImageAttachment } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -213,7 +213,7 @@ it("CD-RESETHELD: A piece whose copy was being reset as its login reached the ru
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" || task?.state === "blocked" → limit.stopped === true
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" || waits → limit.stopped === true
 it("CD-WAKEREFUSED: The lead's turn on a crewmate's question that the plan refused is the lead's again once the plan renews, and its reply is the answer, while the crewmate that asked gets no turn of the lead's; breaks: the builder reads the card that asks its lead to answer it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend", { login: "codex" })));
@@ -338,6 +338,84 @@ it("CD-RENEWSLATE: A renewal that came while the crew was away is taken by the f
   const first = w.turns("backend").length;
   w.fire("usage-renews", "claudeAgent");
   expect([first, w.turns("backend").length, w.armed("usage-renews")]).toEqual([2, 2, []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts |   BUILT_STATES.has(task.state) || →   true ||
+it("CD-RENEWSBUSY: A plan that renews while its refused builder's piece merges or lands leaves the crew going: the piece finishes that step, every builder's news and the person's presses are taken, and what the turn said waits for the builder's next turn; breaks: every input of the crew is refused for good, also after a restart", () => {
+  const busy = (step: "merging" | "landing", away: boolean) => {
+    const w = new CrewWorld();
+    w.apply(
+      home(
+        { ...lead(), login: "codex" },
+        writer("backend"),
+        writer("frontend", { host: "webdev", login: "codex" }),
+      ),
+    );
+    w.press(START, OTHER);
+    w.quiet();
+    newTask(w, "backend", "Credits");
+    w.start("backend");
+    newTask(w, "frontend", "Page");
+    w.start("frontend");
+    w.end("backend");
+    w.checkpoint("backend");
+    while (w.pending("crew.deliver", "backend") !== undefined) {
+      w.run("backend");
+      w.end("backend");
+      w.checkpoint("backend");
+    }
+    says(w, "backend", "Use the blue one.");
+    w.run("backend");
+    w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+    refused(w, "backend");
+    if (step === "landing") {
+      w.mergeAndCheck("backend");
+      w.press({ _tag: "land", taskId: w.task(1).id });
+    }
+    const stood = w.task(1).state;
+    const sent = sends(w, "backend").length;
+    const answers: Array<string | undefined> = [];
+    const heard = () => answers.push(w.rejection());
+    if (away) w.now = RENEWS + 1;
+    else {
+      renews(w);
+      heard();
+    }
+    w.end("frontend");
+    heard();
+    w.checkpoint("frontend");
+    heard();
+    w.press({ _tag: "message", handle: "frontend", text: "Go on.", attachments: [] });
+    heard();
+    w.tell({ _tag: "Recovered", bootId: BootId.make("boot-2") });
+    heard();
+    if (step === "merging") w.mergeAndCheck("backend");
+    else w.settle("crew.land", "backend", { _tag: "landed", commit: "c".repeat(40) });
+    heard();
+    const resent = sends(w, "backend").length - sent;
+    if (step === "merging") says(w, "backend", "And the footer.");
+    const next = sends(w, "backend").at(-1)!;
+    return [
+      stood,
+      answers.filter((reason) => reason !== undefined),
+      resent,
+      w.task(1).state,
+      step === "merging"
+        ? [
+            ...(next.text.match(/Use the blue one\.|And the footer\./gu) ?? []),
+            next.attachments?.length,
+          ]
+        : null,
+    ];
+  };
+  const merged = ["merging", [], 0, "ready", ["Use the blue one.", "And the footer.", 2]];
+  const landed = ["landing", [], 0, "landed", null];
+  expect([
+    busy("merging", false),
+    busy("merging", true),
+    busy("landing", false),
+    busy("landing", true),
+  ]).toEqual([merged, merged, landed, landed]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | wakeWaiters(b, done, member); → void wakeWaiters;
@@ -613,7 +691,7 @@ it("CD-LASTSAID: A person's words the plan refused go with their next message, b
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | turn.purpose === "lead-wake" || task?.state === "blocked" → turn.purpose === "lead-wake"
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | task.state === "blocked" || !takesTurn(task) → !takesTurn(task)
 it("CD-ASKSTILL: A piece that asked something in the turn the plan then refused still asks it after a pause and Resume, and as its plan renews; breaks: the question is gone and the builder goes on without the answer", () => {
   const asks = (goesOn: "resume" | "renews") => {
     const w = atWork();

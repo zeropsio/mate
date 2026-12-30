@@ -80,6 +80,7 @@ import {
   rotateSession,
   startTask,
   continueTask,
+  takesTurn,
 } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
 import {
@@ -885,6 +886,7 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   const files = facts.turn.attachments;
   keepAlong(b, member.handle, facts.turn);
   if (task !== undefined && isOpenTask(task.state)) {
+    if (!takesTurn(task)) throw wrongState(`Piece ${task.number} is ${task.state}`);
     continueTask(b, task, facts.turn.principal ?? as, sent, "continue", files);
   } else if (task === undefined) {
     sendTurn(

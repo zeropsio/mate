@@ -76,7 +76,6 @@ import {
   handsOver,
   isAtWork,
   isFree,
-  isOpenTask,
   isWorking,
   landWaitsOnMate,
   crewWorkTitle,
@@ -146,6 +145,7 @@ import {
   endOrders,
   keepSaid,
   saysWords,
+  takesTurn,
   tellLanded,
 } from "./decide.turns.ts";
 import { midwayEnding } from "./decide.observed.ts";
@@ -769,7 +769,8 @@ const tryPlansAgain = (b: Builder): void => {
  * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
  * crew advances it as any free crewmate. A turn of a run the person stopped, and one the lead was
  * woken with, which it is woken for again (`wakeLead`), is not sent, nor is one of a piece that asks
- * something meanwhile, which waits for the answer: what it said is kept (`keepSaid`).
+ * something meanwhile, which waits for the answer, nor one of a piece that takes no turn now
+ * (`takesTurn`): what it said is kept (`keepSaid`).
  */
 export const continueLimited = (
   b: Builder,
@@ -780,15 +781,16 @@ export const continueLimited = (
   const turn = limit.turn;
   if (turn === null) return;
   const task = taskId === null ? undefined : b.state.tasks[taskId];
-  if (limit.stopped === true || turn.purpose === "lead-wake" || task?.state === "blocked") {
+  const waits = task !== undefined && (task.state === "blocked" || !takesTurn(task));
+  if (limit.stopped === true || turn.purpose === "lead-wake" || waits) {
     return keepSaid(b, handle, taskId, turn, limit.stopped);
   }
   keepAlong(b, handle, turn);
   const sent = { text: turn.text, card: turn.card };
-  if (task !== undefined && isOpenTask(task.state)) {
+  if (task !== undefined) {
     const purpose = saysWords(turn) ? turn.purpose : "continue";
     continueTask(b, task, turn.principal, sent, purpose, turn.attachments);
-  } else if (task === undefined) {
+  } else {
     sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null, turn.attachments);
   }
 };

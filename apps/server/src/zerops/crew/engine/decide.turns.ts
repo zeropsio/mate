@@ -14,7 +14,7 @@ import {
 import { joinedMessages } from "@t3tools/shared/composerPictures";
 import { stintReasonWords } from "../crewCards.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "../../ZeropsRepositorySource.ts";
-import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
+import { BUILT_STATES, CHECKED_STATES, taskTransition } from "../crewMachines.ts";
 import { laneDirectory } from "../crewLanes.ts";
 import { rotationDecision, type RotationMoment, type RotationReason } from "../rotationDecision.ts";
 import { carriedCard, landedCard, landedWords, taskCard, type SentCard } from "./cards.ts";
@@ -52,7 +52,7 @@ import {
   type Builder,
   userOf,
   dispatchPrincipal,
-  stepOrRefuse,
+  step,
   park,
   taskRefsOf,
 } from "./decide.step.ts";
@@ -758,11 +758,21 @@ export const sendOnNewSession = (
 };
 
 /**
+ * Whether the piece takes a further turn now: one at work or built does; one that merges or lands
+ * finishes that first, and one not open waits for its own start or *Continue*.
+ */
+export const takesTurn = (task: TaskRecord): boolean =>
+  BUILT_STATES.has(task.state) ||
+  taskTransition({ state: task.state, counters: task.counters }, { type: "message" }).kind ===
+    "moved";
+
+/**
  * A further turn of an open task as `principal`: a message, an answer, *Ask to fix*, a run's own
  * rework, nudge or carry-on. The task steps as a message does (a rework's turn opens its next
  * attempt), then the turn goes, after a new session when one is due. A built piece does not step:
  * the turn reaches its builder and the piece waits for its Accept until the builder reports again.
- * `true`: a hold kept its words for the crewmate's next turn (`sendTurn`).
+ * One that takes no turn now (`takesTurn`) stays as it is; a press that must not wait refuses first.
+ * `true`: its words are kept for the crewmate's next turn, here or by a hold (`sendTurn`).
  */
 export const continueTask = (
   b: Builder,
@@ -773,13 +783,17 @@ export const continueTask = (
   attachments: ReadonlyArray<ChatAttachment> = [],
 ): boolean => {
   const member = b.member(task.owner);
+  if (!takesTurn(task)) {
+    keepSaid(b, member.handle, task.id, { ...sent, purpose, principal, attachments });
+    return true;
+  }
   const rotated = rotateIfDue(b, member, "turn-start", task, principal);
   if (rotated === false) return false;
   const built = BUILT_STATES.has(task.state);
   const reworked = task.state === "rework";
   const moved = built
     ? b.task(task.id)
-    : stepOrRefuse(
+    : step(
         b,
         b.task(task.id),
         { type: "message" },
@@ -793,7 +807,7 @@ export const continueTask = (
         },
       );
   // A rework past its cap stopped the task instead: nothing goes to its crewmate.
-  if (!built && moved.state !== "working") return false;
+  if (moved === undefined || (!built && moved.state !== "working")) return false;
   // A new session starts from its task's card, which says why the session is new.
   const turn =
     rotated.fresh !== null && sent.card === null
