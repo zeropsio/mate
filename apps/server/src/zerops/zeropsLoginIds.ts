@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * How a login is named (crew mode's *Runs on*, PRD §2.3).
  *
@@ -10,6 +11,8 @@
  *
  * @module zeropsLoginIds
  */
+import * as NodeCrypto from "node:crypto";
+
 import {
   driverKindForAgent,
   type ZeropsAgentId,
@@ -59,7 +62,7 @@ export function makeExtraLoginId(
   const base = `${driverKindForAgent(input.agent)}-${slug}`;
   let id: string;
   do {
-    id = `${base}-${crypto.randomUUID()}`;
+    id = `${base}-${NodeCrypto.randomUUID()}`;
   } while (taken.has(id));
   return id;
 }

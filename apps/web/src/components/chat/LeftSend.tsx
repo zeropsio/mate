@@ -211,7 +211,11 @@ function useLeftConversation(
       ),
       row.automated,
     );
-    const availability = resolveZeropsProviderAvailability({ entries, agentAuth });
+    const availability = resolveZeropsProviderAvailability({
+      entries,
+      agentAuth,
+      viewerSubject: access.viewerSubject,
+    });
     const { selectedProviderEntry: entry } = resolveComposerProviderSelection({
       entries,
       candidateInstanceIds: [composer.activeProvider, defaultModel?.instanceId],
@@ -251,7 +255,16 @@ function useLeftConversation(
       runtimeMode,
       instanceId,
     };
-  }, [agentAuth, composer, config, defaultModel, draft, row.automated, settings]);
+  }, [
+    access.viewerSubject,
+    agentAuth,
+    composer,
+    config,
+    defaultModel,
+    draft,
+    row.automated,
+    settings,
+  ]);
   const admission =
     fallback && config
       ? agentAdmission({

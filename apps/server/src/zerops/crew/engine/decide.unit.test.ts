@@ -2396,7 +2396,7 @@ it("CD-APPLYKEPT: Apply names each copy left on a service and lists only confirm
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | discardUnfinishedTasks(b, handle); → if (old.pool != null) discardUnfinishedTasks(b, handle);
 it("CD-APPLYPLAN: Apply discards a departing builder's proposals and keeps the remaining builder's proposals", () => {
   const w = new CrewWorld();
-  const remaining = { ...home(lead(), writer("frontend")), leadAsksFirst: true };
+  const remaining = { ...home(lead(), writer("frontend")), leadAsksFirst: true as const };
   w.apply({ ...remaining, members: [...remaining.members, writer("backend")] });
   w.press({ _tag: "start", ...OPTIONS });
   w.quiet();
@@ -6539,7 +6539,9 @@ it("CD-CODEONLY: A writer with a port but no app can leave the review to the cod
   w.end("backend");
   w.checkpoint("backend", false);
   w.settle("crew.app.probe", "backend", { state: "stopped" });
-  expect(turnWords(w, "reviewer").at(-1)).toContain("judge piece 1 from its changes and its report");
+  expect(turnWords(w, "reviewer").at(-1)).toContain(
+    "judge piece 1 from its changes and its report",
+  );
   expect(w.turns("backend")).toEqual(["task", "message"]);
 });
 

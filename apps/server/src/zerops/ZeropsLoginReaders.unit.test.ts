@@ -107,7 +107,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/zerops/zeropsLoginIds.ts | id = `${base}-${crypto.randomUUID()}`; → id = base;
+// witness: apps/server/src/zerops/zeropsLoginIds.ts | id = `${base}-${NodeCrypto.randomUUID()}`; → id = base;
 it("RH-LOGINREPLACEMENT: Reusing a label gives the replacement login its own id and home so an old removal cannot reach it", () => {
   for (const input of [
     { agent: "codex", kind: "subscription", label: "work" },

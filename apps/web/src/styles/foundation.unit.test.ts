@@ -83,7 +83,11 @@ it("PT-HOVER: A face card lights under a hovering pointer but a tap on a touch-o
   let view: ReactTestRenderer | undefined;
   act(() => {
     view = create(
-      createElement(FaceCard, { figure: null, title: "Member", press: createElement("button") }),
+      createElement(FaceCard, {
+        figure: null,
+        title: "Member",
+        press: createElement("button", { className: "" }),
+      }),
     );
   });
   const card = view!.root.findByType("button").parent!;

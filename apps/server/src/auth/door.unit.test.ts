@@ -544,7 +544,7 @@ it.effect(
       for (const ticket of ["before", "after"]) {
         if (ticket === "after") yield* pass(901);
         const answer = yield* Effect.result(
-          extend({ ticket }, undefined as never) as Effect.Effect<unknown, unknown>,
+          extend({ ticket }, undefined as never) as Effect.Effect<unknown, Error>,
         );
         expect(answer).toMatchObject({
           failure: {

@@ -370,7 +370,7 @@ it("CDS-OTHERTAB-PICTURE: A picture edited in another tab uploads again here as 
   });
 });
 
-// witness: apps/web/src/composerDraftStore.ts | draftsByThreadKey: withSends(pendingSends) → draftsByThreadKey: withSends(pendingSends.filter(({ phase }) => phase !== "elsewhere"))
+// witness: apps/web/src/composerDraftStore.ts | withSends(merged, pendingSends) → withSends(merged, pendingSends.filter(({ phase }) => phase !== "elsewhere"))
 it("CDS-SENDINGTAB: A message another tab is sending stays stored while this tab saves its own drafts", async () => {
   const sent = thread("sent");
   await withStoredDrafts(

@@ -184,7 +184,11 @@ it("CS-LEFTAUTH: A first send waits for sign-in after the person leaves and uses
     [known(false), "refused"],
   ] as const;
   for (const [read, expected] of cells) {
-    const availability = resolveZeropsProviderAvailability({ entries, agentAuth: read });
+    const availability = resolveZeropsProviderAvailability({
+      entries,
+      agentAuth: read,
+      viewerSubject,
+    });
     const { selectedProviderEntry: entry } = resolveComposerProviderSelection({
       entries,
       candidateInstanceIds: [first],

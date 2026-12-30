@@ -87,6 +87,7 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const metadata: Array<string> = [];
+        const nothing: Array<string> = [];
         const feed = yield* ProjectFeed.make({
           read: Effect.sync(() => {
             metadata.push("project");
@@ -97,9 +98,9 @@ it.effect(
         const { http } = zerops([200, 200], JSON.stringify({ list: rows }));
         const reader = yield* RestartRead.make({ serviceId: "service" }).pipe(
           Effect.provide(
-            Layer.mock(ServerConfig)({
+            Layer.succeed(ServerConfig, {
               zerops: resolveZeropsEnvironment({ projectId: "project", apiHost: "api.test" }),
-            }),
+            } as ServerConfig["Service"]),
           ),
           Effect.provideService(ProjectFeed.ZeropsProjectFeed, feed),
           Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
@@ -116,10 +117,10 @@ it.effect(
           ),
         );
         for (const [processes, expected] of [
-          [reader.processes, []],
+          [reader.processes, nothing],
           [
             Effect.map(reader.read, (result) => result.processes),
-            ["project", "/proc/1/stat", "/proc/stat"],
+            ["project", "/proc/1/stat", "/proc/stat"] as Array<string>,
           ],
         ] as const) {
           metadata.length = 0;
