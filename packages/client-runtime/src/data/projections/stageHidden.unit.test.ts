@@ -32,11 +32,29 @@ type Said = { readonly stage?: boolean; readonly busy?: ["stage"]; readonly fail
 
 /**
  * What each surface says of Stage for merged change 9, HQ's Work saying `said` of it; `seen` is how
- * its deploy to a Stage the reader sees stands, where they see one.
+ * its deploy to a Stage the reader sees stands, where they see one; `services` what Zerops says that
+ * Stage has, unread where absent.
  */
-function told(said: Said, hidden: boolean, seen?: "live" | "failed" | "building") {
+function told(
+  said: Said,
+  hidden: boolean,
+  seen?: "live" | "failed" | "building",
+  services?: ReadonlyArray<string>,
+) {
   const registry = AtomRegistry.make();
-  const store = mountRoster(registry, "org", []);
+  const store = mountRoster(
+    registry,
+    "org",
+    [{ id: "seen", name: "Stage", status: "ACTIVE" } as never],
+    services === undefined
+      ? {}
+      : {
+          services: services.map(
+            (name) =>
+              ({ id: name, projectId: "seen", clientId: "org", name, status: "ACTIVE" }) as never,
+          ),
+        },
+  );
   seedHqNavigation(store, "org", {
     structure: {
       ungrouped: [],
@@ -233,5 +251,19 @@ it("PJ-STAGEHIDDEN-SEEN: Beside a hidden Stage, the Stage the reader sees still 
   expect(told({ stage: true }, true, "live")).toMatchObject({
     release: "went-on-stage",
     task: true,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/stageHidden.ts | : { ...work, stands: { ...work.stands, stage: false } }; → : work;
+it("PJ-STAGEGONE: A change whose Stage service Zerops answers is gone is not on Stage in its release, on the Board, in a task or in a hidden Stage's company, and HQ's word stands while the services are not read or its deploy failed; breaks: a service removed in Zerops still reads on Stage", () => {
+  const off = { release: "none", board: undefined, task: false };
+  expect(told({ stage: true }, false, "live", ["api"])).toMatchObject(off);
+  expect(told({ stage: true }, false, "live", [])).toMatchObject(off);
+  expect(told({ stage: true }, true, "live", ["api"])).toMatchObject(off);
+  const on = { release: "went-on-stage", task: true };
+  expect(told({ stage: true }, false, "live", ["web"])).toMatchObject(on);
+  expect(told({ stage: true }, false, "live")).toMatchObject(on);
+  expect(told({ failed: ["stage"] }, false, "failed", [])).toMatchObject({
+    release: "failed-on-stage",
   });
 });

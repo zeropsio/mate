@@ -159,3 +159,18 @@ it("ZV-UNKNOWN-SETTLED: A Stage deploy whose end nobody saw is not known until a
     kind({ ...later, service: "api", state: "live" }, unseen),
   ]).toEqual(["not-known", undefined, "not-known", "not-known", "not-known"]);
 });
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | environment.gone?.includes(part) === true → false
+it("ZV-STAGE-GONE: A change is not on Stage in a service that is gone, nor of an end not known there; its other service and a failure still speak; breaks: a service removed in Zerops still reads on Stage", () => {
+  const web = { ...job, id: "web", service: "web", sha: merge, ref: null, state: "live" } as const;
+  const api = { ...web, id: "api", service: "api" } as const;
+  const kind = (gone: ReadonlyArray<string>, ...jobs: ReadonlyArray<HqJob>) =>
+    changeOnStage({ repos: [{ mergedSha: merge }] }, [{ tier: "stage", jobs, gone }])?.kind;
+  expect([
+    kind(["web"], web),
+    kind(["web"], { ...web, state: "unresolved" }),
+    kind(["web"], web, api),
+    kind(["web"], { ...web, state: "failed" }),
+    kind([], web),
+  ]).toEqual([undefined, undefined, "live", "failed", "live"]);
+});

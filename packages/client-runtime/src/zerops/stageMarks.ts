@@ -94,6 +94,8 @@ export type StageLandings = {
 /** An environment's deploys, and what Zerops says each of its services runs, where it is read. */
 export type StageEnvironment = Pick<HqDeliveryEnvironment, "tier" | "jobs"> & {
   readonly services?: ReadonlyArray<ServiceRunFacts & { readonly hostname: string }> | undefined;
+  /** The services HQ deployed there that Zerops answers are gone; absent while it does not say. */
+  readonly gone?: ReadonlyArray<string> | undefined;
 };
 
 /**
@@ -121,6 +123,12 @@ export function changeOnStage(
     for (const [part, { latest }] of jobsByService({ jobs })) {
       const state = stageJobState(latest, part, deploys);
       if (state === undefined) continue;
+      // A removed service runs nothing; its failure still stands, for one that was never created.
+      if (
+        (state.kind === "live" || state.kind === "not-known") &&
+        environment.gone?.includes(part) === true
+      )
+        continue;
       // A newer deploy that went live answers for the service in place of an end nobody saw.
       const live = services.get(part)?.live;
       if (

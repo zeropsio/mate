@@ -6,6 +6,7 @@ import { changeOnStage, type StageLandings } from "../../zerops/stageMarks.ts";
 import { knownStructure } from "../families/hqNavigation.ts";
 import type { ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
+import { stageServicesGone } from "./placedServices.ts";
 
 type StageWork = Pick<HqWorkVerdict, "ask" | "busy" | "failed" | "state"> & {
   readonly stands: { readonly stage: boolean } | null;
@@ -24,32 +25,35 @@ interface SeenStage {
 
 const NOTHING_SEEN: SeenStage = { runs: false, moving: false, failed: false };
 
+type AppKey = { readonly orgId: string; readonly appId: string };
+
+/** The application's environments the reader sees, each Stage with its removed services. */
+function environmentsSeen(read: ProjectionReads, key: AppKey) {
+  const told = read.derived(appEnvironments, key);
+  const gone = read.derived(stageServicesGone, key);
+  return {
+    ...told,
+    environments: told.environments?.map((environment) => ({
+      ...environment,
+      gone: gone[environment.id],
+    })),
+  };
+}
+
 /** What the visible Stages following `main` say of these landings; a failure only while current. */
 function seenStage(
   read: ProjectionReads,
-  key: { readonly orgId: string; readonly appId: string },
+  key: AppKey,
   change: StageLandings | undefined,
 ): SeenStage {
   if (change === undefined) return NOTHING_SEEN;
-  const { mainStages } = applicationLadder(read.derived(appEnvironments, key));
+  const { mainStages } = applicationLadder(environmentsSeen(read, key));
   const now = changeOnStage(change, mainStages, "current")?.kind;
   return {
     runs: changeOnStage(change, mainStages)?.kind === "live",
     moving: now === "waiting" || now === "building",
     failed: now === "failed",
   };
-}
-
-/** `seenStage` of the changes these numbers name, their landings read from the application's detail. */
-export function seenStageOf(
-  read: ProjectionReads,
-  key: { readonly orgId: string; readonly appId: string },
-  numbers: ReadonlyArray<number>,
-): SeenStage {
-  const detail = read.fact("hqAppDetail", `${key.appId}/changes`);
-  if (detail.kind !== "known" || detail.value.kind !== "changes") return NOTHING_SEEN;
-  const listed = detail.value.value.filter(({ number }) => numbers.includes(number));
-  return seenStage(read, key, { repos: listed.flatMap(({ repos }) => repos) });
 }
 
 /**
@@ -77,12 +81,56 @@ export function withoutStage<Work extends StageWork>(
   };
 }
 
-/** A change whose Work says of Stage only what the reader may see (`withoutStage`). */
-export const changeWithoutStage = (
+/**
+ * Whether these landings ran on a Stage only in services Zerops answers are gone. A Stage on Git
+ * tells no services, so beside one HQ's word stands.
+ */
+function onlyOnGone(read: ProjectionReads, key: AppKey, change: StageLandings): boolean {
+  const { environments = [] } = environmentsSeen(read, key);
+  if (environments.some(({ tier, target }) => tier === "stage" && target.kind === "git"))
+    return false;
+  const told = environments.map((environment) => ({ ...environment, gone: undefined }));
+  return (
+    changeOnStage(change, told)?.kind === "live" &&
+    changeOnStage(change, environments) === undefined
+  );
+}
+
+/** The changes these numbers name, their landings read from the application's detail. */
+function landingsOf(
   read: ProjectionReads,
-  key: { readonly orgId: string; readonly appId: string },
-  change: HqChange,
-): HqChange =>
+  { appId }: AppKey,
+  numbers: ReadonlyArray<number>,
+): StageLandings | undefined {
+  const detail = read.fact("hqAppDetail", `${appId}/changes`);
+  if (detail.kind !== "known" || detail.value.kind !== "changes") return undefined;
+  const listed = detail.value.value.filter(({ number }) => numbers.includes(number));
+  return { repos: listed.flatMap(({ repos }) => repos) };
+}
+
+/**
+ * HQ's Work with its Stage said as the reader may read it: nothing of a Stage hidden from them
+ * (`withoutStage`), and not on Stage where its services there are gone, which HQ is not told.
+ * `changes` are the Work's numbers, or the change itself.
+ */
+export function workAsSeen<Work extends StageWork>(
+  read: ProjectionReads,
+  key: AppKey,
+  work: Work,
+  changes: ReadonlyArray<number> | StageLandings,
+): Work {
+  const hidden = stageHidden(read, key.appId);
+  if (!hidden && work.stands?.stage !== true) return work;
+  if (!hidden && Object.keys(read.derived(stageServicesGone, key)).length === 0) return work;
+  const landings = "repos" in changes ? changes : landingsOf(read, key, changes);
+  if (hidden) return withoutStage(work, seenStage(read, key, landings));
+  return work.stands === null || landings === undefined || !onlyOnGone(read, key, landings)
+    ? work
+    : { ...work, stands: { ...work.stands, stage: false } };
+}
+
+/** A change whose Work says of Stage what the reader may read (`workAsSeen`). */
+export const changeAsSeen = (read: ProjectionReads, key: AppKey, change: HqChange): HqChange =>
   change.work === undefined
     ? change
-    : { ...change, work: withoutStage(change.work, seenStage(read, key, change)) };
+    : { ...change, work: workAsSeen(read, key, change.work, change) };

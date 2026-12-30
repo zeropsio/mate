@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { HqStage } from "@t3tools/shared/hqStage";
+import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import * as Schema from "effect/Schema";
 
 import {
@@ -265,6 +266,37 @@ it("CDS-STAGE-DEPLOYS: a Stage that builds a branch lists in Deploys what it run
     )?.[0]?.line,
   ).toBe("Behind release · Update pressed · by Ada");
   expect(stageDeploysOf({ ...branch, source: { kind: "main" } }, nameOf)).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | before.sha === sha && → before.sha !== "" &&
+it("CDS-STAGE-LEFT: A branch Stage's Deploys says first, in HQ's words, that a service was left on the version put there by hand, and says nothing of a deploy that gave way to other code or that a newer deploy followed; breaks: Deploys says Update pressed as if the whole Stage took it", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const stage = {
+    source: { kind: "branch" as const, branch: "release" },
+    follow: { afterMerge: "every-push", may: [] },
+    selection: [
+      { repo: "app", sha, cause: "update", by: "u-ada", at: null, sourceSha: sha, behind: false },
+    ],
+    may: [],
+  };
+  const why = "web runs another version than Mate put there last, so it was left as it is";
+  const job = {
+    id: "1",
+    kind: "deploy",
+    service: "web",
+    sha,
+    state: "live",
+    reason: null,
+    supersededBy: null,
+  } as unknown as HqJob;
+  const left = { ...job, id: "2", state: "superseded", supersededBy: "1", reason: why } as HqJob;
+  const line = (...jobs: ReadonlyArray<HqJob>) =>
+    stageDeploysOf(stage, () => "Ada", jobs)?.[0]?.line;
+  const whole = "Update pressed · by Ada";
+  expect(line(left, job)).toBe(`${why} · ${whole}`);
+  expect(line(left, { ...job, sha: "f".repeat(40) })).toBe(whole);
+  expect(line({ ...job, id: "3" }, left, job)).toBe(whole);
+  expect(line()).toBe(whole);
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts |   const going = standing.kind === "going" || (started !== undefined && failed === undefined); →   const going = started !== undefined && failed === undefined;

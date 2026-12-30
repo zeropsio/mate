@@ -8,11 +8,12 @@
  */
 import {
   mateDeletionWaitLine,
+  type CanonicalProjectFlow,
   type HqOperationStanding,
   type MateDeletion,
 } from "@t3tools/client-runtime/data";
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
-import { halfMergedWords } from "@t3tools/client-runtime/zerops/hq";
+import { deployStand, halfMergedWords, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
 import {
@@ -396,15 +397,41 @@ function stageCauseSaid(cause: string, source: string): string {
   }
 }
 
+type StageJobs = CanonicalProjectFlow["stageEnvironments"][number]["jobs"];
+
+/**
+ * HQ's words for each service whose newest deploy, of `sha`, left the version somebody put there by
+ * hand: it gave way to the older deploy of the same code, where another code's would be a move on.
+ */
+function leftByHand(jobs: StageJobs, sha: string): ReadonlyArray<string> {
+  const newest = new Map<string, HqJob>();
+  for (const job of jobs)
+    if (job.kind === "deploy" && job.service !== null && !newest.has(job.service))
+      newest.set(job.service, job);
+  return [...newest.values()].flatMap((job) => {
+    const before = jobs.find(({ id }) => id === job.supersededBy);
+    return job.sha === sha &&
+      deployStand(job) === "gave-way" &&
+      before?.service === job.service &&
+      before.sha === sha &&
+      job.reason !== null
+      ? [job.reason.replace(/\.$/u, "")]
+      : [];
+  });
+}
+
 /**
  * What a Stage that builds a branch runs, one row per repository from HQ's selection: the short
  * commit, what put it there, who (HQ's own move says automatically), Behind its branch while the
- * branch moved past it. `undefined` for a Stage that builds main, whose Deploys are main's merged
+ * branch moved past it, first HQ's words for a service that commit left on a version put there by
+ * hand. `undefined` for a Stage that builds main, whose Deploys are main's merged
  * changes, and before HQ carries the Stage.
  */
 export function stageDeploysOf(
   stage: HqStage | undefined,
   nameOf: (by: string) => string | undefined,
+  /** The Stage's deploys, newest first. */
+  jobs: StageJobs = [],
 ): ReadonlyArray<StageDeployRow> | undefined {
   if (stage === undefined || stage.source.kind === "main") return undefined;
   const source = stageSourceName(stage.source);
@@ -412,8 +439,9 @@ export function stageDeploysOf(
   return stage.selection.map((entry) => ({
     key: entry.repo,
     title: many ? `${entry.repo} ${entry.sha.slice(0, 7)}` : entry.sha.slice(0, 7),
-    // Behind leads: it is what the row's one line keeps where it is cut.
+    // A left service, then Behind lead: it is what the row's one line keeps where it is cut.
     line: [
+      ...leftByHand(jobs, entry.sha),
       ...(entry.behind ? [`Behind ${source}`] : []),
       stageCauseSaid(entry.cause, source),
       entry.by === null ? "automatically" : `by ${nameOf(entry.by) ?? "someone on the project"}`,

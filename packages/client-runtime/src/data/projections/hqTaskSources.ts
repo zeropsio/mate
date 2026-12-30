@@ -20,7 +20,7 @@ import type { TaskSourceWrite } from "../operations/hqTaskSources.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
 import { sameValue } from "./equal.ts";
-import { seenStageOf, stageHidden, withoutStage } from "./stageHidden.ts";
+import { workAsSeen } from "./stageHidden.ts";
 
 interface TaskSourceSettingKey {
   readonly family: TaskSourceSetting;
@@ -172,19 +172,17 @@ export const taskSourceSetting: Projection<
             ...(tasks?.kind === "known"
               ? {
                   held:
-                    key.appId !== undefined && stageHidden(read, key.appId)
-                      ? tasks.value.tasks.map((task) => ({
+                    key.appId === undefined
+                      ? tasks.value.tasks
+                      : tasks.value.tasks.map((task) => ({
                           ...task,
-                          work: withoutStage(
+                          work: workAsSeen(
+                            read,
+                            { orgId: key.orgId, appId: key.appId! },
                             task.work,
-                            seenStageOf(
-                              read,
-                              { orgId: key.orgId, appId: key.appId! },
-                              task.changes ?? [],
-                            ),
+                            task.changes ?? [],
                           ),
-                        }))
-                      : tasks.value.tasks,
+                        })),
                   ...(tasks.value.unread === undefined ? {} : { unread: tasks.value.unread }),
                 }
               : { held: fact.value as SettingHeld<TaskSourceSetting> }),

@@ -1407,6 +1407,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
+  // What the live release left on a version put there by hand, as HQ records it.
+  const left = outcome.kind === "released" ? outcome.leftByHand : undefined;
   // The card lists every change, scrolling inside; where the reader's own go out beside the
   // team's, it can list only theirs.
   const yours = rows.filter((row) => row.mine === true).length;
@@ -1490,6 +1492,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           />
         )}
         {answerNote === undefined ? null : <SheetLine words={answerNote} />}
+        {left === undefined || answerNote?.includes(left) === true ? null : (
+          <SheetLine words={left} />
+        )}
       </>
     );
   };
@@ -2027,6 +2032,9 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       <ReleaseEffectsSaid effects={props.effects} />
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
+      ) : null}
+      {outcome.kind === "released" && outcome.leftByHand !== undefined ? (
+        <SheetLine words={outcome.leftByHand} />
       ) : null}
       {pressed || outcome.kind !== "offered" ? (
         <ReleaseTagLines

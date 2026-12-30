@@ -51,6 +51,7 @@ import {
 } from "../place/placeLine.ts";
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
+import { stageServicesGone } from "../placedServices.ts";
 import { placeCreations } from "../placeOperations.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";
@@ -176,6 +177,7 @@ interface StageDeploys {
   readonly tier: "stage";
   readonly name: string;
   readonly jobs: ReadonlyArray<HqJob>;
+  readonly gone?: ReadonlyArray<string> | undefined;
 }
 
 const sameChange = (one: SitesChange, other: SitesChange | undefined) =>
@@ -387,6 +389,8 @@ export function applicationSites(input: {
   readonly buildingOf: (stopId: string) => boolean;
   /** HQ's jobs on a Stage, its pushes among them, by its stop's id. */
   readonly jobsOf: (stopId: string) => HqDeliveryEnvironment["jobs"] | undefined;
+  /** A Stage's services Zerops answers are gone (`stageServicesGone`). */
+  readonly goneOf?: ((stopId: string) => ReadonlyArray<string> | undefined) | undefined;
   /** The setups HQ runs on the application, each place's own (`projectSetup`). */
   readonly setup: ReadonlyArray<HqOperation>;
   /** HQ's Put live of the project runs. */
@@ -436,7 +440,7 @@ export function applicationSites(input: {
   };
   const deploys = stages.flatMap(({ stop, name }): ReadonlyArray<StageDeploys> => {
     const jobs = input.jobsOf(stop.id)?.filter((job): job is HqJob => job.kind !== "push") ?? [];
-    return jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
+    return jobs.length === 0 ? [] : [{ tier: "stage", name, jobs, gone: input.goneOf?.(stop.id) }];
   });
   const tagOnly = (leave: SitesChange | undefined, leaveRelease: boolean) => {
     const placed = placesTag({ lines, line, deploys, setup: input.setup, leave, leaveRelease });
@@ -523,6 +527,7 @@ export function sitesOfApplication(
   const { flow, projectOf, itemOf, line } = applicationPlaceRead(read, key);
   const environments =
     read.derived(projectFlow, { orgId, appId, hqAddress, viewer })?.stageEnvironments ?? [];
+  const gone = read.derived(stageServicesGone, { orgId, appId });
   const app = read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId);
   return applicationSites({
     flow,
@@ -536,6 +541,7 @@ export function sitesOfApplication(
       );
     },
     jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
+    goneOf: (stopId) => gone[stopId],
     setup: read.derived(setupOfProject, { orgId, appId }),
     releasing:
       hqOperationOf(placeCreations(app, "production").at(-1)?.operation, "put_live").kind ===

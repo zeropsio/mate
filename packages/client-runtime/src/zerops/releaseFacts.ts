@@ -245,7 +245,12 @@ export function releaseOutcomeOf(input: {
 }): ReleaseOutcome {
   const { tagged } = input;
   const failure = tagged === undefined ? undefined : releaseFailure(tagged);
-  if (tagged?.standing === "live") return { kind: "released", at: releaseMoment(tagged) };
+  if (tagged?.standing === "live")
+    return {
+      kind: "released",
+      at: releaseMoment(tagged),
+      ...(tagged.leftByHand === undefined ? {} : { leftByHand: tagged.leftByHand }),
+    };
   if (tagged !== undefined && failure !== undefined && !endedUnlanded(failure)) {
     const { services } = failure;
     return {

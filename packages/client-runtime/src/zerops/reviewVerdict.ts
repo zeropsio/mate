@@ -183,7 +183,12 @@ export type ReleaseOutcome =
       /** How long it has been on its way, and that it takes longer than usual past that. */
       readonly clock?: string | undefined;
     }
-  | { readonly kind: "released"; readonly at: string | undefined }
+  | {
+      readonly kind: "released";
+      readonly at: string | undefined;
+      /** What it left on a version put there by hand (`FlowReleaseRow.leftByHand`). */
+      readonly leftByHand?: string | undefined;
+    }
   /**
    * HQ ended its follow with some of it not live and no build failing: `error` is HQ's words for
    * why, `unknown` where HQ could not tell how the deploy ended.

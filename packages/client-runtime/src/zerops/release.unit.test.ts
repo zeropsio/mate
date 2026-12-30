@@ -14,6 +14,7 @@ import {
   type ReleaseStandingWord,
   liveVersions,
 } from "./release.ts";
+import { releaseOutcomeOf } from "./releaseFacts.ts";
 
 const API = "1a2b3c4d".repeat(5);
 const WEB = "5e6f7a8b".repeat(5);
@@ -303,4 +304,42 @@ it("ZV-OFFERS-MORE: A stopped release's press reviews the offer only where it ca
     fewer: false,
     nothingOffered: false,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts | release.standing === "live" ? leftByHandOf(release) : undefined → undefined
+it("ZV-RELEASE-LEFT: A live release says, in HQ's words, each service it lists that it left on a version put there by hand, in its row and its sheet's outcome; a part it never listed and a release no longer live say none; breaks: a release reads live whole while Production runs something else", () => {
+  const why = "web runs another version than Mate put there last, so it was left as it is";
+  const part = (service: string, word: string, said: string | null) => ({
+    service,
+    word,
+    why: said,
+    job: null,
+  });
+  const row = (standing: ReleaseStandingWord, ...parts: FlowRelease["parts"]) =>
+    releaseRow(
+      release(
+        "v0.1.1",
+        [
+          { service: "api", commit: API },
+          { service: "web", commit: WEB },
+        ],
+        { standing, parts },
+      ),
+      undefined,
+    );
+  const left = row("live", part("api", "live", null), part("web", "left_out", why));
+  expect(left.leftByHand).toBe(why);
+  const outcome = releaseOutcomeOf({
+    tagged: left,
+    releasing: false,
+    pressing: false,
+    tag: left.tag,
+    clockMs: 0,
+  });
+  expect(outcome).toMatchObject({ kind: "released", leftByHand: why });
+  expect([
+    row("live", part("mail", "left_out", "mail could not be stopped")).leftByHand,
+    row("live", part("web", "left_out", null)).leftByHand,
+    row("was_live", part("web", "left_out", why)).leftByHand,
+  ]).toEqual([undefined, undefined, undefined]);
 });

@@ -10,7 +10,7 @@ import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import type { Projection } from "../store.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { sameValue } from "./equal.ts";
-import { changeWithoutStage, stageHidden } from "./stageHidden.ts";
+import { changeAsSeen } from "./stageHidden.ts";
 import { navigationRowDrawn } from "./work/changeRecordDrawn.ts";
 export type HqChangeMetadata =
   | { readonly kind: "reading" }
@@ -79,14 +79,14 @@ export const hqChangeMetadata: Projection<
     }
     if (fact.kind === "known") {
       const change = newerChange(fact.value.change, listed);
-      const hidden = request !== null && stageHidden(read, request.link.appId);
       return {
         kind: "read",
         detail: {
           ...fact.value,
-          change: hidden
-            ? changeWithoutStage(read, { orgId, appId: request.link.appId }, change)
-            : change,
+          change:
+            request === null
+              ? change
+              : changeAsSeen(read, { orgId, appId: request.link.appId }, change),
         },
         generation,
         refreshing: asking,

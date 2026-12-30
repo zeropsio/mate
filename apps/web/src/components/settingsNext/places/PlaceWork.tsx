@@ -319,7 +319,11 @@ function usePlaceWork({
   // Who asked for a roll back, as the organization's members are named.
   const personName = useReleaseAsker();
   // A branch Stage's Deploys are what it runs of its branch, never main's merged changes.
-  const stageDeploys = stageDeploysOf(stageRecord, personName);
+  const stageDeploys = stageDeploysOf(
+    stageRecord,
+    personName,
+    flow?.stageEnvironments.find(({ id }) => id === stop?.id)?.jobs,
+  );
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();

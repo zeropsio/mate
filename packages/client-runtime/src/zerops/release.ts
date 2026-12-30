@@ -506,6 +506,18 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
   /** Where not all of it went live, or HQ can't tell: each commit it lists that did. */
   readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
+  /** Live: HQ's words for each service it left on the version somebody put there by hand. */
+  readonly leftByHand?: string | undefined;
+}
+
+/** The parts a live release lists and HQ left as they were; any other left out was never listed. */
+function leftByHandOf({ entries, parts }: Pick<FlowRelease, "entries" | "parts">) {
+  const left = parts.flatMap(({ service, word, why }) =>
+    word === "left_out" && why !== null && entries.some((entry) => entry.service === service)
+      ? [why.replace(/\.$/u, "")]
+      : [],
+  );
+  return left.length === 0 ? undefined : left.join("; ");
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
@@ -624,6 +636,7 @@ export function releaseRow(
   const missed = release.standing === "failed" || release.standing === "refused";
   const running =
     missed || release.standing === "not_known" ? entriesAt(release, "live") : NO_ENTRIES;
+  const leftByHand = release.standing === "live" ? leftByHandOf(release) : undefined;
   return {
     ...release,
     line:
@@ -635,6 +648,7 @@ export function releaseRow(
         !release.entries.every((entry) => listsCommit(live?.entries ?? NO_ENTRIES, entry))),
     failedEntries: missed ? entriesAt(release, "failed", "refused") : NO_ENTRIES,
     ...(running.length === 0 ? {} : { running }),
+    ...(leftByHand === undefined ? {} : { leftByHand }),
   };
 }
 

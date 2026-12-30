@@ -172,6 +172,12 @@ function ReleaseRow({
         <span className="flex min-w-0 items-center gap-2.5 pointer-coarse:order-last pointer-coarse:col-span-full pointer-coarse:flex-wrap pointer-coarse:gap-y-1">
           {pill}
           {held}
+          {/* What the live release left on a version put there by hand; its sheet holds it whole. */}
+          {release.leftByHand === undefined ? null : (
+            <Text className="flex min-w-0" variant="description">
+              <span className="truncate">{release.leftByHand}</span>
+            </Text>
+          )}
         </span>
         {/* Under a finger: the age, the way back, the sign, side by side. */}
         <span className="flex items-center justify-end gap-2 pointer-coarse:col-span-2">
