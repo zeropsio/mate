@@ -29,7 +29,13 @@ export interface HealOutput {
 const SEARCH_FROM = 1.1;
 const SEARCH_TO = 4;
 /** More fine detail inside the place than in its ring, by this much, is a blemish of its own. */
-const SHARP = 2;
+const SHARP = 5;
+/** Detail against the light (its square summed over three colours) under which a ground is smooth. */
+const SMOOTH = 0.002;
+/** How strictly a ring pixel's hue must match for its texture to count (a power of the match). */
+const STRICT = 7;
+/** How far (a share of the tip) a textured pixel looks for smooth ground to read the blemish from. */
+const REACH = 20;
 /** How far apart two hues (red and green shares of the light) may be to be the same stuff. */
 const HUE_SPREAD = 0.0004;
 
@@ -193,12 +199,12 @@ export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
 }
 
 /**
- * A soft blemish taken out, the place's own texture kept. Dust and smudges take light away from all
- * three colours alike, so a pixel keeps its hue under them: the light each pixel should have is
- * read from ring pixels of the same hue nearby (a branch's from the branch, the sky's from the
- * sky), the ratio of the light it has to that is the blemish, smoothed, and only ever darkening;
- * the place is divided by it. Null when the place holds fine detail its ring has not (a crumb, a
- * hair): that needs texture from elsewhere.
+ * A soft blemish taken out, the place's own texture kept. Dust and smudges take light from all
+ * three colours alike, so a pixel keeps its hue under them, and only its coarse light is wrong: that
+ * is read from ring pixels of the same hue, and the pixel's own fine detail stays on top. On a plain
+ * sky this fills the place from its ring with the sky's own grain; on bark it keeps the bark. Null
+ * when the place holds fine detail its ring has not (a crumb, a hair): that needs texture from
+ * elsewhere.
  */
 function lightOnly(
   pixels: Uint8Array,
@@ -220,6 +226,13 @@ function lightOnly(
     for (let y = 0; y < bh; y++)
       for (let x = 0; x < bw; x++) v[y * bw + x] = pixels[at(x, y) * 4 + c]!;
     return boxBlur(boxBlur(v, bw, bh, r), bw, bh, r);
+  });
+  // The finest detail only (the grain): what a blur of one pixel takes out.
+  const fineBlur = [0, 1, 2].map((c) => {
+    const v = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++)
+      for (let x = 0; x < bw; x++) v[y * bw + x] = pixels[at(x, y) * 4 + c]!;
+    return boxBlur(boxBlur(v, bw, bh, 1), bw, bh, 1);
   });
   // Fine detail (what the blur took out) inside the place and outside it.
   let fineIn = 0,
@@ -269,39 +282,175 @@ function lightOnly(
       if (near) ring.push(y * bw + x);
     }
   if (ring.length === 0) return null;
-  // The blemish: the light a pixel has over the light the same hue has round the place.
-  const dim = new Float32Array(bw * bh).fill(1);
+  // How much texture each ring pixel stands in: detail between the finest grain (a sensor's noise,
+  // which a plain sky has too) and the coarse light.
+  const grain = new Float32Array(bw * bh);
+  for (const j of ring) {
+    let f = 0;
+    for (let c = 0; c < 3; c++) f += (fineBlur[c]![j]! - blurred[c]![j]!) ** 2;
+    // Against the light it stands in: dark bark is as textured as light bark.
+    grain[j] = f / (light[j]! / 3 + 8) ** 2;
+  }
+  // Two ways, mixed by the ground round each pixel (its own hue's ring pixels):
+  // - textured ground (bark, needles): the place's own shading and texture stay; it is divided by
+  //   how much light it lost (the light it has over the light its hue has round it, smoothed, only
+  //   ever darkening);
+  // - smooth ground (a sky, a wall): filled from the ring, the coarse light and colour carried
+  //   across from the near pixels of its hue (sky from sky beside a branch, a sky's run from light
+  //   to dark), with the place's own finest grain on top so it is no smooth patch.
+  // Worked out on a grid of every `step` pixels (the coarse light is smooth), then brought to each
+  // pixel from its four grid points, each weighed by how alike its hue is (the edge of a branch
+  // stays where it is).
+  const step = Math.max(1, Math.round(size / 48));
+  const gw = Math.ceil(bw / step) + 1,
+    gh = Math.ceil(bh / step) + 1;
+  const gDim = new Float32Array(gw * gh).fill(1),
+    gFill = new Float32Array(gw * gh * 3),
+    gTex = new Float32Array(gw * gh).fill(1),
+    gHue = new Float32Array(gw * gh * 2),
+    gUsed = new Uint8Array(gw * gh);
   const reach2 = (size / 2) ** 2;
+  for (let gy = 0; gy < gh; gy++)
+    for (let gx = 0; gx < gw; gx++) {
+      const x = Math.min(bw - 1, gx * step),
+        y = Math.min(bh - 1, gy * step);
+      // Only grid points next to the place are needed.
+      let wanted = false;
+      for (let dy = -step; dy <= step && !wanted; dy += step)
+        for (let dx = -step; dx <= step && !wanted; dx += step) {
+          const xx = Math.min(bw - 1, Math.max(0, x + dx)),
+            yy = Math.min(bh - 1, Math.max(0, y + dy));
+          if (hole[at(xx, yy)]) wanted = true;
+        }
+      if (!wanted) continue;
+      const k = y * bw + x,
+        g = gy * gw + gx;
+      gUsed[g] = 1;
+      gHue[g * 2] = hue[k * 2]!;
+      gHue[g * 2 + 1] = hue[k * 2 + 1]!;
+      let lit = 0,
+        litWeight = 0,
+        wr = 0,
+        wg = 0,
+        wb = 0,
+        wt = 0,
+        wtWeight = 0,
+        near = 0;
+      for (const j of ring) {
+        const dr = hue[k * 2]! - hue[j * 2]!,
+          dg = hue[k * 2 + 1]! - hue[j * 2 + 1]!;
+        const same = Math.exp(-(dr * dr + dg * dg) / HUE_SPREAD);
+        const jx = j % bw,
+          jy = (j / bw) | 0;
+        const d2 = (jx - x) ** 2 + (jy - y) ** 2;
+        const wide = same * Math.exp(-d2 / reach2);
+        lit += wide * light[j]!;
+        litWeight += wide;
+        const close = same / ((d2 + 1) * Math.sqrt(d2 + 1));
+        wr += close * blurred[0]![j]!;
+        wg += close * blurred[1]![j]!;
+        wb += close * blurred[2]![j]!;
+        // Texture is read from ring pixels of the very same hue: an edge between two grounds has a
+        // hue between them and is all detail, which neither ground has.
+        const strict = close * same ** STRICT;
+        wt += strict * grain[j]!;
+        wtWeight += strict;
+        near += close;
+      }
+      if (litWeight > 1e-6) gDim[g] = Math.min(1, light[k]! / (lit / litWeight));
+      if (near > 0) {
+        gFill[g * 3] = wr / near;
+        gFill[g * 3 + 1] = wg / near;
+        gFill[g * 3 + 2] = wb / near;
+        gTex[g] = wtWeight > 0 ? Math.min(1, Math.max(0, (wt / wtWeight - SMOOTH) / SMOOTH)) : 1;
+      }
+    }
+  const dim = new Float32Array(bw * bh).fill(1);
+  const fill = new Float32Array(bw * bh * 3);
+  const textured = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++)
     for (let x = 0; x < bw; x++) {
       const k = y * bw + x;
       if (!hole[at(x, y)]) continue;
-      let sum = 0,
-        weight = 0;
-      for (const j of ring) {
-        const dr = hue[k * 2]! - hue[j * 2]!,
-          dg = hue[k * 2 + 1]! - hue[j * 2 + 1]!;
-        const jx = j % bw,
-          jy = (j / bw) | 0;
-        const wgt =
-          Math.exp(-(dr * dr + dg * dg) / HUE_SPREAD) *
-          Math.exp(-((jx - x) ** 2 + (jy - y) ** 2) / reach2);
-        sum += wgt * light[j]!;
-        weight += wgt;
+      const fx = x / step,
+        fy = y / step;
+      const x0 = Math.floor(fx),
+        y0 = Math.floor(fy);
+      let sd = 0,
+        sr = 0,
+        sg = 0,
+        sb = 0,
+        st = 0,
+        sw = 0;
+      for (const [cx, cy, wx] of [
+        [x0, y0, (1 - (fx - x0)) * (1 - (fy - y0))],
+        [x0 + 1, y0, (fx - x0) * (1 - (fy - y0))],
+        [x0, y0 + 1, (1 - (fx - x0)) * (fy - y0)],
+        [x0 + 1, y0 + 1, (fx - x0) * (fy - y0)],
+      ] as const) {
+        if (cx >= gw || cy >= gh) continue;
+        const g = cy * gw + cx;
+        if (!gUsed[g]) continue;
+        const dr = hue[k * 2]! - gHue[g * 2]!,
+          dg = hue[k * 2 + 1]! - gHue[g * 2 + 1]!;
+        const wgt = (wx + 1e-4) * Math.exp(-(dr * dr + dg * dg) / HUE_SPREAD);
+        sd += wgt * gDim[g]!;
+        sr += wgt * gFill[g * 3]!;
+        sg += wgt * gFill[g * 3 + 1]!;
+        sb += wgt * gFill[g * 3 + 2]!;
+        st += wgt * gTex[g]!;
+        sw += wgt;
       }
-      if (weight > 1e-6) dim[k] = Math.min(1, light[k]! / (sum / weight));
+      if (sw <= 1e-9) {
+        dim[k] = 1;
+        textured[k] = 1;
+        continue;
+      }
+      dim[k] = sd / sw;
+      fill[k * 3] = sr / sw;
+      fill[k * 3 + 1] = sg / sw;
+      fill[k * 3 + 2] = sb / sw;
+      textured[k] = st / sw;
     }
-  const smooth = boxBlur(boxBlur(dim, bw, bh, 2 * r), bw, bh, 2 * r);
+  // The blemish is one smooth field over every ground; where the ground is smooth it is read
+  // truly, where it is textured the place's own shading would pass for it (a darker inside of a
+  // branch is no dust). So a textured pixel takes the blemish of the smooth ground nearby, where
+  // there is some, and its own only where there is none.
+  const own = boxBlur(boxBlur(dim, bw, bh, 2 * r), bw, bh, 2 * r);
+  const sure = new Float32Array(bw * bh),
+    sureDim = new Float32Array(bw * bh);
+  for (let k = 0; k < bw * bh; k++) {
+    if (!hole[at(k % bw, (k / bw) | 0)]) continue;
+    sure[k] = 1 - textured[k]!;
+    sureDim[k] = sure[k]! * dim[k]!;
+  }
+  const reachOf = Math.max(2, Math.round(size / REACH));
+  const spreadSure = boxBlur(boxBlur(sure, bw, bh, reachOf), bw, bh, reachOf),
+    spreadDim = boxBlur(boxBlur(sureDim, bw, bh, reachOf), bw, bh, reachOf);
+  const smooth = new Float32Array(bw * bh);
+  for (let k = 0; k < bw * bh; k++) {
+    const trust = Math.min(1, spreadSure[k]! * 4);
+    const fromSmooth = spreadSure[k]! > 1e-4 ? spreadDim[k]! / spreadSure[k]! : 1;
+    smooth[k] = fromSmooth * trust + own[k]! * (1 - trust);
+  }
   const out = pixels.slice();
   for (let y = 0; y < bh; y++)
     for (let x = 0; x < bw; x++) {
-      const i = at(x, y);
+      const k = y * bw + x,
+        i = at(x, y);
       if (!hole[i]) continue;
-      const f = Math.max(0.2, Math.min(1, smooth[y * bw + x]!));
+      const f = Math.max(0.2, Math.min(1, smooth[k]!));
+      const t = textured[k]!;
+      const gain = Math.min(
+        1.6,
+        Math.max(1, (fill[k * 3]! + fill[k * 3 + 1]! + fill[k * 3 + 2]! + 3) / light[k]!),
+      );
       const a = mask[i]! / 255;
       for (let c = 0; c < 3; c++) {
         const was = pixels[i * 4 + c]!;
-        out[i * 4 + c] = Math.max(0, Math.min(255, Math.round(was * (1 - a) + (was / f) * a)));
+        const filled = fill[k * 3 + c]! + (was - fineBlur[c]![k]!) * gain;
+        const right = filled * (1 - t) + (was / f) * t;
+        out[i * 4 + c] = Math.max(0, Math.min(255, Math.round(was * (1 - a) + right * a)));
       }
     }
   return out;
