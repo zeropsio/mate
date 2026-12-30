@@ -31,6 +31,8 @@ import {
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 
+import { conversationAtWork } from "@t3tools/client-runtime/zerops/work/turnSubject";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -337,7 +339,7 @@ export interface EngineChat {
   readonly ask?: string;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
-  /** The release its newest release card asks for, where the attention read it. */
+  /** The release its newest release card asks for, once that card stands, where the attention read it. */
   readonly release?: ReleaseAsk;
   /** Its open questions about a repository's GitHub, where the attention read them. */
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
@@ -477,12 +479,33 @@ export const chatsSource = (
 });
 
 /**
+ * The release `ask` once its card stands: a chat shows it when the run that asked, and what that
+ * run started, is over (`asks.logic.ts`), and keeps it through the runs after. It stands since that
+ * run's end.
+ */
+const standingRelease = (
+  ask: ReleaseAsk | undefined,
+  stood: ReleaseAsk | undefined,
+  state: ConversationRowState,
+  view: ConversationView,
+): ReleaseAsk | undefined => {
+  if (ask === undefined || ask.id === stood?.id) return ask && stood;
+  const run = view.activeRun ?? view.lastEnded;
+  const ofRun = run !== null && run.startedAt !== null && Date.parse(ask.since) >= run.startedAt;
+  if (!ofRun) return ask;
+  if (conversationAtWork(state)) return undefined;
+  return run.endedAt === null ? ask : { ...ask, since: iso(run.endedAt) };
+};
+
+/**
  * The attention's reads over the engine: its conversations as one project's chats, each read
  * again when its record moves; its cards to send and the schedules it proposes from where they were last read, never whole again.
  */
 export const engineAttentionReads = (engine: MateEngineService) => {
   const read = new Map<ConversationId, SendCards>();
   const proposed = new Map<ConversationId, ScheduleProposals>();
+  const stood = new Map<ConversationId, ReleaseAsk>();
+  const withheld = new Set<string>();
   const chatOf = (view: ConversationView): Effect.Effect<EngineChat> => {
     const chat = { ...engineChatOf(view), ...reposOf(view), ...refusedKeyOf(view) };
     // A crewmate speaks through the crew: its cards are not the person's chats'.
@@ -491,17 +514,27 @@ export const engineAttentionReads = (engine: MateEngineService) => {
     const held = read.get(id) ?? { cards: [], upTo: 0 };
     return Effect.gen(function* () {
       const { cards, release = held.release, upTo } = yield* engine.sendCards(id, held.upTo);
-      const asksRelease = release === undefined ? {} : { release };
+      const standing = standingRelease(release, stood.get(id), chat.state, view);
+      if (release !== undefined && standing === undefined) withheld.add(release.id);
+      else if (standing !== undefined)
+        stood.set(
+          id,
+          // One held back stands from now: HQ rings for no old ask.
+          withheld.delete(standing.id)
+            ? { ...standing, since: iso(yield* Clock.currentTimeMillis) }
+            : standing,
+        );
+      const listed = standing === undefined ? undefined : stood.get(id);
       const sends = [
         ...new Map([...held.cards, ...cards].map((card) => [card.id, card])).values(),
       ].slice(-MATE_ATTENTION_IDS_MAX);
-      read.set(id, { cards: sends, ...asksRelease, upTo });
+      read.set(id, { cards: sends, ...(release === undefined ? {} : { release }), upTo });
       const proposals = yield* engine.scheduleAsks(id, proposed.get(id) ?? NO_PROPOSALS);
       proposed.set(id, proposals);
       return {
         ...chat,
         ...(sends.length === 0 ? {} : { sends }),
-        ...asksRelease,
+        ...(listed === undefined ? {} : { release: listed }),
         ...(proposals.open.length === 0 ? {} : { schedules: proposals.open }),
       };
     });

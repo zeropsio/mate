@@ -270,7 +270,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         (
           options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
           options.querySelector<HTMLElement>("button")
-        )?.focus();
+        )?.focus({ preventScroll: true });
       }, 200);
     },
     [activeQuestion, answer],

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import {
   ConversationId,
   EnvironmentId,
@@ -613,5 +614,44 @@ it.effect(
         ["p-1"],
       );
       assert.strictEqual(Option.getOrUndefined(later)?.release?.id, "r-1");
+    }),
+);
+
+// witness: apps/server/src/zerops/engineOverview.ts | if (conversationAtWork(state)) return undefined; →
+it.effect(
+  "HO-RELEASESTANDS: A chat's release is asked for once the run that asked is over, since that run's end, and stays asked through the runs after it; breaks: the phone rings for a card the chat does not show yet, and again after each later turn",
+  () =>
+    Effect.gen(function* () {
+      let now = view({ activeRun: run(1) });
+      const reads = engineAttentionReads({
+        ...liveEngine([]),
+        conversation: () => Effect.sync(() => now),
+        sendCards: () =>
+          Effect.succeed({
+            cards: [],
+            release: { id: "r-1", since: "2026-10-07T10:03:00.000Z" },
+            upTo: 5,
+          }),
+      });
+      const release = Effect.map(
+        reads.thread(thread),
+        (chat) => Option.getOrUndefined(chat)?.release,
+      );
+      assert.isUndefined(yield* release);
+      yield* TestClock.setTime(T("2026-10-07T10:05:01.000Z"));
+      now = view({ lastEnded: ended(1, { kind: "completed" }) });
+      const stands = { id: "r-1", since: "2026-10-07T10:05:01.000Z" };
+      assert.deepStrictEqual(yield* release, stands);
+      now = view({
+        lastEnded: ended(1, { kind: "completed" }),
+        activeRun: run(2, { startedAt: T("2026-10-07T10:06:00.000Z") }),
+      });
+      assert.deepStrictEqual(yield* release, stands);
+      // A Mate that starts again in a later run lists it still: HQ rings for no ask it holds.
+      const again = engineAttentionReads({
+        ...liveEngine([now]),
+        sendCards: () => Effect.succeed({ cards: [], release: { ...stands }, upTo: 5 }),
+      });
+      assert.strictEqual(Option.getOrUndefined(yield* again.thread(thread))?.release?.id, "r-1");
     }),
 );

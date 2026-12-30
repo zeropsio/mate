@@ -5,16 +5,18 @@
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, RuntimeMode } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
-import { useThreadShells } from "~/state/entities";
+import { useEnvironmentConversationsRead, useThreadShells } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 
 import { useMateCommand } from "./accountEnvironments";
 import { accessConversations, sharedAccess } from "./mateRunsAs.logic";
 
 export function useMateRunsAs(environmentId: EnvironmentId) {
+  const read = useEnvironmentConversationsRead(environmentId);
   const shells = useThreadShells();
   const conversations = useMemo(
     () => accessConversations(shells, environmentId),
@@ -25,17 +27,23 @@ export function useMateRunsAs(environmentId: EnvironmentId) {
     (runtimeMode: RuntimeMode) => {
       const { setRuntimeMode } = useComposerDraftStore.getState();
       for (const { id, runtimeMode: current } of conversations) {
-        // A pick this browser holds for the next message would win over what is set here.
-        setRuntimeMode(scopeThreadRef(environmentId, id), null);
-        if (current === runtimeMode) continue;
+        // A pick this browser holds for the next message would win over what is set here. A chat that
+        // refuses the change keeps both (its background work would end with it).
+        const drop = () => setRuntimeMode(scopeThreadRef(environmentId, id), null);
+        if (current === runtimeMode) {
+          drop();
+          continue;
+        }
         void setMode({
           environmentId,
           input: { threadId: id, runtimeMode, createdAt: new Date().toISOString() },
+        }).then((result) => {
+          if (AsyncResult.isSuccess(result)) drop();
         });
       }
     },
     [conversations, environmentId, setMode],
   );
   const mode = sharedAccess(conversations);
-  return mode === undefined ? null : { mode, pick };
+  return !read || mode === undefined ? null : { mode, pick };
 }
