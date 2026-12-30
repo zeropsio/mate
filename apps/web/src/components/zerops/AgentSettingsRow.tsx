@@ -54,7 +54,7 @@ export function AgentSettingsRow({
     <PageRow
       end={control === null || control === false ? undefined : control}
       lead={<AgentRowTile agentId={agentId} />}
-      line={<AgentLine line={line} tone={tone} />}
+      line={line === undefined ? undefined : <AgentLine line={line} tone={tone} />}
       title={agentId === "opencode" ? "OpenCode" : ZEROPS_AGENT_NAMES[agentId]}
     />
   );

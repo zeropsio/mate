@@ -8,11 +8,8 @@ import { ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { formatCents } from "@t3tools/shared/usageFormat";
-import { Card } from "~/components/ui/card";
 import { Sparkline } from "~/components/ui/chart";
-import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -214,37 +211,15 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
 }
 
 /**
- * A Mate's services on its page, as a place lists its own (`PlaceServiceList`): what they cost over
- * the last 30 days at the heading. While they are read the card holds three rows' room.
+ * A Mate's services on its page, as a place lists its own (`PlaceServiceList`): its section with what
+ * they cost over the last 30 days at the heading.
  */
 export function MateServicesSection({
   services,
 }: {
   readonly services: Pick<MateServicesView, "rows" | "cents"> | undefined;
 }) {
-  return (
-    <Section
-      action={
-        services?.cents === undefined ? undefined : (
-          <Text render={<span />} variant="description">
-            <span className="font-medium text-foreground tabular-nums">
-              {formatCents(services.cents)}
-            </span>{" "}
-            in 30 days
-          </Text>
-        )
-      }
-      title="Services"
-    >
-      <Card size="rows">
-        {services === undefined ? (
-          <Loading count={3} label="Reading services" shape="rows" />
-        ) : (
-          <PlaceServiceList rows={services.rows} totalCents={undefined} />
-        )}
-      </Card>
-    </Section>
-  );
+  return <PlaceServiceList rows={services?.rows} totalCents={services?.cents} />;
 }
 
 /**

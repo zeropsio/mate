@@ -131,6 +131,27 @@ function collectLimitAccounts(
   return { accounts, notices: [...notices.values()] };
 }
 
+/**
+ * One account's limits as every place that names it reads them: its newest readable read among the
+ * environments signed in to it, the same answer Usage draws, so a Mate whose own read is not in yet
+ * or failed says what another Mate of the same account read. `unreadable` where every read failed;
+ * `undefined` while none is in. Keyed by the account (`accountKey`); a provider with no address is
+ * only its own.
+ */
+export function accountLimits(
+  presentations: Parameters<typeof collectLimitAccounts>[0],
+  provider: Pick<ServerProvider, "driver" | "auth" | "usageLimits">,
+): ServerProviderUsageLimits | "unreadable" | undefined {
+  const key = accountKey(provider.driver, provider.auth.email);
+  if (key === null) {
+    if (provider.usageLimits === undefined) return undefined;
+    return limitsNotice(provider.usageLimits) === null ? provider.usageLimits : "unreadable";
+  }
+  const account = collectLimitAccounts(presentations).accounts.find((one) => one.key === key);
+  if (account !== undefined) return account.provider.usageLimits;
+  return provider.usageLimits === undefined ? undefined : "unreadable";
+}
+
 /** How far one environment's limits have come: in, on their way, or not coming this time. */
 export type LimitsRead = "read" | "reading" | "unread";
 

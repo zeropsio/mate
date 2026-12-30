@@ -278,7 +278,7 @@ function ComingMatePage({
       }}
       work={
         <PageRow
-          end={
+          fix={
             presses.length === 0 ? undefined : (
               <span className="flex gap-1.5">
                 {presses.map(({ action, label, pressable, destructive }) => (
@@ -616,7 +616,7 @@ function ExistingMatePage({
         {top("settings")(null)}
         <PageRows>
           <PageRow
-            end={
+            fix={
               <PressGroup
                 presses={[
                   offers.face === undefined ? undefined : { ...offers.face, label: "Change face…" },
@@ -658,7 +658,14 @@ function ExistingMatePage({
             }
           />
           <PageRow
-            end={
+            badges={
+              version === undefined ? undefined : (
+                <Text render={<span />} variant="meta">
+                  {version}
+                </Text>
+              )
+            }
+            fix={
               <PressGroup
                 presses={[
                   offers.restart === undefined
@@ -674,11 +681,12 @@ function ExistingMatePage({
             lead={<ServiceMarkTile mark="computer" size="md" />}
             title={`${name}’s computer`}
           />
-          {versionRow(<RowSeat />)}
+          {/* Its version stands beside its name: a row of its own only for a newer one or an update that failed. */}
+          {versionNeedsYou(lead.version) || lead.version.busy === true
+            ? versionRow(<RowSeat />)
+            : null}
         </PageRows>
-        {(controlsEnvironment === undefined || !writable) &&
-        offers.bell === undefined &&
-        offers.stage.length === 0 ? null : (
+        {(controlsEnvironment === undefined || !writable) && offers.bell === undefined ? null : (
           <PageRows>
             {controlsEnvironment === undefined || !writable ? null : (
               <MateAccessRow
@@ -689,26 +697,12 @@ function ExistingMatePage({
             )}
             {offers.bell === undefined ? null : (
               <PageRow
-                end={
+                fix={
                   <PressGroup
                     presses={[{ ...offers.bell, label: offers.bell.label ?? "Notify" }]}
                   />
                 }
                 title="Notifications"
-              />
-            )}
-            {offers.stage.length === 0 ? null : (
-              <PageRow
-                end={
-                  <PressGroup
-                    presses={offers.stage.map((action) => ({
-                      ...action,
-                      label: action.label ?? action.id,
-                    }))}
-                  />
-                }
-                line={offers.stage.find(({ why }) => why !== undefined)?.why}
-                title={`${name}’s app`}
               />
             )}
           </PageRows>

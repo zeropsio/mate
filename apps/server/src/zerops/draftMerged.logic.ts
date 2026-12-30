@@ -102,7 +102,7 @@ export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]
 };
 
 /**
- * Once the merged app runs the change, a request for services belongs to a later change.
+ * Once its app runs the change, a request for services belongs to a later change.
  * Until then, a request for permission takes precedence over a failed build or a manual hold.
  * A repository that runs elsewhere on the Mate and has no main's preview yet waits for its first:
  * an imported app's is born by the very merge, and zcp keeps what the Draft ran on until it runs.
@@ -174,7 +174,7 @@ export const mainPreviewVerdict = (
 };
 
 /**
- * What the agent does about a page of the merged app that fails: it repairs it, since the note is
+ * What the agent does about a page of its app that fails: it repairs it, since the note is
  * the only turn that sees it. The fix is a Draft of its own, as main moves only by an Accept.
  */
 const REPAIR =
@@ -184,9 +184,9 @@ const REPAIR =
 const IF_PROMISED =
   "do now whatever you told the person you would do once it merged, and mention it only if there was something";
 
-/** The person knows these services as the app on main; Stage is the project's shared environment. */
+/** The person knows these services as this Mate's app; Stage is the project's shared environment. */
 const mainPreview = (hosts: string) =>
-  `the merged app (${hosts}; call it the merged app to the person, never Stage or a hostname)`;
+  `your app here (${hosts}; call it your app here to the person, never the merged app, Stage or a hostname)`;
 
 /**
  * How the person's message opens, whatever the verdict: that the Draft is on main, by the
@@ -218,7 +218,7 @@ const hostsLine = (hosts: ReadonlyArray<string>) =>
 
 /** Why a held repository's main's preview does not run the merge: its stage updates only manually. */
 const heldLine = (repos: ReadonlyArray<string>, draft: MergedDraft) =>
-  `the merged app of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update${draft.landing === true ? ", which works again once the change that is only partly merged is merged whole" : ""}), so it does not run it yet`;
+  `your app here (${hostsLine(repos)}) is held at the previous version (it updates only manually, with Update${draft.landing === true ? ", which works again once the change that is only partly merged is merged whole" : ""}), so it does not run it yet`;
 
 /** A note's added sentence for the repositories held off `main`, where some are. */
 const heldToo = (draft: MergedDraft) =>
@@ -237,11 +237,11 @@ export const settledNote = (
       return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. If a page fails, find out why and repair it now: ${REPAIR}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there and, if a page failed, what failed and what you did about it. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
     }
     case "asks":
-      return `${named(draft)} merged. The change itself is done. Do not create ${hostsLine(verdict.services)} or repair anything. Please ${opensWith(draft, ".")} Explain that the merged app here keeps its previous version until they allow Mate to create ${hostsLine(verdict.services)}. They can answer under Needs you, or on the merged app itself if they already chose Not now.`;
+      return `${named(draft)} merged. The change itself is done. Do not create ${hostsLine(verdict.services)} or repair anything. Please ${opensWith(draft, ".")} Explain that your app here keeps its previous version until they allow Mate to create ${hostsLine(verdict.services)}. They can answer under Needs you, or on your app's own row if they already chose Not now.`;
     case "failed":
-      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you did about it.`;
+      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but your app here failed to build it.")}, and one short line of what failed and what you did about it.`;
     case "held":
-      return `${named(draft)} merged; ${heldLine(verdict.repos, draft)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, draft.landing === true ? "; the merged app can show it once the change that is only partly merged is merged whole, and then updated." : "; the merged app shows it after an Update.")}.`;
+      return `${named(draft)} merged; ${heldLine(verdict.repos, draft)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, draft.landing === true ? "; your app here can show it once the change that is only partly merged is merged whole, and then updated." : "; your app here shows it after an Update.")}.`;
     case "none":
       return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, ".")}, and one short line of anything you did.`;
     case "waiting":
@@ -251,4 +251,4 @@ export const settledNote = (
 
 /** The note the Draft's conversation is woken with once {@link MAIN_PREVIEW_BOUND_MS} passed unsettled. */
 export const boundNote = (draft: MergedDraft): string =>
-  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app and repair now what keeps it from running it: ${REPAIR}. Then ${opensWith(draft, "")}, and one short line of where it stands, with its public address as a link once it runs.`;
+  `${named(draft)} merged; Mate did not see your app here run it within 30 minutes. Check your app here and repair now what keeps it from running it: ${REPAIR}. Then ${opensWith(draft, "")}, and one short line of where it stands, with its public address as a link once it runs.`;

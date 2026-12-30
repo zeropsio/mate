@@ -44,6 +44,7 @@ import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { extraLoginSignsOut, type LoginActOf, type LoginActStatus } from "~/zerops/loginAct.logic";
 import { AccountRow } from "./accounts/AccountRow";
+import { useAccountLimits } from "./mateAgentLeft";
 import { AgentSettingsRow, AgentRowTile } from "./AgentSettingsRow";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
@@ -164,6 +165,7 @@ export function ZeropsAgentAuthCard({
       view: agentRowView(agent, { ...options, loginCount: 1 }),
       // A reader is offered no sign-in: an agent nobody signed in to is one with no credential.
       bare: agent.authorizedBy === undefined && !agent.flagToken && !agent.credPresent,
+      mine: agent.authorizedBy === undefined || agent.authorizedBy.subject === viewer,
     };
   });
   const primary = signInDemanded ? primaryAgentSignIn(rows, conversationAgentId) : undefined;
@@ -201,7 +203,7 @@ export function ZeropsAgentAuthCard({
   return (
     <>
       {top?.(add)}
-      {signed.map(({ id, defaults, extra, status, view }) => {
+      {signed.map(({ id, defaults, extra, status, view, mine }) => {
         const provider = providerOf(accounts.providers, id, defaults?.id);
         return (
           <Section data-agent-id={id} key={id} title={ZEROPS_AGENT_NAMES[id]}>
@@ -215,6 +217,7 @@ export function ZeropsAgentAuthCard({
                 }
                 quota={view.tone === undefined && !FIXES.has(view.action)}
                 line={crewRunsLine(view.line, defaults)}
+                signer={mine ? undefined : view.line}
                 provider={provider}
                 remembered={defaults?.account}
                 runs={defaults}
@@ -323,6 +326,7 @@ function PageAccount({
   line,
   tone,
   quota,
+  signer,
   runs,
   badges,
   control,
@@ -332,21 +336,31 @@ function PageAccount({
   readonly provider: ServerProvider | undefined;
   readonly remembered: ZeropsLoginAccount | undefined;
   readonly title: string;
+  /** What its standing says where it asks something of the person or is under way. */
   readonly line: string | undefined;
   readonly tone?: "warning" | "danger" | undefined;
   /** What is left of it says how it stands: nothing asks anything of the person. */
   readonly quota: boolean;
+  /** Who signed it in, where that is not the reader: said in place of nothing to say. */
+  readonly signer?: string | undefined;
   readonly runs?: CrewRunsOn | undefined;
   readonly badges?: ReactNode;
   readonly control?: ReactNode;
   readonly clock: AgentLimitClock;
 }) {
+  const limitsOf = useAccountLimits();
   const name =
     provider === undefined
       ? { who: remembered?.email ?? title, plan: remembered?.plan }
       : accountName({ displayName: title, snapshot: provider }, remembered);
-  const plan = quota && provider !== undefined ? agentPlanLeft(provider, clock) : null;
+  const limits = quota && provider !== undefined ? limitsOf(provider) : undefined;
+  const plan =
+    limits === undefined || limits === "unreadable"
+      ? null
+      : agentPlanLeft({ usageLimits: limits }, clock);
   const runsOn = runs === undefined ? undefined : crewRunsLine(undefined, runs);
+  // Its line keeps its room while nothing is read yet: the face beside it says who runs on it.
+  const said = !quota ? line : limits === "unreadable" ? QUOTA_UNREADABLE : (signer ?? "\u00a0");
   return (
     <div className="px-2.5 py-1">
       <AccountRow
@@ -366,13 +380,21 @@ function PageAccount({
                     : [...plan.every, { id: "runs", words: runsOn }],
               }
         }
-        line={line}
-        lineTone={tone === "danger" ? "failed" : tone === "warning" ? "attention" : undefined}
+        line={said}
+        lineTone={
+          !quota && tone === "danger"
+            ? "failed"
+            : !quota && tone === "warning"
+              ? "attention"
+              : undefined
+        }
         plan={name.plan}
       />
     </div>
   );
 }
+
+const QUOTA_UNREADABLE = "Could not read limits";
 
 /** A further login of an agent, its offers behind More, or its one press where it has one. */
 function ExtraLoginRow({
@@ -471,6 +493,7 @@ function ExtraLoginRow({
       line={crewRunsLine(said ?? signer, login)}
       provider={provider}
       quota={said === undefined}
+      signer={other ? signer : undefined}
       remembered={login.account}
       runs={login}
       title={login.title}

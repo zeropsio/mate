@@ -187,6 +187,11 @@ function Group({
   );
 }
 
+/** A card of rows: the side panel's, or on a page the ruled card every page has. */
+function Rows({ children }: { readonly children: ReactNode }) {
+  return use(OnPage) ? <PageRows>{children}</PageRows> : <PanelRows>{children}</PanelRows>;
+}
+
 /** The page's groups: the side panel's scrolling body, or on a page its sections' column. */
 function Body({ children }: { readonly children: ReactNode }) {
   return use(OnPage) ? (
@@ -462,7 +467,7 @@ export function PersonaPanelBody(
               {PERSONA_PAGE_WORDS.back}
             </Button>
           </div>
-          <PanelRows>
+          <Rows>
             <EditorHead mate={mate} model={model} start={view.start} />
             {/* On the row's mark edge, the card's whole width: fields and presses on one inset. */}
             <div className="px-2.5 pt-3 pb-2.5">
@@ -494,7 +499,7 @@ export function PersonaPanelBody(
                 saveLabel={view.opening.save}
               />
             </div>
-          </PanelRows>
+          </Rows>
         </div>
       </Body>,
       "",
@@ -548,7 +553,7 @@ export function PersonaPanelBody(
         </Group>
         {model.kept === null ? null : (
           <Group data-persona-group="written" title={PERSONA_WORDS.writtenFor(mate)}>
-            <PanelRows>
+            <Rows>
               <Row
                 aria-disabled={pending !== null || undefined}
                 control={<PanelRowEnd does="opens" />}
@@ -562,7 +567,7 @@ export function PersonaPanelBody(
                 size="md"
                 title={model.kept.name}
               />
-            </PanelRows>
+            </Rows>
           </Group>
         )}
         {model.groups.map((group) => (
@@ -625,7 +630,7 @@ const STRIP_CLASS =
 /** None in use: the Mate works its own way. */
 function NoPersona(props: { readonly mate: MateName }) {
   return (
-    <PanelRows>
+    <Rows>
       <Row
         data-persona-none
         lead={<PersonaTile icon={DramaIcon} />}
@@ -633,7 +638,7 @@ function NoPersona(props: { readonly mate: MateName }) {
         size="md"
         title={PERSONA_PAGE_WORDS.none}
       />
-    </PanelRows>
+    </Rows>
   );
 }
 
@@ -673,9 +678,9 @@ function ReadPersona(props: {
       {summary === null || persona === null ? (
         <NoPersona mate={mate} />
       ) : (
-        <PanelRows>
+        <Rows>
           <PersonaHead origin={summary.origin} persona={persona} />
-        </PanelRows>
+        </Rows>
       )}
     </Group>
   );
@@ -701,7 +706,7 @@ function PersonaCard(props: {
   const busy = pending !== null;
   return (
     <>
-      <PanelRows>
+      <Rows>
         <PersonaHead
           control={
             <span className="flex items-center gap-1" data-persona-actions>
@@ -801,7 +806,7 @@ function PersonaCard(props: {
             )}
           </div>
         )}
-      </PanelRows>
+      </Rows>
       <Text render={<p />} variant="note">
         {PERSONA_PAGE_WORDS.appliesNext(mate)}
       </Text>
@@ -888,7 +893,7 @@ function TemplateList(props: {
     );
   if (note?.kind === "empty")
     return (
-      <PanelRows>
+      <Rows>
         <Row
           data-persona-group-note="empty"
           lead={<PersonaTile icon={Building2Icon} />}
@@ -897,11 +902,11 @@ function TemplateList(props: {
           size="md"
           title={note.text}
         />
-      </PanelRows>
+      </Rows>
     );
   return (
     <>
-      <PanelRows>
+      <Rows>
         {props.rows.map((row) => (
           <TemplateRow
             disabled={props.disabled}
@@ -910,7 +915,7 @@ function TemplateList(props: {
             row={row}
           />
         ))}
-      </PanelRows>
+      </Rows>
       {note?.kind === "stale" ? (
         <Text data-persona-group-note="stale" render={<p />} variant="note">
           {note.text}

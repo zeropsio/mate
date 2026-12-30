@@ -281,7 +281,7 @@ it("RH-HELDREASON: A merged Draft whose every repository's main's preview is hel
   const runs = [main("apistage", sha("c"), "running")];
   const partVerdict = mainPreviewVerdict(partly, new Map([["api", sha("c")]]), runs);
   assert.strictEqual(partVerdict.kind, "runs");
-  assert.include(settledNote(partly, partVerdict) ?? "", "the merged app of web is held");
+  assert.include(settledNote(partly, partVerdict) ?? "", "your app here (web) is held");
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | repo.landing === true && held.includes(repo.name) → false
@@ -299,8 +299,8 @@ it("RH-HELDLANDING: A merged Draft whose held stage waits while a change is only
     const held = followedMergesOf(draft, repos);
     return settledNote(held, mainPreviewVerdict(held, new Map(), [])) ?? "";
   };
-  assert.include(note(false), "the merged app shows it after an Update.");
-  assert.notInclude(note(true), "the merged app shows it after an Update.");
+  assert.include(note(false), "your app here shows it after an Update.");
+  assert.notInclude(note(true), "your app here shows it after an Update.");
   assert.include(note(true), "only partly merged");
 });
 
