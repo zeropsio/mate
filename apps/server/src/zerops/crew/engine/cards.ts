@@ -169,20 +169,15 @@ export const taskCard = (
   };
 };
 
-/**
- * A builder's turn to start its app for the reader whose review opens it: the piece stays built,
- * and the review starts once this turn ends.
- */
 export const appForReviewCard = (task: TaskRecord, reader: string): SentCard => {
   const why =
     `@${reader} reviews piece ${task.number} ${CREW_NOTE_OPENS.app}. ` +
-    "Start it from your copy in the background, listening on 0.0.0.0:$CREW_PORT, and leave it " +
-    "running; the review starts when this turn ends. If it needs a change to start, make it and " +
-    "report done again.";
+    "If your copy has an app, start it in the background on 0.0.0.0:$CREW_PORT and leave it running. " +
+    "If the app needs a change to start, make it and report done again. " +
+    "If there is no app, say that only a code review is possible and end your turn. " +
+    "The review starts when this turn ends.";
   return {
-    text: lines(`Piece ${task.number} “${task.title}” · run your app for @${reader}'s review`, [
-      why,
-    ]),
+    text: lines(`Piece ${task.number} “${task.title}” · prepare for @${reader}'s review`, [why]),
     card: taskCardOf(task, "message", why, { links: [{ kind: "crewmate", handle: reader }] }),
   };
 };

@@ -47,7 +47,7 @@ export const CREW_NOTE_OPENS = {
   /** The same ask with nothing new to merge. */
   tookNothing: "You asked for the code landed meanwhile: nothing had landed",
   /** Its app does not answer, and a review of its piece opens it. */
-  app: "in your app, and nothing answers on your crew port",
+  app: "and nothing answers on your crew port",
 } as const;
 
 export type CrewNoteKind = keyof typeof CREW_NOTE_OPENS;

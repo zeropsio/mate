@@ -6529,6 +6529,20 @@ it("CD-REVIEWASKS: A review of a piece whose builder's app does not answer and t
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/cards.ts | If your copy has an app, start it → Start your app
+it("CD-CODEONLY: A writer with a port but no app can leave the review to the code alone; breaks: the writer builds an app just to satisfy the review request", () => {
+  const w = reviewOfStoppedApp();
+  const request = turnWords(w, "backend").at(-1);
+  expect(request).toContain("If your copy has an app, start it");
+  expect(request).toContain("only a code review is possible");
+  w.run("backend");
+  w.end("backend");
+  w.checkpoint("backend", false);
+  w.settle("crew.app.probe", "backend", { state: "stopped" });
+  expect(turnWords(w, "reviewer").at(-1)).toContain("judge piece 1 from its changes and its report");
+  expect(w.turns("backend")).toEqual(["task", "message"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (owner.runCommand !== null) runApp(b, owner, owner.runCommand); → if (owner.runCommand === "") runApp(b, owner, owner.runCommand);
 it("CD-REVIEWRUNS: A review of a piece whose builder's app does not answer starts that app by its builder's run command, without a turn of its builder, and starts once the app's start ended; breaks: the crew spends a builder's turn on what its run command does, or the reviewer opens a port nothing answers on", () => {
   const w = reviewOfStoppedApp("npm run dev");
