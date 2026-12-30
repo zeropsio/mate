@@ -907,6 +907,40 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |       if (theirs.length > 0) →       if (false)
+  it("DSG-OPS-UNDOONEOFTWO: An undo lifts only its maker's own deletion: Ana and Ben delete h1 in one moment, Ben takes his back, and h1 stays gone, at his save as in his view; where only Ben deleted it, his undo brings it back; breaks: h1 comes back at Ben's save though Ana's deletion stands (A74)", () => {
+    const base = `<!doctype html>\n<html>\n<body>\n  <h1 data-k="h1">Hello</h1>\n  <p data-k="p">x</p>\n</body>\n</html>\n`;
+    const h1 = [...idsOf(base, "p0").values()][0]!;
+    const gone = (seat: string, clock: number) =>
+      step(seat, clock, {
+        op: "delete",
+        id: h1,
+        ids: [h1],
+        parent: "body",
+        after: null,
+        was: `<h1 data-k="h1">Hello</h1>`,
+      });
+    const ana = gone("juno.ana", 5);
+    const ben = gone("mira.ben", 5);
+    const back = step("mira.ben", 6, { op: "undo", of: { seat: "mira.ben", clock: 5 } });
+    const stands = (known: ReadonlyArray<OpStep>) => {
+      const page = fileNow(FILE, project(base), known).file!;
+      const put = designOps({
+        project: new Map([[FILE, page]]),
+        holds: new Map(),
+        known,
+        seat: "mira",
+        mine: [ben, back],
+        theirs: [],
+      });
+      return [put.see, put.save].map((files) => files.get(FILE)?.text.includes(`data-k="h1"`));
+    };
+    expect([stands([ana]), stands([])]).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |               ...((op.op === "insert" || op.op === "move") && op.after !== null →               ...(false
   it("DSG-OPS-AFTERWAITS: A box put right after one a colleague drew a moment ago, not saved yet, waits for that one's save and then keeps its place beside it; breaks: Juno saves Ana's box first, before Mira's is saved, and it stands at the front of the page for good (A69)", () => {
     const base = `<!doctype html>\n<html>\n<body>\n${["A", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;

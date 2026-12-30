@@ -4535,6 +4535,33 @@ export function knownFor(
       if (gone.length > 0) placing.set(stepKey(step), new Set(gone));
     }
   }
+  // What a fresh undo brings back that a saved deletion of another took out too: that deletion is
+  // read, so the thing is back only where no deletion of it is left standing (A74: Ana and Ben
+  // delete h1, Ben takes his back, and h1 came back because Ana's was never read).
+  const ofFresh = new Map(fresh.map((step) => [stepKey(step), step]));
+  const bringsBack = new Set(
+    fresh.flatMap((step) =>
+      step.ops.flatMap((op) =>
+        op.op === "undo"
+          ? ((ofFresh.get(stepKey(op.of)) ?? byKey.get(op.of))?.ops.flatMap((one) =>
+              one.op === "delete" ? [one.id, ...one.ids] : [],
+            ) ?? [])
+          : [],
+      ),
+    ),
+  );
+  if (bringsBack.size > 0)
+    for (const step of known) {
+      if (whole.has(step) || context.has(stepKey(step))) continue;
+      const standing = new Set(project.get(step.file)?.ids.values() ?? []);
+      const theirs = step.ops.flatMap((op) =>
+        op.op === "delete"
+          ? [op.id, ...op.ids].filter((id) => bringsBack.has(id) && !standing.has(id))
+          : [],
+      );
+      if (theirs.length > 0)
+        placing.set(stepKey(step), new Set([...(placing.get(stepKey(step)) ?? []), ...theirs]));
+    }
   // A taking back is decided once, by the save that first holds the undo and what keeps its thing
   // together: from then its page holds the answer, whatever a later law would say of the same steps.
   // It is decided again by this fold, which reads all of it whole, where its making or an undo of
