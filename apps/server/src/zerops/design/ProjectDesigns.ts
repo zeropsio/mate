@@ -206,6 +206,7 @@ import {
   keptJoin,
   agentLost,
   askersOf,
+  agentCalled,
   anewHeard,
   anewOver,
   keptLines,
@@ -2267,16 +2268,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     step.ops.some(
                       (op) => VALUES.has(op.op) && "id" in op && valued.has(String(op.id)),
                     ))
-                    ? [whoseStep({ step }, (mate) => matesCalled.get(mate) ?? "Another Mate")]
+                    ? [step.seat.split(".")[0]!]
                     : [],
                 );
-          const overBy = [
-            ...new Set(
-              over.map(({ id, name: called }) =>
-                id === me ? OWN_CONVERSATION : `${called}'s agent`,
-              ),
-            ),
-          ];
+          const overBy = [...new Set(over.map((mate) => agentCalled(mate, me, matesCalled)))];
           // A page there before that its conversation never read, written: the step names whose
           // things it took (but who asked its turn), told wherever it is heard (`anewHeard`). Who
           // made them before the steps known here is read from the design's saves within a
@@ -3334,13 +3329,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const by = steps.filter((one) => !itsOwn(one) && on(one, stands) && !on(one, had));
         const key = by.length === 0 ? null : ((keys ?? (yield* keysOf(record))).get(file) ?? null);
         if (key === null) continue;
-        const names = by.map((one) => {
-          const { id, name: called } = whoseStep(
-            one,
-            (mate) => matesCalled.get(mate) ?? "Another Mate",
-          );
-          return id === own ? OWN_CONVERSATION : `${called}'s agent`;
-        });
+        const names = by.map(({ step }) => agentCalled(step.seat.split(".")[0]!, own, matesCalled));
         const before = told?.[key];
         told = {
           ...told,
@@ -3797,14 +3786,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : "changed",
       );
       let words = kept;
-      const rewritten = anew.flatMap(({ file, who, conversation }) =>
+      const rewritten = anew.flatMap(({ file, who, whole, conversation }) =>
         conversation === undefined
           ? []
           : [
               {
                 file,
                 conversation,
-                by: who.id === mate.id ? OWN_CONVERSATION : `${who.name}'s agent`,
+                whole,
+                by: agentCalled(who.id, mate.id, matesCalled),
               },
             ],
       );
@@ -3859,16 +3849,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             },
           };
         }
-        for (const { file, conversation, by } of rewritten) {
+        for (const { file, conversation, whole, by } of rewritten) {
           const copy = copies[conversation];
           const key = keys.get(file);
           if (copy === undefined || key == null) continue;
           const was = copy.kept?.[key] ?? { who: [], cut: false, removal: false };
+          // Written whole, or only changed with its elements standing: said as what it was.
           copies[conversation] = {
             ...copy,
             kept: {
               ...copy.kept,
-              [key]: { ...was, replaced: [...new Set([...(was.replaced ?? []), by])] },
+              [key]: whole
+                ? { ...was, replaced: [...new Set([...(was.replaced ?? []), by])] }
+                : { ...was, changed: [...new Set([...(was.changed ?? []), by])] },
             },
           };
         }

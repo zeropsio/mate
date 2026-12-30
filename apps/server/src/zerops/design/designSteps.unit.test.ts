@@ -335,7 +335,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
-  // witness: apps/server/src/zerops/design/designSteps.ts |         once(person.id) ? [{ file: step.file, who, person }] : [], →         [],
+  // witness: apps/server/src/zerops/design/designSteps.ts |         once(person.id) ? [{ file: step.file, who, whole, person }] : [], →         [],
   it("DG-PAGEANEW: An agent's write of a page its conversation never read, heard at this Mate or at another, is told once to each person its mark names, by the writer, and to each other conversation here whose page it was; never for a person's own step, or one taken in longer than its while ago; breaks: Ana's saved page is replaced by Juno's agent and she is never told", () => {
     const { ana, gone, known } = anewPages();
     const juno = { kind: "mate" as const, id: "id-Juno", name: "Juno" };
@@ -376,9 +376,9 @@ describe("a design's steps and saves, as ops on element ids", () => {
       now,
     );
     assert.deepStrictEqual(heard, [
-      { file: "p0.html", who: juno, person: ana },
-      { file: "q0.html", who: mira, person: ana },
-      { file: "p1.html", who: juno, conversation: "c1" },
+      { file: "p0.html", who: juno, whole: true, person: ana },
+      { file: "q0.html", who: mira, whole: true, person: ana },
+      { file: "p1.html", who: juno, whole: true, conversation: "c1" },
     ]);
   });
 

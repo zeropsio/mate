@@ -159,6 +159,8 @@ const DesignCopy = Schema.Struct({
         emptied: Schema.optionalKey(Schema.Boolean),
         /** Its page said anew gave way to a later one said anew, by these. */
         replaced: Schema.optionalKey(Schema.Array(Schema.String)),
+        /** Its page was changed by these, its elements left standing, by a write never read. */
+        changed: Schema.optionalKey(Schema.Array(Schema.String)),
         /** Its write changed what these agents changed after it read the page. */
         over: Schema.optionalKey(Schema.Array(Schema.String)),
         /** Its write made a step that could not be kept: not taken, the design's page stands. */

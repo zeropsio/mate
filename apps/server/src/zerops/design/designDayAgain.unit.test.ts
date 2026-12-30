@@ -205,7 +205,7 @@ it.live(
           "88aacc",
           true,
           [
-            "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.",
+            "On home.html your write changed what another conversation of yours changed there, and yours stands. If you meant to keep theirs, put it back.",
           ],
           [],
         ],
@@ -255,7 +255,7 @@ it.live(
         .copyFor("c1", ["summit"], false)
         .pipe(Effect.tap(({ said }) => said));
       const over =
-        "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.";
+        "On home.html your write changed what another conversation of yours changed there, and yours stands. If you meant to keep theirs, put it back.";
       assert.deepStrictEqual(
         [refused.kept, next.kept, after.kept, last.kept],
         [[over], [over], [over], []],
@@ -304,7 +304,7 @@ it.live(
           true,
           false,
           [
-            "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.",
+            "On home.html your write changed what another conversation of yours changed there, and yours stands. If you meant to keep theirs, put it back.",
           ],
         ],
       );

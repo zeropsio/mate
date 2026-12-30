@@ -175,7 +175,7 @@ const AS_BEN = { kind: "person", subject: "zerops-user:u-ben" } as const;
 
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |                     askersOf(turnWhose.get(copy) ?? []), →                     [],
 it.live(
-  "DG-ANEWTOLD: Ana's saved pages written whole by Juno's agents that never read them: the one she asked for is told to nobody, the one Ben asked for and the one whose asker is not known (a turn begun before a start) are told to her as written anew by Juno, and the conversation whose own page another wrote whole is told so at its next words; breaks: Ana's page is replaced by an agent and she is never told, or she is told of the page she asked for",
+  "DG-ANEWTOLD: Ana's saved pages written whole by Juno's agents that never read them: the one she asked for is told to nobody, the one Ben asked for and the one whose asker is not known (a turn begun before a start) are told to her as written anew by Juno, and the conversation whose own page another wrote over, every element left standing, is told at its next words that it was changed; breaks: Ana's page is replaced by an agent and she is never told, or she is told of the page she asked for",
   () =>
     Effect.gen(function* () {
       const mate = yield* juno;
@@ -205,7 +205,7 @@ it.live(
             who.map(({ name }) => name),
             lost.map(({ name }) => name),
           ]),
-          next.includes("Another conversation of yours wrote p1.html whole since you wrote it"),
+          next.includes("Another conversation of yours changed p1.html since you wrote it."),
         ],
         [
           [

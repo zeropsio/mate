@@ -1887,11 +1887,21 @@ export const askersOf = (whose: ReadonlyArray<Principal | undefined>): ReadonlyA
   ),
 ];
 
+/**
+ * Whether a write's ops took elements of the page away (a delete, a drop): written whole, as far
+ * as the page's maker is told; else every element stood and only what they hold changed (a class
+ * set by `sed -i`), and it is told as a change.
+ */
+export const wroteWhole = (ops: ReadonlyArray<Op>): boolean =>
+  ops.some((op) => op.op === "delete" || op.op === "drop");
+
 /** One hand told that an agent wrote a page anew: a person, or a conversation of this Mate. */
 export type WroteAnew = {
   readonly file: string;
   /** The writer: a Mate, by its agent. */
   readonly who: DesignBy;
+  /** It took elements of the page away (`wroteWhole`); else it only changed what stands. */
+  readonly whole: boolean;
 } & (
   | { readonly person: DesignBy; readonly conversation?: undefined }
   | { readonly conversation: string; readonly person?: undefined }
@@ -1926,6 +1936,7 @@ export const anewHeard = (
     )
       return [];
     const who = hand(one);
+    const whole = wroteWhole(step.ops);
     const once = (id: string) => {
       const key = `${stepFileKey(step)}\nanew\n${id}`;
       if (told.has(key)) return false;
@@ -1934,11 +1945,11 @@ export const anewHeard = (
     };
     return [
       ...unread.over.flatMap((person): ReadonlyArray<WroteAnew> =>
-        once(person.id) ? [{ file: step.file, who, person }] : [],
+        once(person.id) ? [{ file: step.file, who, whole, person }] : [],
       ),
       ...wroteOver(step.file, step.ops, steps, one.conversation).conversations.flatMap(
         (conversation): ReadonlyArray<WroteAnew> =>
-          once(`c:${conversation}`) ? [{ file: step.file, who, conversation }] : [],
+          once(`c:${conversation}`) ? [{ file: step.file, who, whole, conversation }] : [],
       ),
     ];
   });
@@ -1964,6 +1975,17 @@ export const anewOver = (
 /** How a conversation's agent is told of another conversation of its own Mate: never by its Mate's name. */
 export const OWN_CONVERSATION = "another conversation of yours";
 
+/**
+ * How a conversation's agent is told of another's agent, inside a sentence: of this Mate (`own`)
+ * as another conversation of its own, else by its Mate's name where known here (`called`), else as
+ * another Mate's; a line that begins with it raises its first letter.
+ */
+export const agentCalled = (
+  mate: string,
+  own: string,
+  called: ReadonlyMap<string, string>,
+): string => (mate === own ? OWN_CONVERSATION : `${called.get(mate) ?? "another Mate"}'s agent`);
+
 /** What a conversation is told of one page, kept until its next words. */
 export type KeptWord = {
   readonly who: ReadonlyArray<string>;
@@ -1973,6 +1995,8 @@ export type KeptWord = {
   readonly emptied?: boolean;
   /** Its page said anew was replaced by a later one said anew, by these (`saysAnew`). */
   readonly replaced?: ReadonlyArray<string>;
+  /** Its page was changed by these, its elements left standing, by a write that never read it. */
+  readonly changed?: ReadonlyArray<string>;
   /** Its write changed what these agents changed after it read the page; its write stands. */
   readonly over?: ReadonlyArray<string>;
   /** What of its own steps does not stand, and why (`agentLost`): one line for the page. */
@@ -2142,6 +2166,7 @@ export const keptJoin = (
   removal: removal || was?.removal === true,
   ...(was?.emptied === true ? { emptied: true } : {}),
   ...(was?.replaced === undefined ? {} : { replaced: was.replaced }),
+  ...(was?.changed === undefined ? {} : { changed: was.changed }),
   ...(was?.over === undefined ? {} : { over: was.over }),
   ...(was?.lost === undefined ? {} : { lost: was.lost }),
   ...(was?.untaken === true ? { untaken: true } : {}),
@@ -2257,7 +2282,10 @@ export const keptLines = (
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
   Object.entries(kept).flatMap(
-    ([key, { who, cut, removal, emptied, replaced, over, lost, untaken, made }]) => {
+    ([
+      key,
+      { who, cut, removal, emptied, replaced, changed: changedBy, over, lost, untaken, made },
+    ]) => {
       // A page it made, by the name it knows it by: said wherever the page is now, or gone.
       const maker =
         made === undefined
@@ -2289,9 +2317,13 @@ export const keptLines = (
         lines.push(
           `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
         );
+      if (changedBy !== undefined)
+        lines.push(
+          `${upperFirst(changedBy.join(" and "))} changed ${page} since you wrote it. Read it before you write it again.`,
+        );
       if (over !== undefined)
         lines.push(
-          `On ${page} your write changed what ${over.join(" and ")} changed after you read the page, and yours stands. If you meant to keep theirs, put it back.`,
+          `On ${page} your write changed what ${over.join(" and ")} changed there, and yours stands. If you meant to keep theirs, put it back.`,
         );
       if (emptied === true)
         lines.push(
