@@ -1,6 +1,14 @@
 import { assert, it } from "@effect/vitest";
 
-import { nextInPass, nextPass, overdue, type Pace, waitedFor, withWrite } from "./designPace.ts";
+import {
+  nextInPass,
+  nextPass,
+  overdue,
+  type Pace,
+  retryWait,
+  waitedFor,
+  withWrite,
+} from "./designPace.ts";
 
 const quiet: Pace = {
   writing: null,
@@ -151,5 +159,19 @@ it("DG-PACEWAITED: A design is waited for, its moved branch brought in and itsel
   assert.deepStrictEqual(
     ["first", "press", "open", "heard", "agent", "quiet"].map((name) => waitedFor(waiting, name)),
     [true, true, true, true, true, false],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts |   waiting && waited ? Math.min(last * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS; →   waiting ? Math.min(last * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS;
+it("DG-RETRYFIRST: A save HQ refuses once is tried again 30 seconds later, then after a minute, two, four, and at most every five minutes, and a save that goes through starts the waits anew; breaks: one refusal while HQ restarts leaves a person's work unsaved for a minute before it is tried at all", () => {
+  assert.deepStrictEqual(
+    [
+      retryWait(true, false, 30_000),
+      retryWait(true, true, 30_000),
+      retryWait(true, true, 60_000),
+      retryWait(true, true, 240_000),
+      retryWait(false, true, 300_000),
+    ],
+    [30_000, 60_000, 120_000, 300_000, 30_000],
   );
 });

@@ -141,6 +141,7 @@ import {
   nextInPass,
   nextPass,
   overdue,
+  retryWait,
   type Waiting,
   waitedFor,
   withWrite,
@@ -294,9 +295,6 @@ type FileEnd =
 const UNCHANGED: FileEnd = { end: "same" };
 /** Another Mate's frames a design keeps before its first settle here. */
 const EARLY_KEPT = 64;
-/** How long a save HQ did not take waits to be tried again, doubling while it does not. */
-const RETRY_FIRST_MS = 30_000;
-const RETRY_LONGEST_MS = 5 * 60_000;
 /** A save another Mate got in first for is made again on theirs, this often before it waits. */
 const MERGE_TRIES = 4;
 
@@ -937,7 +935,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let touchedRoot = false;
   let lookers = 0;
   let unsaved = false;
-  let retryMs = RETRY_FIRST_MS;
+  let retryMs = retryWait(false, false, 0);
   /** HQ was last asked in vain: it is asked at the even pace until it answers. */
   let unanswered = false;
   /** A look at HQ answered since the start (or the Mate is in no project). */
@@ -4996,8 +4994,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         whole = true;
         yield* PubSub.publish(told, undefined);
       }
+      retryMs = retryWait(waiting, unsaved, retryMs);
       unsaved = waiting;
-      retryMs = waiting ? Math.min(retryMs * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS;
       // Given way: the loop takes up the rest once whoever waited had their turn.
       if (left.size > 0) owe({});
     });
@@ -5128,8 +5126,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               touchedAll = true;
               // Every design is due again: none is left behind to be taken at once.
               left.clear();
+              retryMs = retryWait(true, unsaved, retryMs);
               unsaved = true;
-              retryMs = Math.min(retryMs * 2, RETRY_LONGEST_MS);
             }),
           ),
         ),

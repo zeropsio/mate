@@ -95,6 +95,19 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
   return { at, looking, midway: looking && writing !== null && save > at };
 }
 
+/** How long a save HQ did not take waits to be tried again, doubling while it does not. */
+const RETRY_FIRST_MS = 30_000;
+const RETRY_LONGEST_MS = 5 * 60_000;
+
+/**
+ * How long the save waits before it is tried again after a pass: `waiting`, what is drawn here is
+ * still unsaved after it; `waited`, it was after the pass before too; `last`, the wait then. The
+ * first wait is the first one, each later one twice the one before, at most the longest. A link
+ * back from HQ asks for a look at once (`owe`), whatever the wait.
+ */
+export const retryWait = (waiting: boolean, waited: boolean, last: number): number =>
+  waiting && waited ? Math.min(last * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS;
+
 /** Who may wait for a design, each answering for the designs it waits for. */
 export interface Waiting {
   /** Its first read here (a canvas opening a design this Mate never settled). */
