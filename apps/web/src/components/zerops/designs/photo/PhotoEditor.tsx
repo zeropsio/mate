@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CornerLeftDownIcon,
   EyeIcon,
   EyeOffIcon,
   HandIcon,
@@ -36,7 +37,7 @@ import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { parseColor } from "~/components/ui/color.logic";
 import { Dot } from "~/components/ui/dot";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
@@ -94,6 +95,15 @@ import {
   type SeenPlace,
 } from "./photoPlace.logic";
 import type { Cut } from "./photoMatte.logic";
+import {
+  clipBase,
+  cutName,
+  mayClip,
+  moveBy,
+  standing,
+  uniqueName,
+  without,
+} from "./photoLayers.logic";
 import type { Note } from "./photoPsd.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
@@ -105,6 +115,11 @@ interface Layer extends ScreenLayer {
   readonly keep?: Keep;
   /** Its mask kept but not used. */
   readonly maskOff?: boolean;
+  /**
+   * A layer of light that works only on the layer below: it stands where that layer stands, its
+   * mask in that layer's own pixels (photoLayers.logic `standing`).
+   */
+  readonly clip?: boolean;
 }
 
 /** How a new selection meets the one there is, by the keys held (as Photoshop's). */
@@ -144,6 +159,9 @@ type Step =
 
 /** A new picture's heal tip, as a share of its long side: too large does no harm (the shade is fitted inside the tip), too small half-heals a spot. */
 const HEAL_SHARE = 0.02;
+
+/** A cut-out pasted with its mask keeps this many of its pixels round the cut: room for a soft edge. */
+const CUT_MARGIN = 128;
 
 /** How much of the picture (screen pixels) stays in view on each side however it is moved. */
 const KEEP = 80;
@@ -561,12 +579,23 @@ function LayerRow({
   onMask,
   top,
   bottom,
+  clipped,
+  mayClip,
+  onClip,
+  onDelete,
   onPick,
   onPickMask,
   onSoften,
   onLook,
   onMove,
 }: {
+  /** It works only on the layer below. */
+  readonly clipped: boolean;
+  /** It may: a layer of light over pixels. */
+  readonly mayClip: boolean;
+  readonly onClip: (on: boolean) => void;
+  /** Deletes it; none when it is the only layer. */
+  readonly onDelete: (() => void) | null;
   readonly layer: Layer;
   /** The layer small, as a picture's address. */
   readonly thumb: string | undefined;
@@ -589,162 +618,210 @@ function LayerRow({
 }) {
   const adjust = layer.adjust;
   const [soft, setSoft] = useState(8);
+  // The row's own menu, where the press was (as the design canvas's layers have it).
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const anchor = useMemo(
+    () =>
+      menuAt && {
+        getBoundingClientRect: () => DOMRect.fromRect({ ...menuAt, width: 0, height: 0 }),
+      },
+    [menuAt],
+  );
   return (
-    <Row
-      control={
-        <div className="flex items-center gap-0.5">
-          {layer.mask === undefined ? null : (
+    <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuAt({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      {menuAt && anchor ? (
+        <Menu onOpenChange={(open) => !open && setMenuAt(null)} open>
+          <MenuTrigger
+            nativeButton={false}
+            render={<span aria-hidden className="pointer-events-none fixed size-0" />}
+          />
+          <MenuPopup align="start" anchor={anchor} side="bottom" sideOffset={2}>
+            <MenuItem disabled={onDelete === null} onClick={() => onDelete?.()}>
+              Delete
+              <MenuShortcut>⌫</MenuShortcut>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      ) : null}
+      <Row
+        control={
+          <div className="flex items-center gap-0.5">
+            {layer.mask === undefined ? null : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label="Its mask"
+                      aria-pressed={onMask}
+                      data-pressed={onMask ? "" : undefined}
+                      onClick={onPickMask}
+                      size="icon-sm"
+                      variant="ghost"
+                    />
+                  }
+                >
+                  <PictureFrame className="size-full" size="mark" waiting={maskThumb === undefined}>
+                    {maskThumb === undefined ? null : (
+                      <img alt="" className="size-full object-contain" src={maskThumb} />
+                    )}
+                  </PictureFrame>
+                </TooltipTrigger>
+                <TooltipPopup>
+                  {layer.maskOff ? "Its mask, off" : "Its mask"} · the brush paints it, black hides,
+                  white shows
+                </TooltipPopup>
+              </Tooltip>
+            )}
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <PopoverTrigger
+                      render={
+                        <Button size="xs" variant="ghost">
+                          <span className="tabular-nums">{Math.round(layer.opacity * 100)} %</span>
+                        </Button>
+                      }
+                    />
+                  }
+                />
+                <TooltipPopup>{blendName(layer.blend)}</TooltipPopup>
+              </Tooltip>
+              <PopoverPopup align="end" sideOffset={6}>
+                <div className="flex w-56 flex-col gap-3">
+                  <Amount
+                    max={100}
+                    min={0}
+                    name="Opacity"
+                    onDone={() => onLook({}, true)}
+                    onValue={(v) => onLook({ opacity: v / 100 }, false)}
+                    shown={`${Math.round(layer.opacity * 100)} %`}
+                    value={Math.round(layer.opacity * 100)}
+                  />
+                  <Select
+                    onValueChange={(v: unknown) => onLook({ blend: String(v) }, true)}
+                    value={layer.blend}
+                  >
+                    <SelectTrigger aria-label="Blend">
+                      <SelectValue>{(v: unknown) => blendName(String(v))}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {BLEND_MODES.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {blendName(m)}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                  <div className="flex gap-1.5">
+                    <Button disabled={top} onClick={() => onMove(1)} size="sm" variant="secondary">
+                      <ChevronUpIcon />
+                      Move up
+                    </Button>
+                    <Button
+                      disabled={bottom}
+                      onClick={() => onMove(-1)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      <ChevronDownIcon />
+                      Move down
+                    </Button>
+                  </div>
+                  {mayClip ? (
+                    <label className="flex items-center justify-between gap-3">
+                      <Text variant="label">Only on the layer below</Text>
+                      <Switch checked={clipped} onCheckedChange={onClip} />
+                    </label>
+                  ) : null}
+                  {layer.mask === undefined ? null : (
+                    <>
+                      <label className="flex items-center justify-between gap-3">
+                        <Text variant="label">Mask on</Text>
+                        <Switch
+                          checked={!layer.maskOff}
+                          onCheckedChange={(on) => onLook({ maskOff: !on }, true)}
+                        />
+                      </label>
+                      <Amount
+                        max={100}
+                        min={1}
+                        name="Soft edge"
+                        onDone={(v) => onSoften(v)}
+                        onValue={setSoft}
+                        shown={`${soft} px`}
+                        value={soft}
+                      />
+                      <Button
+                        onClick={() => onLook({ mask: undefined }, true)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Remove its mask
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </PopoverPopup>
+            </Popover>
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
-                    aria-label="Its mask"
-                    aria-pressed={onMask}
-                    data-pressed={onMask ? "" : undefined}
-                    onClick={onPickMask}
-                    size="icon-sm"
+                    aria-label={layer.visible ? "Hide" : "Show"}
+                    onClick={() => onLook({ visible: !layer.visible }, true)}
+                    size="icon-xs"
                     variant="ghost"
                   />
                 }
               >
-                <PictureFrame className="size-full" size="mark" waiting={maskThumb === undefined}>
-                  {maskThumb === undefined ? null : (
-                    <img alt="" className="size-full object-contain" src={maskThumb} />
-                  )}
-                </PictureFrame>
+                {layer.visible ? <EyeIcon /> : <EyeOffIcon />}
               </TooltipTrigger>
-              <TooltipPopup>
-                {layer.maskOff ? "Its mask, off" : "Its mask"} · the brush paints it, black hides,
-                white shows
-              </TooltipPopup>
+              <TooltipPopup>{layer.visible ? "Hide" : "Show"}</TooltipPopup>
             </Tooltip>
-          )}
-          <Popover>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <PopoverTrigger
-                    render={
-                      <Button size="xs" variant="ghost">
-                        <span className="tabular-nums">{Math.round(layer.opacity * 100)} %</span>
-                      </Button>
-                    }
-                  />
-                }
-              />
-              <TooltipPopup>{blendName(layer.blend)}</TooltipPopup>
-            </Tooltip>
-            <PopoverPopup align="end" sideOffset={6}>
-              <div className="flex w-56 flex-col gap-3">
-                <Amount
-                  max={100}
-                  min={0}
-                  name="Opacity"
-                  onDone={() => onLook({}, true)}
-                  onValue={(v) => onLook({ opacity: v / 100 }, false)}
-                  shown={`${Math.round(layer.opacity * 100)} %`}
-                  value={Math.round(layer.opacity * 100)}
-                />
-                <Select
-                  onValueChange={(v: unknown) => onLook({ blend: String(v) }, true)}
-                  value={layer.blend}
-                >
-                  <SelectTrigger aria-label="Blend">
-                    <SelectValue>{(v: unknown) => blendName(String(v))}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {BLEND_MODES.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {blendName(m)}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-                <div className="flex gap-1.5">
-                  <Button disabled={top} onClick={() => onMove(1)} size="sm" variant="secondary">
-                    <ChevronUpIcon />
-                    Move up
-                  </Button>
-                  <Button
-                    disabled={bottom}
-                    onClick={() => onMove(-1)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    <ChevronDownIcon />
-                    Move down
-                  </Button>
-                </div>
-                {layer.mask === undefined ? null : (
-                  <>
-                    <label className="flex items-center justify-between gap-3">
-                      <Text variant="label">Mask on</Text>
-                      <Switch
-                        checked={!layer.maskOff}
-                        onCheckedChange={(on) => onLook({ maskOff: !on }, true)}
-                      />
-                    </label>
-                    <Amount
-                      max={100}
-                      min={1}
-                      name="Soft edge"
-                      onDone={(v) => onSoften(v)}
-                      onValue={setSoft}
-                      shown={`${soft} px`}
-                      value={soft}
-                    />
-                    <Button
-                      onClick={() => onLook({ mask: undefined }, true)}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Remove its mask
-                    </Button>
-                  </>
-                )}
-              </div>
-            </PopoverPopup>
-          </Popover>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={layer.visible ? "Hide" : "Show"}
-                  onClick={() => onLook({ visible: !layer.visible }, true)}
-                  size="icon-xs"
-                  variant="ghost"
-                />
-              }
-            >
-              {layer.visible ? <EyeIcon /> : <EyeOffIcon />}
-            </TooltipTrigger>
-            <TooltipPopup>{layer.visible ? "Hide" : "Show"}</TooltipPopup>
-          </Tooltip>
-        </div>
-      }
-      lead={
-        adjust ? (
-          adjust.kind === "curves" ? (
-            <SplineIcon />
+          </div>
+        }
+        lead={
+          adjust ? (
+            adjust.kind === "curves" ? (
+              <SplineIcon />
+            ) : (
+              <SlidersHorizontalIcon />
+            )
           ) : (
-            <SlidersHorizontalIcon />
+            <PictureFrame className="size-full" size="mark" waiting={thumb === undefined}>
+              {thumb === undefined ? null : (
+                <img alt="" className="size-full object-contain" src={thumb} />
+              )}
+            </PictureFrame>
           )
-        ) : (
-          <PictureFrame className="size-full" size="mark" waiting={thumb === undefined}>
-            {thumb === undefined ? null : (
-              <img alt="" className="size-full object-contain" src={thumb} />
-            )}
-          </PictureFrame>
-        )
-      }
-      controlStays
-      onPress={onPick}
-      picked={active}
-      pressProps={active ? { "aria-current": "true" } : {}}
-      size="sm"
-      thumbnail
-      title={<span className={layer.visible ? "" : "text-muted-foreground"}>{layer.name}</span>}
-    />
+        }
+        controlStays
+        onPress={onPick}
+        picked={active}
+        pressProps={active ? { "aria-current": "true" } : {}}
+        size="sm"
+        thumbnail
+        title={
+          <span
+            className={`flex items-center gap-1 ${layer.visible ? "" : "text-muted-foreground"}`}
+          >
+            {clipped ? (
+              <CornerLeftDownIcon
+                aria-label="Only on the layer below"
+                className="size-3.5 shrink-0"
+              />
+            ) : null}
+            <span className="truncate">{layer.name}</span>
+          </span>
+        }
+      />
+    </div>
   );
 }
 
@@ -823,6 +900,8 @@ export function PhotoEditor() {
   const [editing, setEditing] = useState<number | null>(null);
   // What the file left out stands in the layers card; until it is opened, a dot on its press says so.
   const [notesSeen, setNotesSeen] = useState(true);
+  // The layers card is open: ⌫ there deletes the layer chosen in it.
+  const layersOpen = useRef(false);
   const [active, setActive] = useState(0);
   // The layer in hand and what it paints; and the one under the pointer, outlined before a press.
   const [held, setHeld] = useState<{ key: number; box: OwnBox } | null>(null);
@@ -862,9 +941,22 @@ export function PhotoEditor() {
   const thumbOf = useCallback((keys: ReadonlyArray<number>) => {
     const s = screen.current;
     if (!s) return;
-    // A layer's painted part, fitted: a pasted cut-out on a large layer is not lost in its emptiness.
+    // A layer's painted part, as it shows (its mask too), fitted: a pasted cut-out on a large layer
+    // is not lost in its emptiness, nor in the ground its mask hides.
+    const shown = async (key: number, part?: { x: number; y: number; w: number; h: number }) => {
+      const l = picRef.current?.layers.find((x) => x.key === key);
+      const px = await s.thumbnail(key, 104, part);
+      const m =
+        l && l.mask !== undefined && !l.maskOff
+          ? await s.thumbnail(maskKey(l.mask), 104, part)
+          : null;
+      if (px && m && m.w === px.w && m.h === px.h)
+        for (let i = 0; i < px.w * px.h; i++)
+          px.pixels[i * 4 + 3] = Math.round((px.pixels[i * 4 + 3]! * m.pixels[i * 4]!) / 255);
+      return px;
+    };
     const fitted = async (key: number) => {
-      const whole = await s.thumbnail(key, 104);
+      const whole = await shown(key);
       const l = picRef.current?.layers.find((x) => x.key === key);
       if (!whole || !l) return whole;
       let x0 = whole.w,
@@ -884,14 +976,24 @@ export function PhotoEditor() {
         ky = l.h / whole.h;
       const px = Math.max(0, Math.floor(x0 * kx)),
         py = Math.max(0, Math.floor(y0 * ky));
-      return s.thumbnail(key, 104, {
+      return shown(key, {
         x: px,
         y: py,
         w: Math.min(l.w, Math.ceil((x1 + 1) * kx)) - px,
         h: Math.min(l.h, Math.ceil((y1 + 1) * ky)) - py,
       });
     };
-    for (const key of keys)
+    // A mask changed: its layer shows otherwise too.
+    const layers = picRef.current?.layers ?? [];
+    const all = new Set(
+      keys.flatMap((k) => [
+        k,
+        ...layers
+          .filter((l) => k < 0 && !l.adjust && l.mask !== undefined && maskKey(l.mask) === k)
+          .map((l) => l.key),
+      ]),
+    );
+    for (const key of all)
       void fitted(key).then((t) => {
         if (!t) return;
         const c = document.createElement("canvas");
@@ -937,12 +1039,19 @@ export function PhotoEditor() {
         if (l.adjust) screen.current?.putTable(l.key, adjustmentTable(l.adjust));
       // A mask turned off is kept, not used.
       screen.current?.setLayers(
-        next.layers.map((l) => (l.maskOff ? { ...l, mask: undefined } : l)),
+        standing(next.layers).map((l) => (l.maskOff ? { ...l, mask: undefined } : l)),
       );
       want();
     },
     [want],
   );
+
+  // A layer as it is drawn: one that works only on the layer below stands where that layer does.
+  const stoodOf = useCallback((key: number): Layer | undefined => {
+    const ls = picRef.current?.layers;
+    const i = ls?.findIndex((l) => l.key === key) ?? -1;
+    return ls && i >= 0 ? standing(ls)[i] : undefined;
+  }, []);
 
   // The picture never leaves the screen: at least `KEEP` of it (or half, when it is smaller) stays
   // in view on each side, however far it is moved or wherever it is zoomed.
@@ -1287,7 +1396,10 @@ export function PhotoEditor() {
     want();
   }, [tool, want]);
 
-  // A mask's edge softened: the mask as it stands, feathered by the radius, as one step back.
+  // A mask's edge softened: the mask as it stands, feathered by the radius, as one step back. It
+  // softens inwards only: what the mask hides stays hidden (a cut-out's own ground round it never
+  // shows), what it shows fades towards its edge. The edge a mask has only because its layer ends
+  // there is no edge: the feather reads past it as the mask stands at it.
   const softenMask = useCallback(
     async (layer: Layer, radius: number) => {
       const s = screen.current;
@@ -1300,14 +1412,15 @@ export function PhotoEditor() {
         { length: surface.w * surface.h },
         (_, i) => surface.pixels[i * 4]!,
       );
-      const soft = await w.select(bytes, "replace", {
+      // A copy goes: the worker takes what it is given.
+      const soft = await w.select(bytes.slice(), "replace", {
         kind: "feather",
         radius,
         size: { w: surface.w, h: surface.h },
       });
       const rgba = new Uint8Array(surface.w * surface.h * 4);
       for (let i = 0; i < soft.length; i++) {
-        const v = soft[i]!;
+        const v = Math.min(soft[i]!, bytes[i]!);
         rgba.set([v, v, v, 255], i * 4);
       }
       const region = s.putPixels(maskKey(id), 0, 0, surface.w, surface.h, rgba);
@@ -1325,7 +1438,7 @@ export function PhotoEditor() {
     const p = picRef.current;
     const s = screen.current;
     const sel = selection.current;
-    const layer = p?.layers.find((l) => l.key === activeRef.current);
+    const layer = stoodOf(activeRef.current);
     if (!p || !s || !sel || !layer) return;
     const mask = new Uint8Array(layer.w * layer.h);
     const plain = isPlain(layer);
@@ -1334,10 +1447,11 @@ export function PhotoEditor() {
         const q = plain
           ? { x: x + layer.x, y: y + layer.y }
           : picturePoint(layer, { x: x + 0.5, y: y + 0.5 });
-        const px = Math.floor(q.x),
-          py = Math.floor(q.y);
-        mask[y * layer.w + x] =
-          px >= 0 && py >= 0 && px < p.w && py < p.h ? sel[py * p.w + px]! : 0;
+        // Past the picture's end the selection knows nothing: it goes on as it stands at the end,
+        // so an object that runs off the picture gets no edge there for a soft edge to fade.
+        const px = Math.min(p.w - 1, Math.max(0, Math.floor(q.x))),
+          py = Math.min(p.h - 1, Math.max(0, Math.floor(q.y)));
+        mask[y * layer.w + x] = sel[py * p.w + px]!;
       }
     const steps: Array<Step> = [];
     const own = cutColours.current;
@@ -1362,7 +1476,52 @@ export function PhotoEditor() {
     steps.push({ kind: "selection", before: sel, after: null });
     pushStep({ kind: "together", steps });
     want();
-  }, [pushStep, show, thumbOf, want]);
+  }, [pushStep, show, stoodOf, thumbOf, want]);
+
+  // A layer of light made to work only on the layer below, or on all under it again: it then stands
+  // elsewhere, so its mask is drawn again in its new place's pixels, seen where it was. One step.
+  const setClip = useCallback(
+    (key: number, on: boolean) => {
+      const p = picRef.current;
+      const s = screen.current;
+      if (!p || !s) return;
+      const i = p.layers.findIndex((l) => l.key === key);
+      const was = stoodOf(key);
+      if (i < 0 || !was) return;
+      const after = p.layers.map((l) =>
+        l.key !== key
+          ? l
+          : on
+            ? { ...l, clip: true }
+            : { ...l, clip: false, x: 0, y: 0, w: p.w, h: p.h, sx: 1, sy: 1, turn: 0 },
+      );
+      const now = standing(after)[i]!;
+      let mask = was.mask;
+      const surface = was.mask === undefined ? null : s.readLayer(maskKey(was.mask));
+      if (surface) {
+        const bytes = new Uint8Array(now.w * now.h);
+        for (let y = 0; y < now.h; y++)
+          for (let x = 0; x < now.w; x++) {
+            const u = ownPoint(was, picturePoint(now, { x: x + 0.5, y: y + 0.5 }));
+            const ux = Math.floor(u.x),
+              uy = Math.floor(u.y);
+            if (ux >= 0 && uy >= 0 && ux < surface.w && uy < surface.h)
+              bytes[y * now.w + x] = surface.pixels[(uy * surface.w + ux) * 4]!;
+          }
+        mask = nextMask.current++;
+        s.putMask(mask, now.w, now.h, bytes);
+        thumbOf([maskKey(mask)]);
+      }
+      // A run of nudges still open closes first (`settleLook`).
+      if (lookFrom.current) changeLook((ls) => ls, true);
+      changeLook(
+        () =>
+          after.map((l) => (l.key === key ? { ...l, ...(mask === undefined ? {} : { mask }) } : l)),
+        true,
+      );
+    },
+    [changeLook, stoodOf, thumbOf],
+  );
 
   // ── Opening ──
   // A Photoshop file: its layers on the card, what was left out said in the layers card.
@@ -1397,6 +1556,7 @@ export function PhotoEditor() {
           h: l.h,
           ...(mask === undefined ? {} : { mask }),
           ...(l.adjust ? { adjust: l.adjust, adjusts: true as const } : {}),
+          ...(l.clip ? { clip: true } : {}),
           ...(l.keep ? { keep: l.keep } : {}),
         };
       });
@@ -1444,13 +1604,16 @@ export function PhotoEditor() {
         const w = fresh ? bitmaps[0]!.width : before.w;
         const h = fresh ? bitmaps[0]!.height : before.h;
         s.setPicture(w, h);
-        const added: Array<Layer> = bitmaps.map((b, i) => {
+        const added: Array<Layer> = [];
+        bitmaps.forEach((b, i) => {
           const key = nextKey.current++;
           s.putLayer(key, b.width, b.height, b);
-
-          return {
+          added.push({
             key,
-            name: files[i]!.name.replace(/\.[^.]+$/u, ""),
+            name: uniqueName(files[i]!.name.replace(/\.[^.]+$/u, ""), [
+              ...(before?.layers ?? []),
+              ...added,
+            ]),
             visible: true,
             opacity: 1,
             blend: "normal",
@@ -1458,7 +1621,7 @@ export function PhotoEditor() {
             y: Math.round((h - b.height) / 2),
             w: b.width,
             h: b.height,
-          };
+          });
         });
         const next: Picture = {
           w,
@@ -1498,7 +1661,7 @@ export function PhotoEditor() {
     if (!p || !s || !w || writing) return;
     setWriting(true);
     try {
-      const layers: Array<WriteLayer> = p.layers.map((l) => {
+      const layers: Array<WriteLayer> = standing(p.layers).map((l) => {
         // A layer placed larger, smaller or turned is resampled here, and only here: the file holds
         // it as the screen draws it at 100 %, its mask with it.
         const plain = isPlain(l);
@@ -1526,6 +1689,7 @@ export function PhotoEditor() {
           ...(read ? { pixels: read.pixels } : {}),
           ...(mask ? { mask: mask.slice() } : {}),
           ...(l.adjust ? { adjust: l.adjust } : {}),
+          ...(l.clip ? { clip: true } : {}),
           ...(l.keep ? { keep: l.keep } : {}),
         };
       });
@@ -1552,9 +1716,10 @@ export function PhotoEditor() {
     }
   }, [show, writing]);
 
-  // An adjustment layer over the chosen one, the whole picture's size. With a selection standing it
-  // is the layer's mask (the change is on that part only) and the selection goes; the new layer is
-  // chosen with its card open. One step back undoes it all.
+  // A layer of light over the chosen one, the whole picture's size. With a selection standing it
+  // is the layer's mask (the change is on that part only) and the selection goes; with none, over
+  // a layer laid on the ground (a cut-out), it works only on that layer. The new layer is chosen
+  // with its card open. One step back undoes it all.
   const addAdjustment = useCallback(
     (adjust: Adjustment) => {
       const p = picRef.current;
@@ -1562,6 +1727,13 @@ export function PhotoEditor() {
       if (!p || !s) return;
       const key = nextKey.current++;
       const sel = selection.current;
+      const chosen = p.layers.findIndex((l) => l.key === activeRef.current);
+      // The cut-out it would work on: the chosen layer, or the one the chosen layer of light is on.
+      const on =
+        chosen > 0 && !p.layers[chosen]!.adjust ? chosen : clipBase(p.layers, chosen) ? chosen : -1;
+      // It goes over the chosen layer and what works only on it.
+      let at = chosen;
+      while (at >= 0 && clipBase(p.layers, at + 1)) at++;
       let mask: number | undefined;
       if (sel) {
         mask = nextMask.current++;
@@ -1570,7 +1742,7 @@ export function PhotoEditor() {
       }
       const layer: Layer = {
         key,
-        name: adjust.kind === "curves" ? "Curves" : "Levels",
+        name: uniqueName(adjust.kind === "curves" ? "Curves" : "Levels", p.layers),
         visible: true,
         opacity: 1,
         blend: "normal",
@@ -1581,9 +1753,9 @@ export function PhotoEditor() {
         adjusts: true,
         adjust,
         ...(mask === undefined ? {} : { mask }),
+        ...(sel === null && on > 0 ? { clip: true } : {}),
       };
       const before = p.layers;
-      const at = before.findIndex((l) => l.key === activeRef.current);
       const after =
         at < 0 ? [...before, layer] : [...before.slice(0, at + 1), layer, ...before.slice(at + 1)];
       show({ ...p, layers: after });
@@ -1611,7 +1783,7 @@ export function PhotoEditor() {
     s.putLayer(key, p.w, p.h);
     const layer: Layer = {
       key,
-      name: `Layer ${p.layers.length + 1}`,
+      name: uniqueName(`Layer ${p.layers.length + 1}`, p.layers),
       visible: true,
       opacity: 1,
       blend: "normal",
@@ -1821,12 +1993,15 @@ export function PhotoEditor() {
   };
   const choose = useCallback(
     (l: Layer | null) => {
-      const box = l ? paintedBox(l) : null;
+      // A layer of light that works only on the layer below moves with it: that layer is held.
+      const ls = picRef.current?.layers ?? [];
+      const take = l ? (clipBase(ls, ls.indexOf(l)) ?? l) : null;
+      const box = take ? paintedBox(take) : null;
       if (l) {
         activeRef.current = l.key;
         setActive(l.key);
       }
-      setHeld(l && box ? { key: l.key, box } : null);
+      setHeld(take && box ? { key: take.key, box } : null);
       setHoverBox(null);
     },
     [paintedBox],
@@ -1835,6 +2010,26 @@ export function PhotoEditor() {
   const settleLook = useCallback(() => {
     if (lookFrom.current) changeLook((ls) => ls, true);
   }, [changeLook]);
+  // A layer deleted, with the layers of light that work only on it; the one under it is chosen.
+  // One step back brings them back.
+  const deleteLayer = useCallback(
+    (key: number) => {
+      const p = picRef.current;
+      if (!p) return;
+      const rest = without(p.layers, key);
+      if (rest.length === 0 || rest.length === p.layers.length) return;
+      settleLook();
+      const i = p.layers.findIndex((l) => l.key === key);
+      changeLook(() => rest, true);
+      const next = rest[Math.max(0, i - 1)]!;
+      activeRef.current = next.key;
+      setActive(next.key);
+      setOnMask(false);
+      setEditing((e) => (rest.some((l) => l.key === e) ? e : null));
+      if (heldRef.current) choose(toolRef.current === "move" && i > 1 ? next : null);
+    },
+    [changeLook, choose, settleLook],
+  );
   const placeLayer = (key: number, to: ReturnType<typeof placeTo>) =>
     changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, ...to } : l)), false);
   const hoverWanted = useRef<{ x: number; y: number } | null>(null);
@@ -1859,10 +2054,26 @@ export function PhotoEditor() {
   };
 
   // ── Copy and paste: what the chosen layer shows inside the selection, through the system's
-  // clipboard, so a picture copied elsewhere pastes too; one copied here pastes back in place ──
-  const lastCopy = useRef<{ w: number; h: number; x: number; y: number; name: string } | null>(
-    null,
-  );
+  // clipboard, so a picture copied elsewhere pastes too. One copied here pastes back in place as
+  // a cut-out with the mask it was cut by: its pixels round it kept, so its edge can be softened
+  // or painted back at once ──
+  const lastCopy = useRef<{
+    /** What the clipboard holds, and where it stood. */
+    w: number;
+    h: number;
+    x: number;
+    y: number;
+    name: string;
+    /** The cut-out it pastes as: its pixels, a margin round the cut, and the mask it was cut by. */
+    own: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      pixels: Uint8Array;
+      mask: Uint8Array | null;
+    };
+  } | null>(null);
   const copyNow = useCallback(() => {
     const p = picRef.current;
     const s = screen.current;
@@ -1877,7 +2088,19 @@ export function PhotoEditor() {
           ? s.readLayer(maskKey(layer.mask))
           : s.placed({ ...layer, key: maskKey(layer.mask) });
     const sel = selection.current;
-    const out = new Uint8Array(src.pixels);
+    // An object's own border colours, found with the selection, go with it (no fringe of its ground).
+    const own = cutColours.current;
+    const pixels = new Uint8Array(src.pixels);
+    if (own && own.layer === layer.key && own.selection === sel && isPlain(layer))
+      for (let y = 0; y < own.h; y++)
+        pixels.set(
+          own.pixels.subarray(y * own.w * 4, (y + 1) * own.w * 4),
+          ((own.y + y) * src.w + own.x) * 4,
+        );
+    // How much of each pixel is cut out: the selection (past the picture's end as at its end) and
+    // the layer's own mask.
+    const cut = sel || m ? new Uint8Array(src.w * src.h) : null;
+    const out = new Uint8Array(pixels);
     let x0 = src.w,
       y0 = src.h,
       x1 = -1,
@@ -1885,11 +2108,13 @@ export function PhotoEditor() {
     for (let y = 0; y < src.h; y++)
       for (let x = 0; x < src.w; x++) {
         const i = y * src.w + x;
-        const px = x + src.ox,
-          py = y + src.oy;
-        const inPicture = px >= 0 && py >= 0 && px < p.w && py < p.h;
-        const k = sel ? (inPicture ? sel[py * p.w + px]! : 0) : 255;
-        const a = Math.round((out[i * 4 + 3]! * (m ? m.pixels[i * 4]! : 255) * k) / (255 * 255));
+        const px = Math.min(p.w - 1, Math.max(0, x + src.ox)),
+          py = Math.min(p.h - 1, Math.max(0, y + src.oy));
+        const k = Math.round(
+          ((sel ? sel[py * p.w + px]! : 255) * (m ? m.pixels[i * 4]! : 255)) / 255,
+        );
+        if (cut) cut[i] = k;
+        const a = Math.round((out[i * 4 + 3]! * k) / 255);
         out[i * 4 + 3] = a;
         if (a > 0) {
           if (x < x0) x0 = x;
@@ -1911,11 +2136,30 @@ export function PhotoEditor() {
         y * w * 4,
       );
     c.getContext("2d")?.putImageData(new ImageData(part, w, h), 0, 0);
+    // The cut-out's own box: the cut and a margin a soft edge can reach into, inside the layer.
+    const ax = cut ? Math.max(0, x0 - CUT_MARGIN) : x0,
+      ay = cut ? Math.max(0, y0 - CUT_MARGIN) : y0;
+    const aw = (cut ? Math.min(src.w, x1 + 1 + CUT_MARGIN) : x1 + 1) - ax,
+      ah = (cut ? Math.min(src.h, y1 + 1 + CUT_MARGIN) : y1 + 1) - ay;
+    const ownPixels = new Uint8Array(aw * ah * 4);
+    const ownMask = cut ? new Uint8Array(aw * ah) : null;
+    for (let y = 0; y < ah; y++) {
+      const row = (ay + y) * src.w + ax;
+      ownPixels.set((cut ? pixels : out).subarray(row * 4, (row + aw) * 4), y * aw * 4);
+      ownMask?.set(cut!.subarray(row, row + aw), y * aw);
+    }
     // Asked inside the press, given the bytes when they are made (as Safari needs).
     const png = new Promise<Blob>((done, fail) =>
       c.toBlob((b) => (b ? done(b) : fail(new Error("no picture made"))), "image/png"),
     );
-    lastCopy.current = { w, h, x: src.ox + x0, y: src.oy + y0, name: layer.name };
+    lastCopy.current = {
+      w,
+      h,
+      x: src.ox + x0,
+      y: src.oy + y0,
+      name: cutName(layer.name, cut !== null),
+      own: { x: src.ox + ax, y: src.oy + ay, w: aw, h: ah, pixels: ownPixels, mask: ownMask },
+    };
     void writeItemsToClipboard({ "image/png": png }, "picture")
       .then(() => stats.log.push(`copied ${w} × ${h}`))
       .catch((error: unknown) => {
@@ -1938,28 +2182,37 @@ export function PhotoEditor() {
         colorSpaceConversion: "none",
       });
       const key = nextKey.current++;
-      s.putLayer(key, b.width, b.height, b);
       const c = lastCopy.current;
       const back = c !== null && c.w === b.width && c.h === b.height;
       const r = stage.current!.getBoundingClientRect();
       const v = view.current;
+      let mask: number | undefined;
+      if (back) {
+        s.putLayer(key, c.own.w, c.own.h, c.own.pixels);
+        if (c.own.mask) {
+          mask = nextMask.current++;
+          s.putMask(mask, c.own.w, c.own.h, c.own.mask);
+          thumbOf([maskKey(mask)]);
+        }
+      } else s.putLayer(key, b.width, b.height, b);
       // Back where it was copied from; anything else in the middle of what is in view.
-      const x = back ? c.x : Math.round((r.width / 2 - v.x) / v.scale - b.width / 2);
-      const y = back ? c.y : Math.round((r.height / 2 - v.y) / v.scale - b.height / 2);
       const layer: Layer = {
         key,
-        name: back ? c.name : "Pasted",
+        name: uniqueName(back ? c.name : "Pasted", p.layers),
         visible: true,
         opacity: 1,
         blend: "normal",
-        x,
-        y,
-        w: b.width,
-        h: b.height,
+        x: back ? c.own.x : Math.round((r.width / 2 - v.x) / v.scale - b.width / 2),
+        y: back ? c.own.y : Math.round((r.height / 2 - v.y) / v.scale - b.height / 2),
+        w: back ? c.own.w : b.width,
+        h: back ? c.own.h : b.height,
+        ...(mask === undefined ? {} : { mask }),
       };
       settleLook();
-      // Over the chosen layer; the selection it may have come from goes, as one step back.
-      const at = p.layers.findIndex((l) => l.key === activeRef.current);
+      // Over the chosen layer and what works only on it; the selection it may have come from goes,
+      // as one step back.
+      let at = p.layers.findIndex((l) => l.key === activeRef.current);
+      while (at >= 0 && clipBase(p.layers, at + 1)) at++;
       const before = p.layers;
       const after = [...before.slice(0, at + 1), layer, ...before.slice(at + 1)];
       show({ ...p, layers: after });
@@ -1967,6 +2220,7 @@ export function PhotoEditor() {
       const steps: Array<Step> = [{ kind: "look", before, after }];
       if (sel) {
         selection.current = null;
+        cutColours.current = null;
         setSelected(false);
         s.putSelection(null);
         steps.push({ kind: "selection", before: sel, after: null });
@@ -2130,7 +2384,7 @@ export function PhotoEditor() {
       void pickObject(at, e);
       return;
     }
-    const layer = p.layers.find((l) => l.key === activeRef.current);
+    const layer = stoodOf(activeRef.current);
     if (!layer || !layer.visible || selecting) return;
     if (tool === "wand") {
       void makeSelection("wand", opOf(e), () => {
@@ -2471,16 +2725,16 @@ export function PhotoEditor() {
         return;
       }
       settleLook();
-      if ((e.key === "Backspace" || e.key === "Delete") && !mod && toolRef.current === "move") {
-        const gone = heldRef.current;
-        const p = picRef.current;
-        if (gone && p && p.layers.length > 1) {
+      // ⌫ deletes the layer in hand, or the one chosen in the layers card while it is open.
+      if ((e.key === "Backspace" || e.key === "Delete") && !mod) {
+        const gone = layersOpen.current
+          ? activeRef.current
+          : toolRef.current === "move"
+            ? heldRef.current?.key
+            : undefined;
+        if (gone !== undefined && picRef.current) {
           e.preventDefault();
-          const rest = p.layers.filter((l) => l.key !== gone.key);
-          changeLook(() => rest, true);
-          choose(null);
-          activeRef.current = rest.at(-1)!.key;
-          setActive(rest.at(-1)!.key);
+          deleteLayer(gone);
         }
         return;
       }
@@ -2532,7 +2786,19 @@ export function PhotoEditor() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [changeLook, choose, copyNow, fitView, settleLook, show, toMove, tool, travel, zoomTo]);
+  }, [
+    changeLook,
+    choose,
+    copyNow,
+    deleteLayer,
+    fitView,
+    settleLook,
+    show,
+    toMove,
+    tool,
+    travel,
+    zoomTo,
+  ]);
 
   // The trial's driver reads the measures and the picture as the card composed it.
   useEffect(() => {
@@ -2562,6 +2828,7 @@ export function PhotoEditor() {
             turn: l.turn ?? 0,
             mask: l.mask !== undefined,
             adjust: l.adjust !== undefined,
+            clip: l.clip === true,
           })),
         /** The picture with one layer alone (its mask used or not), as a PNG data URL. */
         alone: (key: number, withMask = true) => {
@@ -2772,6 +3039,7 @@ export function PhotoEditor() {
     </>
   );
   const rows = pic ? pic.layers.toReversed() : [];
+  const stood = pic ? standing(pic.layers) : [];
   const editingLayer = pic?.layers.find((l) => l.key === editing);
   const setAdjust = (key: number, adjust: Adjustment, done: boolean) =>
     changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, adjust } : l)), done);
@@ -3098,6 +3366,7 @@ export function PhotoEditor() {
             onOpenChange={(open) => {
               // Closed and opened again, the card stands as it was left.
               if (open) setNotesSeen(true);
+              layersOpen.current = open;
             }}
           >
             <Tooltip>
@@ -3177,33 +3446,29 @@ export function PhotoEditor() {
                           }}
                           onSoften={(radius) => void softenMask(layer, radius)}
                           thumb={thumbs[layer.key]}
-                          bottom={i === rows.length - 1}
+                          bottom={moveBy(pic!.layers, layer.key, -1) === pic!.layers}
+                          clipped={stood[pic!.layers.length - 1 - i]?.clip === true}
                           key={layer.key}
                           layer={layer}
-                          onLook={(change, done) =>
+                          mayClip={mayClip(pic!.layers, pic!.layers.length - 1 - i)}
+                          onClip={(on) => setClip(layer.key, on)}
+                          onDelete={pic!.layers.length > 1 ? () => deleteLayer(layer.key) : null}
+                          onLook={(change, done) => {
                             changeLook(
                               (ls) =>
                                 ls.map((l) => (l.key === layer.key ? { ...l, ...change } : l)),
                               done,
-                            )
-                          }
-                          onMove={(by) =>
-                            changeLook((ls) => {
-                              const list = [...ls];
-                              const at = list.findIndex((l) => l.key === layer.key);
-                              const to = at + by;
-                              if (to < 0 || to >= list.length) return ls;
-                              [list[at], list[to]] = [list[to]!, list[at]!];
-                              return list;
-                            }, true)
-                          }
+                            );
+                            if ("maskOff" in change || "mask" in change) thumbOf([layer.key]);
+                          }}
+                          onMove={(by) => changeLook((ls) => moveBy(ls, layer.key, by), true)}
                           onPick={() => {
                             setActive(layer.key);
                             setOnMask(false);
                             if (tool === "move") choose(layer);
                             if (layer.adjust) setEditing(layer.key);
                           }}
-                          top={i === 0}
+                          top={moveBy(pic!.layers, layer.key, 1) === pic!.layers}
                         />
                       ))}
                     </div>

@@ -30,6 +30,11 @@ export interface OpenedLayer {
   /** A byte a layer pixel. */
   readonly mask?: Uint8Array;
   readonly adjust?: Adjustment;
+  /**
+   * A layer of light that works only on the layer below (Photoshop's clipping): its place is that
+   * layer's, its mask in that layer's own pixels.
+   */
+  readonly clip?: true;
   /** What goes back into the file untouched: a text layer's words, effects. */
   readonly keep?: Keep;
 }
@@ -211,7 +216,11 @@ export function openPsd(bytes: Uint8Array): Opened {
         walk(l.children, { visible, opacity });
         continue;
       }
-      if (l.clipping) on("clipping", (n) => `Clipping on ${layersCount(n)} left out`, name);
+      // A layer of light may work only on the layer below it, when that one has pixels.
+      const below = l.adjustment && l.clipping ? layers.findLast((o) => !o.clip) : undefined;
+      const clipsOn = below?.pixels ? below : undefined;
+      if (l.clipping && !clipsOn)
+        on("clipping", (n) => `Clipping on ${layersCount(n)} left out`, name);
       if (l.vectorMask)
         on("vector-mask", (n) => `Vector masks on ${layersCount(n)} left out`, name);
       if (l.effects)
@@ -261,17 +270,17 @@ export function openPsd(bytes: Uint8Array): Opened {
           );
           continue;
         }
+        const at = clipsOn ?? { x: 0, y: 0, w: psd.width, h: psd.height };
         const amask =
-          l.mask && !l.mask.disabled
-            ? maskOf(l.mask, 0, 0, psd.width, psd.height, bits)
-            : undefined;
+          l.mask && !l.mask.disabled ? maskOf(l.mask, at.x, at.y, at.w, at.h, bits) : undefined;
         layers.push({
           ...base,
-          x: 0,
-          y: 0,
-          w: psd.width,
-          h: psd.height,
+          x: at.x,
+          y: at.y,
+          w: at.w,
+          h: at.h,
           adjust: adjust.adjust,
+          ...(clipsOn ? { clip: true as const } : {}),
           ...(amask ? { mask: amask } : {}),
         });
         continue;
@@ -402,6 +411,8 @@ export interface WriteLayer {
   readonly pixels?: Uint8Array;
   readonly mask?: Uint8Array;
   readonly adjust?: Adjustment;
+  /** It works only on the layer below (Photoshop's clipping). */
+  readonly clip?: true;
   readonly keep?: Keep;
   /** Its pixels changed since it was opened: kept text no longer matches them. */
   readonly changed: boolean;
@@ -420,6 +431,7 @@ export function writePsd(
       hidden: !l.visible,
       opacity: l.opacity,
       blendMode: (PS_BLEND[l.blend] ?? "normal") as NonNullable<PsdLayer["blendMode"]>,
+      ...(l.clip ? { clipping: true } : {}),
       ...(l.keep?.effects ? { effects: l.keep.effects } : {}),
     };
     const mask = l.mask

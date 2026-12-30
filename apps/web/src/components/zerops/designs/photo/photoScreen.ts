@@ -28,7 +28,12 @@ export interface ScreenLayer {
   /** Its mask (`putMask`): white shows the layer, black hides it, placed as the layer is. */
   readonly mask?: number | undefined;
   /** An adjustment layer: it has no pixels and changes what is under it by its table (`putTable`). */
-  readonly adjusts?: true;
+  readonly adjusts?: true | undefined;
+  /**
+   * It works only on the layer below (photoLayers.logic `standing`): drawn onto that layer alone,
+   * which keeps its own alpha, before the two go onto what is under them as that layer does.
+   */
+  readonly clip?: boolean | undefined;
 }
 
 /** Picture pixels to screen (CSS) pixels: `screen = picture × scale + (x, y)`. */
@@ -239,6 +244,11 @@ vec3 blendRgb(int m, vec3 b, vec3 s) {
   if (m == 25) return setLumW(b, lumW(s));
   return clamp(vec3(sep(m, b.r, s.r), sep(m, b.g, s.g), sep(m, b.b, s.b)), 0.0, 1.0);
 }
+// s onto b alone, b's alpha kept: a layer working only on the layer below; s.a is its coverage.
+vec4 atop(int m, vec4 b, vec4 s) {
+  if (b.a <= 0.0 || s.a <= 0.0) return b;
+  return vec4(mix(b.rgb, blendRgb(m, b.rgb, s.rgb), s.a), b.a);
+}
 // s over b, both straight alpha; s.a already carries the layer's opacity.
 vec4 over(int m, vec4 b, vec4 s) {
   if (s.a <= 0.0) return b;
@@ -302,6 +312,8 @@ uniform sampler2D uLayerMask;
 uniform bool uMaskStroke;
 uniform bool uAdjust;
 uniform sampler2D uTable;
+// Onto the layer below alone (atop).
+uniform bool uClip;
 out vec4 frag;
 ${BLEND_GLSL}
 ${STROKE_GLSL}
@@ -337,16 +349,35 @@ void main() {
     float b1 = texelFetch(uTable, ivec2(int(d8.b), 0), 0).b;
     s = vec4(texelFetch(uTable, ivec2(int(floor(r1 * 255.0 + 0.5)), 0), 0).a,
       texelFetch(uTable, ivec2(int(floor(g1 * 255.0 + 0.5)), 0), 0).a,
-      texelFetch(uTable, ivec2(int(floor(b1 * 255.0 + 0.5)), 0), 0).a, d.a);
+      texelFetch(uTable, ivec2(int(floor(b1 * 255.0 + 0.5)), 0), 0).a, uClip ? 1.0 : d.a);
     s.a *= lm * cov * uOpacity;
-    vec4 o = over(uMode, d, s);
+    vec4 o = uClip ? atop(uMode, d, s) : over(uMode, d, s);
     frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
     return;
   }
   s = src;
   if (uStroke) s = stroked(s, sm * selAt(pp), paint);
   s.a *= lm * cov * uOpacity;
-  vec4 o = over(uMode, d, s);
+  vec4 o = uClip ? atop(uMode, d, s) : over(uMode, d, s);
+  frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
+}`;
+
+// A layer with what works only on it, drawn apart, over the backdrop: as that layer goes, its
+// blend and opacity.
+const GROUP = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uBack;
+uniform sampler2D uSrc;
+uniform int uMode;
+uniform float uOpacity;
+out vec4 frag;
+${BLEND_GLSL}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(uSrc, p, 0);
+  s.a *= uOpacity;
+  vec4 o = over(uMode, texelFetch(uBack, p, 0), s);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
 }`;
 
@@ -548,6 +579,7 @@ export function createPhotoScreen(
   const presentProg = program(FULL, PRESENT);
   const maskOutProg = program(FULL, MASK_OUT);
   const thumbProg = program(FULL, THUMB);
+  const groupProg = program(FULL, GROUP);
   const emptyVao = gl.createVertexArray();
   const dabVao = gl.createVertexArray();
   const dabBuf = gl.createBuffer();
@@ -627,6 +659,9 @@ export function createPhotoScreen(
   let size = { w: 1, h: 1 };
   let pair: [Target, Target] | null = null;
   let pairSize = { w: 0, h: 0 };
+  // A layer and what works only on it, drawn apart (made when first needed).
+  let groupPair: [Target, Target] | null = null;
+  let groupSize = { w: 0, h: 0 };
   let dirty = true;
   let stroke: {
     key: number;
@@ -648,6 +683,17 @@ export function createPhotoScreen(
       pairSize = { w, h };
     }
     return pair;
+  };
+  const groupTargets = (w: number, h: number): [Target, Target] => {
+    if (!groupPair || groupSize.w !== w || groupSize.h !== h) {
+      for (const t of groupPair ?? []) {
+        gl.deleteFramebuffer(t.fb);
+        gl.deleteTexture(t.tex);
+      }
+      groupPair = [target(w, h), target(w, h)];
+      groupSize = { w, h };
+    }
+    return groupPair;
   };
 
   const brushUniforms = (u: (n: string) => WebGLUniformLocation | null, on: boolean) => {
@@ -711,6 +757,91 @@ export function createPhotoScreen(
     gl.uniform1f(u("uAA"), v.scale * ownScale(l));
   };
 
+  // One layer from `from` into `to`, as `mode` at `opacity`; `clip`: onto the layer below alone.
+  const pass = (
+    l: ScreenLayer,
+    from: Target,
+    to: Target,
+    v: ScreenView,
+    mode: number,
+    opacity: number,
+    clip: boolean,
+  ): boolean => {
+    const u = layerProg.u;
+    if (l.adjusts) {
+      const table = tables.get(l.key);
+      if (!table) return false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
+      bind(0, from.tex);
+      bind(5, table);
+      const small = v.scale * ownScale(l) < 1;
+      const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
+      if (onMask && small && stroke!.maskStale) {
+        gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        stroke!.maskStale = false;
+      }
+      brushUniforms(u, onMask);
+      gl.uniform1i(u("uStroke"), 0);
+      gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
+      const lm = maskOf(l, small);
+      gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
+      magnify(4, lm, v);
+      gl.uniform1i(u("uAdjust"), 1);
+      gl.uniform1i(u("uClip"), clip ? 1 : 0);
+      gl.uniform1i(u("uMode"), mode);
+      gl.uniform1f(u("uOpacity"), opacity);
+      placeUniforms(u, l, v);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
+    }
+    gl.uniform1i(u("uAdjust"), 0);
+    const t = layers.get(l.key);
+    if (!t) return false;
+    // Seen smaller than its own pixels (the view, or its own scale): through its smaller levels.
+    const small = v.scale * ownScale(l) < 1;
+    if (t.stale && small) {
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      t.stale = false;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
+    bind(0, from.tex);
+    bind(1, t.tex);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      small && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
+    const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
+    const onLayer = stroke?.key === l.key;
+    if ((onLayer || onMask) && small && stroke!.maskStale) {
+      gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      stroke!.maskStale = false;
+    }
+    brushUniforms(u, onLayer || onMask);
+    gl.uniform1i(u("uStroke"), onLayer ? 1 : 0);
+    gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
+    magnify(1, t.tex, v);
+    if (onLayer || onMask) magnify(2, stroke!.mask, v);
+    if (onLayer || onMask)
+      gl.texParameteri(
+        gl.TEXTURE_2D,
+        gl.TEXTURE_MIN_FILTER,
+        small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+      );
+    const lm = maskOf(l, small);
+    gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
+    magnify(4, lm, v);
+    gl.uniform1i(u("uClip"), clip ? 1 : 0);
+    gl.uniform1i(u("uMode"), mode);
+    gl.uniform1f(u("uOpacity"), opacity);
+    placeUniforms(u, l, v);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
+  };
+
   // Composes the layers into a target of w × h seen through `v`; only inside `clip` (the picture's place).
   const compose = (w: number, h: number, v: ScreenView, clip: [number, number, number, number]) => {
     let [cur, next] = targets(w, h);
@@ -725,87 +856,53 @@ export function createPhotoScreen(
     }
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(clip[0], clip[1], clip[2], clip[3]);
-    gl.useProgram(layerProg.p);
-    const u = layerProg.u;
-    gl.uniform1i(u("uBack"), 0);
-    gl.uniform1i(u("uSrc"), 1);
-    gl.uniform1i(u("uLayerMask"), 4);
-    gl.uniform2f(u("uTarget"), w, h);
-    gl.uniform3f(u("uView"), v.scale, v.x, v.y);
-    gl.uniform1i(u("uTable"), 5);
-    for (const l of order) {
-      if (!l.visible || l.opacity <= 0) continue;
-      if (l.adjusts) {
-        const table = tables.get(l.key);
-        if (!table) continue;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
-        bind(0, cur.tex);
-        bind(5, table);
-        const small = v.scale * ownScale(l) < 1;
-        const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
-        if (onMask && small && stroke!.maskStale) {
-          gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          stroke!.maskStale = false;
-        }
-        brushUniforms(u, onMask);
-        gl.uniform1i(u("uStroke"), 0);
-        gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
-        const lm = maskOf(l, small);
-        gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
-        magnify(4, lm, v);
-        gl.uniform1i(u("uAdjust"), 1);
-        gl.uniform1i(u("uMode"), modeOf(l.blend));
-        gl.uniform1f(u("uOpacity"), l.opacity);
-        placeUniforms(u, l, v);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        [cur, next] = [next, cur];
+    const uniforms = () => {
+      gl.useProgram(layerProg.p);
+      const u = layerProg.u;
+      gl.uniform1i(u("uBack"), 0);
+      gl.uniform1i(u("uSrc"), 1);
+      gl.uniform1i(u("uLayerMask"), 4);
+      gl.uniform2f(u("uTarget"), w, h);
+      gl.uniform3f(u("uView"), v.scale, v.x, v.y);
+      gl.uniform1i(u("uTable"), 5);
+    };
+    uniforms();
+    for (let i = 0; i < order.length; i++) {
+      const l = order[i]!;
+      // What works only on this layer follows it in the list; drawn with it, or not at all.
+      let end = i + 1;
+      while (order[end]?.clip) end++;
+      const on = order
+        .slice(i + 1, end)
+        .filter((c) => c.visible && c.opacity > 0 && (!c.adjusts || tables.has(c.key)));
+      const at = i;
+      i = end - 1;
+      if (l.clip || !l.visible || l.opacity <= 0) continue;
+      if (on.length === 0) {
+        if (pass(l, cur, next, v, modeOf(l.blend), l.opacity, false)) [cur, next] = [next, cur];
         continue;
       }
-      gl.uniform1i(u("uAdjust"), 0);
-      const t = layers.get(l.key);
-      if (!t) continue;
-      // Seen smaller than its own pixels (the view, or its own scale): through its smaller levels.
-      const small = v.scale * ownScale(l) < 1;
-      if (t.stale && small) {
-        gl.bindTexture(gl.TEXTURE_2D, t.tex);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        t.stale = false;
-      }
+      // Drawn apart over nothing, what works on it drawn onto it, then the two onto the picture.
+      let [gc, gn] = groupTargets(w, h);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gc.fb);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      if (!pass(order[at]!, gc, gn, v, 0, 1, false)) continue;
+      [gc, gn] = [gn, gc];
+      for (const c of on)
+        if (pass(c, gc, gn, v, modeOf(c.blend), c.opacity, true)) [gc, gn] = [gn, gc];
+      gl.useProgram(groupProg.p);
+      gl.uniform1i(groupProg.u("uBack"), 0);
+      gl.uniform1i(groupProg.u("uSrc"), 1);
+      gl.uniform1i(groupProg.u("uMode"), modeOf(l.blend));
+      gl.uniform1f(groupProg.u("uOpacity"), l.opacity);
       gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
       bind(0, cur.tex);
-      bind(1, t.tex);
-      gl.texParameteri(
-        gl.TEXTURE_2D,
-        gl.TEXTURE_MIN_FILTER,
-        small && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
-      );
-      const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
-      const onLayer = stroke?.key === l.key;
-      if ((onLayer || onMask) && small && stroke!.maskStale) {
-        gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        stroke!.maskStale = false;
-      }
-      brushUniforms(u, onLayer || onMask);
-      gl.uniform1i(u("uStroke"), onLayer ? 1 : 0);
-      gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
-      magnify(1, t.tex, v);
-      if (onLayer || onMask) magnify(2, stroke!.mask, v);
-      if (onLayer || onMask)
-        gl.texParameteri(
-          gl.TEXTURE_2D,
-          gl.TEXTURE_MIN_FILTER,
-          small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
-        );
-      const lm = maskOf(l, small);
-      gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
-      magnify(4, lm, v);
-      gl.uniform1i(u("uMode"), modeOf(l.blend));
-      gl.uniform1f(u("uOpacity"), l.opacity);
-      placeUniforms(u, l, v);
+      bind(1, gc.tex);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       [cur, next] = [next, cur];
+      uniforms();
     }
     gl.disable(gl.SCISSOR_TEST);
     return cur;
@@ -1225,7 +1322,18 @@ export function createPhotoScreen(
       if (b.w > maxSize || b.h > maxSize || b.w <= 0 || b.h <= 0) return null;
       // Drawn alone through the same arithmetic as the screen, over nothing.
       const was = order;
-      order = [{ ...layer, visible: true, opacity: 1, blend: "normal", mask: undefined }];
+      // Its pixels as pixels: a mask's surface placed as its layer of light is, too.
+      order = [
+        {
+          ...layer,
+          visible: true,
+          opacity: 1,
+          blend: "normal",
+          mask: undefined,
+          clip: false,
+          adjusts: undefined,
+        },
+      ];
       gl.bindVertexArray(emptyVao);
       const out = compose(b.w, b.h, { scale: 1, x: -b.x, y: -b.y }, [0, 0, b.w, b.h]);
       order = was;
