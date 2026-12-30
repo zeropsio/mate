@@ -88,7 +88,7 @@ it("SNP5: The project page is a signpost with no title row: no title, no Board p
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "mates" && search.mate !== undefined ? ( → {tab === "mates" && search.mate !== undefined && search.mate === "" ? (
-it("SNP6: A Mate's page stands under the project's pill, and its sub-pages open in that column with a trail back to the Mate.", async () => {
+it("SNP6: A Mate's page stands under the project's pill, and its pages below it open in that column on their own line, their name and a way back that leads to the Mate.", async () => {
   const tabs = (container: HTMLElement) => ({
     head: pill(container).here,
   });
@@ -104,15 +104,15 @@ it("SNP6: A Mate's page stands under the project's pill, and its sub-pages open 
   });
   const tools = await drawn("mate-harbor-tools", (container) => ({
     ...tabs(container),
-    trail: [
-      ...container.querySelectorAll(
-        '[data-settings-sub-page] [aria-label="Breadcrumb"] li:not([aria-hidden])',
-      ),
-    ].map((step) => step.textContent),
+    title: container.querySelector('[data-mate-page="agents"] h1')?.textContent,
+    back: container
+      .querySelector('[data-mate-page="agents"] [data-slot="page-header-back"]')
+      ?.getAttribute("href"),
   }));
   expect(tools).toEqual({
     head: expect.stringContaining("Harbor shop"),
-    trail: ["Finch", "Agents"],
+    title: "Finch’s agents",
+    back: expect.stringMatching(/tab=mates&mate=harbor-finch$/u),
   });
 });
 

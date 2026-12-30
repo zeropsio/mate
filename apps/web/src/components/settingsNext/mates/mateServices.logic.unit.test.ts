@@ -98,7 +98,7 @@ it("SNM-STANDING: A Mate's service says Running only where Zerops says it runs, 
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | const change = run.slot === "preview" ? run.change : undefined; → const change = undefined;
-it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by that change, after the merged app and before the rest, its technical name second; breaks: a pull request's Preview stands in the list as appc5", () => {
+it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by that change, after the Mate's app and before the rest, its technical name second; breaks: a pull request's Preview stands in the list as appc5", () => {
   const run = (slot: HqRun["slot"], host: string, change?: number): HqRun => ({
     slot,
     repo: "app",
@@ -128,7 +128,7 @@ it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by t
   );
   expect(lines.map(({ name, detail }) => [name, detail])).toEqual([
     ["Draft pool", "apppool"],
-    ["Merged app", "appstage"],
+    ["Theo’s app", "appstage"],
     ["Preview of #5", "appc5"],
     ["db", undefined],
   ]);

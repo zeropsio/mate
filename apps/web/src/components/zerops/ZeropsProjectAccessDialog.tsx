@@ -45,9 +45,9 @@ export function ZeropsProjectAccessDialog({
 
 /**
  * Who reaches a Mate's project: read only and linked to its app's page for a Mate of an app, changed
- * here as people chips for a Mate on its own. Its dialog and the Mate's Settings page draw it.
+ * here as people chips for a Mate on its own.
  */
-export function MateProjectAccess({
+function MateProjectAccess({
   projectId,
   name,
   onLeave,

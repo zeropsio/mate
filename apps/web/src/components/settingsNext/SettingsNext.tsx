@@ -107,6 +107,7 @@ function ProjectSettings({
       {tab === "mates" && search.mate !== undefined ? (
         // A Mate is a page under the project, its line its own (`PageTop`).
         <MateSettingsPage
+          access={{ accessChanges, requests }}
           addresses={{ domain: search.domain, intent: search.intent }}
           groupId={groupId}
           key={search.mate}

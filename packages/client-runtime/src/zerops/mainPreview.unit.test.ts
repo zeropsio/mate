@@ -245,7 +245,7 @@ it("ZV-NO-PART: A Mate's merged app with nothing running says main has code and 
     false,
     false,
     false,
-    "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
+    "The merged code has nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
   ]);
 });
 
@@ -278,7 +278,7 @@ it("ZV-UNRUN: A Mate's merged app with nothing running over main's code says a s
     "notYet",
     "notYet",
     undefined,
-    "Main has code, and Otto doesn't run it yet.",
+    "Otto doesn't run the merged code yet.",
   ]);
 });
 

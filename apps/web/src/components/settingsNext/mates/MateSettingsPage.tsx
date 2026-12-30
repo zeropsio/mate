@@ -14,7 +14,7 @@ import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ComponentProps, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 
@@ -61,6 +61,7 @@ import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 
+import { PlaceAccessPeople } from "../access/AccessSection";
 import { ServiceMarkTile } from "../places/PlaceServiceList";
 import { PageRow, PageRows, RowSeat } from "../pageRows";
 import { backToProject, PageTop } from "../PageTop";
@@ -102,12 +103,6 @@ const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTog
 const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
 const NO_SETTINGS = Atom.make(null);
 /** The Agents page's code loads when it is first opened: the project's own page never draws it. */
-/** Who reaches the Mate's project: its Settings page alone draws it, so its code waits for it. */
-const LazyMateProjectAccess = appLazy(() =>
-  import("~/components/zerops/ZeropsProjectAccessDialog").then((module) => ({
-    default: module.MateProjectAccess,
-  })),
-);
 const LazyMateAgents = appLazy(() =>
   import("~/components/zerops/ZeropsAgentSettings").then((module) => ({
     default: module.ZeropsAgentSettings,
@@ -137,7 +132,10 @@ export function MateSettingsPage({
   mateKey: routeKey,
   sub,
   addresses,
+  access,
 }: {
+  /** The project's access changes and asks, read once for every page under it. */
+  readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
   readonly groupId: string;
   readonly mateKey: string;
   /** One of the Mate's pages below its own. */
@@ -222,6 +220,7 @@ export function MateSettingsPage({
         );
       return (
         <ExistingMatePage
+          access={access}
           addresses={addresses}
           groupId={groupId}
           mateKey={mateKey}
@@ -309,6 +308,7 @@ function ComingMatePage({
 }
 
 function ExistingMatePage({
+  access,
   member,
   projectId,
   groupId,
@@ -324,6 +324,7 @@ function ExistingMatePage({
   readonly mateKey: string;
   readonly sub: MateSubPage | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
 }) {
   const actions = useMateActions({ page: projectId });
   // Its verbs stand from HQ's word before Zerops has said anything of its project.
@@ -710,9 +711,7 @@ function ExistingMatePage({
         <MateAsksSetting name={name} projectId={projectId} />
         <FollowSettings level={{ level: "mate", projectId }} />
         <Section title="Who has access">
-          <Suspense fallback={<Loading label="Reading who has access" shape="words" />}>
-            <LazyMateProjectAccess name={name} projectId={projectId} />
-          </Suspense>
+          <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
         </Section>
         {offers.delete === undefined ? null : (
           <PageRows>

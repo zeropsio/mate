@@ -273,7 +273,13 @@ it("SNM-ENTRIES-WHOLE: The latest watch answers for every visit unless any page 
           "24-hour",
         ),
       )
-      .toMatchObject({ lines: [{ here }] });
+      .toMatchObject({
+        lines: [
+          {
+            title: here ? expect.stringContaining("is in now") : expect.stringContaining("came in"),
+          },
+        ],
+      });
   }
   const nobody = read({ watchedUntil: minutesAgo(2), nobodySince: at });
   const present = read({ watchedUntil: minutesAgo(2), inNow: ["7"] });
