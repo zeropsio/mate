@@ -25,7 +25,7 @@ import { Text } from "~/components/ui/text";
 import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu.logic";
 import { PersonAvatar } from "~/components/zerops/primitives";
 
-import { DoorRow, PageRow, PageRows, RowSeat } from "../pageRows";
+import { PageDoors, PageRow, PageRows, RowSeat } from "../pageRows";
 import { PageTop } from "../PageTop";
 import type { MateSubPage } from "../settingsNext.logic";
 import type { MateVersionRow } from "./mateLead.logic";
@@ -107,7 +107,8 @@ export interface MatePageViewProps {
 
 /**
  * A Mate's own page: its name with its owner's picture where it is a colleague's, and Conversation;
- * then one card, what needs the person first, its work, its app; then its doors; then its services.
+ * then one card, what needs the person first, its work, its app; then its doors (`PageDoors`, five
+ * to a line, so a colleague's fewer keep their size); then its services.
  */
 export function MatePageView(props: MatePageViewProps) {
   return (
@@ -134,17 +135,17 @@ export function MatePageView(props: MatePageViewProps) {
         {props.work}
         {props.app}
       </PageRows>
-      <PageRows data-mate-doors="">
-        {props.doors.map((door) => (
-          <DoorRow
-            icon={DOOR_ICONS[door.id]}
-            key={door.id}
-            link={props.open(door.id)}
-            title={DOOR_NAMES[door.id]}
-            what={door.what}
-          />
-        ))}
-      </PageRows>
+      <PageDoors
+        columns={5}
+        data-mate-doors=""
+        doors={props.doors.map((door) => ({
+          id: door.id,
+          icon: DOOR_ICONS[door.id],
+          link: props.open(door.id),
+          title: DOOR_NAMES[door.id],
+          what: door.what,
+        }))}
+      />
       {props.services}
       {props.dialogs}
     </PageBody>

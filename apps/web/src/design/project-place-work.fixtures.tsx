@@ -4,10 +4,13 @@ import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runnin
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 import { PlaceServiceWork } from "~/components/settingsNext/places/PlaceServiceWork";
 import { PlaceVerdictRow, type PlaceWorkParts } from "~/components/settingsNext/places/PlaceWork";
-import { ReleaseRunRow, type PlaceRunsRead } from "~/components/settingsNext/places/PlaceRuns";
+import {
+  NextReleaseRow,
+  ReleaseRunRow,
+  type PlaceRunsRead,
+} from "~/components/settingsNext/places/PlaceRuns";
 import { Button } from "~/components/ui/button";
-import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
-import { PlaceChangesWait, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
+import { PlaceChangesWait } from "~/components/zerops/place/PlaceNext";
 import { RunningNow } from "~/components/zerops/system/RunningLine";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
@@ -103,7 +106,7 @@ const summaryOf = (entry: FlowReleaseRow) => SUMMARIES[entry.tag] ?? { count: 0,
 
 /** Production's next release, as its list's first row. */
 const nextRelease = (many: boolean) => (
-  <PlaceNextRelease
+  <NextReleaseRow
     count={many ? 15 : 3}
     faces={many ? MATES : MATES.slice(0, 2)}
     key="next"
@@ -126,24 +129,6 @@ const nextRelease = (many: boolean) => (
   />
 );
 
-/** What v0.1.4, which runs, opens from: the app's own buttons. */
-const TILES = (
-  <ChangeSiteTiles
-    oneLine
-    parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
-      key: `nursery-production-${name}`,
-      name,
-      mark: "running",
-      address: {
-        url: `https://${name}-616b-3000.prg1.zerops.app`,
-        host: `${name}-616b-3000.prg1.zerops.app`,
-        groupId: "nursery",
-      },
-    }))}
-    place="production"
-  />
-);
-
 // The organization's members, as HQ names them.
 const nameOf = (by: string) => ({ dana: "Dana", pavel: "Pavel" })[by];
 // As `formatReleaseMoment` says them on the day v0.1.4 went out.
@@ -158,7 +143,6 @@ const history: PlaceRunsRead = {
   kind: "rows",
   rows: RELEASES.map((entry) => (
     <ReleaseRunRow
-      below={entry.standing === "live" ? TILES : undefined}
       every={RELEASES}
       groupId="nursery"
       key={entry.tag}
@@ -168,7 +152,7 @@ const history: PlaceRunsRead = {
       pending={NOTHING}
       release={entry}
       backTo={entry.tag !== "v0.1.4"}
-      summary={{ faces: summaryOf(entry).faces }}
+      summary={summaryOf(entry)}
       when={when}
     />
   )),

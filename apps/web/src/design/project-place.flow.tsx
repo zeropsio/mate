@@ -35,11 +35,11 @@ export function PlaceFlowView({
     <PlacePageView
       doors={{
         domains: {
-          count: answers.addresses.domains.length,
+          what: answers.addresses.domains[0]?.domainName,
           link: <PlacePageLink groupId={record} place={place} sub="addresses" />,
         },
         vault: {
-          count: answers.vault,
+          what: answers.vault === 0 ? "No values yet" : `${String(answers.vault)} values`,
           link: <PlacePageLink groupId={record} place={place} sub="vault" />,
         },
         settings: <PlacePageLink groupId={record} place={place} sub="settings" />,

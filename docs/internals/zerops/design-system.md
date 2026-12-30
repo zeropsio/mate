@@ -181,7 +181,7 @@ One word for each thing:
   a Mate's app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
   under its name, whole names, then **+N**, with **Manage domains** and **Vault** at its end; a Mate's row holds its
   front door alone, and no press to its conversation, which the menu has. A place, a release and a Mate's app that run carry no dot of their own: their app's buttons have it;
-  a mark stands before a row's line only where that line says something is wrong or under way. A place's own page has its tiles once, on one line under the row of what runs. On the overview
+  a mark stands before a row's line only where that line says something is wrong or under way. On the overview
   card Production's and Stage's **Sites** is one door, the same quiet button beside **Vault**, whose pop holds the
   row of tiles and one row to its full home, the place's domains page.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
@@ -193,7 +193,7 @@ One word for each thing:
   It is named by the version its slide makes (**Release v0.1.27**; a merged change's card, where the reader has no
   press for it, **In v0.1.27 with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
   **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
-  live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
+  live release once, by a green **Live** after its version on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
   change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
   `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
@@ -460,6 +460,12 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   is a `Fact` in `Facts`. A row's lit or picked ground is drawn by its state (`data-*`), never by a
   class branch. A row that opens something is one press from edge to edge, its arrow, its time and the line under
   its words too (`PageRow`): it lights whole, and only its own presses lie on top of it.
+- A page's list whose facts run down it (a place's releases, its services) stands in columns on a wide
+  screen (`PageColumns`): one-line rows 56 px tall, each one press edge to edge with its sign in the last
+  column, its columns named only where they hold figures, its total in its section's head; what is wrong
+  or comes next stands across the columns. On a phone each is a `PageRow` of two lines. A page's doors
+  stand right under its top (`PageDoors`): tiles on one line on a wide screen, as many to a line as
+  the page can have, a card of `DoorRow`s on a phone.
 - A surface's ground is its `Card` form and tone and nothing else: no ground of its own (a dotted or
   patterned ground, a halo or glow around a mark, a gradient) on a card, a popover or a panel, and a
   status is the kit's `Dot` or `Badge` at its row's size, never a big mark of its own.

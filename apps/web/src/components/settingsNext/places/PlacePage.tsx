@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/place";
 import { Navigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { GlobeIcon, KeyRoundIcon, Settings2Icon } from "lucide-react";
+import { KeyRoundIcon, Settings2Icon, SignpostIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
 import { Loading } from "~/components/ui/loading";
@@ -22,7 +22,7 @@ import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useProjectVault } from "~/zerops/useProjectVault";
 
 import { backToProject, PageTop } from "../PageTop";
-import { DoorRow, PageRow, PageRows } from "../pageRows";
+import { PageDoors, PageRow, type PageDoor } from "../pageRows";
 import { PlacePageLink } from "../SettingsSubPage";
 import { vaultCount } from "../values/values.logic";
 import { PlaceRuns, FailedWords, RunMark } from "./PlaceRuns";
@@ -42,8 +42,8 @@ const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 const NO_CONTAINERS = Atom.make(undefined);
 
 /**
- * A place's own page (`?tab=places&place=<key>`): its name over one list, Releases or Deploys
- * (`PlaceRuns`), then the pages it has (Domains, Vault, Settings), then its services. It reads
+ * A place's own page (`?tab=places&place=<key>`): its name over the pages it has (Domains, Vault,
+ * Settings), then one list, Releases or Deploys (`PlaceRuns`), then its services. It reads
  * `placeRows`, `placeServices`, `placeSpend`, `vault`, its addresses and, on a Zerops place, its
  * work (`PlaceWork`). A key that names the place's HQ environment (every link that knows only that)
  * opens the page at its own key; a place that is not there, or was removed from here, leads to the
@@ -114,8 +114,14 @@ function PlaceFacts({
       : null,
     NO_CONTAINERS,
   );
-  // No number where there is none: a place without a domain of its own counts nothing.
-  const domains = addresses.domains.length === 0 ? undefined : addresses.domains.length;
+  // Its own domains by the first, then how many more; nothing where it has none of its own.
+  const [domain, ...more] = addresses.domains;
+  const domains =
+    domain === undefined
+      ? undefined
+      : more.length === 0
+        ? domain.domainName
+        : `${domain.domainName} +${String(more.length)}`;
   return (
     <TierStopDelete projectId={projectId}>
       {(actionOf) => (
@@ -124,14 +130,14 @@ function PlaceFacts({
             domains:
               opens && projectId !== undefined
                 ? {
-                    count: domains,
+                    what: domains,
                     link: <PlacePageLink groupId={groupId} place={place} sub="addresses" />,
                   }
                 : undefined,
             vault:
               vault !== undefined && projectId !== undefined
                 ? {
-                    count: vault.values,
+                    what: vault.values === undefined ? undefined : vault.words,
                     link: <PlacePageLink groupId={groupId} place={place} sub="vault" />,
                   }
                 : undefined,
@@ -185,11 +191,30 @@ export function usePlaceFacts(projectId: string | undefined) {
   };
 }
 
-/** The pages a place has, each a row: Domains and Vault where the reader's role reads them, then Settings. */
+/** A door of a place's: what is in it where that is worth saying, and the page it opens. */
+interface PlaceDoor {
+  readonly what: string | undefined;
+  readonly link: ReactElement;
+}
+
+/** The pages a place has (`PageDoors`): Domains and Vault where the reader's role reads them, then Settings. */
 export interface PlaceDoorRows {
-  readonly domains: { readonly count: number | undefined; readonly link: ReactElement } | undefined;
-  readonly vault: { readonly count: number | undefined; readonly link: ReactElement } | undefined;
+  readonly domains: PlaceDoor | undefined;
+  readonly vault: PlaceDoor | undefined;
   readonly settings: ReactElement;
+}
+
+/** A place's doors in their order, each with its mark. */
+function placeDoors(doors: PlaceDoorRows): ReadonlyArray<PageDoor> {
+  return [
+    ...(doors.domains === undefined
+      ? []
+      : [{ id: "domains", icon: <SignpostIcon />, title: "Domains", ...doors.domains }]),
+    ...(doors.vault === undefined
+      ? []
+      : [{ id: "vault", icon: <KeyRoundIcon />, title: "Vault", ...doors.vault }]),
+    { id: "settings", icon: <Settings2Icon />, title: "Settings", link: doors.settings },
+  ];
 }
 
 /** A place's page over its answers: pure, so the design flows draw it with fixtures. */
@@ -270,6 +295,7 @@ export function PlacePageView({
     // What holds nothing (no line runs now, no read failed) takes no room in the page's rhythm.
     <PageBody className="min-w-0 *:empty:hidden" data-place-page={row.kind}>
       {top}
+      <PageDoors columns={3} data-place-doors="" doors={placeDoors(doors)} />
       {work?.notes}
       <PlaceRuns
         runs={work?.runs}
@@ -281,25 +307,6 @@ export function PlacePageView({
           ...own,
         ]}
       />
-      <PageRows>
-        {doors.domains === undefined ? null : (
-          <DoorRow
-            icon={<GlobeIcon />}
-            link={doors.domains.link}
-            title="Domains"
-            what={doors.domains.count === undefined ? undefined : String(doors.domains.count)}
-          />
-        )}
-        {doors.vault === undefined ? null : (
-          <DoorRow
-            icon={<KeyRoundIcon />}
-            link={doors.vault.link}
-            title="Vault"
-            what={doors.vault.count === undefined ? undefined : String(doors.vault.count)}
-          />
-        )}
-        <DoorRow icon={<Settings2Icon />} link={doors.settings} title="Settings" />
-      </PageRows>
       {services === undefined ? null : (
         <PlaceServiceList
           actionOf={services.actionOf}

@@ -24,7 +24,15 @@ import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
-import { PageRow, PageRows } from "../pageRows";
+import {
+  Cell,
+  ColumnHead,
+  ColumnRow,
+  ColumnRowsLoading,
+  PageColumns,
+  PageRow,
+  PageRows,
+} from "../pageRows";
 import { RESOURCE_METRICS, resourceMeter } from "../resources.logic";
 import type { ServiceMark } from "@t3tools/client-runtime/data/projections/place";
 
@@ -76,11 +84,12 @@ export interface ServiceRowAction {
 const figure = (value: number): string => String(Number(value.toFixed(2)));
 
 /**
- * One resource on a service's line: its name, what the service holds of it, and its last day of
- * use beside it where that is read. One close to full says how much of how much, in the ink of
- * what needs a look, in the line's place.
+ * One resource in its column: what the service holds of it, and its last day of use beside it
+ * where that is read (its room kept empty while it is not); how much of that it uses now is the
+ * tooltip's. One close to full says how much of how much, in the ink of what needs a look, in the
+ * line's place. While its use is read, the figure's room.
  */
-function ServiceResource({
+function ServiceFigure({
   metric,
   usage,
   trend,
@@ -89,17 +98,15 @@ function ServiceResource({
   readonly usage: Exclude<BandServiceRow["usage"], undefined>;
   readonly trend: BandServiceRow["trend"];
 }) {
-  const fixed = metric.units === "" ? "w-9" : "w-18";
+  // The CPU's figure is a count, a GB's a decimal: each column's lines start on one edge.
+  const room = metric.units === "" ? "w-5" : "w-13";
   if (usage === "waiting")
     return (
-      <span className="flex min-w-0 items-center gap-2">
-        <span className={cn("flex shrink-0 items-center justify-between gap-1", fixed)}>
-          <Text render={<span />} variant="label">
-            {metric.label}
-          </Text>
-          <Skeleton className={cn("h-3", metric.units === "" ? "w-2" : "w-7")} />
+      <span className="flex items-center gap-2.5">
+        <span className={cn("flex", room)}>
+          <Skeleton className={cn("h-3", metric.units === "" ? "w-2" : "w-9")} />
         </span>
-        <span aria-hidden="true" className="h-3.5 w-12 shrink-0 max-sm:hidden" />
+        <span aria-hidden="true" className="h-3.5 w-12" />
       </span>
     );
   const pair = usage[metric.key];
@@ -111,35 +118,27 @@ function ServiceResource({
       <TooltipTrigger
         render={
           <span
-            className="relative z-2 flex min-w-0 items-center gap-2"
+            className="flex items-center gap-2.5 text-body whitespace-nowrap tabular-nums"
             data-resource={metric.key}
           />
         }
       >
-        <span
-          className={cn(
-            "flex shrink-0 items-center justify-between gap-1 whitespace-nowrap text-caption tabular-nums",
-            !full && fixed,
-          )}
-        >
-          <span className="text-muted-foreground">{metric.label}</span>
-          <span>
-            <span
-              className={cn("font-medium", full ? "text-status-attention-text" : "text-foreground")}
-            >
-              {full ? `${meter.used} of ${meter.limit}` : figure(pair.limit)}
-            </span>
-            {metric.units === "" ? null : (
-              <span className="text-muted-foreground">{metric.units}</span>
-            )}
-          </span>
-        </span>
-        {full ? null : values === undefined ? (
-          <span aria-hidden="true" className="h-3.5 w-12 shrink-0 max-sm:hidden" />
+        {full ? (
+          <span className="text-status-attention-text">{`${meter.used} of ${meter.limit}${metric.units}`}</span>
         ) : (
-          <span className="flex max-sm:hidden">
-            <Sparkline values={values} />
-          </span>
+          <>
+            <span className={cn("text-foreground", room)}>
+              {figure(pair.limit)}
+              {metric.units === "" ? null : (
+                <span className="text-muted-foreground">{metric.units}</span>
+              )}
+            </span>
+            {values === undefined ? (
+              <span aria-hidden="true" className="h-3.5 w-12" />
+            ) : (
+              <Sparkline values={values} />
+            )}
+          </>
         )}
       </TooltipTrigger>
       <TooltipPopup>
@@ -147,6 +146,27 @@ function ServiceResource({
       </TooltipPopup>
     </Tooltip>
   );
+}
+
+/**
+ * A service's figures on a phone, one line of words: what it holds of each, or only what is close
+ * to full, in the ink of what needs a look.
+ */
+function figuresSaid(usage: Exclude<BandServiceRow["usage"], undefined>): ReactNode {
+  if (usage === "waiting") return <Skeleton className="h-3 w-32" />;
+  const full = RESOURCE_METRICS.filter(({ key }) => resourceMeter(usage[key]).tone !== "neutral");
+  if (full.length > 0)
+    return (
+      <span className="text-status-attention-text">
+        {full
+          .map(({ key, label, units }) => {
+            const meter = resourceMeter(usage[key]);
+            return `${label} ${meter.used} of ${meter.limit}${units}`;
+          })
+          .join(", ")}
+      </span>
+    );
+  return `${figure(usage.cores.limit)} CPU, ${figure(usage.memoryGb.limit)} GB, ${figure(usage.diskGb.limit)} GB disk`;
 }
 
 /** How a service stands, in the tiles' mark and words: *Asleep*, *Stopped*, *Building*. */
@@ -166,44 +186,20 @@ function ServiceStanding({
 const STOPPED = { mark: "stopped", words: CHANGE_SITES_WORDS.stopped } as const;
 
 /**
- * A service's line: CPU, RAM and Disk where it runs, each with its last day where that is read;
- * stopped, how it stands in the mark and word every such part wears (a Draft pool sleeps), with why
- * HQ stopped it in its tooltip where HQ did; none where nothing is metered (the core, a storage,
- * what no service holds), so its name stands alone in its row.
+ * How a stopped service stands, in the mark and word every such part wears (a Draft pool sleeps),
+ * with why HQ stopped it in its tooltip where HQ did.
  */
-function serviceLine(row: BandServiceRow, phone: boolean): ReactNode {
-  if (row.stopped) {
-    const stopped = <ServiceStanding standing={row.standing ?? STOPPED} />;
-    return row.tierStop === undefined ? (
-      stopped
-    ) : (
-      <Tooltip>
-        <TooltipTrigger render={<span className="relative z-2 flex min-w-0" />}>
-          {stopped}
-        </TooltipTrigger>
-        <TooltipPopup>{row.tierStop.why}</TooltipPopup>
-      </Tooltip>
-    );
-  }
-  const usage = row.usage;
-  if (usage === undefined) return undefined;
-  // On a phone the three stand on one line: one close to full says it alone.
-  const full =
-    usage === "waiting"
-      ? []
-      : RESOURCE_METRICS.filter(({ key }) => resourceMeter(usage[key]).tone !== "neutral");
-  const metrics = phone && full.length > 0 ? full : RESOURCE_METRICS;
-  return (
-    <span
-      className={cn(
-        "flex min-w-0 items-center gap-x-6 gap-y-1",
-        phone ? "flex-nowrap gap-x-3" : "flex-wrap",
-      )}
-    >
-      {metrics.map((metric) => (
-        <ServiceResource key={metric.key} metric={metric} trend={row.trend} usage={usage} />
-      ))}
-    </span>
+function StoppedStanding({ row }: { readonly row: BandServiceRow }) {
+  const stopped = <ServiceStanding standing={row.standing ?? STOPPED} />;
+  return row.tierStop === undefined ? (
+    stopped
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={<span className="relative z-2 flex min-w-0" />}>
+        {stopped}
+      </TooltipTrigger>
+      <TooltipPopup>{row.tierStop.why}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -236,10 +232,16 @@ function serviceBadges(row: BandServiceRow): ReactNode {
   );
 }
 
+/** The list's columns on a wide screen: its name, CPU, RAM, Disk, what it cost, its sign. */
+const SERVICE_COLUMNS = "minmax(0, 1fr) 7rem 9rem 9rem minmax(4.5rem, auto) 3.25rem";
+
 /**
  * One service: its mark, its name with what tells it apart (`serviceBadges`), its CPU, RAM and
- * Disk, and what it cost over the last 30 days at its end. The row opens the service in Platform, its arrow at the end; the core and what no
- * service holds open nothing. A row's own press (`actionOf`) stands before its cost.
+ * Disk where it runs (stopped, how it stands across them; nothing where nothing is metered: the
+ * core, a storage, what no service holds), and what it cost over the last 30 days. On a wide screen
+ * those stand in the list's columns, on a phone under its name in words. The row opens the service
+ * in Platform, its ↗ at the end; the core and what no service holds open nothing. A row's own
+ * press (`actionOf`) stands at the end of its figures, what it left unfinished on a line under it.
  */
 function ServiceRow({
   row,
@@ -256,70 +258,107 @@ function ServiceRow({
         {formatCents(row.cents)}
       </span>
     );
-  const shown = {
-    badges: serviceBadges(row),
-    below:
-      action?.trouble === undefined ? undefined : (
-        <Text render={<p />} variant="error">
-          {action.trouble}
-        </Text>
+  // The row's press, as its link: one element each time, the kit's rows taking it as theirs.
+  const link = {
+    "aria-label": `${row.name}, open in Platform`,
+    href: serviceDashboardUrl(row.serviceId),
+    rel: "noopener noreferrer",
+    target: "_blank",
+  };
+  const title =
+    row.kind === undefined ? (
+      row.name
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={<span className="relative z-2 min-w-0 truncate" />}>
+          {row.name}
+        </TooltipTrigger>
+        <TooltipPopup>{row.kind}</TooltipPopup>
+      </Tooltip>
+    );
+  const own =
+    action?.press === undefined ? null : <span className="relative z-2 flex">{action.press}</span>;
+  const below =
+    action?.trouble === undefined ? undefined : (
+      <Text render={<p />} variant="error">
+        {action.trouble}
+      </Text>
+    );
+  const usage = row.stopped ? undefined : row.usage;
+  if (phone) {
+    const shown = {
+      badges: serviceBadges(row),
+      below,
+      end: (
+        <>
+          {own}
+          {cost}
+          {opens ? (
+            <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          ) : (
+            <span aria-hidden="true" className="size-4" />
+          )}
+        </>
       ),
-    end: (
+      lead: <ServiceMarkTile mark={row.mark} size="md" />,
+      line: row.stopped ? (
+        <StoppedStanding row={row} />
+      ) : usage === undefined ? undefined : (
+        figuresSaid(usage)
+      ),
+      title,
+    };
+    return (
+      <div data-place-service={row.serviceId}>
+        {opens ? <PageRow {...shown} render={<a {...link} />} /> : <PageRow {...shown} />}
+      </div>
+    );
+  }
+  const columns = {
+    badges: serviceBadges(row),
+    below,
+    "data-place-service": row.serviceId,
+    lead: <ServiceMarkTile mark={row.mark} />,
+    title,
+    children: (
       <>
-        {action?.press === undefined ? null : (
-          <span className="relative z-2 flex">{action.press}</span>
-        )}
-        {phone ? null : cost}
-        {opens ? (
-          <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        {usage === undefined ? (
+          // Stopped (a Draft pool asleep) or metering nothing: one cell across the three.
+          <Cell span={3}>
+            {row.stopped ? (
+              <Text render={<span />} variant="description">
+                <StoppedStanding row={row} />
+              </Text>
+            ) : null}
+            {own === null ? null : <span className="ms-auto flex pe-4">{own}</span>}
+          </Cell>
         ) : (
-          <span aria-hidden="true" className="size-4" />
+          RESOURCE_METRICS.map((metric) => (
+            <Cell key={metric.key}>
+              <ServiceFigure metric={metric} trend={row.trend} usage={usage} />
+            </Cell>
+          ))
         )}
+        <Cell end>
+          {usage === undefined ? null : own}
+          {cost}
+        </Cell>
       </>
     ),
-    lead: <ServiceMarkTile mark={row.mark} size="md" />,
-    line: serviceLine(row, phone),
-    // On a phone its cost stands on its name's line.
-    reach: phone ? cost : undefined,
-    title:
-      row.kind === undefined ? (
-        row.name
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={<span className="relative z-2 min-w-0 truncate" />}>
-            {row.name}
-          </TooltipTrigger>
-          <TooltipPopup>{row.kind}</TooltipPopup>
-        </Tooltip>
-      ),
   };
-  return (
-    <div data-place-service={row.serviceId}>
-      {opens ? (
-        <PageRow
-          {...shown}
-          render={
-            <a
-              aria-label={`${row.name}, open in Platform`}
-              href={serviceDashboardUrl(row.serviceId)}
-              rel="noopener noreferrer"
-              target="_blank"
-            />
-          }
-        />
-      ) : (
-        <PageRow {...shown} />
-      )}
-    </div>
+  return opens ? (
+    <ColumnRow {...columns} render={<a {...link} />} sign="leaves" />
+  ) : (
+    <ColumnRow {...columns} />
   );
 }
 
 /**
  * A place's services, under their heading with what they cost over the last 30 days: one row each
- * (`ServiceRow`), then what of them needs a person (`children`). A billed service with nothing to
- * meter (the core, a bucket or a shared disk) and what the place cost outside its listed services
- * are rows only where they cost a cent. Where billing named no cost, none is said, never a zero.
- * While they are read, three rows' room.
+ * (`ServiceRow`), under the names of its columns on a wide screen, then what of them needs a person
+ * (`children`). A billed service with nothing to meter (the core, a bucket or a shared disk) and
+ * what the place cost outside its listed services are rows only where they cost a cent. Where
+ * billing named no cost, none is said, never a zero. While they are read, three rows' room.
  */
 export function PlaceServiceList({
   rows,
@@ -336,6 +375,11 @@ export function PlaceServiceList({
   /** Under the list: what of its services needs a person. */
   readonly children?: ReactNode;
 }) {
+  const phone = useIsMobile();
+  const list =
+    rows === undefined
+      ? undefined
+      : rows.map((row) => <ServiceRow action={actionOf?.(row)} key={row.serviceId} row={row} />);
   return (
     <Section
       action={
@@ -351,13 +395,20 @@ export function PlaceServiceList({
       data-place-services=""
       title="Services"
     >
-      <PageRows>
-        {rows === undefined ? (
-          <Loading count={3} label="Reading services" shape="rows" />
-        ) : (
-          rows.map((row) => <ServiceRow action={actionOf?.(row)} key={row.serviceId} row={row} />)
-        )}
-      </PageRows>
+      {phone ? (
+        <PageRows>{list ?? <Loading count={3} label="Reading services" shape="rows" />}</PageRows>
+      ) : (
+        <PageColumns columns={SERVICE_COLUMNS}>
+          <ColumnHead>
+            <span>Name</span>
+            {RESOURCE_METRICS.map(({ label }) => (
+              <span key={label}>{label}</span>
+            ))}
+            <span className="text-end">30 days</span>
+          </ColumnHead>
+          {list ?? <ColumnRowsLoading count={3} label="Reading services" />}
+        </PageColumns>
+      )}
       {children}
     </Section>
   );

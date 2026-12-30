@@ -71,7 +71,7 @@ import { StopReadAgain } from "~/components/zerops/StopReadAgain";
 import { ZeropsDeployAnswer } from "~/components/zerops/ZeropsDeployAnswer";
 import { DeployLogDetails } from "~/components/zerops/ZeropsDeployLog";
 import { HqProblems } from "~/components/zerops/review/HqProblems";
-import { PlaceChangesWait, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
+import { PlaceChangesWait } from "~/components/zerops/place/PlaceNext";
 import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
 import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
@@ -130,7 +130,7 @@ import {
   ChangeRunRow,
   EveryCommitRow,
   FailedWords,
-  PlaceRunTiles,
+  NextReleaseRow,
   ReleaseRunRow,
   RunMark,
   StageDeployRunRow,
@@ -774,7 +774,7 @@ function usePlaceWork({
   // Production's next release; a Stage's changes that wait for the reader, each its own row once
   // the first unfolds. Production lists none: its sheet is their one list.
   const nextRow = !nextShown ? null : production ? (
-    <PlaceNextRelease
+    <NextReleaseRow
       count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
       creates={releasingNow ? undefined : createsFirstLine(missing)}
       faces={summed.faces}
@@ -862,12 +862,6 @@ function usePlaceWork({
       />
     );
 
-  // What runs opens from its own buttons, under the row of what runs.
-  const tiles =
-    view.version === undefined ? undefined : (
-      <PlaceRunTiles environmentId={stop.id} groupId={groupId} />
-    );
-
   // The releases Production may go back to, each with its way back on its row.
   const backTo = new Set(rollBackTags(releases));
   const releaseRuns: PlaceRunsRead | undefined = !production
@@ -880,7 +874,6 @@ function usePlaceWork({
             const recorded = entry.history?.changes ?? [];
             return (
               <ReleaseRunRow
-                below={entry.standing === "live" ? tiles : undefined}
                 every={releases}
                 groupId={groupId}
                 key={entry.tag}
@@ -893,6 +886,7 @@ function usePlaceWork({
                 release={entry}
                 backTo={backTo.has(entry.tag)}
                 summary={{
+                  count: entry.history === undefined ? undefined : recorded.length,
                   faces: makerFaces(
                     makersOf(
                       recorded.map(({ number }) => ({
@@ -940,9 +934,7 @@ function usePlaceWork({
     : stageDeploys !== undefined
       ? {
           kind: "rows",
-          rows: stageDeploys.map((row, index) => (
-            <StageDeployRunRow below={index === 0 ? tiles : undefined} key={row.key} row={row} />
-          )),
+          rows: stageDeploys.map((row) => <StageDeployRunRow key={row.key} row={row} />),
           empty: <PageRow key="none" lead={<RunMark />} title="Nothing deployed here yet" />,
         }
       : stage && repo !== undefined
@@ -950,9 +942,8 @@ function usePlaceWork({
           ? { kind: "reading" }
           : {
               kind: "rows",
-              rows: recorded.map((change, index) => (
+              rows: recorded.map((change) => (
                 <ChangeRunRow
-                  below={index === 0 ? tiles : undefined}
                   change={change}
                   face={mates.get(change.mateProjectId)}
                   key={String(change.number)}

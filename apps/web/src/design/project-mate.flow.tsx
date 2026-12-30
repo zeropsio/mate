@@ -90,7 +90,7 @@ export function MateFlowView({
   const doors: ReadonlyArray<MateDoorEntry> = [
     ...(record.readsConversation ? [] : [{ id: "agents" as const, what: "38% left this week" }]),
     ...(record.reached ? [{ id: "persona" as const, what: "Teacher" }] : []),
-    ...(record.reached ? [{ id: "vault" as const, what: "4" }] : []),
+    ...(record.reached ? [{ id: "vault" as const, what: "4 values" }] : []),
     ...(mine ? [{ id: "entries" as const }] : []),
     { id: "settings" as const },
   ];

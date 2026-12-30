@@ -3,12 +3,18 @@
  * it is, how it stands and what is reached from it (`PageRow`), and the rows that lead on to a page
  * of their own (`DoorRow`). A row's words start on one edge down the page, past a 32 px mark or its
  * empty seat; what stands at its end is centred on it, whatever its height.
+ *
+ * On a wide screen a list whose facts run down the list (a place's releases, its services) sets
+ * them in columns instead (`PageColumns`, `ColumnRow`), and a page's doors stand as tiles on one
+ * line under its top (`PageDoors`); on a phone both are the rows above.
  */
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { useRender } from "@base-ui/react/use-render";
+import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import {
   Children,
   isValidElement,
   type ComponentProps,
+  type CSSProperties,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -16,8 +22,10 @@ import {
 
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
+import { Loading } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
@@ -86,6 +94,24 @@ const OWN_PRESS = "a,button,input,select,textarea,label,[role=switch],[role=menu
 const OVER_PRESS =
   "pointer-events-none relative z-2 [&_:is(a,button,input,label,[role=switch],[data-slot=tooltip-trigger])]:pointer-events-auto";
 
+/** A part that only says more under the pointer (a face, a reading) still opens the row. */
+function pressThrough(event: MouseEvent<HTMLDivElement>) {
+  const from = event.target;
+  if (!(from instanceof Element) || !event.currentTarget.contains(from)) return;
+  if (from.closest(OWN_PRESS) !== null) return;
+  event.currentTarget.querySelector<HTMLElement>(ROW_PRESS)?.click();
+}
+
+/** The lit ground of a row that is one press, inside the card's corner, ringed while its press has the keyboard. */
+function RowLit() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute inset-1 -z-1 rounded-card ring-ring transition-colors duration-150 ease-out-strong group-hover/page-row:bg-item-hover group-has-[:is([data-slot=row-press],a[data-slot=row],button[data-slot=row]):focus-visible]/page-row:ring-2 motion-reduce:transition-none"
+    />
+  );
+}
+
 /**
  * One row of a page's card. The whole row is its press, its end with the arrow and the line under
  * its words too: it lights as one, and its own presses lie on top of it.
@@ -102,13 +128,6 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
   // Under its words: past the mark where it has one.
   const edge = row.lead === undefined ? "ps-2.5" : "ps-13.5";
   const ended = end !== undefined || (!phone && (fix !== undefined || reach !== undefined));
-  // A part that only says more under the pointer (a face, a reading) still opens the row.
-  const pressThrough = (event: MouseEvent<HTMLDivElement>) => {
-    const from = event.target;
-    if (!(from instanceof Element) || !event.currentTarget.contains(from)) return;
-    if (from.closest(OWN_PRESS) !== null) return;
-    event.currentTarget.querySelector<HTMLElement>(ROW_PRESS)?.click();
-  };
   return (
     <div
       className={cn(
@@ -118,12 +137,7 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
       )}
       onClick={presses ? pressThrough : undefined}
     >
-      {presses ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-1 -z-1 rounded-card ring-ring transition-colors duration-150 ease-out-strong group-hover/page-row:bg-item-hover group-has-[:is([data-slot=row-press],a[data-slot=row],button[data-slot=row]):focus-visible]/page-row:ring-2 motion-reduce:transition-none"
-        />
-      ) : null}
+      {presses ? <RowLit /> : null}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1 text-pretty">
           <Row
@@ -196,5 +210,243 @@ export function DoorRow({
       render={link}
       title={title}
     />
+  );
+}
+
+/**
+ * A card of rows whose facts stand in columns (`ColumnRow`), each column as wide as `columns` sets
+ * it (the list's tracks as `grid-template-columns` says them, the last one for a row's sign), on every row alike. A
+ * child that is not a `ColumnRow` (what is wrong, what comes next, a stand-in) spans every column,
+ * a `PageRow` as it stands anywhere.
+ */
+export function PageColumns({
+  columns,
+  children,
+  ...data
+}: ComponentProps<typeof List> & { readonly columns: string }) {
+  return (
+    <Card>
+      <List
+        className="grid grid-cols-(--page-columns) *:col-span-full"
+        style={{ "--page-columns": columns } as CSSProperties}
+        {...data}
+      >
+        {children}
+      </List>
+    </Card>
+  );
+}
+
+/** The names of a `PageColumns`' columns, where its facts are figures: one muted line, each over its column. */
+export function ColumnHead({ children }: { readonly children: ReactNode }) {
+  return (
+    <Text className="grid h-9 grid-cols-subgrid items-center px-5" render={<div />} variant="note">
+      {children}
+    </Text>
+  );
+}
+
+/** A `ColumnRow`'s cell: `span` columns wide, its content at its end where `end` says so. */
+export function Cell({
+  children,
+  span,
+  end = false,
+}: {
+  readonly children?: ReactNode;
+  readonly span?: 2 | 3 | undefined;
+  readonly end?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        span === 2 && "col-span-2",
+        span === 3 && "col-span-3",
+        end && "justify-end text-end",
+      )}
+      data-cell=""
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Its cells over the row's press: their own presses and tooltips take theirs, the rest lets it through. */
+const OVER_CELLS =
+  "[&>[data-cell]]:pointer-events-none [&>[data-cell]]:relative [&>[data-cell]]:z-2 [&>[data-cell]_:is(a,button,input,label,[data-slot=tooltip-trigger])]:pointer-events-auto";
+
+/** What a row's last column says comes of its press: a page here, a page outside Mate, more of the list. */
+const SIGNS = {
+  opens: <RowOpens />,
+  leaves: <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />,
+  unfolds: <RowUnfolds />,
+} as const;
+
+/**
+ * One row of a `PageColumns`: its title (after its mark where it has one, its badges after it) in
+ * the first column, or the first two with `titleSpan`, its `Cell`s in the next ones, its sign in the
+ * last. 56 px tall, one line of words; a cell's words that need two (a refusal's reason) fit in it.
+ * Where it has a press (`render`) it is that press from edge to edge, its
+ * sign too, lit as one, as a `PageRow` is; `below` is a line under it across every column.
+ */
+export function ColumnRow({
+  lead,
+  title,
+  badges,
+  titleSpan,
+  render,
+  sign,
+  below,
+  children,
+  ...data
+}: {
+  readonly lead?: ReactNode;
+  readonly title: ReactNode;
+  readonly badges?: ReactNode;
+  readonly titleSpan?: 2 | undefined;
+  /** The row's press: a `<button>` or a link element. */
+  readonly render?: ReactElement | undefined;
+  readonly sign?: keyof typeof SIGNS | undefined;
+  readonly below?: ReactNode;
+  readonly children?: ReactNode;
+  readonly [data: `data-${string}`]: string | undefined;
+}) {
+  const presses = render !== undefined;
+  const named = useRender({
+    defaultTagName: "span",
+    render,
+    props: {
+      className: cn(
+        "min-w-0 truncate text-body font-medium text-foreground",
+        presses && "cursor-pointer text-start outline-none after:absolute after:inset-0 after:z-1",
+      ),
+      children: title,
+      ...(presses ? { "data-slot": "row-press" } : {}),
+    },
+  });
+  return (
+    <div
+      className={cn(
+        "group/page-row relative isolate grid grid-cols-subgrid items-center px-5",
+        below === undefined ? "min-h-14" : "grid-rows-[3.5rem_auto]",
+        presses && cn("cursor-pointer", OVER_CELLS),
+      )}
+      onClick={presses ? pressThrough : undefined}
+      {...data}
+    >
+      {presses ? <RowLit /> : null}
+      <span className={cn("flex min-w-0 items-center gap-3", titleSpan === 2 && "col-span-2")}>
+        {lead}
+        <span className="flex min-w-0 items-center gap-2">
+          {named}
+          {badges}
+        </span>
+      </span>
+      {children}
+      {sign === undefined ? null : (
+        <span className="flex justify-end [grid-column-end:-1]" data-cell="">
+          {SIGNS[sign]}
+        </span>
+      )}
+      {below === undefined ? null : (
+        <div className="col-span-full min-w-0 pb-2.5" data-cell="">
+          {below}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A `PageColumns`' rows while they are read: `count` rows of its height, so nothing moves when they land. */
+export function ColumnRowsLoading({
+  count,
+  label,
+}: {
+  readonly count: number;
+  readonly label: string;
+}) {
+  return (
+    <Loading label={label}>
+      <div className="grid">
+        {Array.from({ length: count }, (_, index) => (
+          <div className="flex h-14 items-center gap-10 px-5" key={index}>
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-3 w-40" />
+          </div>
+        ))}
+      </div>
+    </Loading>
+  );
+}
+
+/** A page of a place's or a Mate's own: its mark, its name, what is in it where that is worth saying. */
+export interface PageDoor {
+  readonly id: string;
+  readonly icon: ReactNode;
+  readonly title: string;
+  readonly what?: ReactNode;
+  /** The page it opens, as a link element. */
+  readonly link: ReactElement;
+}
+
+/** A door as a tile: its mark, its name, and what is in it under the name. */
+function DoorTile({ icon, title, what, link }: PageDoor) {
+  return (
+    <Card pressable render={link}>
+      <span className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-3.5">
+        <span aria-hidden="true" className="flex text-muted-foreground [&_svg]:size-4.5">
+          {icon}
+        </span>
+        <span className="grid min-w-0">
+          <Text render={<span />} truncate variant="heading">
+            {title}
+          </Text>
+          {what === undefined ? null : (
+            <Text render={<span />} truncate variant="note">
+              {what}
+            </Text>
+          )}
+        </span>
+      </span>
+    </Card>
+  );
+}
+
+/**
+ * A page's doors, right under its top: on a wide screen tiles on one line, `columns` to the line
+ * (every door the page can have), so a reader with fewer keeps each tile its size; on a phone a
+ * card of `DoorRow`s. Nothing where there is none.
+ */
+export function PageDoors({
+  doors,
+  columns,
+  ...data
+}: {
+  readonly doors: ReadonlyArray<PageDoor>;
+  readonly columns: 3 | 5;
+  readonly [data: `data-${string}`]: string | undefined;
+}) {
+  const phone = useIsMobile();
+  if (doors.length === 0) return null;
+  if (phone)
+    return (
+      <PageRows {...data}>
+        {doors.map((door) => (
+          <DoorRow
+            icon={door.icon}
+            key={door.id}
+            link={door.link}
+            title={door.title}
+            what={door.what}
+          />
+        ))}
+      </PageRows>
+    );
+  return (
+    <div className={cn("grid gap-3", columns === 3 ? "grid-cols-3" : "grid-cols-5")} {...data}>
+      {doors.map((door) => (
+        <DoorTile key={door.id} {...door} />
+      ))}
+    </div>
   );
 }

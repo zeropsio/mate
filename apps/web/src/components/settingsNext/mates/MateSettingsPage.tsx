@@ -372,7 +372,7 @@ function ExistingMatePage({
         ? vault.status === "failed"
           ? counted.words
           : READING
-        : String(counted.values)
+        : counted.words
       : accessUnknown
         ? READING
         : undefined;

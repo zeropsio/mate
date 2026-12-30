@@ -3,7 +3,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vite-plus/test";
 
-import { PlaceNextRelease } from "./place/PlaceNext.tsx";
+import { NextReleaseRow } from "../settingsNext/places/PlaceRuns.tsx";
 import { NextRelease } from "./system/NextRelease.tsx";
 import { nextReleaseView } from "./system/NextRelease.logic.ts";
 
@@ -43,10 +43,10 @@ it("MN546: Production's next release says it didn't go live only where HQ says t
   ]).toEqual(["ready", "failed", "failed"]);
 });
 
-// witness: apps/web/src/components/zerops/place/PlaceNext.tsx | view.kind === "failed" ? view.tag : undefined → undefined
+// witness: apps/web/src/components/settingsNext/places/PlaceRuns.tsx | view.kind === "failed" ? view.tag : undefined → undefined
 it("MN-SEE-WHY: See why opens the failed release's own sheet, which says the cause and offers Run again, from Production's page as from the project's; breaks: See why opens the next version's slide with no cause", async () => {
   const opened = async (
-    card: (release: Parameters<typeof PlaceNextRelease>[0]["release"]) => ReactNode,
+    card: (release: Parameters<typeof NextReleaseRow>[0]["release"]) => ReactNode,
   ) => {
     const reviewed: (string | undefined)[] = [];
     const onReview = (_from: unknown, tag?: string) => void reviewed.push(tag);
@@ -69,7 +69,7 @@ it("MN-SEE-WHY: See why opens the failed release's own sheet, which says the cau
   };
   expect([
     await opened((release) =>
-      createElement(PlaceNextRelease, { release, ready, count: 2, faces: [] }),
+      createElement(NextReleaseRow, { release, ready, count: 2, faces: [] }),
     ),
     await opened((release) => createElement(NextRelease, { release, ready })),
   ]).toEqual([["v0.1.4"], ["v0.1.4"]]);
