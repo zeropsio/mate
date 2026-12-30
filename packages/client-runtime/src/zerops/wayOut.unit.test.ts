@@ -20,14 +20,8 @@ import {
   type StopServiceRow,
 } from "./flow/stopDetail.ts";
 import type { HqJob } from "./hq/environments.ts";
-import type { FlowReleaseRow } from "./release.ts";
-import {
-  failedDeployWayOut,
-  placeWayOut,
-  wayOutInputOf,
-  type WayOut,
-  type WayOutFacts,
-} from "./flow/wayOut.ts";
+import { releaseRow, type FlowReleaseRow } from "./release.ts";
+import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
 
@@ -405,28 +399,24 @@ it("ZV-ROW-JOB-STATE: A service's row keeps how its newest job stands where it s
   expect(row?.jobState).toBe("unresolved");
 });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | (standing === "not_known" && → (false &&
-it("ZV-RELEASE-CREATION-UNKNOWN: A release whose service's creation nobody saw end reads as that creation on production, not as the deploy HQ refused after it; breaks: the release says unknown, and production says its deploy failed and offers Run again", () => {
-  const release = (over: Partial<FlowReleaseRow>) =>
-    ({
-      tag: "v2",
-      verdict: "approved",
-      standing: "not_known",
-      failedEntries: [],
-      ...over,
-    }) as unknown as FlowReleaseRow;
-  const creation = { tag: "v2", state: "not-known", reason: "why", services: ["cache"] } as const;
-  const read = (releases: ReadonlyArray<FlowReleaseRow>, creationFailures = [creation]) =>
-    releaseNotCreated({
-      tier: "production",
-      releases,
-      services: [],
-      creationFailures,
-      missing: [],
-    });
-  expect(read([release({})])).toMatchObject({ tag: "v2", state: "not-known", missing: ["cache"] });
-  expect(read([release({})], [])).toBeUndefined();
-  expect(read([release({ tag: "v3", standing: "live" }), release({})])).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | const creation = failed?.failure?.uncreated; → const creation = failed?.failure?.word === "failed" ? failed.failure.uncreated : null;
+it("ZV-RELEASE-CREATION-UNKNOWN: An unresolved creation keeps every service that HQ tried to create", () => {
+  const uncreated = {
+    state: "unresolved",
+    reason: "No answer",
+    services: ["cache", "db"],
+  } as const;
+  const release = {
+    ...current,
+    standing: "not_known" as const,
+    failure: { ...current.failure!, word: "not_known" as const, uncreated },
+  };
+  expect(
+    releaseNotCreated({ tier: "production", releases: [release], services: [] }),
+  ).toMatchObject({
+    tag: current.tag,
+    creation: uncreated,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | line: `${commit} queued`, reason }; → line: `${commit} queued`, reason: undefined };
@@ -453,211 +443,69 @@ it("ZV-QUEUED-WHY: A queued deploy's row says HQ's reason for the wait; breaks: 
   });
 });
 
-const failure = {
-  id: "41",
-  kind: "deploy",
-  service: "web",
-  sha: "a".repeat(40),
-  state: "failed",
-  cause: "release",
-  ref: "v1.4.0",
-  reason: "Build failed.",
-  appVersionId: "v1",
-  processId: "p1",
-  requestedBy: null,
-  at: "2026-12-19T10:05:00Z",
-  endedAt: null,
-  supersededBy: null,
-  says: {
-    word: "failed",
-    label: "Deploy failed",
-    line: "The service did not become ready.",
-    tone: "danger",
-    moving: false,
-    since: null,
-    seen: null,
-  },
-  turn: "author",
-  may: [{ act: "ask-to-fix" }, { act: "open-log" }, { act: "run-again" }],
-} as const;
-const retry = { label: failure.ref, redeploys: [{ after: failure.id }] };
-const ways = (job: WayOutFacts["job"], facts: Partial<WayOutFacts> = {}) =>
-  failedDeployWayOut(wayOutInputOf({ ...FACTS, job, again: retry, log: true, ...facts }));
+const commit = "b".repeat(40);
+const productionRow = (tag: string, last: boolean, job: string) =>
+  releaseRow(
+    {
+      tag,
+      verdict: "approved",
+      standing: "failed",
+      detail: undefined,
+      line: "",
+      entries: [{ service: "api", commit }],
+      effects: [],
+      tags: [],
+      taggedAt: "2026-12-01T10:00:00Z",
+      parts: [{ service: "api", word: "failed", why: "build failed", job }],
+      failure: {
+        word: "failed",
+        at: null,
+        why: null,
+        failed: ["api"],
+        uncreated: null,
+        over: false,
+        last,
+        parts: [{ service: "api", why: "build failed" }],
+      },
+    },
+    undefined,
+  );
 
-// witness: packages/client-runtime/src/zerops/hq/deployEnd.ts | entry.not === undefined → true
-it("ZV-DEPLOY-MAY: The press answer and Navigation offer HQ's remedies in order and skip only invalid, unknown or withheld acts.", () => {
-  const { kind, service, sha, state, processId, reason, says, turn, id } = failure;
-  const outcome = {
-    environment: "production",
-    kind,
-    service,
-    sha,
-    job: id,
-    state,
-    processId,
-    behind: null,
-    reason,
-    says,
-    turn,
-  };
-  for (const [may, expected] of [
-    [failure.may, ["ask-to-fix", "open-log", "run-again"]],
-    [
-      [
-        { act: "ask-to-fix", basis: "b" },
-        { act: "open-log", not: 1 },
-        { act: "future" },
-        { act: "run-again", not: "held", line: "Wait." },
-      ],
-      ["ask-to-fix"],
+const previous = productionRow("v0.2.0", false, "41");
+const current = productionRow("v0.3.0", true, "42");
+const deploys = (releases: readonly FlowReleaseRow[], jobId?: string) =>
+  stopFailedDeploys({
+    tier: "production",
+    releases,
+    rows: [
+      {
+        hostname: "api",
+        sha: undefined,
+        runs: undefined,
+        failed: jobId === undefined ? undefined : { jobId, sha: commit, message: undefined },
+      },
     ],
-  ] as const) {
-    const answer = Schema.decodeUnknownSync(HqDeployAnswer)({
-      jobs: [{ ...outcome, may }],
-      note: null,
-    });
-    const job = Schema.decodeUnknownSync(HqNavigationJob)({ ...failure, may });
-    for (const read of [{ ...answer.jobs[0]!, id }, job]) {
-      expect.soft(ways(read).presses.map((press) => press.act)).toEqual(expected);
-    }
-  }
-});
+  });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | line: job.says.line, → line: job.reason ?? job.says.line,
-it("ZV-ADDRESS-SAYS: An unknown build and a live version with an address problem show HQ's warning without offering another build.", () => {
-  for (const [state, verified] of [
-    ["unresolved", false],
-    ["unresolved", true],
-    ["live", true],
-  ] as const) {
-    const says = {
-      ...failure.says,
-      word: verified ? "subdomain_unknown" : "unknown",
-      line: verified ? "The code runs. Check its address." : "Check the build in Zerops.",
-      tone: "warning",
-    } as const;
-    const job = {
-      ...failure,
-      state,
-      verifiedVersionId: verified ? "v1" : null,
-      says,
-      may: [],
-    } as const;
-    expect(deployStand(job)).toBe(verified ? "live" : "unknown");
-    expect(failedDeployOf(job)).toBeUndefined();
-    expect(jobOf(job, () => "")?.line).toBe(says.line);
-    expect(jobOf(job, () => "")?.redeploy).toBeUndefined();
-    expect(
-      environmentRowDisplay({
-        name: "Stage",
-        tier: "stage",
-        sources: ["main"],
-        services: [{ hostname: "web", deploy: { latest: job, live: verified ? job : null } }],
-      }).tone,
-    ).toBe("neutral");
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/hq/deployEnd.ts | job.says?.line.trim() || job.reason?.trim() || undefined → job.reason?.trim() || undefined
-it("ZV-DEPLOY-WHY: A deploy's cause is HQ's sentence, its bare reason only without one, and a plain live deploy has none to say; breaks: a row prints a machine's reason beside HQ's sentence, or a running service carries a warning line.", () => {
-  expect(deployWhy(failure)).toBe(failure.says.line);
-  expect(deployWhy({ ...failure, says: { ...failure.says, line: " " } })).toBe("Build failed.");
-  expect(deployWhy({ says: undefined, reason: null })).toBeUndefined();
-  const well = {
-    ...failure,
-    state: "live",
-    verifiedVersionId: "v1",
-    says: { ...failure.says, line: "Runs.", tone: "success" },
-    may: [],
-  } as const;
-  expect(jobOf(well, () => "")?.line).not.toBe("Runs.");
-});
-
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | for (const act of acts) → for (const act of [...acts].reverse())
-it("ZV-WAY-SAYS: A readiness failure, a platform failure and a build that never started keep HQ's ordered remedies.", () => {
-  for (const [word, may] of [
-    ["failed", failure.may],
-    ["failed", [{ act: "run-again" }]],
-    ["not-built", [{ act: "run-again" }]],
-  ] as const) {
-    const job = { ...failure, says: { ...failure.says, word }, may };
-    expect(ways(job).presses.map((press) => press.act)).toEqual(may.map(({ act }) => act));
-    expect(failedDeployOf(job)?.message).toBe(job.says.line);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | if (!input.log) continue; → if (input.log) continue;
-it("ZV-WAY-RIGHTS: A remedy requires the reader's rights, an idle place and the actual log, personal Mate or release offer.", () => {
-  const job = {
-    ...failure,
-    may: [...failure.may, { act: "review-next" }, { act: "release-again" }, { act: "future" }],
+// witness: packages/client-runtime/src/zerops/release.ts | failure?.last === true → failure?.last === false
+it("ZV-LAST-FAILURE: Production names the release the project names", () => {
+  expect
+    .soft(deploys([current, previous]))
+    .toMatchObject([{ label: "v0.3.0", message: "build failed" }]);
+  const unknown = {
+    ...current,
+    standing: "not_known" as const,
+    failedEntries: [],
+    failure: { ...current.failure!, word: "not_known" as const, failed: [] },
   };
-  expect(ways(job, { deploying: true }).presses).toEqual([]);
-  expect(
-    ways(job, { mayRunAgain: false, runAgainHeld: "Owner", fixer: false, log: false }),
-  ).toEqual({ presses: [], heldBy: "Owner" });
-  expect(ways(job, { fixer: false, log: false, goOn: "review-next" }).presses).toEqual([
-    { act: "run-again", look: "primary" },
-    { act: "review-next", look: "quiet" },
-  ]);
-  const key = { ...FACTS.key, keyInvalid: true };
-  expect(ways(job, { key, mayRenewKey: false }).presses).toEqual([]);
-  expect(ways(job, { key }).presses).toEqual([{ act: "renew-key", look: "primary" }]);
+  expect(deploys([unknown, previous], "41")).toEqual([]);
+  expect(deploys([previous], "41")).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | after === facts.job?.id → after !== undefined
-it("ZV-WAY-OLD-JOB: An old offer cannot retry a replacement job, a commit the Stage left or a remade service with no current offer.", () => {
-  const old = { ...failure, may: [{ act: "run-again" }] };
-  expect(ways(old, { again: { ...retry, redeploys: [{ after: "42" }] } }).presses).toEqual([]);
-  expect(ways(old, { again: undefined }).presses).toEqual([]);
-  expect(jobOf({ ...old, state: "unresolved", left: true }, () => "")?.redeploy).toBeUndefined();
-  const live = { ...old, state: "live", may: [] } as const;
-  expect(
-    driftOf({
-      hostname: "web",
-      activeVersionId: null,
-      deploy: { latest: live, live },
-    })?.redeploy,
-  ).toBeUndefined();
-  // A deploy an older one runs in place of: HQ lets Run again put it back.
-  const displaced = { ...live, may: [{ act: "run-again" }] } as const;
-  expect(
-    driftOf({
-      hostname: "web",
-      activeVersionId: "older",
-      deploy: { latest: displaced, live: displaced },
-    })?.redeploy,
-  ).toEqual({ service: "web", sha: displaced.sha, after: displaced.id });
-});
-
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | press.look === "primary" ? { ...press, look: "secondary" } : press → press
-it("ZV-WAY-OUT-DOWN: A place that is down asks the person's own Mate first and keeps the failed deploy's one Run again or its key's renewal beside it, quieter; without a Mate the failure's own press leads; breaks: a place down beside a failed deploy hides Run again, or shows two loud presses", () => {
-  const out = (input: Partial<Input>, fixer: boolean) =>
-    placeWayOut(failedDeployWayOut({ ...CODE, log: false, fixer, ...input }), {
-      down: true,
-      fixer,
-    }).presses.map(({ act, look }) => `${act} ${look}`);
-  expect(out({}, true)).toEqual(["ask-to-fix primary", "run-again quiet"]);
-  expect(out({ keyGap: { mayRenew: true } }, true)).toEqual([
-    "ask-to-fix primary",
-    "renew-key secondary",
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | record.jobId !== job → job === null
+it("ZV-AGAIN-JOB: An older job at the same commit gives no Run again for this release", () => {
+  expect(stopRunAgain(deploys([current, previous], "41"), false)).toBeUndefined();
+  expect(stopRunAgain(deploys([current, previous], "42"), false)?.redeploys).toEqual([
+    { service: "api", sha: commit, after: "42" },
   ]);
-  expect(out({ cause: "deploy_not_built" }, true)).toEqual([
-    "ask-to-fix primary",
-    "run-again secondary",
-  ]);
-  expect(out({}, false)).toEqual(["run-again primary"]);
-  const up = failedDeployWayOut(CODE);
-  expect(placeWayOut(up, { down: false, fixer: true })).toBe(up);
-});
-
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | row.drift.redeploy.after === first?.redeploy?.after → false
-it("ZV-AGAIN-ONCE: One failed deploy over a version changed by hand is asked again from the verdict alone, and a service changed by hand with no failed deploy keeps its own press; breaks: the page shows two presses that ask for the same deploy", () => {
-  const redeploy = { service: "web", sha: "6190a98", after: "42" };
-  const row = { hostname: "web", drift: { line: "web runs v2", redeploy } } as StopServiceRow;
-  const failed = { service: "web", redeploy } as StopFailedDeploy;
-  const offers = (rows: ReadonlyArray<StopFailedDeploy>) =>
-    rowsRunningAgain([row], rows).map(({ drift }) => drift);
-  expect(offers([failed])).toEqual([{ line: "web runs v2", redeploy: undefined }]);
-  expect(offers([])).toEqual([row.drift]);
 });

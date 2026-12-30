@@ -62,7 +62,7 @@ export interface GroupEnvironmentService {
  * what HQ did not keep ("the import of db failed: See metadata") tells a person nothing, and the
  * page's own sentence already names the service.
  */
-function creationReason(reason: string | null | undefined): string | undefined {
+export function creationReason(reason: string | null | undefined): string | undefined {
   const said = reason?.trim();
   if (said === undefined || said.length === 0) return undefined;
   if (/see metadata\.?$/iu.test(said)) return undefined;
@@ -163,35 +163,6 @@ function stageNotCreatedOf(
   return notCreated;
 }
 
-/** What no release created: its newest creation failed, and no later deploy of it reached Zerops. */
-function neverCreatedOf(
-  creations: ReadonlyArray<ReleaseCreation>,
-  deploys: ReturnType<typeof standingJobs>,
-): ReadonlyArray<string> {
-  const newest = new Map<string, ReleaseCreation>();
-  for (const creation of creations)
-    for (const service of creation.services ?? []) {
-      const held = newest.get(service);
-      if (held === undefined || Date.parse(creation.at) > Date.parse(held.at))
-        newest.set(service, creation);
-    }
-  return [...newest].flatMap(([service, { state, at }]) => {
-    const latest = deploys.get(service)?.deploy?.latest;
-    const deployedSince = latest?.appVersionId != null && Date.parse(latest.at) > Date.parse(at);
-    return (state === "failed" || state === "not-known") && !deployedSince ? [service] : [];
-  });
-}
-
-/** A release whose creation failed or whose outcome HQ cannot confirm. */
-export interface ReleaseCreationFailure {
-  readonly state: CreationEnd;
-  readonly tag: string;
-  /** HQ's words for how the creation ended, where it recorded some. */
-  readonly reason: string | undefined;
-  /** The services it was to create, as HQ names them; empty where HQ names none. */
-  readonly services: ReadonlyArray<string>;
-}
-
 /**
  * A release's creation of the services its production lacks, as HQ's `delta` job of it stands:
  * what the release's review follows from the press, before any of its deploys starts.
@@ -239,8 +210,6 @@ export interface GroupEnvironmentRowInput {
    * the environment lists it; a named job the environment no longer lists is left out.
    */
   readonly releaseJobs?: ReadonlyArray<HqJob>;
-  /** The releases whose services HQ could not create here first (`ReleaseCreationFailure`). */
-  readonly creationFailures?: ReadonlyArray<ReleaseCreationFailure>;
   /** Each release's creation of services here, newest first, in whatever state HQ lists it. */
   readonly releaseCreations?: ReadonlyArray<ReleaseCreation>;
   /** A Stage's services whose newest creation did not go through. */
@@ -412,12 +381,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
                 },
               ];
             });
-      const creationFailures = releaseCreations.flatMap(
-        ({ tag, state, reason, services }): ReadonlyArray<ReleaseCreationFailure> =>
-          state === "failed" || state === "not-known"
-            ? [{ tag, state, reason, services: services ?? [] }]
-            : [],
-      );
       const recipeHead = environment.stage?.selection.find(({ repo }) => repo === RECIPE_REPO)?.sha;
       const notCreated =
         environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];
@@ -462,7 +425,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(recipeServices === undefined ? {} : { recipeServices }),
         ...(environment.release === undefined ? {} : { release: environment.release }),
         ...(releaseJobs.length === 0 ? {} : { releaseJobs }),
-        ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
         ...(notCreated.length === 0 ? {} : { stageNotCreated: notCreated }),
         ...(recipeHead === undefined ? {} : { recipeHead }),

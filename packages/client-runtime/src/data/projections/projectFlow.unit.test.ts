@@ -346,7 +346,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
   f.registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       : releaseList.find((entry) => releaseOpen(entry.standing))?.tag; →       : releaseList[0]?.tag;
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       : releaseList.find(releaseMoving)?.tag; →       : releaseList[0]?.tag;
 it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production's own services are read to run; breaks: a fresh page says v0.1.1 goes live minutes after it went live", () => {
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);

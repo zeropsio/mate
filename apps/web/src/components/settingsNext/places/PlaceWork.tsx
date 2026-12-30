@@ -378,8 +378,6 @@ function usePlaceWork({
           tier: stop.tier,
           releases: flow.releases,
           services: declared.services,
-          creationFailures: declared.creationFailures,
-          missing,
         });
   // A withheld place lists no service, so no build of one is read either.
   const services =
@@ -398,7 +396,7 @@ function usePlaceWork({
           notCreated: notCreated?.tag,
         });
   const failedDeploys =
-    flow === undefined || stop === undefined
+    flow === undefined || stop === undefined || withheld !== null
       ? NO_FAILED_DEPLOYS
       : stopFailedDeploys({ tier: stop.tier, rows: services, releases: flow.releases });
   // *Run again* asks HQ, by its rule for who develops the application.
@@ -485,6 +483,8 @@ function usePlaceWork({
     place: placeStands(chip, environmentTitle(stop.tier, stop.name)),
     tier: stop.tier,
     view,
+    releasing: releasingTag,
+    releaseFailure: production ? flow.releaseFailure : undefined,
     failed: failedDeploys.map((entry) => ({ ...entry, mayRunAgain })),
     waiting: notLive.count,
     waitingAtLeast: notLive.atLeast,
@@ -708,23 +708,22 @@ function usePlaceWork({
       )}
     </>
   );
-  const notes = [
-    verdict.deploy,
-    verdict.why,
-    wayOut.heldBy,
-    renewing?.kind === "renewed" ? undefined : verdict.key,
-  ].filter((note) => note !== undefined);
+  const detail =
+    [panel.detail, down ? undefined : wayOut.heldBy].filter(Boolean).join(" ") || undefined;
   const refusals = [
     runAgain?.refused ?? undefined,
     renewing?.kind !== "failed" ? undefined : renewing.words,
   ].filter((refusal) => refusal !== undefined);
   const failedLog = codeServices?.find(
-    (row) => row.failed !== undefined && row.deployLog !== undefined,
+    (row) =>
+      row.failed !== undefined &&
+      row.deployLog !== undefined &&
+      (!production || failedDeploys.some((entry) => entry.redeploy?.after === row.failed?.jobId)),
   );
   const verdictRow = !verdictShown ? null : (
     <PlaceVerdictRow
       key="verdict"
-      line={sentences([panel.detail, ...notes].filter((part) => part !== undefined))}
+      line={detail}
       log={
         (panel.tone !== "failed" && verdict.deploy === undefined) ||
         failedLog?.deployLog === undefined
@@ -891,7 +890,6 @@ function usePlaceWork({
             const recorded = entry.history?.changes ?? [];
             return (
               <ReleaseRunRow
-                every={releases}
                 groupId={groupId}
                 key={entry.tag}
                 nameOf={personName}

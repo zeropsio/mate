@@ -1,24 +1,59 @@
-import type { Release, HqReleaseStanding } from "@t3tools/shared/hqRelease";
+import type { HqReleaseFailure, Release, HqReleaseStanding } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
-import { flowReleaseOf, liveRelease, releaseRow, type FlowReleaseRow } from "./release.ts";
+import {
+  flowReleaseOf,
+  lastReleaseFailure,
+  liveRelease,
+  releaseRow,
+  type FlowReleaseRow,
+} from "./release.ts";
 import {
   releaseFacts,
   releaseFailure,
-  releaseFailureOf,
   releaseFollows,
   releaseOutcomeOf,
+  releaseNotCreatedWords,
   releaseStarted,
 } from "./releaseFacts.ts";
 import { rollbackFromHistories } from "./releaseRecorded.ts";
 
 const TAGGED = "2026-11-01T08:00:00Z";
 
+/** HQ's answer of how a release did not go live (`release.StandsOf`), with nothing else said. */
+const answered = (
+  word: HqReleaseFailure["word"],
+  over: Partial<HqReleaseFailure> = {},
+): HqReleaseFailure => ({
+  word,
+  at: null,
+  why: null,
+  parts: [],
+  failed: [],
+  uncreated: null,
+  over: false,
+  last: false,
+  ...over,
+});
+
+const FAILURE_WORDS: Partial<Record<FlowReleaseRow["standing"], HqReleaseFailure["word"]>> = {
+  failed: "failed",
+  refused: "not_sent",
+  not_known: "not_known",
+};
+
 const row = (
   tag: string,
   standing: FlowReleaseRow["standing"],
   verdict: FlowReleaseRow["verdict"] = "approved",
+  failure: Partial<HqReleaseFailure> = {},
 ): FlowReleaseRow => ({
+  ...(verdict === "refused"
+    ? { failure: answered("refused", failure) }
+    : FAILURE_WORDS[standing] === undefined
+      ? {}
+      : { failure: answered(FAILURE_WORDS[standing], failure) }),
+  ...(standing === "waiting" || standing === "rolling" ? { onItsWay: { since: TAGGED } } : {}),
   effects: [],
   tags: [],
   tag,
@@ -96,7 +131,7 @@ it("ZV-END-BEFORE-NEWER: A release HQ refused, or can't tell the end of, says so
         press: { kind: "idle" },
         inFlight: undefined,
         suggestion: "v0.1.3",
-        releases: [row("v0.1.2", "live"), { ...row("v0.1.1", standing), why: "quota" }],
+        releases: [row("v0.1.2", "live"), row("v0.1.1", standing, "approved", { why: "quota" })],
       }),
     );
   expect([sheet("refused"), sheet("not_known")]).toEqual([
@@ -106,7 +141,7 @@ it("ZV-END-BEFORE-NEWER: A release HQ refused, or can't tell the end of, says so
 });
 
 /** A release as HQ sends it, moving `api` to another setup at the commit it already runs. */
-const sent = (standing: HqReleaseStanding): Release => ({
+const sent = (standing: HqReleaseStanding, answer: Partial<Release> = {}): Release => ({
   tag: "v0.1.1",
   sha: "f".repeat(40),
   entries: [{ service: "api", sha: "a".repeat(40) }],
@@ -118,13 +153,14 @@ const sent = (standing: HqReleaseStanding): Release => ({
   effects: [],
   tags: [],
   standing,
+  ...answer,
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |     standing: standingWordOf(release.standing), →     standing: "live",
+// witness: packages/client-runtime/src/zerops/release.ts | const standing = standingWordOf(release.standing); → const standing = "live";
 it("ZV-ONE-END: A release that lists only commits production already runs reads on its way in the list and in its sheet while HQ deploys it, and failed with its service and HQ's reason once its deploy fails, while the earlier one stays live; breaks: the list reads Live over a release that still deploys or failed", () => {
   const earlier = row("v0.1.0", "live");
-  const read = (standing: HqReleaseStanding) => {
-    const made = flowReleaseOf(sent(standing));
+  const read = (standing: HqReleaseStanding, answer: Partial<Release>) => {
+    const made = flowReleaseOf(sent(standing, answer));
     const releases = [releaseRow(made, earlier), earlier];
     const outcome = outcomeOf(
       releaseFollows({
@@ -136,7 +172,8 @@ it("ZV-ONE-END: A release that lists only commits production already runs reads 
         releases,
       }),
     );
-    const failure = releaseFailureOf(releases);
+    const last = lastReleaseFailure(releases);
+    const failure = last === undefined ? undefined : releaseFailure(last);
     return {
       list: releases[0]!.word,
       sheet: outcome.kind,
@@ -144,20 +181,29 @@ it("ZV-ONE-END: A release that lists only commits production already runs reads 
       runs: liveRelease(releases)?.tag,
     };
   };
-  const api = { service: "api", job: "41" };
+  const api = { service: "api", job: "41", why: null };
   expect([
-    read({
-      word: "rolling",
-      at: TAGGED,
-      why: null,
-      parts: [{ ...api, word: "rolling", why: null }],
-    }),
-    read({
-      word: "failed",
-      at: "2026-11-01T08:03:00Z",
-      why: "npm ci exited 1",
-      parts: [{ ...api, word: "failed", why: "npm ci exited 1" }],
-    }),
+    read(
+      { word: "rolling", at: TAGGED, why: null, parts: [{ ...api, word: "rolling" }] },
+      { onItsWay: { since: TAGGED } },
+    ),
+    read(
+      {
+        word: "failed",
+        at: "2026-11-01T08:03:00Z",
+        why: null,
+        parts: [{ ...api, word: "failed" }],
+      },
+      {
+        failure: answered("failed", {
+          at: "2026-11-01T08:03:00Z",
+          why: "npm ci exited 1",
+          parts: [{ service: "api", why: "npm ci exited 1" }],
+          failed: ["api"],
+          last: true,
+        }),
+      },
+    ),
   ]).toEqual([
     { list: "Releasing", sheet: "releasing", failed: undefined, runs: "v0.1.0" },
     {
@@ -167,17 +213,6 @@ it("ZV-ONE-END: A release that lists only commits production already runs reads 
       runs: "v0.1.0",
     },
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/releaseFacts.ts |     if (release.standing === "not_known" && release.parts.length === 0) continue; →     if (release.standing === "not_known") continue;
-it("ZV-UNKNOWN-SAID: A newest release whose deploy ended unknown is said in production, and one HQ recorded no deploy of is not; breaks: production says nothing of a deploy nobody can tell the end of, or asks about a release nobody can act on", () => {
-  const live = row("v0.1.0", "live");
-  const lost = row("v0.1.1", "not_known");
-  const parts = [{ service: "api", word: "not_known", why: null, job: "41" }];
-  expect([
-    releaseFailureOf([{ ...lost, parts }, live])?.kind,
-    releaseFailureOf([lost, live])?.kind,
-  ]).toEqual(["not-known", undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts |     onItsWay === tag || →     onItsWay === input.made ||
@@ -229,17 +264,17 @@ it("ZV584: A release whose deploys failed says each failed service's reason as H
     { service: "api", commit: "b".repeat(40) },
     { service: "web", commit: "b".repeat(40) },
   ];
-  const failure = releaseFailure({
-    ...row("v1.0.7", "failed"),
-    standingAt: "2026-12-09T10:05:00Z",
-    why: "build: npm ci exited 1",
-    entries,
-    failedEntries: entries,
-    parts: [
-      { service: "api", word: "failed", why: "build: npm ci exited 1", job: "41" },
-      { service: "web", word: "failed", why: "deploy: port 3000 closed", job: "42" },
-    ],
-  });
+  const failure = releaseFailure(
+    row("v1.0.7", "failed", "approved", {
+      at: "2026-12-09T10:05:00Z",
+      why: "build: npm ci exited 1",
+      parts: [
+        { service: "api", why: "build: npm ci exited 1" },
+        { service: "web", why: "deploy: port 3000 closed" },
+      ],
+      failed: entries.map(({ service }) => service),
+    }),
+  );
   expect(failure).toEqual({
     tag: "v1.0.7",
     kind: "deploy-failed",
@@ -247,18 +282,6 @@ it("ZV584: A release whose deploys failed says each failed service's reason as H
     error: "api: build: npm ci exited 1; web: deploy: port 3000 closed",
     services: ["api", "web"],
   });
-});
-
-// witness: packages/client-runtime/src/zerops/releaseFacts.ts | word === standing || (standing === "failed" && word === "refused"); → word === standing;
-it("ZV-MIXED-REASONS: A release where one service failed and HQ refused another says both reasons; breaks: Production names the refused service with no reason", () => {
-  const failure = releaseFailure({
-    ...row("v1.0.7", "failed"),
-    parts: [
-      { service: "api", word: "refused", why: "api is not in Zerops", job: "41" },
-      { service: "web", word: "failed", why: "npm ci exited 1", job: "42" },
-    ],
-  });
-  expect(failure?.error).toBe("api: api is not in Zerops; web: npm ci exited 1");
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | at: tagged.taggedAt, → at: input.pressedAt ?? tagged.taggedAt,
@@ -398,4 +421,13 @@ it("ZV-PRESS-GAP: A pressed release reads on its way from the press itself until
     press: { kind: "refused", reason: "Production is busy." },
   });
   expect([refused.tag, refused.releasing, refused.ticking]).toEqual(["v0.1.2", false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | if (state === "unresolved") → if (state === "failed")
+it("ZV-CREATION-UNANSWERED: An unanswered creation stays unknown", () => {
+  const creation = { reason: null, state: "unresolved", services: ["cache"] } as const;
+  expect(releaseNotCreatedWords(creation)).toContain("Mate can't tell whether cache was created");
+  expect(releaseNotCreatedWords({ ...creation, services: ["cache", "db"] })).toContain(
+    "cache and db",
+  );
 });

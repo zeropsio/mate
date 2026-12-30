@@ -8,7 +8,8 @@ import {
   type ReleaseGate,
 } from "@t3tools/client-runtime/zerops";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { Release } from "@t3tools/shared/hqRelease";
+import { Release } from "@t3tools/shared/hqRelease";
+import * as Schema from "effect/Schema";
 import type {
   HqNavigationAppReleases,
   HqNavigationChange,
@@ -530,4 +531,56 @@ it("PJ281: Whether HQ answered the releases is unread, answered or refused; brea
   expect(join({}).get("g1")?.releasesRead).toBe("unread");
   expect(join({ releasesRefused: new Set(["g1"]) }).get("g1")?.releasesRead).toBe("refused");
   expect(join({ releases: new Map([["g1", []]]) }).get("g1")?.releasesRead).toBe("answered");
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts | release.failure === undefined && → release.failure === null &&
+it("PJ-KEPT-RELEASE: A kept record without failure gives no stale act", () => {
+  const kept: Release = {
+    tag: "v0.3.0",
+    state: "approved",
+    sha: GIT_SHA,
+    by: "releaser",
+    at: GIT_AT,
+    reason: null,
+    effects: [],
+    tags: [],
+    rollbackOf: null,
+    standing: { word: "failed", at: GIT_AT, why: null, parts: [] },
+    entries: [{ service: "api", sha: GIT_SHA }],
+  };
+  const decode = Schema.decodeUnknownSync(Release);
+  const read = (...records: Release[]) =>
+    join({ releases: new Map([["g1", records.map((record) => decode(record))]]) }).get("g1");
+  const flow = read(kept);
+  expect(flow?.releases).toMatchObject([
+    { tag: kept.tag, word: "Deploy status unknown", rollBack: false, failedEntries: [] },
+  ]);
+  expect(flow?.releasesRead).toBe("answered");
+  const why = "api runs a version put there by hand";
+  const live = {
+    ...kept,
+    tag: "v0.2.0",
+    failure: null,
+    onItsWay: null,
+    standing: {
+      word: "live",
+      at: GIT_AT,
+      why: null,
+      parts: [{ service: "api", word: "left_out", why, job: null }],
+    },
+  };
+  expect(read(live)?.releases[0]).toMatchObject({
+    failure: null,
+    onItsWay: null,
+    word: "Live",
+    leftByHand: why,
+  });
+  const moving = {
+    ...kept,
+    failure: null,
+    onItsWay: { since: GIT_AT },
+    standing: { ...kept.standing!, word: "rolling" },
+  };
+  expect(read(moving, live)?.release.inFlight).toBe(kept.tag);
+  expect(read({ ...kept, standing: moving.standing }, live)?.release.inFlight).toBe(kept.tag);
 });

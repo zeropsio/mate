@@ -12,7 +12,6 @@ import { flowVerbKey } from "@t3tools/client-runtime/zerops";
 import {
   deployCauseOf,
   failedDeployOf,
-  notInZerops,
   releaseFailedJob,
   releaseNotCreated,
   stopFailedDeploys,
@@ -24,9 +23,7 @@ import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
 import { useAccountOrgId, useProjection } from "./accountData";
-import { useStopServices } from "./accountForge";
 import { useFlowVerbs, type FlowVerbOutcome } from "./flowVerbs";
-import { findInventoryProjectRef, useInventoryRead } from "./inventoryContext";
 import { useStopDeploymentsShown, type ZeropsProjectFlow } from "./projectFlows";
 import { useEnvironmentDeployHeld, useEnvironmentDeployOffer } from "./useChangeOffers";
 
@@ -105,12 +102,6 @@ export function useReleaseWayOut(
   const mayRunAgain = useEnvironmentDeployOffer()(projectId ?? "");
   const runAgainHeld = useEnvironmentDeployHeld()(projectId ?? "");
   const deployments = useStopDeploymentsShown();
-  const inventory = useInventoryRead();
-  const platform = useStopServices(
-    projectId !== undefined && inventory !== null
-      ? findInventoryProjectRef(inventory, projectId)
-      : null,
-  );
   const problems = useAppProblems(flow?.groupId);
   const finding = useReleaseFinding(flow, tag);
   const [outcome, setOutcome] = useState<FlowVerbOutcome>();
@@ -120,8 +111,6 @@ export function useReleaseWayOut(
     tier: "production",
     releases: flow.releases,
     services: production.services,
-    creationFailures: production.creationFailures,
-    missing: notInZerops({ recipeServices: production.recipeServices, platform }),
   });
   const failed = stopFailedDeploys({
     tier: "production",
@@ -155,7 +144,7 @@ export function useReleaseWayOut(
     mayRunAgain,
     runAgainHeld,
   };
-  if (again === undefined) return { facts, finding, runAgain: undefined };
+  if (again === undefined || again.label !== tag) return { facts, finding, runAgain: undefined };
   const { redeploys } = again;
   return {
     facts,

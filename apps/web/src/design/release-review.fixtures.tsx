@@ -1013,6 +1013,16 @@ const FAILED_JOBS = [
 const FAILED_57 = tagged57({
   standing: "failed",
   standingAt: minutesAgo(2),
+  failure: {
+    word: "failed",
+    at: minutesAgo(2),
+    why: null,
+    parts: [{ service: "app", why: "Build failed: npm ERR! missing script: build" }],
+    failed: ["app"],
+    uncreated: null,
+    last: true,
+    over: false,
+  },
   parts: [
     {
       service: "app",
@@ -1939,7 +1949,16 @@ const RELEASE_SHEETS = [
         tagged57({
           standing: "refused",
           standingAt: minutesAgo(3),
-          why: "api: Zerops refused the deploy token",
+          failure: {
+            word: "not_sent",
+            at: minutesAgo(3),
+            why: "api: Zerops refused the deploy token",
+            parts: [],
+            failed: [],
+            uncreated: null,
+            last: true,
+            over: false,
+          },
         }),
       ),
       press: { kind: "done" },
@@ -1949,7 +1968,22 @@ const RELEASE_SHEETS = [
   {
     id: "release-stalled-unknown",
     props: {
-      outcome: releaseOutcome57(tagged57({ standing: "not_known", standingAt: minutesAgo(3) })),
+      outcome: releaseOutcome57(
+        tagged57({
+          standing: "not_known",
+          standingAt: minutesAgo(3),
+          failure: {
+            word: "not_known",
+            at: minutesAgo(3),
+            why: null,
+            parts: [],
+            failed: [],
+            uncreated: null,
+            last: true,
+            over: false,
+          },
+        }),
+      ),
       press: { kind: "done" },
       over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
     },

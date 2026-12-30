@@ -267,7 +267,6 @@ export {
   type GroupEnvironmentRowInput,
   type GroupStopProject,
   type ReleaseCreation,
-  type ReleaseCreationFailure,
   type StageNotCreated,
 } from "./groupDeploys.ts";
 export {
@@ -281,7 +280,6 @@ export {
 } from "./groupHistory.ts";
 export {
   releaseCarriedToggleLabel,
-  releaseFailureIsOver,
   releaseTitle,
   reposCarried,
   releaseDescription,
@@ -385,7 +383,6 @@ export {
   holdReleaseFacts,
   releaseFacts,
   releaseFailure,
-  releaseFailureOf,
   releaseFollows,
   releaseStarted,
   releaseOutcomeOf,

@@ -12,17 +12,6 @@ import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import { liveRelease, releaseWentLive, type FlowReleaseRow } from "./release.ts";
 import { releaseFailure, type ReleaseFailure } from "./releaseFacts.ts";
 
-/** The services a release was to create in production and did not, by hostname. */
-const notCreated = (release: Pick<FlowReleaseRow, "effects" | "parts">): ReadonlyArray<string> =>
-  release.parts.flatMap(({ service, word }) =>
-    word === "failed" &&
-    release.effects.some(
-      (effect) => effect.kind === "create" && effect.service === service && effect.state !== "done",
-    )
-      ? [service]
-      : [],
-  );
-
 /** A failure's cause in a clause, as far as the flow knows it. */
 function causeOf(failure: ReleaseFailure): string | undefined {
   if (failure.kind === "deploy-failed" && failure.services.length > 0)
@@ -61,10 +50,9 @@ export function releaseEndedEvents(
       });
       continue;
     }
-    if (standing === "not_known" && release.verdict !== "refused") continue;
     const failure = releaseFailure(release);
-    if (failure === undefined) continue;
-    const missing = notCreated(release);
+    if (failure === undefined || failure.kind === "not-known") continue;
+    const missing = release.failure?.uncreated?.services ?? [];
     events.push({
       key: `release-ended:${tag}:failed`,
       tag,

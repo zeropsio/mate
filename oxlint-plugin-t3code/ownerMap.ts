@@ -2339,15 +2339,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "projectFlow",
       "productionStanding",
       "releaseFacts",
-      "releaseFailureIsOver",
       "releaseStep",
       "flowReleaseOf",
+      "lastReleaseFailure",
       "liveRelease",
       "releaseMoment",
       "rollBackTags",
       "rollBackTarget",
     ],
-    derive: ["releaseFailureOf", "releaseFailure"],
+    derive: ["releaseFailure"],
     restricted: ["releaseFailureWords"],
     inputs: {
       reader: `${RUNTIME}/releaseFacts.ts`,
@@ -2362,7 +2362,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseServicePlan",
       "ReleaseVaultGap",
     ],
-    read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseStep, flowReleaseOf, liveRelease, or releaseMoment; a row's `word` is its one word",
+    read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseStep, flowReleaseOf, liveRelease, or releaseMoment; a row's `word` is its one word, its `failure` HQ's answer of how it did not go live",
   },
   {
     // One call may deploy several services: each has its own card, dock line and end, or none yet.

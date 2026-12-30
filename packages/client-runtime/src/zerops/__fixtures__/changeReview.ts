@@ -408,7 +408,7 @@ export const releaseOutcome57 = (tagged: FlowReleaseRow) =>
   releaseOutcomeOf({
     tagged,
     releasing: true,
-    stalled: tagged.standing === "refused" || tagged.standing === "not_known",
+    stalled: tagged.failure?.word === "not_sent" || tagged.failure?.word === "not_known",
     pressing: false,
     tag: "v0.1.57",
     clockMs: NOW,

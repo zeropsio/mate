@@ -16,11 +16,13 @@
 
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import type { HqReleaseFailure } from "@t3tools/shared/hqRelease";
+import { creationReason } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
 import {
   liveRelease,
   releaseMoment,
-  releaseOpen,
+  releaseMoving,
   type FlowReleaseRow,
   type ReleaseComparison,
 } from "./release.ts";
@@ -144,7 +146,7 @@ export function releaseFollows(input: {
   const pinned = input.press.kind === "refused" ? undefined : input.held?.tag;
   // The offer may still name a release whose deploy ended: a review opened afresh is the next one's.
   const named = input.releases.find((entry) => entry.tag === input.inFlight);
-  const onItsWay = named === undefined || releaseOpen(named.standing) ? input.inFlight : undefined;
+  const onItsWay = named === undefined || releaseMoving(named) ? input.inFlight : undefined;
   const tag = input.made ?? pinned ?? onItsWay ?? input.suggestion;
   const tagged = input.releases.find((entry) => entry.tag === tag);
   const releasing =
@@ -163,8 +165,10 @@ export function releaseFollows(input: {
   const stalled =
     releasing &&
     superseded === undefined &&
-    tagged?.verdict === "approved" &&
-    (tagged.standing === "refused" || tagged.standing === "not_known");
+    tagged !== undefined &&
+    (tagged.failure?.word === "not_sent" ||
+      tagged.standing === "not_known" ||
+      tagged.failure?.word === "not_known");
   return {
     tag,
     tagged,
@@ -172,9 +176,7 @@ export function releaseFollows(input: {
     stalled,
     superseded,
     ticking:
-      releasing &&
-      superseded === undefined &&
-      (tagged === undefined || releaseOpen(tagged.standing)),
+      releasing && superseded === undefined && (tagged === undefined || releaseMoving(tagged)),
   };
 }
 
@@ -319,7 +321,7 @@ export interface ReleaseFailure {
   readonly at: string | undefined;
   /**
    * HQ's words for it: the reason of each part that did not go live, prefixed with its service
-   * where several gave one, else the release's (`FlowRelease.why`). None where HQ recorded none.
+   * where several gave one, else the release's (`failure.why`). None where HQ recorded none.
    */
   readonly error: string | undefined;
   /** The services whose deploys failed, by the order the release lists them. */
@@ -331,64 +333,56 @@ export interface ReleaseFailure {
  * still on its way. The one derivation every surface that says a release failed reads.
  */
 export function releaseFailure(release: FlowReleaseRow): ReleaseFailure | undefined {
-  if (release.verdict === "refused")
-    return {
-      tag: release.tag,
-      kind: "refused",
-      at: release.taggedAt,
-      error: wordsOf(release.detail),
-      services: [],
-    };
-  const { standing } = release;
-  // One a failure left out beside it says its reason too.
-  const missed = (word: string) =>
-    word === standing || (standing === "failed" && word === "refused");
-  if (standing !== "failed" && standing !== "refused" && standing !== "not_known") return undefined;
-  const reasons = release.parts.flatMap(({ service, word, why }) => {
-    const reason = missed(word) ? wordsOf(why ?? undefined) : undefined;
-    return reason === undefined ? [] : [{ service, reason }];
-  });
+  const { failure, tag } = release;
+  if (failure == null) {
+    return failure === undefined && release.standing === "not_known"
+      ? { tag, kind: "not-known", at: undefined, error: undefined, services: [] }
+      : undefined;
+  }
+  const error =
+    failure.uncreated === null
+      ? failureReasons(failure)
+      : [releaseNotCreatedWords(failure.uncreated), creationReason(failure.uncreated.reason)]
+          .filter(Boolean)
+          .join(" ");
   return {
-    tag: release.tag,
-    kind:
-      standing === "failed" ? "deploy-failed" : standing === "refused" ? "stalled" : "not-known",
-    at: release.standingAt,
-    error:
-      reasons.length > 1
-        ? reasons.map(({ service, reason }) => `${service}: ${reason}`).join("; ")
-        : (reasons[0]?.reason ?? wordsOf(release.why)),
-    services:
-      standing === "failed" ? release.failedEntries.map((failedEntry) => failedEntry.service) : [],
+    tag,
+    kind: FAILURE_KIND[failure.word],
+    at: failure.at ?? undefined,
+    error,
+    services: failure.failed,
   };
 }
 
-/**
- * The newest release that did not go through (`releaseFailure`), among the ones newer than the
- * release production runs (`stopFailedDeploy`'s rule): an older failure is history. One HQ
- * recorded no deploy of says nothing here: nobody can act on it.
- */
-export function releaseFailureOf(
-  /** Newest first. */
-  releases: ReadonlyArray<FlowReleaseRow>,
-): ReleaseFailure | undefined {
-  const live = releases.findIndex((release) => release.standing === "live");
-  const newer = live === -1 ? releases : releases.slice(0, live);
-  for (const release of newer) {
-    if (release.standing === "not_known" && release.parts.length === 0) continue;
-    const failure = releaseFailure(release);
-    if (failure !== undefined) return failure;
-  }
-  return undefined;
+export function releaseNotCreatedWords({
+  services,
+  state,
+}: NonNullable<HqReleaseFailure["uncreated"]>) {
+  const names = services.length === 0 ? "a service it needs" : listWords(services);
+  if (state === "unresolved")
+    return `Mate can't tell whether ${names} ${services.length > 1 ? "were" : "was"} created.`;
+  return `${names} could not be created in production.`;
 }
+
+function failureReasons(failure: HqReleaseFailure) {
+  const reasons = failure.parts.flatMap(({ service, why }) =>
+    why === null ? [] : [{ service, reason: why }],
+  );
+  return reasons.length > 1
+    ? reasons.map(({ service, reason }) => `${service}: ${reason}`).join("; ")
+    : (reasons[0]?.reason ?? failure.why ?? undefined);
+}
+
+const FAILURE_KIND = {
+  failed: "deploy-failed",
+  refused: "refused",
+  not_sent: "stalled",
+  not_known: "not-known",
+} as const;
 
 /** No part of it failed: HQ ended it with some of it not live, or cannot tell how it ended. */
 const endedUnlanded = ({ kind }: ReleaseFailure): boolean =>
   kind === "stalled" || kind === "not-known";
-
-const wordsOf = (text: string | undefined): string | undefined => {
-  const trimmed = text?.trim();
-  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
-};
 
 /**
  * One look at a release's review: where its tag stands, the facts to hold, and the facts shown.

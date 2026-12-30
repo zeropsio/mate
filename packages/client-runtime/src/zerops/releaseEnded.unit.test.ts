@@ -35,7 +35,7 @@ it("ZV384: The conversation can replay a release that was live, each at the mome
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/releaseEnded.ts | effect.service === service && effect.state !== "done", → effect.service === service,
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.failure?.uncreated?.services ?? [] → failure.services
 it("ZV-ENDED-CAUSE: A release that failed says first the service it could not create, else the services that did not deploy, a created one included, and names what production still ran; breaks: a release whose new service could not be created blames the deploys HQ refused because of it, or a failed build of a created one reads could not be created", () => {
   const live = release("v0.1.0", {});
   const cause = (over: Partial<FlowReleaseRow>) =>
@@ -44,16 +44,31 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
     );
   const parts = [
     { service: "cache", word: "failed", why: "quota", job: "1" },
-    { service: "app", word: "refused", why: "not created", job: "2" },
+    { service: "app", word: "refused", why: null, job: "2" },
   ];
+  const failed = (services: ReadonlyArray<string>, why: string) => ({
+    word: "failed" as const,
+    at: null,
+    why,
+    parts: services.map((service) => ({ service, why })),
+    failed: services,
+    uncreated: null,
+    over: false,
+    last: true,
+  });
   const created = cause({
     parts,
     effects: [{ kind: "create", service: "cache", state: "failed" }],
+    failure: {
+      ...failed(["app"], "quota"),
+      uncreated: { services: ["cache"], state: "failed", reason: "quota" },
+    },
   });
   const deployed = cause({
     effects: [{ kind: "create", service: "app", state: "done" }],
     parts: [{ service: "app", word: "failed", why: "npm ci exited 1", job: "2" }],
     failedEntries: live.entries,
+    failure: failed(["app"], "npm ci exited 1"),
   });
   expect(
     [created, deployed].map((event) => [event?.outcome, event?.cause, event?.stillRuns]),

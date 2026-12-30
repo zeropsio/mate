@@ -11,7 +11,6 @@ import {
   flowVerbKey,
   flowVerbLabel,
   RELEASE_DIDNT_GO_LIVE,
-  releaseFailureIsOver,
   releaseMoment,
   type FlowPullRequest,
   type FlowReleaseRow,
@@ -329,7 +328,6 @@ export interface ReleaseRunSummary {
  */
 export function ReleaseRunRow({
   release,
-  every,
   groupId,
   pending,
   summary,
@@ -340,8 +338,6 @@ export function ReleaseRunRow({
   backTo,
 }: {
   readonly release: FlowReleaseRow;
-  /** Every release, newest first: a failure is over once a live one came after it. */
-  readonly every: ReadonlyArray<FlowReleaseRow>;
   readonly groupId: string;
   /** The verbs under way (`flowVerbKey`): a release rolling back holds its press. */
   readonly pending: ReadonlySet<string>;
@@ -355,7 +351,7 @@ export function ReleaseRunRow({
 }) {
   const live = release.standing === "live";
   const tone = releaseRowTone(release);
-  const over = tone !== "ok" && releaseFailureIsOver(release, every);
+  const over = tone !== "ok" && release.failure?.over === true;
   const rollingBack = pending.has(flowVerbKey({ kind: "roll-back", groupId, tag: release.tag }));
   const rolledBackBy =
     release.rollbackOf === undefined || release.by === undefined ? undefined : nameOf?.(release.by);

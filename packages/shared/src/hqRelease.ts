@@ -247,12 +247,32 @@ export const HqReleaseStanding = Schema.Struct({
 });
 export type HqReleaseStanding = typeof HqReleaseStanding.Type;
 
+export const HqReleaseFailure = Schema.Struct({
+  word: Schema.Literals(["failed", "refused", "not_sent", "not_known"]),
+  at: Schema.NullOr(Schema.String),
+  why: Schema.NullOr(Schema.String),
+  parts: Schema.Array(Schema.Struct({ service: Schema.String, why: Schema.NullOr(Schema.String) })),
+  failed: Schema.Array(Schema.String),
+  uncreated: Schema.NullOr(
+    Schema.Struct({
+      services: Schema.Array(Schema.String),
+      state: Schema.Literals(["failed", "refused", "unresolved"]),
+      reason: Schema.NullOr(Schema.String),
+    }),
+  ),
+  over: Schema.Boolean,
+  last: Schema.Boolean,
+});
+export type HqReleaseFailure = typeof HqReleaseFailure.Type;
+
 /**
  * A release as HQ records it: its name, the recipe repository's `main` head it tags, what it lists,
  * who asked for it and when, HQ's verdict — the reason beside a refusal, none beside an approval —
  * and, for a rollback, the release it goes back to.
  */
 export const Release = Schema.Struct({
+  failure: Schema.optionalKey(Schema.NullOr(HqReleaseFailure)),
+  onItsWay: Schema.optionalKey(Schema.NullOr(Schema.Struct({ since: Schema.String }))),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   tag: ReleaseTag,
   sha: Sha,

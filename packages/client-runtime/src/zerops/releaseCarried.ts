@@ -91,18 +91,6 @@ const changeKey = (change: { readonly number: number }) => change.number;
 const failed = ({ standing, verdict }: Listed) =>
   standing === "failed" || standing === "refused" || verdict !== "approved";
 
-/**
- * Whether a release's failure is over: it didn't go live, and a newer release is live. It is then
- * history, said quietly; only a failure with nothing live after it keeps its pill. `every` is the
- * production's releases, newest first.
- */
-export function releaseFailureIsOver(release: Listed, every: ReadonlyArray<Listed>): boolean {
-  if (!failed(release) && release.standing !== "not_known") return false;
-  const at = every.findIndex((each) => each.tag === release.tag);
-  const live = every.findIndex((each) => each.standing === "live");
-  return at !== -1 && live !== -1 && live < at;
-}
-
 /** What a release is titled by among the others. */
 type ReleaseTitle =
   /** It carries exactly the changes of the release before it, which didn't go live. */

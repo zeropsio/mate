@@ -1224,7 +1224,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const steps =
     props.steps ?? (offered || outcome.kind === "releasing" ? RELEASE_STEPS_AHEAD : NO_STEPS);
   const stop = releaseStopReason(props.progress);
-  const stopReason = stop?.reason;
+  const stopReason =
+    outcome.kind === "failed" || outcome.kind === "stalled"
+      ? (outcome.error ?? (outcome.kind === "failed" ? outcome.detail : undefined))
+      : stop?.reason;
   const vaultReading = offered && props.gate.allowed && props.values?.state === "reading";
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;

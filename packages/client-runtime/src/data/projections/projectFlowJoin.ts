@@ -51,7 +51,7 @@ import {
   type GitReleaseReviewFacts,
   isReleaseTag,
   liveRelease,
-  releaseOpen,
+  releaseMoving,
   runsNewerParts,
 } from "../../zerops/release.ts";
 import { productionCommit } from "../../zerops/serviceRun.ts";
@@ -558,7 +558,7 @@ function projectFlow(
   const inFlight =
     offeredInFlight !== undefined && !releaseList.some((entry) => entry.tag === offeredInFlight)
       ? offeredInFlight
-      : releaseList.find((entry) => releaseOpen(entry.standing))?.tag;
+      : releaseList.find(releaseMoving)?.tag;
   // Known once HQ has told the environments: an application holds a production in whatever state
   // HQ records it, and one with none has nothing to release to, nor to roll back.
   const hasProduction =

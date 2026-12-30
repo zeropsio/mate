@@ -71,8 +71,6 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
       services: [],
       versions: new Map(),
     });
-    if (expected.state === "not-known")
-      expect(row?.creationFailures).toEqual([{ tag: "v0.1.0", ...expected, services: ["app"] }]);
     expect(row?.releaseCreations).toEqual([
       {
         tag: "v0.1.0",

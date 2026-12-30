@@ -382,11 +382,12 @@ export const releaseWentLive = (standing: ReleaseStandingWord): boolean =>
  * of it began; when it was made where it did not go live.
  */
 export const releaseMoment = (
-  release: Pick<FlowRelease, "standing" | "standingAt" | "taggedAt">,
+  release: Pick<FlowRelease, "standing" | "standingAt" | "taggedAt" | "onItsWay">,
 ): string =>
-  releaseWentLive(release.standing) || releaseOpen(release.standing)
+  release.onItsWay?.since ??
+  (releaseWentLive(release.standing) || releaseOpen(release.standing)
     ? (release.standingAt ?? release.taggedAt)
-    : release.taggedAt;
+    : release.taggedAt);
 
 /** What a release's row says where HQ sent none of what did not go live. */
 export const RELEASE_DIDNT_GO_LIVE = "Didn't go live";
@@ -435,15 +436,17 @@ export const effectsWithReasons = (
 
 /** A release as HQ records it, as the flow lists it: approved or refused, and when it was made. */
 export function flowReleaseOf(release: Release): FlowRelease {
+  const standing = standingWordOf(release.standing);
   const entries = release.entries.map(({ service, sha }) => ({ service, commit: sha }));
   return {
     ...(release.problems === undefined ? {} : { problems: release.problems }),
     tag: release.tag,
     verdict: release.state,
-    detail: release.reason ?? undefined,
-    standing: standingWordOf(release.standing),
+    detail: release.failure?.word === "refused" ? (release.failure.why ?? undefined) : undefined,
+    standing,
+    failure: release.failure,
+    onItsWay: release.onItsWay,
     ...(release.standing?.at == null ? {} : { standingAt: release.standing.at }),
-    ...(release.standing?.why == null ? {} : { why: release.standing.why }),
     parts: release.standing?.parts ?? NO_PARTS,
     line: entries.map((entry) => `${entry.service} ${shortCommit(entry.commit)}`).join(" · "),
     entries,
@@ -467,8 +470,8 @@ export interface FlowRelease {
    * ended.
    */
   readonly standingAt?: string | undefined;
-  /** HQ's reason for a release that did not go live. */
-  readonly why?: string | undefined;
+  readonly failure?: Release["failure"];
+  readonly onItsWay?: Release["onItsWay"];
   /** Where each service it lists, creates or leaves out stands; none where HQ delivered nothing. */
   readonly parts: ReadonlyArray<ReleaseStandingPart>;
   readonly problems?: Release["problems"] | undefined;
@@ -519,6 +522,17 @@ function leftByHandOf({ entries, parts }: Pick<FlowRelease, "entries" | "parts">
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
+
+export const releaseMoving = (release: FlowRelease): boolean =>
+  release.onItsWay === undefined ? releaseOpen(release.standing) : release.onItsWay !== null;
+
+/** A kept answer with an unknown end cannot give an older page a current failure. */
+export function lastReleaseFailure(releases: ReadonlyArray<FlowReleaseRow>) {
+  if (releases.some(releaseMoving)) return undefined;
+  const newest = releases[0];
+  if (newest?.failure === undefined && newest?.standing === "not_known") return undefined;
+  return releases.find(({ failure }) => failure?.last === true && !failure.over);
+}
 
 /** The release production runs, by HQ's word. */
 export const liveRelease = <R extends Pick<FlowRelease, "standing">>(
@@ -631,6 +645,10 @@ export function releaseRow(
   live: Pick<FlowRelease, "entries"> | undefined,
   { mixed = false, older = false } = {},
 ): FlowReleaseRow {
+  const unanswered =
+    release.failure === undefined &&
+    !releaseWentLive(release.standing) &&
+    !releaseOpen(release.standing);
   const missed = release.standing === "failed" || release.standing === "refused";
   const running =
     missed || release.standing === "not_known" ? entriesAt(release, "live") : NO_ENTRIES;
@@ -639,12 +657,15 @@ export function releaseRow(
     ...release,
     line:
       release.verdict === "refused" && release.detail !== undefined ? release.detail : release.line,
-    word: releaseWord(release),
+    standing: unanswered ? "not_known" : release.standing,
+    word: unanswered ? RELEASE_STATUS_UNKNOWN : releaseWord(release),
     rollBack:
       (release.standing === "live" && mixed) ||
       ((release.standing === "was_live" || (release.standing === "not_known" && older)) &&
         !release.entries.every((entry) => listsCommit(live?.entries ?? NO_ENTRIES, entry))),
-    failedEntries: missed ? entriesAt(release, "failed", "refused") : NO_ENTRIES,
+    failedEntries: release.entries.filter(({ service }) =>
+      release.failure?.failed.includes(service),
+    ),
     ...(running.length === 0 ? {} : { running }),
     ...(leftByHand === undefined ? {} : { leftByHand }),
   };

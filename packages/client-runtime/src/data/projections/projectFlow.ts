@@ -5,8 +5,8 @@ import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
 import { appRecipeOf, flowReleaseOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
-import { readyGitPreflight } from "../../zerops/release.ts";
-import { releaseFailureOf, type ReleaseFailure } from "../../zerops/releaseFacts.ts";
+import { readyGitPreflight, lastReleaseFailure } from "../../zerops/release.ts";
+import { releaseFailure as failureWords, type ReleaseFailure } from "../../zerops/releaseFacts.ts";
 import {
   RELEASE_STEPS_AHEAD,
   releaseMeter,
@@ -311,7 +311,11 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const productionEnvironment = stops?.environments.find(({ tier }) => tier === "production");
     const rollout = productionEnvironment?.release;
     const requester = rollout?.tag === inFlight ? rollout?.requestedBy : undefined;
-    const releaseFailure = releaseFailureOf(flow.releases);
+    const last = inFlight === undefined ? lastReleaseFailure(flow.releases) : undefined;
+    const newest = flow.releases[0];
+    const stopped =
+      last ?? (inFlight === undefined && newest?.failure === undefined ? newest : undefined);
+    const releaseFailure = stopped === undefined ? undefined : failureWords(stopped);
     const live = liveRelease(flow.releases);
     const productionRelease: ProductionStandingInput | undefined =
       inFlight !== undefined

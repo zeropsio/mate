@@ -51,8 +51,25 @@ it("ZV-STANDING-WORD: A release stands where HQ's word says, and one HQ says not
 
 // witness: packages/client-runtime/src/zerops/release.ts |       return release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE; →       return "Refused";
 it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word, a roll back on its way as a roll back, and a release HQ refused to make apart from one whose deploys it refused; breaks: an approved release HQ could not deploy reads as one somebody refused", () => {
-  const word = (standing: ReleaseStandingWord, over: Partial<FlowRelease> = {}) =>
-    releaseRow(release("v0.1.1", [], { standing, ...over }), undefined).word;
+  const word = (standing: ReleaseStandingWord, over: Partial<FlowRelease> = {}) => {
+    const failure =
+      standing === "failed" || standing === "refused"
+        ? {
+            word:
+              standing === "refused" && over.verdict !== "refused"
+                ? ("not_sent" as const)
+                : standing,
+            at: null,
+            why: null,
+            parts: [],
+            failed: [],
+            uncreated: null,
+            last: true,
+            over: false,
+          }
+        : null;
+    return releaseRow(release("v0.1.1", [], { standing, failure, ...over }), undefined).word;
+  };
   expect([
     word("waiting"),
     word("rolling"),
@@ -83,10 +100,24 @@ it("ZV-ROW-RUNNING: A release whose deploy failed, or ended unknown, lists the c
     { service: "web", commit: WEB },
     { service: "mail", commit: OLD },
   ];
-  const row = (words: ReadonlyArray<string>, standing: ReleaseStandingWord = "failed") =>
+  const row = (
+    words: ReadonlyArray<string>,
+    failed: readonly string[],
+    standing: ReleaseStandingWord = "failed",
+  ) =>
     releaseRow(
       release("v0.1.1", entries, {
         standing,
+        failure: {
+          word: standing === "failed" ? "failed" : "not_known",
+          at: null,
+          why: null,
+          parts: [],
+          failed,
+          uncreated: null,
+          last: true,
+          over: false,
+        },
         parts: entries.map(({ service }, index) => ({
           service,
           word: words[index]!,
@@ -98,9 +129,9 @@ it("ZV-ROW-RUNNING: A release whose deploy failed, or ended unknown, lists the c
     );
   expect(
     [
-      row(["live", "live", "failed"]),
-      row(["failed", "refused", "failed"]),
-      row(["live", "not_known", "not_known"], "not_known"),
+      row(["live", "live", "failed"], ["mail"]),
+      row(["failed", "refused", "failed"], ["api", "web", "mail"]),
+      row(["live", "not_known", "not_known"], [], "not_known"),
     ].map(({ running, failedEntries }) => [
       running?.map(({ service }) => service),
       failedEntries.map(({ service }) => service),

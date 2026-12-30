@@ -8,8 +8,8 @@ import { ownerMapSeeds } from "./check-guard-exceptions.ts";
 const webPath = "apps/web/src/components/ReleaseCard.tsx";
 const releaseCode = `
   import type { Release as ReleaseRecord } from "@t3tools/shared/hqRelease";
-  import { releaseFailureOf as computeFailure } from "@t3tools/client-runtime/zerops/releases";
-  function releaseFailure() { return releaseFailureOf(release); }
+  import { releaseFailure as computeFailure } from "@t3tools/client-runtime/zerops/releases";
+  function releaseFailure() { return releaseFailure(release); }
   const mayRollBack = release.rollBack;
 `;
 
@@ -82,12 +82,12 @@ it("GA24: A ledgered owner map finding covers one occurrence and cannot hide ano
   const entry: ExceptionEntry = {
     path: webPath,
     kind: "derive-use",
-    fingerprint: "call releaseFailureOf",
+    fingerprint: "call releaseFailure",
     owner: "release failure",
     reason: "The existing caller reads the release facts directly",
     expires: "owner-map",
   };
-  const source = "releaseFailureOf(release);";
+  const source = "releaseFailure(release);";
   expect(findings(webPath, source, [entry])).toEqual([]);
   expect(findings(webPath, `${source}\n${source}`, [entry])).toMatchObject([
     { kind: "derive-use", fingerprint: entry.fingerprint, ledgered: false },
@@ -154,7 +154,7 @@ it("GA37: The owner map ledger admits new exceptions only for a name its base ma
       [
         entry("service.subdomainAccess"),
         entry("publicRouting"),
-        entry("call releaseFailureOf", "derive-use"),
+        entry("call releaseFailure", "derive-use"),
       ],
       baseMap,
     ),
@@ -270,7 +270,7 @@ it("GA-CREWDIGEST: Only the digest reader may join its three lists. Snapshots an
 // witness: oxlint-plugin-t3code/ownerMapView.ts | if (words.has(name) && refused(value)) picked.set(name, value); → if (refused(value)) picked.set(name, value);
 it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand in it, a joined name included; breaks: every landing that adds a line to the map has the whole client linted again", () => {
   const answer = ownerMapAnswer(webPath, releaseCode);
-  expect(answer).toContain("releaseFailureOf");
+  expect(answer).toContain("releaseFailure");
   expect(answer).toContain("FlowReleaseRow.rollBack");
   expect(answer).not.toContain("crewRunStanding");
   expect(ownerMapAnswer(webPath, `read.fact("hqApp" + "Detail", id);`)).toContain(

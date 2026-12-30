@@ -9,7 +9,8 @@
 import { firstDeployLine, type FirstDeploy } from "../stopComing.ts";
 import type { ProductionChipEvidence } from "../work/placeLine.ts";
 import type { GroupEnvironmentTier } from "../groupEnvironments.ts";
-import type { ReleaseCreationFailure } from "../groupDeploys.ts";
+import type { GitDelivery } from "../gitDelivery.ts";
+import { releaseNotCreatedWords, type ReleaseFailure } from "../releaseFacts.ts";
 import {
   deployedVersion,
   environmentRowDisplay,
@@ -22,7 +23,7 @@ import { type HqJob, jobMayRunAgain } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
-import type { TierStop } from "@t3tools/shared/hqRelease";
+import type { HqReleaseFailure, TierStop } from "@t3tools/shared/hqRelease";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { changesNotLive } from "../projectAttention.ts";
 import { UNTOLD_WORDS } from "../phaseWords.ts";
@@ -30,7 +31,13 @@ import { otherVersions, otherVersionWords, serviceRun } from "../serviceRun.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit, shortCommit } from "../versionName.ts";
-import { RELEASE_NOTHING_NEW_ON_MAIN, type FlowReleaseRow } from "../release.ts";
+import {
+  releaseInFlightReason,
+  RELEASE_NOTHING_NEW_ON_MAIN,
+  lastReleaseFailure,
+  releaseUnknownWords,
+  type FlowReleaseRow,
+} from "../release.ts";
 import {
   NOTHING_DEPLOYED,
   stopView,
@@ -58,12 +65,6 @@ export interface StopVerdict {
    * carries no verb of its own (a release whose services were not created, `releaseNotCreated`).
    */
   readonly reviewNext?: true;
-  /** The deploy that failed, on a place whose sentence says something worse of it (down, stopped). */
-  readonly deploy?: string | undefined;
-  /** What the deploy key stops, on such a place. */
-  readonly key?: string | undefined;
-  /** HQ's own words for the cause the sentence names, where it recorded some. */
-  readonly why?: string | undefined;
   /**
    * A Stage still being made (`stageBeingMade`): its page says that one state and nothing a
    * running Stage says (the changes waiting on it, its deploys) until it runs.
@@ -78,12 +79,8 @@ export interface StopVerdict {
  * code without that service, so the way out is a new release.
  */
 interface ReleaseNotCreated {
-  readonly state: ReleaseCreationFailure["state"];
   readonly tag: string;
-  /** The declared services production still lacks, by hostname (`notInZerops`). */
-  readonly missing: ReadonlyArray<string>;
-  /** HQ's words for how the creation ended, where it still lists its record of it. */
-  readonly reason: string | undefined;
+  readonly creation: NonNullable<HqReleaseFailure["uncreated"]>;
   /** Whether any service of the release was deployed all the same. */
   readonly deployed: boolean;
 }
@@ -231,6 +228,7 @@ export function stopVerdict(input: {
   readonly view: StopView;
   /** The stop's failed deploys, one per part (`stopFailedDeploys`). */
   readonly failed: ReadonlyArray<StopFailure>;
+  readonly releaseFailure?: ReleaseFailure | undefined;
   /** Changes merged to main that production does not run. */
   readonly waiting: number;
   /** Whether that is only how many at least: HQ stopped counting (`movedCount`). */
@@ -320,14 +318,14 @@ export function stopVerdict(input: {
     };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
   // refusal of each deploy that followed says nothing more, so no part is named.
-  if (chip.state === "failed" && input.notCreated !== undefined) {
-    const { tag, reason, deployed } = input.notCreated;
-    if (input.notCreated.state === "not-known")
+  if (input.notCreated !== undefined) {
+    const { tag, creation, deployed } = input.notCreated;
+    const words = input.releaseFailure?.error ?? releaseNotCreatedWords(creation);
+    if (creation.state === "unresolved")
       return {
         tone: "off",
-        text,
-        detail: reason,
-        verb: null,
+        text: words,
+        ...quiet,
         reviewNext: true,
       };
     const runs = view.version?.label;
@@ -342,15 +340,58 @@ export function stopVerdict(input: {
           : `${runs} still runs, and nothing was deployed.`;
     return {
       tone: "failed",
-      text: `${releaseNotCreatedWords(input.notCreated)}.`,
+      text: `${tag} didn't go live: ${words}`,
       detail: still,
       verb: null,
       reviewNext: true,
-      ...(reason === undefined ? {} : { why: reason }),
     };
   }
-  const said = chip.state === "failed" ? failedDeploysSaid(input.failed) : undefined;
-  if (said !== undefined) return { tone: "failed", ...said };
+  const [first, ...more] = input.failed;
+  const failure = input.releaseFailure;
+  if (first === undefined && failure !== undefined) {
+    const unknown = failure.kind === "not-known";
+    return {
+      tone: unknown ? "off" : "failed",
+      text: unknown
+        ? releaseUnknownWords(failure.tag)
+        : failure.kind === "refused"
+          ? `${failure.tag} was refused`
+          : `${failure.tag} didn't go live`,
+      detail: failure.error,
+      verb: null,
+      reviewNext: true,
+    };
+  }
+  if (first !== undefined && more.length > 0) {
+    // Several parts failed: each row says its own commit, words and *Run again*.
+    const labels = new Set(input.failed.map((entry) => entry.label));
+    const services = listWords(input.failed.map((entry) => entry.service));
+    return {
+      tone: "failed",
+      text: oneOrMany(
+        labels.size,
+        `The deploy of ${first.label} failed on ${services}.`,
+        `The deploys failed on ${services}.`,
+      ),
+      verb: null,
+      detail: failure?.error,
+    };
+  }
+  if (first !== undefined) {
+    const { label, service, running, redeploy, message, mayRunAgain } = first;
+    // HQ's words for why say more than what still runs, which the service's row says too.
+    return {
+      tone: "failed",
+      text: `The deploy of ${label} failed on ${service}.`,
+      detail:
+        failure?.error ??
+        message ??
+        (running === undefined
+          ? undefined
+          : withSince(`${running.label} still runs`, running.since)),
+      verb: redeploy !== undefined && mayRunAgain ? { kind: "run-again" } : null,
+    };
+  }
   const releaseVerb =
     tier === "production" &&
     (input.waiting > 0 || input.untold.length > 0) &&
@@ -833,95 +874,27 @@ function beforeRefusedRelease(
     : { ...rest, deploy: { latest: deploy.live, live: deploy.live } };
 }
 
-/**
- * A production's newest release HQ took and that did not go live, newer than the one it runs. One
- * whose standing HQ does not know counts only where the end of its creation is what is not known.
- */
-function failedRelease(
-  releases: ReadonlyArray<FlowReleaseRow>,
-  creationFailures: ReadonlyArray<ReleaseCreationFailure> = [],
-): FlowReleaseRow | undefined {
-  const live = releases.findIndex((release) => release.standing === "live");
-  const newer = live === -1 ? releases : releases.slice(0, live);
-  return newer.find(
-    ({ tag, verdict, standing }) =>
-      verdict === "approved" &&
-      (standing === "failed" ||
-        standing === "refused" ||
-        (standing === "not_known" &&
-          creationFailures.some((entry) => entry.tag === tag && entry.state === "not-known"))),
-  );
-}
-
-/**
- * Whether a production's failed release is one that created nothing it needed
- * (`ReleaseNotCreated`): HQ still lists the creation that ended without going live, or it refused
- * every deploy of the release at its one try while production lacks a service its tier declares.
- * A build that failed is a plain deploy failure, asked again as it always was.
- */
+/** Only the release record says which services HQ tried to create. */
 export function releaseNotCreated(input: {
   readonly tier: GroupEnvironmentTier;
-  /** The group's releases, newest first. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   readonly services: ReadonlyArray<EnvironmentServiceState>;
-  readonly creationFailures: ReadonlyArray<ReleaseCreationFailure> | undefined;
-  /** The services the tier declares and production lacks (`notInZerops`). */
-  readonly missing: ReadonlyArray<string>;
 }): ReleaseNotCreated | undefined {
   if (input.tier !== "production") return undefined;
-  const failed = failedRelease(input.releases, input.creationFailures);
-  if (failed === undefined) return undefined;
+  const failed = lastReleaseFailure(input.releases);
+  const creation = failed?.failure?.uncreated;
+  if (failed === undefined || creation == null) return undefined;
   const { tag } = failed;
-  const creation = input.creationFailures?.find((entry) => entry.tag === tag);
-  if (creation === undefined && !(failed.standing === "refused" && input.missing.length > 0))
-    return undefined;
   const deployed = input.services.some(({ deploy }) =>
     [deploy?.latest, deploy?.live].some(
       (job) =>
         job != null && deployStand(job) === "live" && job.cause === "release" && job.ref === tag,
     ),
   );
-  // Use the attempted creation's recorded services when HQ supplies them. The current missing
-  // services come from the tier's declarations and Zerops' inventory.
-  const named = creation?.services ?? [];
-  return {
-    tag,
-    state: creation?.state ?? "failed",
-    missing: named.length > 0 ? named : input.missing,
-    reason: creation?.reason,
-    deployed,
-  };
+  return { tag, creation, deployed };
 }
 
-/**
- * A release that put nothing live for want of a service, cause first and without its full stop:
- * "v0.1.5 didn't go live: db could not be created in production". The place's page says it as its
- * one sentence (`stopVerdict`), the project's line as the caption of the segment before production.
- */
-export function releaseNotCreatedWords(
-  notCreated: Pick<ReleaseNotCreated, "tag" | "missing">,
-): string {
-  const { tag, missing } = notCreated;
-  const lacked =
-    missing.length === 0
-      ? "a service it needs could not be created in production"
-      : `${listWords(missing)} could not be created in production`;
-  return `${tag} didn't go live: ${lacked}`;
-}
-
-/**
- * The deploys of the stop that failed, one per part, by hostname.
- *
- * A production's are those of the newest release whose deploy failed and that is newer than the
- * one it runs (`FlowReleaseRow.failedEntries`): a release that failed never becomes what a service
- * runs, so its failure sits on a commit none of the stop's rows carries, and the service runs on
- * what it ran. A release that failed before the live one is history.
- *
- * Otherwise — and always on a stage — each service whose newest deploy HQ records as failed: it
- * names that commit, and what the service still runs, where that is another one.
- *
- * Each is asked again (`redeploy`) only while it is the service's newest deploy and failed.
- */
+/** Production follows HQ's failure. A Stage follows each service's newest failed deploy. */
 export function stopFailedDeploys(input: {
   readonly tier: GroupEnvironmentTier;
   /** The stop's service rows, or only what this reads of them (`failedDeployOf` for `failed`). */
@@ -929,28 +902,30 @@ export function stopFailedDeploys(input: {
   /** The group's releases, newest first. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
 }): ReadonlyArray<StopFailedDeploy> {
-  /** The service's failed deploy HQ records, where it is of `commit`. */
-  const recordOf = (service: string, commit: string | undefined) => {
-    const failed = input.rows.find((row) => row.hostname === service)?.failed;
-    return failed !== undefined && sameCommit(commit, failed.sha) ? failed : undefined;
-  };
   if (input.tier === "production") {
-    const failed = failedRelease(input.releases);
-    if (failed !== undefined && failed.failedEntries.length > 0)
-      return [...failed.failedEntries]
-        .sort((left, right) => left.service.localeCompare(right.service, "en"))
-        .map(({ service, commit }) => {
-          const record = recordOf(service, commit);
-          return {
-            job: record?.job,
-            label: failed.tag,
-            service,
-            sha: commit,
-            running: input.rows.find((row) => row.hostname === service)?.runs,
-            redeploy: record && againOf(record.job, record.sha).redeploy,
-            message: record?.message,
-          };
-        });
+    const failed = lastReleaseFailure(input.releases);
+    if (failed?.failure?.word !== "failed" || failed.failure.uncreated !== null) return [];
+    return [...failed.failedEntries]
+      .sort((left, right) => left.service.localeCompare(right.service, "en"))
+      .map(({ service, commit }) => {
+        const row = input.rows.find((entry) => entry.hostname === service);
+        const record = row?.failed;
+        const job = failed.parts.find((part) => part.service === service)?.job;
+        return {
+          label: failed.tag,
+          service,
+          sha: commit,
+          running: row?.runs,
+          redeploy:
+            record === undefined ||
+            record.notAgain === true ||
+            record.jobId !== job ||
+            !sameCommit(commit, record.sha)
+              ? undefined
+              : { service, sha: record.sha, after: record.jobId },
+          message: failed.failure?.parts.find((part) => part.service === service)?.why ?? undefined,
+        };
+      });
   }
   return input.rows.flatMap((row) => {
     const { failed, hostname } = row;
