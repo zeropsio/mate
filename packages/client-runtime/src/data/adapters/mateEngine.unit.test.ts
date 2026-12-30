@@ -3,6 +3,7 @@ import type {
   EngineConversationFrame,
   EngineCursor,
   EngineDetail,
+  EnginePage,
   ItemId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
@@ -86,7 +87,11 @@ type Detailer = (
 function rig(
   readDetail: Detailer = () => Effect.fail({ outcome: "transient", message: "no details" }),
   onReadRun: (runId: string) => void = () => undefined,
-  runPage: Effect.Effect<never, StreamFault> = Effect.fail({
+  runPage: Effect.Effect<EnginePage, StreamFault> = Effect.fail({
+    outcome: "transient",
+    message: "no pages",
+  }),
+  earlierPage: Effect.Effect<EnginePage, StreamFault> = Effect.fail({
     outcome: "transient",
     message: "no pages",
   }),
@@ -125,7 +130,7 @@ function rig(
           }),
         ),
       subscribeRows: () => Stream.empty,
-      readEarlier: () => Effect.fail({ outcome: "transient", message: "no pages" }),
+      readEarlier: () => earlierPage,
       readRun: (_key, runId) =>
         Effect.suspend(() => {
           onReadRun(runId);
@@ -520,6 +525,116 @@ it.effect(
       answers.push(Deferred.makeUnsafe<never, StreamFault>());
       r.conversations.readRunPage(ada, run.id, "later");
       expect(span()).toEqual(["later", undefined]);
+      r.close();
+    }),
+);
+
+/** A page of a conversation, as its Mate answers a read. */
+const page = (patch: Partial<Extract<EnginePage, { _tag: "Page" }>>): EnginePage =>
+  ({ _tag: "Page", runs: [], items: [], requests: [], more: false, ...patch }) as EnginePage;
+
+/** A finished run whose one call its closed card holds nothing of. */
+const workedRun = engineRun("thread-ada", 1, {
+  rev: 9,
+  summary: {
+    items: 1,
+    calls: { Bash: 1 },
+    answerItemId: null,
+    lastItemSeq: 3,
+    cards: { items: [], more: false },
+  },
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | reading: now.reading === direction ? null : now.reading → reading: now.reading
+it.effect(
+  "AD-PAGERESTART: A page asked for before the subscription restarted lands after it, or says it failed; breaks: the run says it is reading for good and its work never opens again",
+  () =>
+    Effect.gen(function* () {
+      const call = callItem(run1, 3, { rev: 9 });
+      for (const ends of ["lands", "fails", "unverified"] as const) {
+        const fails = ends !== "lands";
+        const answer = Deferred.makeUnsafe<EnginePage, StreamFault>();
+        const r = rig(undefined, undefined, Deferred.await(answer));
+        r.conversations.hold(ada);
+        yield* settle;
+        yield* r.send(snapshot({ runs: [workedRun], items: [] }), synchronized(12));
+        expect(r.conversations.readRunPage(ada, run1, "later")).toBe(true);
+        yield* Queue.fail(r.opens[0]!.frames, { outcome: "transient", message: "socket closed" });
+        yield* settle;
+        r.conversations.retry(ada);
+        yield* settle;
+        yield* r.send(changes(12, 12), synchronized(12));
+        if (ends === "unverified")
+          r.deny({ outcome: "access-unverified", message: "Access is being checked." });
+        yield* ends === "fails"
+          ? Deferred.fail(answer, { outcome: "transient", message: "socket closed" })
+          : Deferred.succeed(answer, page({ runs: [workedRun], items: [call] }));
+        yield* settle;
+        const span = r.read().fact("mateEngineSpan", engineFactId(ENV, run1));
+        expect(span).toMatchObject({
+          value: fails ? { to: 0, reading: null, failed: true } : { to: null, reading: null },
+        });
+        expect(r.item(call.id).kind).toBe(fails ? "unknown" : "known");
+        r.allow();
+        yield* settle;
+        expect(r.conversations.readRunPage(ada, run1, "later")).toBe(fails);
+        r.close();
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | endReads(engineConversationId(key)); → endReads("");
+it.effect(
+  "AD-PAGEFORGOTTEN: A page asked for before the conversation was forgotten lands nothing in what is read anew, and the next one can be asked at once",
+  () =>
+    Effect.gen(function* () {
+      const answer = Deferred.makeUnsafe<EnginePage, StreamFault>();
+      const r = rig(undefined, undefined, Deferred.await(answer), Deferred.await(answer));
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 2, { rev: 9, summary: workedRun.summary });
+      const window = { oldestOrdinal: 2, earlier: true };
+      const opened = snapshot({ runs: [run], items: [], window });
+      yield* r.send(opened, synchronized(12));
+      expect(r.conversations.readEarlier(ada)).toBe(true);
+      expect(r.conversations.readRunPage(ada, run2, "later")).toBe(true);
+      yield* r.send({ type: "reset", reason: "gap" }, opened, synchronized(12));
+      yield* Deferred.succeed(answer, page({ runs: [], items: [callItem(run2, 3)] }));
+      yield* settle;
+      expect(r.item(`${run2}/i/3`).kind).toBe("unknown");
+      expect(r.conversations.readRunPage(ada, run2, "later")).toBe(true);
+      expect(r.conversations.readEarlier(ada)).toBe(true);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | standing?.before !== beforeOrdinal → standing !== undefined
+it.effect(
+  "AD-EARLIERRESTART: Earlier turns asked for before the subscription restarted are drawn after it",
+  () =>
+    Effect.gen(function* () {
+      const answer = Deferred.makeUnsafe<EnginePage, StreamFault>();
+      const r = rig(undefined, undefined, undefined, Deferred.await(answer));
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 2, { rev: 9 });
+      const window = { oldestOrdinal: 2, earlier: true };
+      yield* r.send(
+        snapshot({ runs: [run], items: [personItem(run2, 1, "Later")], window }),
+        synchronized(12),
+      );
+      expect(r.conversations.readEarlier(ada)).toBe(true);
+      yield* Queue.fail(r.opens[0]!.frames, { outcome: "transient", message: "socket closed" });
+      yield* settle;
+      r.conversations.retry(ada);
+      yield* settle;
+      yield* r.send(changes(12, 12), synchronized(12));
+      yield* Deferred.succeed(
+        answer,
+        page({ runs: [engineRun("thread-ada", 1)], items: [personItem(run1, 1, "First")] }),
+      );
+      yield* settle;
+      expect(r.item(`${run1}/i/1`)).toMatchObject({ value: { text: "First" } });
       r.close();
     }),
 );

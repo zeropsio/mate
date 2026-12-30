@@ -550,7 +550,17 @@ export function makeMateEngineConversations(options: {
   const now = () => Effect.runSync(Clock.currentTimeMillis);
   const signal = (key: LinkKey | ScopeKey, event: StreamEvent) =>
     store.dispatch({ kind: "stream", key, now: now(), event });
-  const reads = new Set<Fiber.Fiber<unknown>>();
+  /** The pages asked for and not here yet, by the conversation each is of. */
+  const reads = new Map<Fiber.Fiber<unknown>, string>();
+  const reading = (key: EngineConversationKey, fiber: Fiber.Fiber<unknown>) => {
+    reads.set(fiber, engineConversationId(key));
+    fiber.addObserver(() => reads.delete(fiber));
+  };
+  /** A conversation forgotten, or let go for good, takes no page asked for before. */
+  const endReads = (id: string | null) => {
+    for (const [fiber, of] of [...reads])
+      if (id === null || of === id) void Effect.runFork(Fiber.interrupt(fiber));
+  };
   /** The order this tab heard live gauges in: a later one replaces an earlier one. */
   let heard = 0;
 
@@ -801,6 +811,7 @@ export function makeMateEngineConversations(options: {
 
   const forget = (key: EngineConversationKey) => {
     cursors.delete(engineConversationId(key));
+    endReads(engineConversationId(key));
     unserved.delete(engineConversationId(key));
     live.forget(key);
     store.dispatch({ kind: "forget", scopes: Object.values(engineConversationScopes(key)) });
@@ -1175,6 +1186,24 @@ export function makeMateEngineConversations(options: {
   };
 
   /**
+   * A page a person asked for is the conversation's, not the subscription's it was asked under: a
+   * restart in between keeps it, and what was forgotten in between asks for none (`endReads`).
+   */
+  const deliverPage = (key: EngineConversationKey, rows: ReadonlyArray<Row>) =>
+    store.dispatch({
+      kind: "delivery",
+      via: "mate-direct",
+      scopes: Object.values(engineConversationScopes(key)).map((scope) => ({
+        scope,
+        generation: streamOf(store.state(), scope).generation,
+      })),
+      reset: false,
+      partial: true,
+      rows,
+      removals: [],
+    });
+
+  /**
    * Reads the run groups before the oldest held, each run whole, into the conversation's own
    * scopes; the earlier listing's stream says while it is in flight. Nothing when the oldest held
    * is the first run, a read is in flight, or the conversation has not opened.
@@ -1193,10 +1222,6 @@ export function makeMateEngineConversations(options: {
     if (phase === "idle") signal(scope, { kind: "demand", demanded: true });
     signal(scope, phase === "refused" ? { kind: "manual-retry" } : { kind: "attempt" });
     signal(scope, { kind: "handshake" });
-    const generations = Object.values(engineConversationScopes(key)).map((owned) => ({
-      scope: owned,
-      generation: streamOf(store.state(), owned).generation,
-    }));
     const beforeOrdinal = oldest;
     const fiber = Effect.runFork(
       wire.readEarlier(key, beforeOrdinal).pipe(
@@ -1208,6 +1233,18 @@ export function makeMateEngineConversations(options: {
                 return { page, lacked: { items, requests: lacked.requests, spans: lacked.spans } };
               })
             : Effect.fail(unservedFault(page.unserved)),
+        ),
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            if (closed) return;
+            const fault = withheld.get(key.environmentId);
+            signal(
+              scope,
+              fault === undefined
+                ? { kind: "baseline-committed" }
+                : { kind: "fault", fault, jitter: 0 },
+            );
+          }),
         ),
         Effect.match({
           onFailure: (fault) => {
@@ -1221,6 +1258,11 @@ export function makeMateEngineConversations(options: {
               signal(scope, { kind: "fault", fault: access, jitter: 0 });
               return;
             }
+            const standing = earlierOf(readsOfState(store.state()), key);
+            if (standing?.before !== beforeOrdinal) {
+              signal(scope, { kind: "baseline-committed" });
+              return;
+            }
             // Where this page left off, and whether the Mate has more before it.
             const before = Math.min(beforeOrdinal, ...page.runs.map((run) => run.ordinal));
             const held = readsOfState(store.state()).fact("mateEngineGauge", id);
@@ -1229,42 +1271,33 @@ export function makeMateEngineConversations(options: {
                 ? held.value
                 : { environmentId: key.environmentId, usage: null, progress: {} };
             Atom.batch(() => {
-              store.dispatch({
-                kind: "delivery",
-                via: "mate-direct",
-                scopes: generations,
-                reset: false,
-                partial: true,
-                rows: [
-                  ...rowsOf(
-                    key,
-                    cursor.epoch,
-                    {
-                      runs: page.runs,
-                      items: lacked.items,
-                      requests: [...page.requests, ...lacked.requests],
-                      head: cursor.seq,
-                    },
-                    undefined,
-                  ),
-                  ...lacked.spans.map((span) => spanRow(key, span)),
+              deliverPage(key, [
+                ...rowsOf(
+                  key,
+                  cursor.epoch,
                   {
-                    family: "mateEngineGauge",
-                    id,
-                    value: { ...gauge, earlier: { before, more: page.more } },
-                    revision: { kind: "mate-link", sequence: ++heard },
+                    runs: page.runs,
+                    items: lacked.items,
+                    requests: [...page.requests, ...lacked.requests],
+                    head: cursor.seq,
                   },
-                ],
-                removals: [],
-              });
+                  undefined,
+                ),
+                ...lacked.spans.map((span) => spanRow(key, span)),
+                {
+                  family: "mateEngineGauge",
+                  id,
+                  value: { ...gauge, earlier: { before, more: page.more } },
+                  revision: { kind: "mate-link", sequence: ++heard },
+                },
+              ]);
               signal(scope, { kind: "baseline-committed" });
             });
           },
         }),
       ),
     );
-    reads.add(fiber);
-    fiber.addObserver(() => reads.delete(fiber));
+    reading(key, fiber);
     return true;
   };
 
@@ -1284,12 +1317,17 @@ export function makeMateEngineConversations(options: {
     if (closed || withheld.has(key.environmentId)) return false;
     const cursor = cursors.get(engineConversationId(key));
     if (cursor === undefined) return false;
-    const held = readsOfState(store.state()).fact(
-      "mateEngineSpan",
-      engineFactId(key.environmentId, runId),
-    );
-    if (held.kind !== "known") return false;
-    const { environmentId: _environmentId, failed: _failed, ...span } = held.value;
+    const spanNow = () => {
+      const held = readsOfState(store.state()).fact(
+        "mateEngineSpan",
+        engineFactId(key.environmentId, runId),
+      );
+      if (held.kind !== "known") return null;
+      const { environmentId: _environmentId, failed: _failed, ...span } = held.value;
+      return span;
+    };
+    const span = spanNow();
+    if (span === null) return false;
     const fromItsEnd = direction === "earlier" && span.from === null && span.to !== null;
     const at: RunPageAt | null =
       direction === "later"
@@ -1302,21 +1340,21 @@ export function makeMateEngineConversations(options: {
             ? {}
             : null;
     if (span.reading !== null || at === null) return false;
-    const generations = Object.values(engineConversationScopes(key)).map((owned) => ({
-      scope: owned,
-      generation: streamOf(store.state(), owned).generation,
-    }));
-    const deliver = (rows: ReadonlyArray<Row>) =>
-      store.dispatch({
-        kind: "delivery",
-        via: "mate-direct",
-        scopes: generations,
-        reset: false,
-        partial: true,
-        rows,
-        removals: [],
-      });
-    deliver([spanRow(key, { ...span, reading: direction })]);
+    /** The span as it stands, while it still ends where this page begins. */
+    const standing = () => {
+      const now = spanNow();
+      if (now === null) return null;
+      const there =
+        direction === "later"
+          ? now.to === span.to
+          : now.from === span.from && (!fromItsEnd || now.to === span.to);
+      return there ? { ...now, reading: now.reading === direction ? null : now.reading } : null;
+    };
+    const failed = () => {
+      const now = closed ? null : standing();
+      if (now !== null) deliverPage(key, [spanRow(key, { ...now, failed: true })]);
+    };
+    deliverPage(key, [spanRow(key, { ...span, reading: direction })]);
     const fiber = Effect.runFork(
       wire.readRun(key, runId, at).pipe(
         Effect.flatMap((page) =>
@@ -1325,23 +1363,25 @@ export function makeMateEngineConversations(options: {
             : Effect.fail(unservedFault(page.unserved)),
         ),
         Effect.match({
-          onFailure: () => {
-            if (!closed) deliver([spanRow(key, { ...span, failed: true })]);
-          },
+          onFailure: failed,
           onSuccess: (page) => {
-            if (closed || withheld.has(key.environmentId)) return;
+            if (closed) return;
+            // Unverified while the page was read: nothing of it is kept, and it can be asked again.
+            if (withheld.has(key.environmentId)) return failed();
+            const now = standing();
+            if (now === null) return;
             const seqs = page.items.map((item) => item.seq);
             const more = page.more && seqs.length > 0;
             const moved =
               direction === "later"
-                ? { ...span, to: more ? Math.max(...seqs) : null }
+                ? { ...now, to: more ? Math.max(...seqs) : null }
                 : {
-                    ...span,
+                    ...now,
                     from: more ? Math.min(...seqs) : null,
                     ...(fromItsEnd ? { to: null } : {}),
                   };
             Atom.batch(() =>
-              deliver([
+              deliverPage(key, [
                 ...rowsOf(
                   key,
                   cursor.epoch,
@@ -1360,8 +1400,7 @@ export function makeMateEngineConversations(options: {
         }),
       ),
     );
-    reads.add(fiber);
-    fiber.addObserver(() => reads.delete(fiber));
+    reading(key, fiber);
     return true;
   };
 
@@ -1471,8 +1510,7 @@ export function makeMateEngineConversations(options: {
     close() {
       closed = true;
       links.close();
-      for (const fiber of reads) void Effect.runFork(Fiber.interrupt(fiber));
-      reads.clear();
+      endReads(null);
       for (const fiber of watches.values()) void Effect.runFork(Fiber.interrupt(fiber));
       watches.clear();
       cursors.clear();
