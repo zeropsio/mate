@@ -115,7 +115,6 @@ import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
   crewOfVerb,
-  crewWriteRefusal,
   copyKeptCrewIds,
   recordedCrewIds,
   shownCrewOf,
@@ -124,7 +123,7 @@ import {
   type VerbCrew,
 } from "./crewIds.ts";
 import { makeCrewTakenGive } from "./crewTakenGive.ts";
-import { writeThenPress } from "./crewWriteApply.ts";
+import { crewHomeAccess, writeThenPress } from "./crewWriteApply.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -1898,12 +1897,14 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return { _tag: "done" } satisfies CrewCommandResult;
           });
 
+        const access = crewHomeAccess(homeWrites);
         const runWithStartGate = (
           press: CrewCommand,
           principal: CrewPressPrincipal,
           mate?: MateSays,
         ) => {
           const act = runCommand(press, principal, mate);
+          if (press._tag === "removeCrew") return access.remove(act);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
 
@@ -1970,7 +1971,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             press._tag === "jobSave" ||
             press._tag === "continueOn" ||
             press._tag === "briefSave";
-          return homeShared ? Semaphore.withPermits(homeWrites, 1)(act) : act;
+          return homeShared ? access.write(act) : act;
         };
 
         /*
@@ -2156,7 +2157,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ),
           updateFacts,
           readFiles: Effect.forkIn(probeDevHosts.pipe(Effect.ignore), scope).pipe(
-            Effect.andThen(home.read(crewId).pipe(Semaphore.withPermits(homeWrites, 1))),
+            Effect.andThen(access.read(home.read(crewId))),
             Effect.map((files) => ({ crewId, files })),
           ),
           writeFiles,
@@ -2705,50 +2706,32 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const then = files.presses ?? [];
         const press = ({ front }: WrittenCrew, command: CrewCommand) =>
           front.service.runWithStartGate(command, principal);
-        if (named !== undefined) {
-          // Judged before the crew's front boots: booting records a crew, a removed one included.
-          return Effect.gen(function* () {
-            const refusal = crewWriteRefusal(named, yield* home.list, yield* recordedIds);
-            if (refusal !== null) return yield* refuse("wrong-state", refusal);
-            const front = yield* frontOf(named);
-            yield* writeThenPress(
-              {
-                // A put of no files writes nothing: only its presses run.
-                write: Effect.as(
-                  files.files.length === 0
-                    ? Effect.void
-                    : front.service.writeFiles({ crewId: named, files: files.files }, principal),
-                  { crewId: named, front },
-                ),
-                ...(files.files.length === 0 ? {} : { listCrews }),
-                presses: then,
-                press,
-                takeBack: undefined,
-                ended: startEnded(then, nameOf(front)),
-              },
-              scope,
-              homeWrites,
-            );
-            return { crewId: named };
-          });
-        }
-        // The same hold protects the choice of a new id until its home exists.
         return writeThenPress(
           {
+            ...(named === undefined
+              ? {}
+              : { named: { id: named, homes: home.list, recorded: recordedIds } }),
             write: Effect.gen(function* () {
-              const crewId = nextCrewId(yield* usedCrewIds);
+              const crewId = named ?? nextCrewId(yield* usedCrewIds);
               const front = yield* frontOf(crewId);
-              yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+              if (named === undefined || files.files.length > 0)
+                yield* front.service.writeFiles({ crewId, files: files.files }, principal);
               return { crewId, front };
             }),
-            listCrews,
+            // A put of no files writes nothing: only its presses run.
+            ...(named !== undefined && files.files.length === 0 ? {} : { listCrews }),
             presses: then,
             press,
-            takeBack: (written) => press(written, { _tag: "removeCrew" }),
-            // A refused crew is gone again: its name is what its files say.
+            takeBack:
+              named === undefined ? (written) => press(written, { _tag: "removeCrew" }) : undefined,
             ended: startEnded(
               then,
-              Effect.sync(() => parseCrewHome("crew", files.files).definition?.name ?? null),
+              named === undefined
+                ? Effect.sync(() => parseCrewHome("crew", files.files).definition?.name ?? null)
+                : Effect.suspend(() => {
+                    const front = fronts.get(named);
+                    return front === undefined ? Effect.succeed(null) : nameOf(front);
+                  }),
             ),
           },
           scope,

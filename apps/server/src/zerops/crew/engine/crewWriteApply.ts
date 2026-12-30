@@ -10,13 +10,29 @@
  *
  * @module crew/engine/crewWriteApply
  */
-import type { CrewCommand, CrewCommandError } from "@t3tools/contracts";
+import { type CrewCommand, CrewCommandError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
+import { crewWriteRefusal } from "./crewIds.ts";
+
+export const crewHomeAccess = (homeWrites: Semaphore.Semaphore) => {
+  const local = Semaphore.makeUnsafe(1);
+  return {
+    read: local.withPermits(1),
+    remove: local.withPermits(1),
+    write: homeWrites.withPermits(1),
+  };
+};
+
 export interface CrewWriteThenSteps<A, R> {
+  readonly named?: {
+    readonly id: string;
+    readonly homes: Effect.Effect<ReadonlyArray<string>, CrewCommandError>;
+    readonly recorded: Effect.Effect<ReadonlySet<string>>;
+  };
   /** Writes the files; what the presses and the take-back act on (the crew written). */
   readonly write: Effect.Effect<A, CrewCommandError, R>;
   readonly listCrews?: Effect.Effect<void>;
@@ -39,6 +55,11 @@ export const writeThenPress = <A, R>(
 ): Effect.Effect<A, CrewCommandError, R> =>
   Effect.forkIn(
     Effect.gen(function* () {
+      const named = steps.named;
+      if (named !== undefined) {
+        const detail = crewWriteRefusal(named.id, yield* named.homes, yield* named.recorded);
+        if (detail !== null) return yield* new CrewCommandError({ reason: "wrong-state", detail });
+      }
       const written = yield* steps.write;
       const listCrews = steps.listCrews ?? Effect.void;
       if (steps.takeBack === undefined || steps.presses.length === 0) yield* listCrews;

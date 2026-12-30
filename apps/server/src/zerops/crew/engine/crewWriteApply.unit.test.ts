@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
-import { writeThenPress } from "./crewWriteApply.ts";
+import { crewHomeAccess, writeThenPress } from "./crewWriteApply.ts";
 
 /** A Mate's crew homes and presses as one put leaves them, the presses named `refused` refused. */
 const homesAfter = (
@@ -100,6 +100,76 @@ it.effect(
         yield* homesAfter(presses, refused, isNew, listed);
         expect([...new Set(listed)]).toEqual(expected);
       }
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | read: local.withPermits(1), → read: homeWrites.withPermits(1),
+it.effect(
+  "CD-READREMOVAL: While removal checks a copy, only the removed crew's files wait for the outcome",
+  () =>
+    Effect.gen(function* () {
+      const writes = yield* Semaphore.make(1);
+      const first = crewHomeAccess(writes);
+      const second = crewHomeAccess(writes);
+      const checking = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const homes = new Set(["crew1", "crew2"]);
+      const removal = yield* Effect.gen(function* () {
+        yield* Deferred.succeed(checking, undefined);
+        yield* Deferred.await(release);
+        homes.delete("crew1");
+      }).pipe(first.remove, first.write, Effect.forkChild);
+      yield* Deferred.await(checking);
+      const reads = yield* Effect.forEach([first, second], (access, index) =>
+        access.read(Effect.sync(() => homes.has(`crew${index + 1}`))).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        ),
+      );
+      const ready = reads.map((read) => read.pollUnsafe() !== undefined);
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(removal);
+      expect([ready, yield* Effect.forEach(reads, (read) => Fiber.join(read))]).toEqual([
+        [false, true],
+        [false, true],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | crewWriteRefusal(named.id, yield* named.homes, yield* named.recorded) → crewWriteRefusal(undefined, yield* named.homes, yield* named.recorded)
+it.effect(
+  "CD-RENAMEQUEUED: A rename queued behind removal cannot recreate the home or apply the crew",
+  () =>
+    Effect.gen(function* () {
+      const writes = yield* Semaphore.make(1);
+      const homes = new Set(["crew1"]);
+      const actions: string[] = [];
+      yield* writes.take(1);
+      const rename = yield* writeThenPress(
+        {
+          named: {
+            id: "crew1",
+            homes: Effect.sync(() => [...homes]),
+            recorded: Effect.succeed(new Set(["crew1"])),
+          },
+          write: Effect.sync(() => {
+            actions.push("write");
+            homes.add("crew1");
+          }),
+          presses: [{ _tag: "apply" }],
+          press: (_, command) => Effect.sync(() => actions.push(command._tag)),
+          takeBack: undefined,
+          ended: () => Effect.void,
+        },
+        yield* Effect.scope,
+        writes,
+      ).pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Effect.yieldNow;
+      homes.delete("crew1");
+      yield* writes.release(1);
+      const result = yield* Fiber.join(rename).pipe(
+        Effect.match({ onFailure: (error) => error.reason, onSuccess: () => "saved" }),
+      );
+      expect([result, [...homes], actions]).toEqual(["wrong-state", [], []]);
     }),
 );
 
