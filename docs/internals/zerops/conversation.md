@@ -442,6 +442,11 @@ where a test sentence names that row, and updates the row in the same commit.
   tab closed meanwhile, its words are in the composer on the next open unless the Mate has them.
   _Why:_ A cut call returned the words to the composer and the next Send landed them twice.
   _Held by:_ RPB-NO-ANSWER, CS-UNANSWERED-IDS
+- One the Mate had taken all along does not go again: it leaves the queue and the next message goes. A
+  new conversation's first message goes again from any other chat too, and opens the conversation with
+  the model and mode of its press. _Why:_ A second send of a finished turn changed nothing on the Mate
+  and the next message waited for good; a first message said it sends itself and never did. _Held by:_
+  CS-AGAIN-TAKEN, CS-LEFTFIRST
 - A Send pressed while the conversation loads, the link is down or the Mate updates is held: the
   words stay in the composer, Send turns, and it goes once it can; Esc takes it back. _Why:_ The
   press was swallowed and the message never left. The Mate's project arrives apart from its messages,

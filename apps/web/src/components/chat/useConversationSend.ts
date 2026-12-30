@@ -114,6 +114,7 @@ import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer
 import {
   composerSendIds,
   heldByQuestion,
+  opensConversation,
   savedSendOf,
   sendRoute,
   sendTitle,
@@ -1039,18 +1040,10 @@ export function useConversationSend(input: ConversationSendInput) {
         return failTurn(turnAttachmentsResult, "prepare");
 
       const bootstrap = isLocalDraftThread
-        ? {
-            createThread: {
-              projectId: activeProject.id,
-              title,
-              modelSelection: threadCreateModelSelection,
-              runtimeMode,
-              interactionMode: DEFAULT_INTERACTION_MODE,
-              branch: activeThreadBranch,
-              worktreePath: activeThread.worktreePath,
-              createdAt: activeThread.createdAt,
-            },
-          }
+        ? opensConversation(
+            { ...activeThread, projectId: activeProject.id, branch: activeThreadBranch },
+            { title, modelSelection: threadCreateModelSelection, runtimeMode },
+          )
         : undefined;
       beginLocalDispatch();
       const backgroundThreadRef =

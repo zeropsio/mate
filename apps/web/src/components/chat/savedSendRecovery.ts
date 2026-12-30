@@ -22,6 +22,8 @@ import {
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
+import { tellSendOutcome } from "../../hooks/useComposerSendRequests";
+import { releaseAttachmentUploads } from "../../lib/attachmentUploadQueue";
 import {
   queuedMessageId,
   useQueuedMessageStore,
@@ -146,8 +148,9 @@ export function landAim(
 }
 
 /**
- * Lets go of the messages held here that the conversation has under the id they would go by:
- * another tab sent them, or the Mate took the send it never answered.
+ * Lets go of the messages waiting here that the conversation has under the id they would go by:
+ * another tab sent them, or the Mate took the send it never answered. Sent once more, such a one
+ * changes nothing on the Mate, and the message after it would wait for a change.
  */
 export function letGoOfSent(
   threadRef: ScopedThreadRef,
@@ -156,13 +159,17 @@ export function letGoOfSent(
   sendBack: (change: ChangeSendBack) => void,
 ): void {
   for (const message of held) {
-    if (message.holdUntilUserAction !== true) continue;
     const goesAs = queuedMessageId(message);
     if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue;
     useQueuedMessageStore.getState().remove(scopedThreadKey(threadRef), message.id);
     landAim(threadRef, message, sendBack);
     if (message.savedSend !== undefined)
       useComposerDraftStore.getState().settleComposerSend(threadRef, message.savedSend, "accepted");
+    releaseAttachmentUploads(message.images);
+    releaseAttachmentUploads(message.files ?? []);
+    // Sent from this page: refused later, its words come back here.
+    if (message.sendIds !== undefined) sentIn(scopedThreadKey(threadRef)).add(goesAs);
+    tellSendOutcome(goesAs, { kind: "sent" });
   }
 }
 

@@ -14,12 +14,17 @@ import type {
 } from "@t3tools/contracts";
 
 import { HELD_SEND_WAIT_MS } from "../../composerHeldSends";
-import type { ComposerSendIds, ComposerThreadDraftState } from "../../composerDraftStore";
+import type {
+  ComposerSendIds,
+  ComposerThreadDraftState,
+  DraftThreadState,
+} from "../../composerDraftStore";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
-import { turnSendAsk } from "../ChatView.logic";
+import type { Thread } from "../../types";
+import { buildLocalDraftThread, turnSendAsk } from "../ChatView.logic";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
-import { sendTitle, type SendRoute } from "./conversationSend.logic";
+import { opensConversation, sendTitle, type SendRoute } from "./conversationSend.logic";
 
 interface SendSettings {
   readonly modelSelection: ModelSelection;
@@ -58,6 +63,23 @@ export function leftSendSettings(
       : modelSelection,
     runtimeMode: shown.runtimeMode === runtimeMode ? picked.runtimeMode : runtimeMode,
   };
+}
+
+/**
+ * The conversation a message that goes again would open, as its own page holds it: one this browser
+ * drafted and its Mate's list, read, does not have. It stands with the model and mode of the press.
+ */
+export function newConversationHere(input: {
+  readonly draft: DraftThreadState | null;
+  readonly press: PressSettings | undefined;
+  readonly listRead: boolean;
+  readonly listed: boolean;
+}): Thread | null {
+  const { draft, press } = input;
+  if (!input.listRead || input.listed || press === undefined) return null;
+  if (draft === null || draft.promotedTo) return null;
+  const { modelSelection, runtimeMode } = press.picked;
+  return buildLocalDraftThread(draft.threadId, { ...draft, runtimeMode }, modelSelection);
 }
 
 /** What a message changes of its conversation's settings; undefined where it changes none. */
@@ -177,6 +199,8 @@ export function leftQueuedTurn(input: {
   readonly ids: ComposerSendIds;
   readonly going: Extract<SendRoute, { kind: "turn" | "queue" }>;
   readonly thread: SendSettings & { readonly id: ThreadId };
+  /** The new conversation it opens (`newConversationHere`). */
+  readonly opens?: Thread | undefined;
   readonly fresh: Pick<Required<QueuedComposerMessage>, "agentNotes" | "vaultChanges"> | null;
   readonly createdAt: string;
 }) {
@@ -185,6 +209,7 @@ export function leftQueuedTurn(input: {
   const { agentNotes = [], vaultChanges = [] } = input.fresh ?? input.message;
   const settings = leftSendSettings(input.message.settings, thread);
   const changed = settingsChange(settings, thread);
+  const title = sendTitle(words);
   return {
     sentAsk: turnSendAsk({
       trimmedPrompt: words.trimmedPrompt,
@@ -198,7 +223,10 @@ export function leftQueuedTurn(input: {
       commandId: ids.commandId,
       threadId: thread.id,
       ...settings,
-      titleSeed: sendTitle(words),
+      titleSeed: title,
+      ...(input.opens === undefined
+        ? {}
+        : { bootstrap: opensConversation(input.opens, { title, ...settings }) }),
       ...(agentNotes.length > 0 ? { agentNotes } : {}),
       ...(changed === undefined ? {} : { changed }),
       interactionMode: DEFAULT_INTERACTION_MODE,

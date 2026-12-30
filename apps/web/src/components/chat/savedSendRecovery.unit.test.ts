@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore, type ChangeSendBack } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
+import { sendOutcomeOf } from "../../hooks/useComposerSendRequests";
 import { queuedSendAttemptIds, useQueuedMessageStore } from "../../queuedMessageStore";
 import { landAim, letGoOfSent, settleFailedSend, settleRecoveredSends } from "./savedSendRecovery";
 
@@ -301,4 +302,30 @@ it("CS-AIMLANDS-TAKEN: A waiting message aimed at a Draft that its Mate had take
   letGoOfSent(page.thread, [waits], [{ id: "sent-1" }], sendBack);
   expect(page.aim()).toBeUndefined();
   expect(told).toEqual([sendsBack]);
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue; → if (message.holdUntilUserAction !== true || !drawn.some(({ id }) => id === goesAs)) continue;
+it("CS-AGAIN-TAKEN: A message about to go again by itself that its Mate had taken all along does not go: the next one is first, whoever asked hears it was sent, and it still comes back if the Mate refuses it; breaks: the second send changes nothing on the Mate, and the message after it waits for good", async () => {
+  const page = conversation("again-taken");
+  const queue = useQueuedMessageStore.getState();
+  const message = (prompt: string) => ({
+    ...words(prompt),
+    id: prompt,
+    submissionIntent: "foreground" as const,
+    createdAt: "2026-12-30T10:00:00.000Z",
+  });
+  const messageId = MessageId.make("again-taken-1");
+  const asked = sendOutcomeOf(messageId);
+  queue.requeueAtFront(scopedThreadKey(page.thread), message("And the footer"));
+  queue.requeueAtFront(scopedThreadKey(page.thread), {
+    ...message("Fix the worker"),
+    sendIds: { commandId: CommandId.make("again-taken"), messageId },
+  });
+
+  letGoOfSent(page.thread, page.waiting(), [], untold);
+  expect(page.waiting()).toHaveLength(2);
+  letGoOfSent(page.thread, page.waiting(), [{ id: messageId }], untold);
+  expect(page.waiting().map(({ prompt }) => prompt)).toEqual(["And the footer"]);
+  expect(await asked).toEqual({ kind: "sent" });
+  expect(sentIn(scopedThreadKey(page.thread)).delete(messageId)).toBe(true);
 });

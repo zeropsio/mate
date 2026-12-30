@@ -13,11 +13,13 @@ import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { DraftId } from "../../composerDraftId";
 import {
+  markPromotedDraftThreadByRef,
   persistableImageAttachments,
+  resolveComposerDraftKey,
   useComposerDraftStore,
   type ComposerSendIds,
 } from "../../composerDraftStore";
@@ -92,9 +94,11 @@ import {
   leftSendComposer,
   leftSendSettings,
   leftSendStep,
+  newConversationHere,
   settingsChange,
+  type PressSettings,
 } from "./leftSend.logic";
-import { landAim, settleFailedSend } from "./savedSendRecovery";
+import { landAim, letGoOfSent, settleFailedSend } from "./savedSendRecovery";
 
 interface LeftSendProps {
   /** The key its draft stands under: its conversation's, or a new conversation's own. */
@@ -126,8 +130,11 @@ function NewConversationStays({ draftKey }: Pick<LeftSendProps, "draftKey">) {
   return null;
 }
 
-/** A conversation nobody looks at, read as its page reads it, so a message goes to it from here. */
-function useLeftConversation(threadRef: ScopedThreadRef) {
+/**
+ * A conversation nobody looks at, read as its page reads it, so a message goes to it from here.
+ * `press` is that of a message that goes again: it may be the one that opens its conversation.
+ */
+function useLeftConversation(threadRef: ScopedThreadRef, press?: PressSettings | undefined) {
   const { environmentId, threadId } = threadRef;
   const mate = useZeropsMate(environmentId);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
@@ -137,14 +144,25 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
   const name = crew === null ? mateName : (shell?.title ?? mateName);
   const config = useServerConfigs().get(environmentId);
   const settings = useEnvironmentSettings(environmentId);
-  // The conversation as its page reads it: its project stands in the Mate's list, not in its own copy.
-  const thread = useThread(threadRef);
-  const project = useProject(
-    thread === null ? null : { environmentId, projectId: thread.projectId },
-  );
   // Read while it is held here, as its page reads it: a Mate nobody looks at lists no projects.
   const projectsRead =
     useEnvironmentQuery(environmentShell.stateAtom(environmentId)).data?.snapshot._tag === "Some";
+  const draft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef));
+  const opens = useMemo(
+    () =>
+      newConversationHere({
+        ...{ draft, press },
+        listRead: live && projectsRead,
+        listed: shell !== undefined,
+      }) ?? undefined,
+    [draft, live, press, projectsRead, shell],
+  );
+  // The conversation as its page reads it: its project stands in the Mate's list, not in its own copy.
+  const stands = useThread(threadRef, { waitForShell: true });
+  const thread = stands ?? opens ?? null;
+  const project = useProject(
+    thread === null ? null : { environmentId, projectId: thread.projectId },
+  );
   // Where its attachments upload to, kept read as its page keeps it: an upload reads it once.
   usePreparedConnection(environmentId);
   const readOnly = useMateReadOnly(environmentId);
@@ -172,16 +190,21 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
       title: stayedTitle(name, unsure),
       why,
       place,
-      open: () =>
+      open: () => {
+        // One its Mate does not have yet opens where it was begun.
+        const key = resolveComposerDraftKey(useComposerDraftStore.getState(), threadRef);
+        if (key !== null && parseScopedThreadKey(key) === null)
+          return void navigate({ to: "/draft/$draftId", params: { draftId: DraftId.make(key) } });
         void navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(threadRef),
-        }),
+        });
+      },
     });
   const stillRead =
     !live ||
     thread === null ||
-    shell === undefined ||
+    (shell === undefined && opens === undefined) ||
     config === undefined ||
     conversationStillRead({ messagesLoading: false, projectKnown: project !== null, projectsRead });
   /** Where its composer would send `content`; null while something it needs is not read. */
@@ -198,7 +221,7 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
           hasNonPromptContent,
           usageLimitsOffered: true,
           thread,
-          crew: shell.crew,
+          crew: shell?.crew,
           project,
           composer: leftSendComposer(content, chosen.modelSelection, config.providers),
           queuedMessage,
@@ -209,7 +232,7 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
           pendingQuestion: queuedMessage === undefined && requests.userInputs.length > 0,
           mateName: name,
           admission: { canSend: !readOnly, sendBlockReason: LEFT_SEND_WHY["read-only"] },
-          isServerThread: true,
+          isServerThread: opens === undefined,
           phase: derivePhase(thread.session),
           followUps: settings.followUps,
           sentBy:
@@ -219,7 +242,7 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
         });
   const mentionNotes = (text: string) => mateMentionNotes(text, mentionable, ownAppId);
   return {
-    ...{ contextFor, live, mentionNotes, name, nowMs, readOnly, receipts, requests },
+    ...{ contextFor, live, mentionNotes, name, nowMs, opens, readOnly, receipts, requests },
     ...{ routeOf, shell, startTurn, stays, thread, told, whileHeld },
   };
 }
@@ -452,14 +475,18 @@ function LeftQueuedSendTo({
   threadRef,
 }: LeftQueuedSendProps & { readonly threadRef: ScopedThreadRef }) {
   const { environmentId } = threadRef;
-  const conversation = useLeftConversation(threadRef);
-  const { contextFor, live, mentionNotes, nowMs, receipts, requests } = conversation;
+  const conversation = useLeftConversation(threadRef, message.settings);
+  const { contextFor, live, mentionNotes, nowMs, opens, receipts, requests } = conversation;
   const { shell, startTurn, stays, thread, told, whileHeld } = conversation;
   const sendBack = useSendBack();
   const { images } = message;
   const files = message.files ?? NO_FILES;
   const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
   const inFlight = useQueuedMessageStore((store) => store.queuedSendByThreadKey[threadKey]);
+  // Before it goes: one its Mate has does not go again.
+  useEffect(() => {
+    if (thread !== null) letGoOfSent(threadRef, [message], thread.messages, sendBack);
+  }, [message, sendBack, thread, threadRef]);
   useEffect(() => {
     // An upload asked for while its Mate is away would only fail.
     if (!live) return;
@@ -554,7 +581,7 @@ function LeftQueuedSendTo({
         ? contextFor(words.outgoingText, mentionNotes(words.outgoingText), words.forBoard)
         : null;
     const goes = leftQueuedTurn({
-      ...{ message: taken, ids, going, thread },
+      ...{ message: taken, ids, going, thread, opens },
       fresh: context && { agentNotes: context.notes, vaultChanges: context.vaultChanges },
       createdAt: new Date().toISOString(),
     });
@@ -576,6 +603,8 @@ function LeftQueuedSendTo({
       );
     }
     if (!accountStillOpen()) return;
+    // Its draft is this conversation now, and no new chat's.
+    if (opens !== undefined) markPromotedDraftThreadByRef(threadRef);
     sentIn(threadKey).add(messageId);
     if (taken.savedSend !== undefined)
       drafts.settleComposerSend(threadRef, taken.savedSend, "accepted");

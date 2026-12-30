@@ -3,6 +3,7 @@ import {
   CommandId,
   EnvironmentId,
   MessageId,
+  ProjectId,
   ProviderInstanceId,
   type RuntimeMode,
   ThreadId,
@@ -17,6 +18,7 @@ import {
   leftQueuedTurn,
   leftSendSettings,
   leftSendStep,
+  newConversationHere,
   settingsChange,
 } from "./leftSend.logic";
 
@@ -198,4 +200,55 @@ it("CS-LEFTQUEUEDSTEP: A message that goes again by itself while its person is e
   expect(cells.map(([facts]) => leftQueuedStep({ ...ready, ...facts }))).toEqual(
     cells.map(([, step]) => step),
   );
+});
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | if (!input.listRead || input.listed || → if (input.listed ||
+it("CS-LEFTFIRST: The first message of a new conversation goes again from another chat and opens the conversation as its page would, with the model and mode of its press, once its Mate's list says it does not have it; breaks: it says it sends itself and waits for good", () => {
+  const draft = {
+    threadId: ThreadId.make("new"),
+    environmentId: EnvironmentId.make("env-ada"),
+    projectId: ProjectId.make("app"),
+    logicalProjectKey: "app",
+    createdAt: "2026-12-30T10:00:00.000Z",
+    runtimeMode: "full-access" as const,
+    branch: "main",
+    worktreePath: null,
+  };
+  const picked = settings("sonnet", "approval-required");
+  const facts: Parameters<typeof newConversationHere>[0] = {
+    draft,
+    press: { picked, shown: OPUS_FULL },
+    listRead: true,
+    listed: false,
+  };
+  const waits: ReadonlyArray<readonly [string, Partial<typeof facts>]> = [
+    ["its Mate's list is not read", { listRead: false }],
+    ["its Mate has it", { listed: true }],
+    ["this browser holds no such draft", { draft: null }],
+    [
+      "its Mate took it, and lists it soon",
+      { draft: { ...draft, promotedTo: scopeThreadRef(draft.environmentId, draft.threadId) } },
+    ],
+    ["it is no message that goes again", { press: undefined }],
+  ];
+  expect(waits.filter(([, more]) => newConversationHere({ ...facts, ...more }) !== null)).toEqual(
+    [],
+  );
+
+  const thread = newConversationHere(facts);
+  if (thread === null) throw new Error("the new conversation does not open");
+  const message = { settings: { picked, shown: OPUS_FULL } };
+  const { turn } = queuedTurn({ message, thread, opens: thread });
+  expect(turn).toMatchObject({ threadId: "new", ...picked });
+  expect("changed" in turn).toBe(false);
+  expect(turn.bootstrap?.createThread).toEqual({
+    projectId: "app",
+    title: turn.titleSeed,
+    ...picked,
+    interactionMode: "default",
+    branch: "main",
+    worktreePath: null,
+    createdAt: draft.createdAt,
+  });
+  expect("bootstrap" in queuedTurn({}).turn).toBe(false);
 });

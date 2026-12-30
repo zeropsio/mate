@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ModelSelection, RuntimeMode, ThreadId } from "@t3tools/contracts";
 import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
 import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@t3tools/shared/model";
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT, isSlashCommand } from "@t3tools/shared/userAsk";
@@ -12,7 +12,13 @@ import {
 import { getProviderModelCapabilities } from "../../providerModels";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { appendReviewCommentsToPrompt } from "../../reviewCommentContext";
-import type { Project, SessionPhase, Thread, ThreadShell } from "../../types";
+import {
+  DEFAULT_INTERACTION_MODE,
+  type Project,
+  type SessionPhase,
+  type Thread,
+  type ThreadShell,
+} from "../../types";
 import { deriveComposerSendState } from "../ChatView.logic";
 import { crewMessageCommand, type CrewMessageCommand } from "../zerops/crew/crewComposerSend";
 import type { ChatComposerHandle } from "./ChatComposer";
@@ -87,6 +93,26 @@ export function sendTitle(
     return conversationTitle(formatTerminalContextLabel(terminalContexts[0]));
   return "New thread";
 }
+
+/** What a new conversation's first message makes it as: from its own page, or again from another. */
+export const opensConversation = (
+  {
+    projectId,
+    branch,
+    worktreePath,
+    createdAt,
+  }: Pick<Thread, "projectId" | "branch" | "worktreePath" | "createdAt">,
+  goes: {
+    readonly title: string;
+    readonly modelSelection: ModelSelection;
+    readonly runtimeMode: RuntimeMode;
+  },
+) => ({
+  createThread: {
+    ...{ projectId, ...goes, interactionMode: DEFAULT_INTERACTION_MODE },
+    ...{ branch, worktreePath, createdAt },
+  },
+});
 
 /** Who sends a queued message: a call's is the person's own, mid-turn as they set theirs to go. */
 export function queuedSentBy(
