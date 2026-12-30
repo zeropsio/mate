@@ -443,7 +443,7 @@ it.live(
           "theirs",
           "mine",
           [],
-          [{ design: "summit", from: "dawn.html", to: "dawn-2.html" }],
+          [{ design: "summit", from: "dawn.html", to: "dawn-2.html", apart: true }],
         ],
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),

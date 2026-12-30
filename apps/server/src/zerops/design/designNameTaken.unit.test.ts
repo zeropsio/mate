@@ -221,7 +221,9 @@ const play = (row: Row) =>
       ),
       second: yield* holding("Cart two"),
       ana: yield* holding("Ana's words"),
-      told: renamed.map(({ from, to }) => `${from} → ${to}`),
+      told: renamed.map(
+        ({ from, to, apart }) => `${from} → ${to}${apart === true ? " apart" : ""}`,
+      ),
     };
   }).pipe(Effect.scoped);
 
@@ -240,17 +242,17 @@ it.live(
       ];
       const ends = yield* Effect.forEach(rows, play);
       assert.deepStrictEqual(ends, [
-        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html"] },
-        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html"] },
+        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html apart"] },
+        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html apart"] },
         {
           first: ["p0.html"],
           second: ["p0-2.html"],
           ana: ["p0.html"],
-          told: ["p0.html → p0-2.html"],
+          told: ["p0.html → p0-2.html apart"],
         },
-        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html"] },
+        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html apart"] },
         { first: [], second: ["p0.html"], ana: [], told: [] },
-        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html"] },
+        { first: ["p0.html"], second: ["p0-2.html"], ana: [], told: ["p0.html → p0-2.html apart"] },
       ]);
     }).pipe(Effect.provide(layer)),
   120_000,
@@ -265,7 +267,7 @@ it.live(
         first: ["p0.html"],
         second: ["p0-2.html"],
         ana: [],
-        told: ["p0.html → p0-2.html"],
+        told: ["p0.html → p0-2.html apart"],
       });
     }).pipe(Effect.provide(layer)),
   60_000,

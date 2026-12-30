@@ -6347,11 +6347,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const copy = record.copies?.[conversation];
             if (copy?.pages === undefined) return [];
             const keys = yield* keysOf(record);
+            // Its own write made the page there while another stood at the name: kept apart.
+            const madeHere = (to: string, meant: string) =>
+              [...record.log, ...record.mine].some(
+                ({ step, ...one }) =>
+                  step.file === to &&
+                  one.conversation === conversation &&
+                  pageKeyOf(to, step, [step]) === meant,
+              );
             return Object.entries(copy.pages).flatMap(([from, meant]) => {
               const to = nameNow(from, meant, keys);
               return to === null || to === from || copy.files[to] === undefined
                 ? []
-                : [{ design: name, from, to, meant }];
+                : [
+                    {
+                      design: name,
+                      from,
+                      to,
+                      meant,
+                      apart: keys.get(from) != null && madeHere(to, meant),
+                    },
+                  ];
             });
           }),
         ).pipe(
@@ -6435,7 +6451,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         return {
           copied: copied.map(([name]) => name),
-          renamed: renamed.flat().map(({ design, from, to }) => ({ design, from, to })),
+          renamed: renamed
+            .flat()
+            .map(({ design, from, to, apart }) => ({ design, from, to, apart })),
           kept: [...notHere, ...told.flatMap(({ lines }) => lines)],
           said,
         };

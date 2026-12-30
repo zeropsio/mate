@@ -2967,11 +2967,15 @@ export const inCopies = (
   words: string,
   conversation: string,
   copied: ReadonlyArray<string>,
-  /** Pages of a copy kept apart under another name since its conversation saw them: one line each. */
+  /**
+   * Pages of a copy under another name since its conversation saw them: one line each. `apart`: its
+   * own write, kept beside another's page or component that stands at the name.
+   */
   renamed: ReadonlyArray<{
     readonly design: string;
     readonly from: string;
     readonly to: string;
+    readonly apart?: boolean;
   }> = [],
   /** What it wrote that did not go in, one line a page (`keptLines`). */
   kept: ReadonlyArray<string> = [],
@@ -2983,8 +2987,10 @@ export const inCopies = (
       : `${PROJECT_HOME}/${DESIGNS_FOLDER}/${name}`,
   );
   const lines = [
-    ...renamed.map(
-      ({ design, from, to }) => `In the design ${design}, your page ${from} is called ${to} now.`,
+    ...renamed.map(({ design, from, to, apart }) =>
+      apart === true
+        ? `In the design ${design}, ${from} is another's ${designFileKind(from) === "part" ? "component" : "page"}, which stands as it was; what you wrote there is kept beside it as ${to}, which nothing uses yet.`
+        : `In the design ${design}, your page ${from} is called ${to} now.`,
     ),
     ...kept,
   ];
