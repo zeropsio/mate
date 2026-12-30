@@ -27,7 +27,15 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  Children,
+  isValidElement,
+} from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
 import { untoldWords, type VaultSave, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
@@ -215,6 +223,19 @@ export function vaultPresses(
 /** How many values a page holds before it offers to find one among them. */
 const FIND_FROM = 10;
 
+/** A vault page's values in the page's rows, each with the room round it a `PageRow` keeps. */
+function ValueRows({ children }: { readonly children: ReactNode }) {
+  return (
+    <PageRows>
+      {Children.toArray(children).map((child) => (
+        <div className="px-2.5 py-1" key={isValidElement(child) ? child.key : String(child)}>
+          {child}
+        </div>
+      ))}
+    </PageRows>
+  );
+}
+
 /** A group of a vault page: a section of the page, its heading saying who reads it. */
 function PageGroup({
   title,
@@ -333,7 +354,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   // The page and the panel draw the same vault in their own groups and rows.
   const page = props.look === "page";
   const Group = page ? PageGroup : PanelGroup;
-  const Rows = page ? PageRows : PanelRows;
+  const Rows = page ? ValueRows : PanelRows;
   const q = query.trim();
   const writable = view.scopes.filter((scope) => scope.editable);
 

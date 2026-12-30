@@ -364,7 +364,7 @@ it("TI-ACTIVITY-SETTING: A changed setting says what it was and what it is in th
     "Nina changed After Merge for the project Shop",
   );
   expect(said({ action: "stage_rule_set", was: null, now: "manual" })[1]).toBe(
-    "As the project → Only manually",
+    "As the project → Only by hand",
   );
   const hook = { action: "webhook_added", appId: "app-shop", subjectLabel: "Alerts", now: "all" };
   expect(said(hook)[1]).toBe("Shop: Alerts · Hold every task for approval");

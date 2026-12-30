@@ -34,7 +34,8 @@ import { useProjectAccessReads } from "./useProjectAccess";
 function useAccessAnswer(
   groupId: string,
   { accessChanges, requests }: AccessReads,
-  invites: boolean,
+  /** What the surface offers beside its people: nothing it does not draw is waited for. */
+  { asks, invites }: { readonly asks: boolean; readonly invites: boolean },
 ) {
   const { base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { changes, onContinue, onDelete, saving, sending, start, troubles, writable } =
@@ -79,7 +80,6 @@ function useAccessAnswer(
       ),
     );
 
-  const asks = requests.available;
   const access = useMemo(
     () =>
       projectAccessOf(
@@ -132,7 +132,7 @@ export function AccessSection({
   const { access, grantActions } = useAccessAnswer(
     groupId,
     { accessChanges, requests },
-    invitation.open !== undefined,
+    { asks: requests.available, invites: invitation.open !== undefined },
   );
   return (
     <PageBody data-zerops-surface="project-access-page">
@@ -173,7 +173,7 @@ export function PlaceAccessPeople({
   /** The project's access changes and asks, read once for every page under it. */
   readonly reads: AccessReads;
 }) {
-  const { access, grantActions } = useAccessAnswer(groupId, reads, false);
+  const { access, grantActions } = useAccessAnswer(groupId, reads, { asks: false, invites: false });
   const { people } = access;
   if (people.kind === "reading")
     return <Loading className="h-20" label="Reading who has access" shape="area" />;
