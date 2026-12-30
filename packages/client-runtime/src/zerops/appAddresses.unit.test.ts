@@ -10,7 +10,6 @@ import {
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
 import {
-  addressGroups,
   appAddresses,
   appPlaceStops,
   mateAddressSites,
@@ -24,6 +23,7 @@ import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
 import { isListed } from "./placeAddresses.ts";
 import {
+  changeRepoLiteral,
   navigationStandingLiteral,
   sitesDraftLiterals,
   standingLiterals,
@@ -449,7 +449,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
       } as const,
     ],
   };
-  const addresses = appAddresses({
+  const input: AppAddressesInput = {
     places: [production, stage],
     mates: [
       finch,
@@ -466,7 +466,9 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
       [productionRead.project.id]: [productionRead.runtime],
     },
     formatMoment,
-  });
+  };
+  const addresses = appAddresses(input);
+  expect(addresses.filter(isListed)).toEqual(addresses);
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
     ["draft", `${PHASE_WORDS.draft} #8`, draftHost],
     ["draft", `${PHASE_WORDS.draft} #9`, "draft.finch.sprig.example"],
@@ -479,12 +481,6 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
     ],
     ["stage", PHASE_WORDS.stage, stageRoute.host],
     ["production", `${PHASE_WORDS.production} v1.8.0`, productionRoute.host],
-  ]);
-  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
-    PHASE_WORDS.draft,
-    PHASE_WORDS.preview,
-    PHASE_WORDS.stage,
-    PHASE_WORDS.production,
   ]);
   expect(addresses.filter(({ answers }) => answers === "serves").map(({ host }) => host)).toEqual([
     draftHost,
@@ -503,6 +499,25 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
   expect(addresses[2]?.versionKey).toBe('["preview",12,3,"deploy-preview"]');
   expect(addresses[5]?.line).toEqual([PHASE_WORDS.stage, "Add a guestbook", "merged 08:03"]);
   expect(addresses[6]?.line).toEqual([PHASE_WORDS.production, "v1.8.0", "08:03"]);
+  const changed = appAddresses({
+    ...input,
+    services: {
+      ...input.services,
+      [wren.projectId]: [
+        { ...previewStageRead.runtime, status: "READY_TO_DEPLOY" },
+        { ...previewStageRead.runtime, name: otherHost.service, status: "STOPPED" },
+      ],
+    },
+  });
+  expect(
+    changed
+      .filter(({ place }) => place === "preview")
+      .map(({ host, answers, listed }) => [host, answers, listed]),
+  ).toEqual([
+    [previewRoute.host, "empty", false],
+    ["api.sprig.example", "stopped", false],
+    ["preview.finch.sprig.example", "unknown", true],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (run.address === undefined || run.slot === "dev") continue; → if (run.address === undefined) continue;
@@ -774,7 +789,7 @@ it("ZV556: A Stage or Production address whose routing does not serve yet answer
     ["stage", "pending", "serves"],
     ["production", "live", "serves"],
   ]);
-  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([PHASE_WORDS.production]);
+  expect(addresses.filter(isListed).map(({ place }) => place)).toEqual(["production"]);
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.key === key → key.startsWith(address.key)
@@ -824,10 +839,37 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: WORK_PHASE_WORDS[PLACE_STOP.stage], → stage: "Stage",
-it("ZV557: A place row and an address group read the stop's ladder word; Stage reads main [d_db1637e1]", () => {
+it("ZV557: A place row and its listed addresses use the same ladder word, with main for Stage [d_db1637e1]", () => {
   const addresses = appAddresses({
     places: [stage, production],
-    mates: [wren],
+    mates: [
+      {
+        ...wren,
+        sites: [
+          ...wren.sites,
+          { kind: "main", service: "webstage", url: "https://main.example.test" },
+        ],
+        drafts: [{ number: draft.change, repos: [changeRepoLiteral(repo, null)] }],
+        crewCopies: [
+          {
+            key: "crew.example.test",
+            host: "crew.example.test",
+            url: "https://crew.example.test",
+            place: "draft",
+            kind: "crew",
+            change: { number: draft.change },
+            mate: { projectId: wren.projectId, name: wren.name },
+            state: "live",
+            answers: "serves",
+            open: true,
+            listed: true,
+            tab: "Draft · Crew",
+            line: ["Draft", "Crew"],
+            versionKey: undefined,
+          },
+        ],
+      },
+    ],
     services: {
       [previewStageRead.project.id]: [previewStageRead.runtime],
       [stageRead.project.id]: [stageRead.runtime],
@@ -835,11 +877,14 @@ it("ZV557: A place row and an address group read the stop's ladder word; Stage r
     },
     formatMoment,
   });
-  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
-    "Draft",
-    "Pull request",
-    "main",
-    "Production",
+  const listed = addresses.filter(isListed);
+  expect(listed.map(({ place, kind, line }) => [place, kind, line[0]])).toEqual([
+    ["draft", "draft", "Draft"],
+    ["draft", "crew", "Draft"],
+    ["preview", "preview", "Pull request"],
+    ["main", "main", "main"],
+    ["stage", "stage", "main"],
+    ["production", "production", "Production"],
   ]);
   // The Overview's place rows name their stop by PHASE_WORDS[kind] (settingsNext PlacesView's PlaceMark).
   expect([PHASE_WORDS.stage, PHASE_WORDS.production]).toEqual(["main", "Production"]);

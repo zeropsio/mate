@@ -26,7 +26,7 @@ import {
 import { draftAtAddress, isMateDraft } from "../../../zerops/mateAddresses.ts";
 import { mateParts, poolWorkspaceServers, type MatePartEntry } from "../../../zerops/mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle, PLACE_WORDS } from "../../../zerops/phaseWords.ts";
-import { isListed, type AddressPlace, type AppAddress } from "../../../zerops/placeAddresses.ts";
+import { isListed, type AppAddress } from "../../../zerops/placeAddresses.ts";
 import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
 import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
 import type { PoolPair } from "../../../zerops/servicePairs.ts";
@@ -465,21 +465,6 @@ function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined 
   mates: ReadonlyArray<Mate>,
 ): ReadonlyArray<Mate> {
   return [...mates].sort((left, right) => Number(right.mine === true) - Number(left.mine === true));
-}
-
-export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
-  const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
-  for (const address of addresses) {
-    if (!isListed(address)) continue;
-    const place = address.place;
-    const rows = rowsByPlace.get(place);
-    if (rows === undefined) rowsByPlace.set(place, [address]);
-    else rows.push(address);
-  }
-  return addressPlaces.flatMap((place) => {
-    const rows = rowsByPlace.get(place);
-    return rows === undefined ? [] : [{ place, title: addressRoleTitle[place], rows }];
-  });
 }
 
 /** One entry per route, in ladder order with the reader's Mates first within each place. */
