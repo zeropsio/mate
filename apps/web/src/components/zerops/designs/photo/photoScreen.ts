@@ -89,7 +89,7 @@ export interface PhotoScreen {
   putSelection(mask: Uint8Array | null): void;
   /** A layer mask, a byte a layer pixel, for `ScreenLayer.mask`. */
   putMask(id: number, width: number, height: number, mask: Uint8Array): void;
-  /** An adjustment layer's table: 256 bytes, what each value under it becomes. */
+  /** An adjustment layer's table (`adjustmentTable`): 256 × RGBA, what each value under it becomes. */
   putTable(key: number, table: Uint8Array): void;
   /** A layer's pixels, straight RGBA, top row first. */
   readLayer(key: number): { w: number; h: number; pixels: Uint8Array } | null;
@@ -279,8 +279,13 @@ void main() {
   if (uAdjust) {
     // An adjustment layer: what is under it, through its table.
     vec4 d8 = floor(d * 255.0 + 0.5);
-    s = vec4(texelFetch(uTable, ivec2(int(d8.r), 0), 0).r, texelFetch(uTable, ivec2(int(d8.g), 0), 0).r,
-      texelFetch(uTable, ivec2(int(d8.b), 0), 0).r, d.a);
+    // Each channel through its own table, then through the one for all (in alpha).
+    float r1 = texelFetch(uTable, ivec2(int(d8.r), 0), 0).r;
+    float g1 = texelFetch(uTable, ivec2(int(d8.g), 0), 0).g;
+    float b1 = texelFetch(uTable, ivec2(int(d8.b), 0), 0).b;
+    s = vec4(texelFetch(uTable, ivec2(int(floor(r1 * 255.0 + 0.5)), 0), 0).a,
+      texelFetch(uTable, ivec2(int(floor(g1 * 255.0 + 0.5)), 0), 0).a,
+      texelFetch(uTable, ivec2(int(floor(b1 * 255.0 + 0.5)), 0), 0).a, d.a);
     if (uHasLayerMask) s.a *= texture(uLayerMask, uv).r;
     s.a *= cov * uOpacity;
     vec4 o = over(uMode, d, s);
@@ -956,11 +961,11 @@ export function createPhotoScreen(
     putTable(key, table) {
       let tex = tables.get(key);
       if (!tex) {
-        tex = texture(256, 1, gl.R8, 1, true);
+        tex = texture(256, 1, gl.RGBA8, 1, true);
         tables.set(key, tex);
       }
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RED, gl.UNSIGNED_BYTE, table);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
       dirty = true;
     },
     readLayer(key) {
