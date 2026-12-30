@@ -39,6 +39,7 @@ import {
   ADD_STAGE_MODEL,
   GIT_ONLY_MODEL,
   BRANCH_DRAFT,
+  BRANCH_STAGE_MODEL,
   NEW_DRAFT,
   NEXT_DRAFT,
   OWN_MATE_DRAFT,
@@ -63,7 +64,8 @@ function AddStage({
   /** An organization Zerops has not verified, at its project limit: the line, and Add waits. */
   readonly limit?: boolean;
 }) {
-  const model = gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL;
+  const ofBranch = draft.source === "branch" && !draft.ownMate;
+  const model = gitOnly ? GIT_ONLY_MODEL : ofBranch ? BRANCH_STAGE_MODEL : ADD_STAGE_MODEL;
   return (
     <PlaceSheetDialog onClose={noop} open>
       <DialogPopup showCloseButton={false}>

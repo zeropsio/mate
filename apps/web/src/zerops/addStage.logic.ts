@@ -16,6 +16,7 @@ import { recipeTierCorePackage, recipeTierRunning } from "@t3tools/client-runtim
 import {
   hqOperationOf,
   operationById,
+  type GitBrowseView,
   operationOpen,
   placeCreationOfProject,
   placeCreations,
@@ -24,6 +25,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { GitBlob } from "@t3tools/shared/hqGitBrowse/blob";
+import type { GitHome } from "@t3tools/shared/hqGitBrowse/home";
 
 import { PRICE_LIST } from "./productionPlan.logic";
 import {
@@ -32,13 +35,17 @@ import {
   waitsForMaker,
   type PutLiveService,
 } from "./putLive.logic";
+import { branchProblem, type StageDraft } from "./stage.logic";
 
 export interface StageSheetModel {
   readonly title: string;
   readonly stage: {
-    /** Each service the press creates, billed by Zerops; `undefined` while the setup files are read. */
+    /** Each service the press creates, billed by Zerops; `undefined` while its setup file is not read. */
     readonly creates: ReadonlyArray<PutLiveService> | undefined;
-    /** How many copies run and on which core package; `undefined` while the setup files are read. */
+    /**
+     * How many copies run and on which core package, or that it is not known yet for a branch;
+     * `undefined` while the project's setup files are read.
+     */
     readonly costs: string | undefined;
   };
   /**
@@ -116,22 +123,70 @@ export function stageSetupMissing(model: Pick<StageSheetModel, "hold">): boolean
 
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
 const ADD = "Add a Stage";
+const COSTS_UNKNOWN = "Not known yet: Mate hasn't read the setup file on that branch.";
+
+/**
+ * The setup file HQ imports the Stage from: `main`'s, its branch's own (`yaml`), none where that
+ * branch holds none (HQ refuses the start), or not known.
+ */
+export type StageFile =
+  | { readonly kind: "main" }
+  | { readonly kind: "branch"; readonly yaml: string }
+  | { readonly kind: "absent" }
+  | { readonly kind: "unknown" };
+
+/**
+ * Which setup file a drafted Stage is imported from, as HQ picks it: its branch's where the setup
+ * repository has that branch, else `main`'s; a Stage with its own Mate always `main`'s.
+ */
+export function stageFileOf(input: {
+  readonly draft: Pick<StageDraft, "source" | "branch" | "ownMate">;
+  /** The branch the reads below were asked for: the typed one once typing settles. */
+  readonly asked: string;
+  readonly home: GitBrowseView<GitHome> | undefined;
+  readonly blob: GitBrowseView<GitBlob> | undefined;
+}): StageFile {
+  const { draft, asked, home, blob } = input;
+  if (draft.source === "main" || draft.ownMate) return { kind: "main" };
+  if (asked !== draft.branch.trim() || branchProblem(asked) !== undefined)
+    return { kind: "unknown" };
+  if (home?.state === "refused" && home.reason === "commit_not_found") return { kind: "main" };
+  // An answer kept from an earlier visit may predate a push: it is read again before it prices.
+  if (home?.state !== "known" || home.busy || home.failed) return { kind: "unknown" };
+  if (blob?.state === "refused" && blob.reason === "path_not_found") return { kind: "absent" };
+  if (blob?.state !== "known" || blob.answer.truncated) return { kind: "unknown" };
+  const yaml = blob.answer.content;
+  return yaml === null || recipeTierRunning(yaml) === undefined
+    ? { kind: "unknown" }
+    : { kind: "branch", yaml };
+}
 
 /** The sheet from what the project's setup files say of its Stage. */
 export function stageSheet(input: {
   readonly project: string;
   /** The Stage's recipe, as read (`useZeropsGroupRecipe`). */
   readonly recipe: "loading" | "present" | "absent" | "unreadable";
-  /** The Stage's setup file, once read. */
+  /** The Stage's setup file on `main`, once read. */
   readonly yaml: string | undefined;
+  /** The setup file HQ imports it from (`stageFileOf`); `main`'s where absent. */
+  readonly file?: StageFile;
 }): StageSheetModel {
+  const file = input.file ?? { kind: "main" };
   const read = input.recipe !== "loading";
-  const creates = !read ? undefined : input.yaml === undefined ? [] : putLiveServices(input.yaml);
+  const known = read && file.kind !== "unknown";
+  const yaml = file.kind === "main" ? input.yaml : file.kind === "branch" ? file.yaml : undefined;
+  const creates = !known ? undefined : yaml === undefined ? [] : putLiveServices(yaml);
   return {
     title: `Add a Stage to ${input.project}`,
     stage: {
       creates,
-      costs: !read ? undefined : input.yaml === undefined ? "" : stageCosts(input.yaml),
+      costs: !read
+        ? undefined
+        : !known
+          ? COSTS_UNKNOWN
+          : yaml === undefined
+            ? ""
+            : stageCosts(yaml),
     },
     press: { act: "add", label: ADD, held: input.recipe !== "present" },
     hold:

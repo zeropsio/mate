@@ -48,6 +48,7 @@ import {
 } from "~/zerops/useEnvironmentOperation";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
+import { useStageFile } from "~/zerops/useStageFile";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 
 import type { StageSheet } from "./StageSheet";
@@ -248,7 +249,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     standing.kind !== "waiting";
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
-  const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
+  const file = useStageFile(groupId, draft);
+  const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml, file });
   // Its maker as HQ's operation names them, on any device: "You" only for the reader. HQ names
   // every environment start's maker (`madeBy`, mate-hq ee3653be63), Stage and Production alike.
   const maker =

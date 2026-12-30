@@ -44,7 +44,7 @@ import {
   LIVE_SLOTS,
   LIVE_VIEW,
 } from "./add-place.fixtures";
-import { ADD_STAGE_MODEL, BRANCH_DRAFT, NEW_DRAFT } from "./stages.fixtures";
+import { ADD_STAGE_MODEL, BRANCH_DRAFT, NEW_DRAFT, UNREAD_BRANCH_MODEL } from "./stages.fixtures";
 
 const noop = () => undefined;
 
@@ -102,6 +102,8 @@ function stageModelOf(state: State): StageSheetModel {
   switch (state) {
     case "stage-reading":
       return { ...held(STAGE_HOLDS_SAID.reading), stage: { creates: undefined, costs: undefined } };
+    case "stage-branch":
+      return UNREAD_BRANCH_MODEL;
     case "stage-other-creating":
       return held(STAGE_HOLDS_SAID.otherStage);
     case "stage-other-change":

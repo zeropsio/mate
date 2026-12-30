@@ -32,6 +32,24 @@ export const ADD_STAGE_MODEL: StageSheetModel = {
   hold: undefined,
 };
 
+/** A Stage from a branch whose own setup file runs on the Serious core, where `main`'s does not. */
+export const BRANCH_STAGE_MODEL: StageSheetModel = {
+  ...ADD_STAGE_MODEL,
+  stage: {
+    ...ADD_STAGE_MODEL.stage,
+    costs: "What its 2 running copies use; the Serious core adds $10 a month.",
+  },
+};
+
+/** A Stage from a branch whose own setup file is not read. */
+export const UNREAD_BRANCH_MODEL: StageSheetModel = {
+  ...ADD_STAGE_MODEL,
+  stage: {
+    creates: undefined,
+    costs: "Not known yet: Mate hasn't read the setup file on that branch.",
+  },
+};
+
 /** Where only a Git branch can be a Stage: the press held, the sheet leading to the Git form. */
 export const GIT_ONLY_MODEL: StageSheetModel = {
   ...ADD_STAGE_MODEL,

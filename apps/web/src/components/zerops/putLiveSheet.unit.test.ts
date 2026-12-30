@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   sheetOperation,
+  stageFileOf,
   stageSheet,
   stageSheetNow,
   stageStandingOf,
@@ -9,6 +10,7 @@ import {
 import { stageRemovingLine } from "./projects/projectCard.logic.ts";
 import { addPeopleWords, type AccessPick } from "./projects/ProjectAccessChips.tsx";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
+import type { GitHome } from "@t3tools/shared/hqGitBrowse/home";
 import {
   makerOf,
   productionReleaseOf,
@@ -754,6 +756,76 @@ it("MN-PLACE-ADD-PEOPLE: Add access's press names what it adds, the one person b
     "Add 2 people with Full access",
   );
   expect(addPeopleWords([person("Krls", "read"), person("Ada", "full")])).toBe("Add 2 people");
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (draft.source === "main" || draft.ownMate) return { kind: "main" }; →   if (draft !== undefined) return { kind: "main" };
+it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that branch, main's only where HQ imports main's, and says its price is not known while that file isn't read; breaks: a person reads main's price and pays for what the branch's file makes", () => {
+  const file = (type: string, core: string) =>
+    [
+      `project:`,
+      `  corePackage: ${core}`,
+      "services:",
+      "  - hostname: app",
+      `    type: ${type}`,
+    ].join("\n");
+  const main = file("static", "LIGHT");
+  const sha = "a".repeat(40);
+  const settled = { busy: false, failed: false } as const;
+  const home = {
+    state: "known",
+    answer: { sha, ref: { name: "release", kind: "branch" }, readme: null } as GitHome,
+    ...settled,
+  } as const;
+  const blob = (content: string | null, truncated = false) =>
+    ({
+      state: "known",
+      answer: { path: "", blobSha: sha, size: 1, binary: content === null, content, truncated },
+      ...settled,
+    }) as const;
+  const branch = { source: "branch", branch: "release", ownMate: false } as const;
+  const stage = (input: Partial<Parameters<typeof stageFileOf>[0]>) =>
+    stageSheet({
+      project: "Shop",
+      recipe: "present",
+      yaml: main,
+      file: stageFileOf({ draft: branch, asked: "release", home, blob: undefined, ...input }),
+    });
+  const mains = {
+    creates: [{ hostname: "app", kind: "Static site" }],
+    costs: "What its 1 running copy uses; the Lightweight core adds no monthly fee.",
+  };
+  const unknown = {
+    creates: undefined,
+    costs: "Not known yet: Mate hasn't read the setup file on that branch.",
+  };
+  const own = blob(file("bun@1.4", "SERIOUS"));
+  expect(stage({ blob: own }).stage).toEqual({
+    creates: [{ hostname: "app", kind: "Bun 1.4" }],
+    costs: "What its 1 running copy uses; the Serious core adds $10 a month.",
+  });
+  // HQ imports main's: no such branch in the setup repository, or a Stage with its own Mate.
+  const refused = (reason: string) => ({ state: "refused", reason, words: "" }) as const;
+  expect(stage({ home: refused("commit_not_found") }).stage).toEqual(mains);
+  expect(stage({ draft: { ...branch, ownMate: true }, blob: own }).stage).toEqual(mains);
+  // Typing, reading, an answer read again, a failure, no access, or a file that is not whole.
+  for (const input of [
+    { asked: "relea", blob: own },
+    { draft: { ...branch, branch: "" }, asked: "" },
+    { home: undefined },
+    { home: { ...home, busy: true }, blob: own },
+    { home: { state: "failed", words: "" } as const },
+    { home: refused("repo_not_found") },
+    { home: { state: "withheld" } as const },
+    { blob: { state: "unread", busy: true } as const },
+    { blob: blob(null) },
+    { blob: blob(main, true) },
+    { blob: blob("services: []") },
+  ])
+    expect(stage(input).stage).toEqual(unknown);
+  // HQ takes the press or refuses it: the price alone waits.
+  expect(stage({ home: undefined }).press?.held).toBe(false);
+  // No setup file for a Stage on that branch: HQ refuses the start, so nothing is priced.
+  expect(stage({ blob: refused("path_not_found") }).stage).toEqual({ creates: [], costs: "" });
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.otherSetup !== false) →   if (input.otherSetup !== false && standing.kind === "going")
