@@ -23,7 +23,6 @@ import { useProjection } from "~/zerops/accountData";
 import { useAtomValue } from "@effect/atom-react";
 import {
   acceptedSignInStopped,
-  loginFor,
   returnsTo,
   zeropsAgentAuthView,
 } from "@t3tools/client-runtime/zerops/agentLogin";
@@ -91,6 +90,7 @@ import {
   abbreviatedCode,
   agentSignInSteps,
   agentSignInWords,
+  cardLogin,
   claimThenSignIn,
   currentAttempt,
   HIDE_WHATS_HAPPENING,
@@ -150,6 +150,7 @@ interface AgentSignInViewProps {
   readonly onCancel: (agentId: ZeropsAgentId) => void;
   /** The open card folds: a sign-in still waiting on its Mate's claim does not start. */
   readonly onFold?: (() => void) | undefined;
+  readonly cancelling?: ReadonlyMap<ZeropsAgentId, Promise<boolean>>;
   /** Resolves whether the Mate took the code. */
   readonly onSubmitCode: (agentId: ZeropsAgentId, code: string) => Promise<boolean>;
   /** The login's own terminal, for *Show what's happening*; null where there is none to show. */
@@ -187,15 +188,26 @@ interface SignInOpening {
 /** The tiles, or in their place the steps of the one chosen. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { fixed = false, viewerSubject } = props;
-  const agents = props.agents.map((agent) => ({
-    ...agent,
-    login: loginFor(agent.login, viewerSubject),
-  }));
+  const [left, setLeft] = useState<
+    Partial<Record<ZeropsAgentId, ZeropsAgentLoginState["startedAt"]>>
+  >({});
+  const agents = props.agents.map((agent) => {
+    const { agentId } = agent;
+    const card = cardLogin(agent.login, viewerSubject, left[agentId]);
+    const login = card.login;
+    if (
+      login &&
+      props.cancelling?.has(agentId) &&
+      (loginRunning(login) || login.phase === "cancelled")
+    ) {
+      setLeft((previous) => ({ ...previous, [agentId]: login.startedAt }));
+      return { ...agent, ...card, login: undefined };
+    }
+    return { ...agent, ...card };
+  });
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>
     fixed ? (agents[0]?.agentId ?? null) : null,
   );
-  // The agent gone back from: its login, still reported while it stops, does not open it again.
-  const [left, setLeft] = useState<ZeropsAgentId | null>(null);
   const openAgent = agents.find((agent) => agent.agentId === chosen);
   const open = openAgent?.agentId ?? null;
   // The open card's opening: an outcome left from an attempt before it is not its own.
@@ -214,13 +226,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     );
   });
   // A sign-in the person comes back to opens its card as if they had chosen it, its outcome too.
-  const back =
-    open === null && !keysOpen
-      ? returnsTo(
-          agents.filter((agent) => agent.agentId !== left),
-          viewerSubject,
-        )
-      : null;
+  const back = open === null && !keysOpen ? returnsTo(agents, viewerSubject) : null;
   if (back !== null) {
     setChosen(back);
     setWaitsForPress(false);
@@ -230,13 +236,13 @@ export function AgentSignInView(props: AgentSignInViewProps) {
   // Folds the open card: a login it started stops, so another can start, and a failed one is put
   // away, so it does not open again on return.
   const fold = () => {
-    props.onFold?.();
-    if (
-      openAgent !== undefined &&
-      (loginRunning(openAgent.login) || openAgent.login?.phase === "failed")
-    )
+    const login = openAgent?.login;
+    if (openAgent && login && (loginRunning(login) || login.phase === "failed")) {
+      setLeft({ ...left, [openAgent.agentId]: login.startedAt });
       props.onCancel(openAgent.agentId);
-    if (!fixed && open !== null) setLeft(open);
+    } else {
+      props.onFold?.();
+    }
     setChosen(null);
     setOpening(null);
     setKeysOpen(false);
@@ -247,7 +253,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     const agent = agents.find((item) => item.agentId === agentId);
     const replaces = agent !== undefined && !startsAtOnce(agent) && !loginRunning(agent.login);
     setKeysOpen(false);
-    setLeft(null);
     setChosen(agentId);
     setOpening({ before: agent?.login });
     setWaitsForPress(replaces);
@@ -536,7 +541,7 @@ function OpenCard({
   terminal,
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
-  readonly agent: SignInAgent;
+  readonly agent: SignInAgent & { readonly anotherRunning: boolean };
   /** Back to the tiles; absent where it is the only one. */
   readonly onBack: (() => void) | undefined;
   readonly opening: SignInOpening | null;
@@ -551,7 +556,11 @@ function OpenCard({
   // The opening whose attempt was seen: once the Mate holds it no longer, that sign-in is over.
   const [seen, setSeen] = useState<SignInOpening | null>(null);
   if (attempt !== undefined && opening !== null && seen !== opening) setSeen(opening);
-  const over = refused ?? (opening !== null && seen === opening ? { why: undefined } : undefined);
+  const over =
+    refused ??
+    (opening !== null && seen === opening
+      ? { why: undefined, replaced: agent.anotherRunning }
+      : undefined);
   const [openedFor, setOpenedFor] = useState<SignInOpening | null | undefined>(undefined);
   const [sentTo, setSentTo] = useState<
     { readonly code: string; readonly attempt: number } | undefined
@@ -1140,12 +1149,32 @@ export function ZeropsAgentSignIn({
   const claim = useMateClaim(project);
   const [refused, setRefused] = useState<{ readonly why: string | undefined } | undefined>();
   // The press waiting on the claim; a fold, a cancel or a closed card clears it.
-  const pressed = useRef<{ readonly agentId: ZeropsAgentId; stopped: boolean } | null>(null);
-  const stopPress = useCallback(() => {
-    if (pressed.current !== null) pressed.current.stopped = true;
-    pressed.current = null;
-    setRefused(undefined);
-  }, []);
+  type Press = { agentId: ZeropsAgentId; starting?: ReturnType<typeof start> };
+  const pressed = useRef<Press | null>(null);
+  const [cancelling, setCancelling] = useState(() => new Map<ZeropsAgentId, Promise<boolean>>());
+  const stopPress = useCallback(
+    (id?: ZeropsAgentId) => {
+      const press = pressed.current;
+      pressed.current = null;
+      setRefused(undefined);
+      const agent = id ?? press?.agentId;
+      if (agent === undefined || (id === undefined && !press?.starting)) return;
+      const stopping =
+        press?.agentId === agent && press.starting
+          ? press.starting.then((outcome) => outcome !== null || cancel(agent, loginId))
+          : cancel(agent, loginId);
+      setCancelling((pending) => new Map(pending).set(agent, stopping));
+      void stopping.then(() => {
+        setCancelling((pending) => {
+          if (pending.get(agent) !== stopping) return pending;
+          const remaining = new Map(pending);
+          remaining.delete(agent);
+          return remaining;
+        });
+      });
+    },
+    [cancel, loginId],
+  );
   useEffect(
     () => () => {
       pressed.current = null;
@@ -1155,30 +1184,24 @@ export function ZeropsAgentSignIn({
   const onStart = useCallback(
     (id: ZeropsAgentId) => {
       if (!available) return;
-      const press = { agentId: id, stopped: false };
+      const press: Press = { agentId: id };
       pressed.current = press;
       setRefused(undefined);
       void claimThenSignIn({
         claim,
         wanted: () => pressed.current === press,
+        cancelling: cancelling.get(id),
+        onCancelFailure: () => setRefused({ why: undefined }),
         start: () => {
-          void start(id, loginId).then((outcome) => {
+          press.starting = start(id, loginId);
+          void press.starting.then((outcome) => {
+            delete press.starting;
             if (outcome !== null && pressed.current === press) setRefused(outcome);
-            // Folded before the Mate said it started: nothing was running to stop yet.
-            if (outcome === null && press.stopped && pressed.current?.agentId !== id)
-              cancel(id, loginId);
           });
         },
       });
     },
-    [available, cancel, claim, loginId, start],
-  );
-  const onCancel = useCallback(
-    (id: ZeropsAgentId) => {
-      stopPress();
-      cancel(id, loginId);
-    },
-    [cancel, loginId, stopPress],
+    [available, cancelling, claim, loginId, start],
   );
   const onSubmitCode = useCallback(
     (id: ZeropsAgentId, code: string) =>
@@ -1215,7 +1238,8 @@ export function ZeropsAgentSignIn({
       fixed={login !== null || agentId !== null}
       mateName={mateName}
       nameOf={nameOf}
-      onCancel={onCancel}
+      cancelling={cancelling}
+      onCancel={stopPress}
       onFold={stopPress}
       onStart={onStart}
       onDismiss={onDismiss}

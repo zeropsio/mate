@@ -13,7 +13,11 @@
  * Pure: which agents are offered and in what order, which card stands open, and what each step
  * says for where the login stands.
  */
-import { agentSignInStanding, loginInFlight } from "@t3tools/client-runtime/zerops/agentLogin";
+import {
+  agentSignInStanding,
+  loginFor,
+  loginInFlight,
+} from "@t3tools/client-runtime/zerops/agentLogin";
 import {
   AGENT_SIGN_IN_CARDS,
   ZEROPS_AGENT_NAMES,
@@ -29,6 +33,21 @@ import * as DateTime from "effect/DateTime";
 /** A login still running, whoever started it and wherever. */
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
   loginInFlight(login?.phase);
+
+export function cardLogin(
+  login: ZeropsAgentLoginState | undefined,
+  viewer: ZeropsUserId | undefined,
+  left?: ZeropsAgentLoginState["startedAt"],
+) {
+  const visible = loginFor(login, viewer);
+  return {
+    anotherRunning: login !== undefined && visible === undefined,
+    login:
+      visible !== undefined && left !== undefined && DateTime.Equivalence(visible.startedAt, left)
+        ? undefined
+        : visible,
+  };
+}
 
 /** The order the sign-in offers them in: by rough global popularity (the owner, 2026-12-22). */
 const OFFERED_ORDER = { "claude-code": 0, codex: 1, antigravity: 2, grok: 3 } as const;
@@ -179,7 +198,7 @@ export function agentSignInSteps(input: {
    * The card's press has no attempt to show and none is coming: the Mate refused the start, with
    * its reason, or holds the attempt no longer (it restarted), without one.
    */
-  readonly over?: { readonly why: string | undefined } | undefined;
+  readonly over?: { readonly why: string | undefined; readonly replaced?: boolean } | undefined;
   /** Why the attempt, accepted, still signs nobody in (`acceptedSignInStopped`). */
   readonly stopped?: string | undefined;
   /** The person pressed *Open* on this attempt. */
@@ -206,6 +225,8 @@ export function agentSignInSteps(input: {
       : { kind: "failed", why: sentence(input.stopped) };
   if (login?.phase === "cancelled") return { kind: "failed", why: SIGN_IN_STOPPED_LINE };
   if (login === undefined && input.over !== undefined) {
+    if (input.over.replaced)
+      return { kind: "failed", why: "Another member replaced your sign-in." };
     const why = input.over.why?.trim() ?? "";
     return { kind: "failed", why: why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE };
   }
@@ -319,6 +340,8 @@ export async function claimThenSignIn(input: {
   readonly claim: (() => Promise<unknown>) | null;
   readonly start: () => void;
   readonly wanted?: () => boolean;
+  readonly cancelling?: Promise<boolean> | undefined;
+  readonly onCancelFailure?: () => void;
   readonly waitMs?: number;
 }): Promise<void> {
   if (input.claim !== null) {
@@ -330,7 +353,9 @@ export async function claimThenSignIn(input: {
       }),
     ]);
     clearTimeout(timer);
-    if (input.wanted?.() === false) return;
   }
-  input.start();
+  const stopped = input.cancelling === undefined || (await input.cancelling);
+  if (input.wanted?.() === false) return;
+  if (stopped) input.start();
+  else input.onCancelFailure?.();
 }

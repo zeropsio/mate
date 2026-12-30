@@ -1,8 +1,9 @@
-import type { ZeropsAgentAuth, ZeropsAgentLoginState } from "@t3tools/contracts";
+import { type ZeropsAgentAuth, type ZeropsAgentLoginState, ZeropsUserId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 import {
   agentSignInSteps,
+  cardLogin,
   claimThenSignIn,
   currentAttempt,
   insertedAtOnce,
@@ -62,6 +63,46 @@ it("MN-START-ENDS: A sign-in a card started ends in words and a way to try again
   expect(
     agentSignInSteps({ ...card, login: accepted, stopped: "Signed in — registration failed" }),
   ).toEqual({ kind: "failed", why: "Signed in — registration failed." });
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | anotherRunning: login !== undefined && visible === undefined → anotherRunning: login === undefined
+it("MN-REPLACED: When another member replaces a sign-in, the first member sees why it ended without seeing the new code", () => {
+  const viewer = ZeropsUserId.make("u-me");
+  const other = {
+    ...login("awaiting-code", "2026-11-20T10:00:05Z"),
+    startedBy: ZeropsUserId.make("u-other"),
+    code: "1234",
+  };
+  for (const [next, why] of [
+    [other, "Another member replaced your sign-in."],
+    [undefined, "The sign-in didn't finish."],
+  ] as const) {
+    const card = cardLogin(next, viewer);
+    expect(card.login).toBeUndefined();
+    expect(
+      agentSignInSteps({
+        agentId: "codex",
+        login: card.login,
+        over: { why: undefined, replaced: card.anotherRunning },
+        opened: false,
+        codeField: true,
+        sent: undefined,
+      }),
+    ).toEqual({ kind: "failed", why });
+  }
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | DateTime.Equivalence(visible.startedAt, left) → false
+it("MN-REOPEN: Returning to an agent hides the attempt stopped by Back and its outcome until a fresh attempt arrives", () => {
+  const old = login("awaiting-browser", "2026-11-20T10:00:05Z");
+  const fresh = login("awaiting-browser", "2026-11-20T10:00:06Z");
+  for (const [next, expected] of [
+    [old, undefined],
+    [{ ...old, phase: "cancelled" }, undefined],
+    [fresh, fresh],
+  ] as const) {
+    expect(cardLogin(next, undefined, old.startedAt).login).toBe(expected);
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | opensByItself: flow !== "type" → opensByItself: flow !== "confirm"
@@ -201,6 +242,32 @@ it("MN-CLAIM-FOLD: A sign-in card closed while its Mate's claim is asked starts 
   answer({ ownerUserId: "person" });
   await pressing;
   expect(told).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | input.cancelling === undefined || (await input.cancelling) → true
+it("MN-CANCEL-FIRST: Choosing the same agent after Back starts once cancellation succeeds unless the card closes again", async () => {
+  for (const [stopped, open, expected] of [
+    [true, true, ["start"]],
+    [true, false, []],
+    [false, true, ["failed"]],
+  ] as const) {
+    const events: Array<string> = [];
+    let wanted = true;
+    let finish: (ok: boolean) => void = () => {};
+    const press = {
+      claim: null,
+      cancelling: new Promise<boolean>((resolve) => (finish = resolve)),
+      wanted: () => wanted,
+      onCancelFailure: () => events.push("failed"),
+      start: () => events.push("start"),
+    };
+    const starting = claimThenSignIn(press);
+    expect(events).toEqual([]);
+    wanted = open;
+    finish(stopped);
+    await starting;
+    expect(events).toEqual(expected);
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | pageDone: second.kind === "checking" → pageDone: opened
