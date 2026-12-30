@@ -501,7 +501,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   const closing = async (event: DoorClosing) => {
     const start = now();
     if (event.kind !== "browser" && event.way === "ssh") {
-      if (event.visit && record.visits.some((id) => ofVisit(id, event.visit!))) return;
+      if (record.inForce && event.visit && record.visits.some((id) => ofVisit(id, event.visit!)))
+        return;
       const key = canonical(event.address ?? "");
       const at = typeof event.at === "number" ? event.at : Date.parse(event.at);
       proofs++;
@@ -622,19 +623,20 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       return problem;
     }
     const first = body.inForce && !record.inForce;
+    // Nobody was asked about the visits counted until now.
+    if (first) record = { ...record, visits: [] };
     taking = true;
-    const live = first ? new Set<string>() : await liveOnes(body.reasons);
+    const live = await liveOnes(body.reasons);
     taking = false;
     if (disabled) return;
     const trusted = trust(record, body);
-    const reasons = first ? [] : body.reasons.filter((r) => asks(r, trusted, live));
+    const reasons = body.reasons.filter((r) => asks(r, trusted, live));
     const next = {
       ...record,
       owner,
       trusted,
       number: body.number,
       inForce: body.inForce,
-      visits: first ? [] : record.visits,
       more: body.more === true,
       reasons,
     };

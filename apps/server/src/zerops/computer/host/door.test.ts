@@ -173,14 +173,40 @@ it("DOOR-OWNER: Even the same user taking ownership again ends the connection, o
   expect(t.door.open()).toBe(false);
 });
 
+// An idle computer hears of the switch from the word this very entry brings.
+// witness: apps/server/src/zerops/computer/host/door.ts | body.reasons.filter((r) => asks(r, trusted, live)) → first ? [] : body.reasons
+it("DOOR-FIRSTIN: The first person in after the door is put in force closes the computer; breaks: they come in unasked and nobody hears of it.", async () => {
+  const t = computer();
+  await t.answer({ inForce: false });
+  await t.ask([change]);
+  expect(t.door.open()).toBe(false);
+  expect(t.door.why()?.state).toBe("closed");
+  expect(t.door.challenge()?.numbers).toEqual([change.number]);
+  t.door.yes(t.here());
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | record.inForce && event.visit && → event.visit &&
+it("DOOR-FIRSTVISIT: Someone counted before the switch is asked about when they connect again; breaks: whoever came in during the counting stays let in without a yes.", async () => {
+  const t = computer();
+  const came = { ...entry, visits: [{ ...visit, id: "z:2:100" }] };
+  await t.answer({ inForce: false });
+  await t.ask([came], { inForce: false });
+  t.door.closing({ ...closing, kind: "ssh", way: "ssh", visit: "z:2" });
+  await vi.waitFor(() => expect(t.door.wants()).toBe(true));
+  await t.answer({ number: 3, reasons: [{ ...came, number: 3 }] });
+  expect(t.door.why()?.state).toBe("closed");
+});
+
 // witness: apps/server/src/zerops/computer/host/door.ts | !body.inForce && record.inForce → false
-it("DOOR-FORCE: The first word in force settles old reasons and no older Mate can undo it.", async () => {
+it("DOOR-FORCE: What was counted before the switch asks nothing, and no older Mate can undo it.", async () => {
   const t = computer();
   await t.answer({ inForce: false, browsers: [b.known] });
   t.door.cannotAsk();
   expect(t.door.open()).toBe(true);
+  await t.ask([change], { inForce: false });
   t.door.sight();
-  await t.answer({ number: 2, reasons: [change] });
+  await t.answer({ number: 2 });
   expect(t.door.open()).toBe(true);
   t.restart();
   expect(t.door.cuts()).toBe(true);
@@ -401,7 +427,7 @@ it("DOOR-REASONS: Only unresolved visits, knocks, changes and unknown browsers a
     }
 });
 
-// witness: apps/server/src/zerops/computer/host/door.ts | first ? [] : body.reasons → first ? [] : record.reasons.concat(body.reasons)
+// witness: apps/server/src/zerops/computer/host/door.ts | const reasons = body.reasons → const reasons = record.reasons.concat(body.reasons)
 it("DOOR-KNOCK: A later verdict replaces a pending knock even after a restart.", async () => {
   const t = computer();
   await t.answer();
