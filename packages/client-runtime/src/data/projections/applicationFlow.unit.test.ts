@@ -7,6 +7,7 @@ import type { OrganizationRef } from "../../zerops/data/types.ts";
 import { groupFlow } from "../../zerops/groupFlow.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { hqAppDeploysScope, hqAppsScope } from "../families/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../families/service.ts";
 import type { ScopeKey } from "../model.ts";
 import type { FamilyValues } from "../model.ts";
+import type { Row } from "../reducer.ts";
 import { applicationFlow, applicationsReads, failingApplications } from "./applicationFlow.ts";
 import { placeLine, placeRows } from "./place/index.ts";
 
@@ -25,6 +27,20 @@ const key = {
   appId: "shop",
   hqAddress: "https://hq.test",
   viewer: { id: "org", name: "Org", membershipId: "owner", roleCode: "OWNER" },
+};
+
+const PRODUCTION = {
+  name: "production",
+  tier: "production" as const,
+  id: HqEnvironmentId.make("env-prod"),
+  target: { kind: "zerops" as const, projectId: ProjectId.make("prod") },
+  sources: ["release"],
+  order: 1,
+  keyHeld: true,
+  keyInvalid: false,
+  jobs: [],
+  release: null,
+  birth: null,
 };
 
 /** The shop: a Production HQ records and a Stage HQ only places, both active. */
@@ -45,21 +61,7 @@ function mountShop(stage = { project: "Shop - Stage", placed: "Stage" }) {
             { projectId: "prod", name: "Production", kind: "production", mate: null },
             { projectId: "stage", name: stage.placed, kind: "stage", mate: null },
           ],
-          environments: [
-            {
-              name: "production",
-              tier: "production",
-              id: HqEnvironmentId.make("env-prod"),
-              target: { kind: "zerops", projectId: ProjectId.make("prod") },
-              sources: ["release"],
-              order: 1,
-              keyHeld: true,
-              keyInvalid: false,
-              jobs: [],
-              release: null,
-              birth: null,
-            },
-          ],
+          environments: [PRODUCTION],
         },
       ],
     },
@@ -141,6 +143,45 @@ it("PJ-PLACES-READ: A surface drawing one application's places reads their servi
   const services = [{ family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" }];
   expect(placeLine.demand?.(reads, key)).toEqual(services);
   expect(placeRows.demand?.(reads, { ...key, asker: { kind: "none" } })).toEqual(services);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | releases !== undefined && → true &&
+it("PJ-PLACESCOLD: While HQ has told an application's places and not yet the application itself, its rows are still being read, then Production stands with its page; breaks: a link to Production opened cold finds no such place and leaves for the project's page", () => {
+  const registry = AtomRegistry.make();
+  const store = mountRoster(registry, "org", [
+    { id: "prod", name: "Shop - Production", status: "ACTIVE" },
+  ]);
+  const revision = { kind: "hq", incarnation: "cold", revision: 1 } as const;
+  const tell = (scope: ScopeKey, row: { readonly family: string; readonly value: object }) => {
+    for (const event of [
+      { kind: "demand", demanded: true },
+      { kind: "attempt" },
+      { kind: "handshake" },
+    ] satisfies ReadonlyArray<StreamEvent>)
+      store.dispatch({ kind: "stream", key: scope, now: 0, event });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "hq-stream",
+      members: ["shop"],
+      rows: [{ ...row, id: "shop", revision } as Row],
+    });
+    store.dispatch({ kind: "stream", key: scope, now: 0, event: { kind: "baseline-committed" } });
+  };
+  const rows = () =>
+    placeRows.derive(readsOfState(store.state()), { ...key, asker: { kind: "none" } });
+  tell(hqAppDeploysScope("org"), {
+    family: "hqAppDeploys",
+    value: { id: "shop", environments: [PRODUCTION] },
+  });
+  expect(rows()).toEqual({ read: "reading", rows: [], failed: false });
+  tell(hqAppsScope("org"), { family: "hqApp", value: { id: "shop", name: "Shop" } });
+  expect([rows().read, rows().rows.find(({ kind }) => kind === "production")?.page]).toEqual([
+    "known",
+    "prod",
+  ]);
   registry.dispose();
 });
 

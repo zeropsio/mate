@@ -144,7 +144,7 @@ export interface PlaceSource {
 }
 
 export interface PlaceRowsRead {
-  /** `reading` until HQ told the application's places. */
+  /** `reading` until HQ told the application and its places. */
   readonly read: "reading" | "known";
   /** Production, then the Stages, then Dev. */
   readonly rows: ReadonlyArray<PlaceRowRead>;
@@ -298,7 +298,7 @@ export interface PlaceRowFacts {
 }
 
 export interface PlaceRowsFacts {
-  /** HQ told the application's places (`projectPlaces`). */
+  /** HQ told the application and its places (`projectFlow`, `projectPlaces`). */
   readonly told: boolean;
   /** Production as the application's flow says it. */
   readonly production:
@@ -746,7 +746,9 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   };
   const production = flow.production;
   return placeRowsOf({
-    told: projectPlacesOf(read, app).read === "answered",
+    // HQ can tell an application's environments before it lists the application: until it does, the
+    // flow has no stop, which would read as places that are not there.
+    told: releases !== undefined && projectPlacesOf(read, app).read === "answered",
     production:
       "stop" in production
         ? { kind: "place", place: factsOf(production.stop, true) }
