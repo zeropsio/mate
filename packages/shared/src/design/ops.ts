@@ -4309,12 +4309,9 @@ export function designOps(input: {
     );
     if (makes.length === 0) return false;
     const steps = [...known, ...mine, ...theirs];
-    const lives = placedOf(step.file, steps).filter(
-      ({ op }) => op.op === "make" || op.op === "drop",
-    );
     const outdone = new Set(
-      lifeOf(lives, input.project.get(step.file) ?? null, held).outdone.map(({ make }) =>
-        stepKey(make.stamp),
+      lifeOf(placedOf(step.file, steps), input.project.get(step.file) ?? null, held).outdone.map(
+        ({ make }) => stepKey(make.stamp),
       ),
     );
     const standingMakes = steps.filter(
@@ -4934,7 +4931,7 @@ function jsonOfEntries(
  * fold and for what a step of a page waits on (`designOps`).
  */
 function lifeOf(
-  lives: ReadonlyArray<Placed>,
+  placed: ReadonlyArray<Placed>,
   project: IdText | null,
   holds: ((step: OpStep) => boolean) | undefined,
 ): {
@@ -4944,6 +4941,9 @@ function lifeOf(
   readonly drops: ReadonlyArray<Placed>;
   readonly outdone: ReadonlyArray<{ readonly make: Placed; readonly by: Placed | "before" }>;
 } {
+  const lives = placed.filter(({ op }) => op.op === "make" || op.op === "drop");
+  // A drop an undo here names: what the project holds of the page is that undo's, not a make's.
+  const undone = new Set(placed.flatMap(({ op }) => (op.op === "undo" ? [stepKey(op.of)] : [])));
   const first = lives[0];
   let standing: Placed | "before" | null =
     (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
@@ -4956,6 +4956,7 @@ function lifeOf(
   const unknownMakeAfter = (drop: Placed) =>
     project !== null &&
     holds?.(drop.step) === true &&
+    !undone.has(stepKey(drop.step)) &&
     !lives.some((one) => one.op.op === "make" && beforeIn(drop, one));
   for (const one of lives) {
     if (!one.live) continue;
@@ -5017,10 +5018,11 @@ export function pageMade(
   const made = steps.filter((step) => step.file === file && step.ops.some(life));
   const named = byStamp<true>();
   for (const step of steps) for (const op of step.ops) if (op.op === "undo") named.set(op.of, true);
-  const lives = placedOf(file, made.some((step) => named.has(step)) ? steps : made).filter((one) =>
-    life(one.op),
+  const { standing } = lifeOf(
+    placedOf(file, made.some((step) => named.has(step)) ? steps : made),
+    project,
+    holds,
   );
-  const { standing } = lifeOf(lives, project, holds);
   return standing === null || standing === "before" ? standing : standing.stamp;
 }
 
@@ -5045,7 +5047,7 @@ export function fileNow(
   const life = (op: Op) => op.op === "make" || op.op === "drop";
   const lives = placed.filter((one) => life(one.op));
   const first = lives[0];
-  const { standing, dropped, drops, outdone } = lifeOf(lives, project, options.holds);
+  const { standing, dropped, drops, outdone } = lifeOf(placed, project, options.holds);
   const lost: Array<LostOp> = outdone.map(({ make, by }) => ({
     step: make.step,
     op: make.op,

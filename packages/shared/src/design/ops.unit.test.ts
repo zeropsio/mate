@@ -823,6 +823,33 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |     !undone.has(stepKey(drop.step)) && →     true &&
+  it("DSG-OPS-REDODROP: A page's deletion taken back and done again takes the page again, also where the save holds the page its taking back brought back; breaks: Ana deletes a page, takes that back, her Mate saves, she redoes the deletion and the page stays, at her Mate and in her save (A55)", () => {
+    const S9 = "s9.html";
+    const text = page("<p>Nine</p>");
+    const on = (clock: number, op: Op): OpStep => ({
+      seat: "juno.ana",
+      clock,
+      file: S9,
+      ops: [op],
+    });
+    const make = on(1, { op: "make", file: S9, text });
+    const made = fileNow(S9, null, [make]).file!;
+    const drop = on(2, { op: "drop", file: S9, was: made.text, ids: [...made.ids.values()] });
+    const back = on(3, { op: "undo", of: { seat: "juno.ana", clock: 2 } });
+    const redo = on(4, { op: "undo", of: { seat: "juno.ana", clock: 3 } });
+    const saved = fileNow(S9, null, [make, drop, back]).file!;
+    const put = designOps({
+      project: new Map([[S9, saved]]),
+      holds: new Map(),
+      known: [make, drop, back],
+      seat: "juno",
+      mine: [redo],
+      theirs: [],
+    });
+    expect([put.see.has(S9), put.save.has(S9), put.ready]).toEqual([false, false, [redo]]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |       (savedMake === null ? standing === first : stepKey(savedMake) === stepKey(standing.stamp)); →       (standing === first || (savedMake !== null && stepKey(savedMake) === stepKey(standing.stamp)));
   it("DSG-OPS-REDOMAKE: A page's first make, taken back and redone after an agent made the page anew and that make was saved, stands as its own page and the agent's make is lost to it, whatever the project's text; breaks: Ana redoes her new page and gets the agent's page instead, hers gone with nobody told", () => {
     const S25 = "s25.html";
