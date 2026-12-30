@@ -10,7 +10,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 
-import { PersonAvatarStack } from "../primitives";
+import { PersonAvatar } from "../primitives";
 import { ProjectPeopleRead, useAccessChanges } from "../projects/ProjectPeople";
 import { ProjectLinksRow } from "./ProjectLinksRow";
 import { peopleCount } from "./projectSetup.logic";
@@ -78,7 +78,7 @@ function PeopleSection({
             ) : people.length === 0 ? (
               <Text variant="remark">Nobody yet</Text>
             ) : (
-              <PersonAvatarStack people={people} shown={phone ? FACES_ON_PHONE : FACES_SHOWN} />
+              <Faces people={people} shown={phone ? FACES_ON_PHONE : FACES_SHOWN} />
             )
           }
         />
@@ -88,6 +88,26 @@ function PeopleSection({
     </Section>
   );
 }
+
+/** Everybody by face, side by side while they fit the row; past that, how many more. */
+function Faces({
+  people,
+  shown,
+}: {
+  readonly people: Extract<AccessTableView, { readonly kind: "table" }>["rows"];
+  readonly shown: number;
+}) {
+  const more = people.length - shown;
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap sm:gap-1.5">
+      {people.slice(0, shown).map((person) => (
+        <PersonAvatar key={person.key} name={person.name} picture={person.avatarUrl} size={24} />
+      ))}
+      {more <= 0 ? null : <Text variant="meta">+{more}</Text>}
+    </span>
+  );
+}
+
 /** How many faces stand for who has access before "+N" says the rest: as many as a row holds. */
 const FACES_SHOWN = 24;
 const FACES_ON_PHONE = 6;

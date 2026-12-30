@@ -571,6 +571,9 @@ function useRepositoryUpkeepSlots(
 /** What a state's dot says where its colour is not seen. */
 const DOT_WORDS = { ok: "Working", warn: "Needs attention", bad: "Stopped" } as const;
 
+/** A repository whose link to GitHub stopped, whatever stopped it. */
+export const GITHUB_DISCONNECTED = "GitHub is disconnected";
+
 /** Where something stopped or needs the person: its line is said whole, never cut. */
 export const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
 

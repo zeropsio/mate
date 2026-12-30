@@ -191,7 +191,10 @@ export function OverviewCardMate({
     </>
   );
   const stamp = (
-    <MateRowTime dot={view.dot}>
+    // A row of the page says a failure in its red line: no second red mark by the name.
+    <MateRowTime
+      dot={PageRowView !== undefined && reading.tone === "failed" ? undefined : view.dot}
+    >
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );

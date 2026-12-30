@@ -6,8 +6,8 @@ import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { PageRow, PageRows, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
 import { RepositoryPageLink } from "~/components/settingsNext/SettingsSubPage";
+import { Dot } from "~/components/ui/dot";
 import { LogoTile } from "~/components/ui/logo-tile";
-import { RealName } from "~/components/ui/real-name";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
@@ -20,7 +20,12 @@ import {
   type RepoPress,
   type RepoStateApps,
 } from "@t3tools/client-runtime/zerops/repoState";
-import { FixButton, RepositoryConnectDialog, StateWords } from "./RepositoryUpkeep";
+import {
+  FixButton,
+  GITHUB_DISCONNECTED,
+  RepositoryConnectDialog,
+  StateWords,
+} from "./RepositoryUpkeep";
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
 
@@ -153,7 +158,18 @@ function RepoRow({
       end={<RowOpens />}
       fix={fix}
       lead={<LogoTile>{onGithub ? <GitHubIcon /> : <GitBranchIcon />}</LogoTile>}
-      line={state.tone === "ok" ? undefined : <StateWords state={state} />}
+      line={
+        state.tone === "ok" ? undefined : state.fix === "reconnect" ||
+          state.fix === "replace-token" ? (
+          // Why, and what waits for it, on the repository's page.
+          <>
+            <Dot className="me-1.5 align-middle" tone="warning" />
+            {GITHUB_DISCONNECTED}
+          </>
+        ) : (
+          <StateWords state={state} />
+        )
+      }
       render={
         <RepositoryPageLink
           groupId={groupId}
@@ -161,7 +177,7 @@ function RepoRow({
           repo={entry.name}
         />
       }
-      title={<RealName>{entry.name}</RealName>}
+      title={entry.name}
     />
   );
 }

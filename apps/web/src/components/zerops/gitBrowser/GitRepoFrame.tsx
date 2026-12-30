@@ -46,7 +46,11 @@ import { GIT_VIEW_TABS, type GitView } from "./GitBrowseView";
 import { GitRefPicker } from "./GitRefPicker";
 import { GitWhen } from "./GitWhen";
 import { GitStorageFigure } from "./GitStorageFigure";
-import { RepositoryUpkeep, type RepoStanding } from "../github/RepositoryUpkeep";
+import {
+  GITHUB_DISCONNECTED,
+  RepositoryUpkeep,
+  type RepoStanding,
+} from "../github/RepositoryUpkeep";
 import { GitHomeAgain } from "./GitAtCommit";
 import { RepoStandingContext } from "./repoStanding";
 import type { PickerChange } from "./GitRefPicker.logic";
@@ -257,7 +261,7 @@ export function RepoStandingRow({
           </>
         )
       }
-      title={standing.stopped === null ? standing.words : "GitHub is disconnected"}
+      title={standing.stopped === null ? standing.words : GITHUB_DISCONNECTED}
     />
   );
 }
