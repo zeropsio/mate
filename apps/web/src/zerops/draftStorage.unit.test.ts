@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import { settleRecoveredSends } from "../components/chat/savedSendRecovery";
 import {
   COMPOSER_DRAFT_STORAGE_KEY,
+  saveComposerDrafts,
   useComposerDraftStore,
   type ChangeSendBack,
 } from "../composerDraftStore";
@@ -13,6 +14,7 @@ import {
   useAttachmentUploadStore,
 } from "../lib/attachmentUploadQueue";
 import {
+  INLINE_FILE_PLACEHOLDER,
   INLINE_PICTURE_PLACEHOLDER,
   stripInlinePicturePlaceholders,
 } from "../lib/composerPictures";
@@ -203,7 +205,7 @@ it("CDS-OTHERTAB: A draft sent or rewritten in another tab is not stored again, 
   );
 });
 
-// witness: apps/web/src/composerDraftStore.ts | pictures.prompt !== (base?.prompt ?? "") → pictures.prompt !== (base?.prompt ?? "") && !base
+// witness: apps/web/src/composerDraftStore.ts | files.prompt !== (base?.prompt ?? "") → files.prompt !== (base?.prompt ?? "") && !base
 it("CDS-UNSAVEDWORDS: Another tab can change untouched fields but cannot erase words typed here before the draft is saved", async () => {
   const before = '{"prompt":"First","attachments":[]}';
   const changed = '{"prompt":"Other","attachments":[],"runtimeMode":"auto"}';
@@ -229,6 +231,92 @@ it("CDS-UNSAVEDWORDS: Another tab can change untouched fields but cannot erase w
       expect(drafts.getComposerDraft(chat), name).toMatchObject(expected);
       await closeAccountLifetime();
       expect(JSON.parse(stored(chat) ?? "null"), name).toMatchObject(expected);
+    });
+  }
+});
+
+// witness: apps/web/src/composerDraftStore.ts | const edited = files.prompt !== → const edited = pictures.prompt !==
+it("CDS-PENDINGFILE: A file still uploading here survives a rewrite in another tab without overwriting its words", async () => {
+  for (const [words, prompt] of [
+    ["First", `First${INLINE_FILE_PLACEHOLDER}`],
+    ["Other", `${INLINE_FILE_PLACEHOLDER}Other`],
+  ] as const) {
+    const chat = thread(words);
+    await withStoredDrafts(version, [], async (stored, otherTab) => {
+      const drafts = useComposerDraftStore.getState();
+      const file = new File(["a"], "note.txt", { type: "text/plain" });
+      drafts.insertFile(
+        chat,
+        `First${INLINE_FILE_PLACEHOLDER}`,
+        {
+          type: "file",
+          id: "note",
+          name: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          file,
+          uploaded: null,
+        },
+        0,
+      );
+      saveComposerDrafts();
+      expect(JSON.parse(stored(chat) ?? "null")).toMatchObject({ fileIds: ["note"], files: [] });
+      otherTab(chat, JSON.stringify({ prompt: words, attachments: [], runtimeMode: "auto" }));
+      expect(drafts.getComposerDraft(chat)).toMatchObject({ prompt, files: [{ file }] });
+      await closeAccountLifetime();
+      expect(JSON.parse(stored(chat) ?? "null")).toMatchObject({ prompt, fileIds: ["note"] });
+    });
+  }
+});
+
+// witness: apps/web/src/composerDraftStore.ts | mergedPlaceIds(source.images, merged.images) → mergedPlaceIds(merged.images, merged.images)
+it("CDS-CAPTIONS: Removing the first picture or file in another tab keeps the second under its caption when this tab adds words", async () => {
+  for (const [kind, marker] of [
+    ["picture", INLINE_PICTURE_PLACEHOLDER],
+    ["file", INLINE_FILE_PLACEHOLDER],
+  ] as const) {
+    const chat = thread(kind);
+    const draft = (prompt: string, ids: string[]) => {
+      const items = ids.map((id) =>
+        kind === "picture"
+          ? {
+              id,
+              name: `${id}.png`,
+              mimeType: "image/png",
+              sizeBytes: 1,
+              dataUrl: "data:image/png;base64,YQ==",
+            }
+          : {
+              id,
+              name: `${id}.txt`,
+              mimeType: "text/plain",
+              sizeBytes: 1,
+              environmentId: chat.environmentId,
+              attachmentId: id,
+              uploadedAt: 1,
+            },
+      );
+      return JSON.stringify({
+        prompt,
+        attachments: kind === "picture" ? items : [],
+        files: kind === "file" ? items : [],
+        [`${kind}Ids`]: ids,
+      });
+    };
+    const before = `Remove this\n${marker}\nKeep this\n${marker}`;
+    const after = `Remove this\n\nKeep this\n${marker}`;
+    const initial = draft(before, ["a", "b"]);
+    await withStoredDrafts(version, [[chat, initial]], async (stored, otherTab) => {
+      const drafts = useComposerDraftStore.getState();
+      drafts.setPrompt(chat, `${before}\nPlease.`);
+      otherTab(chat, draft(after, ["b"]));
+      const prompt = `${after}\nPlease.`;
+      expect(drafts.getComposerDraft(chat)?.prompt, kind).toBe(prompt);
+      await closeAccountLifetime();
+      expect(JSON.parse(stored(chat) ?? "null"), kind).toMatchObject({
+        prompt,
+        [`${kind}Ids`]: ["b"],
+      });
     });
   }
 });

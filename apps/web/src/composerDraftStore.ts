@@ -3735,6 +3735,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
 export const useComposerDraftStore = composerDraftStore;
 
+function mergedPlaceIds(source: readonly { id: string }[], merged: readonly { id: string }[]) {
+  const ids = source.map(({ id }) => id);
+  const added = merged.filter(({ id }) => !ids.includes(id));
+  return [...added.map(({ id }) => id), ...ids];
+}
+
 function keepLocalDraftEdits(
   threadKey: string,
   mine: ComposerThreadDraftState,
@@ -3748,17 +3754,18 @@ function keepLocalDraftEdits(
   const base = normalizePersistedDrafts({ [threadKey]: entry })[threadKey];
   const local = persistedComposerContent(mine);
   const pictures = restorePicturePlaces(local.prompt, local.pictureIds, local.attachments);
+  const files = restoreFilePlaces(pictures.prompt, local.fileIds, local.files ?? []);
   const merged = { ...incoming };
   if (!Equal.equals(pictures.attachments, base?.attachments ?? [])) {
     merged.images = mine.images;
     merged.nonPersistedImageIds = mine.nonPersistedImageIds;
     merged.persistedAttachments = mine.persistedAttachments;
   }
-  if (
-    mine.files.some((file) => file.uploaded === null) ||
-    !Equal.equals(local.files ?? [], base?.files ?? [])
-  ) {
+  const pending = mine.files.filter((file) => file.uploaded === null);
+  if (!Equal.equals(files.files, base?.files ?? [])) {
     merged.files = mine.files;
+  } else {
+    merged.files = [...pending, ...incoming.files];
   }
   merged.terminalContexts = Equal.equals(local.terminalContexts ?? [], base?.terminalContexts ?? [])
     ? [...incoming.terminalContexts, ...mine.terminalContexts.filter((context) => context.pointed)]
@@ -3774,7 +3781,9 @@ function keepLocalDraftEdits(
   }
   if (mine.runtimeMode !== (base?.runtimeMode ?? null)) merged.runtimeMode = mine.runtimeMode;
 
-  const source = pictures.prompt !== (base?.prompt ?? "") ? mine : incoming;
+  const edited = files.prompt !== (base?.prompt ?? "");
+  const source =
+    edited || (pending.length > 0 && incoming.prompt === files.prompt) ? mine : incoming;
   const count = inlineContexts(merged.terminalContexts).length;
   const prompt =
     count === inlineContexts(source.terminalContexts).length
@@ -3783,10 +3792,21 @@ function keepLocalDraftEdits(
           stripInlineTerminalContextPlaceholders(source.prompt),
           count,
         );
-  merged.prompt = reconcileInlineFilePlaceholders(
-    reconcileInlinePicturePlaceholders(prompt, merged.images.length),
-    merged.files.length,
+  const pictureIds = mergedPlaceIds(source.images, merged.images);
+  const placedPictures = restorePicturePlaces(
+    reconcileInlinePicturePlaceholders(prompt, pictureIds.length),
+    pictureIds,
+    merged.images,
   );
+  const fileIds = mergedPlaceIds(source.files, merged.files);
+  const placedFiles = restoreFilePlaces(
+    reconcileInlineFilePlaceholders(placedPictures.prompt, fileIds.length),
+    fileIds,
+    merged.files,
+  );
+  merged.images = placedPictures.attachments;
+  merged.files = placedFiles.files;
+  merged.prompt = placedFiles.prompt;
   return merged;
 }
 
