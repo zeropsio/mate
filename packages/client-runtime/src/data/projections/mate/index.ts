@@ -1174,6 +1174,11 @@ export interface EngineWordsBack {
   /** Its run and item, where the Mate keeps whose words came back (`back`): a TakeBack names them. */
   readonly runId?: string;
   readonly itemId?: string;
+  /**
+   * Where its Mate keeps it for its author (`back`): whose it is, the subject of the person whose
+   * Stop ended it, and why it was refused, where that is known.
+   */
+  readonly kept?: { readonly author: string; readonly stoppedBy?: string; readonly why?: string };
   /** The Draft it was aimed at from a card or a fix: taken back, the composer is aimed there again. */
   readonly about?: MessageAbout;
   /** The pictures and files it carried, as it carried them: they come back with its words. */

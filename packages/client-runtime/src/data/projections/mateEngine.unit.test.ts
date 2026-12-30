@@ -498,6 +498,41 @@ it("PJ-WORDSBACK-ADMITTED: A message stopped as it was let in goes back to its a
   expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? { stoppedBy: back.by.subject } → ? {}
+it("E4.1-KEPT: A message its Mate keeps says whose it is and what brought it back: who stopped it, or why it was refused, by its own delivery or its run's end; breaks: the line on the author's phone cannot say why the words came back", () => {
+  const ana = { kind: "person" as const, principal: { kind: "person", subject: "user-ana" } };
+  const kept = (back: object, delivery: object = {}) =>
+    engineWordsBack.derive(
+      readsOfState(
+        held({
+          runs: [
+            engineRun("thread-ada", 1, {
+              startedAt: null,
+              end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+            }),
+          ],
+          items: [
+            personItem(run1, 1, "Start work", {
+              by: ana,
+              delivery: { state: "refused", at: null, ...delivery },
+              back: { by: null, at: 1, ...back },
+            } as never),
+          ],
+        }),
+      ),
+      key,
+    )[0]?.kept;
+  expect(kept({ why: "refused" })).toEqual({
+    author: "user-ana",
+    why: "Claude's sign-in has expired.",
+  });
+  expect(kept({ why: "refused" }, { why: "No access." })?.why).toBe("No access.");
+  expect(kept({ why: "stopped", by: { kind: "person", subject: "user-ben" } })).toEqual({
+    author: "user-ana",
+    stoppedBy: "user-ben",
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.takenBack !== undefined && item.back?.why !== "refused") return null; → if (wordsBack && item.takenBack !== undefined) return null;
 it("PJ-WORDSBACK-INTURN-REFUSED: A message refused in the agent's own turn goes back to its author while that turn runs on, and stays where it was sent with why, also once a composer took it; a Try again takes it up; breaks: the words stand in no composer, or nobody reads why they were not delivered", () => {
   const why = "Your sign-in has expired.";
@@ -560,8 +595,8 @@ it("PJ-WORDSBACK-TAKEN: A message whose words came back names its run and item, 
   const kept = { back: { why: "refused", by: null, at: 1 } };
   const ids = { runId: run1, itemId: `${run1}/i/1` };
   expect(back({})).toEqual([said]);
-  expect(back(kept)).toEqual([{ ...said, ...ids }]);
-  expect(back({ ...kept, takenBack: true })).toEqual([{ ...said, ...ids, taken: true }]);
+  expect(back(kept)).toMatchObject([{ ...said, ...ids }]);
+  expect(back({ ...kept, takenBack: true })).toMatchObject([{ ...said, ...ids, taken: true }]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;

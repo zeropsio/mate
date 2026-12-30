@@ -21,7 +21,9 @@ import {
   resolveDraftHeroState,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
+  takeBackAnswered,
   wordsBackHere,
+  wordsBackOffer,
 } from "./ChatView.logic";
 import { draftWordsBack } from "../composerWordsBack";
 import type { Thread } from "../types";
@@ -207,7 +209,7 @@ it("RPB-REFUSED-BATCH: Two messages admission refused together both come back, o
   expect(waiting.has("m1")).toBe(true);
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId), → back.withdrawn && input.takenBackHere.delete(back.messageId),
+// witness: apps/web/src/components/ChatView.logic.ts |       back.byAnother !== true && →
 it("RPB-OTHERS-STOP: A waiting message a Stop pressed elsewhere cancelled returns once to the composer of the one who sent it, when that composer is empty, and another person's never to the one who pressed Stop; breaks: Ben's waiting words are gone from the conversation and stand in Ana's composer", () => {
   const ben = {
     messageId: "ben-1",
@@ -311,6 +313,106 @@ it("RPB-TAKEN: Words another window took go into no box and leave no mark here, 
   expect(here([refused])).toBeNull();
   const again: EngineWordsBack = { ...refused, saidAgain: true };
   expect(takenUpSince([taken], [again])).toEqual([again]);
+});
+
+const cameBack = (
+  messageId: string,
+  kept: Partial<NonNullable<EngineWordsBack["kept"]>> = {},
+  more: Partial<EngineWordsBack> = {},
+): EngineWordsBack => ({
+  messageId,
+  text: messageId,
+  withdrawn: kept.stoppedBy !== undefined,
+  attachments: [],
+  runId: `run-${messageId}`,
+  itemId: `item-${messageId}`,
+  kept: { author: "ana", ...kept },
+  ...more,
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |       kept.author === input.viewer && → true &&
+it("E4.1: A message a Mate keeps for its author fills only the empty box of the page that itself stopped or sent it; everywhere else, after a reload and where another person stopped it, its author alone is offered it with what brought it back; breaks: Ben stops Ana's words and her phone never learns of them, or they appear in her box unasked", () => {
+  const marks = (
+    ids: ReadonlyArray<string>,
+    here: boolean,
+  ): Parameters<typeof wordsBackHere>[0]["sentHere"] => {
+    const set = new Set(ids);
+    return {
+      add: (id: string) => set.add(id),
+      delete: (id: string) => set.delete(id),
+      here: (id: string) => here && set.has(id),
+    };
+  };
+  const fills = (back: EngineWordsBack, here: boolean, composerHolds = false) =>
+    wordsBackHere({
+      composerHolds,
+      composerAimed: false,
+      back: [back],
+      takenBackHere: marks([back.messageId], here),
+      sentHere: marks([back.messageId], here),
+      offers: true,
+    }) !== null;
+  const own = cameBack("own", { stoppedBy: "ana" });
+  const bens = cameBack("bens", { stoppedBy: "ben" }, { byAnother: true });
+  const refused = cameBack("refused", { why: "Claude is signed out." });
+  expect({
+    ownStop: [fills(own, true), fills(own, true, true), fills(own, false)],
+    bensStop: [fills(bens, true), fills(bens, false)],
+    refused: [fills(refused, true), fills(refused, true, true), fills(refused, false)],
+  }).toEqual({
+    ownStop: [true, false, false],
+    bensStop: [false, false],
+    refused: [true, false, false],
+  });
+
+  const offer = (
+    back: ReadonlyArray<EngineWordsBack>,
+    viewer: string | undefined = "ana",
+    inBox: ReadonlyArray<string> = [],
+  ) => {
+    const said = wordsBackOffer({ back, viewer, inBox });
+    return said && [said.items.map(({ messageId }) => messageId), said.stoppedBy, said.why];
+  };
+  expect(offer([bens])).toEqual([["bens"], "ben", null]);
+  expect(offer([refused])).toEqual([["refused"], null, "Claude is signed out."]);
+  expect(offer([bens, refused])).toEqual([["bens", "refused"], null, null]);
+  expect(offer([bens], "ben")).toBeNull();
+  expect(offer([bens, refused], "ana", ["bens"])).toEqual([
+    ["refused"],
+    null,
+    "Claude is signed out.",
+  ]);
+  expect(
+    offer([
+      { ...bens, taken: true },
+      { ...refused, saidAgain: true },
+    ]),
+  ).toBeNull();
+  // An older Mate keeps nothing for anyone.
+  const { kept: _kept, ...old } = bens;
+  expect(offer([old])).toBeNull();
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (input.answer === "refused") return; →
+it("E4.4: Send again on a message the agent never read sends it only where the Mate gave it to this page: lost to another device it brings and sends nothing, and with no answer its words may come but nothing goes unasked; breaks: the same words go to the agent from two devices", () => {
+  const press = (again: boolean, answer: "taken" | "refused" | "unanswered") => {
+    const takenBackHere = new Set<string>();
+    const sendAgain = new Set<string>();
+    takeBackAnswered({
+      messageId: "m1",
+      again,
+      answer,
+      takenBackHere,
+      sendAgain,
+    });
+    return [takenBackHere.size, sendAgain.size];
+  };
+  expect([press(true, "taken"), press(false, "taken")]).toEqual([
+    [1, 1],
+    [1, 0],
+  ]);
+  expect(press(true, "refused")).toEqual([0, 0]);
+  expect(press(true, "unanswered")).toEqual([1, 0]);
 });
 
 /** A focused button, drawn with a keyboard focus ring or without one. */
@@ -418,7 +520,7 @@ it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's can
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | (back) => back.saidAgain !== true && input.sentHere.delete(back.sentId ?? back.messageId), → (back) => input.sentHere.delete(back.sentId ?? back.messageId),
+// witness: apps/web/src/components/ChatView.logic.ts | back.saidAgain !== true && comes(back, input.sentHere, id) → comes(back, input.sentHere, id)
 it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no composer and keeps its mark, so it comes back when that try is refused too; it is taken up once, as the try begins, never when it was already said again as the conversation was read; breaks: a message Try again sent returns to the composer and goes twice", () => {
   const refused: EngineWordsBack = {
     messageId: "m1",

@@ -333,6 +333,7 @@ const isPersistedPendingSend = Schema.is(PersistedPendingSend);
 const PersistedComposerThreadDraftState = Schema.Struct({
   ...persistedContentFields,
   pendingSends: Schema.optionalKey(Schema.Array(PersistedPendingSend)),
+  wordsBack: Schema.optionalKey(Schema.Array(Schema.String)),
   // Keyed by `ProviderInstanceId` (open branded slug) so custom provider
   // instances (e.g. `codex_personal`) round-trip alongside the built-in
   // `codex` / `claudeAgent` / ... entries. Every prior `ProviderDriverKind`
@@ -420,6 +421,11 @@ export interface ComposerThreadDraftState extends ComposerContent {
   pendingSends?: Array<
     ComposerSend & { phase: "sending" | "failed" | "recovering" | "elsewhere" | "sending-back" }
   >;
+  /**
+   * The messages whose words came back into this draft (`putWordsBack`), written with it: storage
+   * that has one has its words too. Gone once the draft is emptied or sent.
+   */
+  wordsBack?: ReadonlyArray<string>;
   /**
    * Per-instance model selection. Keyed by `ProviderInstanceId` (open
    * branded slug) so a default `codex` instance and a user-authored
@@ -660,6 +666,12 @@ interface ComposerDraftStoreState {
   getComposerAim: (threadRef: ComposerThreadTarget) => ComposerAimAbout | undefined;
   /** The change to send back once the aimed message is out, read with the aim as it goes. */
   getComposerAimBack: (threadRef: ComposerThreadTarget) => ChangeSendBack | undefined;
+  /** These messages' words stand in the draft (`wordsBack`), or no more. */
+  markWordsBack: (
+    threadRef: ComposerThreadTarget,
+    messageIds: ReadonlyArray<string>,
+    there: boolean,
+  ) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -1001,6 +1013,12 @@ function normalizeTerminalContextsForThread(
   }
 
   return normalizedContexts;
+}
+
+/** A draft whose words are gone from it, sent or taken out: none that came back stands there. */
+function withoutWordsBack(draft: ComposerThreadDraftState): ComposerThreadDraftState {
+  const { wordsBack: _gone, ...rest } = draft;
+  return rest;
 }
 
 function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
@@ -1723,8 +1741,12 @@ function normalizePersistedDrafts(
     ) {
       continue;
     }
+    const wordsBack = Array.isArray(draftCandidate.wordsBack)
+      ? draftCandidate.wordsBack.filter((id) => typeof id === "string")
+      : [];
     nextDraftsByThreadKey[threadKey] = {
       ...(pendingSends.length > 0 ? { pendingSends } : {}),
+      ...(wordsBack.length > 0 ? { wordsBack } : {}),
       prompt,
       attachments: restored.attachments,
       ...(restoredFiles.files.length > 0 ? { files: restoredFiles.files } : {}),
@@ -1911,6 +1933,7 @@ export function partializeComposerDraftStoreState(
             })),
           }
         : {}),
+      ...(draft.wordsBack?.length ? { wordsBack: [...draft.wordsBack] } : {}),
       ...(hasModelData
         ? {
             modelSelectionByProvider: compactModelSelectionByProvider(
@@ -2187,6 +2210,7 @@ function toHydratedThreadDraft(
           })),
         }
       : {}),
+    ...(persistedDraft.wordsBack?.length ? { wordsBack: persistedDraft.wordsBack } : {}),
     modelSelectionByProvider,
     activeProvider,
     runtimeMode: persistedDraft.runtimeMode ?? null,
@@ -2704,7 +2728,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const current = state.draftsByThreadKey[threadKey];
             const existing = current ?? createEmptyThreadDraft();
             const nextDraft: ComposerThreadDraftState = {
-              ...existing,
+              ...(prompt.trim() === "" ? withoutWordsBack(existing) : existing),
               prompt,
             };
             // The composer writes the prompt it already holds — on a keystroke
@@ -2724,6 +2748,24 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               nextDraftsByThreadKey[threadKey] = nextDraft;
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        markWordsBack: (threadRef, messageIds, there) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            if (current === undefined) return state;
+            const others = (current.wordsBack ?? []).filter((id) => !messageIds.includes(id));
+            const wordsBack = there ? [...others, ...messageIds] : others;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...withoutWordsBack(current),
+                  ...(wordsBack.length === 0 ? {} : { wordsBack }),
+                },
+              },
+            };
           });
         },
         setTerminalContexts: (threadRef, contexts) => {
@@ -3504,7 +3546,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               return state;
             }
             const nextDraft: ComposerThreadDraftState = {
-              ...(current ?? EMPTY_THREAD_DRAFT),
+              ...withoutWordsBack(current ?? EMPTY_THREAD_DRAFT),
               ...(sending
                 ? {
                     pendingSends: [

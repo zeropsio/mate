@@ -6,6 +6,7 @@ import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/m
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
 import type { MessageMarks } from "../composerWordsBack";
+import type { WordsTaken } from "../composerWordsKept";
 import { continueTooLate, sendUnanswered } from "../zerops/sendRefusal";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -1274,6 +1275,60 @@ export function turnSendAsk(input: {
   };
 }
 
+/** The marks of one composer's own messages; `here`: made by this very page (`messageMarks`). */
+type ComposerMarks = Pick<MessageMarks, "add" | "delete"> & Partial<Pick<MessageMarks, "here">>;
+
+/**
+ * The messages that came back and no composer has, for their author alone: the line that offers
+ * them on every device (`wordsBackNotice`), with what brought them back where one thing did.
+ * `inBox`: the ones whose words stand in this composer. Null: nothing is offered.
+ */
+export function wordsBackOffer(input: {
+  readonly back: ReadonlyArray<EngineWordsBack>;
+  readonly viewer: string | undefined;
+  readonly inBox: ReadonlyArray<string>;
+}): {
+  readonly items: ReadonlyArray<EngineWordsBack>;
+  readonly stoppedBy: string | null;
+  readonly why: string | null;
+} | null {
+  const items = input.back.filter(
+    ({ kept, taken, saidAgain, messageId }) =>
+      kept !== undefined &&
+      kept.author === input.viewer &&
+      taken !== true &&
+      saidAgain !== true &&
+      !input.inBox.includes(messageId),
+  );
+  const first = items[0]?.kept;
+  if (first === undefined) return null;
+  const same = items.every(
+    ({ kept }) => kept?.stoppedBy === first.stoppedBy && kept?.why === first.why,
+  );
+  return {
+    items,
+    stoppedBy: same ? (first.stoppedBy ?? null) : null,
+    why: same ? (first.why ?? null) : null,
+  };
+}
+
+/**
+ * The Mate's answer to a take of a message its agent never read. Its words come to this composer
+ * only once they are its own: another device may have taken them first, and a Send again that lost
+ * sends nothing. With no answer they may be: they come where the Mate says so, never sent unasked.
+ */
+export function takeBackAnswered(input: {
+  readonly messageId: string;
+  readonly again: boolean;
+  readonly answer: WordsTaken;
+  readonly takenBackHere: Pick<MessageMarks, "add">;
+  readonly sendAgain: Pick<Set<string>, "add">;
+}): void {
+  if (input.answer === "refused") return;
+  input.takenBackHere.add(input.messageId);
+  if (input.again && input.answer === "taken") input.sendAgain.add(input.messageId);
+}
+
 /**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
  * one taken back from here, and the sends from here that admission refused or a Stop pressed
@@ -1288,8 +1343,13 @@ export function wordsBackHere(input: {
   readonly composerHolds: boolean;
   readonly composerAimed: boolean;
   readonly back: ReadonlyArray<EngineWordsBack>;
-  readonly takenBackHere: MessageMarks;
-  readonly sentHere: MessageMarks;
+  readonly takenBackHere: ComposerMarks;
+  readonly sentHere: ComposerMarks;
+  /**
+   * The Mate keeps what came back and offers it to its author (`wordsBackOffer`): only the page
+   * that itself pressed for a message, or sent it, gets it unasked, and only into an empty box.
+   */
+  readonly offers?: boolean;
 }): {
   readonly items: ReadonlyArray<EngineWordsBack>;
   readonly withdrawn: boolean;
@@ -1302,9 +1362,16 @@ export function wordsBackHere(input: {
     input.sentHere.delete(back.sentId ?? back.messageId);
     return false;
   });
+  const comes = (back: EngineWordsBack, marks: ComposerMarks, id: string) =>
+    input.offers !== true ||
+    back.itemId === undefined ||
+    (!input.composerHolds && back.byAnother !== true && marks.here?.(id) === true);
   const withdrawn = open.filter(
     (back) =>
-      back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId),
+      back.withdrawn &&
+      back.byAnother !== true &&
+      comes(back, input.takenBackHere, back.messageId) &&
+      input.takenBackHere.delete(back.messageId),
   );
   const newest = withdrawn.at(-1);
   if (newest !== undefined) {
@@ -1313,9 +1380,10 @@ export function wordsBackHere(input: {
     return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
   }
   if (input.composerHolds) return null;
-  const sent = open.filter(
-    (back) => back.saidAgain !== true && input.sentHere.delete(back.sentId ?? back.messageId),
-  );
+  const sent = open.filter((back) => {
+    const id = back.sentId ?? back.messageId;
+    return back.saidAgain !== true && comes(back, input.sentHere, id) && input.sentHere.delete(id);
+  });
   if (sent.length === 0) return null;
   const aim = input.composerAimed ? undefined : commonAim(sent);
   return {
@@ -1340,7 +1408,7 @@ export const takenUpSince = (
   );
 
 /** The one Draft every one of these messages was aimed at. */
-function commonAim(messages: ReadonlyArray<EngineWordsBack>): EngineWordsBack["about"] {
+export function commonAim(messages: ReadonlyArray<EngineWordsBack>): EngineWordsBack["about"] {
   const aim = messages[0]?.about;
   return messages.every(
     ({ about }) =>

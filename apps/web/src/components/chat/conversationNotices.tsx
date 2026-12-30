@@ -3,7 +3,7 @@
  * into the quiet row at the conversation's end that says it (`NoticeLine`) — where the composer's
  * strips once stacked (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12).
  */
-import { CircleAlertIcon, HourglassIcon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, HourglassIcon, RefreshCwIcon, Undo2Icon } from "lucide-react";
 
 import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStandUp";
 import type { CrewChatNotices } from "../zerops/crew/crewChatNotices";
@@ -103,6 +103,35 @@ export function checkingSendNotice(words: string | null): ConversationNotice | n
         words,
         wraps: true,
       };
+}
+
+/**
+ * Messages that came back to their author and no composer has yet (`wordsBackOffer`), offered on
+ * every device of theirs. `stopper`: who stopped them, "you" for the reader, null where unknown.
+ */
+export function wordsBackNotice(input: {
+  readonly count: number;
+  readonly mate: string;
+  readonly stopper: string | null;
+  readonly why: string | null;
+  readonly onPut: () => void;
+}): ConversationNotice {
+  const one = input.count === 1;
+  const said = one ? "Your message came back" : "Your messages came back";
+  const why = input.stopper === null ? input.why : `${input.stopper} stopped ${input.mate}`;
+  return {
+    id: "words-back",
+    icon: <Undo2Icon />,
+    words: (
+      <>
+        <strong>{said}</strong>
+        {why === null ? null : `: ${why}`}
+      </>
+    ),
+    wraps: true,
+    announce: why === null ? said : `${said}: ${why}`,
+    action: { label: one ? "Put it in the box" : "Put them in the box", onAction: input.onPut },
+  };
 }
 
 /**

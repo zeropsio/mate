@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import { expect, it } from "vite-plus/test";
@@ -16,7 +16,10 @@ import {
   letWordsGo,
   resumeWordsInBox,
   settleWordsInBox,
+  followWordsInBox,
+  type WordsTaken,
 } from "./composerWordsKept";
+import { savedSendOf } from "./components/chat/conversationSend.logic";
 import { INLINE_PICTURE_PLACEHOLDER } from "./lib/composerPictures";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 
@@ -27,6 +30,7 @@ const inBrowser = async (
   run: (page: {
     readonly target: ReturnType<typeof scopeThreadRef>;
     readonly taken: ReadonlyArray<string>;
+    readonly answers: Array<Promise<WordsTaken>>;
     readonly refuse: (drafts: boolean) => void;
     readonly reload: () => Promise<void>;
     readonly put: (back: EngineWordsBack) => void;
@@ -56,12 +60,17 @@ const inBrowser = async (
   });
   const target = scopeThreadRef(environmentId, ThreadId.make("words-kept"));
   const taken: string[] = [];
-  const take = (back: EngineWordsBack) => void taken.push(back.messageId);
+  const answers: Array<Promise<WordsTaken>> = [];
+  const take = (back: EngineWordsBack) => {
+    taken.push(back.messageId);
+    return answers.shift();
+  };
   try {
     openAccountLifetime("words-kept");
     await run({
       target,
       taken,
+      answers,
       refuse: (drafts) => void (refused = drafts),
       reload: async () => {
         await closeAccountLifetime();
@@ -73,7 +82,7 @@ const inBrowser = async (
           {
             target,
             conversationKey: "mate:kept",
-            messageId: back.messageId,
+            back,
             take: () => take(back),
           },
         ]);
@@ -197,4 +206,74 @@ it("RP-WORDS-TWOTABS: Words one tab is still putting into its draft are left to 
     expect(useWordsBackReadStore.getState().reads).toEqual([]);
     expect(sentIn("mate:kept").delete("m1")).toBe(false);
     expect(taken).toEqual([]);
+  }));
+
+const boxOf = (target: ReturnType<typeof scopeThreadRef>) =>
+  useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
+const answered = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+// witness: apps/web/src/composerWordsKept.ts |   else if (said === "refused") giveUp(one); → else if (said === "refused") return;
+it("E4.2: A composer has the words that came back only as the Mate gives them to it: ones the person took out again are not asked for though the box says the same, ones sent on at once are, and ones another device took first leave the box as they came and stay where the person wrote on; breaks: the Mate lets go of words no draft has, or the same words go from two devices", () =>
+  inBrowser(async ({ target, taken, answers, put }) => {
+    const drafts = useComposerDraftStore.getState();
+    const back = (messageId: string, text: string) => ({ ...message(text), messageId });
+    // Emptied, then typed again by hand: the words alone prove nothing.
+    put(back("m1", "Fix the footer"));
+    drafts.setPrompt(target, "");
+    drafts.setPrompt(target, "Fix the footer");
+    settleWordsInBox();
+    expect(taken).toEqual([]);
+    // Sent before storage was asked: the saved send has them.
+    drafts.setPrompt(target, "");
+    put(back("m2", "Also the header"));
+    drafts.clearComposerContent(
+      target,
+      savedSendOf(
+        {
+          promptTyped: "Also the header",
+          images: [],
+          files: [],
+          terminalContexts: [],
+          reviewComments: [],
+        },
+        MessageId.make("s1"),
+        [],
+      ),
+    );
+    settleWordsInBox();
+    expect(taken).toEqual(["m2"]);
+    // Another device was first.
+    const lose = async (write: (held: string) => string) => {
+      drafts.setPrompt(target, "My own words");
+      put(back("m3", "Check the menu"));
+      drafts.setPrompt(target, write(boxOf(target)));
+      answers.push(Promise.resolve("refused"));
+      settleWordsInBox();
+      await answered();
+      return boxOf(target);
+    };
+    expect(await lose((held) => held)).toBe("My own words");
+    expect(await lose((held) => `${held} on phones`)).toBe(
+      "My own words\n\nCheck the menu on phones",
+    );
+  }));
+
+// witness: apps/web/src/composerWordsKept.ts |   else unanswered = [...unanswered, one]; → else giveUp(one);
+it("E4.2-UNANSWERED: Words whose take got no answer stay in the box and are asked for again as the conversation is read, or are this box's once the Mate says they were taken; breaks: the connection drops as they are taken and the box empties with nobody holding them", () =>
+  inBrowser(async ({ target, taken, answers, put }) => {
+    const back = { ...message("Fix the footer"), messageId: "m1" };
+    put(back);
+    answers.push(Promise.resolve("unanswered"));
+    settleWordsInBox();
+    await answered();
+    expect(boxOf(target)).toBe("Fix the footer");
+    followWordsInBox("mate:kept", [back]);
+    answers.push(Promise.resolve("unanswered"));
+    settleWordsInBox();
+    await answered();
+    expect(taken).toEqual(["m1", "m1"]);
+    followWordsInBox("mate:kept", [{ ...back, taken: true }]);
+    settleWordsInBox();
+    expect(taken).toEqual(["m1", "m1"]);
+    expect(boxOf(target)).toBe("Fix the footer");
   }));

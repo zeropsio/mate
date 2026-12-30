@@ -230,6 +230,8 @@ export function useWordsBackReading(target: ComposerThreadTarget | null): boolea
 export interface MessageMarks {
   readonly add: (messageId: string) => void;
   readonly delete: (messageId: string) => boolean;
+  /** Whether this page made the mark: not one from before a reload, nor another tab's. */
+  readonly here: (messageId: string) => boolean;
 }
 
 const CONVERSATIONS_KEPT = 60;
@@ -243,15 +245,22 @@ export function messageMarks(storageKey: string): (conversationKey: string) => M
   const stored = storedValue(storageKey, ForwardCompatibleRecord(Schema.Array(Schema.String)), {});
   // Whether the browser kept the mark too: one it had no room for is this tab's alone.
   const held = new Map<string, Map<string, boolean>>();
-  onAccountLifetimeClose(() => held.clear());
+  const madeHere = new Set<string>();
+  onAccountLifetimeClose(() => {
+    held.clear();
+    madeHere.clear();
+  });
   return (conversationKey) => {
     const read = () => stored.read()[conversationKey] ?? [];
     const keep = (ids: ReadonlyArray<string>) =>
       stored.write(withNewest(stored.read(), conversationKey, ids, CONVERSATIONS_KEPT));
     const marks = held.get(conversationKey) ?? new Map(read().map((id) => [id, true]));
     held.set(conversationKey, marks);
+    const own = (id: string) => `${conversationKey} ${id}`;
     return {
+      here: (id) => madeHere.has(own(id)),
       add(id) {
+        madeHere.add(own(id));
         const ids = [...read().filter((other) => other !== id), id];
         keep(ids.slice(-MARKS_KEPT));
         for (const dropped of ids.slice(0, -MARKS_KEPT))
@@ -259,6 +268,7 @@ export function messageMarks(storageKey: string): (conversationKey: string) => M
         marks.set(id, read().includes(id));
       },
       delete(id) {
+        madeHere.delete(own(id));
         const kept = marks.get(id);
         if (!marks.delete(id)) return false;
         const ids = read();
@@ -313,7 +323,11 @@ export function putWordsBack(input: {
   const words = withBoardBack(held, input.messages, drafted);
   const prompt =
     words.length === 0 ? held : held.trim().length === 0 ? words : `${held.trimEnd()}\n\n${words}`;
-  if (prompt !== held) drafts.setPrompt(target, prompt);
+  if (prompt !== held) {
+    drafts.setPrompt(target, prompt);
+    const ids = input.messages.flatMap(({ messageId }) => (messageId ? [messageId] : []));
+    drafts.markWordsBack(target, ids, true);
+  }
   if (held.trim().length === 0 && input.messages.length > 1)
     returnedBatches.set(targetKey, input.messages);
   else returnedBatches.delete(targetKey);
@@ -523,6 +537,11 @@ export function takeWordsOut(
     const prompt = withBoardBack("", remaining, promptLines.join("\n"));
     returnedBatches.set(targetKey, remaining);
     drafts.setPrompt(target, prompt);
+    drafts.markWordsBack(
+      target,
+      messages.flatMap(({ messageId }) => (messageId ? [messageId] : [])),
+      false,
+    );
     drafts.syncImages(target, images);
     drafts.syncFiles(target, files);
   }
@@ -534,6 +553,32 @@ export function takeWordsOut(
     }),
   }));
   return true;
+}
+
+/**
+ * Takes one message's words out again: another composer has them. A draft of nothing else empties;
+ * words of its own among others leave them, where they stand once as they came and carry no picture
+ * or file. Anything the person changed stays. Returns the draft's words where it changed.
+ */
+export function takeBlockOut(
+  target: ComposerThreadTarget,
+  message: WordsBackMessage & Pick<EngineWordsBack, "about">,
+): string | null {
+  const drafts = useComposerDraftStore.getState();
+  if (takeWordsOut(target, [message])) return drafts.getComposerDraft(target)?.prompt ?? "";
+  if (message.attachments.length > 0) return null;
+  const { words } = draftWordsBack([message], { pictures: 0, files: 0 });
+  const edge = "\n\n";
+  const parts = `${edge}${drafts.getComposerDraft(target)?.prompt ?? ""}${edge}`.split(
+    `${edge}${words}${edge}`,
+  );
+  const [before = "", after = ""] = parts;
+  if (words.length === 0 || parts.length !== 2) return null;
+  const prompt = [before.slice(edge.length), after.slice(0, -edge.length)]
+    .filter(Boolean)
+    .join(edge);
+  drafts.setPrompt(target, prompt);
+  return prompt;
 }
 
 /**

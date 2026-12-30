@@ -2,7 +2,11 @@ import { useMateReach } from "../zerops/useMateReadOnly";
 import { useConversationAccess } from "./chat/useConversationAccess";
 import { FocusAhead, useShownThreadShell } from "~/zerops/aheadConversation";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
-import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
+import {
+  engineRefusalCode,
+  isUsageLimitError,
+  mateEngineHostAtom,
+} from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
   agentAdmission,
@@ -21,7 +25,7 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
-import { zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
+import { useRecordedPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
 import { carryTypedAnswerToDraft } from "./chat/carryTypedAnswer";
 import { askedKey } from "./chat/questionDraft.logic";
@@ -46,6 +50,7 @@ import {
   noticesHome,
   personNoticeArrived,
   setupFailedNotice,
+  wordsBackNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
 import type { ConversationNotice } from "./chat/ConversationRows";
@@ -109,7 +114,13 @@ import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
-import { keepWordsUntilStored, letWordsGo, resumeWordsInBox } from "../composerWordsKept";
+import {
+  followWordsInBox,
+  keepWordsUntilStored,
+  letWordsGo,
+  resumeWordsInBox,
+  type WordsTaken,
+} from "../composerWordsKept";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
@@ -457,7 +468,10 @@ import {
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
+  commonAim,
+  takeBackAnswered,
   wordsBackHere,
+  wordsBackOffer,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -506,6 +520,14 @@ import { ChangeCanvasHost } from "./zerops/designs/review/ChangeOnCanvas";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 
+/** What the Mate's answer to a take says of the words (`WordsTaken`). */
+const wordsTaken = (result: AtomCommandResult<unknown, unknown>): WordsTaken =>
+  result._tag === "Success"
+    ? "taken"
+    : engineRefusalCode(squashAtomCommandFailure(result)) === null
+      ? "unanswered"
+      : "refused";
+const NO_IDS: ReadonlyArray<string> = [];
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
   plain: false,
@@ -2242,7 +2264,31 @@ function ConversationView(props: ChatViewProps) {
   // twice; its mark goes back, so a try refused too brings them again.
   const keepsWordsBack =
     activeEnvironment?.serverConfig?.environment.capabilities.wordsBack === true;
+  /** Asks the Mate for returned words: it gives them to one composer. */
+  const takeWords = useCallback(
+    ({ runId, itemId }: EngineWordsBack): Promise<WordsTaken> | void => {
+      if (!keepsWordsBack || runId === undefined || itemId === undefined) return;
+      if (activeThreadRef === null) return;
+      return withdrawMessage({
+        environmentId: activeThreadRef.environmentId,
+        input: { threadId: activeThreadRef.threadId, runId, itemId },
+      }).then(wordsTaken);
+    },
+    [activeThreadRef, keepsWordsBack, withdrawMessage],
+  );
   const wordsBackSeen = useRef({ conversationKey, wordsBack });
+  /** Words another composer has left this one's draft again. */
+  const wordsLeftBox = useCallback(
+    (prompt: string) => {
+      if (wordsBackSeen.current.conversationKey !== conversationKey) return;
+      composerRef.current?.resetCursorState({
+        cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+        prompt,
+        detectTrigger: false,
+      });
+    },
+    [composerRef, conversationKey],
+  );
   useLayoutEffect(() => {
     const before = wordsBackSeen.current;
     wordsBackSeen.current = { conversationKey, wordsBack };
@@ -2254,23 +2300,47 @@ function ConversationView(props: ChatViewProps) {
     for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
     composerRef.current?.resetCursorState({ cursor: 0, prompt: "", detectTrigger: false });
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
+  /** Puts words after what the box holds; it has them once storage does (`composerWordsKept`). */
+  const putInBox = useCallback(
+    (items: ReadonlyArray<EngineWordsBack>, aim?: EngineWordsBack["about"] | null) => {
+      if (activeThreadRef === null || conversationKey === null) return "";
+      const prompt = putWordsBack({
+        target: composerDraftTarget,
+        environmentId: activeThreadRef.environmentId,
+        messages: items,
+        ...(aim === undefined ? {} : { aim }),
+      });
+      composerRef.current?.resetCursorState({
+        cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+        prompt,
+        detectTrigger: true,
+      });
+      keepWordsUntilStored(
+        items.map((back) => ({
+          target: composerDraftTarget,
+          conversationKey,
+          back,
+          take: () => takeWords(back),
+          onGone: wordsLeftBox,
+        })),
+      );
+      return prompt;
+    },
+    [activeThreadRef, composerDraftTarget, composerRef, conversationKey, takeWords, wordsLeftBox],
+  );
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
-    const take = ({ runId, itemId }: EngineWordsBack) => {
-      if (keepsWordsBack && runId !== undefined && itemId !== undefined)
-        void withdrawMessage({
-          environmentId: activeThreadRef.environmentId,
-          input: { threadId: activeThreadRef.threadId, runId, itemId },
-        });
-    };
     resumeWordsInBox({
       target: composerDraftTarget,
       environmentId: activeThreadRef.environmentId,
       conversationKey,
       back: wordsBack,
-      take,
+      take: takeWords,
+      onGone: wordsLeftBox,
+      offers: keepsWordsBack,
     });
+    followWordsInBox(conversationKey, wordsBack);
     const composerHeld =
       composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
     const here = wordsBackHere({
@@ -2279,31 +2349,12 @@ function ConversationView(props: ChatViewProps) {
       back: wordsBack,
       takenBackHere: takenBackIn(conversationKey),
       sentHere: sentIn(conversationKey),
+      offers: keepsWordsBack,
     });
     if (here === null) return;
     // The send it began is over: its message is gone, so nothing will acknowledge it.
     if (here.withdrawn) resetLocalDispatch();
-    const prompt = putWordsBack({
-      target: composerDraftTarget,
-      environmentId: activeThreadRef.environmentId,
-      messages: here.items,
-      ...(here.aim === undefined ? {} : { aim: here.aim }),
-    });
-    composerRef.current?.resetCursorState({
-      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-      prompt,
-      detectTrigger: true,
-    });
-    // This composer has them once storage does, and then no other takes them. Nothing shows
-    // whether the Mate heard it.
-    keepWordsUntilStored(
-      here.items.map((back) => ({
-        target: composerDraftTarget,
-        conversationKey,
-        messageId: back.messageId,
-        take: () => take(back),
-      })),
-    );
+    const prompt = putInBox(here.items, here.aim);
     // Send again: the composer sends them as its own (it waits while their pictures are read);
     // with other words already there it leaves them all for the person to send.
     const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
@@ -2314,13 +2365,14 @@ function ConversationView(props: ChatViewProps) {
     composerDraftTarget,
     composerHasNonPromptContent,
     composerHasPrompt,
-    composerRef,
     conversationKey,
     keepsWordsBack,
     newestRecovered,
     newestTaken,
-    withdrawMessage,
+    putInBox,
+    takeWords,
     wordsBack,
+    wordsLeftBox,
     resetLocalDispatch,
   ]);
   const admission = agentAdmission({
@@ -2501,6 +2553,8 @@ function ConversationView(props: ChatViewProps) {
   // The one Stop (`useStopConversation`): the turn and everything it started — its helpers, its
   // shells, the work it left running after it — whichever control or key pressed it.
   const stopConversation = useStopConversation();
+  const keepsBackRef = useRef(keepsWordsBack);
+  keepsBackRef.current = keepsWordsBack;
   const onInterrupt = useCallback(async () => {
     const { activeThread, phase, setThreadError, afterTurn, away } = interruptContextRef.current;
     if (!activeThread || away) return false;
@@ -2510,15 +2564,18 @@ function ConversationView(props: ChatViewProps) {
     // back here as the engine says so.
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     const waiting: Array<string> = [];
+    const asked: Array<string> = [];
     for (const message of activeThread.messages) {
       const { heldRunId, queued } = message as {
         readonly heldRunId?: string;
         readonly queued?: true;
       };
-      // One whose session still opens is the turn the Stop ends, not words behind it.
-      if (heldRunId === undefined || queued !== true) continue;
+      // One whose session still opens is the turn the Stop ends, not words behind it: a Mate that
+      // keeps words gives it back all the same.
+      if (heldRunId === undefined || (queued !== true && !keepsBackRef.current)) continue;
       takenBack.add(message.id);
-      waiting.push(heldRunId);
+      asked.push(message.id);
+      if (queued === true) waiting.push(heldRunId);
     }
     const answer = await stopConversation({
       environmentId: activeThread.environmentId,
@@ -2527,7 +2584,10 @@ function ConversationView(props: ChatViewProps) {
       turnOver: afterTurn,
       waiting,
     });
-    if (answer.kind === "refused") setThreadError(activeThread.id, answer.reason);
+    if (answer.kind === "refused") {
+      for (const messageId of asked) takenBack.delete(messageId);
+      setThreadError(activeThread.id, answer.reason);
+    }
     return answer.kind === "taken";
   }, [stopConversation]);
   /**
@@ -2565,15 +2625,19 @@ function ConversationView(props: ChatViewProps) {
   ) => {
     if (!activeThread) return;
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
-    takenBack.add(messageId);
-    if (again) sendAgainRef.current.add(messageId);
     const result = await withdrawMessage({
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId, itemId },
     });
+    takeBackAnswered({
+      messageId,
+      again,
+      answer: wordsTaken(result),
+      takenBackHere: takenBack,
+      sendAgain: sendAgainRef.current,
+    });
+    setNewestTaken(messageId);
     if (result._tag === "Failure") {
-      takenBack.delete(messageId);
-      sendAgainRef.current.delete(messageId);
       setThreadError(
         activeThread.id,
         again ? "Sending it again failed." : "Taking it back failed.",
@@ -4507,6 +4571,44 @@ function ConversationView(props: ChatViewProps) {
     threadDetailLoading ? null : sendCheckWords,
   );
   const sendCheckNotice = useMemo(() => checkingSendNotice(shownSendCheck), [shownSendCheck]);
+  // What came back to its author and no composer has: one line on every device of theirs.
+  const inBoxIds = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.wordsBack ?? NO_IDS,
+  );
+  const wordsOffer = useMemo(
+    () =>
+      keepsWordsBack
+        ? wordsBackOffer({ back: wordsBack, viewer: zeropsViewerSubject, inBox: inBoxIds })
+        : null,
+    [inBoxIds, keepsWordsBack, wordsBack, zeropsViewerSubject],
+  );
+  const wordsStopper = useRecordedPerson(wordsOffer?.stoppedBy ?? null);
+  const composerHeld = composerHasPrompt || composerHasNonPromptContent;
+  const putOfferInBox = useCallback(
+    (items: ReadonlyArray<EngineWordsBack>) => {
+      if (conversationKey === null) return;
+      const aimed = composerDrafts().getComposerAim(composerDraftTarget) !== undefined;
+      for (const back of items) {
+        takenBackIn(conversationKey).delete(back.messageId);
+        sentIn(conversationKey).delete(back.sentId ?? back.messageId);
+      }
+      putInBox(items, composerHeld || aimed ? undefined : commonAim(items));
+    },
+    [composerDraftTarget, composerDrafts, composerHeld, conversationKey, putInBox],
+  );
+  const wordsBackLine = useMemo(
+    () =>
+      wordsOffer === null
+        ? null
+        : wordsBackNotice({
+            count: wordsOffer.items.length,
+            mate: (inCrewChat ? activeCrewmate?.crewmate.displayName : pageMateName) ?? "this Mate",
+            stopper: wordsStopper,
+            why: wordsOffer.why,
+            onPut: () => putOfferInBox(wordsOffer.items),
+          }),
+    [activeCrewmate, inCrewChat, pageMateName, putOfferInBox, wordsOffer, wordsStopper],
+  );
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
     if (threadDetailLoading || readAlong) return EMPTY_CONVERSATION_NOTICES;
     const notices = [
@@ -4515,6 +4617,7 @@ function ConversationView(props: ChatViewProps) {
       ...feedbackNotices,
       usageLimitsAnswer,
       sendCheckNotice,
+      wordsBackLine,
     ].filter((notice): notice is ConversationNotice => notice !== null);
     return notices.length === 0 ? EMPTY_CONVERSATION_NOTICES : notices;
   }, [
@@ -4525,6 +4628,7 @@ function ConversationView(props: ChatViewProps) {
     setupFailedNoticeItem,
     threadDetailLoading,
     usageLimitsAnswer,
+    wordsBackLine,
   ]);
   // The launch context's effects below change it only where one stands: an updater that keeps it
   // as it is still asked the whole view to render again, three times in every switch.

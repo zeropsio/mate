@@ -334,10 +334,19 @@ where a test sentence names that row, and updates the row in the same commit.
   the composer is dropped once its conversation has it. _Why:_ The Mate got the words and the Draft
   stayed ready to accept; an old pick put Full access back. _Held by:_ CS-AIMRELOAD, CS-SENDBACK,
   CS-PICKTAKEN
-- Every other message a Mate refuses comes back whole to the composer of the browser that sent it, once
-  that composer is empty; several come back together, in their order. They aim a composer aimed at
-  none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.
-  _Held by:_ RPB-REFUSED-BATCH, RPB-REFUSED-AIM, RP-WORDS-RELOAD, RP-WORDS-MANY, PJ-WORDSBACK-WHOLE
+- A message that came back unsent, refused or ended by a Stop, is kept by its Mate and offered to its
+  author alone on every device: "Your message came back: Ben stopped Ada", Put it in the box. Only
+  the page that itself stopped or sent it fills its own box unasked, while that is empty. The Mate
+  gives the words to one composer, and only once that browser has them stored whole; a composer
+  another was faster than loses them again where the person did not change them, and Send again on a
+  message lost to another device sends nothing. _Why:_ The mark was the browser's: a phone never
+  learned of words a colleague's Stop returned. _Held by:_ E4.1, E4.1-KEPT, E4.2, E4.2-UNANSWERED,
+  E4.4, RP-WORDS-STORED, ED-WORDS-REFUSED, EW-RETURNED
+- A Mate that does not keep them: every other message it refuses comes back whole to the composer of
+  the browser that sent it, once that composer is empty; several come back together, in their order.
+  They aim a composer aimed at none at the Draft all of them named. _Why:_ Of two refused in one step
+  the second was nowhere. _Held by:_ RPB-REFUSED-BATCH, RPB-REFUSED-AIM, RP-WORDS-RELOAD,
+  RP-WORDS-MANY, PJ-WORDSBACK-WHOLE
 - Try again on a refused message says it again in the press's turn, on the Draft it was aimed at: the
   message then stands in the conversation where it was sent and goes back to no composer, and its
   words leave the composer they went back to where the person did not change them, unless that try

@@ -2327,6 +2327,19 @@ export const engineRunCards: Projection<
 
 const NO_WORDS_BACK: ReadonlyArray<EngineWordsBack> = Object.freeze([]);
 
+/** Whose a message is that came back, and what brought it back (`EngineWordsBack.kept`). */
+function keptFor(item: PersonItem, run: RunRecord | undefined): EngineWordsBack["kept"] {
+  const { back } = item;
+  if (back === undefined || item.by.kind !== "person" || item.by.principal.kind !== "person")
+    return undefined;
+  const why = item.delivery.why ?? (run?.end?.kind === "failed" ? run.end.reason : undefined);
+  return {
+    author: item.by.principal.subject,
+    ...(back.why === "stopped" && back.by?.kind === "person" ? { stoppedBy: back.by.subject } : {}),
+    ...(back.why === "refused" && why !== undefined ? { why } : {}),
+  };
+}
+
 /**
  * A conversation's messages whose words went back to their sender, oldest first: the mate door's
  * `engineWordsBack`.
@@ -2361,6 +2374,8 @@ export function wordsBackOf(
       // A Board send keeps its mark: the composer puts `/board` back where it still applies.
       const board = item.from.kind === "aimed" && item.from.board === true;
       const sent = sentAs(item);
+      const own = runs.get(item.runId);
+      const kept = keptFor(item, own);
       const entry = (withdrawn: boolean): EngineWordsBack => ({
         messageId: personMessageId(item),
         ...(sent === item ? {} : { sentId: personMessageId(sent) }),
@@ -2371,6 +2386,7 @@ export function wordsBackOf(
           : {
               runId: item.runId as string,
               itemId: item.id,
+              ...(kept === undefined ? {} : { kept }),
               ...(item.takenBack === true ? { taken: true as const } : {}),
             }),
         ...(board ? { forBoard: true as const } : {}),
@@ -2382,7 +2398,6 @@ export function wordsBackOf(
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
       if (item.takenBack === true && item.back === undefined) return [entry(true)];
       if (item.delivery.state !== "refused") return [];
-      const own = runs.get(item.runId);
       // Its turn is older than the window: the message says itself who may have it.
       if (own === undefined && item.back !== undefined)
         return [
