@@ -528,8 +528,17 @@ export class ZeropsLogins extends Context.Service<
       input: ZeropsLoginAddInput,
       subject: SessionSubject,
     ) => Effect.Effect<{ readonly id: string }, ZeropsAgentLoginError>;
-    /** Drops the login's instance (and with it its key) and its home. Signing it out first is the caller's. */
-    readonly forget: (id: string) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /** The login now under `id`: another value once it was removed and another took the id. */
+    readonly standing: (id: string) => Effect.Effect<LoginStanding | undefined>;
+    /**
+     * Drops the login's instance (and with it its key) and its home. Signing it out first is the
+     * caller's, which takes time: `standing` names the login it signed out, and a login that has
+     * taken its id since stays.
+     */
+    readonly forget: (
+      id: string,
+      standing?: LoginStanding,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>;
     /**
      * Forgets an account nobody ever signed in: one added for a sign-in its person cancelled. One
      * signed in once stays, its sign-in ended or not.
@@ -537,6 +546,9 @@ export class ZeropsLogins extends Context.Service<
     readonly forgetUnused: (id: string) => Effect.Effect<void, ZeropsAgentLoginError>;
   }
 >()("t3/zerops/ZeropsLogins") {}
+
+/** One login for as long as it stands under its id; compared, never read. */
+export type LoginStanding = Pick<WatcherHandle, "dispose">;
 
 export interface ZeropsLoginsOptions {
   readonly isZeropsEnvironment: boolean;
@@ -662,6 +674,7 @@ export const unavailable = Effect.gen(function* () {
       recheckNow: () => Effect.void,
     }),
     add: () => Effect.fail(refused),
+    standing: () => Effect.succeed(undefined),
     forget: () => Effect.fail(refused),
     forgetUnused: () => Effect.void,
   });
@@ -893,7 +906,6 @@ export const make = (options: ZeropsLoginsOptions) =>
       Effect.catch((cause) =>
         Effect.logWarning("zerops logins: could not read the settings", { cause }),
       ),
-      writeLock.withPermits(1),
     );
     // Settings that cannot be read at the start list the default logins until their next change.
     yield* readInstances.pipe(
@@ -906,7 +918,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       writeLock.withPermits(1),
     );
     yield* instanceChanges.pipe(
-      Stream.runForEach(() => refresh),
+      Stream.runForEach(() => refresh.pipe(writeLock.withPermits(1))),
       Effect.catchCause((cause) =>
         Effect.logWarning("zerops logins: settings changes stopped", { cause }),
       ),
@@ -982,23 +994,38 @@ export const make = (options: ZeropsLoginsOptions) =>
             // A removed login may have left its signer under this id.
             const freed = yield* Effect.result(signIns?.save(id, undefined) ?? Effect.void);
             if (Result.isFailure(freed)) return [null, Result.fail(freed.failure)] as const;
+            // A turn may name the instance the moment it stands: it then meets this login, which
+            // nobody has signed yet, never the agent's default one.
+            yield* Ref.update(logins, (listed) => [
+              ...listed,
+              ...readMateLogins({ [instanceId]: instance }, homeDir).filter(
+                (login) => login.id === id,
+              ),
+            ]);
             return [{ kind: "add", instanceId, instance }, Result.succeed({ id })] as const;
           }),
-        ).pipe(Effect.orDie);
+        ).pipe(
+          Effect.orDie,
+          Effect.onError(() => refresh),
+        );
         const { id } = yield* Effect.fromResult(added);
         const by = zeropsUserIdOf(subject);
         if (input.kind === "apiKey" && signIns !== undefined && by !== undefined) {
-          yield* signIns.save(id, { by });
+          yield* signIns.save(id, { by }).pipe(Effect.onError(() => sync(next)));
         }
         yield* sync(next);
         return { id };
       }).pipe(writeLock.withPermits(1));
 
-    const forget: ZeropsLogins["Service"]["forget"] = (id) =>
+    // A login's watcher is made when it appears and disposed of when it goes.
+    const standing: ZeropsLogins["Service"]["standing"] = (id) =>
+      Effect.sync(() => watchers.get(id));
+
+    const forget: ZeropsLogins["Service"]["forget"] = (id, was) =>
       writeLock.withPermits(1)(
         Effect.gen(function* () {
           const login = yield* resolve(id);
-          if (login === undefined) {
+          if (login === undefined || (was !== undefined && watchers.get(id) !== was)) {
             return yield* new ZeropsAgentLoginError({
               reason: "unknown-login",
               detail: "No such login on this project.",
@@ -1042,6 +1069,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       recheckNow,
       check: checkLogin({ resolve, latest, recheckNow }),
       add,
+      standing,
       forget,
       forgetUnused,
     });

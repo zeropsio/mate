@@ -202,7 +202,7 @@ export interface ZeropsSignOutOptions {
   readonly zeropsAgentFlag: Pick<ZeropsAgentFlag["Service"], "clearSignedIn">;
   readonly zeropsLogins: Pick<
     ZeropsLogins["Service"],
-    "latest" | "resolve" | "recheckNow" | "forget"
+    "latest" | "resolve" | "recheckNow" | "standing" | "forget"
   >;
   /** Step (c): every live session on the target stopped (`stopSessionsOnEngine`). */
   readonly stopSessions: (
@@ -413,11 +413,12 @@ export const make = (options: ZeropsSignOutOptions) => {
         "agentId" in target
           ? signOutAgent(target.agentId, asker)
           : Effect.gen(function* () {
+              const standing = yield* zeropsLogins.standing(target.loginId);
               const login = yield* known(target.loginId);
               if (login.kind === "apiKey") {
                 if (isOffboarder(asker)) {
                   const end = yield* endLogin(login, asker);
-                  yield* zeropsLogins.forget(login.id);
+                  yield* zeropsLogins.forget(login.id, standing);
                   return end;
                 }
                 return yield* new ZeropsAgentLoginError({
@@ -441,6 +442,7 @@ export const make = (options: ZeropsSignOutOptions) => {
 
   const remove: ZeropsSignOut["Service"]["remove"] = (loginId, asker) =>
     Effect.gen(function* () {
+      const standing = yield* zeropsLogins.standing(loginId);
       yield* refusedTo("remove", { loginId }, asker);
       const login = yield* known(loginId);
       const end = yield* endLogin(login, asker);
@@ -448,7 +450,7 @@ export const make = (options: ZeropsSignOutOptions) => {
         if (login.kind !== "apiKey") yield* zeropsLogins.recheckNow(login.id);
         return yield* signOutAnswer(end);
       }
-      yield* zeropsLogins.forget(login.id);
+      yield* zeropsLogins.forget(login.id, standing);
     });
 
   return Effect.succeed(ZeropsSignOut.of({ signOut, remove, stopSessions }));

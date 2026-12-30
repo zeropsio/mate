@@ -223,6 +223,7 @@ it.effect(
             latest: Effect.succeed([]),
             resolve: () => Effect.succeed(undefined),
             recheckNow: () => Effect.void,
+            standing: () => Effect.succeed(undefined),
             forget: () => Effect.void,
           },
           stopSessions: (target) =>

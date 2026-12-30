@@ -700,3 +700,37 @@ it.effect(
       expect(login && keys.homes.has(login.home)).toBe(true);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | yield* Ref.update(logins, (listed) => [ → yield* Ref.update(logins, (listed) => true ? listed : [
+it.effect(
+  "RH-KEY-UNSIGNED: A turn that names a key while its signer is being saved meets that key, never the agent's default login",
+  () =>
+    Effect.gen(function* () {
+      const keys = yield* keyLogins("save");
+      const adding = yield* keys.original.pipe(Effect.forkScoped);
+      yield* keys.started;
+      const met = yield* keys.logins.resolve("claudeAgent-work");
+      yield* keys.resume;
+      const { id } = yield* Fiber.join(adding);
+      expect(met?.id).toBe(id);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | (was !== undefined && watchers.get(id) !== was) → false
+it.effect(
+  "RH-KEY-LATE-REMOVAL: A removal that ended late leaves the key another person added under the same label",
+  () =>
+    Effect.gen(function* () {
+      const keys = yield* keyLogins("save");
+      const adding = yield* keys.original.pipe(Effect.forkScoped);
+      yield* keys.started;
+      yield* keys.resume;
+      const { id } = yield* Fiber.join(adding);
+      const standing = yield* keys.logins.standing(id);
+      yield* keys.logins.forget(id, standing);
+      yield* keys.replacement;
+      const late = yield* Effect.flip(keys.logins.forget(id, standing));
+      expect(late.reason).toBe("unknown-login");
+      expect(yield* keys.logins.latest).toMatchObject([{ id, signedInBy: keys.next }]);
+    }).pipe(Effect.scoped),
+);
