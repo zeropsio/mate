@@ -1,6 +1,5 @@
 /**
- * The addresses page fed from the account, drawn in Settings' column under its place or Mate
- * (`?sub=addresses`): it shows that place as `placePage` (the place door) reads it,
+ * The domains page fed from the account, under its place or Mate (`?sub=addresses`): it shows that place as `placePage` (the place door) reads it,
  * holding what the projection needs that nothing else holds — the project's own routings listing
  * where the organization's are refused to the viewer, and billing's add-ons for the own IPv4's
  * price — only while it stands.
@@ -13,7 +12,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import type { Projection } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useMemo, type ReactElement } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { usePlaceWrites } from "~/zerops/usePlaceAddresses";
@@ -79,6 +78,7 @@ export function PlaceAddressesPage({
   place,
   intent,
   domain,
+  top,
 }: {
   readonly orgId: string;
   readonly projectId: string;
@@ -86,6 +86,8 @@ export function PlaceAddressesPage({
   readonly place: { readonly name: string; readonly kind: AddressesPlaceKind };
   readonly intent?: "add-domain" | undefined;
   readonly domain?: string | undefined;
+  /** The page's own line: its name and way back, with *Add a domain* as its press. */
+  readonly top?: { readonly name: string; readonly back: ReactElement } | undefined;
 }) {
   const key = useMemo(() => ({ orgId, projectId }), [orgId, projectId]);
   // The place alone keys the page: the link's intent and domain seed what the person holds (the
@@ -115,6 +117,7 @@ export function PlaceAddressesPage({
       projectId={projectId}
       removed={removed}
       startAdding={intent === "add-domain"}
+      top={top}
       trouble={trouble}
       unsure={unsure}
       zeropsUrl={zeropsProjectUrl(projectId)}

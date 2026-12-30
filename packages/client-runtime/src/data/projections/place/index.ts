@@ -199,6 +199,8 @@ export type PlaceResources =
           readonly scaling: string | undefined;
           /** It is set to run one container at most. */
           readonly single?: boolean;
+          /** Its last day of use, hour by hour; none before that read answers. */
+          readonly trend?: ServiceTrend | undefined;
         }
       >;
       readonly total: ZeropsServiceUsage;
@@ -242,9 +244,9 @@ const usageDemand = (
 ): ReadonlyArray<DetailDemand> => [{ family: "usage", ownerId: usageOwnerOf(orgId, projectId) }];
 
 /**
- * `place.services`, `place.resources` · the place's Zerops project (its services, and their use
- * held while drawn) · what runs in a Stage's or Production's project and what each metered service
- * uses, with the place's total; `waiting` while the use is read, none where the project or its use
+ * `place.services`, `place.resources` · the place's Zerops project (its services, their use and
+ * its last day held while drawn) · what runs in a Stage's or Production's project and what each
+ * metered service uses, with the place's total; `waiting` while the use is read, none where the project or its use
  * could not be read. A service with no usage read has no meter.
  */
 export const placeServices: Projection<PlatformAccessKey, PlaceResources | undefined> = {
@@ -252,7 +254,11 @@ export const placeServices: Projection<PlatformAccessKey, PlaceResources | undef
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => placeResourcesOf(read.derived(inventoryTopology, key)),
   equals: sameValue,
-  demand: usageDemand,
+  // A place's list draws each service's last day beside what it holds now.
+  demand: (read, key) => [
+    ...usageDemand(read, key),
+    { family: "usageHistory", ownerId: usageOwnerOf(key.orgId, key.projectId) },
+  ],
 };
 
 /**

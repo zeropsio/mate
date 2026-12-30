@@ -1,24 +1,13 @@
 import type { FlowReleaseRow } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 
-import { ServiceRowPress } from "~/components/settingsNext/places/PlaceServiceList";
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
-import {
-  PlaceServiceWork,
-  zeropsAddressPress,
-} from "~/components/settingsNext/places/PlaceServiceWork";
-import {
-  PlaceReleaseHistory,
-  type PlaceWorkParts,
-} from "~/components/settingsNext/places/PlaceWork";
+import { PlaceServiceWork } from "~/components/settingsNext/places/PlaceServiceWork";
+import { PlaceVerdictRow, type PlaceWorkParts } from "~/components/settingsNext/places/PlaceWork";
+import { ReleaseRunRow, type PlaceRunsRead } from "~/components/settingsNext/places/PlaceRuns";
 import { Button } from "~/components/ui/button";
-import { Failure } from "~/components/ui/failure";
-import { Text } from "~/components/ui/text";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
-import { PlaceNextCard } from "~/components/zerops/place/PlaceNext";
-import { ReleaseCount } from "~/components/zerops/place/ReleaseSummary";
-import { STAGE_SEAT_WORDS } from "~/components/zerops/place/StageSeat";
-import { StageMissing } from "~/components/zerops/place/StageMissing";
+import { PlaceChangesWait, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
 import { RunningNow } from "~/components/zerops/system/RunningLine";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
@@ -112,62 +101,78 @@ const SUMMARIES: Readonly<
 };
 const summaryOf = (entry: FlowReleaseRow) => SUMMARIES[entry.tag] ?? { count: 0, faces: [] };
 
-/** Production's next release: Stage's tiles under Stage's name, or the missing Stage. */
-const nextRelease = (stage: boolean) => (
-  <PlaceNextCard
-    seat={
-      stage ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <Text variant="label">{STAGE_SEAT_WORDS.stage}</Text>
-          <ChangeSiteTiles
-            parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
-              key: `nursery-stage-${name}`,
-              name,
-              mark: "running",
-              address: {
-                url: `https://${name}-616b-3000.prg1.zerops.app`,
-                host: `${name}-616b-3000.prg1.zerops.app`,
-                groupId: "nursery",
-              },
-            }))}
-            place="stage"
-          />
-        </span>
-      ) : (
-        <StageMissing onAdd={none} />
-      )
-    }
-    state="ready"
-    summary={<ReleaseCount count={stage ? 15 : 3} faces={stage ? MATES : MATES.slice(0, 2)} />}
-    title="Release v0.1.5"
-    verb={
-      <Button size="md" variant="primary">
-        Review release
-      </Button>
-    }
+/** Production's next release, as its list's first row. */
+const nextRelease = (many: boolean) => (
+  <PlaceNextRelease
+    count={many ? 15 : 3}
+    faces={many ? MATES : MATES.slice(0, 2)}
+    key="next"
+    ready={{
+      count: many ? 15 : 3,
+      changeCount: many ? 15 : 3,
+      atLeast: false,
+      stage: "Stage",
+      from: "v0.1.4",
+    }}
+    release={{
+      offered: true,
+      releasing: false,
+      failed: undefined,
+      tag: "v0.1.5",
+      carries: many ? 15 : 3,
+      reason: undefined,
+      onReview: none,
+    }}
   />
 );
 
-const history = (
-  <PlaceReleaseHistory
-    groupId="nursery"
-    // The organization's members, as HQ names them.
-    nameOf={(by) => ({ dana: "Dana", pavel: "Pavel" })[by]}
-    onOpen={none}
-    onRollBack={none}
-    pending={NOTHING}
-    releases={RELEASES}
-    summaryOf={summaryOf}
-    // As `formatReleaseMoment` says them on the day v0.1.4 went out.
-    when={(at) =>
-      at === undefined
-        ? undefined
-        : at.startsWith("2026-12-19")
-          ? "Today 10:19"
-          : `Dec ${String(Number(at.slice(8, 10)))}`
-    }
+/** What v0.1.4, which runs, opens from: the app's own buttons. */
+const TILES = (
+  <ChangeSiteTiles
+    oneLine
+    parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
+      key: `nursery-production-${name}`,
+      name,
+      mark: "running",
+      address: {
+        url: `https://${name}-616b-3000.prg1.zerops.app`,
+        host: `${name}-616b-3000.prg1.zerops.app`,
+        groupId: "nursery",
+      },
+    }))}
+    place="production"
   />
 );
+
+// The organization's members, as HQ names them.
+const nameOf = (by: string) => ({ dana: "Dana", pavel: "Pavel" })[by];
+// As `formatReleaseMoment` says them on the day v0.1.4 went out.
+const when = (at: string | undefined) =>
+  at === undefined
+    ? undefined
+    : at.startsWith("2026-12-19")
+      ? "Today 10:19"
+      : `Dec ${String(Number(at.slice(8, 10)))}`;
+
+const history: PlaceRunsRead = {
+  kind: "rows",
+  rows: RELEASES.map((entry) => (
+    <ReleaseRunRow
+      below={entry.standing === "live" ? TILES : undefined}
+      every={RELEASES}
+      groupId="nursery"
+      key={entry.tag}
+      nameOf={nameOf}
+      onOpen={none}
+      onRollBack={none}
+      pending={NOTHING}
+      release={entry}
+      backTo={entry.tag !== "v0.1.4"}
+      summary={{ faces: summaryOf(entry).faces }}
+      when={when}
+    />
+  )),
+};
 
 const running = (over: Partial<RunningLine>): RunningLine => ({
   id: "build-app",
@@ -185,24 +190,19 @@ const running = (over: Partial<RunningLine>): RunningLine => ({
   ...over,
 });
 
-/** *Turn on Zerops address* on every part that has none. */
-const turnOn = (serviceId: string) =>
-  zeropsAddressPress({
-    offer: { service: serviceId, serviceId, port: 3000 },
-    enablingServiceId: null,
-    onEnableRoute: () => undefined,
-  });
 const NO_TIER_STOPS: PlaceWorkParts["tierStops"] = [];
 
 /** A row's *Delete*, as the page offers it on a service HQ stopped that its setup no longer has. */
 export const placeServiceAction = ({ tierStop }: BandServiceRow) =>
-  tierStop?.deletable === true ? (
-    <ServiceRowPress>
-      <Button size="sm" variant="secondary">
-        Delete
-      </Button>
-    </ServiceRowPress>
-  ) : undefined;
+  tierStop?.deletable === true
+    ? {
+        press: (
+          <Button size="sm" variant="secondary">
+            Delete
+          </Button>
+        ),
+      }
+    : undefined;
 const services = (slots: ReadonlyArray<string>) => (
   <PlaceServiceWork
     absentVerb={(hostname) => (
@@ -220,12 +220,11 @@ const services = (slots: ReadonlyArray<string>) => (
   />
 );
 
-/** A Stage under way, as its row says it: the page's head draws that line, and nothing else runs. */
+/** A Stage under way, as its row says it: its list's one row, and nothing else runs. */
 const underWay = (line: Pick<PlaceLine, "words" | "run" | "clock">): PlaceWorkParts => ({
-  verdict: null,
-  next: null,
-  history: null,
-  turnOn: none,
+  top: [],
+  runs: undefined,
+  notes: null,
   tierStops: NO_TIER_STOPS,
   services: null,
   run: {
@@ -242,6 +241,16 @@ const underWay = (line: Pick<PlaceLine, "words" | "run" | "clock">): PlaceWorkPa
 // A run started a minute ago, as the running line above counts.
 const RUN_SINCE = Date.now() - 64_000;
 
+/** Nothing of a place's work but what a state shows. */
+const calm = (over: Partial<PlaceWorkParts>): PlaceWorkParts => ({
+  top: [],
+  runs: undefined,
+  notes: null,
+  tierStops: NO_TIER_STOPS,
+  services: null,
+  ...over,
+});
+
 export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> = {
   "stage-being-created": underWay({
     words: ["Being created"],
@@ -249,122 +258,75 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     clock: { since: RUN_SINCE },
   }),
   "stage-being-removed": underWay({ words: ["Being removed"], clock: { since: RUN_SINCE } }),
-  releases: {
-    verdict: null,
-    next: nextRelease(false),
-    history,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  "releases-stage": {
-    verdict: null,
-    next: nextRelease(true),
-    history,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  "deploy-failed": {
-    verdict: (
-      <Failure
-        action={
+  releases: calm({ top: [nextRelease(false)], runs: history }),
+  "releases-stage": calm({ top: [nextRelease(true)], runs: history }),
+  "deploy-failed": calm({
+    top: [
+      <PlaceVerdictRow
+        key="verdict"
+        line="npm run build exited with code 1"
+        log={undefined}
+        presses={
           <>
-            <Button size="sm" variant="secondary">
-              Ask a Mate to fix
-            </Button>
-            <Button size="sm" variant="secondary">
+            <Button size="sm">Ask Lark to fix it</Button>
+            <Button size="sm" variant="ghost">
               Deploy again
             </Button>
           </>
         }
-        cause="app's deploy failed"
-        details={
-          <Text render={<pre />} variant="code">
-            {"npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! app@0.1.2 build: `vite build`"}
-          </Text>
-        }
-        size="inline"
-      />
-    ),
-    next: null,
-    history: null,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  "no-key": {
-    verdict: (
-      <Failure
-        action={
-          <Button size="sm" variant="secondary">
-            Renew the key
-          </Button>
-        }
-        cause="It has no deploy key yet."
-        size="inline"
+        refusals={[]}
+        text="app's deploy failed"
+        tone="failed"
+      />,
+    ],
+  }),
+  "no-key": calm({
+    top: [
+      <PlaceVerdictRow
+        key="verdict"
+        line="Renewing makes one for this project only."
+        log={undefined}
+        presses={<Button size="sm">Renew the key</Button>}
+        refusals={[]}
+        text="It has no deploy key yet."
+        tone="failed"
+      />,
+    ],
+  }),
+  "stage-running": calm({
+    notes: <RunningNow lines={[running({})]} />,
+    top: [
+      <PlaceChangesWait
+        faces={MATES.slice(0, 2)}
+        key="next"
+        onReview={none}
+        title="3 changes wait for you"
       >
-        Renewing makes one for this project only.
-      </Failure>
-    ),
-    next: null,
-    history: null,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  "stage-running": {
-    verdict: null,
-    next: (
-      <>
-        <RunningNow lines={[running({})]} />
-        <PlaceNextCard facts={["3 changes"]} state="stage" title="3 changes wait for Stage" />
-      </>
-    ),
-    history: null,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
+        {null}
+      </PlaceChangesWait>,
+    ],
     services: services(["worker"]),
-  },
-  "stage-failed": {
-    verdict: (
-      <Failure
-        action={
+  }),
+  "stage-failed": calm({
+    top: [
+      <PlaceVerdictRow
+        key="verdict"
+        line="Build failed: Cannot find module ./footer"
+        log={undefined}
+        presses={
           <>
-            <Button size="sm" variant="secondary">
-              Ask Lark to fix it
-            </Button>
+            <Button size="sm">Ask Lark to fix it</Button>
             <Button size="sm" variant="ghost">
               Run again
             </Button>
           </>
         }
-        cause="The deploy of 3f1c2a9 failed on app."
-        size="inline"
-      >
-        npm run build exited with code 1
-      </Failure>
-    ),
-    next: null,
-    history: null,
-    turnOn: none,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  inside: {
-    verdict: null,
-    next: null,
-    history: null,
-    turnOn,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
-  "many-parts": {
-    verdict: null,
-    next: null,
-    history: null,
-    turnOn,
-    tierStops: NO_TIER_STOPS,
-    services: null,
-  },
+        refusals={[]}
+        text="Tagline under the shop name in the footer"
+        tone="failed"
+      />,
+    ],
+  }),
+  inside: calm({}),
+  "many-parts": calm({}),
 };

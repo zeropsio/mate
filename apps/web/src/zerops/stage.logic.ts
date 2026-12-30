@@ -298,12 +298,6 @@ export function stageSaid(name: string): { readonly title: string; readonly it: 
   return { title, it: title === "Stage" ? "the Stage" : title };
 }
 
-/** A Stage's removal on its own page: its section and row, as the project's Delete row stands. */
-export const STAGE_REMOVAL_WORDS = {
-  section: "Stage",
-  row: "Remove",
-} as const;
-
 /**
  * What removing one Stage does, in its row's and its delete dialog's words (`ZeropsDeleteDialog`):
  * what goes with it (its Zerops project with its services and data where HQ created that project,
@@ -323,8 +317,6 @@ export function stageRemovalSaid(stage: {
 }): {
   /** The row's line: what goes with it. */
   readonly line: string;
-  /** The row's press, which opens the dialog. */
-  readonly open: string;
   /** The row's line while HQ removes it. */
   readonly going: string;
   /** The name the dialog asks typed: every Stage asks it, an adopted one too, as a Stage can hold
@@ -349,7 +341,6 @@ export function stageRemovalSaid(stage: {
     line: whole
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
-    open: `Remove ${title}…`,
     // Its page's Remove row says the one word its head and its row on the project say (§1), unless
     // its Mate's deletion waits for a person.
     going:

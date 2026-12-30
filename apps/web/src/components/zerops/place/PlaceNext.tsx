@@ -1,31 +1,34 @@
 /**
- * What goes to a place next, as its page's first card: one tinted card — its title and what it
- * holds under it, the one verb at its end. Production's is its next release (`nextReleaseView`:
- * ready, on its way, didn't go live): how many changes and who made them, and where it can be
- * opened, never a list of their titles (the release's sheet lists them); a stage's, the changes
- * that wait to be approved for it, each with its own *Review*, under a hairline.
+ * What goes to a place next, as the first row of its list: Production's next release
+ * (`nextReleaseView`: ready, on its way, didn't go live), by its version, how many changes and who
+ * made them, never their titles (the release's sheet lists them), with its one press; a Stage's
+ * changes that wait for the reader, by how many and who made them, unfolding to each one.
  */
 import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { ReactNode } from "react";
+import { RocketIcon, SquareKanbanIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
+import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
+import { FailedWords, RunMark } from "~/components/settingsNext/places/PlaceRuns";
+import { PageRow, RowUnfolds } from "~/components/settingsNext/pageRows";
+
 import type { CardReady } from "../projects/projectCard.logic";
 import { nextReleaseView } from "../system";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import { Text } from "~/components/ui/text";
-import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
-import { ReleaseCount } from "./ReleaseSummary";
+import { FaceStack } from "./ReleaseSummary";
+import { changesWords } from "./releaseSummary.logic";
 
-const NO_FACTS: ReadonlyArray<string | undefined> = [];
+const said = (parts: ReadonlyArray<string | undefined>) =>
+  parts.filter((part) => part !== undefined && part !== "").join(" · ") || undefined;
 
 /**
- * Production's next release as a card; nothing where nothing waits. Named by the version its slide
- * makes (`LINK_WORDS.release`): how many changes and who made them, where it can be opened
- * (`seat`: Stage's tiles, or the missing Stage), and its one press, *Review release*. A release on
- * its way says so with its progress; one that did not go live, its pill.
+ * Production's next release as its list's first row; nothing where nothing waits. Named by the
+ * version its slide makes: how many changes and who made them, and its one press, *Review
+ * release*. One on its way says so, its press its progress; one that did not go live says it in
+ * red, its press why. Waiting and not this person's to release, why it is not offered, no press.
  */
 export function PlaceNextRelease({
   release,
@@ -33,7 +36,7 @@ export function PlaceNextRelease({
   count,
   faces,
   creates,
-  seat,
+  later,
 }: {
   readonly release: ReleaseOffer;
   readonly ready: CardReady | undefined;
@@ -43,100 +46,119 @@ export function PlaceNextRelease({
   readonly faces: ReadonlyArray<ZeropsReviewMate>;
   /** What it does before it deploys: "creates db in production first" (`createsFirstLine`). */
   readonly creates?: string | undefined;
-  /** Where it can be opened: `StageSeat`. */
-  readonly seat: ReactNode;
+  /** While one is on its way, what merged after it waits for the next (`laterChangesLine`). */
+  readonly later?: string | undefined;
 }) {
-  const summary = <ReleaseCount count={count} faces={faces} />;
-  // Waiting, and not this person's to release: what waits, and why it is not offered.
+  const title = release.tag ?? LINK_WORDS.release(undefined);
+  const counted = count === undefined ? undefined : changesWords(count);
+  const rocket = (
+    <LogoTile>
+      <RocketIcon />
+    </LogoTile>
+  );
   if (!release.offered && !release.releasing)
     return (
-      <PlaceNextCard
-        facts={[release.reason, creates]}
-        seat={seat}
-        state="waiting"
-        summary={summary}
-        title={LINK_WORDS.release(release.tag)}
+      <PageRow
+        end={<FaceStack faces={faces} />}
+        lead={rocket}
+        line={said([counted, release.reason, creates])}
+        title={title}
       />
     );
   const view = nextReleaseView({ release, ready });
   if (view.kind === "none") return null;
-  const releasing = view.kind === "releasing";
+  const press = (
+    <Button
+      data-zerops-primary-action={REVIEW_RELEASE_LABEL}
+      onClick={(event) => {
+        release.onReview(event.currentTarget, view.kind === "failed" ? view.tag : undefined);
+      }}
+      size="sm"
+      variant={view.kind === "releasing" ? "secondary" : "primary"}
+    >
+      {view.verb}
+    </Button>
+  );
+  if (view.kind === "releasing")
+    return <PageRow end={press} lead={rocket} line={later} title={view.title} />;
+  if (view.kind === "failed")
+    return (
+      <PageRow
+        fix={press}
+        lead={<RunMark tone="danger" />}
+        line={
+          <>
+            <FailedWords>{view.pill}</FailedWords>
+            {said([...view.facts, creates]) === undefined
+              ? null
+              : ` · ${said([...view.facts, creates])}`}
+          </>
+        }
+        title={title}
+      />
+    );
   return (
-    <PlaceNextCard
-      facts={view.kind === "failed" ? [...view.facts, creates] : releasing ? [] : [creates]}
-      lead={view.kind === "failed" ? <Badge tone="danger">{view.pill}</Badge> : undefined}
-      seat={releasing ? undefined : seat}
-      state={view.kind}
-      summary={releasing ? undefined : summary}
-      title={releasing ? view.title : LINK_WORDS.release(release.tag)}
-      verb={
-        <Button
-          data-zerops-primary-action={REVIEW_RELEASE_LABEL}
-          onClick={(event) => {
-            release.onReview(event.currentTarget, view.kind === "failed" ? view.tag : undefined);
-          }}
-          size="md"
-          variant={view.kind === "ready" ? "primary" : "secondary"}
-        >
-          {view.verb}
-        </Button>
+    <PageRow
+      end={
+        <>
+          <FaceStack faces={faces} />
+          {press}
+        </>
       }
+      lead={rocket}
+      line={said([counted, ...view.facts, creates])}
+      title={title}
     />
   );
 }
 
 /**
- * The card itself. Props: `title`; `summary` (under it: how many changes and who made them);
- * `facts` (one muted line under that; empty parts left out); `seat` (where it can be opened);
- * `lead` (a pill before the title); `verb` (one `Button`); `state` (a data attribute naming the
- * state, for tests and harnesses); `children` (a Stage's changes to approve: `ChangeRow`s in a
- * `ChangeList`, under a hairline).
+ * The changes that wait for the reader before they reach a Stage: how many and who made them, its
+ * press opening the first; the row unfolds to each one, each opening its own review.
  */
-export function PlaceNextCard({
+export function PlaceChangesWait({
   title,
-  summary,
-  facts = NO_FACTS,
-  seat,
-  lead,
-  verb,
-  state,
+  faces,
+  onReview,
   children,
 }: {
+  /** "6 changes wait for you" (`stageNextTitle`). */
   readonly title: string;
-  readonly summary?: ReactNode;
-  readonly facts?: ReadonlyArray<string | undefined>;
-  readonly seat?: ReactNode;
-  readonly lead?: ReactNode;
-  readonly verb?: ReactNode;
-  readonly state: string;
-  readonly children?: ReactNode;
+  readonly faces: ReadonlyArray<ZeropsReviewMate>;
+  /** Opens the first one's review, from the press. */
+  readonly onReview: (from: HTMLElement) => void;
+  /** Each change's own row. */
+  readonly children: ReactNode;
 }) {
-  const line = facts.filter((fact) => fact !== undefined && fact !== "").join(" · ");
+  const [open, setOpen] = useState(false);
   return (
-    // The one next step on the place: the kit's wash card, in the primary's tint.
-    <Card className="min-w-0 overflow-hidden" data-zerops-next-block="" variant="wash">
-      <div
-        className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4"
-        data-zerops-next-release={state}
-      >
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-2.5">
-              {lead}
-              <Text className="min-w-0" variant="headline">
-                {title}
-              </Text>
-            </div>
-            {summary === undefined ? null : <span className="flex text-body">{summary}</span>}
-            {line === "" ? null : <Text variant="description">{line}</Text>}
-          </div>
-          {seat}
-        </div>
-        {verb === undefined || verb === null ? null : <span className="flex shrink-0">{verb}</span>}
-      </div>
-      {children === undefined || children === null ? null : (
-        <div className="border-t border-primary/15 px-5 pt-3 pb-2">{children}</div>
-      )}
-    </Card>
+    <>
+      <PageRow
+        end={
+          <>
+            <FaceStack faces={faces} />
+            <Button
+              onClick={(event) => {
+                onReview(event.currentTarget);
+              }}
+              size="sm"
+            >
+              Review
+            </Button>
+            <span className={open ? "rotate-180" : undefined}>
+              <RowUnfolds />
+            </span>
+          </>
+        }
+        lead={
+          <LogoTile>
+            <SquareKanbanIcon />
+          </LogoTile>
+        }
+        onPress={() => setOpen(!open)}
+        title={title}
+      />
+      {open ? children : null}
+    </>
   );
 }

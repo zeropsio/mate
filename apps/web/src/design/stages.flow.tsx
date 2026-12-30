@@ -1,7 +1,7 @@
 /**
  * Several Stages per project, drawn with the app's own components over fixture data: each Stage
- * its own Zerops project with its own source (main or a branch) and its own rule (Every push or
- * Only manually), as HQ carries it on navigation (`stage`). A Mate's main preview is a service in
+ * its own Zerops project with its own source (the merged code or a branch) and its own rule (Every
+ * merge or Only by hand), as HQ carries it on navigation (`stage`). A Mate's main preview is a service in
  * the Mate's own project and is never called a Stage here.
  */
 
@@ -278,7 +278,6 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "add-git": at("add-git", projectHomeStages),
     "add-limit": at("add-limit", projectHomeFixtures["names-mate"]),
     settings: at("settings", projectHomeStages, DEMO),
-    places: at("places", projectHomeStages, { tab: "places" }),
     "update-held": at("update-held", projectHomeStageRefused.held),
     "update-refused": at("update-refused", projectHomeStageRefused.same),
     "update-waits": at("update-waits", projectHomeStageUpdated.waits),
@@ -294,7 +293,6 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "remove-refused": at("remove-refused", projectHomeStages),
     "remove-own-mate": at("remove-own-mate", projectHomeStages),
     creating: at("creating", projectHomeStagesCreating),
-    "creating-places": at("creating-places", projectHomeStagesCreating, { tab: "places" }),
     "creating-page": at("creating-page", projectHomeStagesCreating, {
       tab: "places",
       place: "almanac-beta",

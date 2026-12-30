@@ -1,36 +1,42 @@
 /**
- * The page's *Your domains*: the place's own domains, each with where it leads and how far it is
- * from answering. One that is not live yet carries its way there under it, stage by stage: the
- * records to add at the person's DNS provider as that provider's form takes them, ticked off as
- * the platform finds them; the https certificate Zerops gets next; and going live. A place with
- * no domain offers the add form from the section's action. Removing a domain asks first.
+ * A place's addresses by the part they reach, a section each: every domain of the part, then its
+ * Zerops address last with its switch. A domain that is live opens; one that is not says how it
+ * stands, and its caret unfolds its way there, stage by stage: the records to add at the person's
+ * DNS provider as that provider's form takes them, ticked off as the platform finds them; the https
+ * certificate Zerops gets next; and going live. More than three domains wait behind *N more*.
+ * Removing a domain or turning a Zerops address off asks first. The add form stands over the parts.
  */
 import type {
   AddressDomain,
   PlaceAddresses,
   ServicePortChoice,
+  ZeropsAddress,
 } from "@t3tools/client-runtime/data/projections/place";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Checkbox } from "../../ui/checkbox";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
-import { Dot } from "../../ui/dot";
+import { CopyButton } from "../../ui/copy-button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
-import { Row } from "../../ui/row";
+import { Section } from "../../ui/section";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
+import { Switch } from "../../ui/switch";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { PageRow, PageRows, RowSeat, RowUnfolds } from "~/components/settingsNext/pageRows";
+import { RunMark } from "~/components/settingsNext/places/PlaceRuns";
+import { cn } from "~/lib/utils";
 import {
   atCloudflare,
   dnsProvider,
   domainFaceWords,
   domainProblem,
   domainsToAdd,
+  keepsWorking,
   normalizeDomain,
   recordsFound,
   registeredDomain,
@@ -38,14 +44,15 @@ import {
   needsRecords,
   removeWrite,
   wwwTwin,
+  ZEROPS_ADDRESS_WORDS,
+  zeropsSwitch,
+  type FaceTone,
 } from "./addresses.logic";
 import {
-  AddressHostRow,
   Confirm,
   GroupBody,
   Journey,
   AddressesGroup,
-  AddressesSection,
   Stage,
   useRevealed,
   type AddressesContext,
@@ -58,19 +65,6 @@ export type WebMode =
   | { readonly kind: "list" }
   | { readonly kind: "remove"; readonly domainName: string }
   | { readonly kind: "close-zerops"; readonly serviceId: string };
-
-/** The domains a routing holds, in the order the page lists them: by its first domain. */
-function byRouting(domains: ReadonlyArray<AddressDomain>) {
-  const groups = new Map<string, AddressDomain[]>();
-  for (const domain of domains) {
-    const group = groups.get(domain.routingId);
-    if (group === undefined) groups.set(domain.routingId, [domain]);
-    else group.push(domain);
-  }
-  return [...groups.values()].map((group) =>
-    group.toSorted((left, right) => left.domainName.length - right.domainName.length),
-  );
-}
 
 /** The service a target names, with its port only where the service serves the web on several. */
 function targetLabel(
@@ -93,6 +87,80 @@ export const EMPTY_DRAFT: DomainDraft = { typed: "", twin: true, target: "" };
 
 /** Our own add, drawn before the routings hold it. */
 const isOwn = (domain: AddressDomain) => domain.routingId.startsWith("own:");
+
+/** A part of the place and every way to reach it: its domains, then its Zerops address. */
+interface AddressPart {
+  readonly serviceId: string;
+  readonly name: string;
+  readonly domains: ReadonlyArray<AddressDomain>;
+  readonly zerops: ZeropsAddress | undefined;
+}
+
+/**
+ * The place's parts in the order they serve the web, each with its domains (each listed once, at
+ * the part it first leads to, shortest name first) and its Zerops address; a part that has neither
+ * is not listed.
+ */
+function addressParts(
+  place: Pick<PlaceAddresses, "webTargets" | "zerops">,
+  domains: ReadonlyArray<AddressDomain>,
+): ReadonlyArray<AddressPart> {
+  type Held = { name: string; domains: AddressDomain[]; zerops?: ZeropsAddress };
+  const parts = new Map<string, Held>();
+  const part = (serviceId: string, name: string): Held => {
+    const held = parts.get(serviceId);
+    if (held !== undefined) return held;
+    const made: Held = { name, domains: [] };
+    parts.set(serviceId, made);
+    return made;
+  };
+  for (const target of place.webTargets) part(target.serviceId, target.serviceName);
+  for (const domain of domains) {
+    const first = domain.targets[0];
+    if (first !== undefined) part(first.serviceId, first.serviceName).domains.push(domain);
+  }
+  for (const address of place.zerops) part(address.serviceId, address.serviceName).zerops = address;
+  return [...parts.entries()].flatMap(([serviceId, { name, domains: held, zerops }]) =>
+    held.length === 0 && zerops === undefined
+      ? []
+      : [
+          {
+            serviceId,
+            name,
+            domains: held.toSorted(
+              (left, right) => left.domainName.length - right.domainName.length,
+            ),
+            zerops,
+          },
+        ],
+  );
+}
+
+/** Domains of a part before *N more*; one more than that is listed too. */
+const DOMAINS_SHOWN = 3;
+
+const FACE_MARK: Readonly<Record<FaceTone, "success" | "warning" | "danger" | undefined>> = {
+  ok: "success",
+  warn: "warning",
+  fail: "danger",
+  busy: undefined,
+};
+
+/** A host that opens, in a new tab, its arrow after it. */
+function HostLink({ host, url }: { readonly host: string; readonly url: string }) {
+  return (
+    <InlineButton
+      className="relative z-2 min-w-0"
+      render={<a href={url} rel="noreferrer" target="_blank" />}
+      tone="plain"
+    >
+      <span className="min-w-0 truncate">
+        <RealName>{host}</RealName>
+      </span>
+      <ArrowUpRightIcon aria-hidden="true" className="opacity-60" />
+    </InlineButton>
+  );
+}
 
 export function AddressesDomains({
   adding: formOpen,
@@ -131,98 +199,247 @@ export function AddressesDomains({
   const adding = ctx.canWrite && serves && formOpen;
   // The add the form is sending is the form's: its row is drawn once Zerops took it, not beside it.
   const domains = adding ? place.domains.filter((each) => !isOwn(each)) : place.domains;
+  const parts = addressParts(place, domains);
   const none = domains.length === 0;
-  // The form alone, over no domain yet, draws no card of rows under it.
-  const holds = !none || !serves || removed.length > 0 || (inviting && !adding);
   return (
-    <AddressesSection
-      action={
-        ctx.canWrite && serves ? (
-          <Button
-            disabled={ctx.hold || adding}
-            onClick={() => setAdding(true)}
-            size="sm"
-            variant="secondary"
-          >
-            Add a domain…
-          </Button>
-        ) : undefined
-      }
-      lead={
-        adding ? (
-          <AddDomainForm
-            ctx={ctx}
-            draft={draft}
-            existing={place.domains
-              .filter((domain) => !isOwn(domain))
-              .map((domain) => domain.domainName)}
-            onDone={() => {
-              setAdding(false);
-              setDraft(EMPTY_DRAFT);
-            }}
-            onTaken={(name) => {
-              // Taken: the form gives way to the domain's row, open on what to set at the DNS.
-              setOpen(name, true);
-              setAdding(false);
-              setDraft(EMPTY_DRAFT);
-            }}
-            setDraft={setDraft}
-            targets={place.webTargets}
-          />
-        ) : undefined
-      }
-      part="domains"
-      title="Your domains"
-    >
-      {holds ? (
-        <>
+    <>
+      {adding ? (
+        <AddDomainForm
+          ctx={ctx}
+          draft={draft}
+          existing={place.domains
+            .filter((domain) => !isOwn(domain))
+            .map((domain) => domain.domainName)}
+          onDone={() => {
+            setAdding(false);
+            setDraft(EMPTY_DRAFT);
+          }}
+          onTaken={(name) => {
+            // Taken: the form gives way to the domain's row, open on what to set at the DNS.
+            setOpen(name, true);
+            setAdding(false);
+            setDraft(EMPTY_DRAFT);
+          }}
+          setDraft={setDraft}
+          targets={place.webTargets}
+        />
+      ) : null}
+      {removed.length > 0 || !serves || (none && inviting && !adding && parts.length === 0) ? (
+        <PageRows>
           {removed.map(({ control, domainName }) => (
-            <Row
-              control={
+            <PageRow
+              end={
                 <Button onClick={() => ctx.forget(control)} size="sm" variant="ghost">
                   Dismiss
                 </Button>
               }
-              controlStays
-              data-addresses-removed={domainName}
               key={control}
+              lead={<RunMark tone="hollow" />}
               line="Zerops removed it. Delete its DNS records at your DNS provider."
-              size="sm"
               title={`${domainName} removed`}
             />
           ))}
-          {none ? (
-            !serves ? (
-              <Row size="sm" title={`Nothing in ${ctx.placeName} serves web pages yet`} />
-            ) : inviting && !adding && removed.length === 0 ? (
-              <Row
-                line={`Point a domain you own at ${ctx.placeName}`}
-                size="sm"
-                title="No domain yet"
-              />
-            ) : null
-          ) : (
-            byRouting(domains).flatMap((group) =>
-              group.map((entry) => (
-                <DomainRow
-                  ctx={ctx}
-                  domain={entry}
-                  focus={domain === entry.domainName}
-                  group={group}
-                  ips={place.ips}
-                  key={entry.domainName}
-                  mode={mode}
-                  onOwnIpv4={onOwnIpv4}
-                  open={opened.has(entry.domainName)}
-                  setMode={setMode}
-                  setOpen={(open) => setOpen(entry.domainName, open)}
-                />
-              )),
-            )
-          )}
-        </>
+          {!serves ? (
+            <PageRow
+              lead={<RunMark tone="hollow" />}
+              title={`Nothing in ${ctx.placeName} serves web pages yet`}
+            />
+          ) : none && inviting && !adding && parts.length === 0 ? (
+            <PageRow
+              lead={<RunMark tone="hollow" />}
+              line={`Point a domain you own at ${ctx.placeName}`}
+              title="No domain yet"
+            />
+          ) : null}
+        </PageRows>
       ) : null}
-    </AddressesSection>
+      {parts.map((part) => (
+        <AddressPartSection
+          ctx={ctx}
+          focus={domain}
+          ips={place.ips}
+          key={part.serviceId}
+          mode={mode}
+          onOwnIpv4={onOwnIpv4}
+          opened={opened}
+          part={part}
+          place={place}
+          setMode={setMode}
+          setOpen={setOpen}
+        />
+      ))}
+    </>
+  );
+}
+
+/** One part's section: its domains, the rest behind *N more*, its Zerops address last. */
+function AddressPartSection({
+  part,
+  ctx,
+  focus,
+  ips,
+  mode,
+  onOwnIpv4,
+  opened,
+  place,
+  setMode,
+  setOpen,
+}: {
+  readonly part: AddressPart;
+  readonly ctx: AddressesContext;
+  readonly focus: string | undefined;
+  readonly ips: PlaceAddresses["ips"];
+  readonly mode: WebMode;
+  readonly onOwnIpv4: (() => void) | undefined;
+  readonly opened: ReadonlySet<string>;
+  readonly place: PlaceAddresses;
+  readonly setMode: (mode: WebMode) => void;
+  readonly setOpen: (domainName: string, open: boolean) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const more = part.domains.length > DOMAINS_SHOWN + 1 ? part.domains.length - DOMAINS_SHOWN : 0;
+  // A page opened on a domain shows it, wherever it stands in its part.
+  const focused =
+    focus !== undefined && part.domains.some(({ domainName }) => domainName === focus);
+  const shown = all || more === 0 || focused ? part.domains : part.domains.slice(0, DOMAINS_SHOWN);
+  return (
+    <Section data-addresses-part={part.name} title={part.name}>
+      <PageRows>
+        {shown.map((entry) => (
+          <DomainRow
+            ctx={ctx}
+            domain={entry}
+            focus={focus === entry.domainName}
+            group={place.domains.filter(({ routingId }) => routingId === entry.routingId)}
+            ips={ips}
+            key={entry.domainName}
+            mode={mode}
+            onOwnIpv4={onOwnIpv4}
+            open={opened.has(entry.domainName)}
+            setMode={setMode}
+            setOpen={(open) => setOpen(entry.domainName, open)}
+          />
+        ))}
+        {shown.length === part.domains.length ? null : (
+          <PageRow
+            end={<RowUnfolds />}
+            lead={<RowSeat />}
+            onPress={() => setAll(true)}
+            title={<span className="text-muted-foreground">{`${String(more)} more`}</span>}
+          />
+        )}
+        {part.zerops === undefined ? null : (
+          <ZeropsRow address={part.zerops} ctx={ctx} mode={mode} place={place} setMode={setMode} />
+        )}
+      </PageRows>
+    </Section>
+  );
+}
+
+/** A part's Zerops address: its host while on, its switch, and the ask before it goes off. */
+function ZeropsRow({
+  ctx,
+  address,
+  place,
+  mode,
+  setMode,
+}: {
+  readonly ctx: AddressesContext;
+  readonly address: ZeropsAddress;
+  readonly place: PlaceAddresses;
+  readonly mode: WebMode;
+  readonly setMode: (mode: WebMode) => void;
+}) {
+  const { serviceId, serviceName } = address;
+  const asking = mode.kind === "close-zerops" && mode.serviceId === serviceId;
+  const pending = ctx.busy.get(`zerops:${serviceId}`);
+  const control = zeropsSwitch(address, pending, asking);
+  const label = `${serviceName}'s Zerops address`;
+  const keeps = asking ? listWords(keepsWorking(place, serviceId)) : "";
+  const [first, ...others] = control.hosts;
+  return (
+    <AddressesGroup data={`zerops:${serviceName}`}>
+      <PageRow
+        below={
+          asking && ctx.canWrite ? (
+            <Confirm
+              busy={pending !== undefined}
+              cancel="Keep it on"
+              confirm="Turn it off"
+              disabled={ctx.hold}
+              onCancel={() => setMode({ kind: "list" })}
+              onConfirm={() => {
+                void ctx
+                  .onWrite({
+                    kind: "disable-subdomain-access",
+                    projectId: ctx.projectId,
+                    serviceId,
+                  })
+                  .then((taken) => {
+                    if (taken) ctx.settle(mode);
+                  });
+              }}
+              title={`Turn off ${label}?`}
+            >
+              <p>
+                These Zerops links will stop working.{" "}
+                {keeps === "" ? null : `${keeps} will keep working.`}
+              </p>
+            </Confirm>
+          ) : undefined
+        }
+        end={
+          <span className="flex items-center gap-2">
+            {first === undefined ? null : (
+              <CopyButton label={first.host} size="icon-xs" value={first.host} />
+            )}
+            {ctx.canWrite ? (
+              <Switch
+                aria-label={label}
+                checked={control.checked}
+                disabled={ctx.hold || pending !== undefined || asking}
+                onCheckedChange={(on) => {
+                  if (on) {
+                    void ctx.onWrite({
+                      kind: "enable-subdomain-access",
+                      projectId: ctx.projectId,
+                      serviceId,
+                    });
+                  } else {
+                    setMode({ kind: "close-zerops", serviceId });
+                  }
+                }}
+              />
+            ) : null}
+          </span>
+        }
+        lead={
+          control.turning === undefined ? (
+            <RunMark tone={first === undefined ? "hollow" : "success"} />
+          ) : (
+            <RowSeat>
+              <Spinner size="xs" />
+            </RowSeat>
+          )
+        }
+        line={
+          control.turning === "on"
+            ? ZEROPS_ADDRESS_WORDS.turningOn
+            : control.turning === "off"
+              ? ZEROPS_ADDRESS_WORDS.turningOff
+              : others.length === 0
+                ? undefined
+                : others.map(({ host }) => host).join(", ")
+        }
+        title={
+          first === undefined ? (
+            <span className="text-muted-foreground">Its Zerops address</span>
+          ) : (
+            <HostLink host={first.host} url={first.url} />
+          )
+        }
+      />
+    </AddressesGroup>
   );
 }
 
@@ -272,117 +489,115 @@ function DomainRow({
   useEffect(() => {
     if (focus) row.current?.scrollIntoView({ block: "nearest" });
   }, [focus]);
-
+  const tone = stopped.length > 0 ? "danger" : FACE_MARK[face.tone];
+  const body: ReactNode = !open ? undefined : (
+    <GroupBody>
+      {live ? (
+        <Text render={<p />} variant="meta">
+          {`Opens ${listWords([...new Set(domain.targets.map(({ serviceName }) => serviceName))])}`}
+        </Text>
+      ) : null}
+      {live || removing ? null : (
+        <DomainJourney ctx={ctx} domain={domain} ips={ips} onOwnIpv4={onOwnIpv4} />
+      )}
+      {stopped.map(({ control, words }) => (
+        <div className="flex min-w-0 flex-wrap items-center gap-2" key={control}>
+          <Text role="alert" variant="error">
+            {words}
+          </Text>
+          <Button onClick={() => ctx.forget(control)} size="sm" variant="ghost">
+            Dismiss
+          </Button>
+        </div>
+      ))}
+      {asking ? (
+        <Confirm
+          busy={false}
+          cancel="Cancel"
+          confirm="Remove domain"
+          destructive
+          disabled={ctx.hold || waitsFor !== null}
+          onCancel={() => setMode({ kind: "list" })}
+          onConfirm={() => {
+            // The press is the confirmation's end: from here the row says only how the removal
+            // stands (Removing…, then gone, or why Zerops refused it).
+            const removing = group.filter((entry) => entry.face === "removing");
+            setMode({ kind: "list" });
+            ctx.forget(removeControl);
+            void ctx.onWrite(removeWrite(domain, ctx.projectId, removing));
+          }}
+          title={`Remove ${domain.domainName}?`}
+        >
+          <p>
+            It stops answering once Zerops removes it. Then delete its DNS records at your DNS
+            provider.
+          </p>
+        </Confirm>
+      ) : ctx.canWrite && !own && !removing ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {live || opening ? null : <CheckNow ctx={ctx} domain={domain} group={group} />}
+          <Button
+            disabled={ctx.hold || waitsFor !== null}
+            onClick={() => {
+              setOpen(true);
+              setMode({ kind: "remove", domainName: domain.domainName });
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            Remove…
+          </Button>
+          {waitsFor === null ? null : <Text variant="note">Wait until {waitsFor} is removed.</Text>}
+        </div>
+      ) : null}
+    </GroupBody>
+  );
   return (
     <AddressesGroup data={domain.routingId} ref={row}>
-      <Collapsible onOpenChange={setOpen} open={open}>
-        <CollapsibleTrigger
-          disabled={bare}
-          render={
-            <Row
-              holdLine
-              data-addresses-row={domain.domainName}
-              line={
-                (live && stopped.length === 0) || (open && !removing) ? undefined : (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Dot
-                      size="sm"
-                      tone={
-                        stopped.length > 0 || face.tone === "fail"
-                          ? "danger"
-                          : face.tone === "warn"
-                            ? "warning"
-                            : "neutral"
-                      }
-                    />
-                    {stopped.length > 0 && !open ? "Needs a look" : face.word}
-                  </span>
-                )
-              }
-              meta={
-                bare ? undefined : (
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={open ? "size-4 rotate-180" : "size-4"}
-                  />
-                )
-              }
-              pressable
-              render={<button type="button" />}
-              size="sm"
-              title={domain.domainName}
-            />
-          }
-        />
-        <CollapsiblePanel>
-          {live ? (
-            <div className="ps-3">
-              <AddressHostRow
-                host={domain.domainName}
-                line={listWords([...new Set(domain.targets.map(({ serviceName }) => serviceName))])}
-                url={domain.url}
-              />
-            </div>
-          ) : null}
-          <GroupBody>
-            {live || removing ? null : (
-              <DomainJourney ctx={ctx} domain={domain} ips={ips} onOwnIpv4={onOwnIpv4} />
-            )}
-            {stopped.map(({ control, words }) => (
-              <div className="flex min-w-0 flex-wrap items-center gap-2" key={control}>
-                <Text role="alert" variant="error">
-                  {words}
-                </Text>
-                <Button onClick={() => ctx.forget(control)} size="sm" variant="ghost">
-                  Dismiss
-                </Button>
-              </div>
-            ))}
-            {asking ? (
-              <Confirm
-                busy={false}
-                cancel="Cancel"
-                confirm="Remove domain"
-                destructive
-                disabled={ctx.hold || waitsFor !== null}
-                onCancel={() => setMode({ kind: "list" })}
-                onConfirm={() => {
-                  // The press is the confirmation's end: from here the row says only how the
-                  // removal stands (Removing…, then gone, or why Zerops refused it).
-                  const removing = group.filter((entry) => entry.face === "removing");
-                  setMode({ kind: "list" });
-                  ctx.forget(removeControl);
-                  void ctx.onWrite(removeWrite(domain, ctx.projectId, removing));
-                }}
-                title={`Remove ${domain.domainName}?`}
-              >
-                <p>
-                  It stops answering once Zerops removes it. Then delete its DNS records at your DNS
-                  provider.
-                </p>
-              </Confirm>
-            ) : ctx.canWrite && !own && !removing ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {live || opening ? null : <CheckNow ctx={ctx} domain={domain} group={group} />}
+      <PageRow
+        below={body}
+        end={
+          <span className="flex items-center gap-2">
+            <CopyButton label={domain.domainName} size="icon-xs" value={domain.domainName} />
+            <span className="flex w-8.5 justify-end">
+              {bare ? null : (
                 <Button
-                  disabled={ctx.hold || waitsFor !== null}
-                  onClick={() => {
-                    setOpen(true);
-                    setMode({ kind: "remove", domainName: domain.domainName });
-                  }}
-                  size="sm"
+                  aria-expanded={open}
+                  aria-label={`More of ${domain.domainName}`}
+                  onClick={() => setOpen(!open)}
+                  size="icon-xs"
                   variant="ghost"
                 >
-                  Remove…
+                  <ChevronDownIcon className={cn(open && "rotate-180")} />
                 </Button>
-                {waitsFor === null ? null : (
-                  <Text variant="note">Wait until {waitsFor} is removed.</Text>
-                )}
-              </div>
-            ) : null}
-          </GroupBody>
-        </CollapsiblePanel>
-      </Collapsible>
+              )}
+            </span>
+          </span>
+        }
+        lead={
+          tone === undefined ? (
+            <RowSeat>
+              <Spinner size="xs" />
+            </RowSeat>
+          ) : (
+            <RunMark tone={tone} />
+          )
+        }
+        line={
+          live && stopped.length === 0
+            ? undefined
+            : stopped.length > 0 && !open
+              ? "Needs a look"
+              : face.word
+        }
+        title={
+          live ? (
+            <HostLink host={domain.domainName} url={domain.url} />
+          ) : (
+            <RealName className="min-w-0 [overflow-wrap:anywhere]">{domain.domainName}</RealName>
+          )
+        }
+      />
     </AddressesGroup>
   );
 }

@@ -7,7 +7,7 @@ import { Page } from "~/components/ui/page";
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import { placePageRecords, placeWorkAnswers, type PlacePageKey } from "./project-place.fixtures";
-import { placeRowsFixtures, placeRowsWhen, type PlaceRowsRecord } from "./project-places.fixtures";
+import { placeRowsFixtures, type PlaceRowsRecord } from "./project-places.fixtures";
 import states from "./project-place.states";
 import {
   placeServiceAction,
@@ -33,19 +33,20 @@ export function PlaceFlowView({
   const row = placeRowsFixtures[record].rows.find(({ page }) => page === place);
   return (
     <PlacePageView
-      addresses={answers.addresses}
-      addressesLink={<PlacePageLink groupId={record} place={place} sub="addresses" />}
+      doors={{
+        domains: {
+          count: answers.addresses.domains.length,
+          link: <PlacePageLink groupId={record} place={place} sub="addresses" />,
+        },
+        vault: {
+          count: answers.vault,
+          link: <PlacePageLink groupId={record} place={place} sub="vault" />,
+        },
+        settings: <PlacePageLink groupId={record} place={place} sub="settings" />,
+      }}
       groupId={record}
-      platformHref="https://app.zerops.io"
-      read="known"
       row={row}
       services={{ ...answers.services, actionOf: placeServiceAction }}
-      vault={{
-        line: answers.vault,
-        empty: answers.vault === "No values yet",
-        link: <PlacePageLink groupId={record} place={place} sub="vault" />,
-      }}
-      when={placeRowsWhen}
       work={work === undefined ? undefined : placeWorkFixtures[work]}
     />
   );

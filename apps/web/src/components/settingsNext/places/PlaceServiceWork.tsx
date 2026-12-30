@@ -1,10 +1,9 @@
 /**
  * What a place's services need from a person, under its list of services: a service whose newest
  * deploy did not make it run, one that runs another version than HQ last put there, one its setup files declare
- * and Zerops lacks, with the verb that fixes each where HQ offers it; and the press that turns on
- * the Zerops address of a part nothing reaches from outside.
+ * and Zerops lacks, with the verb that fixes each where HQ offers it.
  */
-import { flowVerbLabel, shortCommit, type ZeropsRouteOffer } from "@t3tools/client-runtime/zerops";
+import { flowVerbLabel, shortCommit } from "@t3tools/client-runtime/zerops";
 import type { RunAgain } from "@t3tools/client-runtime/zerops/flow";
 import type { DeployAnswerJob, DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
 import type { ReactNode } from "react";
@@ -13,8 +12,6 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { ZEROPS_ADDRESS_WORDS } from "~/components/zerops/addresses/addresses.logic";
 import { ZeropsDeployLog } from "~/components/zerops/ZeropsDeployLog";
 import type { PlaceServiceRow } from "~/components/zerops/place/place.logic";
 
@@ -205,40 +202,5 @@ export function PlaceServiceWork({
       )}
       {children}
     </div>
-  );
-}
-
-/**
- * *Turn on Zerops address* for a part of a place that serves the web and that nothing reaches from
- * outside (`ZeropsRouteOffer`), in the words the addresses page turns one on in; none where its
- * service has no such address to turn on.
- */
-export function zeropsAddressPress({
-  offer,
-  enablingServiceId,
-  onEnableRoute,
-}: {
-  readonly offer: ZeropsRouteOffer | undefined;
-  readonly enablingServiceId: string | null;
-  readonly onEnableRoute: (serviceId: string) => void;
-}): ReactNode {
-  if (offer === undefined) return undefined;
-  const turningOn = enablingServiceId === offer.serviceId;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            disabled={enablingServiceId !== null}
-            onClick={() => onEnableRoute(offer.serviceId)}
-            size="sm"
-            variant="secondary"
-          />
-        }
-      >
-        {turningOn ? ZEROPS_ADDRESS_WORDS.turningOn : ZEROPS_ADDRESS_WORDS.turnOn}
-      </TooltipTrigger>
-      <TooltipPopup>{ZEROPS_ADDRESS_WORDS.means}</TooltipPopup>
-    </Tooltip>
   );
 }

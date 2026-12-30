@@ -10,18 +10,21 @@ import {
   NetworkIcon,
   ServerIcon,
 } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { MateMark } from "~/components/MateMark";
+import { Sparkline } from "~/components/ui/chart";
+import { Loading } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
-import { Row } from "~/components/ui/row";
-import { Separator } from "~/components/ui/separator";
+import { Section } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
+import { cn } from "~/lib/utils";
 
-import { ResourceMeterCells } from "../ResourceMeters";
-import { RESOURCE_METRICS } from "../resources.logic";
+import { PageRow, PageRows } from "../pageRows";
+import { RESOURCE_METRICS, resourceMeter } from "../resources.logic";
 import type { ServiceMark } from "@t3tools/client-runtime/data/projections/place";
 
 import type { BandServiceRow } from "./places.logic";
@@ -34,20 +37,6 @@ const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
   storage: ArchiveIcon,
   core: NetworkIcon,
 };
-
-/**
- * A services list's columns, the same wherever one is drawn (a place's page, a Mate's), so meters
- * and costs line up down the list: mark · name · how it stands · CPU · RAM · Disk · cost. The list
- * measures its own box: where that is narrow, how a service stands goes under its name and the
- * meters shorten. The mark's and the cost's columns are as wide as what stands in them (`auto`): a
- * row's own inset (`--row-pad-x`) is taken from its first and last column, so a fixed width there
- * would leave the mark less room than it is wide and push it onto the name.
- */
-const COLUMNS =
-  "grid-cols-[auto_minmax(4.75rem,1fr)_repeat(3,minmax(1rem,2rem))_auto] @2xl/services:grid-cols-[auto_minmax(0,1fr)_11rem_4.5rem_4.5rem_4.5rem_auto]";
-
-/** The columns a row's name and how it stands take before its meters: what a head or a foot spans. */
-const BEFORE_METERS = "col-span-2 @2xl/services:col-span-3";
 
 /**
  * A service's mark in its tile: a Mate's computer by the Mate's mark, every other by its kind. `sm`
@@ -74,289 +63,256 @@ export function ServiceMarkTile({
   );
 }
 
+/** A row's own press and what its last one left unfinished, where a list's `actionOf` gives one. */
+export interface ServiceRowAction {
+  /** At the row's end, before its cost: *Delete* on a service HQ stopped. */
+  readonly press?: ReactNode;
+  /** Under the row: what its last press did not finish. */
+  readonly trouble?: string | undefined;
+}
+
+/** A figure as Settings meters write it: two decimals at most, a sum's float noise dropped. */
+const figure = (value: number): string => String(Number(value.toFixed(2)));
+
 /**
- * How a service stands, after its name: how it scales while it runs; stopped, the mark and word
- * every stopped part wears (`PartMark`, the tiles' *Stopped*), with why HQ stopped it in the
- * mark's tooltip where HQ did (`tierStop`).
+ * One resource on a service's line: its name, what the service holds of it, and its last day of
+ * use beside it where that is read. One close to full says how much of how much, in the ink of
+ * what needs a look, in the line's place.
  */
-function ServiceStanding({
-  line,
+function ServiceResource({
+  metric,
+  usage,
+  trend,
 }: {
-  readonly line: Pick<BandServiceRow, "stopped" | "scaling" | "tierStop" | "standing" | "why">;
+  readonly metric: (typeof RESOURCE_METRICS)[number];
+  readonly usage: Exclude<BandServiceRow["usage"], undefined>;
+  readonly trend: BandServiceRow["trend"];
 }) {
-  // A Mate's row says how it stands on a line of its own, never cut: its words wrap, and where the
-  // list is narrow (a phone) how it scales is left out, the words alone.
-  if (line.standing !== undefined && line.tierStop === undefined)
+  const fixed = metric.units === "" ? "w-9" : "w-18";
+  if (usage === "waiting")
     return (
-      <Text className="flex min-w-0 items-start gap-2" data-service-standing="" variant="meta">
-        <span className="flex h-lh shrink-0 items-center">
-          <PartMark mark={line.standing.mark} />
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={cn("flex shrink-0 items-center justify-between gap-1", fixed)}>
+          <Text render={<span />} variant="label">
+            {metric.label}
+          </Text>
+          <Skeleton className={cn("h-3", metric.units === "" ? "w-2" : "w-7")} />
         </span>
-        <span className="min-w-0">
-          {line.standing.words}
-          {line.stopped || line.scaling === undefined ? null : (
-            <span className="hidden @md/services:inline" data-service-scaling="">
-              {` · ${line.scaling}`}
-            </span>
-          )}
-        </span>
-      </Text>
+        <span aria-hidden="true" className="h-3.5 w-12 shrink-0 max-sm:hidden" />
+      </span>
     );
-  if (!line.stopped && line.why !== undefined)
-    return (
-      <Text className="min-w-0" data-service-why="" variant="meta">
-        {line.why}
-      </Text>
-    );
-  if (!line.stopped)
-    return line.scaling === undefined ? null : (
-      <Text className="block min-w-0" variant="meta">
-        {line.scaling}
-      </Text>
-    );
-  const stopped = (
-    <Text className="flex min-w-0 items-center gap-2" data-place-service-stopped="" variant="meta">
-      <PartMark mark="stopped" />
-      {CHANGE_SITES_WORDS.stopped}
-    </Text>
-  );
-  return line.tierStop === undefined ? (
-    stopped
-  ) : (
+  const pair = usage[metric.key];
+  const meter = resourceMeter(pair);
+  const full = meter.tone !== "neutral";
+  const values = trend?.[metric.key];
+  return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>{stopped}</TooltipTrigger>
-      <TooltipPopup>{line.tierStop.why}</TooltipPopup>
+      <TooltipTrigger
+        render={
+          <span
+            className="relative z-2 flex min-w-0 items-center gap-2"
+            data-resource={metric.key}
+          />
+        }
+      >
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-between gap-1 whitespace-nowrap text-caption tabular-nums",
+            !full && fixed,
+          )}
+        >
+          <span className="text-muted-foreground">{metric.label}</span>
+          <span>
+            <span
+              className={cn("font-medium", full ? "text-status-attention-text" : "text-foreground")}
+            >
+              {full ? `${meter.used} of ${meter.limit}` : figure(pair.limit)}
+            </span>
+            {metric.units === "" ? null : (
+              <span className="text-muted-foreground">{metric.units}</span>
+            )}
+          </span>
+        </span>
+        {full ? null : values === undefined ? (
+          <span aria-hidden="true" className="h-3.5 w-12 shrink-0 max-sm:hidden" />
+        ) : (
+          <span className="flex max-sm:hidden">
+            <Sparkline values={values} />
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipPopup>
+        {`${metric.label}: ${meter.used} of ${meter.limit}${metric.units} in use now.${values === undefined ? "" : " The line is the last 24 hours."}`}
+      </TooltipPopup>
     </Tooltip>
   );
 }
 
 /**
- * A row's own press, where the row's meters would stand, so no row of the list is wider for it and
- * every cost keeps the list's edge: over the row and outside its link, with what its last refusal
- * said under the row. What a list's `actionOf` answers for a row that has a press.
+ * A service's line: CPU, RAM and Disk where it runs, each with its last day where that is read;
+ * stopped, the mark and word every stopped part wears, with why HQ stopped it in its tooltip where
+ * HQ did; nothing where nothing is metered (the core, a storage, what no service holds).
  */
-export function ServiceRowPress({
-  children,
-  trouble,
-}: {
-  readonly children: ReactNode;
-  readonly trouble?: string | undefined;
-}) {
-  return (
-    <>
-      <span className="relative z-10 col-span-3 col-start-3 row-start-1 flex justify-end @2xl/services:col-start-4">
-        {children}
+function ServiceLine({ row }: { readonly row: BandServiceRow }) {
+  if (row.stopped) {
+    const stopped = (
+      <span className="flex min-w-0 items-center gap-2" data-place-service-stopped="">
+        <PartMark mark="stopped" />
+        {CHANGE_SITES_WORDS.stopped}
       </span>
-      {trouble === undefined ? null : (
-        <Text className="col-span-full px-(--row-pad-x) pb-2" render={<p />} variant="error">
-          {trouble}
-        </Text>
-      )}
-    </>
+    );
+    return row.tierStop === undefined ? (
+      stopped
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={<span className="relative z-2 flex min-w-0" />}>
+          {stopped}
+        </TooltipTrigger>
+        <TooltipPopup>{row.tierStop.why}</TooltipPopup>
+      </Tooltip>
+    );
+  }
+  const usage = row.usage;
+  if (usage === undefined) return null;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 max-sm:gap-x-3">
+      {RESOURCE_METRICS.map((metric) => (
+        <ServiceResource key={metric.key} metric={metric} trend={row.trend} usage={usage} />
+      ))}
+    </span>
   );
 }
 
 /**
- * One service of a list: its mark, its name (its hostname and type in the name's tooltip), how it
- * stands, three bare meters and what it cost over the last 30 days. Wide it is one line, 44 px
- * tall; narrow, how it stands goes under its name, 2 px apart, and the row is 56 px tall with its mark
- * centred on the two lines, 12 px before the words. A reason for one container makes it taller:
- * under the name when wide, on a line of its own when narrow. The whole row opens the service on
- * Zerops. A service whose use nobody read has no meters, and one billing named no cost for has
- * none: never zeros. The core opens nothing. A row's own press (`ServiceRowPress`) stands in its
- * meters' place: the press is on a service that runs nothing.
+ * One service: its mark, its name with how many containers it runs where more than one (or why it
+ * runs one, where its setup says), its CPU, RAM and Disk, and what it cost over the last 30 days at
+ * its end. The row opens the service in Platform, its arrow at the end; the core and what no
+ * service holds open nothing. A row's own press (`actionOf`) stands before its cost.
  */
-function ServiceLineRow({
-  line,
+function ServiceRow({
+  row,
   action,
-  ...props
 }: {
-  readonly line: BandServiceRow;
-  readonly action: ReactNode;
-} & Record<`data-${string}`, string>) {
-  const name =
-    line.kind === undefined ? (
-      <span className="min-w-0 truncate">{line.name}</span>
-    ) : (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            // A Mate's row names its role, which wraps to a second line before it is cut.
-            <span
-              className={line.detail === undefined ? "min-w-0 truncate" : "line-clamp-2 min-w-0"}
-            />
-          }
-        >
-          {line.name}
-        </TooltipTrigger>
-        <TooltipPopup>{line.kind}</TooltipPopup>
-      </Tooltip>
-    );
-  // How it stands is a sentence: a Mate's row's standing, or why a service runs one container.
-  const reasoned = line.standing === undefined && line.why !== undefined && !line.stopped;
-  const told = line.standing !== undefined || reasoned;
-  const row = (
-    <Row
-      className={action === undefined ? "items-center" : "row-start-1 items-center"}
-      columns
-      externalHref={line.mark === "core" ? undefined : serviceDashboardUrl(line.serviceId)}
-      {...props}
-    >
-      <span className="flex min-h-10 items-center @2xl/services:min-h-6">
-        <ServiceMarkTile mark={line.mark} />
-      </span>
-      <span
-        className={
-          // A sentence stands under the name at every width, the name taking the standing column as
-          // well: that column is too narrow for its words.
-          told
-            ? "flex min-w-0 flex-col gap-0.5 @2xl/services:col-span-2"
-            : "flex min-w-0 flex-col gap-0.5"
-        }
-      >
-        <span className="flex min-w-0 flex-col text-body text-foreground @2xl/services:flex-row @2xl/services:items-baseline @2xl/services:gap-2">
-          {line.mark === "core" ? (
-            name
-          ) : (
-            <span className="flex min-w-0 items-center gap-1">
-              {name}
-              <ArrowUpRightIcon
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            </span>
-          )}
-          {line.detail === undefined ? null : (
-            // Narrow it wraps under the name, as the role does; wide it is cut on the name's line.
-            <span className="min-w-0 shrink-[2] @2xl/services:truncate">
-              <Text render={<span />} variant="meta">
-                {line.detail}
-              </Text>
-            </span>
-          )}
-        </span>
-        <span
-          className={
-            reasoned
-              ? "hidden min-w-0 @2xl/services:flex"
-              : told
-                ? "flex min-w-0 empty:hidden"
-                : "flex min-w-0 empty:hidden @2xl/services:hidden"
-          }
-        >
-          <ServiceStanding line={line} />
-        </span>
-      </span>
-      {told ? null : (
-        <span className="hidden min-w-0 @2xl/services:flex">
-          <ServiceStanding line={line} />
-        </span>
-      )}
-      {line.usage === undefined || action !== undefined ? (
-        <span className="col-span-3" />
-      ) : (
-        <ResourceMeterCells usage={line.usage} />
-      )}
-      <Text className="min-w-14 text-end @2xl/services:min-w-18" variant="meta">
-        {line.cents === undefined ? null : (
-          <span className="text-foreground tabular-nums" data-place-service-spend="">
-            {formatCents(line.cents)}
+  readonly row: BandServiceRow;
+  readonly action: ServiceRowAction | undefined;
+}) {
+  const containers =
+    row.usage === undefined || row.usage === "waiting" || row.stopped
+      ? undefined
+      : row.usage.containers;
+  const opens = row.kind !== undefined && row.mark !== "core";
+  const shown = {
+    badges:
+      row.why !== undefined && !row.stopped ? (
+        <Text className="min-w-0" render={<span />} truncate variant="meta">
+          {row.why}
+        </Text>
+      ) : containers !== undefined && containers > 1 ? (
+        <Text render={<span />} variant="meta">{`×${String(containers)}`}</Text>
+      ) : undefined,
+    below:
+      action?.trouble === undefined ? undefined : (
+        <Text render={<p />} variant="error">
+          {action.trouble}
+        </Text>
+      ),
+    end: (
+      <>
+        {action?.press === undefined ? null : (
+          <span className="relative z-2 flex">{action.press}</span>
+        )}
+        {row.cents === undefined ? null : (
+          <span className="text-body text-foreground tabular-nums" data-place-service-spend="">
+            {formatCents(row.cents)}
           </span>
         )}
-      </Text>
-      {reasoned ? (
-        // Narrow the name's column is too short for a sentence: it runs under the meters too.
-        <span className="col-span-5 col-start-2 min-w-0 @2xl/services:hidden">
-          <ServiceStanding line={line} />
-        </span>
-      ) : null}
-    </Row>
-  );
-  if (action === undefined) return row;
+        {opens ? (
+          <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        ) : (
+          <span aria-hidden="true" className="size-4" />
+        )}
+      </>
+    ),
+    lead: <ServiceMarkTile mark={row.mark} size="md" />,
+    line: <ServiceLine row={row} />,
+    title:
+      row.kind === undefined ? (
+        row.name
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<span className="relative z-2 min-w-0 truncate" />}>
+            {row.name}
+          </TooltipTrigger>
+          <TooltipPopup>{row.kind}</TooltipPopup>
+        </Tooltip>
+      ),
+  };
   return (
-    <div className="col-span-full grid grid-cols-subgrid items-center">
-      {row}
-      {action}
+    <div data-place-service={row.serviceId}>
+      {opens ? (
+        <PageRow
+          {...shown}
+          render={
+            <a
+              aria-label={`${row.name}, open in Platform`}
+              href={serviceDashboardUrl(row.serviceId)}
+              rel="noopener noreferrer"
+              target="_blank"
+            />
+          }
+        />
+      ) : (
+        <PageRow {...shown} />
+      )}
     </div>
   );
 }
 
 /**
- * A place's or a Mate's services as a list in the app's table rhythm: one CPU, RAM and Disk head
- * on a rule, rows that light as the links they are and part by a gap alone, and the total set
- * apart under a rule in the rows' cost column. A billed service with nothing to meter (the core, a bucket or a
- * shared disk) and what the place cost outside its listed services are rows only where they cost a
- * cent. Its card is its frame. Where two rows or more cost something, the place's total ends the
- * list; one row already says it.
+ * A place's services, under their heading with what they cost over the last 30 days: one row each
+ * (`ServiceRow`), then what of them needs a person (`children`). A billed service with nothing to
+ * meter (the core, a bucket or a shared disk) and what the place cost outside its listed services
+ * are rows only where they cost a cent. Where billing named no cost, none is said, never a zero.
+ * While they are read, three rows' room.
  */
 export function PlaceServiceList({
   rows,
   totalCents,
   actionOf,
+  children,
 }: {
-  readonly rows: ReadonlyArray<BandServiceRow>;
+  /** None while its services are read. */
+  readonly rows: ReadonlyArray<BandServiceRow> | undefined;
   /** The place's last 30 days, in whole cents; none where billing named none. */
   readonly totalCents: number | undefined;
-  /**
-   * A row's own press, a `ServiceRowPress`: *Delete* on a service HQ stopped that the setup no
-   * longer has. None for a row with none.
-   */
-  readonly actionOf?: ((row: BandServiceRow) => ReactElement | undefined) | undefined;
+  /** A row's own press: *Delete* on a service HQ stopped that the setup no longer has. */
+  readonly actionOf?: ((row: BandServiceRow) => ServiceRowAction | undefined) | undefined;
+  /** Under the list: what of its services needs a person. */
+  readonly children?: ReactNode;
 }) {
-  const billed = rows.filter(({ cents }) => cents !== undefined && cents > 0).length;
-  const actions = new Map(
-    rows.flatMap((row) => {
-      const action = actionOf?.(row);
-      return action === undefined ? [] : [[row.serviceId, action] as const];
-    }),
-  );
   return (
-    <div className="@container/services min-w-0">
-      <div
-        className={`grid min-w-0 gap-x-3 gap-y-0.5 [--row-pad-x:--spacing(3.5)] [--row-pad-y:--spacing(2)] @2xl/services:[--row-pad-y:--spacing(2.5)] ${COLUMNS}`}
-        data-place-services=""
-      >
-        <div
-          className="col-span-full grid grid-cols-subgrid items-end px-(--row-pad-x) pt-1.5 pb-2"
-          data-place-services-head=""
-        >
-          <span className={BEFORE_METERS} />
-          {RESOURCE_METRICS.map(({ label }) => (
-            <Text key={label} variant="label">
-              {label}
-            </Text>
-          ))}
-        </div>
-        <div className="col-span-full pb-1">
-          <Separator />
-        </div>
-        {rows.map((row) => (
-          <ServiceLineRow
-            action={actions.get(row.serviceId)}
-            data-place-service={row.serviceId}
-            key={row.serviceId}
-            line={row}
-          />
-        ))}
-        {totalCents === undefined || billed < 2 ? null : (
-          <>
-            <div className="col-span-full pt-1">
-              <Separator />
-            </div>
-            <Text
-              className="col-span-full grid min-h-11 grid-cols-subgrid items-center px-(--row-pad-x)"
-              data-place-spend=""
-              render={<p />}
-              variant="meta"
-            >
-              <span className="col-span-5 text-end @2xl/services:col-span-6">
-                Total, last 30 days
-              </span>
-              <span className="text-end text-foreground">{formatCents(totalCents)}</span>
-            </Text>
-          </>
+    <Section
+      action={
+        totalCents === undefined ? undefined : (
+          <Text data-place-spend="" render={<span />} variant="description">
+            <span className="font-medium text-foreground tabular-nums">
+              {formatCents(totalCents)}
+            </span>{" "}
+            in 30 days
+          </Text>
+        )
+      }
+      data-place-services=""
+      title="Services"
+    >
+      <PageRows>
+        {rows === undefined ? (
+          <Loading count={3} label="Reading services" shape="rows" />
+        ) : (
+          rows.map((row) => <ServiceRow action={actionOf?.(row)} key={row.serviceId} row={row} />)
         )}
-      </div>
-    </div>
+      </PageRows>
+      {children}
+    </Section>
   );
 }

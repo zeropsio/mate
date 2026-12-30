@@ -1,10 +1,10 @@
 import { projectOffers } from "@t3tools/client-runtime/data";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, FolderXIcon } from "lucide-react";
+import { FolderXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
@@ -27,7 +27,6 @@ import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import { ProjectOwnSettings } from "./ProjectSettingsPage";
 import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
-import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import { useProjectName } from "~/zerops/projectDoor";
 import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
@@ -75,8 +74,6 @@ function ProjectSettings({
     UNREAD_PROJECT_OFFERS,
   );
   const accessChanges = useAccessChanges();
-  // Moments on the reader's clock, one reading for every tab.
-  const when = useAddressTime();
   const requests = useReadAccessRequests(
     tab === "access" || tab === "overview",
     accessChanges.changes,
@@ -86,22 +83,9 @@ function ProjectSettings({
     return <ProjectNotHere failure={application.readFailure} />;
   return (
     <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
-      {tab === "overview" ? (
-        offers.readOnly ? (
-          <Badge className="justify-self-start">You can read this project</Badge>
-        ) : null
-      ) : (
-        // A part of the project opens under the pill as its own page; its way back is the project.
-        <InlineButton
-          className="justify-self-start"
-          data-zerops-surface="project-back"
-          render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
-          tone="muted"
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-          {groupName ?? "Project"}
-        </InlineButton>
-      )}
+      {tab === "overview" && offers.readOnly ? (
+        <Badge className="justify-self-start">You can read this project</Badge>
+      ) : null}
       {tab === "overview" ? (
         <>
           {/* The project itself: its rename and deletion, last and quiet (the title
@@ -118,11 +102,8 @@ function ProjectSettings({
       {tab === "places" ? (
         <PlacesSection
           addresses={{ domain: search.domain, intent: search.intent }}
-          application={application}
-          askRead={requests.ask}
           groupId={groupId}
           place={search.place}
-          when={when}
           sub={placeSubPages.find((id) => id === search.sub)}
         />
       ) : null}

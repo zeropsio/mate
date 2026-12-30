@@ -1,32 +1,17 @@
 import type {
-  AddressDomain,
-  PlaceAddresses,
   PlaceResources,
   PlaceRowRead,
   PlaceSpendRead,
-  PublicAddress,
   ServiceMark,
   ServiceTrend,
 } from "@t3tools/client-runtime/data/projections/place";
-import {
-  CHANGE_SITES_WORDS,
-  type ChangePartMark,
-} from "@t3tools/client-runtime/zerops/changeSites";
-import { NOTHING_DEPLOYED, type StopTierStop } from "@t3tools/client-runtime/zerops/flow";
+import type { ChangePartMark } from "@t3tools/client-runtime/zerops/changeSites";
+import type { StopTierStop } from "@t3tools/client-runtime/zerops/flow";
 import { becauseSaid } from "@t3tools/client-runtime/zerops/phaseWords";
-import { STAGE_RESTARTING, type StageLacks } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 
-import type { StatusTone } from "~/components/ui/status-mark";
-import {
-  domainFaceWords,
-  needsRecords,
-  ZEROPS_ADDRESS_WORDS,
-  type FaceTone,
-} from "~/components/zerops/addresses/addresses.logic";
-
 /**
- * What a place's Addresses or Vault page stands on: the place's row and its Zerops project, or why
+ * What a place's Domains or Vault page stands on: the place's row and its Zerops project, or why
  * there is none to show. Its key is the place's page key or its HQ environment (`placeRowOf`). A
  * place that is not listed once the places are read (hidden, deleted, or a Git Stage with no Zerops
  * project) is not here; it never reads on.
@@ -42,6 +27,10 @@ export function placeSubPage(
   if (read === "reading" && row === undefined) return { kind: "reading" } as const;
   return { kind: "missing" } as const;
 }
+
+/** A page of a place, named whose it is: "Production’s domains", "Stage 2’s vault". */
+export const placePageName = (name: string, page: string): string =>
+  `${name}${/s$/iu.test(name) ? "’" : "’s"} ${page}`;
 
 /**
  * The row a place's page key names, and the key its page stands at: its own (`placeAnswers`), or,
@@ -87,7 +76,7 @@ export interface BandServiceRow extends ServiceLine {
   readonly detail?: string | undefined;
   /** How it stands, in the tiles' words, where a Mate's list says it for every row. */
   readonly standing?: { readonly mark: ChangePartMark; readonly words: string } | undefined;
-  /** Its last day of use, hour by hour, where a Mate's list reads it (`mateServices`). */
+  /** Its last day of use, hour by hour, once that read answers. */
   readonly trend?: ServiceTrend | undefined;
 }
 
@@ -117,6 +106,7 @@ export function bandServiceRows(
     scaling: "scaling" in service ? service.scaling : undefined,
     ...("single" in service && service.single ? { single: true } : {}),
     usage: "usage" in service ? service.usage : "waiting",
+    ...("trend" in service && service.trend !== undefined ? { trend: service.trend } : {}),
     cents: costs.get(service.serviceId),
   }));
   if (read?.services === undefined) return rows;
@@ -221,123 +211,4 @@ export function withTierStops(
           ],
     ),
   ];
-}
-
-/** A state as its mark says it beside an address: one word in its tone, breathing while under way. */
-export interface AddressStanding {
-  readonly word: string;
-  readonly tone: StatusTone;
-  readonly moving: boolean;
-}
-
-/** One address of a part on its place's page. */
-export interface PlacePartLine {
-  readonly url: string;
-  readonly host: string;
-  /** Whether it is offered as a link: the place's one verdict that it answers (`open`). */
-  readonly open: boolean;
-  /** How it stands, only while it does not answer yet; how its service stands is its part's. */
-  readonly standing: AddressStanding | undefined;
-  /** Its domain while it waits for the person's DNS records, which stand under it. */
-  readonly waiting: AddressDomain | undefined;
-}
-
-/** One part of a place with every address it answers at (`placeParts`). */
-export interface PlacePart {
-  readonly serviceId: string;
-  readonly name: string;
-  /** How its service stands, as its tile marks it. */
-  readonly mark: ChangePartMark;
-  /** The word beside its mark, only where it does not simply run. */
-  readonly words: string | undefined;
-  /** Its addresses in the place's order; none while its Zerops address is off. */
-  readonly lines: ReadonlyArray<PlacePartLine>;
-  /** It serves the web and its Zerops address is off: nothing reaches it until that is on. */
-  readonly off: boolean;
-}
-
-const FACE_TONE: Readonly<Record<FaceTone, StatusTone>> = {
-  ok: "success",
-  warn: "warning",
-  busy: "info",
-  fail: "danger",
-};
-
-/** How a part's service stands, by the platform's word on it (`serviceAnswers`), as a tile says it. */
-const PART_STANDING: Readonly<Record<PublicAddress["answers"], Pick<PlacePart, "mark" | "words">>> =
-  {
-    serves: { mark: "running", words: undefined },
-    unknown: { mark: "unknown", words: undefined },
-    empty: { mark: "unknown", words: NOTHING_DEPLOYED },
-    stopped: { mark: "stopped", words: CHANGE_SITES_WORDS.stopped },
-  };
-
-/**
- * How an address stands while it does not answer yet: its domain's own state (waiting for DNS,
- * getting a certificate), else that it is being added or turned on. None once it is open, and none
- * where it is routed live and only its service does not serve: its part's mark says that, once.
- */
-function addressStanding(
-  address: PublicAddress,
-  domain: AddressDomain | undefined,
-): AddressStanding | undefined {
-  if (address.open) return undefined;
-  if (domain !== undefined && domain.face !== "live") {
-    const { word, tone } = domainFaceWords(domain.face);
-    return { word, tone: FACE_TONE[tone], moving: tone === "busy" };
-  }
-  if (address.state !== "pending") return undefined;
-  return {
-    word: address.ownDomain ? domainFaceWords("adding").word : ZEROPS_ADDRESS_WORDS.comingOn,
-    tone: "info",
-    moving: true,
-  };
-}
-
-/** Zerops says a service serves once it runs, also while the value it reads is not there. */
-const missesValue = (lacks: StageLacks | undefined, service: string): boolean =>
-  lacks?.missing.some(({ readers }) => readers.includes(service)) === true;
-
-/**
- * A place's addresses by the part they reach, each part once and in the place's order (the front
- * door's first): how its service stands as its tile's mark and word, then every address it answers
- * at, each saying its own state only while it does not answer yet. A part whose Zerops address is
- * off holds no address: nothing answers at the host turning it on would publish, so none is listed.
- */
-export function placeParts(
-  place: Pick<PlaceAddresses, "addresses" | "domains">,
-  lacks?: StageLacks | undefined,
-): ReadonlyArray<PlacePart> {
-  const parts = new Map<string, PlacePart & { lines: PlacePartLine[] }>();
-  // A domain leads to several parts by path: its records are listed once, at its first address.
-  const listed = new Set<AddressDomain>();
-  for (const address of place.addresses) {
-    const held = parts.get(address.serviceId);
-    const part = held ?? {
-      serviceId: address.serviceId,
-      name: address.service,
-      ...(address.answers === "serves" && missesValue(lacks, address.service)
-        ? lacks?.restarting === true
-          ? { mark: "busy", words: STAGE_RESTARTING }
-          : { mark: "unknown", words: "Missing a value" }
-        : PART_STANDING[address.answers]),
-      lines: [],
-      off: address.state === "off",
-    };
-    if (held === undefined) parts.set(address.serviceId, part);
-    if (address.state === "off") continue;
-    const domain = place.domains.find(
-      ({ domainName }) => domainName === address.host || address.host.startsWith(`${domainName}/`),
-    );
-    const asks = domain !== undefined && needsRecords(domain.face) && !listed.has(domain);
-    if (asks) listed.add(domain);
-    part.lines.push({
-      url: address.url,
-      host: address.host,
-      open: address.open,
-      standing: addressStanding(address, domain),
-      waiting: asks ? domain : undefined,
-    });
-  }
-  return [...parts.values()];
 }

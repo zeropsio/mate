@@ -9,13 +9,13 @@
  * service, a change took it back) takes the row's press away, and the person still reads why.
  */
 import { failureWords } from "@t3tools/shared/failureWords";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Button } from "~/components/ui/button";
 import { useDeleteService } from "~/zerops/deleteService";
 
-import { ServiceRowPress } from "./PlaceServiceList";
+import type { ServiceRowAction } from "./PlaceServiceList";
 import type { BandServiceRow } from "./places.logic";
 
 type AskedService = Pick<BandServiceRow, "serviceId" | "name">;
@@ -27,7 +27,7 @@ export function TierStopDelete({
 }: {
   readonly projectId: string | undefined;
   /** The page, given a row's press: none on a service nobody deletes. */
-  readonly children: (actionOf: (row: BandServiceRow) => ReactElement | undefined) => ReactNode;
+  readonly children: (actionOf: (row: BandServiceRow) => ServiceRowAction | undefined) => ReactNode;
 }) {
   const deleteService = useDeleteService();
   // Kept once the dialog closes, so its words stay while it leaves.
@@ -66,21 +66,20 @@ export function TierStopDelete({
     );
   };
 
-  const actionOf = (row: BandServiceRow) => {
+  const actionOf = (row: BandServiceRow): ServiceRowAction | undefined => {
     const now = sent.get(row.serviceId);
     const busy = now === "deleting" || row.tierStop?.deleting === true;
     const trouble = typeof now === "object" ? now.trouble : undefined;
     const offered = busy || row.tierStop?.deletable === true;
     if (projectId === undefined || (!offered && trouble === undefined)) return undefined;
-    return (
-      <ServiceRowPress trouble={trouble}>
-        {offered ? (
-          <Button disabled={busy} onClick={() => ask(row)} size="sm" variant="secondary">
-            {busy ? "Deleting…" : "Delete"}
-          </Button>
-        ) : null}
-      </ServiceRowPress>
-    );
+    return {
+      trouble,
+      press: offered ? (
+        <Button disabled={busy} onClick={() => ask(row)} size="sm" variant="secondary">
+          {busy ? "Deleting…" : "Delete"}
+        </Button>
+      ) : undefined,
+    };
   };
   return (
     <>

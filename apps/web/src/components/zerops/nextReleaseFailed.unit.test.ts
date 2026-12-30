@@ -69,7 +69,7 @@ it("MN-SEE-WHY: See why opens the failed release's own sheet, which says the cau
   };
   expect([
     await opened((release) =>
-      createElement(PlaceNextRelease, { release, ready, count: 2, faces: [], seat: null }),
+      createElement(PlaceNextRelease, { release, ready, count: 2, faces: [] }),
     ),
     await opened((release) => createElement(NextRelease, { release, ready })),
   ]).toEqual([["v0.1.4"], ["v0.1.4"]]);

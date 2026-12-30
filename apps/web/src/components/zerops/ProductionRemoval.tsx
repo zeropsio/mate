@@ -21,13 +21,10 @@ import { gitDeliveryOf, type GitDelivery } from "@t3tools/client-runtime/zerops"
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
 import { ZeropsDeleteDialog } from "./ZeropsDeleteDialog";
 import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
-import { PRODUCTION_REMOVAL_WORDS, productionRemovalSaid } from "~/zerops/productionRemoval.logic";
+import { productionRemovalSaid } from "~/zerops/productionRemoval.logic";
+import { PageRow } from "~/components/settingsNext/pageRows";
 
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
@@ -61,120 +58,121 @@ function GitRemovalAsk({
   );
   const targetKnown = targets !== undefined && targets.length > 0;
   return (
-    <>
-      <List>
-        <Row
-          control={
-            <Button
-              disabled={busy || removing}
-              onClick={() => setRemoving(true)}
-              size="sm"
-              variant="destructive-ghost"
-            >
-              Remove Production…
-            </Button>
-          }
-          controlStays
-          line={`Mate stops pushing to ${environment.target.branch}; the branch stays as it is.`}
-          lineWraps
-          size="sm"
-          title={PRODUCTION_REMOVAL_WORDS.row}
-        />
-      </List>
-      {notice === undefined ? null : (
-        <Failure cause={notice} className="mt-1.5" role="alert" size="line" />
-      )}
-      {removing ? (
-        <div
-          aria-busy={busy}
-          aria-label={`Remove ${environment.name}`}
-          className="px-2 pb-2"
-          role="group"
-        >
-          {targets?.map((target) => (
-            <Text className="mt-1.5" render={<p />} variant="description" key={target.name}>
-              {`Removes production. ${gitRemoteLabel(target.url)} ${environment.target.branch} stays as it is; Mate stops pushing to it.`}
-            </Text>
-          ))}
-          {targetKnown ? null : (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              Read the repository addresses before confirming removal.
-            </Text>
-          )}
-          <Text className="mt-1.5" render={<p />} variant="description">
-            The remote stays connected. Manage it under Repositories on this project's page.
-          </Text>
-          <Text className="mt-1.5" render={<p />} variant="description">
-            Its push history goes with it. Removing this environment never deletes an external
-            branch or undoes a push.
-            {targets?.length && targets.every((target) => target.viaApp)
-              ? ""
-              : " The token stays valid at its host until you revoke it there."}
-          </Text>
-          {delivery?.standing === "unresolved" ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              The last push couldn't be confirmed. Anything already sent may remain at the host.
-            </Text>
-          ) : null}
-          {delivery === undefined || delivery.repositories.length === 0 ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              External leftovers could not be confirmed
-            </Text>
-          ) : null}
-          {delivery?.repositories.map((repo) => (
-            <Text className="mt-1.5" render={<p />} variant="description" key={repo.repo}>
-              {repo.repo}: {repo.confirmed?.ref ?? "External leftovers could not be confirmed"}
-            </Text>
-          ))}
-          {delivery?.standing === "unresolved" ? (
-            <div className="flex items-center gap-2">
-              <Checkbox
-                aria-label="Confirm unresolved history loss"
-                checked={historyLoss}
-                onCheckedChange={(checked) => setHistoryLoss(checked === true)}
-              />{" "}
-              <Text className="mt-1.5" variant="description">
-                I understand that the unresolved push history will be lost.
-              </Text>
-            </div>
-          ) : null}
-          <span className="mt-3 flex gap-2">
-            <Button
-              size="sm"
-              disabled={
-                busy || !targetKnown || (delivery?.standing === "unresolved" && !historyLoss)
-              }
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await onRemove(historyLoss ? true : undefined);
-                  setRemoving(false);
-                } catch (cause) {
-                  setNotice(
-                    stoppedWords(
-                      cause,
-                      "The removal isn't confirmed. Check its outcome before trying again.",
-                    ),
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {busy ? "Removing…" : "Confirm removal"}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setRemoving(false)}
-            >
-              Cancel
-            </Button>
-          </span>
-        </div>
-      ) : null}
-    </>
+    <PageRow
+      below={
+        notice === undefined && !removing ? undefined : (
+          <>
+            {notice === undefined ? null : <Failure cause={notice} role="alert" size="line" />}
+            {removing ? (
+              <div
+                aria-busy={busy}
+                aria-label={`Remove ${environment.name}`}
+                className="px-2 pb-2"
+                role="group"
+              >
+                {targets?.map((target) => (
+                  <Text className="mt-1.5" render={<p />} variant="description" key={target.name}>
+                    {`Removes production. ${gitRemoteLabel(target.url)} ${environment.target.branch} stays as it is; Mate stops pushing to it.`}
+                  </Text>
+                ))}
+                {targetKnown ? null : (
+                  <Text className="mt-1.5" render={<p />} variant="description">
+                    Read the repository addresses before confirming removal.
+                  </Text>
+                )}
+                <Text className="mt-1.5" render={<p />} variant="description">
+                  The remote stays connected. Manage it under Repositories on this project's page.
+                </Text>
+                <Text className="mt-1.5" render={<p />} variant="description">
+                  Its push history goes with it. Removing this environment never deletes an external
+                  branch or undoes a push.
+                  {targets?.length && targets.every((target) => target.viaApp)
+                    ? ""
+                    : " The token stays valid at its host until you revoke it there."}
+                </Text>
+                {delivery?.standing === "unresolved" ? (
+                  <Text className="mt-1.5" render={<p />} variant="description">
+                    The last push couldn't be confirmed. Anything already sent may remain at the
+                    host.
+                  </Text>
+                ) : null}
+                {delivery === undefined || delivery.repositories.length === 0 ? (
+                  <Text className="mt-1.5" render={<p />} variant="description">
+                    External leftovers could not be confirmed
+                  </Text>
+                ) : null}
+                {delivery?.repositories.map((repo) => (
+                  <Text className="mt-1.5" render={<p />} variant="description" key={repo.repo}>
+                    {repo.repo}:{" "}
+                    {repo.confirmed?.ref ?? "External leftovers could not be confirmed"}
+                  </Text>
+                ))}
+                {delivery?.standing === "unresolved" ? (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      aria-label="Confirm unresolved history loss"
+                      checked={historyLoss}
+                      onCheckedChange={(checked) => setHistoryLoss(checked === true)}
+                    />{" "}
+                    <Text className="mt-1.5" variant="description">
+                      I understand that the unresolved push history will be lost.
+                    </Text>
+                  </div>
+                ) : null}
+                <span className="mt-3 flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={
+                      busy || !targetKnown || (delivery?.standing === "unresolved" && !historyLoss)
+                    }
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await onRemove(historyLoss ? true : undefined);
+                        setRemoving(false);
+                      } catch (cause) {
+                        setNotice(
+                          stoppedWords(
+                            cause,
+                            "The removal isn't confirmed. Check its outcome before trying again.",
+                          ),
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {busy ? "Removing…" : "Confirm removal"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setRemoving(false)}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              </div>
+            ) : null}
+          </>
+        )
+      }
+      end={
+        <span className="-me-2.5 flex">
+          <Button
+            disabled={busy || removing}
+            onClick={() => setRemoving(true)}
+            size="sm"
+            variant="destructive-ghost"
+          >
+            Remove…
+          </Button>
+        </span>
+      }
+      line={`Mate stops pushing to ${environment.target.branch}; the branch stays as it is.`}
+      title="Remove Production"
+    />
   );
 }
 
@@ -205,18 +203,14 @@ function GitProductionRemoval({
   const remove = hqOffer(can, "remove_git_environment").kind === "allowed";
   if (environment.target.kind !== "git" || actions === undefined || !remove) return null;
   return (
-    <Section data-production-removal="" title={PRODUCTION_REMOVAL_WORDS.section}>
-      <Card size="rows">
-        <GitRemovalAsk
-          delivery={gitDeliveryOf(environment, { repos: detail.repos, releases: detail.releases })}
-          environment={{ ...environment, target: environment.target }}
-          onRemove={(loseUnresolvedHistory) =>
-            actions.removeEnvironment(environment.id, loseUnresolvedHistory)
-          }
-          repos={detail.repos}
-        />
-      </Card>
-    </Section>
+    <GitRemovalAsk
+      delivery={gitDeliveryOf(environment, { repos: detail.repos, releases: detail.releases })}
+      environment={{ ...environment, target: environment.target }}
+      onRemove={(loseUnresolvedHistory) =>
+        actions.removeEnvironment(environment.id, loseUnresolvedHistory)
+      }
+      repos={detail.repos}
+    />
   );
 }
 
@@ -236,8 +230,8 @@ function RemovalWaitingWords({
 }
 
 /**
- * Production's Remove on its own page (Karel, 12-20 10:55), as a Stage's stands on its page: one row
- * that says what goes, its red *Remove Production…* that opens the app's delete dialog with the
+ * Production's Remove on its settings page, as a Stage's stands on its: one row that says what
+ * goes, its red *Remove…* that opens the app's delete dialog with the
  * project's name typed and its one press, held while another change holds the application
  * (`changeHeldBy`). One start at HQ
  * (`start-production-removal`) on the person's access token carries the fate they reviewed
@@ -344,48 +338,8 @@ function ZeropsProductionRemoval({
     });
     if (started) setAsking(false);
   };
-  return (
-    <Section data-production-removal="" title={PRODUCTION_REMOVAL_WORDS.section}>
-      <Card size="rows">
-        <List>
-          <Row
-            control={
-              offered ? (
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setAsking(true);
-                  }}
-                  size="sm"
-                  variant="destructive-ghost"
-                >
-                  {said.open}
-                </Button>
-              ) : undefined
-            }
-            controlStays
-            data-zerops-surface={
-              going
-                ? "production-removal-going"
-                : waiting
-                  ? "production-removal-waiting"
-                  : undefined
-            }
-            line={
-              going ? (
-                said.going
-              ) : removal.kind === "waiting" ? (
-                <RemovalWaitingWords orgId={orgId} userId={removal.continueBy} />
-              ) : (
-                said.line
-              )
-            }
-            lineWraps
-            size="sm"
-            title={PRODUCTION_REMOVAL_WORDS.row}
-          />
-        </List>
-      </Card>
+  const below = (
+    <>
       {removal.kind === "waiting" && removal.yours ? (
         <Button
           size="sm"
@@ -417,6 +371,49 @@ function ZeropsProductionRemoval({
         />
       ) : null}
       {notice === undefined || asking ? null : <Failure cause={notice} role="alert" size="line" />}
+    </>
+  );
+  const belowShown =
+    (removal.kind === "waiting" && removal.yours) ||
+    end !== undefined ||
+    removal.kind === "failed" ||
+    (notice !== undefined && !asking);
+  return (
+    <div
+      data-production-removal=""
+      data-zerops-surface={
+        going ? "production-removal-going" : waiting ? "production-removal-waiting" : undefined
+      }
+    >
+      <PageRow
+        below={belowShown ? <div className="grid min-w-0 gap-2">{below}</div> : undefined}
+        end={
+          offered ? (
+            <span className="-me-2.5 flex">
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setAsking(true);
+                }}
+                size="sm"
+                variant="destructive-ghost"
+              >
+                Remove…
+              </Button>
+            </span>
+          ) : undefined
+        }
+        line={
+          going ? (
+            said.going
+          ) : removal.kind === "waiting" ? (
+            <RemovalWaitingWords orgId={orgId} userId={removal.continueBy} />
+          ) : (
+            said.line
+          )
+        }
+        title="Remove Production"
+      />
       <ZeropsDeleteDialog
         error={asking ? (notice ?? null) : null}
         name={said.name}
@@ -435,6 +432,6 @@ function ZeropsProductionRemoval({
         subject="Production"
         words={said.words}
       />
-    </Section>
+    </div>
   );
 }

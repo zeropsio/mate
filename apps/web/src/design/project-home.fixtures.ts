@@ -1,5 +1,4 @@
 import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
-import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftSettings";
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -861,7 +860,6 @@ function kettle(
   const standing = held
     ? ({ draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } } as const)
     : ({ draft: { kind: "ready" }, change: null } as const);
-  const places = search.tab === "places";
   const access = search.tab === "access";
   const amosMate = matePlacement(appId, amos, "Amos", {
     mine: true,
@@ -891,7 +889,6 @@ function kettle(
       roleCode: "OWNER",
       apps: [
         projectApp(appId, name, {
-          ...(places ? draftSettingLiterals.all : {}),
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
@@ -949,37 +946,6 @@ function kettle(
           2,
           held ? "needed" : undefined,
         ),
-        ...(places
-          ? [
-              projectFixtureBaseline(
-                `zerops:${projectFixtureOrg}:project-variables:${production}`,
-                [
-                  {
-                    family: "projectVariables",
-                    id: production,
-                    revision,
-                    value: {
-                      complete: true,
-                      rows: [
-                        {
-                          id: "weather-units",
-                          key: "WEATHER_UNITS",
-                          type: "USER",
-                          editable: true,
-                          sensitive: false,
-                          value: "metric",
-                          created: liveAt,
-                          lastUpdate: liveAt,
-                        },
-                      ],
-                    },
-                  },
-                ],
-              ),
-              projectFixtureBaseline(`zerops:${projectFixtureOrg}:variables:${production}`, []),
-              projectFixtureBaseline(`zerops:${projectFixtureOrg}:history:${production}`, []),
-            ]
-          : []),
       ],
     },
     [
@@ -1734,7 +1700,7 @@ export const projectHomeFixtures = {
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "agents" }),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
-  "places-kettle": kettle({ tab: "places" }),
+  "place-kettle": kettle({ tab: "places", place: production }),
   "mates-kettle": kettle({ tab: "mates" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),

@@ -259,7 +259,3 @@ export const placeRowsFixtures = {
 } satisfies Readonly<Record<string, PlaceRowsRead>>;
 
 export type PlaceRowsRecord = keyof typeof placeRowsFixtures;
-
-/** Moments as the reader's clock shows them, fixed so the flows read the same each run. */
-export const placeRowsWhen = (at: string | undefined, prefix = ""): string | undefined =>
-  at === undefined ? undefined : `${prefix}${at.slice(0, 10)}`;

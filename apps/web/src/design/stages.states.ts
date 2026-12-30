@@ -7,7 +7,6 @@ export default {
       id: "creating",
       label: "A third Stage, Beta, being created: its row says so and how far, 2 of 4",
     },
-    { id: "creating-places", label: "Settings, Places while Beta is being created" },
     { id: "creating-page", label: "Beta's own page while it is being created" },
     {
       id: "project-none",
@@ -36,7 +35,6 @@ export default {
       id: "add-limit",
       label: "An unverified organization at its project limit: the limit line, Add a Stage waits",
     },
-    { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
     { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove" },
     { id: "update-held", label: "Demo behind release: half merged change #41 holds its Update" },
     { id: "update-refused", label: "Demo's Update: press it, it needs what change #41 adds" },

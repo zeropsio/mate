@@ -1,37 +1,32 @@
 /**
- * What a Stage or the Production does, on its settings page: the verbs and the history the place
- * page carries beside its own facts. Its menu; its failure with the verb that fixes it (*Ask <Mate>
- * to fix it*, *Renew the key*, *Run again*); what runs on it now; what waits for its next release or
- * merges to the Stage; Production's releases with the way back to each, how many changes each
- * held and who made them, each opening its own sheet; a Stage's deploys; the services that need a
- * person and the press that turns on a part's Zerops address.
+ * What a Stage or the Production does, on its page: the rows its one list (`PlaceRuns`) holds and
+ * what stands beside them. On top, its failure with the presses that fix it (*Ask <Mate> to fix
+ * it*, *Renew the key*, *Run again*, its log); what waits for its next release, or for the reader
+ * before it reaches the Stage; a Stage behind its source with its *Update*; a press that refused.
+ * Then what ran: Production's releases with the way back to each and who made their changes, each
+ * opening its own sheet; a Stage's deploys, each change opening its review. Under its services,
+ * what of them needs a person.
  *
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
- * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
+ * row says is `projectFlow.ts`'s (rule R5).
  */
-import { FoldButton } from "~/components/ui/opens";
-import { useMarkedLine } from "~/zerops/useMarkedLine";
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
 import { hqNavigation } from "@t3tools/client-runtime/data";
 import {
-  flowStandingLine,
   type FlowPullRequest,
   flowVerbKey,
   flowVerbLabel,
   movedCount,
-  releaseTagsByCommit,
-  type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowReleaseRow,
   liveRelease,
   mergedChangesHere,
   releaseMoment,
+  rollBackTags,
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import {
-  DEPLOYS_ASIDE,
-  earlierReleasesLabel,
   notInZerops,
   releaseNotCreated,
   serviceRows,
@@ -48,6 +43,7 @@ import {
   type StopFailedDeploy,
   type StopServiceRow,
   type StopTierStop,
+  type StopVerdictTone,
 } from "@t3tools/client-runtime/zerops/flow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -57,39 +53,21 @@ import {
   problemSaid,
   problemsFix,
 } from "@t3tools/client-runtime/zerops/hq";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import type { DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
-import { Fragment, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
-import { Loading } from "~/components/ui/loading";
-import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
-import { Text } from "~/components/ui/text";
+import { Spinner } from "~/components/ui/spinner";
 import { StopReadAgain } from "~/components/zerops/StopReadAgain";
-import { RecordedStageHistory } from "~/components/zerops/RecordedStageHistory";
-import { StageDeploys } from "~/components/zerops/stage/StageDeploys";
 import { ZeropsDeployAnswer } from "~/components/zerops/ZeropsDeployAnswer";
-import {
-  ZeropsRepositoryHistory,
-  type HistoryChange,
-  type HistoryNames,
-} from "~/components/zerops/ZeropsHistoryView";
-import {
-  ReleaseList,
-  ReleaseListFoot,
-  ZeropsReleaseRows,
-} from "~/components/zerops/ZeropsReleaseRows";
 import { DeployLogDetails } from "~/components/zerops/ZeropsDeployLog";
-import { MateFace } from "~/components/zerops/primitives";
 import { HqProblems } from "~/components/zerops/review/HqProblems";
-import { PlaceNextCard, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
+import { PlaceChangesWait, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
 import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
-import { StageSeat } from "~/components/zerops/place/StageSeat";
 import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
 import { placeServiceTable, serviceNotAdded } from "~/components/zerops/place/place.logic";
 import {
@@ -102,13 +80,7 @@ import {
   placeHeaderLine,
   stageNextTitle,
 } from "~/components/zerops/place/placePage.logic";
-import {
-  ChangeList,
-  ChangeRow,
-  changeRowLine,
-  readyOfFlow,
-  RunningNow,
-} from "~/components/zerops/system";
+import { readyOfFlow, RunningNow } from "~/components/zerops/system";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import {
   placeUnderWay,
@@ -127,7 +99,7 @@ import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
-import { useMateNames, useProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
+import { useProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import { useOpenReview } from "~/zerops/review";
 import {
@@ -135,31 +107,40 @@ import {
   useEnvironmentDeployOffer,
   useKeepDeployKeyOffer,
 } from "~/zerops/useChangeOffers";
-import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { stageDeploysOf } from "~/zerops/stage.logic";
+import { stageDeploysOf, stageRowOf } from "~/zerops/stage.logic";
 import { useStageRecord } from "~/zerops/useStageSettings";
+import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 
-import { PlaceServiceWork, zeropsAddressPress } from "./PlaceServiceWork";
+import { PageRow } from "../pageRows";
+import { PlaceServiceWork } from "./PlaceServiceWork";
+import {
+  ChangeRunRow,
+  EveryCommitRow,
+  FailedWords,
+  PlaceRunTiles,
+  ReleaseRunRow,
+  RunMark,
+  StageDeployRunRow,
+  type PlaceRunsRead,
+} from "./PlaceRuns";
 
 /** What the place page draws of what its place does, each in its own place on the page. */
 export interface PlaceWorkParts {
-  /** Its failure with the verb that fixes it; none where nothing failed or is under way. */
-  readonly verdict: ReactNode;
-  /** What needs the person, at the page's top: what runs now and what goes next. */
-  readonly next: ReactNode;
-  /** How the place got here: its releases or its deploys. */
-  readonly history: ReactNode;
   /**
-   * *Turn on Zerops address* for a part nothing reaches from outside (`zeropsAddressPress`); none
-   * where its service has no such address to turn on.
+   * Its list's first rows: its failure with the presses that fix it, what goes next, a Stage behind
+   * its source, a press that refused. None where all is well or it is under way.
    */
-  readonly turnOn: (serviceId: string) => ReactNode;
+  readonly top: ReadonlyArray<ReactElement>;
+  /** What ran, newest first; none while it is being made or removed. */
+  readonly runs: PlaceRunsRead | undefined;
+  /** Over its list: what runs now and what could not be read. */
+  readonly notes: ReactNode;
   /** Under its services: what of them needs a person. */
   readonly services: ReactNode;
   /**
@@ -169,7 +150,7 @@ export interface PlaceWorkParts {
   readonly tierStops: ReadonlyArray<StopTierStop>;
   /**
    * Its line while it is being created or removed (`placeUnderWay`), as its row and the menu say
-   * it: the page's head draws it, and drops what Zerops runs and what a running place says.
+   * it: its list's one row, and nothing of what Zerops runs or a running place says.
    */
   readonly run?: PlaceLineData | undefined;
 }
@@ -183,28 +164,12 @@ const NO_RELEASES: ReadonlyArray<FlowReleaseRow> = [];
 /** A stage, whose verdict never speaks of what production runs. */
 const NO_UNTOLD: ReadonlyArray<string> = [];
 
-/** Every environment of a group, by the sha it runs, whole or short as its version name spells it. */
-function deployedShas(environments: ReadonlyArray<EnvironmentRow>): ReadonlyMap<string, string> {
-  const deployed = new Map<string, string>();
-  for (const environment of environments) {
-    const sha = environment.version.sha;
-    if (sha !== undefined) deployed.set(environment.name, sha);
-  }
-  return deployed;
-}
-
-/** What a history may call a Mate: its name rather than its bot login. */
-function useHistoryNames(): HistoryNames {
-  const mateNames = useMateNames();
-  return useMemo(() => ({ mateNames }), [mateNames]);
-}
-
 const NOTHING_MISSING: ReadonlyArray<string> = [];
 const NO_FAILED_DEPLOYS: ReadonlyArray<StopFailedDeploy> = [];
 
-/** A way-out press on the page: its lead in the page's press, the rest quiet. */
+/** A way-out press on the page, the place's own: its lead the page's dark press, the rest quiet. */
 const pressVariant = (press: WayOutPress | undefined) =>
-  press?.look === "quiet" ? "ghost" : "secondary";
+  press?.look === "quiet" ? "ghost" : press?.look === "primary" ? "primary" : "secondary";
 
 const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 
@@ -212,35 +177,83 @@ const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 const withRenewal = (gap: ReturnType<typeof stopKeyGap>, mayRenew: boolean) =>
   gap === undefined ? undefined : { ...gap, mayRenew };
 
-/** `full sha → the releases that shipped it`, from HQ's records (`releaseTagsByCommit`). */
-function useReleaseTags(
-  releases: ReadonlyArray<FlowReleaseRow> | undefined,
-): ReadonlyMap<string, ReadonlyArray<string>> {
-  return useMemo(() => releaseTagsByCommit(releases ?? NO_RELEASES), [releases]);
-}
-
-/** Opens the review of the change that landed a commit of `repo`, from where it was pressed. */
-function useOpenChange(
-  groupId: string,
-  repo: string | undefined,
-): ((change: HistoryChange, from: HTMLElement) => void) | undefined {
-  const openReview = useOpenReview();
-  return useMemo(
-    () =>
-      repo === undefined
-        ? undefined
-        : (change: HistoryChange, from: HTMLElement) => {
-            openReview({ kind: "change", groupId, number: change.number }, { from });
-          },
-    [groupId, openReview, repo],
-  );
-}
+/** A verdict's mark at its row's start. */
+const VERDICT_MARK: Readonly<Record<StopVerdictTone, ReactNode>> = {
+  failed: <RunMark tone="danger" />,
+  attention: <RunMark tone="warning" />,
+  ok: <RunMark tone="success" />,
+  off: <RunMark tone="hollow" />,
+  busy: (
+    <span className="flex size-8 items-center justify-center">
+      <Spinner size="xs" />
+    </span>
+  ),
+};
 
 /**
- * How many releases a production lists before the rest wait behind a quiet verb: what a page
- * 1000 px tall holds under its next release, so the column does not end well short of its aside.
+ * The place's verdict as its list's first row: its mark, its sentence, why under it (in red where it
+ * failed), the presses that fix it, the failed deploy's log unfolding under it from *Log*, and what a
+ * press refused.
  */
-const RELEASES_SHOWN = 7;
+export function PlaceVerdictRow({
+  tone,
+  text,
+  line,
+  presses,
+  log,
+  refusals,
+}: {
+  readonly tone: StopVerdictTone | undefined;
+  readonly text: string;
+  readonly line: string | undefined;
+  readonly presses: ReactNode;
+  readonly log:
+    | { readonly projectId: string; readonly service: string; readonly target: DeployLogTarget }
+    | undefined;
+  readonly refusals: ReadonlyArray<string>;
+}) {
+  const [logOpen, setLogOpen] = useState(false);
+  const failed = tone === "failed";
+  const below =
+    (logOpen && log !== undefined) || refusals.length > 0 ? (
+      <div className="grid min-w-0 gap-2">
+        {logOpen && log !== undefined ? (
+          <DeployLogDetails
+            key={log.target.jobId}
+            projectId={log.projectId}
+            service={log.service}
+            target={log.target}
+          />
+        ) : null}
+        {refusals.map((refusal) => (
+          <Failure cause={refusal} key={refusal} role="alert" size="line" />
+        ))}
+      </div>
+    ) : undefined;
+  return (
+    <PageRow
+      below={below}
+      fix={
+        <span className="flex flex-wrap items-center gap-1.5">
+          {log === undefined ? null : (
+            <Button
+              aria-expanded={logOpen}
+              onClick={() => setLogOpen(!logOpen)}
+              size="sm"
+              variant="ghost"
+            >
+              Log
+            </Button>
+          )}
+          {presses}
+        </span>
+      }
+      lead={VERDICT_MARK[tone ?? "off"]}
+      line={line === undefined ? undefined : failed ? <FailedWords>{line}</FailedWords> : line}
+      title={text}
+    />
+  );
+}
 
 /** A Zerops place's work, handed to what draws its page (`children`). */
 export function PlaceWork({
@@ -287,10 +300,9 @@ function usePlaceWork({
   );
   // A place whose project the grant withholds draws nothing of it (DESIGN §3.4), nor marks what
   // it runs in another place's history, and reads nothing its repository and commit address.
-  const { withheldNotice, shown } = useWithheldStops(flow?.environments);
+  const { withheldNotice } = useWithheldStops(flow?.environments);
   const withheld = withheldNotice(projectId);
   const repo = withheld === null ? stop?.versionRepository : undefined;
-  const deployed = useMemo(() => deployedShas(shown), [shown]);
   const stage = stop?.tier === "stage";
   const stageRecord = useStageRecord(groupId, stage ? projectId : undefined);
   const production = stop?.tier === "production";
@@ -298,10 +310,7 @@ function usePlaceWork({
     repo === undefined
       ? undefined
       : (flow?.repos?.find(({ name }) => name === repo)?.mainHead ?? undefined);
-  const tags = useReleaseTags(flow?.releases);
-  const openChange = useOpenChange(groupId, repo);
   const openReview = useOpenReview();
-  const names = useHistoryNames();
   // When each release went out, as every release says it.
   const moment = useReleaseMoment();
   // The place's line as the overview and the menu say it, and the application's next release.
@@ -331,7 +340,6 @@ function usePlaceWork({
   const addressRead = usePlaceAddresses(projectId);
   const { addresses, open: routes } = addressRead;
   const offers = useMemo(() => addresses.filter(({ state }) => state === "off"), [addresses]);
-  const route = useEnableRoute();
   const inventory = useInventoryRead();
   const platform = useStopServices(
     withheld === null && inventory !== null ? findInventoryProjectRef(inventory, projectId) : null,
@@ -421,6 +429,10 @@ function usePlaceWork({
   };
 
   const { changes: asked } = useAppNeedsYou(groupId);
+  const stageUpdates = useStageUpdate(
+    groupId,
+    useMemo(() => (stageRecord === undefined ? [] : [stageRecord.environment]), [stageRecord]),
+  );
 
   if (flow === undefined || stop === undefined || withheld !== null) return undefined;
 
@@ -642,7 +654,7 @@ function usePlaceWork({
             askToFix(panel.text, panel.detail, down);
           }}
           size="sm"
-          variant={pressVariant(down ? undefined : wayOutPress("ask-to-fix"))}
+          variant={down ? "primary" : pressVariant(wayOutPress("ask-to-fix"))}
         >
           {`Ask ${fixer.name} to fix it`}
         </Button>
@@ -656,7 +668,7 @@ function usePlaceWork({
           disabled={renewing?.kind === "working"}
           onClick={renewKey.onRenew}
           size="sm"
-          variant="secondary"
+          variant={pressVariant(wayOutPress("renew-key"))}
         >
           {renewing?.kind === "working" ? "Renewing…" : keyRenewPress(renewing)}
         </Button>
@@ -687,205 +699,255 @@ function usePlaceWork({
   const failedLog = codeServices?.find(
     (row) => row.failed !== undefined && row.deployLog !== undefined,
   );
-  const verdictNode = !verdictShown ? null : (
-    <div className="grid min-w-0 gap-1.5" data-place-verdict={panel.tone ?? "calm"}>
-      {panel.tone === "failed" ? (
-        <Failure
-          action={actions}
-          cause={panel.text}
-          details={
-            failedLog?.deployLog === undefined ? undefined : (
-              // A deploy that failed: its own log under Details, the one place to read why.
-              <DeployLogDetails
-                key={failedLog.deployLog.jobId}
-                projectId={projectId}
-                service={failedLog.hostname}
-                target={failedLog.deployLog}
-              />
-            )
-          }
-          size="inline"
-        >
-          {[panel.detail, ...notes].filter((part) => part !== undefined).join(" ") || undefined}
-        </Failure>
-      ) : (
-        <Row
-          control={actions}
-          controlStays
-          line={
-            [panel.detail, ...notes].filter((part) => part !== undefined).join(" ") || undefined
-          }
-          lineWraps
-          size="sm"
-          title={panel.text}
-        />
-      )}
-      {refusals.map((refusal) => (
-        <Failure cause={refusal} key={refusal} role="alert" size="line" />
-      ))}
-    </div>
+  const verdictRow = !verdictShown ? null : (
+    <PlaceVerdictRow
+      key="verdict"
+      line={[panel.detail, ...notes].filter((part) => part !== undefined).join(" ") || undefined}
+      log={
+        panel.tone !== "failed" || failedLog?.deployLog === undefined
+          ? undefined
+          : { projectId, service: failedLog.hostname, target: failedLog.deployLog }
+      }
+      presses={actions}
+      refusals={refusals}
+      text={panel.text}
+      tone={panel.tone}
+    />
   );
 
-  const changeRows = nextChanges.map((pull) => {
-    const open = !pull.merged;
-    const mateName = mates.get(pull.mateProjectId)?.name;
-    const mate = mates.get(pull.mateProjectId);
-    return (
-      <PlaceChangeRow
-        appId={groupId}
-        at={open ? pull.updatedAt : pull.mergedAt}
-        face={
-          mate === undefined ? undefined : (
-            <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />
-          )
-        }
-        key={String(pull.number)}
-        mateName={mateName}
-        onOpen={(from) => {
-          openReview({ kind: "change", groupId, number: pull.number }, { from });
-        }}
-        open={open}
-        pull={pull}
-        title={changeWorkTitle(pull)}
-      />
-    );
-  });
-  // A stage's changes to approve, each with its own *Review*. Production's next release lists
-  // none: its sheet is their one list.
-  const nextRows =
-    production || changeRows.length === 0 ? undefined : (
-      <ChangeList label="Changes to approve" page>
-        {changeRows}
-      </ChangeList>
-    );
+  const changeRows = nextChanges.map((pull) => (
+    <ChangeRunRow
+      change={pull}
+      face={mates.get(pull.mateProjectId)}
+      key={String(pull.number)}
+      onOpen={(from) => {
+        openReview({ kind: "change", groupId, number: pull.number }, { from });
+      }}
+      when={moment}
+    />
+  ));
   const nextShown = production
     ? release.offered ||
       release.releasing ||
       nextChanges.length > 0 ||
       (waitingCommits?.length ?? 0) > 0
     : nextChanges.length > 0;
-
-  const next = !nextShown ? null : production ? (
-    <div className="grid min-w-0 gap-2">
-      {release.offered ? <ReleaseAhead groupId={groupId} /> : null}
-      <PlaceNextRelease
-        count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
-        creates={releasingNow ? undefined : createsFirstLine(missing)}
-        faces={summed.faces}
-        ready={readyOfFlow(flow)}
-        release={nextRelease}
-        seat={<StageSeat groupId={groupId} where={summed.where} />}
-      />
-      {laterLine === undefined ? null : (
-        <Text render={<p />} variant="description">
-          {laterLine}
-        </Text>
-      )}
-    </div>
-  ) : (
-    // The card's own title names the place: no section head says it again.
-    <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, asked, placeName)}>
-      {nextRows}
-    </PlaceNextCard>
-  );
-
-  const releaseSection = !production ? null : releases.length > 0 ? (
-    <PlaceReleaseHistory
-      groupId={groupId}
-      nameOf={personName}
-      onOpen={(tag, from) => {
-        openReview({ kind: "release", groupId, tag }, { from });
-      }}
-      onRollBack={onRollBack}
-      pending={pending}
-      releases={releases}
-      summaryOf={(entry) => {
-        // Who made each change it recorded: its Mate, from the merged changes the flow holds.
-        const recorded = entry.history?.changes;
-        return {
-          count: recorded?.length,
-          faces: makerFaces(
-            makersOf(
-              (recorded ?? []).map(({ number }) => ({
-                mateProjectId: flow.merged.find((change) => change.number === number)
-                  ?.mateProjectId,
-              })),
-            ),
-          ),
-        };
-      }}
-      when={moment}
+  // Production's next release; a Stage's changes that wait for the reader, each its own row once
+  // the first unfolds. Production lists none: its sheet is their one list.
+  const nextRow = !nextShown ? null : production ? (
+    <PlaceNextRelease
+      count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
+      creates={releasingNow ? undefined : createsFirstLine(missing)}
+      faces={summed.faces}
+      key="next"
+      later={laterLine}
+      ready={readyOfFlow(flow)}
+      release={nextRelease}
     />
-  ) : flow.releasesRead === "unread" ? (
-    // Not answered yet: a place that runs something has some, so the slot holds their shape.
-    runs === undefined ? null : (
-      <Section title="Releases">
-        <Card size="rows">
-          <Loading count={2} label="Reading releases" shape="rows" />
-        </Card>
-      </Section>
-    )
-  ) : flow.releasesRead === "refused" ? null : (
-    <Section title="Releases">
-      <Card size="rows">
-        <Row
-          line={
-            runs === undefined
-              ? "A release puts what is merged live here, and each one is listed with the way back to it"
-              : undefined
-          }
-          lineWraps
-          size="sm"
-          title={
-            runs === undefined
-              ? "No release yet"
-              : `No releases are recorded for this production; it runs ${runs}`
-          }
-        />
-      </Card>
-    </Section>
+  ) : (
+    <PlaceChangesWait
+      faces={[
+        ...new Map(
+          nextChanges.flatMap((pull) => {
+            const mate = mates.get(pull.mateProjectId);
+            return mate === undefined ? [] : [[mate.mateProjectId, mate] as const];
+          }),
+        ).values(),
+      ]}
+      key="next"
+      onReview={(from) => {
+        const first = nextChanges[0];
+        if (first !== undefined)
+          openReview({ kind: "change", groupId, number: first.number }, { from });
+      }}
+      title={stageNextTitle(nextChanges, asked, placeName)}
+    >
+      {changeRows}
+    </PlaceChangesWait>
   );
 
-  const deploysSection = production ? null : (
-    <Section
-      line={stage && stop?.source !== undefined ? `on ${stop.source}` : DEPLOYS_ASIDE}
-      title="Deploys"
-    >
-      <Card size="md">
-        {stageDeploys !== undefined ? (
-          <StageDeploys rows={stageDeploys} />
-        ) : stage && repo !== undefined ? (
-          <RecordedStageHistory
-            changes={
-              flow.changesKnown && declared !== undefined
-                ? mergedChangesHere(flow.merged, declared.services)
-                : undefined
-            }
-            key={repo}
-            onOpenChange={openChange}
-            publication={flow.repos?.find((entry) => entry.name === repo)}
-            repo={{ appId: groupId, repo }}
-          >
-            <ZeropsRepositoryHistory
-              here={stop.name}
-              names={names}
-              onOpenChange={openChange}
-              repos={flow.repos}
-              request={{ appId: groupId, repo, deployed }}
-              tags={tags}
+  // A Stage whose source moved past what it runs, with its Update where HQ offers it, and what holds
+  // it or what its last one said.
+  const follow = stageRowOf(stageRecord);
+  const updated =
+    stageRecord === undefined ? undefined : stageUpdates.stages[stageRecord.environment];
+  const updateSaid =
+    follow?.held ?? (updated === undefined || updated.kind === "updating" ? undefined : updated);
+  const heldChange =
+    updateSaid !== undefined && "change" in updateSaid ? updateSaid.change : undefined;
+  const behindRow =
+    follow === undefined ||
+    stageRecord === undefined ||
+    (!follow.behind && updateSaid === undefined) ? null : (
+      <PageRow
+        fix={
+          follow.update || heldChange !== undefined ? (
+            <span className="flex flex-wrap items-center gap-1.5">
+              {heldChange === undefined ? null : (
+                <Button
+                  onClick={(event) => {
+                    openReview(
+                      { kind: "change", groupId, number: heldChange },
+                      { from: event.currentTarget },
+                    );
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {`Review change #${String(heldChange)}`}
+                </Button>
+              )}
+              {follow.update ? (
+                <Button
+                  disabled={updated?.kind === "updating"}
+                  onClick={() => {
+                    stageUpdates.update(stageRecord.environment);
+                  }}
+                  size="sm"
+                >
+                  {updated?.kind === "updating" ? "Updating…" : "Update"}
+                </Button>
+              ) : null}
+            </span>
+          ) : undefined
+        }
+        key="behind"
+        lead={<RunMark tone={follow.behind ? "warning" : undefined} />}
+        line={updateSaid?.words}
+        title={
+          follow.behind
+            ? `Behind ${stageRecord.source.kind === "main" ? "the merged code" : follow.source}`
+            : // Its last Update, until HQ says it runs its source's head.
+              `Update ${placeName}`
+        }
+      />
+    );
+
+  // What runs opens from its own buttons, under the row of what runs.
+  const tiles =
+    view.version === undefined ? undefined : (
+      <PlaceRunTiles environmentId={stop.id} groupId={groupId} />
+    );
+  // A Stage behind its source runs an older change than its newest row: no row is marked running.
+  const behind = follow?.behind === true;
+
+  // The releases Production may go back to, each with its way back on its row.
+  const backTo = new Set(rollBackTags(releases));
+  const releaseRuns: PlaceRunsRead | undefined = !production
+    ? undefined
+    : releases.length > 0
+      ? {
+          kind: "rows",
+          rows: releases.map((entry) => {
+            // Who made each change it recorded: its Mate, from the merged changes the flow holds.
+            const recorded = entry.history?.changes ?? [];
+            return (
+              <ReleaseRunRow
+                below={entry.standing === "live" ? tiles : undefined}
+                every={releases}
+                groupId={groupId}
+                key={entry.tag}
+                nameOf={personName}
+                onOpen={(tag, from) => {
+                  openReview({ kind: "release", groupId, tag }, { from });
+                }}
+                onRollBack={onRollBack}
+                pending={pending}
+                release={entry}
+                backTo={backTo.has(entry.tag)}
+                summary={{
+                  faces: makerFaces(
+                    makersOf(
+                      recorded.map(({ number }) => ({
+                        mateProjectId: flow.merged.find((change) => change.number === number)
+                          ?.mateProjectId,
+                      })),
+                    ),
+                  ),
+                }}
+                when={moment}
+              />
+            );
+          }),
+        }
+      : flow.releasesRead === "unread"
+        ? // Not answered yet: a place that runs something has some, so the list holds their room.
+          runs === undefined
+          ? undefined
+          : { kind: "reading" }
+        : flow.releasesRead === "refused"
+          ? undefined
+          : {
+              kind: "rows",
+              rows: [],
+              empty: (
+                <PageRow
+                  key="none"
+                  lead={<RunMark tone={runs === undefined ? undefined : "success"} />}
+                  line={
+                    runs === undefined
+                      ? "A release puts what is merged live here, with the way back to each one"
+                      : undefined
+                  }
+                  title={runs === undefined ? "No release yet" : `It runs ${runs}`}
+                />
+              ),
+            };
+
+  const recorded =
+    flow.changesKnown && declared !== undefined
+      ? mergedChangesHere(flow.merged, declared.services)
+      : undefined;
+  const deployRuns: PlaceRunsRead | undefined = production
+    ? undefined
+    : stageDeploys !== undefined
+      ? {
+          kind: "rows",
+          rows: stageDeploys.map((row, index) => (
+            <StageDeployRunRow
+              below={index === 0 ? tiles : undefined}
+              key={row.key}
+              mark={index === 0 && !behind && tiles !== undefined ? "success" : undefined}
+              row={row}
             />
-          </RecordedStageHistory>
-        ) : servicesWaiting ? (
-          <Loading count={2} label="Reading its deploys" shape="rows" />
-        ) : (
-          <Text render={<p />} variant="description">
-            No repository is declared for this environment&rsquo;s services, so its history cannot
-            be read.
-          </Text>
-        )}
-      </Card>
-    </Section>
-  );
+          )),
+          empty: <PageRow key="none" lead={<RunMark />} title="Nothing deployed here yet" />,
+        }
+      : stage && repo !== undefined
+        ? recorded === undefined
+          ? { kind: "reading" }
+          : {
+              kind: "rows",
+              rows: recorded.map((change, index) => (
+                <ChangeRunRow
+                  below={index === 0 ? tiles : undefined}
+                  change={change}
+                  face={mates.get(change.mateProjectId)}
+                  key={String(change.number)}
+                  mark={index === 0 && !behind && tiles !== undefined ? "success" : undefined}
+                  onOpen={(from) => {
+                    openReview({ kind: "change", groupId, number: change.number }, { from });
+                  }}
+                  when={moment}
+                />
+              )),
+              empty: <PageRow key="none" lead={<RunMark />} title="Nothing deployed here yet" />,
+              tail: <EveryCommitRow appId={groupId} key="commits" repo={repo} />,
+            }
+        : servicesWaiting
+          ? { kind: "reading" }
+          : {
+              kind: "rows",
+              rows: [],
+              empty: (
+                <PageRow
+                  key="none"
+                  lead={<RunMark />}
+                  line="No repository is declared for its services, so what it deployed cannot be read"
+                  title="Nothing to list"
+                />
+              ),
+            };
 
   const answer = deployAnswer === undefined ? undefined : deployAnswerSaid(deployAnswer);
   const answered = new Map(
@@ -1002,38 +1064,35 @@ function usePlaceWork({
       </>
     );
 
-  const routeOffers = listed.flatMap((row) => row.offers);
-  // An address that came on since is no longer refused.
-  const refused = verbs.trouble ?? (routeOffers.length === 0 ? null : route.trouble);
-  const onEnableRoute = (serviceId: string) => {
-    void route.enable(projectId, serviceId);
-  };
+  const refused = verbs.trouble;
   return {
-    verdict: run === undefined ? verdictNode : null,
-    run,
-    next: (
+    top:
+      run !== undefined
+        ? []
+        : [
+            ...(verdictRow === null ? [] : [verdictRow]),
+            ...(making || nextRow === null ? [] : [nextRow]),
+            ...(making || behindRow === null ? [] : [behindRow]),
+            ...(refused === null
+              ? []
+              : [
+                  // A verb that refused says so at the top, where the place's next step stands.
+                  <PageRow
+                    key="refused"
+                    lead={<RunMark tone="danger" />}
+                    title={<FailedWords>{refused}</FailedWords>}
+                  />,
+                ]),
+          ],
+    runs: production ? releaseRuns : making ? undefined : deployRuns,
+    notes: (
       <>
         {run === undefined ? <RunningNow lines={runningNow ?? NOTHING_RUNNING} /> : null}
-        {making ? null : next}
-        {refused === null ? null : (
-          // A verb that refused says so at the top, where the place's next step stands.
-          <Failure cause={refused} role="alert" size="line" />
-        )}
-      </>
-    ),
-    history: (
-      <>
+        {production && release.offered ? <ReleaseAhead groupId={groupId} /> : null}
         <ProjectReadFailures recipe={recipeFailure} comparison={flow.release.comparisonFailure} />
-        {releaseSection}
-        {making ? null : deploysSection}
       </>
     ),
-    turnOn: (serviceId) =>
-      zeropsAddressPress({
-        offer: routeOffers.find((offer) => offer.serviceId === serviceId),
-        enablingServiceId: route.enablingServiceId,
-        onEnableRoute,
-      }),
+    run,
     tierStops,
     services: (
       <PlaceServiceWork
@@ -1051,66 +1110,4 @@ function usePlaceWork({
       </PlaceServiceWork>
     ),
   };
-}
-
-/**
- * Production's releases, newest first, each with the way back to it and how many changes it held
- * and who made them, opening its sheet; past the first ones, the rest behind *N earlier releases*.
- */
-export function PlaceReleaseHistory({
-  releases,
-  ...rows
-}: Omit<React.ComponentProps<typeof ZeropsReleaseRows>, "every"> & {
-  readonly releases: ReadonlyArray<FlowReleaseRow>;
-}) {
-  const [all, setAll] = useState(false);
-  // One more than the list holds is listed too: a verb to show one row is no shorter than the row.
-  const earlier = releases.length > RELEASES_SHOWN + 1 ? releases.length - RELEASES_SHOWN : 0;
-  const listed = all || earlier === 0 ? releases : releases.slice(0, RELEASES_SHOWN);
-  return (
-    <Section count={releases.length} title="Releases">
-      <Card className="@container/releases min-w-0" size="rows">
-        <ReleaseList>
-          <ZeropsReleaseRows {...rows} every={releases} releases={listed} />
-          {earlier === 0 || all ? null : (
-            <ReleaseListFoot>
-              <FoldButton onClick={() => setAll(true)} size="sm">
-                {earlierReleasesLabel(earlier)}
-              </FoldButton>
-            </ReleaseListFoot>
-          )}
-        </ReleaseList>
-      </Card>
-    </Section>
-  );
-}
-
-/** One change of the Stage's list: an open one says where its card stands it. */
-function PlaceChangeRow({
-  appId,
-  mateName,
-  pull,
-  open,
-  ...row
-}: {
-  readonly at: string | undefined;
-  readonly face: ReactNode;
-  readonly onOpen: (from: HTMLElement) => void;
-  readonly title: string;
-  readonly appId: string;
-  readonly mateName: string | undefined;
-  readonly pull: NonNullable<ComponentProps<typeof ChangeRow>["pull"]>;
-  readonly open: boolean;
-}) {
-  const standing = useMarkedLine(appId, open ? flowStandingLine(pull) : undefined);
-  return (
-    <ChangeRow
-      {...row}
-      // A merged change waiting for a release is calm: its row says no word.
-      line={open ? changeRowLine(mateName, standing?.words ?? "Open") : undefined}
-      open={open}
-      pull={pull}
-      standing={standing}
-    />
-  );
 }

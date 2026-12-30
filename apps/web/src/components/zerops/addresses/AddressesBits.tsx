@@ -1,8 +1,7 @@
 /**
- * The addresses page's small shared pieces: a section and the groups in it, a row, a state's
- * pill, the stages of an address's way to answering, and a confirm prompt.
+ * The addresses page's small shared pieces: a section and the groups in it, a state's pill, the stages of an address's way to answering, and a confirm prompt.
  */
-import { CheckIcon, ChevronRightIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
@@ -10,11 +9,9 @@ import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
-import { Row } from "../../ui/row";
 import { Section } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
 import type { AddressWrite, FaceTone } from "./addresses.logic";
-import { RealName as KitRealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 
 /** What every part of the page reads: whose place, what is under way, and how to write. */
@@ -101,41 +98,6 @@ export function AddressesGroup({
 /** What a group holds under its rows, on the rows' own text edge: a prompt, a guide, a line. */
 export function GroupBody({ children }: { readonly children: ReactNode }) {
   return <div className="grid gap-2 px-3 pb-3">{children}</div>;
-}
-
-/** A host opens its site, or leads to its setup while it waits on DNS. */
-export function AddressHostRow({
-  host,
-  url,
-  line,
-  onOpen,
-}: {
-  readonly host: string;
-  readonly url?: string | undefined;
-  readonly line?: ReactNode;
-  readonly onOpen?: (() => void) | undefined;
-}) {
-  const row = { line, size: "sm", title: host } as const;
-  if (url !== undefined) return <Row {...row} externalHref={url} />;
-  if (onOpen !== undefined)
-    return (
-      <Row
-        {...row}
-        meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-        pressable
-        render={<button aria-haspopup="dialog" onClick={onOpen} type="button" />}
-      />
-    );
-  return <Row {...row} />;
-}
-
-/** A real thing's own name (a hostname, an address) in the mono face, in the ink around it. */
-export function RealName({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="min-w-0 truncate">
-      <KitRealName>{children}</KitRealName>
-    </span>
-  );
 }
 
 /** Where a stage of a journey stands: behind, the person's move, Zerops's move, refused, ahead. */

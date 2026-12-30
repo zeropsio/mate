@@ -61,8 +61,8 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
   expect(finch.here).toContain("Harbor shop");
 });
 
-// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | data-zerops-surface="project-back" → data-zerops-surface="project-gone"
-it("SNP5: The project page is a signpost with no title row: no title, no Board press, no trail, no tab row and no way back; a part opened from it carries one press back to the project.", async () => {
+// witness: apps/web/src/components/settingsNext/PageTop.tsx | return <PageHeader actions={press} back={back} tag={by} title={name} />; → return <PageHeader actions={press} tag={by} title={name} />;
+it("SNP5: The project page is a signpost with no title row: no title, no Board press, no trail, no tab row and no way back; a page opened from it carries one press back to the project, on its own line.", async () => {
   const head = (container: HTMLElement) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
@@ -70,8 +70,8 @@ it("SNP5: The project page is a signpost with no title row: no title, no Board p
       trails: surface?.querySelectorAll('[aria-label="Breadcrumb"]').length,
       boardLinks: surface?.querySelectorAll('a[href$="/board"]').length,
       tabRows: surface?.querySelectorAll('[aria-label="Project tabs"]').length,
-      back: [...(surface?.querySelectorAll('[data-zerops-surface="project-back"]') ?? [])].map(
-        (press) => press.getAttribute("href"),
+      back: [...(surface?.querySelectorAll('[data-slot="page-header-back"]') ?? [])].map((press) =>
+        press.getAttribute("href"),
       ),
     };
   };
@@ -82,16 +82,15 @@ it("SNP5: The project page is a signpost with no title row: no title, no Board p
     tabRows: 0,
     back: [],
   });
-  expect((await drawn("code-kettle", head)).back).toEqual([
+  expect((await drawn("place-kettle", head)).back).toEqual([
     expect.stringMatching(/^\/group\/[^/]+\/settings$/),
   ]);
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "mates" && search.mate !== undefined ? ( → {tab === "mates" && search.mate !== undefined && search.mate === "" ? (
-it("SNP6: A Mate's page stands under the project's pill with its way back to the project, and its sub-pages open in that column with a trail back to the Mate.", async () => {
+it("SNP6: A Mate's page stands under the project's pill, and its sub-pages open in that column with a trail back to the Mate.", async () => {
   const tabs = (container: HTMLElement) => ({
     head: pill(container).here,
-    back: container.querySelector('[data-zerops-surface="project-back"]')?.textContent,
   });
   const mate = await drawn("mate-harbor", (container) => ({
     ...tabs(container),
@@ -101,7 +100,6 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
   }));
   expect(mate).toEqual({
     head: expect.stringContaining("Harbor shop"),
-    back: "Harbor shop",
     finch: true,
   });
   const tools = await drawn("mate-harbor-tools", (container) => ({
@@ -114,8 +112,7 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
   }));
   expect(tools).toEqual({
     head: expect.stringContaining("Harbor shop"),
-    back: "Harbor shop",
-    trail: ["Finch", "Tools"],
+    trail: ["Finch", "Agents"],
   });
 });
 

@@ -189,7 +189,6 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
 it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
     line: "Its Zerops project, services and data go with it",
-    open: "Remove Demo…",
     going: "Being removed",
     name: "Demo",
     words: {
@@ -226,7 +225,6 @@ it("CDS-STAGE-REMOVAL-NAME: a Stage's removal names it as its page does, never b
   expect(
     stageRemovalSaid({ name: "stage", project: undefined, deleteProject: true }),
   ).toMatchObject({
-    open: "Remove Stage…",
     name: "Stage",
     going: "Being removed",
   });

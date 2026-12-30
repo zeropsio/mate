@@ -1,16 +1,13 @@
 /**
  * Each place's page as its owners answer it: the addresses (`placePage`), services and their use
  * (`placeServices`), cost (`placeSpend`) and Vault count, for the projects production showed on
- * 2026-12-09, and each place card's
- * footer on Places. Flows import these; none computes an answer.
+ * 2026-12-09. Flows import these; none computes an answer.
  */
 import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { fixtureDns } from "@t3tools/client-runtime/data/projections/place/__fixtures__/domainDns";
 
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
-import type { PlaceFooterFacts } from "~/components/settingsNext/places/PlacesView";
 
-import type { PlaceRowsRecord } from "./project-places.fixtures";
 import type { PlaceWorkKey } from "./project-place-work.fixtures";
 
 const IPS = { v6: "2a02:e00:ffec:3a::1", sharedV4: "185.215.164.100", zoneHasSharedV4: false };
@@ -124,7 +121,8 @@ export interface PlacePageRecord {
     readonly rows: ReadonlyArray<BandServiceRow>;
     readonly cents: number | undefined;
   };
-  readonly vault: string;
+  /** How many values its vault holds. */
+  readonly vault: number;
 }
 
 export const placePageRecords = {
@@ -144,12 +142,12 @@ export const placePageRecords = {
       service("db", "PostgreSQL 17", "data", usage(0.05, 0.31, 0.4), 980),
       core(70),
     ),
-    vault: "4 values",
+    vault: 4,
   },
   "xyz-production": {
     addresses: read([address("app-44f8-3000.prg1.zerops.app", "app", false)]),
     services: services(service("app", "Node.js 22", "runtime", usage(0.02, 0.46, 0.1), 210)),
-    vault: "No values yet",
+    vault: 0,
   },
   "p2team-production": {
     addresses: read(
@@ -164,7 +162,7 @@ export const placePageRecords = {
       ],
     ),
     services: services(service("app", "Static 1.0", "static", usage(0.01, 0.05, 0.02), 140)),
-    vault: "2 values",
+    vault: 2,
   },
   "nursery-stage": {
     addresses: read([address("app-616b-3000.prg1.zerops.app", "app", false)]),
@@ -173,22 +171,22 @@ export const placePageRecords = {
       service("cache", "Valkey 7.2", "data", usage(0.02, 0.12, 0.05), 217),
       service("db", "PostgreSQL 18", "data", usage(0.05, 0.3, 0.4), 369),
     ),
-    vault: "4 values",
+    vault: 4,
   },
   "teashop-production": {
     addresses: read([]),
     services: services(core(70)),
-    vault: "No values yet",
+    vault: 0,
   },
   "p2red-production": {
     addresses: read([]),
     services: services(service("app", "Node.js 22", "runtime", usage(0, 0.02, 0.01), 22)),
-    vault: "No values yet",
+    vault: 0,
   },
   "p2red-stage": {
     addresses: read([]),
     services: services(service("app", "Node.js 22", "runtime", usage(0, 0.02, 0.01), 22)),
-    vault: "No values yet",
+    vault: 0,
   },
 } satisfies Readonly<Record<string, PlacePageRecord>>;
 
@@ -254,28 +252,5 @@ export const placeWorkAnswers: Partial<Record<PlaceWorkKey, Partial<PlacePageRec
       }),
       core(70),
     ),
-  },
-};
-
-/** Each place card's footer on Places, by its row's id. */
-export const placeFooterRecords: Partial<
-  Record<PlaceRowsRecord, Readonly<Record<string, PlaceFooterFacts>>>
-> = {
-  nursery: {
-    "nursery-production": { facts: ["2 services", "4 Vault values"], cents: 2170 },
-    "nursery-stage": { facts: ["2 services", "4 Vault values"], cents: 935 },
-    dev: { facts: [], cents: 4844 },
-  },
-  p2team: {
-    "p2team-production": { facts: ["1 service", "2 Vault values"], cents: 140 },
-    dev: {
-      facts: ["Mate computers $2.12", "Model tokens at least $1.00"],
-      cents: 312,
-      atLeast: true,
-    },
-  },
-  xyz: {
-    "xyz-production": { facts: ["1 service", "No Vault values"], cents: 210 },
-    "xyz-stage": { facts: ["1 service", "No Vault values"], cents: 96 },
   },
 };

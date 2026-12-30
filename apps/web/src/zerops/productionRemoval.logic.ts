@@ -6,8 +6,6 @@
  * reader's list holds it: it is what serves the application's people.
  */
 export const PRODUCTION_REMOVAL_WORDS = {
-  section: "Production",
-  row: "Remove",
   /** Production's row on the project while HQ removes it. */
   removing: "Being removed",
 } as const;
@@ -29,7 +27,6 @@ export function productionRemovalSaid(production: {
     line: production.deleteProject
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
-    open: "Remove Production…",
     // Its page's Remove row says the one word its head and its row on the project say (§1).
     going: PRODUCTION_REMOVAL_WORDS.removing,
     name: production.project ?? "Production",

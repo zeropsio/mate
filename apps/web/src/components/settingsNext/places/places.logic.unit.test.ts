@@ -1,25 +1,10 @@
-// @vitest-environment happy-dom
-
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import type {
-  PlaceAddresses,
-  PlaceResources,
-  PlaceRowRead,
-} from "@t3tools/client-runtime/data/projections/place";
-import { legacyStateElement, stateElement } from "~/design/mount";
-import { ProjectHome } from "~/design/project-home.flow";
-import { projectHomeFixtures } from "~/design/project-home.fixtures";
-import place from "~/design/project-place.flow";
+import type { PlaceResources, PlaceRowRead } from "@t3tools/client-runtime/data/projections/place";
 import { placeRowsFixtures } from "~/design/project-places.fixtures";
-import { usePlaceSheet } from "~/zerops/placeSheet";
 
 import {
   bandServiceRows,
-  placeParts,
   placeRowOf,
   placeSubPage,
   withContainersWhy,
@@ -27,57 +12,8 @@ import {
   type BandServiceRow,
 } from "./places.logic";
 
-/** Places of the kettle project as its owner sees them, with the press of `press` after. */
-async function kettlePlaces(press: (container: HTMLElement) => Promise<void>) {
-  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-    configurable: true,
-    value: true,
-  });
-  const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
-  try {
-    const { props, evidence, route } = projectHomeFixtures["places-kettle"];
-    await act(() => {
-      root.render(legacyStateElement(createElement(ProjectHome, props), evidence, route));
-    });
-    await press(container);
-    return props.groupId;
-  } finally {
-    usePlaceSheet.getState().close();
-    await act(() => root.unmount());
-    container.remove();
-    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
-    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  }
-}
-
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onAdd={offers.addStage ? () => openAddStage(groupId) : undefined} → onAdd={!offers.addStage ? () => openAddStage(groupId) : undefined}
-it("SNL2: Places offers Stage setup only to people who can change the project structure.", async () => {
-  let offered = false;
-  await kettlePlaces(async (container) => {
-    offered = container.querySelector('[data-place-row="stage"] button') !== null;
-  });
-  expect(offered).toBe(true);
-});
-
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onAdd={offers.addStage ? () => openAddStage(groupId) : undefined} → onAdd={offers.addStage ? () => openAddStage("") : undefined}
-it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens another project's sheet, or leaves Places", async () => {
-  let asked: unknown;
-  let stays = false;
-  const groupId = await kettlePlaces(async (container) => {
-    const placesTab = container.querySelector("[data-settings-places]");
-    const addStage = container.querySelector<HTMLButtonElement>('[data-place-row="stage"] button');
-    await act(() => addStage?.click());
-    asked = usePlaceSheet.getState().asked;
-    stays = placesTab !== null && container.querySelector("[data-settings-places]") === placesTab;
-  });
-  expect(asked).toEqual({ groupId, place: "stage" });
-  expect(stays).toBe(true);
-});
-
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
-it("SNL12: A place's Addresses or Vault page waits only while the places are read and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
+it("SNL12: A place's Domains or Vault page waits only while the places are read and leads to the project once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
   const listed = placeRowsFixtures.p2team.rows;
   expect(placeSubPage("reading", [], "p2team-production").kind).toBe("reading");
   expect(placeSubPage("known", listed, "p2team-production").kind).toBe("known");
@@ -126,18 +62,6 @@ it("SNL18: A place's page heads its services with each one's 30 days' cost and t
   expect(refused.map(({ name, cents, usage }) => [name, cents, usage !== undefined])).toEqual([
     ["app", undefined, true],
   ]);
-});
-
-// witness: apps/web/src/components/settingsNext/ResourceMeters.tsx | <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} /> → <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />{figures}
-it("SNL25: A place's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, the head repeats per service, or a row opens nothing", () => {
-  const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(stateElement(place, "nursery-place-production"));
-  const app = container.querySelector('[data-place-service="app"]');
-  expect(container.querySelectorAll("[data-place-services-head]").length).toBe(1);
-  expect(app?.tagName).toBe("A");
-  expect(app?.getAttribute("href")).toContain("app");
-  expect(app?.querySelector('[role="meter"][aria-label="RAM 0.21 of 0.5 GB"]')).not.toBeNull();
-  expect(app?.textContent).not.toContain("0.21");
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | shown.has(service.serviceId) || service.cents === 0 → shown.has(service.serviceId)
@@ -240,135 +164,6 @@ it("SNL32: A link that knows only a place's HQ environment opens that place's pa
     kind: "known",
     projectId: "zerops-production",
   });
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (address.state === "off") continue; → if (address.state === "pending") continue;
-it("SNL-PARTS: A place's addresses stand by part, each part once with every address it answers at: a stopped part wears the stopped mark and word, an address says its own state only while it does not answer yet, and a part whose Zerops address is off lists no address; breaks: a part with six domains is six rows, a stopped part reads as running, or the host of an address that is off is offered as a link", () => {
-  const address = (
-    service: string,
-    host: string,
-    over: Partial<PlaceAddresses["addresses"][number]> = {},
-  ): PlaceAddresses["addresses"][number] => ({
-    service,
-    serviceId: `svc-${service}`,
-    port: 3000,
-    url: `https://${host}`,
-    host,
-    ownDomain: false,
-    state: "live",
-    answers: "serves",
-    open: true,
-    ...over,
-  });
-  const waiting = { open: false, state: "pending", ownDomain: true } as const;
-  const parts = placeParts({
-    addresses: [
-      address("app", "shop.example", { ownDomain: true }),
-      address("app", "www.shop.example", waiting),
-      address("app", "app-1.zerops.app"),
-      address("worker", "worker-1.zerops.app", { answers: "stopped", open: false }),
-      address("status", "status-1.zerops.app", { open: false, state: "pending" }),
-      address("api", "api-1.zerops.app", { open: false, state: "off" }),
-    ],
-    domains: [
-      { domainName: "shop.example", face: "live" },
-      { domainName: "www.shop.example", face: "dns" },
-    ] as unknown as PlaceAddresses["domains"],
-  });
-  expect(
-    parts.map(({ name, mark, words, lines, off }) => [
-      name,
-      mark,
-      words,
-      lines.map(({ host, standing, waiting }) => [host, standing?.word, waiting !== undefined]),
-      off,
-    ]),
-  ).toEqual([
-    [
-      "app",
-      "running",
-      undefined,
-      [
-        ["shop.example", undefined, false],
-        ["www.shop.example", "Waiting for your DNS", true],
-        ["app-1.zerops.app", undefined, false],
-      ],
-      false,
-    ],
-    ["worker", "stopped", "Stopped", [["worker-1.zerops.app", undefined, false]], false],
-    ["status", "running", undefined, [["status-1.zerops.app", "Turning on", false]], false],
-    ["api", "running", undefined, [], true],
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | address.host.startsWith(`${domainName}/`) → false
-it("SNL-PARTSPATH: An address on a path of a domain that waits for its records says so, and the domain lists its records once, at its first address; breaks: an API on /api of a new domain says only that it is being added, with no record to add anywhere", () => {
-  const at = (service: string, host: string) => ({
-    service,
-    serviceId: `svc-${service}`,
-    port: 3000,
-    url: `https://${host}`,
-    host,
-    ownDomain: true,
-    state: "pending" as const,
-    answers: "serves" as const,
-    open: false,
-  });
-  const domains = [
-    { domainName: "shop.example", face: "dns" },
-  ] as unknown as PlaceAddresses["domains"];
-  const lines = (addresses: PlaceAddresses["addresses"]) =>
-    placeParts({ addresses, domains }).flatMap((part) =>
-      part.lines.map(({ host, standing, waiting }) => [
-        host,
-        standing?.word,
-        waiting !== undefined,
-      ]),
-    );
-  expect(lines([at("api", "shop.example/api")])).toEqual([
-    ["shop.example/api", "Waiting for your DNS", true],
-  ]);
-  expect(lines([at("app", "shop.example"), at("api", "shop.example/api")])).toEqual([
-    ["shop.example", "Waiting for your DNS", true],
-    ["shop.example/api", "Waiting for your DNS", false],
-  ]);
-  expect(lines([at("other", "shop.example.org")])).toEqual([["shop.example.org", "Adding", false]]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | readers.includes(service) → readers.includes("")
-it("SNL-PARTSLACK: On a Stage that misses a value, a service that reads it is marked so, and restarting once it was given, while its other services keep their mark; breaks: a green dot stands beside a web that answers 503", () => {
-  const address = (service: string) => ({
-    service,
-    serviceId: `svc-${service}`,
-    port: 3000,
-    url: `https://${service}.zerops.app`,
-    host: `${service}.zerops.app`,
-    ownDomain: false,
-    state: "live" as const,
-    answers: "serves" as const,
-    open: true,
-  });
-  const marks = (restarting: boolean) =>
-    placeParts(
-      { addresses: [address("web"), address("docs")], domains: [] },
-      {
-        missing: [
-          {
-            id: "shared:SMTP_KEY",
-            key: "SMTP_KEY",
-            scope: "shared",
-            holder: null,
-            readers: ["web"],
-          },
-        ],
-        restarting,
-      },
-    ).map(({ mark, words }) => [mark, words]);
-  expect(marks(false)).toEqual([
-    ["unknown", "Missing a value"],
-    ["running", undefined],
-  ]);
-  expect(marks(true)[0]).toEqual(["busy", "Restarting"]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | listed.has(stop.serviceId) → !listed.has(stop.serviceId)

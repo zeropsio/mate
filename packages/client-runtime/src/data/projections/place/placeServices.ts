@@ -85,6 +85,7 @@ export function placeResourcesOf(snapshot: ProjectTopologySnapshot): PlaceResour
         usage,
         scaling: serviceScaling(service),
         single: service.scaling?.containers?.max === 1,
+        trend: trendOf(service),
       },
     ];
   });

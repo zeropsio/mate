@@ -1,84 +1,117 @@
-import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
-import { useNavigate } from "@tanstack/react-router";
+import type { PlaceRowsRead } from "@t3tools/client-runtime/data/projections/place";
+import type { ReactElement } from "react";
 
 import { Loading } from "~/components/ui/loading";
-import { Text } from "~/components/ui/text";
+import { PageBody } from "~/components/ui/page";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useAccountDataOptional } from "~/zerops/accountData";
 
-import { SettingsSubPage } from "../SettingsSubPage";
+import { PageTop } from "../PageTop";
+import { PlacePageLink } from "../SettingsSubPage";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
-import { valuesPageLine, ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
-import type { placeSubPage } from "./places.logic";
+import { ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
+import { ToProject } from "./PlacePage";
+import { placePageName, placeSubPage } from "./places.logic";
+import { PlaceSettingsPage } from "./PlaceSettingsPage";
 
-// Addresses is named as a tile's *N more* names where it leads.
-const TITLES = {
-  addresses: CHANGE_SITES_WORDS.addressesHome,
-  vault: "Vault",
-  settings: "Settings",
-} satisfies Record<PlaceSubPageId, string>;
-
-/** A place's Addresses or Vault as a page under Places, its trail leading back to the place. */
+/**
+ * A place's Domains, Vault or Settings as a page under its place: its name and the way back to the
+ * place on its one line. A place that is not there leads to the project's page.
+ */
 export function PlaceSubPage({
   groupId,
   place,
-  page,
+  rows,
   sub,
   addresses,
 }: {
   readonly groupId: string;
   /** The place's key in the URL (`placeAnswers`). */
   readonly place: string;
-  readonly page: ReturnType<typeof placeSubPage>;
+  readonly rows: PlaceRowsRead;
   readonly sub: PlaceSubPageId;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
-  const navigate = useNavigate();
   const orgId = useAccountDataOptional()?.orgId ?? null;
+  if (sub === "settings") return <PlaceSettingsPage groupId={groupId} place={place} rows={rows} />;
+  const page = placeSubPage(rows.read, rows.rows, place);
+  if (page.kind === "missing") return <ToProject groupId={groupId} />;
+  const back = (
+    <PlacePageLink groupId={groupId} place={page.kind === "known" ? page.projectId : place} />
+  );
+  const name = page.kind === "known" ? page.row.name : undefined;
+  return sub === "addresses" ? (
+    <PlaceDomains addresses={addresses} back={back} name={name} orgId={orgId} page={page} />
+  ) : (
+    <PlaceVault back={back} name={name} orgId={orgId} page={page} />
+  );
+}
+
+type KnownPage = Extract<ReturnType<typeof placeSubPage>, { readonly kind: "known" }>;
+type ShownPage = KnownPage | { readonly kind: "reading" };
+
+/** A place's domains, every address by the part it reaches, with *Add a domain* on its line. */
+function PlaceDomains({
+  orgId,
+  page,
+  name,
+  back,
+  addresses,
+}: {
+  readonly page: ShownPage;
+  readonly name: string | undefined;
+  readonly back: ReactElement;
+  readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  readonly orgId: string | null;
+}) {
+  const title = name === undefined ? undefined : placePageName(name, "domains");
+  if (orgId === null || page.kind !== "known" || title === undefined)
+    return (
+      <PageBody>
+        <PageTop back={back} name={title} />
+        <Loading count={3} label="Reading domains" shape="rows" />
+      </PageBody>
+    );
+  return (
+    <PlaceAddressesPage
+      domain={addresses.domain}
+      intent={addresses.intent}
+      orgId={orgId}
+      place={{
+        name: page.row.name,
+        kind: page.row.kind === "production" ? "production" : "stage",
+      }}
+      projectId={page.projectId}
+      top={{ name: title, back }}
+    />
+  );
+}
+
+/** A place's vault: its values by whom they reach. */
+function PlaceVault({
+  orgId,
+  page,
+  name,
+  back,
+}: {
+  readonly page: ShownPage;
+  readonly name: string | undefined;
+  readonly back: ReactElement;
+  readonly orgId: string | null;
+}) {
   const known = page.kind === "known" ? page : undefined;
   const scope =
-    sub === "vault" && orgId !== null && known !== undefined
-      ? { orgId, projectId: known.projectId }
-      : null;
+    orgId !== null && known !== undefined ? { orgId, projectId: known.projectId } : null;
   const vault = useProjectVault(scope?.projectId ?? null);
   const values = useValues(scope, vault);
-  const trail = [
-    {
-      label: known?.row.name ?? "Places",
-      onClick: () =>
-        void navigate({
-          to: "/group/$groupId/settings",
-          params: { groupId },
-          search: known === undefined ? { tab: "places" } : { tab: "places", place },
-        }),
-    },
-    { label: TITLES[sub] },
-  ];
   return (
-    <SettingsSubPage
-      line={sub === "vault" && known !== undefined ? valuesPageLine(values.kind) : undefined}
-      trail={trail}
-    >
-      {page.kind === "missing" ? (
-        <Text render={<p />} variant="description">
-          This place is not here: it was deleted, or your Zerops role does not read it.
-        </Text>
-      ) : orgId === null || known === undefined ? (
-        <Loading count={3} label={`Reading ${TITLES[sub]}`} shape="rows" />
-      ) : sub === "addresses" ? (
-        <PlaceAddressesPage
-          domain={addresses.domain}
-          intent={addresses.intent}
-          orgId={orgId}
-          place={{
-            name: known.row.name,
-            kind: known.row.kind === "production" ? "production" : "stage",
-          }}
-          projectId={known.projectId}
-        />
+    <PageBody data-place-vault="">
+      <PageTop back={back} name={name === undefined ? undefined : placePageName(name, "vault")} />
+      {orgId === null || known === undefined ? (
+        <Loading count={3} label="Reading values" shape="rows" />
       ) : (
         <ValuesVaultBody kind={values.kind}>
           <ProjectVaultPanel
@@ -90,6 +123,6 @@ export function PlaceSubPage({
           />
         </ValuesVaultBody>
       )}
-    </SettingsSubPage>
+    </PageBody>
   );
 }

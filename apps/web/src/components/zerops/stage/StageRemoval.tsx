@@ -1,6 +1,6 @@
 /**
- * A Stage's removal on its own page, as a project's Delete stands on its page: one row that says
- * what goes, its red *Remove …* that opens the app's delete dialog (`ZeropsDeleteDialog`) with
+ * A Stage's removal on its settings page: one row of its card that says what goes, its red
+ * *Remove…* that opens the app's delete dialog (`ZeropsDeleteDialog`) with
  * what goes and what stays, its name typed, and HQ's refusal under
  * the dialog's press; while HQ removes it, the row says so. A Stage holding its own Mate has the
  * same row and dialog: the dialog says that Mate goes with it, and its press deletes that Mate,
@@ -10,14 +10,11 @@ import { mateGoing } from "@t3tools/client-runtime/data";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { useOwnMateDelete } from "~/components/zerops/mateActions/useMateActions";
 import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
-import { STAGE_REMOVAL_WORDS, stageRemovalSaid } from "~/zerops/stage.logic";
+import { stageRemovalSaid } from "~/zerops/stage.logic";
+import { PageRow } from "~/components/settingsNext/pageRows";
 import { useDeletionWaitsOnName } from "~/zerops/useZeropsMateOwners";
 import { useStageRemoval, type StageRemovalFacts } from "~/zerops/useStageRemoval";
 
@@ -90,28 +87,25 @@ export function StageRemovalView({
 }) {
   const said = stageRemovalSaid(stage);
   return (
-    <Section data-stage-removal="" title={STAGE_REMOVAL_WORDS.section}>
-      <Card size="rows">
-        <List>
-          <Row
-            control={
-              <Button disabled={going} onClick={onAsk} size="sm" variant="destructive-ghost">
-                {said.open}
-              </Button>
-            }
-            controlStays
-            line={going ? said.going : said.line}
-            lineWraps
-            size="sm"
-            title={STAGE_REMOVAL_WORDS.row}
-          />
-        </List>
-      </Card>
-      {failed === undefined ? null : (
-        <Text render={<p />} role="alert" variant="error">
-          {failed}
-        </Text>
-      )}
+    <div data-stage-removal="">
+      <PageRow
+        below={
+          failed === undefined ? undefined : (
+            <Text render={<p />} role="alert" variant="error">
+              {failed}
+            </Text>
+          )
+        }
+        end={
+          <span className="-me-2.5 flex">
+            <Button disabled={going} onClick={onAsk} size="sm" variant="destructive-ghost">
+              Remove…
+            </Button>
+          </span>
+        }
+        line={going ? said.going : said.line}
+        title={`Remove ${said.name}`}
+      />
       <ZeropsDeleteDialog
         error={refused ?? null}
         held={held}
@@ -126,6 +120,6 @@ export function StageRemovalView({
         subject="Stage"
         words={said.words}
       />
-    </Section>
+    </div>
   );
 }

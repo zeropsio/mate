@@ -1,7 +1,6 @@
 import type { StageLacks } from "@t3tools/client-runtime/zerops/stageLacks";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
-import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { ReleaseValueRows } from "~/components/zerops/review/ZeropsReleasePlan";
@@ -9,9 +8,13 @@ import { notRestartedWords, restartingWords } from "~/components/zerops/vault/re
 import { valueStands } from "~/zerops/releaseSheet.logic";
 import { useStageValues, type StageValueSteps } from "~/zerops/useStageValues";
 
+import { PageRow } from "../pageRows";
+import { RunMark } from "./PlaceRuns";
+
 /**
- * The values a Stage misses, each filled in here with the person's own Zerops access; HQ then
- * restarts the services that read it. Whoever may not change the Stage reads who can.
+ * The values a Stage misses, as the first row of its list: how many, and under it each one's field,
+ * filled in here with the person's own Zerops access; HQ then restarts the services that read it.
+ * Whoever may not change the Stage reads who can.
  */
 export function StageValues({
   projectId,
@@ -25,7 +28,7 @@ export function StageValues({
   return <StageValuesView lacks={lacks} name={name} values={useStageValues(projectId, lacks)} />;
 }
 
-/** `StageValues` over its answers: pure, so the design states draw it with fixtures. */
+/** `StageValues` over its answers: pure. */
 export function StageValuesView({
   name,
   lacks,
@@ -46,18 +49,23 @@ export function StageValuesView({
       : readers.length === 0 || taken
         ? undefined
         : `Saving restarts ${listWords(readers)}.`;
+  const count = lacks.missing.length;
   return (
-    <Card data-zerops-surface="stage-values" size="rows">
-      <div className="grid min-w-0 gap-2 px-3.5 py-2.5">
-        <ReleaseValueRows values={{ steps: values.steps, stage: name, onSave: values.onSave }} />
-        {values.unrestarted !== undefined ? (
-          <Failure cause={notRestartedWords(values.unrestarted)} role="alert" size="line" />
-        ) : note === undefined ? null : (
-          <Text render={<p />} variant="meta">
-            {note}
-          </Text>
-        )}
-      </div>
-    </Card>
+    <PageRow
+      below={
+        <div className="grid min-w-0 gap-2" data-zerops-surface="stage-values">
+          <ReleaseValueRows values={{ steps: values.steps, stage: name, onSave: values.onSave }} />
+          {values.unrestarted !== undefined ? (
+            <Failure cause={notRestartedWords(values.unrestarted)} role="alert" size="line" />
+          ) : note === undefined ? null : (
+            <Text render={<p />} variant="meta">
+              {note}
+            </Text>
+          )}
+        </div>
+      }
+      lead={<RunMark tone={restarting ? undefined : "warning"} />}
+      title={oneOrMany(count, "It misses a value", `It misses ${String(count)} values`)}
+    />
   );
 }
