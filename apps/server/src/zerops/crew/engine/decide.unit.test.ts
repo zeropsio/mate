@@ -4954,6 +4954,8 @@ const setupFailed = (cause: string) =>
 const NO_PACKAGE = setupFailed("no package.json in this copy");
 
 const MAIN_HEAD = "a".repeat(40);
+const branchFetch = (host: string) =>
+  expect.arrayContaining(["git", host, "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"]);
 const startOnMain = (w: CrewWorld) =>
   w.tell({ _tag: "Press", press: { _tag: "start", ...OPTIONS }, door: { refusal: null } });
 
@@ -4974,7 +4976,7 @@ it.effect(
       expect([answer, onDraft.moves, onDraft.zcp[0]]).toEqual([
         { kind: "reset" },
         ["reset --keep"],
-        ["git", "apppool-1", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"],
+        branchFetch("apppool-1"),
       ]);
       w.settle("crew.tree.start", "apppool-1", { kind: "reset" });
       expect(w.state.run?.state).toBe("running");
@@ -5223,9 +5225,24 @@ it.effect(
       const w = devStartOnMain();
       const rig = { ...draftRig({ head: COMMIT, outside: [COMMIT] }), fetched: MAIN_HEAD };
       yield* runDraftEffect(w, "crew.tree.start", "appdev", rig);
-      expect([rig.zcp[0], rig.tree.head]).toEqual([
-        ["git", "appdev", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"],
-        MAIN_HEAD,
+      expect([rig.zcp[0], rig.tree.head]).toEqual([branchFetch("appdev"), MAIN_HEAD]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | "--no-tags", → "--tags",
+it.effect(
+  "CD-BRANCHTAGS: Fetching every branch leaves the copy's tags alone so a remote tag cannot invalidate a discard confirmation",
+  () =>
+    Effect.gen(function* () {
+      const rig = { ...draftRig({ head: MAIN_HEAD }), fetched: MAIN_HEAD };
+      yield* runDraftEffect(devStartOnMain(), "crew.tree.start", "appdev", rig);
+      expect(rig.zcp[0]).toEqual([
+        "git",
+        "appdev",
+        "fetch",
+        "--no-tags",
+        "origin",
+        "+refs/heads/*:refs/remotes/origin/*",
       ]);
     }),
 );
@@ -5282,12 +5299,7 @@ it.effect(
         [answer, settled.moves, settled.checkout.branch, settled.zcp],
         [refused, holding.moves, holding.checkout.branch],
       ]).toEqual([
-        [
-          { kind: "already-there" },
-          ["switch main"],
-          "first-page",
-          [["git", "appdev", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"]],
-        ],
+        [{ kind: "already-there" }, ["switch main"], "first-page", [branchFetch("appdev")]],
         [{ kind: "other-branch", branch: "main" }, [], "main"],
       ]);
     }),

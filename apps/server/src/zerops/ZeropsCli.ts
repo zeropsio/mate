@@ -981,6 +981,7 @@ export const make = (options: ZeropsCliOptions) =>
           "git",
           alias,
           "fetch",
+          "--no-tags",
           "origin",
           "+refs/heads/*:refs/remotes/origin/*",
         ]),
