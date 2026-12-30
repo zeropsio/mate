@@ -628,10 +628,14 @@ export function createPhotoScreen(
   const compose = (w: number, h: number, v: ScreenView, clip: [number, number, number, number]) => {
     let [cur, next] = targets(w, h);
     gl.viewport(0, 0, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, cur.fb);
+    // Both wiped: each layer draws only inside the clip, so whichever ends up the result must hold
+    // nothing outside it (one layer ends in the second target, and it held the last frame).
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const t of [cur, next]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(clip[0], clip[1], clip[2], clip[3]);
     gl.useProgram(layerProg.p);
@@ -852,6 +856,12 @@ export function createPhotoScreen(
         const y0 = Math.max(0, s.box.y0 - pad);
         const w = Math.min(t.w, s.box.x1 + pad) - x0;
         const h = Math.min(t.h, s.box.y1 + pad) - y0;
+        if (w <= 0 || h <= 0) {
+          // The stroke fell off the layer: nothing to take.
+          gl.deleteFramebuffer(s.maskFb);
+          gl.deleteTexture(s.mask);
+          return null;
+        }
         const pixels = new Uint8Array(w * h * 4);
         // A layer's framebuffer rows are its rows from the top, so this reads top first.
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
