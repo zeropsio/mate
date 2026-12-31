@@ -198,7 +198,12 @@ const DesignCopy = Schema.Struct({
          * null); or its write of a page of the design not taken for what it names (`why`).
          */
         web: Schema.optionalKey(
-          Schema.Struct({ page: Schema.String, why: Schema.NullOr(Schema.String) }),
+          Schema.Struct({
+            page: Schema.String,
+            why: Schema.NullOr(Schema.String),
+            /** Saved in the design's folder, not in its copy. */
+            folder: Schema.optionalKey(Schema.Literal(true)),
+          }),
         ),
         /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */
         wroteGone: Schema.optionalKey(

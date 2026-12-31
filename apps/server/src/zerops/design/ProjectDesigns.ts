@@ -2714,10 +2714,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // left where it lies, and its agent told once by its contents. Written over a page of
         // the design, that page stands as it was and the write is told as not taken.
         const web =
-          person === undefined &&
-          (copy !== undefined || writer !== undefined) &&
-          now.text !== null &&
-          isPageFile(file)
+          person === undefined && now.text !== null && isPageFile(file)
             ? savedWebPage(now.text)
             : null;
         if (web !== null) {
@@ -2729,7 +2726,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               who: [],
               cut: false,
               removal: false,
-              web: { page: file, why: record.folder[file] === undefined ? null : web },
+              web: {
+                page: file,
+                why: record.folder[file] === undefined ? null : web,
+                ...(copy === undefined ? { folder: true as const } : {}),
+              },
             };
             if (copy !== undefined) notIn[`web:${file}`] = word;
             else folderKept.set(to, { ...folderKept.get(to), [`web:${file}`]: word });

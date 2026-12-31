@@ -1231,3 +1231,57 @@ it.live(
     }).pipe(Effect.provide(layer)),
   90_000,
 );
+
+/**
+ * c2 (asked by Ben) writes a web page it saved straight into the design's folder; c3, given Shop
+ * after, and the design's record: whether either holds it. `order`: of the call's end and the watch.
+ */
+const webPageInFolder = (order: Order) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    yield* mate.words("c2", "Look into app-designs/design/shop", AS_BEN);
+    const saved =
+      '<!doctype html><html><head><title>Example</title><link rel="stylesheet" href="https://example.com/site.css" /></head><body><h1>Example Inc</h1></body></html>\n';
+    yield* fs.writeFileString(`${folder}/saved.html`, saved);
+    yield* untilCallEnds(order);
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        { read: [], edited: [], written: [`${folder}/saved.html`] } as never,
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("2500 millis");
+    const told = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    yield* mate.words("c3", "Look at app-designs/design/shop", AS_BEN);
+    const record = JSON.parse(
+      yield* fs.readFileString(`${mate.ws}/state/design-records/shop.json`),
+    ) as {
+      readonly folder: Readonly<Record<string, unknown>>;
+    };
+    return {
+      inRecord: record.folder["saved.html"] !== undefined,
+      inOthersCopy: yield* fs.exists(`${mate.ws}/app-designs/.drawing/c3/design/shop/saved.html`),
+      told: told.includes(
+        "saved.html is a web page you saved, not a page of the design; it stays where you saved it and is not shown.",
+      ),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           person === undefined && now.text !== null && isPageFile(file) →           person === undefined && copy !== undefined && now.text !== null && isPageFile(file)
+it.live(
+  "DG-WEBPAGEINFOLDER: An agent's web page saved straight into the design's folder is no page of the design either: the design's record does not hold it, another conversation's copy is not given it, and its agent is told; with the watch before the call's end and after; breaks: a page an agent's script downloaded into the design's folder becomes a page on every canvas and in every copy",
+  () =>
+    Effect.gen(function* () {
+      const wanted = { inRecord: false, inOthersCopy: false, told: true };
+      assert.deepStrictEqual(
+        yield* Effect.forEach(ORDERS, webPageInFolder),
+        ORDERS.map(() => wanted),
+      );
+    }).pipe(Effect.provide(layer)),
+  90_000,
+);

@@ -2113,7 +2113,7 @@ export type KeptWord = {
    * A web page it saved (`savedWebPage`), no page of the design, left in its copy (`why` null); or
    * its write of a page of the design not taken for what that write names (`why`).
    */
-  readonly web?: { readonly page: string; readonly why: string | null };
+  readonly web?: { readonly page: string; readonly why: string | null; readonly folder?: true };
   /** A page it took away or moved was made again at that name by another (`remadeAfter`). */
   readonly remade?: Remade;
   /** A page it had changed that another took away (`goneWith`). */
@@ -2709,7 +2709,7 @@ export const keptLines = (
       if (web !== undefined)
         maker.push(
           web.why === null
-            ? `${web.page} is a web page you saved, not a page of the design; it stays in your copy and is not shown.`
+            ? `${web.page} is a web page you saved, not a page of the design; it stays ${web.folder === true ? "where you saved it" : "in your copy"} and is not shown.`
             : `Your write of ${web.page} was not taken: it names ${web.why}; fonts and scripts of a design are its own, see the guide.`,
         );
       if (along !== undefined)
