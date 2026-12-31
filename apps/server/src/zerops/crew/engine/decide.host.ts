@@ -40,7 +40,7 @@ import {
 import { askAgainForCopies, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
-import { leaveOldRefused, renewLeadWakes } from "./decide.run.ts";
+import { leaveOldRefused, renewLeadWakes, resumeRefused } from "./decide.run.ts";
 import { advanceMember } from "./decide.advance.ts";
 
 /**
@@ -337,6 +337,7 @@ export const appReadyForReview = (b: Builder, review: TaskRecord): boolean => {
 
 export const loginsChanged = (b: Builder, logins: ReadonlyArray<string>): void => {
   const changed = new Set(logins);
+  if (membersInOrder(b.state).some((member) => changed.has(member.login))) resumeRefused(b);
   for (const task of tasksInOrder(b.state)) {
     const member = b.state.members[task.owner];
     if (

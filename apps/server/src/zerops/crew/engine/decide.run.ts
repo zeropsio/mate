@@ -2139,6 +2139,16 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
 };
 
 /**
+ * A run a refused login paused goes on once its person answers the refusal: a sign-in, another
+ * account for the crewmate, their Try again. A login that refuses still pauses it again.
+ */
+export const resumeRefused = (b: Builder): void => {
+  const run = b.state.run;
+  if (run?.state === "paused" && run.reason === "refused")
+    resumeRun(b, { _tag: "resume", runId: run.id });
+};
+
+/**
  * A run's work is done by crewmates who take its pieces; its lead takes none. A crew with nobody
  * else (none at all, or its lead alone) has nobody to work a run.
  */

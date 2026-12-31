@@ -2116,6 +2116,59 @@ it("CD17: A queued task admission refuses stays queued with a Can't start row", 
   expect([task.state, w.turns("reviewer").length]).toEqual(["queued", 1]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run?.state === "paused" && run.reason === "refused") → if (false)
+it("CD-REFUSALANSWERED: A run paused because a login refused a piece's start goes on, and that piece itself starts, once its person answers the refusal: moves the crewmate to another login, tries again on the piece or in the crewmate's chat, or signs the login in; a run the person paused stays paused; breaks: the crewmate works again while its piece reads that it couldn't start and the crew stands", () => {
+  // Its builder's copy stands at the run's code before its first turn is sent.
+  const copyStands = (w: CrewWorld) => {
+    w.quiet();
+    if (w.pending("crew.lane.reset", "backend") !== undefined)
+      w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  };
+  const refused = () => {
+    const w = personAccepts("Look");
+    copyStands(w);
+    w.refuse("backend", "Claude Code is not signed in.");
+    w.quiet();
+    return w;
+  };
+  const after = (answer: (w: CrewWorld) => void) => {
+    const w = refused();
+    const before = w.turns("backend").length;
+    answer(w);
+    copyStands(w);
+    return [
+      w.state.run?.state,
+      w.task(1).cantStart,
+      w.turns("backend").slice(before),
+      Object.keys(w.state.tasks).length,
+    ];
+  };
+  const stands = refused();
+  expect([stands.state.run?.state, stands.task(1).cantStart?.text]).toEqual([
+    "paused",
+    "Claude Code is not signed in.",
+  ]);
+  const goesOn = ["running", null, ["task"], 1];
+  expect({
+    moved: after((w) =>
+      w.press(
+        { _tag: "jobSave", handle: "backend", apply: "fresh" },
+        OTHER,
+        home(lead(), writer("backend", { login: "codex" })),
+      ),
+    ),
+    saidInChat: after((w) =>
+      w.press({ _tag: "message", handle: "backend", text: "Try again.", attachments: [] }, OTHER),
+    ),
+    triedAgain: after((w) => w.press({ _tag: "taskRetry", taskId: w.task(1).id }, OTHER)),
+    signedIn: after((w) => w.tell({ _tag: "LoginsChanged", logins: ["claudeAgent"] })),
+  }).toEqual({ moved: goesOn, saidInChat: goesOn, triedAgain: goesOn, signedIn: goesOn });
+  const own = personAccepts("Look");
+  own.press({ _tag: "pause", runId: own.state.run!.id }, OTHER);
+  own.tell({ _tag: "LoginsChanged", logins: ["claudeAgent"] });
+  expect(own.state.run?.state).toBe("paused");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.step.ts | if (copyBusy(b.state, handle)) throw wrongState(busyWords(handle)); → if (copyBusy(b.state, handle) && !Object.values(b.state.effects).some((effect) => effect.handle === handle && effect.kind === "crew.check")) throw wrongState(busyWords(handle));
 it("CD18: A discard while the check runs is refused as busy, and the check is not undone", () => {
   const w = new CrewWorld();

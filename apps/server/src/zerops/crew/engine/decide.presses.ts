@@ -51,6 +51,7 @@ import {
   tasksOf,
   shownStateOf,
   type AttentionRecord,
+  type CrewState,
   type MemberRecord,
   type TaskRecord,
   changedSince,
@@ -81,6 +82,7 @@ import {
 import {
   deliver,
   keepAlong,
+  keepSaid,
   replaceGoal,
   sendTurn,
   turnPrincipal,
@@ -104,6 +106,7 @@ import {
   runFrom,
   startRun,
   requireRun,
+  resumeRefused,
   resumeRun,
   stopRun,
   stopRunOfNobody,
@@ -752,6 +755,7 @@ export const message = (
   }
   if (member.kind === "lead") {
     b.emit({ _tag: "LeadUpdated", set: { spokenBy: userOf(as) } });
+    if (persons) resumeRefused(b);
     sendTurn(b, member, sent, as, "lead-message", null, attachments);
     return;
   }
@@ -766,6 +770,20 @@ export const message = (
     return;
   }
   requireFreeCopy(b, handle);
+  // Its piece could not start: the person's words, their Try again among them, are about that one
+  // and go with it as it starts, never a piece of their own beside it.
+  const unstarted = persons ? unstartedOf(b.state, handle) : undefined;
+  const run = b.state.run;
+  if (unstarted !== undefined && (run?.state !== "paused" || run.reason === "refused")) {
+    keepSaid(b, handle, unstarted.id, {
+      text,
+      card: null,
+      principal: as,
+      purpose: "message",
+      ...(attachments.length === 0 ? {} : { attachments }),
+    });
+    return retryPiece(b, unstarted, as);
+  }
   const task = createTask(b, {
     owner: handle,
     title: implicitTaskTitle(text) || "Message",
@@ -864,7 +882,24 @@ const retryRefused = (
     if (step(b, task, { type: "retry" }, { wait: null, started: false }) === undefined) continue;
     pump(b, now.handle, { taskId: task.id, principal: as });
   }
+  // One whose old login refused to start its piece starts it on the new one, and the run that
+  // refusal paused goes on.
+  const elsewhere = membersInOrder(b.state).filter(
+    (member) => (before[member.handle]?.login ?? member.login) !== member.login,
+  );
+  if (elsewhere.length === 0) return;
+  resumeRefused(b);
+  for (const member of elsewhere) {
+    const task = unstartedOf(b.state, member.handle);
+    if (task === undefined) continue;
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
+    pump(b, member.handle);
+  }
 };
+
+/** The crewmate's piece whose start its login refused: its next one, until that is answered. */
+const unstartedOf = (state: CrewState, handle: string): TaskRecord | undefined =>
+  tasksOf(state, handle).find((task) => task.state === "queued" && task.cantStart !== null);
 
 /**
  * The piece a verdict or a Land is pressed on, refused unless it names the version its person saw
@@ -1096,6 +1131,7 @@ export const retryPiece = (b: Builder, task: TaskRecord, as: Principal): void =>
   if (task.state === "queued" && owner !== undefined && (copyFailed(owner) || copyWaits(owner))) {
     setUpCopyAgain(b, owner);
   } else if (task.state === "queued" && task.cantStart !== null) {
+    resumeRefused(b);
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
   } else if (task.state === "parked") {
     // Why it stopped stays with it until it starts: its first turn says it (`taskCard`).
