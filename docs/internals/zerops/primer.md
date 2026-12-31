@@ -79,7 +79,9 @@
   Mate and the web read it from HQ (the Mate as the `owner` link value), never from the Zerops
   `OWNER` override or a login's signer; the Mate only reports its sign-ins (`signed-in`).
   A hand-over is done once the former owner's sign-ins are gone from the Mate: it keeps the ones it
-  could not sign out and tries again until they are (`ZeropsOffboarding`).
+  could not sign out and tries again until they are (`ZeropsOffboarding`). A Mate whose project moved
+  to another organization signs everyone out the same way, API keys too, at its first link there, and
+  reports there only the turns it took since (`usage/UsageOutbox`).
 - A person's **reach** in a Mate (`mateReach`) opens four **doors** from two answers of HQ's
   ticket: whether they operate its conversation, and their Zerops role on its project. **read** is
   the conversation and what Zerops shows Read only; **work** is the project's files, Git and data,

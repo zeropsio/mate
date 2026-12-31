@@ -90,10 +90,13 @@ export const makeUsageLink = Effect.gen(function* () {
           lastSender = usage;
           if (negotiated || !config.zerops || usage?.capture !== AGENT_USAGE_CAPTURE_PROTOCOL)
             return;
-          const project = yield* feed.ownProject;
-          if (Option.isNone(project)) return;
+          // HQ's word before the Mate's own Zerops read, which may still name the organization it left.
+          const orgId =
+            usage.orgId ??
+            Option.getOrUndefined(Option.map(yield* feed.ownProject, ({ clientId }) => clientId));
+          if (orgId === undefined) return;
           yield* outbox.bind({
-            orgId: project.value.clientId,
+            orgId,
             projectId: config.zerops.projectId,
             mateId: usage.mateId,
           });

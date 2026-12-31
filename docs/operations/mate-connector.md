@@ -148,7 +148,7 @@ because a Mate's container cannot build it.
   in a unit of its own (`setApart.ts`) and does not run where it cannot (`not_set_apart`). It is a
   rule between honest programs, not a lock.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
-  the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
+  the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`), or everyone's in a project that moved to another organization, forgets their computers too, on both sides; a
   computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays
   until the person ends its connection.
 - **An end is said, never guessed.** Forgetting a computer leaves `computers/<id>.ended` beside the records, and only

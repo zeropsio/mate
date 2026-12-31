@@ -69,6 +69,9 @@ export interface SignInStore {
   /** The last named owner whose hand-over is handled or in `owed`. Used only for sign-out. */
   readonly offboardedOwner: Effect.Effect<ZeropsUserId | undefined>;
   readonly rememberOffboardedOwner: (owner: ZeropsUserId) => Effect.Effect<void>;
+  /** The organization HQ last held the Mate in, once the sign-outs its move owes are kept. */
+  readonly organization: Effect.Effect<string | undefined>;
+  readonly rememberOrganization: (orgId: string) => Effect.Effect<void>;
   /** The logins offboarding still has to sign out, across a restart. */
   readonly owed: Effect.Effect<ReadonlyArray<OwedSignOut>>;
   /** Replaces the whole list; answers whether it outlives a restart. */
@@ -102,7 +105,13 @@ const OwedSignOut = Schema.Struct({
   login: Schema.String,
   /** Whose sign-in is to go; `null` where nobody was recorded. One another records later stays. */
   signer: Schema.NullOr(ZeropsUserId),
-  because: Schema.Literals(["handed-over", "owner-lost", "left", "no-access"]),
+  because: Schema.Literals([
+    "handed-over",
+    "owner-lost",
+    "left",
+    "no-access",
+    "other-organization",
+  ]),
   /** When it was first owed (ISO 8601), by this server's clock. */
   since: Schema.String,
   /** How many sign-outs of it left something. */
@@ -143,46 +152,44 @@ const keptNowhere = <A>(empty: A): Keep<A> => ({
   write: () => Effect.succeed(true),
 });
 
-interface OffboardedOwnerKeep {
-  readonly read: Effect.Effect<ZeropsUserId | undefined>;
-  readonly write: (owner: ZeropsUserId) => Effect.Effect<void>;
+/** The one last word a pass went by; one missing or unreadable is `undefined`. */
+interface LastKeep<A> {
+  readonly read: Effect.Effect<A | undefined>;
+  readonly write: (last: A) => Effect.Effect<void>;
 }
 
-const ownerNotKept: OffboardedOwnerKeep = {
+const lastNotKept = {
   read: Effect.succeed(undefined),
   write: () => Effect.void,
 };
 
-const OwnerJson = Schema.fromJsonString(ZeropsUserId);
-const decodeOwner = Schema.decodeUnknownEffect(OwnerJson);
-const encodeOwner = Schema.encodeEffect(OwnerJson);
-
-const offboardedOwnerFile = (at: string) =>
+const lastFile = <A extends string>(at: string, what: string, word: Schema.Codec<A, string>) =>
   Effect.gen(function* () {
+    const codec = Schema.fromJsonString(word);
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     return {
       read: fs.readFileString(at).pipe(
-        Effect.flatMap(decodeOwner),
+        Effect.flatMap(Schema.decodeUnknownEffect(codec)),
         Effect.catch((error) =>
           error._tag === "PlatformError" && error.reason._tag === "NotFound"
             ? Effect.succeed(undefined)
-            : Effect.logWarning("zerops sign-ins: owner unreadable", { reason: error._tag }).pipe(
+            : Effect.logWarning(`zerops sign-ins: ${what} unreadable`, { reason: error._tag }).pipe(
                 Effect.as(undefined),
               ),
         ),
       ),
-      write: (owner) =>
-        encodeOwner(owner).pipe(
+      write: (last) =>
+        Schema.encodeEffect(codec)(last).pipe(
           Effect.flatMap((contents) => writeFileStringAtomically({ filePath: at, contents })),
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
           Effect.catch((error) =>
-            Effect.logWarning("zerops sign-ins: owner not kept", { reason: error._tag }),
+            Effect.logWarning(`zerops sign-ins: ${what} not kept`, { reason: error._tag }),
           ),
           Effect.uninterruptible,
         ),
-    } satisfies OffboardedOwnerKeep;
+    } satisfies LastKeep<A>;
   });
 
 /**
@@ -230,14 +237,16 @@ const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, e
 /** The store over `keep`: what it kept before, then each sign-in and clear, kept in order. */
 export const memorySignInStore = (
   keep: Keep<SignIns> = keptNowhere<SignIns>({}),
-  ownerKeep: OffboardedOwnerKeep = ownerNotKept,
+  ownerKeep: LastKeep<ZeropsUserId> = lastNotKept,
   owedKeep: Keep<ReadonlyArray<OwedSignOut>> = keptNowhere<ReadonlyArray<OwedSignOut>>([]),
+  organizationKeep: LastKeep<string> = lastNotKept,
 ) =>
   Effect.gen(function* () {
     /** What a restart would read; `undefined` while that is not known. */
     let onDisk = yield* keep.read;
     const kept = yield* Ref.make<SignIns>(onDisk ?? {});
     const offboardedOwner = yield* Ref.make(yield* ownerKeep.read);
+    const organization = yield* Ref.make(yield* organizationKeep.read);
     const owed = yield* Ref.make<ReadonlyArray<OwedSignOut>>((yield* owedKeep.read) ?? []);
     // One write at a time, in the order the sign-ins were kept.
     const writes = yield* Semaphore.make(1);
@@ -335,6 +344,9 @@ export const memorySignInStore = (
       offboardedOwner: Ref.get(offboardedOwner),
       rememberOffboardedOwner: (owner) =>
         ownerKeep.write(owner).pipe(Effect.andThen(Ref.set(offboardedOwner, owner))),
+      organization: Ref.get(organization),
+      rememberOrganization: (orgId) =>
+        organizationKeep.write(orgId).pipe(Effect.andThen(Ref.set(organization, orgId))),
       owed: Ref.get(owed),
       keepOwed: (all) => Effect.andThen(Ref.set(owed, all), owedKeep.write(all)),
       changes: Stream.fromPubSub(moved),
@@ -359,12 +371,17 @@ export const signInStoreAt = (stateDir: string) =>
         Schema.fromJsonString(SignIns),
         {},
       ),
-      yield* offboardedOwnerFile(path.join(stateDir, "sign-ins-owner.json")),
+      yield* lastFile(path.join(stateDir, "sign-ins-owner.json"), "owner", ZeropsUserId),
       yield* keptFile<ReadonlyArray<OwedSignOut>>(
         path.join(stateDir, "sign-ins-owed.json"),
         "owed sign-outs",
         OwedSignOuts,
         [],
+      ),
+      yield* lastFile(
+        path.join(stateDir, "sign-ins-organization.json"),
+        "organization",
+        Schema.String,
       ),
     );
   });

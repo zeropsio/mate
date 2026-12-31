@@ -298,6 +298,7 @@ const rig = (
     readonly chief?: Parameters<typeof makeZeropsHqLink>[0]["chief"];
     readonly automation?: Parameters<typeof makeZeropsHqLink>[0]["automation"];
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
+    readonly organization?: Parameters<typeof makeZeropsHqLink>[0]["organization"];
     readonly usage?: UsageLink;
     readonly closeForBrowser?: Effect.Effect<void>;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
@@ -384,6 +385,7 @@ const rig = (
       ...(options.draftMerged === undefined ? {} : { draftMerged: options.draftMerged }),
       ...(options.chief === undefined ? {} : { chief: options.chief }),
       ...(options.automation === undefined ? {} : { automation: options.automation }),
+      ...(options.organization === undefined ? {} : { organization: options.organization }),
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.closeForBrowser === undefined
@@ -2621,7 +2623,7 @@ const stateFile = () => {
 
 const acksOf = (socket: FakeSocket) => socket.sent.filter((frame) => frame.type === "delivery-ack");
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(usage?.sender(frame.usage) ?? Effect.void), → Effect.andThen(usage?.sender(undefined) ?? Effect.void),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | usage?.sender(sender) ?? Effect.void → usage?.sender(undefined) ?? Effect.void
 it.effect(
   "HL33: The usage sender HQ's welcome names is handed to the link's usage lane, and a welcome that names none hands it none; breaks: a Mate captures its usage for no Mate HQ knows, or keeps reporting to a sender HQ took away",
   () =>
@@ -2645,6 +2647,42 @@ it.effect(
         second.hear(WELCOME);
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(senders, [sender, undefined]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | leaving.pipe(Effect.andThen(takeSender), Effect.forkIn(commands)) → takeSender
+it.effect(
+  "HL-MOVEDORG: A welcome that names another organization starts its sign-outs, answers HQ's ping meanwhile, and hands the usage lane its sender once they had their pass; breaks: a turn of the old organization's account counts in the new one, or HQ closes the link while the Mate signs out",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const events: Array<unknown> = [];
+        const signedOut = yield* Deferred.make<void>();
+        const lane: UsageLane = {
+          ping: Effect.void,
+          sender: (usage) => Effect.sync(() => void events.push(usage?.orgId)),
+          receive: () => Effect.void,
+          run: Effect.never,
+        };
+        const { sockets } = yield* rig({
+          usage: { open: () => Effect.succeed(lane) },
+          organization: (orgId) =>
+            Effect.sync(() => {
+              events.push(`named ${orgId}`);
+              return Deferred.await(signedOut);
+            }),
+        });
+        const socket = yield* opened(sockets, 0);
+        const sender = { capture: 3, report: 2, mateId: "mate-1", orgId: "org-2" };
+        socket.hear({ ...WELCOME, usage: sender });
+        socket.hear({ type: "ping" });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(events, ["named org-2"]);
+        assert.isTrue(socket.sent.some((frame) => frame.type === "pong"));
+        yield* Deferred.succeed(signedOut, undefined);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(events, ["named org-2", "org-2"]);
       }),
     ),
 );

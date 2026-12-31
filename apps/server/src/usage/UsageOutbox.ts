@@ -98,6 +98,8 @@ export const makeUsageOutbox = Effect.gen(function* () {
       //   FROM usage_parked GROUP BY 1;
       // INSERT OR IGNORE INTO usage_outbox SELECT identity, value FROM usage_parked; DELETE FROM usage_parked;
       yield* sql`CREATE TABLE IF NOT EXISTS usage_parked (identity TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+      // Turns of an organization the project left, unsent: they go out once it is back there.
+      yield* sql`CREATE TABLE IF NOT EXISTS usage_set_aside (org_id TEXT NOT NULL, identity TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (org_id, identity))`;
     }),
   );
   const binding = Effect.gen(function* () {
@@ -105,19 +107,26 @@ export const makeUsageOutbox = Effect.gen(function* () {
     return rows[0] ? decodeBinding(rows[0].value) : undefined;
   });
   // HQ mints a Mate's id when it creates the Mate's record, so a re-import hands the same Mate a
-  // new one. The organization and project are the Mate's fixed identity; pending turns are
-  // reported under whatever id HQ currently holds, and coverage restarts from them.
+  // new one. The project is the Mate's fixed identity; pending turns are reported under whatever id
+  // HQ currently holds, and coverage restarts from them. A project that moved to another
+  // organization reports none of the turns it took before: each stays with the one it was taken in.
   const bind = Effect.fnUntraced(function* (next: UsageBinding) {
     const validated = yield* validateBinding(next);
     const registered = yield* binding;
-    if (
-      registered &&
-      (registered.orgId !== validated.orgId || registered.projectId !== validated.projectId)
-    )
+    if (registered && registered.projectId !== validated.projectId)
       return yield* new UsageOutboxError({ code: "mate-binding-conflict" });
-    if (registered?.mateId === validated.mateId) return;
+    const moved = registered !== undefined && registered.orgId !== validated.orgId;
+    if (!moved && registered?.mateId === validated.mateId) return;
     yield* sql.withTransaction(
       Effect.gen(function* () {
+        if (moved) {
+          for (const table of ["usage_outbox", "usage_parked"]) {
+            yield* sql`INSERT OR REPLACE INTO usage_set_aside SELECT ${registered.orgId}, identity, value FROM ${sql(table)} ORDER BY rowid`;
+            yield* sql`DELETE FROM ${sql(table)}`;
+          }
+          yield* sql`INSERT INTO usage_outbox SELECT identity, value FROM usage_set_aside WHERE org_id=${validated.orgId} ORDER BY rowid`;
+          yield* sql`DELETE FROM usage_set_aside WHERE org_id=${validated.orgId}`;
+        }
         yield* sql`INSERT OR REPLACE INTO usage_binding VALUES (1, ${usageCanonical(validated)})`;
         // The new id's origin has seen nothing before this point except what is still pending.
         if (registered) {

@@ -43,6 +43,11 @@
  * person HQ no longer names the owner, or said `left` or `no_access` for. Only the record says whose
  * one is: one that names nobody stays until it is connected again.
  *
+ * A project moved to another organization leaves everyone's sign-ins there, whoever they are: HQ
+ * names the organization in its welcome (`organizationHeard`), and when it is not the last one it
+ * named, every login a person made goes, API keys and computers included. A sign-in made after that
+ * welcome stays. A Mate that remembers none only remembers this one.
+ *
  * @module ZeropsOffboarding
  */
 import {
@@ -84,6 +89,11 @@ export class ZeropsOffboarding extends Context.Service<
      * and answers how many logins it signed out.
      */
     readonly checkNow: Effect.Effect<number>;
+    /**
+     * The organization HQ names in its welcome. Answers the pass that signs everyone out where it is
+     * another than the last, else nothing.
+     */
+    readonly organizationHeard: (orgId: string) => Effect.Effect<Effect.Effect<void> | undefined>;
   }
 >()("t3/zerops/ZeropsOffboarding") {}
 
@@ -100,11 +110,11 @@ type Leaving = Map<string, ZeropsUserId | null>;
 
 /**
  * Every personal login whose signer `ends` (`undefined`: no Mate signer), present or marked, and
- * every API-key login whose signer is `lost`.
+ * every API-key login whose signer `keyEnds`.
  */
 function personalSignOutTargets(
   ends: (signer: ZeropsUserId | undefined) => boolean,
-  lost: ZeropsUserId | undefined,
+  keyEnds: (signer: ZeropsUserId | undefined) => boolean,
   signers: ProjectSigners,
   logins: ReadonlyArray<ZeropsLogin>,
 ): Leaving {
@@ -116,7 +126,7 @@ function personalSignOutTargets(
   for (const login of logins) {
     const key = loginKey(login);
     const signer = signers[key] ?? login.signedInBy;
-    const keyStays = login.kind === "apiKey" && (lost === undefined || signer !== lost);
+    const keyStays = login.kind === "apiKey" && !keyEnds(signer);
     if (login.token || keyStays) {
       leaving.delete(key);
       continue;
@@ -129,6 +139,15 @@ function personalSignOutTargets(
 
 const moved = (because: OwedSignOut["because"]) =>
   because === "handed-over" || because === "owner-lost";
+
+/** Which of two reasons for one login lasts: the organization's move, then the owner's, then the later. */
+const lasting = (
+  before: OwedSignOut["because"],
+  now: OwedSignOut["because"],
+): OwedSignOut["because"] => {
+  if (before === "other-organization") return before;
+  return moved(before) && !moved(now) && now !== "other-organization" ? before : now;
+};
 
 /** Whether only sessions are left of `item`: its credential is gone. */
 const sessionsOnly = ({ left }: OwedSignOut): boolean =>
@@ -155,6 +174,8 @@ function stillOwed(
     // The same person let in again: a sign-in after it was owed is a new one.
     if (now.signedAt !== undefined && now.signedAt > item.since) return undefined;
   }
+  // Whoever may be here now, that sign-in was made in the organization the project left.
+  if (item.because === "other-organization") return item;
   // HQ may still name an owner it says left, so only what a move of the owner owes ends with them.
   if (!moved(item.because))
     return item.signer !== null && now.heard[item.signer] === "may" ? undefined : item;
@@ -173,7 +194,13 @@ export const make = (options: {
   readonly owner: Effect.Effect<MateOwner>;
   readonly signIns: Pick<
     SignInStore,
-    "offboardedOwner" | "rememberOffboardedOwner" | "owed" | "keepOwed" | "signedAt"
+    | "offboardedOwner"
+    | "rememberOffboardedOwner"
+    | "organization"
+    | "rememberOrganization"
+    | "owed"
+    | "keepOwed"
+    | "signedAt"
   >;
   /** Every default and additional login as it stands now. */
   readonly logins: Effect.Effect<ReadonlyArray<ZeropsLogin>>;
@@ -201,6 +228,25 @@ export const make = (options: {
     const takeHeard = options.takeHeard ?? Effect.succeed<SignerStandings>({});
     /** The last owner a check here went by; remembered on disk once what is owed is there too. */
     const takenUp = yield* Ref.make<ZeropsUserId | undefined>(undefined);
+    /** The same of the organization, and the one a welcome moved the Mate to, with when it came. */
+    const organizationTakenUp = yield* Ref.make<string | undefined>(undefined);
+    const movedTo = yield* Ref.make<{ readonly orgId: string; readonly at: string } | undefined>(
+      undefined,
+    );
+    const leave = (one: Pick<ComputerRecord, "id" | "person">) =>
+      (options.computers?.leave(one) ?? Effect.void).pipe(
+        Effect.andThen(
+          Effect.logInfo("zerops offboarding: a connected computer left with its person"),
+        ),
+        Effect.catchCause((why) =>
+          Effect.logWarning(
+            "zerops offboarding: a connected computer may still be kept",
+            { computer: one.id },
+            why,
+          ),
+        ),
+        Effect.forkDetach,
+      );
     /** `owedOnly`: a repeat of what is owed, which takes up nothing new. */
     const run = (owedOnly: boolean) =>
       Effect.gen(function* () {
@@ -210,6 +256,7 @@ export const make = (options: {
         const previous = (yield* Ref.get(takenUp)) ?? remembered;
         const handOver = typeof owner === "string" && previous !== undefined && previous !== owner;
         const lost = owner === null ? previous : undefined;
+        const move = owedOnly ? undefined : yield* Ref.get(movedTo);
         const signers = yield* options.signers;
         const gone = (person: ZeropsUserId) =>
           heard[person] === "left" || heard[person] === "no_access";
@@ -219,7 +266,8 @@ export const make = (options: {
           ends: (person) => gone(person) || ((handOver || lost !== undefined) && ends(person)),
         };
         // First: one approved later would sign its person in on a Mate no longer theirs.
-        if (!owedOnly) yield* options.endSignInsOf(offboarder.ends);
+        if (!owedOnly)
+          yield* options.endSignInsOf(move === undefined ? offboarder.ends : () => true);
         const signedAt = yield* options.signIns.signedAt;
         const kept = yield* options.signIns.owed;
         const owed = new Map<string, OwedSignOut>();
@@ -256,17 +304,33 @@ export const make = (options: {
           owed.set(login, {
             login,
             signer: same?.signer ?? signer,
-            // An owner's move outlasts what HQ says of their access.
-            because:
-              same !== undefined && moved(same.because) && !moved(because) ? same.because : because,
+            because: same === undefined ? because : lasting(same.because, because),
             since: same?.since ?? since,
             tries: same?.tries ?? 0,
             left: [],
             sessionsBefore: same?.sessionsBefore ?? since,
           });
         };
+        if (move !== undefined) {
+          const everyone = () => true;
+          const leaving = personalSignOutTargets(
+            everyone,
+            everyone,
+            signers,
+            yield* options.logins,
+          );
+          for (const [login, signer] of leaving) {
+            const signedInThere = (signedAt[login] ?? "") > move.at;
+            if (!signedInThere) owe(login, signer, "other-organization");
+          }
+          // Before the organization is remembered: no later pass ends them for it.
+          for (const one of yield* options.computers?.kept ?? Effect.succeed([]))
+            if (one.person !== undefined) yield* leave(one);
+        }
         if (!owedOnly && (handOver || lost !== undefined)) {
-          const leaving = personalSignOutTargets(ends, lost, signers, yield* options.logins);
+          const keyEnds = (signer: ZeropsUserId | undefined) =>
+            lost !== undefined && signer === lost;
+          const leaving = personalSignOutTargets(ends, keyEnds, signers, yield* options.logins);
           for (const [login, signer] of leaving)
             owe(login, signer, handOver ? "handed-over" : "owner-lost");
         }
@@ -278,10 +342,17 @@ export const make = (options: {
         // Before the owner is remembered: a server that dies between the two finds one of them.
         const written = owed.size === 0 && kept.length === 0 ? true : yield* keepOwed;
         if (!owedOnly && typeof owner === "string") yield* Ref.set(takenUp, owner);
+        if (move !== undefined) {
+          yield* Ref.set(organizationTakenUp, move.orgId);
+          yield* Ref.update(movedTo, (next) => (next === move ? undefined : next));
+        }
         const remember = Effect.gen(function* () {
           const taken = yield* Ref.get(takenUp);
           if (taken !== undefined && taken !== remembered)
             yield* options.signIns.rememberOffboardedOwner(taken);
+          const organization = yield* Ref.get(organizationTakenUp);
+          if (organization !== undefined && organization !== (yield* options.signIns.organization))
+            yield* options.signIns.rememberOrganization(organization);
         });
         if (written) yield* remember;
         let signedOut = 0;
@@ -363,20 +434,7 @@ export const make = (options: {
               person === undefined ||
               ((now === undefined || person === now) &&
                 !(person !== null && gone(ZeropsUserId.make(person))));
-            if (stays) continue;
-            yield* options.computers.leave({ id, person }).pipe(
-              Effect.andThen(
-                Effect.logInfo("zerops offboarding: a connected computer left with its person"),
-              ),
-              Effect.catchCause((why) =>
-                Effect.logWarning(
-                  "zerops offboarding: a connected computer may still be kept",
-                  { computer: id },
-                  why,
-                ),
-              ),
-              Effect.forkDetach,
-            );
+            if (!stays) yield* leave({ id, person });
           }
         }
         return signedOut;
@@ -384,7 +442,20 @@ export const make = (options: {
         pass.withPermits(1),
         Effect.catchCause(() => Effect.succeed(0)),
       );
-    return { checkNow: run(false), repeatOwed: run(true) };
+    const organizationHeard: ZeropsOffboarding["Service"]["organizationHeard"] = (orgId) =>
+      Effect.gen(function* () {
+        const last = (yield* Ref.get(organizationTakenUp)) ?? (yield* options.signIns.organization);
+        if (last === undefined) yield* options.signIns.rememberOrganization(orgId);
+        if (last === undefined || last === orgId) return undefined;
+        const at = DateTime.formatIso(yield* DateTime.now);
+        yield* Ref.update(movedTo, (before) => (before?.orgId === orgId ? before : { orgId, at }));
+        yield* Effect.logInfo("zerops offboarding: another organization has this Mate", {
+          before: last,
+          now: orgId,
+        });
+        return Effect.asVoid(run(false));
+      });
+    return { checkNow: run(false), repeatOwed: run(true), organizationHeard };
   });
 
 /**
@@ -431,7 +502,7 @@ export const layer = Layer.effect(
     const computers = computerPaths(config.baseDir);
     // Answers heard between passes, kept until a pass can act on them.
     const pending = yield* Ref.make<SignerStandings>({});
-    const { checkNow, repeatOwed } = yield* make({
+    const { checkNow, repeatOwed, organizationHeard } = yield* make({
       signers: signers.signers,
       owner: mateOwner.owner,
       signIns,
@@ -459,6 +530,6 @@ export const layer = Layer.effect(
       const changed = yield* subscribeChanges([heard, mateOwner.changes]);
       yield* Effect.forkScoped(keepChecking({ checkNow, repeatOwed, owed: signIns.owed, changed }));
     }
-    return ZeropsOffboarding.of({ checkNow });
+    return ZeropsOffboarding.of({ checkNow, organizationHeard });
   }),
 );

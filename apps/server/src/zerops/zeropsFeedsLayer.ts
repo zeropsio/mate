@@ -317,6 +317,38 @@ const DesignMakesLive = DesignMakesModule.layer.pipe(
 );
 
 /**
+ * The one sign-out (`ZeropsSignOut`) declares `ZeropsAgentLogin`/`ZeropsAgentAuth`/
+ * `ZeropsLogins` as REQUIREMENTS it locally `Layer.provide`s from the SAME
+ * `.layer` values referenced above — Effect memoizes a layer by reference
+ * across one build, so this is the one running instance of each, not a
+ * second copy. A sibling `Layer.mergeAll(...)` branch would NOT do this:
+ * layers merged as siblings are built independently against the ambient
+ * context and never see each other's output, which is what leaked
+ * `ZeropsAgentLogin` as an unmet requirement all the way up to `server.ts`
+ * the first time this was tried. Offboarding signs a person this project no
+ * longer opens for out of every login, by that same sign-out, on what the
+ * one signer-standing instance the gate asks hears from HQ.
+ * The HQ link hands it the organization each welcome names.
+ */
+const ZeropsOffboardingLive = ZeropsOffboardingModule.layer.pipe(
+  Layer.provideMerge(
+    ZeropsSignOutModule.layer.pipe(
+      Layer.provide(ZeropsAgentLoginModule.layer),
+      Layer.provide(ZeropsAgentAuthLive),
+      Layer.provide(ZeropsLoginsLive),
+      Layer.provide(ZeropsAgentFlagModule.layer),
+      Layer.provide(ZeropsProjectSignersModule.layer),
+      Layer.provide(MateEngineLive),
+    ),
+  ),
+  Layer.provide(ZeropsAgentLoginModule.layer),
+  Layer.provide(ZeropsAgentAuthLive),
+  Layer.provide(ZeropsLoginsLive),
+  Layer.provide(ZeropsProjectSignersModule.layer),
+  Layer.provide(ZeropsSignerStandingModule.layer),
+);
+
+/**
  * The Mate's one link to its HQ (SPEC §3.4): its overview up — its chats, its logins as the
  * agent-auth feed reads them, its crew and its update line, each the same instance the merge below
  * runs, memoized by reference — beside it its attention, and its state down. The setup reads the state it brings. The crew
@@ -331,6 +363,7 @@ const ZeropsHqLinkLive = Layer.unwrap(
   // The designs' side is the designs' own layer, below: one instance between them.
   Layer.provide(designLinkLayer),
   Layer.provide(DesignMakesLive),
+  Layer.provide(ZeropsOffboardingLive),
   Layer.provide(ProcessRunner.layer),
   Layer.provide(ZeropsCrewLive),
   Layer.provide(providerInstancesLayer),
@@ -595,34 +628,7 @@ const liveLayer = Layer.mergeAll(
     Layer.provideMerge(ZeropsLoginsLive),
     Layer.provideMerge(ZeropsProjectSignersModule.layer),
   ),
-  // The one sign-out (`ZeropsSignOut`) declares `ZeropsAgentLogin`/`ZeropsAgentAuth`/
-  // `ZeropsLogins` as REQUIREMENTS it locally `Layer.provide`s from the SAME
-  // `.layer` values referenced above — Effect memoizes a layer by reference
-  // across one build, so this is the one running instance of each, not a
-  // second copy. A sibling `Layer.mergeAll(...)` branch would NOT do this:
-  // layers merged as siblings are built independently against the ambient
-  // context and never see each other's output, which is what leaked
-  // `ZeropsAgentLogin` as an unmet requirement all the way up to `server.ts`
-  // the first time this was tried. Offboarding signs a person this project no
-  // longer opens for out of every login, by that same sign-out, on what the
-  // one signer-standing instance the gate asks hears from HQ.
-  ZeropsOffboardingModule.layer.pipe(
-    Layer.provideMerge(
-      ZeropsSignOutModule.layer.pipe(
-        Layer.provide(ZeropsAgentLoginModule.layer),
-        Layer.provide(ZeropsAgentAuthLive),
-        Layer.provide(ZeropsLoginsLive),
-        Layer.provide(ZeropsAgentFlagModule.layer),
-        Layer.provide(ZeropsProjectSignersModule.layer),
-        Layer.provide(MateEngineLive),
-      ),
-    ),
-    Layer.provide(ZeropsAgentLoginModule.layer),
-    Layer.provide(ZeropsAgentAuthLive),
-    Layer.provide(ZeropsLoginsLive),
-    Layer.provide(ZeropsProjectSignersModule.layer),
-    Layer.provide(ZeropsSignerStandingModule.layer),
-  ),
+  ZeropsOffboardingLive,
   // A former owner's terminals and their stored output go when the Mate changes hands.
   TerminalsOfOwnerModule.layer,
   // The voice key this Mate kept before HQ did, handed to it once.

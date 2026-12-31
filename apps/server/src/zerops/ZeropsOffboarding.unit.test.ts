@@ -204,7 +204,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsOffboarding.ts | same !== undefined && moved(same.because) && !moved(because) → false
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | moved(before) && !moved(now) && now !== "other-organization" → false
 it.effect(
   "RH-OWED-BOTH: A login owed for a hand-over stays owed when HQ says its signer left and later that they may; breaks: a former owner who keeps access to the project keeps their account in the Mate",
   () =>
@@ -421,7 +421,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.flatMap(decodeOwner), → Effect.as(undefined),
+// witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.flatMap(Schema.decodeUnknownEffect(codec)), → Effect.as(undefined),
 it.effect(
   "RH5: An owner change while the Mate is stopped signs out an inherited personal login on the first check after boot, by the signers the Mate recorded before it stopped",
   () =>
@@ -551,6 +551,123 @@ it.effect(
       });
       expect(yield* service.checkNow).toBe(1);
       expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "evas" }]);
+    }),
+);
+
+/** Eva's Mate, hers in both organizations, with every kind of login; `signIns` outlives a server. */
+const movedMate = (input: {
+  readonly signIns: SignInStore;
+  readonly end?: () => SignOutEnd;
+  readonly left?: Array<string>;
+}) =>
+  Effect.gen(function* () {
+    const signedOut: Array<string> = [];
+    const { signers } = yield* makeProjectSigners.pipe(
+      Effect.provideService(ZeropsSignIns, input.signIns),
+    );
+    const service = yield* make({
+      signers,
+      owner: Effect.succeed(EVA),
+      signIns: input.signIns,
+      logins: Effect.succeed([
+        login("evas-key", "authorized", { kind: "apiKey", signedInBy: EVA }),
+        login("terminal", "authorized"),
+        login("project", "authorized", { token: true }),
+      ]),
+      endSignInsOf: () => Effect.void,
+      signOut: (target) =>
+        Effect.sync(() => {
+          signedOut.push("agentId" in target ? target.agentId : target.loginId);
+          return input.end?.() ?? GONE;
+        }),
+      takeHeard: Effect.succeed({ [EVA]: "may" as const }),
+      computers: {
+        kept: Effect.succeed([{ id: "studio", person: EVA }]),
+        leave: ({ id }) => Effect.sync(() => void input.left?.push(id)),
+      },
+    });
+    /** HQ's welcome names `orgId`; whether a pass ran for it. */
+    const welcomed = (orgId: string) =>
+      Effect.gen(function* () {
+        const pass = yield* service.organizationHeard(orgId);
+        if (pass !== undefined) yield* pass;
+        yield* turns;
+        return pass !== undefined;
+      });
+    return { ...service, welcomed, signedOut };
+  });
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (last === undefined || last === orgId) return undefined; → if (last !== orgId) return undefined;
+it.effect(
+  "RH-ORG: Another organization at HQ's welcome ends every login a person made, the owner's too, with API keys and computers, once; the first one named and the same again end none, and the project's token stays; breaks: a Mate in its new organization works on the accounts of the old one, or a restart signs everyone out",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mate-organization-" });
+      const left: Array<string> = [];
+      const started = Effect.flatMap(signInStoreAt(directory), (signIns) =>
+        movedMate({ signIns, left }),
+      );
+      const before = yield* started;
+      yield* (yield* signInStoreAt(directory)).save("claude-code", { by: EVA });
+      expect(yield* before.welcomed("org-1")).toBe(false);
+      const restarted = yield* started;
+      expect(yield* restarted.welcomed("org-1")).toBe(false);
+      yield* restarted.checkNow;
+      expect([...restarted.signedOut, ...left]).toEqual([]);
+
+      yield* TestClock.adjust("1 minute");
+      expect(yield* restarted.welcomed("org-2")).toBe(true);
+      expect([...restarted.signedOut].sort()).toEqual(["claude-code", "evas-key", "terminal"]);
+      expect(left).toEqual(["studio"]);
+      expect(yield* restarted.welcomed("org-2")).toBe(false);
+      expect(yield* (yield* started).welcomed("org-2")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (item.because === "other-organization") return item; → if (false) return item;
+it.effect(
+  "RH-ORG-OWED: A login a move could not sign out stays owed though HQ says its person may and names them the owner, until they sign in again; breaks: one failed sign-out leaves the old organization's account in the new one, or a fresh sign-in is taken away",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const mate = yield* movedMate({ signIns, end: () => STAYS });
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* mate.welcomed("org-1");
+      yield* TestClock.adjust("1 minute");
+      yield* mate.welcomed("org-2");
+      yield* mate.checkNow;
+      const owedLogins = Effect.map(signIns.owed, (owed) => owed.map((item) => item.login).sort());
+      expect(yield* owedLogins).toEqual(["claude-code", "evas-key", "terminal"]);
+      yield* TestClock.adjust("1 minute");
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      expect(yield* owedLogins).toEqual(["evas-key", "terminal"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (!signedInThere) owe( → if (true) owe(
+it.effect(
+  "RH-ORG-DIES: A server that dies before it keeps what a move owes repeats the pass at its next welcome, and a sign-in made after a welcome stays through its pass; breaks: a crash leaves the old organization's accounts signed in, or the first sign-in in the new one is lost",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* signIns.rememberOrganization("org-1");
+      yield* TestClock.adjust("1 minute");
+      const dying = yield* movedMate({ signIns: { ...signIns, keepOwed: () => Effect.never } });
+      const pass = yield* Effect.forkChild(dying.welcomed("org-2"));
+      yield* turns;
+      yield* Fiber.interrupt(pass);
+      expect(dying.signedOut).toEqual([]);
+
+      const after = yield* movedMate({ signIns });
+      const repeated = yield* after.organizationHeard("org-2");
+      yield* TestClock.adjust("1 second");
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* repeated ?? Effect.die("the move is forgotten");
+      expect([...after.signedOut].sort()).toEqual(["evas-key", "terminal"]);
+      expect(yield* signIns.organization).toBe("org-2");
     }),
 );
 

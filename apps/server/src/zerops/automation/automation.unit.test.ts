@@ -306,6 +306,39 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsAutomation.ts | fs.remove(flagPath, { force: true }) → fs.exists(flagPath)
+it.effect(
+  "AM-FORGET: A Mate another organization has holds none of the last one's keys and no word on whether it is automated, also after a restart; breaks: it works on the old organization's key, or refuses every sign-in for good",
+  () =>
+    Effect.gen(function* () {
+      const directory = yield* keptDirectory;
+      yield* withAutomation(
+        Effect.gen(function* () {
+          const automation = yield* ZeropsAutomation;
+          const settings = yield* ServerSettingsService;
+          yield* automation.heard(mate(true));
+          yield* automation.keysHeard(keys);
+          assert.strictEqual(nebiusKey(yield* settings.getSettings)?.value, KEY);
+          yield* automation.forget;
+          assert.isUndefined(nebiusKey(yield* settings.getSettings));
+          assert.isFalse(yield* automation.known);
+          // The new organization makes it automated again: only its own keys go in.
+          yield* automation.heard(mate(true));
+          assert.isUndefined(nebiusKey(yield* settings.getSettings));
+          yield* automation.forget;
+        }),
+        ServerSettingsModule.layerTest(),
+        directory,
+      );
+      yield* restartOn(directory)((automation) =>
+        Effect.gen(function* () {
+          assert.isFalse(yield* automation.known);
+          assert.isFalse(yield* automation.automated);
+        }),
+      );
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsAutomation.ts | const was = yield* Ref.getAndSet(picked, offered); → const was = yield* Ref.getAndSet(picked, offered ?? (model === undefined ? undefined : yield* Ref.get(picked)));
 it.effect(
   "AM4: A model outside the offered list, of the same provider or another, is refused and the default runs",

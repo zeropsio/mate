@@ -713,7 +713,7 @@ export const LinkUsageSender = Schema.Struct({
   capture: Schema.Int,
   report: Schema.Int,
   mateId: TrimmedNonEmptyString,
-  /** The org HQ holds the Mate in; a Mate captures nothing until HQ names it. */
+  /** The org HQ holds the Mate in: what the Mate reports is that org's, and another one ends its sign-ins. */
   orgId: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type LinkUsageSender = typeof LinkUsageSender.Type;

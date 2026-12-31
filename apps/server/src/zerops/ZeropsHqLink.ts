@@ -109,6 +109,7 @@ import type { MateAttention, MateHealth, MateHqKey, MateTaskBrief } from "@t3too
 import {
   InventoryValue,
   KeyLinkDown,
+  LinkUsageSender,
   type UpValueKind,
   KeyLinkUp,
   type KeyNotAdmitted,
@@ -189,6 +190,7 @@ import { ZeropsProjectFeed } from "./ZeropsProjectFeed.ts";
 import { untilContainerKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 import type { KeyRefusal, ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
+import { ZeropsOffboarding } from "./ZeropsOffboarding.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
 import { makeAskedValues, mainRunsKey } from "./ZeropsAskedValues.ts";
@@ -413,6 +415,11 @@ interface ZeropsHqLinkOptions {
    * ticket keys (`ZeropsTicketDoor.refreshKeys`) or another owner (`ZeropsConnections.welcomed`).
    */
   readonly welcomed?: (admission: string) => Effect.Effect<unknown>;
+  /**
+   * Takes the organization HQ's welcome names, before anything else of that welcome. Answers what a
+   * move to it still has to end, which runs beside the link and before usage goes to it.
+   */
+  readonly organization?: (orgId: string) => Effect.Effect<Effect.Effect<void> | undefined>;
   /** Hands on whom HQ's `owner` value names, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
   /** The down values the Mate holds, by HQ's version (`ZeropsLinkValues`); none: held in memory. */
@@ -1386,6 +1393,18 @@ export const makeZeropsHqLink = (
         options.loaderWake === undefined
           ? Effect.void
           : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid);
+      /** The usage lane takes its sender once what a move of organization owes has had its pass. */
+      const namesOrganization = (sender: LinkUsageSender | undefined) =>
+        Effect.gen(function* () {
+          const takeSender = usage?.sender(sender) ?? Effect.void;
+          const leaving =
+            sender?.orgId === undefined
+              ? undefined
+              : yield* options.organization?.(sender.orgId) ?? Effect.succeed(undefined);
+          yield* leaving === undefined
+            ? takeSender
+            : leaving.pipe(Effect.andThen(takeSender), Effect.forkIn(commands));
+        });
       /** HQ opened this link: its `welcome`. */
       const opening = (frame: Extract<KeyLinkDown, { type: "welcome" }>) =>
         // One naming the refused admission may not have heard of it: it is told again. One naming
@@ -1400,6 +1419,7 @@ export const makeZeropsHqLink = (
         }).pipe(
           Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
+          Effect.andThen(namesOrganization(frame.usage)),
           Effect.andThen(options.welcomed?.(frame.admission) ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
           Effect.andThen(Deferred.succeed(answered, undefined)),
@@ -1409,7 +1429,6 @@ export const makeZeropsHqLink = (
           // An update pressed while HQ was away waits in the loader: it goes on now, not at its timer.
           Effect.andThen(options.loaderMissedHq ?? Effect.succeed(false)),
           Effect.flatMap((missed) => (missed ? wakeLoader : Effect.void)),
-          Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
           Effect.andThen(
             frame.rooms === 1 || frame.moves === 1
               ? Deferred.succeed(relaysDesigns, {
@@ -2184,6 +2203,8 @@ export const layer = (
         changesProtocol: Effect.map(update.observation, ({ changesProtocol }) => changesProtocol),
       });
       const ticketDoor = yield* ZeropsTicketDoor;
+      const automation = yield* ZeropsAutomation;
+      const offboarding = yield* ZeropsOffboarding;
       const makes = yield* DesignMakes;
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
@@ -2204,6 +2225,12 @@ export const layer = (
             // What HQ makes for the Mate is read again on every link: a long HQ stop loses no box.
             Effect.andThen(Effect.forkDetach(makes.restore)),
           ),
+        organization: (orgId) =>
+          offboarding
+            .organizationHeard(orgId)
+            .pipe(
+              Effect.tap((leaving) => (leaving === undefined ? Effect.void : automation.forget)),
+            ),
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
@@ -2243,7 +2270,7 @@ export const layer = (
           projectId: zerops.projectId,
           kept: Option.fromNullishOr(linkValues.kept.chief),
         })).heard,
-        automation: yield* ZeropsAutomation,
+        automation,
         mateRecord: (yield* ZeropsMateState).current,
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,

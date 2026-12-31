@@ -14,7 +14,7 @@
  * Each new task's run and the stand-up start on it (`modelSelection`); a run under way keeps the
  * model it started on.
  *
- * The flag is HQ's and never changes once the Mate is made, so HQ's last word on it, and on the
+ * The flag is HQ's and never changes once the Mate is made in its organization, so HQ's last word on it, and on the
  * model, is kept in the server's state directory (`automated-mate.json`) and a restart starts from
  * it, so HQ is asked once per Mate: an automated Mate never lets a person's subscription in while
  * its link waits for HQ, nor runs a task on another model. A Mate HQ never said is automated
@@ -41,7 +41,7 @@ import {
 import type { KeyLinkDown, LinkedMate } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
@@ -94,6 +94,11 @@ export class ZeropsAutomation extends Context.Service<
      * automated Mate, ignored on another; the model kept for the runs that start next.
      */
     readonly keysHeard: (keys: ProviderKeys, model?: string) => Effect.Effect<void>;
+    /**
+     * Another organization has the Mate now: OpenCode's keys go, whoever set them, and so does what
+     * the last one's HQ said, so HQ is asked again.
+     */
+    readonly forget: Effect.Effect<void>;
     /**
      * What a new task's run and the stand-up start on: the organization's model where it picked
      * one of the offered list, else the default (`AUTOMATED_MODEL_SELECTION`).
@@ -207,6 +212,24 @@ export const make = Effect.gen(function* () {
       if (keys !== undefined) yield* apply(keys);
     });
 
+  const forget = Effect.gen(function* () {
+    yield* Ref.set(automated, false);
+    yield* Ref.set(known, false);
+    yield* Ref.set(picked, undefined);
+    yield* Ref.set(heldKeys, undefined);
+    yield* FileSystem.FileSystem.pipe(
+      Effect.flatMap((fs) => fs.remove(flagPath, { force: true })),
+      Effect.provideContext(fileServices),
+      keeping.withPermit,
+      Effect.catch((error) =>
+        Effect.logWarning("zerops automation: the Mate's flag could not be forgotten", {
+          reason: error.reason._tag,
+        }),
+      ),
+    );
+    yield* apply([]);
+  });
+
   const keySet = settings.getSettings.pipe(
     Effect.map((current) => openCodeKeyIsSet(defaultOpenCodeInstance(current), AUTOMATED_PROVIDER)),
     Effect.orElseSucceed(() => false),
@@ -223,6 +246,7 @@ export const make = Effect.gen(function* () {
     keySet,
     heard,
     keysHeard,
+    forget,
     modelSelection,
   });
 });
