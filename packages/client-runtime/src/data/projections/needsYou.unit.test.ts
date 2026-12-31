@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { HqNavigationAppReleases, HqReleaseRequest, HqWait } from "@t3tools/shared/hqStream";
+import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
@@ -21,7 +22,7 @@ import {
 import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { changeWorkStep } from "../../zerops/work/workStep.ts";
-import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { HqNavigationMate, readHqMateSummary } from "@t3tools/shared/hqStream";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
@@ -1750,6 +1751,30 @@ it("PJ-MATEOWNWAITS: Needs you lists a schedule a Mate proposes, with its name, 
     { kind: "schedule", projectId, sourceKey: "s-2", threadId: "main", name: "Report", since: at },
   ]);
   expect(listed.byMate[projectId]?.count).toBe(3);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(without === true ? { keyWithoutProject: true } : {}), →
+it("PJ-KEYWAIT: The wait on a refused key says when the key has no access to its project; breaks: Needs you tells the person to hand over a Mate whose key only lost its project", () => {
+  const { store, read } = account();
+  const mate = Schema.decodeSync(HqNavigationMate)({
+    face: "",
+    madeBy: null,
+    standupRequestedBy: null,
+    bornAt: at,
+    keyRefused: true,
+    keyWithoutProject: true,
+  });
+  seedHqNavigation(store, orgId, {
+    person,
+    mates: { [projectId]: { presence } },
+    structure: { apps: [], ungrouped: [{ projectId, name: "p", mate }] },
+    waits: {
+      [projectId]: [{ kind: "mate-key", key: projectId, need: "hand-over", mate: projectId }],
+    },
+  });
+  expect(read().items).toEqual([
+    { kind: "mate-key", projectId, sourceKey: projectId, keyWithoutProject: true },
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const row of own.value.rows ?? []) { → for (const row of []) {

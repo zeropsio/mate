@@ -17,6 +17,7 @@ import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/wor
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
 import { picturesAskWords, picturesKeyWords } from "~/zerops/made/madeStanding";
 import { voiceAskWords, voiceKeyWords } from "~/zerops/voice/voiceStanding";
+import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 import { askedMateNames } from "@t3tools/client-runtime/zerops/model";
 
@@ -564,7 +565,9 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     soon: () => SOON.keys,
     phrase: ({ mate }) => `Hand over ${mate.name}`,
     row: ({ mate }) => ({
-      title: `Zerops refused ${crewPossessive(mate.name)} key. Hand it over to connect it again`,
+      title: mate.keyWithoutProject
+        ? `${mateKeyRefusedLine(mate.name, true)} If the key is gone, hand it over`
+        : `Zerops refused ${crewPossessive(mate.name)} key. Hand it over to connect it again`,
       word: NEED_WORDS.handOver,
     }),
     label: ({ mate }, where) => `Hand over ${mate.name}, in ${where}`,

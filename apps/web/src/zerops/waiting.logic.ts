@@ -123,6 +123,8 @@ export interface WaitingMate {
   readonly startQuestion?: true;
   /** What its sign-in needs: its first, while it is set up, or again, its agent's sign-in gone. */
   readonly signInNeed?: Extract<NeedsYouItem, { readonly kind: "sign-in" }>["need"] | undefined;
+  /** The key Zerops refused has no access to its project, or is gone. */
+  readonly keyWithoutProject?: true | undefined;
   /** The project it works on, where it works on one. */
   readonly appName?: string | undefined;
   /** The Drafts and accepted changes waiting for the viewer's review. */

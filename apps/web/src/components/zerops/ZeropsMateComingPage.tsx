@@ -1204,7 +1204,7 @@ function ExistingMateComingPage({
               disabled={openHandOver === undefined}
               onClick={openHandOver}
               size="md"
-              variant="primary"
+              variant={keyRefused.second ? "secondary" : "primary"}
             >
               {HAND_OVER_VERB}
             </Button>

@@ -242,8 +242,10 @@ export const mateKeyRefusedLine = (name?: string, keyWithoutProject?: true): str
     ? `${name ?? "This Mate"}'s key has no access to its project.`
     : `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
 
-export const RESTORE_PROJECT_ACCESS =
-  "Give its key access to this project in Zerops again. The Mate reconnects on its own.";
+export const GIVE_KEY_ACCESS =
+  "Give its key access to this project in Zerops again and the Mate reconnects on its own.";
+/** HQ cannot tell a key that lost its project from one that was deleted: both ways back are said. */
+export const RESTORE_PROJECT_ACCESS = `${GIVE_KEY_ACCESS} If the key is gone, hand the Mate over: it gets a new one.`;
 
 /**
  * The container is made, started or worked on by the platform, and does not run yet. A Mate's

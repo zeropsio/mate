@@ -174,6 +174,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       /** Zerops refuses the Mate's key: the reader may hand the Mate over, which makes a new one. */
       readonly kind: "mate-key";
       readonly projectId: string;
+      /** The key has no access to the Mate's project, or is gone (`hqProjectPeople`). */
+      readonly keyWithoutProject?: true;
     }
   | {
       /** A GitHub account Mate was added on, which the reader accepts: its key is the installation's id. */
@@ -591,8 +593,16 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 ...(row.since === undefined ? {} : { since: row.since }),
               };
             }
-            case "mate-key":
-              return { kind: "mate-key", projectId, sourceKey: row.key };
+            case "mate-key": {
+              const placed = read.fact("placement", projectId);
+              const without = placed.kind === "known" && placed.value.mate?.keyWithoutProject;
+              return {
+                kind: "mate-key",
+                projectId,
+                sourceKey: row.key,
+                ...(without === true ? { keyWithoutProject: true } : {}),
+              };
+            }
             default:
               return null;
           }

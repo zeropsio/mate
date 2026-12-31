@@ -8,6 +8,7 @@
 import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/data";
 import {
   mateKeyRefusedLine,
+  GIVE_KEY_ACCESS,
   RESTORE_PROJECT_ACCESS,
 } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
@@ -132,20 +133,31 @@ export function handOverCandidates(
 /**
  * What a Mate whose key Zerops refused says in place of a Mate that does not connect, and whether
  * its hand-over is offered there — to whoever hands Mates over (`handsOverMates`); `null` for a
- * Mate HQ does not say that of. An automated Mate has no owner to hand it to.
+ * Mate HQ does not say that of. An automated Mate has no owner to hand it to. The hand-over comes
+ * `second` where giving the key its project back is tried first.
  */
 export function mateKeyRefused(
   people: Pick<HqProjectPeople, "keyRefused" | "keyWithoutProject"> | undefined,
   name: string,
   handOver: boolean,
   automated: boolean,
-): { readonly headline: string; readonly sentence: string; readonly handOver: boolean } | null {
+): {
+  readonly headline: string;
+  readonly sentence: string;
+  readonly handOver: boolean;
+  readonly second?: true;
+} | null {
   if (people?.keyRefused !== true) return null;
   if (people.keyWithoutProject)
     return {
       headline: mateKeyRefusedLine(undefined, true),
-      sentence: RESTORE_PROJECT_ACCESS,
-      handOver: false,
+      sentence: automated
+        ? `${GIVE_KEY_ACCESS} If the key is gone, delete the Mate in its settings and add another automated Mate.`
+        : handOver
+          ? RESTORE_PROJECT_ACCESS
+          : `${GIVE_KEY_ACCESS} If the key is gone, an owner or admin of the organization hands the Mate over: it gets a new one.`,
+      handOver: handOver && !automated,
+      second: true,
     };
   const headline = mateKeyRefusedLine(name.length > 0 ? name : "This Mate");
   if (automated)

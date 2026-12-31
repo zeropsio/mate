@@ -144,18 +144,26 @@ it("MN-KEYWHO: A refused key names only who can hand the Mate over: an owner or 
   expect(told?.sentence).toContain("an owner or admin of the organization hands it over");
 });
 
-// witness: apps/web/src/zerops/mateHandOver.logic.ts | if (people.keyWithoutProject) → if (people.keyWithoutProject && !automated)
-it("MN-KEYPROJECT: Restoring project access replaces both the hand-over prompt and the automated Mate deletion advice", () => {
-  for (const automated of [true, false]) {
-    const refused = { keyRefused: true, keyWithoutProject: true } as const;
-    expect(mateKeyRefused(refused, "Test Mate", true, automated)).toEqual({
-      headline: "This Mate's key has no access to its project.",
-      sentence:
-        "Give its key access to this project in Zerops again. The Mate reconnects on its own.",
-      handOver: false,
-    });
-    const ordinary = mateKeyRefused({ keyRefused: true }, "", true, automated);
-    expect(ordinary?.handOver).toBe(!automated);
-    if (automated) expect(ordinary?.sentence).toContain("delete");
-  }
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | handOver: handOver && !automated, → handOver: false,
+it("MN-KEYPROJECT: A key without its project says first to give it back, and the hand-over second, to whoever may press it; breaks: a deleted key has no way back on the Mate's page", () => {
+  const refused = { keyRefused: true, keyWithoutProject: true } as const;
+  const give =
+    "Give its key access to this project in Zerops again and the Mate reconnects on its own.";
+  const told = (handOver: boolean, automated: boolean) =>
+    mateKeyRefused(refused, "Test Mate", handOver, automated);
+  expect(told(true, false)).toEqual({
+    headline: "This Mate's key has no access to its project.",
+    sentence: `${give} If the key is gone, hand the Mate over: it gets a new one.`,
+    handOver: true,
+    second: true,
+  });
+  expect(told(false, false)).toMatchObject({
+    sentence: `${give} If the key is gone, an owner or admin of the organization hands the Mate over: it gets a new one.`,
+    handOver: false,
+  });
+  expect(told(true, true)).toMatchObject({
+    sentence: `${give} If the key is gone, delete the Mate in its settings and add another automated Mate.`,
+    handOver: false,
+  });
+  expect(mateKeyRefused({ keyRefused: true }, "", true, false)?.second).toBeUndefined();
 });

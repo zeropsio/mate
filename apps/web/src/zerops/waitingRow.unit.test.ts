@@ -424,6 +424,10 @@ it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it
     ),
     waitingRowOf({ ...schedule, name: "Check the orders" }, facts),
     waitingRowOf({ kind: "mate-key", projectId: "juno", sourceKey: "juno" }, facts),
+    waitingRowOf(
+      { kind: "mate-key", projectId: "juno", sourceKey: "juno", keyWithoutProject: true },
+      facts,
+    ),
   ];
   expect(rows[0]).toMatchObject({ mate: { projectId: "juno", threadId: "main" }, since });
   expect(rows[0]!.key).not.toBe(rows[1]!.key);
@@ -432,6 +436,10 @@ it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it
     { title: "Juno proposes a schedule: Tidy, every Monday 09:00, Asia/Tokyo", word: "Review" },
     { title: "Juno proposes a schedule: Check the orders", word: "Review" },
     { title: "Zerops refused Juno's key. Hand it over to connect it again", word: "Hand over" },
+    {
+      title: "Juno's key has no access to its project. If the key is gone, hand it over",
+      word: "Hand over",
+    },
   ]);
   expect(needsYouEntries(needsYouList(rows)).some(isOrgWait)).toBe(false);
 });

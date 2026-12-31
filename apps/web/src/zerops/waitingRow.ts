@@ -179,7 +179,12 @@ function rowOf(
     };
   if (item.kind === "services")
     return { key, kind: "services", mate: mate("services"), services: item.services };
-  if (item.kind === "mate-key") return { key, kind: "mate-key", mate: mate("mate-key") };
+  if (item.kind === "mate-key")
+    return {
+      key,
+      kind: "mate-key",
+      mate: { ...mate("mate-key"), keyWithoutProject: item.keyWithoutProject },
+    };
   if (item.kind === "installation")
     return {
       key,
