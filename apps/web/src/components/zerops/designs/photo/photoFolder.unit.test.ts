@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { photoPlaceOf, withoutState } from "./photoFile.logic";
+import { photoPlaceOf, standInFor, withoutState } from "./photoFile.logic";
 import {
   doneSends,
   nextState,
@@ -152,4 +152,28 @@ it("PHO-OUT: A photo's flat picture leaves the design (a link, a folder, an expo
     expect(stateIn(out)).toBeNull();
     expect(withoutState(webp)).toBe(webp);
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/photo/photoFile.logic.ts | return older?.file ?? source; → return null;
+it("PHO-STANDIN: A photo's state a page names before this Mate holds it is drawn as the newest older state of the same photo held, else as the picture it was made of; another photo's states, another file or a photo with nothing here draws nothing; breaks: a colleague's picture goes blank for a minute after another's Done", () => {
+  const held = [
+    "assets/egret.jpg",
+    "assets/egret.photo/egret-1.webp",
+    "assets/egret.photo/egret-2.webp",
+    "assets/egret.photo/t-00aa.png",
+    "assets/heron.photo/heron-5.webp",
+  ];
+  expect(standInFor("assets/egret.photo/egret-4.webp", held)).toBe(
+    "assets/egret.photo/egret-2.webp",
+  );
+  expect(standInFor("assets/egret.photo/egret-2.webp", held.slice(0, 2))).toBe(
+    "assets/egret.photo/egret-1.webp",
+  );
+  expect(standInFor("assets/egret.photo/egret-1.webp", ["assets/egret.jpg"])).toBe(
+    "assets/egret.jpg",
+  );
+  expect(
+    standInFor("assets/egret.photo/egret-1.webp", ["assets/heron.photo/heron-5.webp"]),
+  ).toBeNull();
+  expect(standInFor("assets/fern.png", held)).toBeNull();
 });

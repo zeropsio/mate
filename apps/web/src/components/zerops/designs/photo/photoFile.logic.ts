@@ -26,6 +26,27 @@ export function photoPlaceOf(src: string): PhotoPlace | null {
   return { folder: `${stem}.photo`, state: null };
 }
 
+/**
+ * What a page draws for a photo's state it names but this Mate does not hold yet (a colleague's
+ * Done, whose file comes with the design's save): the newest older state of the same photo held
+ * here, else the picture the photo was made of, so a picture that stood never goes blank. Null for
+ * any other file, and where the photo has nothing here: a new picture waits as before.
+ */
+export function standInFor(file: string, held: Iterable<string>): string | null {
+  const place = photoPlaceOf(file);
+  if (place === null || place.state === null) return null;
+  let older: { readonly file: string; readonly state: number } | null = null;
+  let source: string | null = null;
+  for (const one of held) {
+    const other = photoPlaceOf(one);
+    if (other?.folder !== place.folder) continue;
+    if (other.state === null) source = one;
+    else if (other.state < place.state && (older === null || other.state > older.state))
+      older = { file: one, state: other.state };
+  }
+  return older?.file ?? source;
+}
+
 /** A photo's tile: no picture a person picks, only its editor reads it. */
 export const isPhotoTile = (file: string) => /\.photo\/t-[0-9a-f]+\.png$/u.test(file);
 

@@ -18,6 +18,7 @@ import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 import type { DesignSource } from "../source";
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
 import { composeLibraryOf } from "../panel/designFiles";
+import { standInFor } from "../photo/photoFile.logic";
 import { cardGroundOf, partsKeyOf } from "../system/components.logic";
 import { FRAME_RUNTIME } from "./runtime";
 
@@ -58,10 +59,7 @@ export function useComposeInputs(source: DesignSource) {
   // Its pictures and fonts as its session holds them, like its files: one put into the design is
   // drawn once the session knows it, and a page loads each from the address the Mate gave last.
   const assets = useDesignSession((s) => s.assets);
-  const assetUrl = useMemo(
-    () => (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null,
-    [assets],
-  );
+  const assetUrl = useMemo(() => drawnFrom(assets), [assets]);
   const ownKey = useMemo(() => revisionsOf(assets), [assets]);
   // Its library's components and variables, read as they stand: a change there redraws here.
   const libraryFiles = source.library?.files;
@@ -95,6 +93,20 @@ export function useComposeInputs(source: DesignSource) {
 }
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
+
+/**
+ * A page's pictures and fonts as it draws them: from the address the Mate gave last; a photo's
+ * state not here yet as the one that stood before it (`standInFor`), never a blank.
+ */
+const drawnFrom =
+  (assets: DesignSource["assets"]) =>
+  (reference: string): string | null => {
+    const file = reference.replace(/^\.\//u, "");
+    const own = assets.get(file);
+    if (own !== undefined) return own.url;
+    const stand = standInFor(file, assets.keys());
+    return stand === null ? null : (assets.get(stand)?.url ?? null);
+  };
 
 /**
  * What a design's shared inputs hold, in words: the same inputs made again (a canvas mounted anew,
@@ -139,7 +151,7 @@ export function composeInputsOf(read: {
   const libraryFiles = read.library?.files;
   return {
     design: { theme, parts, code },
-    assetUrl: (reference: string) => read.assets.get(reference.replace(/^\.\//u, ""))?.url ?? null,
+    assetUrl: drawnFrom(read.assets),
     library: libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirAssets }) : null,
     key: composeKeyOf({
       theme,
