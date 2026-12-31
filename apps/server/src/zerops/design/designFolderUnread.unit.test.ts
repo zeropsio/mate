@@ -576,7 +576,7 @@ it.live(
   60_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   (op) => !(op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)), →                   () => true,
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                       (op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)) || →                       false ||
 it.live(
   "DG-WORDSWITHMARKS: The same wrap written whole from its head, never having read the line whole: its words are kept out for Ben's typing, and the mark they name stays out with them; his words stand once, the agent's copy gets the line as it stands and the agent hears part of its write did not go in; breaks: the mark goes in beside words kept out, and the word stands twice",
   () =>

@@ -5406,6 +5406,51 @@ const fromMemoryPage = (input: {
 };
 const fromMemory = (input: Parameters<typeof fromMemoryPage>[0]) => fromMemoryPage(input).text;
 
+// witness: apps/server/src/zerops/design/designSteps.ts |       ? { ...op, to: wordsOf(op.to) } →       ? op
+it("DG-BACKNAMED: Ana types a heading anew and the mark in it goes with it; an agent then wraps the same word in the same mark: the mark is hers brought back, and the line's words name it, so it stands where the agent wrote it, blanks and all, at the end, in the middle and with a mark inside; breaks: “Plants to swap near<i>you</i> ”, the blank behind the word, read as “nearyou”", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const wrapped = (first: string, mark: string, last: string, plain: string) => {
+    const base = `<title>Home</title>\n<body>\n  <h1>${first}${mark}${last}</h1>\n  <p>Last</p>\n</body>\n`;
+    const ids = [...idsOf(base, "c0").values()].slice(1, -1);
+    const typed: Mine = {
+      step: {
+        seat: "juno.a",
+        clock: 2,
+        file: "home.html",
+        ops: [
+          { op: "delete", id: ids[0]!, ids, parent: "c:c0:0", after: null, was: mark },
+          {
+            op: "runs",
+            id: "c:c0:0",
+            from: [first, { node: ids[0]!, runs: ["you"] }, last].filter((one) => one !== ""),
+            to: [`${first}${plain}${last}`],
+          },
+        ],
+      },
+      by: ana,
+    };
+    const text = fromMemory({
+      base,
+      steps: [typed],
+      read: ["juno.a:2"],
+      write: (page) => page.replace(`${first}${plain}${last}`, `${first}${mark}${last}`),
+    });
+    return /<h1>([\s\S]*)<\/h1>/u.exec(text)?.[1];
+  };
+  assert.deepEqual(
+    [
+      wrapped("Plants to swap near ", "<i>you</i>", "", "you"),
+      wrapped("Plants near ", "<i>you</i>", " to swap", "you"),
+      wrapped("Plants near ", "<i>all <b>of</b> you</i>", " to swap", "all of you"),
+    ],
+    [
+      "Plants to swap near <i>you</i>",
+      "Plants near <i>you</i> to swap",
+      "Plants near <i>all <b>of</b> you</i> to swap",
+    ],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (id === undefined) return op; →     return op;
 it("DG-BACKASHERS: An agent writes a page whole from what it had, after a person took things away: what it puts in again with the same bytes at the same place (her box she took back, a paragraph she deleted, put back after what is left of its place) is hers again under her own id, so she is told who brought it back; anything else it puts in (a new line at the end, a line of the same words elsewhere) is its own and stands where it wrote it; breaks: her box comes back as the agent's own and nobody is told, or the agent's new line is taken for her deleted paragraph and moved into its place", () => {
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };

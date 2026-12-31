@@ -2280,14 +2280,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const stood = judged === null ? asked.ops : theirsStand(judged);
           // A line's words and the marks the write put in among them go in together or stay out
           // together: a mark whose words were kept out is kept out with them.
-          const cutWords = asked.ops.filter((op) => op.op === "runs" && !stood.includes(op));
+          const cutWords = asked.ops.filter(
+            (op) => op.op === "runs" && !stood.some((one) => one.op === "runs" && one.id === op.id),
+          );
           const cutLines = new Set(cutWords.flatMap((op) => ("id" in op ? [String(op.id)] : [])));
           const cutMarks = new Set(cutWords.flatMap((op) => wordsNamed(op)));
           const ops =
             cutMarks.size === 0
               ? stood
               : stood.filter(
-                  (op) => !(op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)),
+                  (op) =>
+                    !(
+                      (op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)) ||
+                      // ... or is hers brought back (`theirsStand`), under the id it had.
+                      (op.op === "restore" && cutLines.has(op.parent))
+                    ),
                 );
           // A copy's page holds what it was made on and this write: what its next write was made on.
           const holds =

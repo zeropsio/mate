@@ -2832,6 +2832,8 @@ const backAsTheirs = (input: JudgedWrite, said: ReadonlyArray<Op>): ReadonlyArra
   };
   const plain = (html: string) => html.replace(/\s+/gu, " ").trim();
   const back = new Map<Id, Id>();
+  /** Every element of a new one brought back, by the id it stands under. */
+  const called = new Map<Id, Id>();
   const ops = said.map((op): Op => {
     if (op.op !== "insert") return op;
     const id = [...theirs].find((one) => {
@@ -2847,14 +2849,24 @@ const backAsTheirs = (input: JudgedWrite, said: ReadonlyArray<Op>): ReadonlyArra
     if (id === undefined) return op;
     const was = away.get(id)!;
     back.set(op.id, id);
+    insertedIds(op).forEach((one, at) => called.set(one, was.ids[at] ?? one));
     return { op: "restore", id, was: was.html, ids: was.ids, parent: op.parent, after: op.after };
   });
   if (back.size === 0) return said;
-  // What the write put in after its own new one stands after the thing it is.
+  // The write's own new one is the thing brought back: what it put in after it stands after that
+  // thing, and a line's words name it so (else the line is laid without it, and it beside them).
+  const wordsOf = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+    runs.map((run) =>
+      typeof run === "string" || "break" in run
+        ? run
+        : { ...run, node: called.get(run.node) ?? run.node, runs: wordsOf(run.runs) },
+    );
   return ops.map((op) =>
-    "after" in op && op.after != null && back.has(op.after)
-      ? { ...op, after: back.get(op.after)! }
-      : op,
+    op.op === "runs"
+      ? { ...op, to: wordsOf(op.to) }
+      : "after" in op && op.after != null && back.has(op.after)
+        ? { ...op, after: back.get(op.after)! }
+        : op,
   );
 };
 
