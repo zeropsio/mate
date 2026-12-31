@@ -368,8 +368,14 @@ it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wher
       }),
     ),
   ];
-  expect(steps([...turn, read("running")])).toEqual([{ by: "subagent", step: "read" }]);
-  expect(steps([...turn, read("done")])).toEqual([{ by: "subagent", step: null }]);
+  expect(steps([...turn, read("running")])).toEqual([
+    { by: "mate", step: null },
+    { by: "subagent", step: "read" },
+  ]);
+  expect(steps([...turn, read("done")])).toEqual([
+    { by: "mate", step: null },
+    { by: "subagent", step: null },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/designHands.ts | return WRITES.test(words) ? [...changed, ...designFoldersNamed(words)] : changed; → return [...changed, ...designFoldersNamed(words)];
@@ -579,5 +585,31 @@ it("PJ-DESIGNWROTE: A hand is writing only while a call of it that writes the de
     { writer: "", screen: null, writing: false, wroteAt: undefined },
     { writer: "w-hero", screen: "cart.html", writing: true, wroteAt: null },
     { writer: "w-reviews", screen: "home.html", writing: false, wroteAt: undefined },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | return clues.turnTouched.has(folder); → return clues.turnWrote.has(folder);
+it("PJ-DESIGNTURNREAD: A turn whose call read the design is at work in it from that call on, before any write: its Mate on the page it read, and each subagent it started from its start, with no page yet; breaks: the person who asked sees nobody at work on the design for the 22 s before the subagents' first writes land", () => {
+  const rows = [
+    rowOf("mine", "mine/r/1"),
+    itemRow(workItem("mine/r/1", 2, { work: "w-hero", title: "Hero section" })),
+    itemRow(workItem("mine/r/1", 3, { work: "w-reviews", title: "Reviews section" })),
+  ];
+  const read = itemRow(
+    callItem("mine/r/1", 1, {
+      shows: { command: "cd /var/www/app/design/checkout && cat home.html" },
+    }),
+  );
+  const hands = (more: ReadonlyArray<Row>) =>
+    mateDesignHands
+      .derive(readsOfState(held([...rows, ...more])), key)
+      .map(({ name, screen }) => ({ name, screen }));
+  expect([hands([]), hands([read])]).toEqual([
+    [],
+    [
+      { name: "Your Mate", screen: "home.html" },
+      { name: "Hero section", screen: null },
+      { name: "Reviews section", screen: null },
+    ],
   ]);
 });

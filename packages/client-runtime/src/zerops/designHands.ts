@@ -94,22 +94,26 @@ export interface HandClues {
   readonly touched: ReadonlySet<string>;
   /** The designs its turn's calls wrote in, whoever of the turn made them. */
   readonly turnWrote: ReadonlySet<string>;
+  /** The designs its turn's calls named, a read or a look too, whoever of the turn made them. */
+  readonly turnTouched: ReadonlySet<string>;
 }
 
 /**
  * Whether a hand works in this design: the one answer every mark of it reads (pointer, plate, the
  * corner's face and its Stop), and only by its calls. Its own writes say, every design it wrote in
  * until it ends (a read elsewhere, a look at other designs, takes it out of none); before its first,
- * the one its own calls read or looked at, else the designs its turn wrote in. A turn none of whose
- * calls touched the design (a question asked beside it about something else, a task whose words
- * name it) works in no design a canvas shows.
+ * the one its own calls read or looked at, else the designs its turn wrote in, else those its turn
+ * read or looked at: a subagent is at work from its start where its Mate's turn works. A turn none
+ * of whose calls touched the design (a question asked beside it about something else, a task whose
+ * words name it) works in no design a canvas shows.
  */
 export function handIsIn(path: string, clues: HandClues): boolean {
   const folder = designFolderOf(path);
   if (folder === null) return false;
   if (clues.wrote.size > 0) return clues.wrote.has(folder);
   if (clues.touched.has(folder)) return true;
-  return clues.turnWrote.has(folder);
+  if (clues.turnWrote.size > 0) return clues.turnWrote.has(folder);
+  return clues.turnTouched.has(folder);
 }
 
 /** A shell command that writes: a redirect, a copy, a move, an edit in place, a script it runs. */
@@ -352,6 +356,7 @@ export function designWriters({
   // The designs each writer's calls wrote in, and each run's (whoever of it wrote): only growing.
   const wrote = new Map<string, Set<string>>();
   const namedBy = new Map<string, Set<string>>();
+  const runNamed = new Map<string, Set<string>>();
   const runWrote = new Map<string, Set<string>>();
   const add = (sets: Map<string, Set<string>>, key: string, folder: string) =>
     sets.set(key, (sets.get(key) ?? new Set()).add(folder));
@@ -371,8 +376,10 @@ export function designWriters({
         add(runWrote, item.runId, folder);
         if (writer !== "" || item.runId === row.activeRunId) add(wrote, writer, folder);
       }
-    if (writer !== "" || item.runId === row.activeRunId)
-      for (const folder of designFoldersNamed(callWords(item))) add(namedBy, writer, folder);
+    for (const folder of designFoldersNamed(callWords(item))) {
+      if (item.runId !== null) add(runNamed, item.runId, folder);
+      if (writer !== "" || item.runId === row.activeRunId) add(namedBy, writer, folder);
+    }
     if (writer !== "" && ended.has(writer)) continue;
     // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
     if (writer === "" && item.runId !== row.activeRunId) continue;
@@ -414,6 +421,7 @@ export function designWriters({
         wrote: wrote.get(writer) ?? NONE,
         touched: namedBy.get(writer) ?? NONE,
         turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
+        turnTouched: run === null ? NONE : (runNamed.get(run) ?? NONE),
       });
     if (!here) continue;
     writers.push({
