@@ -860,6 +860,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           : route?.kind === "draft"
             ? useComposerDraftStore.getState().getDraftSession(route.draftId)?.environmentId
             : undefined;
+      // Its own page, which says where it went: nothing of it is left here once it is deleted.
+      const onMovedPage =
+        mateMovedAwaySince(deleted) !== undefined && params?.projectId === deleted.project.id;
       // Read at the press: the list of Mates' links moves at every step of every Mate's.
       const environmentId =
         deleted.environmentId ?? readMateLink(atomRegistry, deleted).environmentId;
@@ -872,7 +875,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       const landing = landingAfterDelete({
         deleted: deleted.project.id,
         viewing:
-          onScreen !== undefined && onScreen === environmentId ? deleted.project.id : undefined,
+          onMovedPage || (onScreen !== undefined && onScreen === environmentId)
+            ? deleted.project.id
+            : undefined,
         siblings: siblings.map((mate) => ({
           projectId: mate.project.id,
           opens:
