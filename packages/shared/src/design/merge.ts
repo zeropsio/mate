@@ -41,7 +41,7 @@ const cut = (text: string, [from, to]: TextRange) => text.slice(from, to);
 const plain = (text: string, node: ScreenNode) => cut(text, node.range).replace(/\s+/gu, " ");
 
 /** How much of the words of two texts is the same, 0 to 1. */
-function alike(one: string, two: string): number {
+export function alike(one: string, two: string): number {
   const words = (html: string) =>
     new Set(
       html
@@ -54,8 +54,8 @@ function alike(one: string, two: string): number {
   return both === 0 ? 0 : both / (a.size + b.size - both);
 }
 
-/** Half its words still there: the same element moved and written in, not another one. */
-const SAME_ELEMENT = 0.5;
+/** Half its words still there: the same element (or page) moved and written in, not another one. */
+export const SAME_ELEMENT = 0.5;
 
 /**
  * Every element of `before` found in `after`: as a selection follows it, then by its place among

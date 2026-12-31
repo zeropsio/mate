@@ -462,6 +462,18 @@ export function clashWords(
       // Counted past what a sentence holds, and where things share a name: never fewer than went.
       const counted = things > NAMED || labels.length < things;
       const thing = counted ? countWords(things, "thing") : listWords(labels);
+      // A whole page taken away with her change in it: the page by its name, as Bring it back says.
+      const page = fileThing(file, nameOf);
+      if (
+        hand === null &&
+        page !== null &&
+        here.every(({ of, label }) => of === "all" && label === "")
+      ) {
+        news.push(
+          `${names(here.flatMap((clash) => clash.who))} ${did} ${page}, with what you changed in it.`,
+        );
+        continue;
+      }
       if (hand === null) {
         news.push(
           `${names(here.flatMap((clash) => clash.who))} ${did} ${thing}${counted ? " you changed." : ", which you changed."}`,

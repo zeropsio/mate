@@ -204,7 +204,11 @@ const juno = Effect.gen(function* () {
       Stream.runHead,
       Effect.timeoutOption("10 seconds"),
     );
-  return { say, call, words, act, actOn, at, ws, toldHome, told, listed };
+  const clashed: Array<unknown> = [];
+  yield* Effect.forkScoped(
+    project.clashes.pipe(Stream.runForEach((one) => Effect.sync(() => clashed.push(one)))),
+  );
+  return { say, call, words, act, actOn, at, ws, toldHome, told, listed, clashed };
 });
 
 const layer = Layer.mergeAll(
@@ -651,4 +655,110 @@ it.live(
       );
     }).pipe(Effect.provide(layer)),
   120_000,
+);
+
+/**
+ * Ana types on Home after the agent's copy was put in, unseen; its next call moves Home on and
+ * edits it (`moved`: the edit a link and a title, or a rewrite of nearly all of it), or takes it
+ * away (`rm`). `order`: whether the watch takes it before the call ends, or the call ends first.
+ */
+const movedWithHerWords = (how: "moved" | "rewritten" | "rm", order: "watch" | "end") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const dir = `${mate.ws}/app-designs/.drawing/cA/design/shop`;
+    const design = `${mate.ws}/app-designs/design/shop`;
+    const run = (n: string, command: string) =>
+      mate.call("cA", n, "Bash", "command_execution", { command }, true);
+    yield* mate.act((text) =>
+      text.replace(
+        "</h1>",
+        "</h1>\n<p>Find the shop on the corner of the old harbour street by the blue door</p>",
+      ),
+    );
+    yield* mate.toldHome((text) => text.includes("blue door"));
+    yield* mate.words("cA", "Rename Home to Find us in app-designs/design/shop please");
+    yield* run("g1", `D=${dir}; grep -rniE 'home' $D; echo ---; cat $D/design.json`);
+    yield* mate.act((text) => text.replace(">Old<", ">Old ana kelp<"));
+    yield* mate.toldHome((text) => text.includes("ana kelp"));
+    yield* Effect.sleep("500 millis");
+    const held = yield* fs.readFileString(`${dir}/home.html`);
+    if (how === "rm") yield* fs.remove(`${dir}/home.html`);
+    else {
+      yield* fs.rename(`${dir}/home.html`, `${dir}/find-us.html`);
+      yield* fs.writeFileString(
+        `${dir}/find-us.html`,
+        how === "moved"
+          ? held.replace("<title>Home</title>", "<title>Find us</title>")
+          : page(h1("Find us") + "<p>Open daily from nine with fresh bread and coffee</p>\n"),
+      );
+    }
+    if (order === "watch") yield* Effect.sleep("1500 millis");
+    yield* run(
+      "m1",
+      how === "rm"
+        ? `cd ${dir} && rm home.html`
+        : `cd ${dir} && mv home.html find-us.html && mv home-phone.html find-us-phone.html && sed -i -e 's/data-go="home\\.html"/data-go="find-us.html"/g' -e 's/data-go="home-phone\\.html"/data-go="find-us-phone.html"/g' *.html parts/*.html && sed -i -e 's/<title>Home/<title>Find us/' find-us.html find-us-phone.html`,
+    );
+    yield* Effect.sleep("2 seconds");
+    const said = yield* mate.words("cA", "Thanks");
+    const read = (file: string) =>
+      Effect.flatMap(fs.exists(`${design}/${file}`), (there) =>
+        there ? fs.readFileString(`${design}/${file}`) : Effect.succeed(null),
+      );
+    const clashes = (
+      mate.clashed as ReadonlyArray<{
+        readonly clashes: ReadonlyArray<{
+          readonly file: string;
+          readonly kind: string;
+          readonly who: ReadonlyArray<{ readonly name: string }>;
+          readonly lost: ReadonlyArray<{ readonly name: string }>;
+        }>;
+      }>
+    ).flatMap((one) => one.clashes);
+    return {
+      home: (yield* read("home.html"))?.includes("ana kelp") ?? null,
+      findUs: (yield* read("find-us.html")) !== null,
+      told: said.includes("home.html was not deleted: Ana changed it since"),
+      hers: clashes
+        .filter(({ kind }) => kind === "gone")
+        .map(
+          ({ file, who, lost }) =>
+            `${who.map(({ name }) => name).join()} deleted ${file}, ${lost.map(({ name }) => name).join()}'s change in it`,
+        ),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                       ? alike(before, read.text) →                       ? 0
+it.live(
+  "DG-MOVEDWITHWORDS: Ana types on Home after the agent's copy was put in; its next call moves Home to find-us.html and edits it on the way (a sed over the pages' links and its title): Home stands with her words beside find-us.html, the agent is told and she is told nothing; whether the watch takes the call's writes before its end or not; breaks: her words stand nowhere and nobody is told",
+  () =>
+    Effect.gen(function* () {
+      const kept = { home: true, findUs: true, told: true, hers: [] };
+      assert.deepStrictEqual(
+        [yield* movedWithHerWords("moved", "watch"), yield* movedWithHerWords("moved", "end")],
+        [kept, kept],
+      );
+    }).pipe(Effect.provide(layer)),
+  120_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             ...goneOver, →             ...[],
+it.live(
+  "DG-GONETELLSHER: Ana types on Home after the agent's copy was put in; its next call moves Home on and rewrites it nearly whole, or takes it away with rm: Home goes, and Ana is told that Juno deleted it with her change in it; whether the watch takes the call's writes before its end or not; breaks: her words stand nowhere and she is told nothing",
+  () =>
+    Effect.gen(function* () {
+      const plays = [];
+      for (const how of ["rewritten", "rm"] as const)
+        for (const order of ["watch", "end"] as const)
+          plays.push(yield* movedWithHerWords(how, order));
+      const gone = (findUs: boolean) => ({
+        home: null,
+        findUs,
+        told: false,
+        hers: ["Juno deleted home.html, Ana's change in it"],
+      });
+      assert.deepStrictEqual(plays, [gone(true), gone(true), gone(false), gone(false)]);
+    }).pipe(Effect.provide(layer)),
+  180_000,
 );

@@ -88,6 +88,7 @@ import {
   revisionOf,
 } from "./designFiles.ts";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
+import { alike, SAME_ELEMENT } from "@t3tools/shared/design/merge";
 import {
   type FileIdentity,
   type FileSeen,
@@ -2141,6 +2142,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** What its conversation drew in a copy, for its run to say (`agentDrew`). */
       const draws: Array<AgentDraw> = [];
       /** What people's changes kept out of a copy's write, said once below. */
+      /**
+       * Its copy's removals that went over a person's step made after the page came into its copy
+       * (`takeAwayGoes`): she is told who deleted the page with her change in it.
+       */
+      const goneOver: Array<DesignClash> = [];
       const keptOut: Array<
         DesignAside & { readonly who: ReadonlyArray<DesignBy>; readonly step?: DesignStamp }
       > = [];
@@ -2206,6 +2212,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : file;
         });
 
+      /**
+       * Where its copy moved a page it took away in this take: another file of the take holding
+       * the page as the copy held it, or a file new to the copy holding half its words or more,
+       * edited on the way (`alike`); the likest. None for a page no file of the take carries on.
+       */
+      const movedOn = (file: string) =>
+        Effect.gen(function* () {
+          const held = was?.files[file] ?? inCopy[file];
+          if (copy === undefined || was === undefined || held === undefined || held.id === null)
+            return Option.none<string>();
+          const before = yield* contentOf(file, held.id);
+          const likeness = yield* Effect.forEach(
+            [...new Set(files)].filter(
+              (other) => other !== file && designFileKind(other) === designFileKind(file),
+            ),
+            (other) =>
+              Effect.map(readNow(folder, other), (read) => ({
+                other,
+                much:
+                  read?.id === held.id
+                    ? 1
+                    : was.files[other] === undefined && read?.text != null && before !== null
+                      ? alike(before, read.text)
+                      : 0,
+              })),
+          );
+          const likest = likeness
+            .filter(({ much }) => much >= SAME_ELEMENT)
+            .toSorted((a, b) => b.much - a.much)[0];
+          return likest === undefined ? Option.none<string>() : Option.some(likest.other);
+        });
       /** How the take of one file that reads ends: decided here alone, acted on below alone. */
       const endOf = (
         file: string,
@@ -2528,10 +2565,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             copy !== undefined &&
             now.text === null &&
             page.id !== null &&
-            (yield* Effect.forEach(
-              [...new Set(files)].filter((one) => one !== file),
-              (one) => Effect.map(readNow(folder, one), (read) => read?.id === page.id),
-            )).some(Boolean);
+            Option.isSome(yield* movedOn(file));
           if (
             copy !== undefined &&
             was !== undefined &&
@@ -2929,11 +2963,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         switch (end.end) {
           case "same":
             break;
-          case "steps":
+          case "steps": {
             yield* stepOf(now, end, person);
             if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
             yield* toldOver(end);
+            const hers =
+              copy !== undefined && was !== undefined && now.text === null
+                ? changedSince(end.there, was.at).flatMap(({ by: hand }) =>
+                    hand?.kind === "person" ? [hand] : [],
+                  )
+                : [];
+            if (hers.length > 0)
+              goneOver.push({
+                file: end.there,
+                of: "all",
+                label: "",
+                kind: "gone",
+                who: [yield* options.mate],
+                lost: [...new Map(hers.map((one) => [one.id, one])).values()],
+              });
             break;
+          }
           case "refused":
             // Kept out of its write in its copy while its turn is at work: whether the write changed
             // the page where it stood (`inPlace`) only its call's end says; it waits for that.
@@ -2976,17 +3026,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const movedTo =
               copy !== undefined &&
               now.text === null &&
-              was?.files[file]?.id != null &&
               end.said !== null &&
               end.said.who.every((one) => one.kind !== "person")
-                ? yield* Effect.findFirst([...new Set(files)], (other) =>
-                    other === file || was.files[other] !== undefined
-                      ? Effect.succeed(false)
-                      : Effect.map(
-                          readNow(folder, other),
-                          (read) => read?.id === was.files[file]?.id,
-                        ),
-                  )
+                ? yield* movedOn(file)
                 : Option.none<string>();
             if (copy !== undefined && end.said !== null && key != null)
               notIn[key] = Option.isSome(movedTo)
@@ -3080,19 +3122,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
       if (draws.length > 0) yield* options.agentDrew(draws);
-      if (keptOut.length > 0) {
+      if (keptOut.length + goneOver.length > 0) {
         const mate = yield* options.mate;
         yield* PubSub.publish(clashed, {
           name,
-          clashes: keptOut.map(({ file, who, step }) => ({
-            file,
-            of: "all" as const,
-            label: "",
-            kind: "both" as const,
-            who,
-            lost: [mate],
-            ...(step === undefined ? {} : { step }),
-          })),
+          clashes: [
+            ...keptOut.map(({ file, who, step }) => ({
+              file,
+              of: "all" as const,
+              label: "",
+              kind: "both" as const,
+              who,
+              lost: [mate],
+              ...(step === undefined ? {} : { step }),
+            })),
+            ...goneOver,
+          ],
           asides: keptOut.map(({ file, theirs, mine: written }) => ({
             file,
             theirs,
