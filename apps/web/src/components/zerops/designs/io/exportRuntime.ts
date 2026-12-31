@@ -12,7 +12,7 @@
  */
 import { INHERITED_LOOK, OWN_LOOK } from "@t3tools/shared/design/io/snapshotScript";
 
-import { withoutState } from "../photo/photoFolder.logic";
+import { withoutState } from "../photo/photoFile.logic";
 
 /** Marks every message of this protocol, both ways. */
 export const EXPORT_PROTOCOL = "mate-design-export/1";

@@ -7,7 +7,7 @@ import { codeKindOf, readCodeHead, type CodeHead } from "@t3tools/shared/design/
 import { createContext, useContext, useMemo } from "react";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { isPhotoTile } from "../photo/photoFolder.logic";
+import { isPhotoTile } from "../photo/photoFile.logic";
 
 export interface PaintDesign {
   /** The selected elements' screen; null when none stands selected. */

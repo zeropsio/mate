@@ -1,12 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
+import { photoPlaceOf, withoutState } from "./photoFile.logic";
 import {
   doneSends,
   nextState,
-  photoPlaceOf,
   readState,
   stateIn,
-  withoutState,
   withState,
   type PhotoState,
 } from "./photoFolder.logic";
@@ -81,7 +80,7 @@ const STATE: PhotoState = {
   ],
 };
 
-// witness: apps/web/src/components/zerops/designs/photo/photoFolder.logic.ts | if (flat) return { folder: flat[1]!, state: Number(flat[3]) }; → if (flat) return { folder: flat[1]!, state: null };
+// witness: apps/web/src/components/zerops/designs/photo/photoFile.logic.ts | if (flat) return { folder: flat[1]!, state: Number(flat[3]) }; → if (flat) return { folder: flat[1]!, state: null };
 it("PHO-PLACE: A page's picture names the photo it is: a plain picture of the design opens as a new photo in a folder of its own name, a photo's flat picture opens the state its number says, anything else is no photo; breaks: a photo opened again starts from its flat picture and its layers are lost", () => {
   expect(photoPlaceOf("assets/egret.jpg")).toEqual({ folder: "assets/egret.photo", state: null });
   expect(photoPlaceOf("assets/egret.photo/egret-3.webp")).toEqual({
@@ -145,7 +144,7 @@ it("PHO-WHOLE: A state that is not whole (a layer of light of a kind the editor 
   expect(readState(noSize)).toBeNull();
 });
 
-// witness: apps/web/src/components/zerops/designs/photo/photoFolder.logic.ts | let kept = chunks.filter((c) => c.name !== STATE_CHUNK); → let kept = chunks;
+// witness: apps/web/src/components/zerops/designs/photo/photoFile.logic.ts | let kept = chunks.filter((c) => c.name !== STATE_CHUNK); → let kept = chunks;
 it("PHO-OUT: A photo's flat picture leaves the design (a link, a folder, an export) without its state, byte for byte as its encoder wrote it, lossy or lossless, so every browser draws it as before; another picture leaves as it is; breaks: a public link carries a person's layer names and settings inside its pictures", () => {
   for (const webp of [LOSSY, LOSSLESS]) {
     const out = withoutState(withState(webp, STATE)!);

@@ -15,7 +15,7 @@ import { elementOfId, idOfElement } from "../elementIds";
 import { RoomPeopleContext } from "../people/RoomMarks";
 import { NO_PHOTO_DRAWING, photoDraws } from "../photo/photoDraws";
 import { OpenPhotoEditor } from "../photo/photoEditorLazy";
-import { photoPlaceOf, type PhotoPlace } from "../photo/photoFolder.logic";
+import { photoPlaceOf, type PhotoPlace } from "../photo/photoFile.logic";
 import type { PhotoInDesign } from "../photo/photoInDesign";
 
 interface Opened {

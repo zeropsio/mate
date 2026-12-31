@@ -22,7 +22,7 @@ import { elementOrder, followNodes, nodeSource, readScreen } from "@t3tools/shar
 import { useMemo, useRef } from "react";
 
 import { LinkLine } from "../code/LinkLine";
-import { isPhotoTile } from "../photo/photoFolder.logic";
+import { isPhotoTile } from "../photo/photoFile.logic";
 import {
   screenBox,
   useDesignSession,
