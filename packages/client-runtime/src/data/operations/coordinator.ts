@@ -133,10 +133,10 @@ export type PressEvent =
 export const CHECK_AFTER_MS = 10_000;
 
 /** How long after each lost answer the same request leaves again, to an owner that answers it once. */
-const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000];
+export const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000];
 
 /** The last moment after the first lost answer at which another send leaves: a person waits on it. */
-const RESEND_WITHIN_MS = 60_000;
+export const RESEND_WITHIN_MS = 60_000;
 
 /** Held back before it left: the owner said nothing, so what an earlier send did stays unknown. */
 const notSent = (fault: SubmissionFault): boolean =>

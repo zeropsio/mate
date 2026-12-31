@@ -168,6 +168,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
       ...(authorized.mateEngine === undefined ? {} : { mateEngine: authorized.mateEngine }),
       ...(authorized.sendInto === undefined ? {} : { sendInto: authorized.sendInto }),
       ...(authorized.settle === undefined ? {} : { settle: authorized.settle }),
+      ...(authorized.crewPressIds === undefined ? {} : { crewPressIds: authorized.crewPressIds }),
       target,
     } satisfies PreparedConnection;
   });

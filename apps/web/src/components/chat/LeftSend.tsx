@@ -484,6 +484,7 @@ function LeftSendTo({
         conversation: threadRef,
         message,
         reason: why,
+        unanswered: unsure ? ids : undefined,
       });
       stays(why, stands === "composer" ? "composer" : "conversation", unsure);
     };
@@ -491,7 +492,7 @@ function LeftSendTo({
     if (going.kind === "crew") {
       const result = await sendToCrew({
         environmentId,
-        input: { ...going.command, attachments },
+        input: { ...going.command, attachments, pressId: messageId },
       });
       if (result._tag === "Success") {
         drafts.settleComposerSend(threadRef, messageId, "accepted");

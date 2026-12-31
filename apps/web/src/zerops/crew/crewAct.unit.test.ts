@@ -3,6 +3,7 @@ import type { CrewAttention, CrewCommand, CrewSnapshot, CrewTask } from "@t3tool
 import { expect, it } from "vite-plus/test";
 
 import { type CrewCommandPress, crewCommandKey, crewPressState } from "./crewAct";
+import { crewPressAttempt } from "./useCrewCommand";
 
 const FIXTURE = crewSnapshotFixture();
 const PLAN = new Set(["task-12", "task-13"]);
@@ -97,4 +98,18 @@ it("CW-ANSWER-NEXT-QUESTION: An answer ends once the question it answered is gon
   const asked = recordAsking(leadAsks("2026-09-27T09:54:00.000Z"));
   const askedAgain = recordAsking(leadAsks("2026-09-27T09:58:00.000Z"));
   expect(stageOf(answerOn(asked, true), askedAgain)).toBe("ended");
+});
+
+// witness: apps/web/src/zerops/crew/useCrewCommand.ts | MAKES_NEW.has(input._tag) ? held : null, → null,
+it("CW-PRESSONCE: A lost answer keeps the press: the same words pressed again go under the same name, other words and a press that only moves the crew's state under a new one; breaks: the crew does the same thing twice, or takes a new Pause for an old one", () => {
+  let minted = 0;
+  const attempt = (held: Parameters<typeof crewPressAttempt>[0], command: CrewCommand) =>
+    crewPressAttempt(held, { ...command, crewId: "crew" }, () => `press-${++minted}`);
+  const tell = { _tag: "tell" as const, text: "Add a footer", mentions: [] };
+  const lost = attempt(null, tell);
+  expect(attempt(lost, { ...tell }).id).toBe(lost.id);
+  expect(attempt(lost, { ...tell, text: "Add a header" }).id).not.toBe(lost.id);
+  const pause: CrewCommand = { _tag: "pause", runId: "run-1" };
+  const paused = attempt(null, pause);
+  expect(attempt(paused, pause).id).not.toBe(paused.id);
 });

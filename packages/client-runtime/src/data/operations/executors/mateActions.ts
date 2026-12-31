@@ -2,13 +2,18 @@ import { mateAction } from "../mateActions.ts";
 import { readsOfState } from "../../store.ts";
 import { mateSetupOwner } from "../../families/mateSetup.ts";
 import { workspaceFailure } from "../../adapters/mateWorkspace.ts";
-/** The single Mate command I/O boundary. A lost answer stays uncertain and is never re-sent. */
+/**
+ * The single Mate command I/O boundary. A lost answer stays uncertain and is never re-sent, but for
+ * a crew press its Mate takes once under the name it goes by (`crewPressIds`).
+ */
 import {
   WS_METHODS,
+  crewPressKept,
   CrewCommandError,
   ZeropsAgentLoginError,
   TerminalError,
   OrchestrationDispatchCommandError,
+  type CrewCommandInput,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -17,8 +22,11 @@ import * as Schema from "effect/Schema";
 import type { EnvironmentRpcInput } from "../../../rpc/client.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { EnvironmentRegistry } from "../../../connection/registry.ts";
-import { request } from "../../../rpc/client.ts";
+import { EnvironmentSupervisor } from "../../../connection/supervisor.ts";
+import { EnvironmentRpcUnavailableError, request } from "../../../rpc/client.ts";
+import { RESEND_AFTER_MS, RESEND_WITHIN_MS } from "../coordinator.ts";
 import { neverLeft } from "../../../rpc/link.ts";
 import {
   MATE_ACTIONS,
@@ -51,6 +59,21 @@ const mateActionTarget = (input: unknown): Readonly<Record<string, string>> => {
       result[name] = (input as Record<string, string>)[name]!;
   }
   return result;
+};
+/** The Mate said it did not do this: its own refusal, never a lost answer. */
+const isRefusal = (error: unknown): boolean =>
+  isCrewCommandError(error) ||
+  isLoginError(error) ||
+  isTerminalError(error) ||
+  isDispatchError(error);
+/** Whether what a send reached may have been done, with nobody saying so. */
+const answerLost = (cause: Cause.Cause<unknown>): boolean => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+  return (
+    !neverLeft(error) &&
+    !isRefusal(error) &&
+    workspaceFailure(Cause.squash(cause)).outcome !== "definitive-refusal"
+  );
 };
 export function makeMateActions(options: {
   readonly makeId: () => string;
@@ -88,6 +111,53 @@ export function makeMateActions(options: {
       release();
     }
   });
+  /**
+   * A crew press under its own name. While its answer is lost it leaves again under that name until
+   * the crew answers or the time a person waits is over, each time only to a Mate that takes it
+   * once; a send that found the Mate away says nothing of the first one.
+   */
+  const crewPress = (environmentId: EnvironmentId, input: CrewCommandInput, requestId: string) =>
+    Effect.gen(function* () {
+      const { pressId = requestId, ...press } = input;
+      let named = false;
+      const send = (again: boolean) =>
+        options.registry.run(
+          environmentId,
+          Effect.gen(function* () {
+            const supervisor = yield* EnvironmentSupervisor;
+            const peer = Option.getOrUndefined(yield* SubscriptionRef.get(supervisor.prepared));
+            if (again && peer === undefined)
+              return yield* new EnvironmentRpcUnavailableError({
+                environmentId,
+                message: "This Mate is not connected yet.",
+              });
+            named = peer?.crewPressIds === true && crewPressKept(input);
+            // Another Mate's build answers here now: it would take the press a second time.
+            if (again && !named) return null;
+            return yield* request(
+              WS_METHODS.zeropsCrewCommand,
+              (named ? { ...press, pressId } : press) as CrewCommandInput,
+            );
+          }),
+        );
+      const first = yield* Effect.exit(send(false));
+      if (!named || Exit.isSuccess(first) || !answerLost(first.cause)) return yield* first;
+      const lostAt = yield* Clock.currentTimeMillis;
+      const late = Effect.map(Clock.currentTimeMillis, (now) => now - lostAt > RESEND_WITHIN_MS);
+      for (const wait of RESEND_AFTER_MS) {
+        yield* Effect.sleep(wait);
+        // A laptop that slept wakes here hours later: the press is the person's to repeat by then.
+        if (closed || (yield* late)) break;
+        const again = yield* Effect.exit(send(true));
+        if (Exit.isSuccess(again)) {
+          if (again.value === null) break;
+          return again.value;
+        }
+        const error = Option.getOrUndefined(Cause.findErrorOption(again.cause));
+        if (!neverLeft(error) && !answerLost(again.cause)) return yield* again;
+      }
+      return yield* first;
+    });
   const execute = <A extends MateAction>(
     action: A,
     environmentId: EnvironmentId,
@@ -157,7 +227,15 @@ export function makeMateActions(options: {
           event: { kind: "baseline-committed" },
         });
       });
-      const asked = options.registry.run(environmentId, request(MATE_ACTIONS[action], input));
+      const once = options.registry.run(environmentId, request(MATE_ACTIONS[action], input));
+      const pressed = Effect.map(
+        crewPress(environmentId, input as CrewCommandInput, requestId),
+        (result) => result as MateActionResult<A>,
+      );
+      const asked: Effect.Effect<
+        MateActionResult<A>,
+        Effect.Error<typeof once> | Effect.Error<typeof pressed>
+      > = action === "crewCommand" ? pressed : once;
       const wait = MATE_ACTION_WAIT[action];
       const answer = yield* Effect.exit(
         wait === undefined ? asked : asked.pipe(Effect.timeout(wait)),
@@ -176,18 +254,13 @@ export function makeMateActions(options: {
           });
           return yield* Effect.failCause(answer.cause);
         }
-        const refused =
-          Option.isSome(sourceError) &&
-          (isCrewCommandError(sourceError.value) ||
-            isLoginError(sourceError.value) ||
-            isTerminalError(sourceError.value) ||
-            isDispatchError(sourceError.value));
-        const fault = refused
-          ? {
-              outcome: "definitive-refusal" as const,
-              message: failureWords(sourceError.value, String(sourceError.value)),
-            }
-          : workspaceFailure(Cause.squash(answer.cause));
+        const fault =
+          Option.isSome(sourceError) && isRefusal(sourceError.value)
+            ? {
+                outcome: "definitive-refusal" as const,
+                message: failureWords(sourceError.value, String(sourceError.value)),
+              }
+            : workspaceFailure(Cause.squash(answer.cause));
         if (fault.outcome !== "definitive-refusal") {
           options.store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
           options.store.dispatch({
@@ -196,7 +269,7 @@ export function makeMateActions(options: {
             unobservable: {
               nextActor: "person",
               nextAction: "Check the Mate before trying this action again.",
-              reason: "The Mate does not retain this request id.",
+              reason: "The Mate never said what became of it.",
             },
           });
         } else

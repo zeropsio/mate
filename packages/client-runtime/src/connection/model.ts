@@ -176,6 +176,8 @@ export interface PreparedConnection {
   readonly sendInto?: true;
   /** The Mate says what became of a message once and for good (`engine.settle`). */
   readonly settle?: true;
+  /** The Mate takes a crew press sent again under its own name once (`CrewPressId`). */
+  readonly crewPressIds?: true;
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly httpBaseUrl: string;
@@ -191,12 +193,13 @@ export interface PreparedConnection {
 /** What the engine reports at the HTTP door or in the admitted socket's config. */
 export function engineProtocolEvidence(
   environment: ExecutionEnvironmentDescriptor,
-): Pick<PreparedConnection, "mateEngine" | "sendInto" | "settle"> {
-  const { mateEngine, sendInto, settle } = environment.capabilities;
+): Pick<PreparedConnection, "mateEngine" | "sendInto" | "settle" | "crewPressIds"> {
+  const { mateEngine, sendInto, settle, crewPressIds } = environment.capabilities;
   return {
     ...(mateEngine === undefined ? {} : { mateEngine: mateEngine.protocol }),
     ...(sendInto === true ? { sendInto } : {}),
     ...(settle === true ? { settle } : {}),
+    ...(crewPressIds === true ? { crewPressIds } : {}),
   };
 }
 

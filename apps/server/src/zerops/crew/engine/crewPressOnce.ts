@@ -5,26 +5,11 @@
  *
  * @module crew/engine/crewPressOnce
  */
-import {
-  CommandId,
-  crewCommandReach,
-  type CommandResult,
-  type CrewCommand,
-} from "@t3tools/contracts";
+import { CommandId, crewPressKept, type CommandResult, type CrewCommand } from "@t3tools/contracts";
 import { usageDigest as digest } from "@t3tools/shared/agentUsage";
 import * as Effect from "effect/Effect";
 
 import type { CrewPressPrincipal } from "../crewMateVerbs.ts";
-
-/** Presses that also write the crews' shared home, one at a time across the Mate's crews. */
-export const HOME_PRESSES: ReadonlySet<CrewCommand["_tag"]> = new Set([
-  "apply",
-  "removeCrew",
-  "removeCrewmate",
-  "jobSave",
-  "continueOn",
-  "briefSave",
-]);
 
 /** The receipt a press is kept under, and what it asked for. */
 export interface CrewPressKey {
@@ -32,24 +17,34 @@ export interface CrewPressKey {
   readonly requestKey: string;
 }
 
+/** The press's own words: a file sent again was uploaded again, so its upload names nothing. */
+const wordsOf = (press: CrewCommand) =>
+  press._tag === "message"
+    ? {
+        ...press,
+        attachments: press.attachments.map((file) => [
+          file.type,
+          file.name,
+          file.mimeType,
+          file.sizeBytes,
+        ]),
+      }
+    : press;
+
 /**
- * None for a press whose receipt cannot answer it: one with no name, a read, and one that writes
- * the home, which can happen before the crew takes it. The name is its person's own, so two people
- * who send the same one make two presses.
+ * None for a press whose receipt cannot answer it (`crewPressKept`) or that has no name. The name is
+ * its person's own, so two people who send the same one make two presses.
  */
 export const crewPressKey = (
   press: CrewCommand,
   principal: CrewPressPrincipal,
   pressId: string | undefined,
 ): CrewPressKey | undefined =>
-  pressId === undefined ||
-  principal.kind !== "session" ||
-  HOME_PRESSES.has(press._tag) ||
-  crewCommandReach(press).kind === "reads"
+  pressId === undefined || principal.kind !== "session" || !crewPressKept(press)
     ? undefined
     : {
         commandId: CommandId.make(`crew-press:${digest([principal.subject, pressId])}`),
-        requestKey: digest(press),
+        requestKey: digest(wordsOf(press)),
       };
 
 /**

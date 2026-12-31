@@ -1407,8 +1407,22 @@ const crewCommandVariants = {
 export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
 
-/** The page's own name for one press, kept while it does not know the press's answer. */
-export const CrewPressId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{16,64}$/u));
+/** The page's own name for one press, kept while it does not know its answer; a message's is its id. */
+export const CrewPressId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9#-]{16,256}$/u));
+
+/** Presses that also write the crews' shared home, which can happen before the crew takes them. */
+export const CREW_HOME_PRESSES: ReadonlySet<CrewCommand["_tag"]> = new Set([
+  "apply",
+  "removeCrew",
+  "removeCrewmate",
+  "jobSave",
+  "continueOn",
+  "briefSave",
+]);
+
+/** Whether a press sent again under its `pressId` is taken once: not a read, nor a home press. */
+export const crewPressKept = (command: CrewCommand): boolean =>
+  !CREW_HOME_PRESSES.has(command._tag) && crewCommandReach(command).kind !== "reads";
 
 /**
  * Each variant as it crosses the wire, naming the crew it is for (`crewId`): task ids and handles

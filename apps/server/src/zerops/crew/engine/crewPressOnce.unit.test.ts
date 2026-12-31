@@ -105,7 +105,7 @@ const applied = Effect.gen(function* () {
   }
 });
 
-// witness: apps/server/src/zerops/crew/engine/crewPressOnce.ts | requestKey: digest(press), → requestKey: digest(press._tag),
+// witness: apps/server/src/zerops/crew/engine/crewPressOnce.ts | requestKey: digest(wordsOf(press)), → requestKey: digest(press._tag),
 it.effect(
   "CD-PRESSKEPT: The same crew press sent again after a restart hears its first answer and asks for one delivery, and the same name with other words is refused; breaks: a crewmate gets one message twice, or the page reads other words as sent",
   () =>
@@ -180,7 +180,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/crewPressOnce.ts | HOME_PRESSES.has(press._tag) || →
+// witness: packages/contracts/src/zeropsCrew.ts | !CREW_HOME_PRESSES.has(command._tag) && →
 it("CD-PRESSHOME: Only a direct press the crew itself takes is kept by name: not one that writes the crews' home, a read, an agent's, or one with no name; breaks: a half-done change of the crew's home answers as done", () => {
   const kept = (
     command: CrewCommand,
@@ -192,6 +192,17 @@ it("CD-PRESSHOME: Only a direct press the crew itself takes is kept by name: not
   expect(kept({ _tag: "apply" })).toBe(false);
   expect(kept({ _tag: "landing" })).toBe(false);
   expect(crewPressKey(says("Go on"), ANA, undefined)).toBeUndefined();
+  const withPicture = (id: string, name: string) =>
+    crewPressKey(
+      {
+        ...says("Look"),
+        attachments: [{ type: "image", id, name, mimeType: "image/png", sizeBytes: 4 }],
+      } as CrewCommand,
+      ANA,
+      FIRST,
+    )?.requestKey;
+  expect(withPicture("upload-1", "a.png")).toBe(withPicture("upload-2", "a.png"));
+  expect(withPicture("upload-1", "a.png")).not.toBe(withPicture("upload-1", "b.png"));
   expect(kept(says("Go on"), { kind: "crew", startedBy: "user-1" } as CrewPressPrincipal)).toBe(
     false,
   );

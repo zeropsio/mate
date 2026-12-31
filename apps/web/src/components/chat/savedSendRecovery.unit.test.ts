@@ -59,7 +59,7 @@ it("CS-RELOAD-TAKEN: A message its Mate took before the reload is done with, and
   expect(sentIn("env-ada:taken").delete("Fix the worker")).toBe(true);
 });
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | endWords(end), → undefined,
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | CREW_SEND_UNSURE : sendEndWords(end), → CREW_SEND_UNSURE : undefined,
 it("CS-LOST-BACK: Words that never arrived, or changed on their way, come back after a reload saying so: beside a newer draft each on its own, alone into the composer; an older Mate's plain no says nothing; breaks: a message lost on its way stands there as if its person had never pressed Send", () => {
   const ends = ["never-arrived", "other-words", "refused"] as const;
   const page = reloaded("e10-beside", "Newer words", ["One", "Two", "Three"]);
@@ -84,23 +84,6 @@ it("CS-LOST-BACK: Words that never arrived, or changed on their way, come back a
     ["Fix the worker", "This message changed on its way. Send it again."],
     ["Fix the worker", undefined],
   ]);
-});
-
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | crew ? CREW_SEND_UNSURE : sendEndWords(end) → sendEndWords(end)
-it("CS-LOST-CREW: A message to a crewmate that a reload brings back says it may have arrived, alone in the composer or beside a newer draft; breaks: the crew has it, the page says it never arrived, and the work is asked for twice", () => {
-  const unsure = "It may have arrived: look in the conversation before you send it again.";
-  const settle = (name: string, draft: string) => {
-    const page = reloaded(name, draft, ["Fix the worker"]);
-    const why = settleRecoveredSends(
-      page.thread,
-      [{ send: page.sends[0]!, end: "never-arrived" }],
-      untold,
-      true,
-    );
-    return [why, page.waiting().map(({ heldReason }) => heldReason)];
-  };
-  expect(settle("crew-alone", "")).toEqual([unsure, []]);
-  expect(settle("crew-beside", "Newer words")).toEqual([undefined, [unsure]]);
 });
 
 // witness: apps/web/src/composerDraftStore.ts | const { messageKey: _, ...words } = send; → const words = send;
@@ -208,7 +191,7 @@ it("CS-RELOAD-TWOTABS: A message two tabs hold goes under one id from either, an
   expect(page.saved()).toEqual(["beside"]);
 });
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | useQueuedMessageStore.getState().holdAtFront(scopedThreadKey(conversation), message, reason); → void [conversation, reason];
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | .holdAtFront(scopedThreadKey(conversation), message, reason, unanswered); → .queuesByThreadKey;
 it("CS-FAILED-TABLE: Where the words of a message that did not go stand, by what its composer holds, and after a reload; breaks: a refused message whose person had begun the next one was gone, or stood as sent with no way to send it again", () => {
   const rows = (["", "Newer words"] as const).flatMap((typedSince) =>
     (["Ada's model is not signed in.", "It was interrupted before it went out."] as const).map(
@@ -422,4 +405,52 @@ it("CS-AGAIN-TAKEN: A message about to go again by itself that its Mate had take
   expect(page.waiting().map(({ prompt }) => prompt)).toEqual(["And the footer"]);
   expect(await asked).toEqual({ kind: "sent" });
   expect(sentIn(scopedThreadKey(page.thread)).delete(messageId)).toBe(true);
+});
+
+const ids = (id: string) => ({
+  commandId: CommandId.make(`${id}-command`),
+  messageId: MessageId.make(id),
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | if (unanswered === undefined && !composerDraftHasUserContent(drafts.getComposerDraft(draft))) { → if (!composerDraftHasUserContent(drafts.getComposerDraft(draft))) {
+it("CS-CREW-UNSURE: A crewmate's message whose answer is lost waits in the conversation under the id it went by, and goes again under it; a refused one comes back into the composer; breaks: sent again from the composer it is a new message, and the crewmate has it twice", () => {
+  const page = reloaded("crew-unsure", "", ["Fix the worker"]);
+  const message = {
+    ...words("Fix the worker"),
+    id: "Fix the worker",
+    savedSend: page.sends[0]!.messageId,
+    submissionIntent: "foreground" as const,
+    createdAt: "2026-12-30T10:00:00.000Z",
+  };
+  const failed = { draft: page.thread, conversation: page.thread, message, reason: "Look first." };
+  expect(settleFailedSend({ ...failed, unanswered: ids("Fix the worker") })).toBe("queue");
+  expect(page.composer()).toBe("");
+  const [waits] = page.waiting();
+  expect(waits?.heldReason).toBe("Look first.");
+  const again = queuedSendAttemptIds({
+    given: undefined,
+    message: waits!,
+    mint: () => ids("another"),
+  });
+  expect(again.messageId).toBe("Fix the worker");
+
+  const refused = reloaded("crew-refused", "", ["Fix the worker"]);
+  expect(settleFailedSend({ ...failed, draft: refused.thread, conversation: refused.thread })).toBe(
+    "composer",
+  );
+  expect(refused.composer()).toBe("Fix the worker");
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | only.end !== "unsure" && →
+it("CS-CREW-RELOAD: A crewmate's message sent just before a reload waits in the conversation under its own id, saying it may have arrived; breaks: it says it never arrived, and sent again it is a second message", () => {
+  const page = reloaded("crew-reload", "", ["Fix the worker"]);
+  expect(
+    settleRecoveredSends(page.thread, [{ send: page.sends[0]!, end: "unsure" }], untold),
+  ).toBeUndefined();
+  expect(page.composer()).toBe("");
+  const [waits] = page.waiting();
+  expect([waits?.sendIds?.messageId, waits?.heldReason]).toEqual([
+    "Fix the worker",
+    "It may have arrived: look in the conversation before you send it again.",
+  ]);
 });

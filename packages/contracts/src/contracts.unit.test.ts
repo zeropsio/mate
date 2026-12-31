@@ -535,8 +535,10 @@ it("CT-CREWPRESS: A direct crew command keeps the name its page gave the press, 
   const land = { _tag: "land", crewId: "crew2", taskId: "task-1" };
   const pressId = "3f0c8a52-7f0e-4b51-9d0c-6f1f6f3f8a10";
   expect(decoded(decode({ ...land, pressId }))).toEqual({ ...land, pressId });
+  // A message sent again in new words by the page goes under its first id and a mark.
+  expect(Exit.isSuccess(decode({ ...land, pressId: `${pressId}#again` }))).toBe(true);
   expect(decoded(decode(land))).toEqual(land);
-  for (const broken of ["short", "a".repeat(65), "crew-press:0123456789", "0123456789abcdef "]) {
+  for (const broken of ["short", "a".repeat(257), "crew-press:0123456789", "0123456789abcdef "]) {
     expect(Exit.isSuccess(decode({ ...land, pressId: broken }))).toBe(false);
   }
 });

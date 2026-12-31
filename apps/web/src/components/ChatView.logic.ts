@@ -1102,8 +1102,8 @@ const errorWords = (error: unknown): string | undefined => {
  * A send that did not go. A failure of the moment — the command interrupted, the link dropped,
  * the Mate's answer never here, the account's access still being read when its wait ran out — goes back unheld for
  * the drain to send once the link and the gates allow, up to {@link QUEUED_SEND_RETRIES} times, then
- * stands held for a while between its attempts. One the Mate may take twice (`once` false: the crew's)
- * never goes again by itself.
+ * stands held for a while between its attempts. One the Mate may take twice (`once` false: the crew's,
+ * where the Mate is older) never goes again by itself.
  * A refusal with words — D6, an upload, the server's own — is held with them, for its bubble to
  * say and the person to retry; a press too late to go on with a run that broke off is dropped
  * with them, since sending it again could only be refused again.

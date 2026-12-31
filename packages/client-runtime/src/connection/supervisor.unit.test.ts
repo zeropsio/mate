@@ -19,10 +19,13 @@ it("CN-TICKETENGINE: A Mate's ticket names its engine protocol before its socket
 it("CN-ENGINECAN: An open connection says what its Mate's engine can do, and nothing an older Mate did not say; breaks: a message goes to a new Mate by the old way of two ids", () => {
   const says = (capabilities: object) =>
     engineProtocolEvidence({ capabilities } as Parameters<typeof engineProtocolEvidence>[0]);
-  expect(says({ mateEngine: { protocol: 1 }, sendInto: true, settle: true })).toEqual({
+  expect(
+    says({ mateEngine: { protocol: 1 }, sendInto: true, settle: true, crewPressIds: true }),
+  ).toEqual({
     mateEngine: 1,
     sendInto: true,
     settle: true,
+    crewPressIds: true,
   });
   expect(says({ mateEngine: { protocol: 1 }, sendInto: false })).toEqual({ mateEngine: 1 });
 });

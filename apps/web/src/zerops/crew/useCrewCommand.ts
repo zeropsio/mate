@@ -37,6 +37,8 @@ import { useCallback, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateCommand } from "~/zerops/accountEnvironments";
+import { randomUUID } from "~/lib/utils";
+import { pressAttemptFor, type PressAttempt } from "~/zerops/pressAttempt";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
 
 const isCrewCommandError = Schema.is(CrewCommandError);
@@ -52,13 +54,13 @@ const NO_ANSWER: ReadonlySet<unknown> = new Set([
   "TimeoutException",
 ]);
 
-/** A message the crew may have: only its conversation shows whether it does. */
+/** What a message to a crewmate says while nobody knows whether it arrived. */
 export const CREW_SEND_UNSURE =
   "It may have arrived: look in the conversation before you send it again.";
 
 /**
  * Why a message to a crewmate did not go, and whether that is known at all: a link that went under
- * it, or a wait that ran out, leaves it in doubt. The crew takes the same words twice, so the
+ * it, or a wait that ran out, leaves it in doubt. An older Mate takes the same words twice, so the
  * person looks before they send them again.
  */
 export function crewSendFailure(failed: {
@@ -178,6 +180,21 @@ function crewCommandInput(
   return { ...withTint(command, mateTint), crewId };
 }
 
+/** The presses that make something new each time. */
+const MAKES_NEW: ReadonlySet<CrewCommandTag> = new Set(["tell", "message", "answer", "taskCreate"]);
+
+/**
+ * The name a press goes by. One that makes something new keeps the name of the same press whose
+ * answer was lost, so the crew makes it once; any other only moves the crew's state, and pressed
+ * again it is meant for the state now.
+ */
+export const crewPressAttempt = (
+  held: PressAttempt | null,
+  input: CrewCommandInput,
+  newId: () => string,
+): PressAttempt =>
+  pressAttemptFor(MAKES_NEW.has(input._tag) ? held : null, JSON.stringify(input), newId);
+
 /** A press the Mate never answered: a restart or a lost connection cut it. */
 const CREW_PRESS_CUT =
   "The Mate restarted or went away before it answered. Check the crew's line, then press again.";
@@ -212,6 +229,7 @@ export function useCrewCommand(
   const [inFlight, setInFlight] = useState<ReadonlyMap<RequestKey, number>>(new Map());
   const [failure, setFailure] = useState<CrewFailure | null>(null);
   const lastCause = useRef<CrewFailureCause | null>(null);
+  const attempt = useRef<PressAttempt | null>(null);
   const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
   const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
@@ -221,7 +239,9 @@ export function useCrewCommand(
       key: RequestKey,
       run: () => Promise<AtomCommandResult<A, unknown>>,
       origin: string | null,
-    ): Promise<{ readonly ok: true; readonly value: A } | { readonly ok: false }> => {
+    ): Promise<
+      { readonly ok: true; readonly value: A } | { readonly ok: false; readonly unsure: boolean }
+    > => {
       const count = (delta: number) =>
         setInFlight((current) => {
           const next = new Map(current);
@@ -236,12 +256,13 @@ export function useCrewCommand(
       const result = await run();
       count(-1);
       if (result._tag === "Success") return { ok: true, value: result.value };
-      if (!isAtomCommandInterrupted(result)) {
-        const cause = squashAtomCommandFailure(result);
+      const interrupted = isAtomCommandInterrupted(result);
+      const cause = squashAtomCommandFailure(result);
+      if (!interrupted) {
         lastCause.current = crewFailureCauseOf(cause);
         setFailure({ sentence: crewFailureSentence(cause), origin });
       }
-      return { ok: false };
+      return { ok: false, unsure: crewSendFailure({ interrupted, cause }).unsure };
     },
     [],
   );
@@ -250,11 +271,14 @@ export function useCrewCommand(
     async (command: CrewCommand, origin?: string) => {
       if (environmentId === null) return null;
       const input = crewCommandInput(command, crewId, mateTint);
+      const goes = crewPressAttempt(attempt.current, input, randomUUID);
+      attempt.current = goes;
       const outcome = await track(
         command._tag,
-        () => runCommand({ environmentId, input }),
+        () => runCommand({ environmentId, input: { ...input, pressId: goes.id } }),
         origin ?? null,
       );
+      if ((outcome.ok || !outcome.unsure) && attempt.current === goes) attempt.current = null;
       return outcome.ok ? outcome.value : null;
     },
     [crewId, environmentId, mateTint, runCommand, track],

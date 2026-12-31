@@ -761,7 +761,8 @@ function ConversationView(props: ChatViewProps) {
     routeThreadRef,
     savedSends,
     serverThread?.messages,
-    threadShell?.crew != null,
+    // A conversation still a draft here is never a crewmate's.
+    draftThread === null && !threadShell ? undefined : threadShell?.crew != null,
   );
   const loadingServerThread = useMemo(
     () => (threadDetailLoading && threadShell ? buildLoadingThreadFromShell(threadShell) : null),

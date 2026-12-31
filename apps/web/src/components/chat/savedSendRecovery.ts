@@ -18,12 +18,14 @@ import {
   composerDraftHasUserContent,
   useComposerDraftStore,
   type ChangeSendBack,
+  type ComposerSendIds,
   type ComposerThreadDraftState,
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import { sendEndWords, sentIn } from "../../composerWordsBack";
 import { tellSendOutcome } from "../../hooks/useComposerSendRequests";
 import { releaseAttachmentUploads } from "../../lib/attachmentUploadQueue";
+import { newCommandId } from "../../lib/utils";
 import {
   queuedMessageId,
   useQueuedMessageStore,
@@ -53,18 +55,15 @@ export function useChecksSend(threadKey: string | undefined): boolean {
 
 /**
  * Settles a conversation's saved messages, oldest first, by what became of each. One about a Draft
- * lands as it would have on the page that sent it, or comes back about it still. Returns why the
+ * lands as it would have on the page that sent it, or comes back about it still. One nobody can say
+ * it of (`unsure`) waits under the id it went by, so sent again it is taken once. Returns why the
  * one put back into the composer did not go: a message of its own says it itself.
  */
 export function settleRecoveredSends(
   threadRef: ScopedThreadRef,
-  ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd }>,
+  ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd | "unsure" }>,
   sendBack: ReturnType<typeof useSendBack>,
-  /** A crew's conversation: its engine took the words under an id of its own, so no answer about
-   * this one says whether they arrived. */
-  crew = false,
 ): string | undefined {
-  const endWords = (end: SentMessageEnd) => (crew ? CREW_SEND_UNSURE : sendEndWords(end));
   const drafts = useComposerDraftStore.getState();
   const back = ended.filter(({ end }) => end !== "taken");
   for (const { send, end } of ended) {
@@ -75,12 +74,13 @@ export function settleRecoveredSends(
   const [only] = back;
   if (
     only !== undefined &&
+    only.end !== "unsure" &&
     back.length === 1 &&
     !composerDraftHasUserContent(drafts.getComposerDraft(threadRef))
   ) {
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
     aimAgain(threadRef, only.send);
-    return endWords(only.end);
+    return sendEndWords(only.end);
   }
   for (const { send, end } of back.toReversed()) {
     const { messageId, content, about, sendsBack } = send;
@@ -100,7 +100,8 @@ export function settleRecoveredSends(
         submissionIntent: "foreground",
         createdAt: new Date().toISOString(),
       },
-      endWords(end),
+      end === "unsure" ? CREW_SEND_UNSURE : sendEndWords(end),
+      end === "unsure" ? { commandId: newCommandId(), messageId } : undefined,
     );
   }
   return undefined;
@@ -109,22 +110,26 @@ export function settleRecoveredSends(
 /**
  * A message its person just sent that did not go. Its words go back into the composer it left;
  * where the person has written something else there since, it waits as a message of its own at the
- * head of the queue of `conversation`, saying why, for them to send again or edit.
+ * head of the queue of `conversation`, saying why, for them to send again or edit. So does one its
+ * Mate may have taken all the same (`unanswered`, the ids it went under): it goes again under them.
  */
 export function settleFailedSend(input: {
   readonly draft: ComposerThreadTarget;
   readonly conversation: ScopedThreadRef;
   readonly message: QueuedComposerMessage & { readonly savedSend: SavedSend["messageId"] };
   readonly reason: string;
+  readonly unanswered?: ComposerSendIds | undefined;
 }): "composer" | "queue" {
-  const { draft, conversation, message, reason } = input;
+  const { draft, conversation, message, reason, unanswered } = input;
   const drafts = useComposerDraftStore.getState();
-  if (!composerDraftHasUserContent(drafts.getComposerDraft(draft))) {
+  if (unanswered === undefined && !composerDraftHasUserContent(drafts.getComposerDraft(draft))) {
     drafts.settleComposerSend(draft, message.savedSend, "restore", message.images);
     return "composer";
   }
   drafts.settleComposerSend(draft, message.savedSend, "failed");
-  useQueuedMessageStore.getState().holdAtFront(scopedThreadKey(conversation), message, reason);
+  useQueuedMessageStore
+    .getState()
+    .holdAtFront(scopedThreadKey(conversation), message, reason, unanswered);
   return "queue";
 }
 
@@ -187,13 +192,14 @@ export function letGoOfSent(
 /**
  * Asks the Mate what became of the conversation's messages sent before this page, until it can say.
  * Returns the newest one it took, and why the one back in the composer did not go. A message held
- * here goes once the conversation has it.
+ * here goes once the conversation has it. A crewmate's messages went to its crew, which the Mate
+ * cannot be asked about: `crewmate` says whose this conversation is, once that is read.
  */
 export function useSavedSendRecovery(
   threadRef: ScopedThreadRef,
   sends: ReadonlyArray<SavedSend> | undefined,
   drawn: ReadonlyArray<{ readonly id: string }> | undefined,
-  crew: boolean,
+  crewmate: boolean | undefined,
 ): { readonly newestTaken: string | null; readonly back: { readonly why: string } | null } {
   const held = useQueuedMessages(scopedThreadKey(threadRef));
   const sendBack = useSendBack();
@@ -203,13 +209,17 @@ export function useSavedSendRecovery(
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
   const [back, setBack] = useState<{ readonly why: string } | null>(null);
   const operations = useAtomValue(mateEngineHostAtom)?.operations;
-  // Whose conversation it is, as the page knows it once the Mate answered.
   const settle = useEffectEvent((ended: Parameters<typeof settleRecoveredSends>[1]) =>
-    settleRecoveredSends(threadRef, ended, sendBack, crew),
+    settleRecoveredSends(threadRef, ended, sendBack),
   );
   useEffect(() => {
     const recovering = sends?.filter(({ phase }) => phase === "recovering") ?? [];
-    if (operations === undefined || recovering.length === 0) return;
+    if (crewmate === undefined || recovering.length === 0) return;
+    if (crewmate) {
+      settle(recovering.map((send) => ({ send, end: "unsure" as const })));
+      return;
+    }
+    if (operations === undefined) return;
     const { environmentId, threadId: conversationId } = threadRef;
     const asked = new AbortController();
     void Effect.runPromise(
@@ -233,6 +243,6 @@ export function useSavedSendRecovery(
       () => undefined,
     );
     return () => asked.abort();
-  }, [operations, sends, threadRef]);
+  }, [crewmate, operations, sends, threadRef]);
   return { newestTaken, back };
 }

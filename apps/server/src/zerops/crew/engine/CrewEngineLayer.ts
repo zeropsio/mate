@@ -36,6 +36,7 @@ import {
   type ChatAttachment,
   CommandId,
   ConversationId,
+  CREW_HOME_PRESSES,
   CrewCommandError,
   agentIdForDriverKind,
   crewIdOfOwner,
@@ -171,7 +172,7 @@ import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { retainedCopy, wrongCaller, removedCrew } from "./decide.copies.ts";
-import { crewPressKey, HOME_PRESSES, pressOnce, type CrewPressKey } from "./crewPressOnce.ts";
+import { crewPressKey, pressOnce, type CrewPressKey } from "./crewPressOnce.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
   handOver,
@@ -2020,7 +2021,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           const act = startsRun(press)
             ? toChatAccount(press, principal).pipe(Effect.andThen(run))
             : run;
-          return HOME_PRESSES.has(press._tag) ? access.write(act) : act;
+          return CREW_HOME_PRESSES.has(press._tag) ? access.write(act) : act;
         };
 
         /*

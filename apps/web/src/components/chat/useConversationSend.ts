@@ -664,7 +664,7 @@ export function useConversationSend(input: ConversationSendInput) {
         if (!message || !activeThreadKey || !accountStillOpen()) return;
         settleQueuedSend(activeThreadKey, null);
         const store = useQueuedMessageStore.getState();
-        // The crew takes a message under no id, so one it may have taken never goes again by itself.
+        // The crew's own resends are over by now: what is left unanswered is its person's to repeat.
         const outcome = queuedSendOutcome(failure, message.retries ?? 0, route.kind !== "crew");
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
@@ -698,7 +698,10 @@ export function useConversationSend(input: ConversationSendInput) {
         conversation = routeThreadRef,
         unsure = false,
       ) => {
-        const stands = settleFailedSend({ draft: routeThreadRef, conversation, message, reason });
+        const stands = settleFailedSend({
+          ...{ draft: routeThreadRef, conversation, message, reason },
+          unanswered: unsure ? attemptIds : undefined,
+        });
         // Its person went on before it was refused: said here alone, they would believe it went.
         if (!isShowingThisConversation())
           tellSendStayed({
@@ -789,6 +792,12 @@ export function useConversationSend(input: ConversationSendInput) {
         return declined("Stop sent it back to the composer.");
       }
 
+      const savedAs = queuedMessage?.savedSend;
+      if (queuedMessage && savedAs !== undefined && savedAs !== messageIdForSend) {
+        renameComposerSend(routeThreadRef, savedAs, messageIdForSend);
+        queuedMessage = { ...queuedMessage, savedSend: messageIdForSend };
+      }
+
       // A crewmate's chat never starts a turn of its own (`crewComposerSend.ts`):
       // the crew engine opens the task, admits the turn against the crewmate's
       // login and writes the message into this thread. So no title, no turn
@@ -818,7 +827,11 @@ export function useConversationSend(input: ConversationSendInput) {
         input.followSentMessage(sentBy);
         const crewResult = await sendCrewCommand({
           environmentId,
-          input: { ...route.command, attachments: crewAttachments ?? [] },
+          input: {
+            ...route.command,
+            attachments: crewAttachments ?? [],
+            pressId: messageIdForSend,
+          },
         });
         if (crewResult._tag === "Success") {
           if (queuedMessage && activeThreadKey) settleQueuedSend(activeThreadKey, null);
@@ -855,11 +868,6 @@ export function useConversationSend(input: ConversationSendInput) {
       const dockStarted = input.dockDraftHero(resolvedSubmissionIntent);
       if (dockStarted !== undefined) await dockStarted;
       const messageCreatedAt = new Date().toISOString();
-      const savedAs = queuedMessage?.savedSend;
-      if (queuedMessage && savedAs !== undefined && savedAs !== messageIdForSend) {
-        renameComposerSend(routeThreadRef, savedAs, messageIdForSend);
-        queuedMessage = { ...queuedMessage, savedSend: messageIdForSend };
-      }
       if (!queuedMessage) {
         if (!accountStillOpen()) {
           return declined(SEND_INTERRUPTED);

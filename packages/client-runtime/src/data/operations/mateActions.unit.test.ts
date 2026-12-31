@@ -1,30 +1,47 @@
 import { expect, it } from "@effect/vitest";
 import {
+  CrewCommandError,
   EnvironmentId,
+  WS_METHODS,
   ZeropsAgentLoginError,
+  type CrewCommandInput,
   type ZeropsAgentLoginStartResult,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { TestClock } from "effect/testing";
 import { AtomRegistry } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
+import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
+import { EnvironmentRpcUnavailableError } from "../../rpc/client.ts";
 import { mateActions } from "../projections/mateActions.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeMateActions } from "./executors/mateActions.ts";
 import { crewFilesChangedBy } from "./mateActions.ts";
 
 const environmentId = EnvironmentId.make("mate");
-function rig<E>(answer: Effect.Effect<unknown, E>) {
+type RigFailure =
+  | { readonly _tag: "RpcClientError" }
+  | CrewCommandError
+  | EnvironmentRpcUnavailableError;
+function rig<E>(
+  answer: Effect.Effect<unknown, E>,
+  run: (work: Effect.Effect<unknown, RigFailure, EnvironmentSupervisor>) => unknown = () => answer,
+) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const actions = makeMateActions({
     store,
     makeId: () => "request-1",
     revalidate: () => {},
-    registry: { run: () => answer } as unknown as EnvironmentRegistry["Service"],
+    registry: {
+      run: (_: EnvironmentId, work: Effect.Effect<unknown, RigFailure, EnvironmentSupervisor>) =>
+        run(work),
+    } as unknown as EnvironmentRegistry["Service"],
   });
   return {
     store,
@@ -136,5 +153,109 @@ it.effect(
         expect(r.read()).toMatchObject([{ pending: false, error: expect.any(String) }]);
         r.close();
       }
+    }),
+);
+
+const LOST = Effect.fail({ _tag: "RpcClientError" } as const);
+const SAID: CrewCommandInput = {
+  _tag: "message",
+  crewId: "main",
+  handle: "backend",
+  text: "Mind the menu",
+  attachments: [],
+};
+
+/** A Mate that answers each crew command it hears in turn, and what it heard. */
+const mateRig = (answers: ReadonlyArray<Effect.Effect<unknown, RigFailure>>, capable = true) =>
+  Effect.gen(function* () {
+    const heard: Array<string | undefined> = [];
+    const can = { now: capable };
+    const left = [...answers];
+    const r = rig(LOST, (work) =>
+      Effect.gen(function* () {
+        const prepared = yield* SubscriptionRef.make(
+          Option.some(can.now ? { crewPressIds: true } : {}),
+        );
+        const session = yield* SubscriptionRef.make(
+          Option.some({
+            client: {
+              [WS_METHODS.zeropsCrewCommand]: (input: CrewCommandInput) => {
+                heard.push(input.pressId);
+                return left.shift() ?? LOST;
+              },
+            },
+          }),
+        );
+        return yield* Effect.provideService(work, EnvironmentSupervisor, {
+          target: { environmentId, label: "Mate" },
+          prepared,
+          session,
+        } as unknown as EnvironmentSupervisor["Service"]);
+      }),
+    );
+    const send = (input: CrewCommandInput) =>
+      Effect.forkChild(Effect.exit(r.actions.execute("crewCommand", environmentId, input)));
+    return { ...r, heard, can, send };
+  });
+
+// witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | for (const wait of RESEND_AFTER_MS) { → for (const wait of [] as Array<number>) {
+it.effect(
+  "OP-CREWREPEAT: A capable Mate receives an unanswered command again under its first ID, and its answer ends the press as taken; breaks: a message the Mate took before the link went reads as in doubt, and the person sends it twice",
+  () =>
+    Effect.gen(function* () {
+      const r = yield* mateRig([
+        LOST,
+        Effect.fail(
+          new EnvironmentRpcUnavailableError({ environmentId, message: "Not connected." }),
+        ),
+        Effect.succeed({ _tag: "done" }),
+      ]);
+      const press = yield* r.send(SAID);
+      yield* TestClock.adjust("500 millis");
+      expect([r.heard, r.read()[0]?.pending]).toEqual([["request-1"], true]);
+      yield* TestClock.adjust("4 seconds");
+      expect(press.pollUnsafe()).toMatchObject({ value: { _tag: "Success" } });
+      expect(r.heard).toEqual(["request-1", "request-1", "request-1"]);
+      expect(r.read()).toMatchObject([{ pending: false, error: null }]);
+      r.close();
+
+      const named = yield* mateRig([LOST, Effect.succeed({ _tag: "done" })]);
+      yield* named.send({ ...SAID, pressId: "bubble-0000000001" });
+      yield* TestClock.adjust("2 seconds");
+      expect(named.heard).toEqual(["bubble-0000000001", "bubble-0000000001"]);
+      named.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | if (again && !named) return null; →
+it.effect(
+  "OP-CREWREPEATENDS: A press leaves again only within its minute, to a Mate that still takes it once, and never after a refusal; one that writes the crews' home and one to an older Mate leave once; breaks: a crewmate gets a message twice, or a laptop that slept presses hours later",
+  () =>
+    Effect.gen(function* () {
+      const alone = function* (
+        answers: ReadonlyArray<Effect.Effect<unknown, RigFailure>>,
+        input: CrewCommandInput = SAID,
+        capable = true,
+        meanwhile: (can: { now: boolean }) => void = () => {},
+      ) {
+        const r = yield* mateRig(answers, capable);
+        const press = yield* r.send(input);
+        yield* TestClock.adjust("500 millis");
+        meanwhile(r.can);
+        yield* TestClock.adjust("5 minutes");
+        expect(press.pollUnsafe()).toMatchObject({ value: { _tag: "Failure" } });
+        r.close();
+        return r.heard;
+      };
+      expect(yield* alone([])).toEqual(Array.from({ length: 5 }, () => "request-1"));
+      const refusal = Effect.fail(new CrewCommandError({ reason: "wrong-state", detail: null }));
+      expect(yield* alone([LOST, refusal])).toHaveLength(2);
+      expect(yield* alone([], { _tag: "removeCrew", crewId: "main" })).toEqual([undefined]);
+      expect(yield* alone([], SAID, false)).toEqual([undefined]);
+      expect(
+        yield* alone([], SAID, true, (can) => {
+          can.now = false;
+        }),
+      ).toEqual(["request-1"]);
     }),
 );

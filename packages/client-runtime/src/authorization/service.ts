@@ -33,6 +33,7 @@ interface AuthorizedRemoteEnvironment {
   readonly mateEngine?: number;
   readonly sendInto?: true;
   readonly settle?: true;
+  readonly crewPressIds?: true;
 }
 
 export class RemoteEnvironmentAuthorization extends Context.Service<
