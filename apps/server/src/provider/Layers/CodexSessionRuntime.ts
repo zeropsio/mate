@@ -263,6 +263,9 @@ export interface CodexSessionRuntimeShape {
   readonly close: Effect.Effect<void>;
 }
 
+/** How long past its turn's end Codex may still answer a message that went into that turn. */
+const CODEX_STEER_ANSWER_AFTER_TURN = "10 seconds";
+
 /** What a Codex session generates a random identifier for. */
 type CodexIdentifierPurpose =
   | "provider-event"
@@ -1468,6 +1471,8 @@ export const makeCodexSessionRuntime = (
     const stoppedChildTurnsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
     const suppressMemoryConsolidationNotification = makeMemoryConsolidationNotificationFilter();
     const closedRef = yield* Ref.make(false);
+    /** One per message into the running turn that Codex has not answered yet, told when a turn ends. */
+    const unansweredSteersRef = yield* Ref.make<ReadonlySet<Deferred.Deferred<void>>>(new Set());
     /** The `additionalContext` of the latest `turn/start`, restored after compaction. */
     const lastAdditionalContextRef =
       yield* Ref.make<CodexTurnStartParamsWithCollaborationMode["additionalContext"]>(undefined);
@@ -2368,7 +2373,14 @@ export const makeCodexSessionRuntime = (
             status: payload.turn.status === "failed" ? "error" : "ready",
             activeTurnId: undefined,
             ...(lastError ? { lastError } : {}),
-          });
+          }).pipe(
+            Effect.andThen(Ref.get(unansweredSteersRef)),
+            Effect.flatMap(
+              Effect.forEach((turnOver) => Deferred.succeed(turnOver, undefined), {
+                discard: true,
+              }),
+            ),
+          );
         }),
       ),
     );
@@ -2890,6 +2902,40 @@ export const makeCodexSessionRuntime = (
       return session;
     });
 
+    /**
+     * A message into the running turn, asked of Codex. Codex answers one at once, but may leave one
+     * unanswered that arrives as its turn ends, and every later message waits behind it. The turn's
+     * end is the proof: past it nothing is left to wait for, so the process is ended, and the next
+     * message resumes the conversation in a new one. While an ask is open Codex answers nothing.
+     */
+    const steer = <A, E>(request: Effect.Effect<A, E>) =>
+      Effect.gen(function* () {
+        const turnOver = yield* Deferred.make<void>();
+        yield* Ref.update(unansweredSteersRef, (steers) => new Set([...steers, turnOver]));
+        // The turn may have ended just before it was listed.
+        const { activeTurnId } = yield* Ref.get(sessionRef);
+        if (activeTurnId === undefined) yield* Deferred.succeed(turnOver, undefined);
+        const leftUnanswered = Effect.gen(function* () {
+          yield* Deferred.await(turnOver);
+          yield* Effect.sleep(CODEX_STEER_ANSWER_AFTER_TURN);
+          const asks =
+            (yield* Ref.get(pendingApprovalsRef)).size +
+            (yield* Ref.get(pendingUserInputsRef)).size;
+          if (asks > 0) return yield* Effect.never;
+          yield* Effect.logWarning("Codex left a message into its turn unanswered past its end.");
+          yield* child.kill().pipe(Effect.ignore);
+          return yield* new CodexErrors.CodexAppServerProcessExitedError({});
+        });
+        return yield* Effect.raceFirst(request, leftUnanswered).pipe(
+          Effect.ensuring(
+            Ref.update(
+              unansweredSteersRef,
+              (steers) => new Set([...steers].filter((each) => each !== turnOver)),
+            ),
+          ),
+        );
+      });
+
     const readProviderThreadId = Effect.gen(function* () {
       const providerThreadId = currentProviderThreadId(yield* Ref.get(sessionRef));
       if (!providerThreadId) {
@@ -2967,7 +3013,9 @@ export const makeCodexSessionRuntime = (
             ...(options.threadSetup ? { overrides: options.threadSetup.turn } : {}),
           });
           yield* Ref.set(lastAdditionalContextRef, params.additionalContext);
-          const rawResponse = yield* client.raw.request("turn/start", params);
+          const request = client.raw.request("turn/start", params);
+          const { activeTurnId } = yield* Ref.get(sessionRef);
+          const rawResponse = yield* activeTurnId === undefined ? request : steer(request);
           const response = yield* decodeV2TurnStartResponse(rawResponse).pipe(
             Effect.mapError((error) =>
               CodexErrors.CodexAppServerProtocolParseError.fromSchemaError(
