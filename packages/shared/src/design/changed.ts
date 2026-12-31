@@ -14,8 +14,13 @@ import {
 } from "./format.ts";
 import type { DesignManifest, DesignNote, ScreenTree } from "./model.ts";
 import { fileWords } from "./naming.ts";
+import { pictureName } from "./pictures.ts";
 import { readTokens } from "./tokens.ts";
 import { followNodes, pagesOfTexts, readScreen } from "./tree.ts";
+
+/** A file by its words: a picture's as pictures are shown, any other's as a page's. */
+const thingWords = (file: string): string =>
+  designFileKind(file) === "asset" ? pictureName(file) : fileWords(file);
 
 /** Things named one by one; more are only said to be more: the row's title is one line. */
 const SAID = 2;
@@ -386,12 +391,12 @@ export function changeWords(
     ...(moved ? ["order"] : []),
     ...theme,
     ...(pictures > 0 ? [countWords(pictures, "picture")] : []),
-    ...[...photos].map((photo) => `${short(fileWords(photo))} edited in the photo editor`),
+    ...[...photos].map((photo) => `${short(pictureName(photo))} edited in the photo editor`),
     ...list,
   ];
   // Where screens stand is said alone: a new one moves others, and is said itself.
   if (words.length === 0 && moves.length === 1)
-    words.push(`${short(names[moves[0]!] ?? fileWords(moves[0]!))} moved`);
+    words.push(`${short(names[moves[0]!] ?? thingWords(moves[0]!))} moved`);
   else if (words.length === 0 && moves.length > 1)
     words.push(`${String(moves.length)} pages moved`);
   else if (words.length === 0 && places) words.push("places");

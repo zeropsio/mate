@@ -7,6 +7,7 @@ import type { DesignSource } from "../source";
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { fileWords, partWords } from "@t3tools/shared/design/naming";
+import { pictureName } from "@t3tools/shared/design/pictures";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
@@ -52,7 +53,7 @@ export const fileThing = (file: string, nameOf: (screen: string) => string): str
     case "asset":
       return /\.(?:woff2?|ttf|otf)$/iu.test(file)
         ? `the font ${fileWords(file)}`
-        : `the picture ${fileWords(file)}`;
+        : `the picture ${pictureName(file)}`;
     default:
       return null;
   }

@@ -9,6 +9,7 @@ import { sittingWords, whereWords } from "@t3tools/client-runtime/zerops/designS
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { fileWords } from "@t3tools/shared/design/naming";
+import { pictureName } from "@t3tools/shared/design/pictures";
 import { namesOfScreens } from "@t3tools/shared/design/tree";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -529,8 +530,10 @@ function stepWords(
       return text === null ? [] : [{ file, text }];
     }),
   );
+  // A picture is called as pictures are shown, never by a page's rule.
   const names = Object.fromEntries(
     files.map((file) => {
+      if (designFileKind(file) === "asset") return [file, pictureName(file)];
       const said = nameOf(file);
       return [file, said === fileWords(file) ? (held.get(file) ?? said) : said];
     }),

@@ -4,6 +4,7 @@
  * by hand and one made on a key land alike.
  */
 import type { ScreenEdit, ScreenNode } from "./model.ts";
+import { partWords } from "./naming.ts";
 
 /** What a selected element is to a picture: one already, or an empty box that can take one. */
 export type PictureTarget =
@@ -55,6 +56,9 @@ export const wordsOfPicture = (file: string): string =>
     .replace(/-(?=\d*[a-f])[0-9a-f]{8}$/u, "")
     .replace(/[-_\s]+/gu, " ")
     .trim();
+
+/** A picture named among other things (History, a clash), as a page is: its words, a capital first. */
+export const pictureName = (file: string): string => partWords(wordsOfPicture(file));
 
 /**
  * What puts `file` in as these elements' picture: a picture element's file, and a description
