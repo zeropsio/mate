@@ -43,3 +43,16 @@ it("PJ-BROWSERCLAIMS: Only a proved known browser asks about others, newest firs
   }
   expect(browsersView(list, [], standing).questions).toHaveLength(0);
 });
+
+// witness: packages/client-runtime/src/data/projections/hqBrowsers.ts | >= Date.parse(lastUsedAt) → > 0
+it("PJ-BROWSERSIGNEDOUT: A signed out browser says so until it is used again", () => {
+  const at = (signedOutAt?: string) =>
+    browsersView(
+      { ...list, browsers: [{ ...phone, ...(signedOutAt ? { signedOutAt } : {}) }] },
+      browsers,
+      standing,
+    ).rows[0]?.signedOutAt;
+  expect(at()).toBeUndefined();
+  expect(at("2026-01-03")).toBe("2026-01-03");
+  expect(at("2026-01-01")).toBeUndefined();
+});

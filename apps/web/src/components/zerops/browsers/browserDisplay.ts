@@ -4,28 +4,19 @@ import { askConfirm } from "~/confirmDialog";
 import type { useBrowsers } from "~/zerops/browsers";
 
 type Page = ReturnType<typeof useBrowsers>;
-export type Reader = Pick<Page, "claims" | "questions" | "presses" | "confirm" | "end">;
+export type Reader = Pick<Page, "claims" | "presses" | "confirm" | "end">;
 type Row = Page["rows"][number];
 
 /** Sign-outs without an answer, except where the list shows them with their own press. */
 export function missingEnds(
-  {
-    presses,
-    questions,
-    rows,
-    claims,
-    end,
-  }: Pick<Page, "presses" | "questions" | "rows" | "claims" | "end">,
+  { presses, rows, claims, end }: Pick<Page, "presses" | "rows" | "claims" | "end">,
   inSettings: boolean,
 ) {
   return [...presses].filter(
     ([id, press]) =>
       press.act === "end" &&
       (press.state === "unknown" || (press.state === "ending" && press.unsure)) &&
-      (!inSettings ||
-        !end ||
-        claims !== "known" ||
-        !rows.some((row) => row.id === id && (row.known || questions.some((q) => q.id === id)))),
+      (!inSettings || !end || claims === "unread" || !rows.some((row) => row.id === id)),
   );
 }
 
@@ -33,15 +24,18 @@ export function browserRows({
   claims,
   rows,
   questions,
-}: Pick<Page, "claims" | "rows" | "questions">) {
-  const known = claims === "known";
+  own,
+}: Pick<Page, "claims" | "rows" | "questions" | "own">) {
+  const comparable = rows.some((row) => row.known);
   return rows
     .toSorted((a, b) => Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt))
-    .map((row) => {
-      const question = questions.find((q) => q.id === row.id);
-      const action = !known ? null : row.known ? "signOut" : question ? "compare" : null;
-      return { ...row, question, action };
-    });
+    .map((row) => ({
+      ...row,
+      question: questions.find((q) => q.id === row.id),
+      /** Its code to show, where a confirmed browser could compare it. */
+      code: row.own && comparable && own?.id === row.id ? own.code : undefined,
+      signsOut: claims !== "unread" && !row.signedOutAt,
+    }));
 }
 
 /** Where the person changes the password a signed-out browser could sign in with again. */
@@ -84,18 +78,8 @@ export function browserOutcome(press: BrowserPress) {
   }
 }
 
-export const COMPARE_WORDS =
-  "If it's you, it shows the same code in Settings › Browsers. If the codes differ, press Not me.";
-
-export function ownWords(windowOnly: boolean) {
-  return (
-    "Your other browsers show the same code in Settings › Browsers. Confirm it there." +
-    (windowOnly ? " This window forgets who you are, so it counts as new each time." : "")
-  );
-}
-
 export function comparePresses(
-  question: Reader["questions"][number],
+  question: Page["questions"][number],
   { confirm, end }: Pick<Reader, "confirm" | "end">,
 ) {
   return {

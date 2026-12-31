@@ -6,6 +6,7 @@ export const HqBrowser = Schema.Struct({
   known: Schema.Boolean,
   firstUsedAt: Schema.String,
   lastUsedAt: Schema.String,
+  signedOutAt: Schema.optionalKey(Schema.String),
   code: Schema.optionalKey(Schema.String),
   key: Schema.optionalKey(Schema.String),
   number: Schema.optionalKey(Schema.String),

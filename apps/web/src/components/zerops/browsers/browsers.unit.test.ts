@@ -1,10 +1,18 @@
 import { createElement } from "react";
-import { BrowserList } from "./BrowserList";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stateElement } from "~/design/mount";
 import browsers from "~/design/browsers.flow";
 import { expect, it } from "vite-plus/test";
-import { known, fresh, unproved, only, empty, question, pressed } from "~/design/browsers.fixtures";
+import {
+  known,
+  fresh,
+  signedOut,
+  unproved,
+  only,
+  empty,
+  question,
+  pressed,
+} from "~/design/browsers.fixtures";
 import { searchSettings } from "../../settings/settingsSearch";
 import { SETTINGS_ROOMS } from "../../settings/settingsRooms";
 import { toastDismissal } from "../../ui/toast.logic";
@@ -15,25 +23,19 @@ import {
   completeConfirmDialogClose,
 } from "~/confirmDialog";
 import { askSignOut, browserRows, missingEnds, browserOutcome } from "./browserDisplay";
+import { BrowserList } from "./BrowserList";
 
-// witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | row.known || questions.some((q) => q.id === id) → row.known
-it("BRUI-QUESTION: A question stands in the list alone; outside it only its sign-out without an answer is told", () => {
-  const waiting = renderToStaticMarkup(stateElement(browsers, "waiting"));
-  expect(waiting).toContain("Signing out");
-  expect(waiting.match(/disabled=""/g)).toHaveLength(2);
-  const retry = renderToStaticMarkup(stateElement(browsers, "unknown"));
-  expect(retry).toContain("Not me");
-  expect(retry).not.toContain('disabled=""');
-  expect(missingEnds(known, false)).toEqual([]);
-  const of = (press: ReturnType<typeof pressed>) => new Map([[question.id, press]]);
-  const unknown = { ...known, presses: of(pressed("unknown")) };
-  expect(missingEnds(unknown, false).map(([id]) => id)).toEqual([question.id]);
-  expect(missingEnds(unknown, true)).toEqual([]);
-  const ending = pressed("ending");
-  expect(missingEnds({ ...known, presses: of(ending) }, false)).toEqual([]);
-  expect(missingEnds({ ...known, presses: of({ ...ending, unsure: true }) }, false)).toHaveLength(
-    1,
-  );
+// witness: apps/web/src/components/zerops/browsers/BrowserRow.tsx | <Badge>Not confirmed</Badge> → <Badge>Code {question?.code ?? code}</Badge>
+it("BRUI-ONDEMAND: No code stands in the list before the person's own press, in a confirmed browser or another one", () => {
+  const page = (id: string) => renderToStaticMarkup(stateElement(browsers, id));
+  const digits = /012\s*345/u;
+  expect(page("known")).toContain("Confirm Safari on iPhone");
+  expect(page("new")).toContain("Show code");
+  for (const id of ["known", "new", "window", "signed-out", "alone", "unproved"])
+    expect(page(id)).not.toMatch(digits);
+  // Nobody could compare it, or this page does not know who asks.
+  for (const id of ["alone", "unproved"]) expect(page(id)).not.toContain("Show code");
+  expect(page("unproved")).not.toContain("Confirm Safari");
 });
 
 // witness: apps/web/src/components/ui/toast.logic.ts | if (standing) → if (!standing)
@@ -100,21 +102,23 @@ it("BRUI-SIGNOUT: Signing out this browser asks first and signs out here only on
   }
 });
 
-// witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | claims === "known" → claims !== "new"
-it("BRUI-READER: Only a proved known browser can answer or sign out, with the most recently used first", () => {
-  const page = (id: string) => renderToStaticMarkup(stateElement(browsers, id));
-  expect(page("known")).toContain("Not me");
-  expect(page("known")).toContain("012 345");
-  expect(page("new")).toContain("012 345");
-  expect(page("only")).toContain("Sign out");
-  expect(page("failed")).toContain("Try again");
-  expect(page("unproved")).not.toContain("Sign out");
-  expect(page("unproved")).not.toContain("Not me");
-  expect(page("new")).not.toContain("Not me");
-  expect(browserRows(known).map((row) => row.action)).toEqual(["compare", "signOut"]);
-  for (const reader of [fresh, unproved]) {
-    expect(browserRows(reader).map((row) => row.action)).toEqual([null, null]);
-  }
+// witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | claims !== "unread" && → claims === "known" &&
+it("BRUI-READER: Every proved browser can sign out every other, only a confirmed one can confirm, with the most recently used first", () => {
+  const rows = (page: Parameters<typeof browserRows>[0]) =>
+    browserRows(page).map((row) => [row.id, row.signsOut, row.question !== undefined]);
+  expect(rows(known)).toEqual([
+    ["phone", true, true],
+    ["laptop", true, false],
+  ]);
+  expect(rows(fresh)).toEqual([
+    ["phone", true, false],
+    ["laptop", true, false],
+  ]);
+  expect(rows(unproved).every(([, signsOut]) => !signsOut)).toBe(true);
+  // One already signed out says since when, until it comes back.
+  expect(rows(signedOut)).toContainEqual(["laptop", false, false]);
+  expect(renderToStaticMarkup(stateElement(browsers, "signed-out"))).toContain("signed out 4");
+  expect(renderToStaticMarkup(stateElement(browsers, "failed"))).toContain("Try again");
 });
 
 // witness: apps/web/src/components/settings/settingsSearch.ts | "/settings/browsers": "Browsers" → "/settings/browsers": "Devices"
@@ -139,6 +143,13 @@ it("BRUI-RETRY: A known browser keeps its unanswered sign-out notice outside Set
   expect(missingEnds(page, false).map(([id]) => id)).toEqual([question.id]);
   expect(missingEnds(page, true)).toHaveLength(0);
   expect(missingEnds({ ...page, claims: "unread" }, true)).toHaveLength(1);
+  const asking = (unsure: object) =>
+    missingEnds(
+      { ...page, presses: new Map([[question.id, { ...pressed("ending"), ...unsure }]]) },
+      false,
+    );
+  expect(asking({})).toEqual([]);
+  expect(asking({ unsure: true })).toHaveLength(1);
 });
 
 // witness: apps/web/src/components/zerops/browsers/BrowserList.tsx | !page.empty → page.empty

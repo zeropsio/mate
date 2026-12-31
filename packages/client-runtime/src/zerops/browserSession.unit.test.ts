@@ -389,7 +389,7 @@ it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket
   await api.structure();
   expect(withdrawn).toEqual(["DELETE Bearer late"]);
   expect(p.kept() === replacement).toBe(true);
-  expect(p.standing()).toEqual(known);
+  expect(p.standing()).toEqual({ ...known, signedOutAt: "" });
 });
 
 // witness: packages/shared/src/hqBrowsers.ts | firstUsedAt: Schema.String → firstUsedAt: Schema.Number
@@ -572,4 +572,42 @@ it("ZV-ENDRECEIPT: Only a 204 confirms that HQ ended the browser sessions", asyn
     .endBrowser("phone")
     .catch((cause: unknown) => cause);
   expect(answer).toMatchObject({ kind: "uncertain" });
+});
+
+// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | standing.signedOutAt !== undefined && → false &&
+it("ZV-SIGNEDOUT: A browser another one signed out ends the session it just got and signs out; one that never heard of the mark takes it", async () => {
+  const mark = "2026-01-02T03:04:05.000Z";
+  for (const [before, now, ended] of [
+    ["", mark, 1],
+    [mark, "2026-01-03T00:00:00.000Z", 1],
+    [mark, mark, 0],
+    [undefined, mark, 0],
+  ] as const)
+    for (const early of [false, true]) {
+      // Early: HQ refused its session, so the list is read before the key is shown.
+      const p = page({
+        ...known,
+        ...(before === undefined ? {} : { signedOutAt: before }),
+        ...(early ? { doubted: true } : {}),
+      });
+      p.list = async () =>
+        Response.json({
+          known: false,
+          browsers: [{ ...known, firstUsedAt: mark, lastUsedAt: mark, signedOutAt: now }],
+        });
+      p.door = async (token, proof) =>
+        Response.json({
+          session: token,
+          expiresAt: "2099-01-01T00:00:00Z",
+          browser: proof ? { ...known, signedOutAt: now } : { known: false },
+        });
+      const api = p.load();
+      const answer = await api.structure().then(
+        () => "in",
+        (cause: { code?: string }) => cause.code,
+      );
+      expect(answer).toBe(ended ? "browser_signed_out" : "in");
+      expect([p.ended, p.deleted]).toEqual([ended, ended]);
+      expect(p.standing()?.signedOutAt).toBe(ended ? undefined : now);
+    }
 });

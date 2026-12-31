@@ -162,18 +162,3 @@ it("SW-BELL-KEY: A subscription made for another key of HQ's is told apart from 
   expect(madeForKey(keyBytes("BPj_-g").buffer, key)).toBe(false);
   expect(madeForKey(null, key)).toBe(false);
 });
-
-// witness: apps/web/src/appShell/bell.logic.ts | kind === "browserConfirmed" → kind === "confirmed"
-it("SW-BELL-BROWSER: A confirmation replaces the new browser notification and both open Browsers with HQ's words", () => {
-  for (const kind of ["newBrowser", "browserConfirmed"]) {
-    const words = { title: kind, body: "Safari" };
-    const push = { ...words, kind, orgId: "org" };
-    expect(ringOf({ ...push, browser: "phone" })).toEqual({
-      ...words,
-      tag: "browser:phone",
-      path: "/settings/browsers",
-    });
-    expect(ringOf(push)).toEqual(ringOf(undefined));
-    expect(ringOf({ ...push, browser: "" })).toEqual(ringOf(undefined));
-  }
-});

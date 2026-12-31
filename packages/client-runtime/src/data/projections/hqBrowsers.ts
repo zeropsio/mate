@@ -33,13 +33,15 @@ export function browsersView(
         ? "known"
         : "new";
   const rows = (live && list ? list.browsers : []).map(
-    ({ id, name, known, code, firstUsedAt, lastUsedAt }) => ({
+    ({ id, name, known, firstUsedAt, lastUsedAt, signedOutAt }) => ({
       id,
       name,
       known,
-      code: known ? undefined : code,
       firstUsedAt,
       lastUsedAt,
+      /** Present while it has not come back since. */
+      signedOutAt:
+        signedOutAt && Date.parse(signedOutAt) >= Date.parse(lastUsedAt) ? signedOutAt : undefined,
       own: claims !== "unread" && id === list?.this,
     }),
   );

@@ -12,7 +12,7 @@ const SEES_MESSAGE = "mate-bell-sees";
 export interface Ring {
   readonly title: string;
   readonly body: string;
-  /** One per conversation (the open page's own tag), per application's release, per browser, per Mate's computers or per organization's operations. */
+  /** One per conversation (the open page's own tag), per application's release, per Mate's computers or per organization's operations. */
   readonly tag: string;
   /** Where the press leads, under the app's root. */
   readonly path: string;
@@ -70,16 +70,9 @@ export function ringOf(payload: unknown): Ring {
   return { title, body: typeof body === "string" ? body : "", ...leads };
 }
 
-// HQ stopped ringing for a browser; a push it sent before can still arrive.
-const browserTarget = (id: string) => ({ tag: `browser:${id}`, path: "/settings/browsers" });
-
 function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "path"> | null {
   const { kind, orgId, appId, number, environmentId, threadId, tag } = said;
   if (typeof orgId !== "string") return null;
-  if (kind === "newBrowser" || kind === "browserConfirmed")
-    return typeof said.browser === "string" && said.browser.length > 0
-      ? browserTarget(said.browser)
-      : null;
   if (kind === "releaseAsk")
     return typeof appId !== "string"
       ? null

@@ -709,9 +709,10 @@ shows the change the moment it lands.
 
 ## 8. Surfaces
 
-- **Browsers.** Settings › Browsers lists each browser once, last used first. In a known browser,
-  the person compares codes in the new browser’s row, and a new browser shows its own code there. Signing in from
-  a new browser says nothing anywhere else. Elsewhere only the outcome of a press there is told.
+- **Browsers.** Signing in from a new browser says nothing in any browser. Settings › Browsers lists
+  each one once, last used first, and every signed-in browser can sign out every other there. A code
+  shows only in the dialog that the person’s own press opens: Confirm in a confirmed browser, Show
+  code in one that isn’t. Elsewhere only the outcome of such a press is told.
 - **One work flow.** One person and a team work in one model of the flow; the steps a team needs
   appear by its settings, never as a separate mode. Whose work it is (mine, ours) frames the flow's
   design and never becomes words on screen; one Mate serves one person and a team alike.

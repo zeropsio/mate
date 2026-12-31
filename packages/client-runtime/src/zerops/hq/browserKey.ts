@@ -11,9 +11,14 @@
  * @module zerops/hq/browserKey
  */
 export type DoorBrowser =
-  | { readonly id: string; readonly known: true }
-  | { readonly id: string; readonly known: false; readonly code: string }
-  | { readonly known: false; readonly id?: never };
+  | { readonly id: string; readonly known: true; readonly signedOutAt?: string }
+  | {
+      readonly id: string;
+      readonly known: false;
+      readonly code: string;
+      readonly signedOutAt?: string;
+    }
+  | { readonly known: false; readonly id?: never; readonly signedOutAt?: never };
 
 const LIMIT_MS = 1500;
 const STORE = "keys";

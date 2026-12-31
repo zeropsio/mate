@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import { HqError, type HqApi } from "../../zerops/hq/client.ts";
 import { browsersScope } from "../families/hqBrowsers.ts";
 import { browserRead, liveBrowsers } from "../projections/hqBrowsers.ts";
@@ -58,6 +59,11 @@ export function makeBrowsers({
     const { list, standing } = fact.value;
     const browsers = list.browsers.flatMap((row) => {
       if (row.id !== id) return [row];
+      // From a browser that isn't confirmed a sign-out leaves the other one in the list (mate-hq spec/sign-in.md).
+      if (!confirmed && standing?.known === false && standing.id !== id) {
+        const now = DateTime.formatIso(DateTime.nowUnsafe());
+        return [{ ...row, signedOutAt: now > row.lastUsedAt ? now : row.lastUsedAt }];
+      }
       if (!confirmed) return [];
       const { key: _key, number: _number, code: _code, ...rest } = row;
       return [{ ...rest, known: true }];
@@ -138,7 +144,9 @@ export function makeBrowsers({
           if (!row) {
             if (press.act === "confirm") publish(id, null);
             else if (retryable.delete(press)) void retryEnd(id);
-          } else if (row.known && press.act === "confirm")
+          } else if (press.act === "end") {
+            if (row.signedOutAt) publish(id, { ...press, state: "ended" });
+          } else if (row.known)
             publish(id, press.state === "unknown" ? { ...press, state: "confirmed" } : null);
         }
       });

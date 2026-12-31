@@ -1,11 +1,12 @@
 import { SettingsLines } from "~/components/settings/settingsLayout";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
+import { Text } from "~/components/ui/text";
 import type { useBrowsers } from "~/zerops/browsers";
 import { useNowMs } from "~/zerops/useNowMs";
-import { browserRows } from "./browserDisplay";
+import { browserRows, passwordPage } from "./browserDisplay";
 import { BrowserRow } from "./BrowserRow";
 
 export function BrowserList({
@@ -37,10 +38,24 @@ export function BrowserList({
     );
   if (rows.length === 0) return <Loading shape="area" height={168} label="Reading your browsers" />;
   return (
-    <SettingsLines>
-      {rows.map((row) => (
-        <BrowserRow key={row.id} row={row} reader={page} now={now} windowOnly={windowOnly} />
-      ))}
-    </SettingsLines>
+    <div className="grid gap-2">
+      <SettingsLines>
+        {rows.map((row) => (
+          <BrowserRow key={row.id} row={row} reader={page} now={now} windowOnly={windowOnly} />
+        ))}
+      </SettingsLines>
+      <Text variant="description" className="block px-3">
+        {page.claims !== "unread" ? (
+          <>
+            Somebody who knows your Zerops password can sign in again after a sign-out.{" "}
+            <InlineButton render={<a href={passwordPage()} rel="noreferrer" target="_blank" />}>
+              Change password
+            </InlineButton>
+          </>
+        ) : page.reading ? null : (
+          "Reload Mate to sign a browser out here."
+        )}
+      </Text>
+    </div>
   );
 }

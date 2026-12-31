@@ -2543,7 +2543,10 @@ export function makeHqApi(input: {
       void send(input.fetch, withdrawal.url, withdrawal.init).catch(() => undefined);
       signedOut();
     }
-    const next = said?.id && key ? { id: said.id, known: said.known, key, at } : null;
+    const next =
+      said?.id && key
+        ? { id: said.id, known: said.known, key, at, signedOutAt: said.signedOutAt ?? "" }
+        : null;
     if (next && input.isCurrent?.() !== false) browser?.standing.keep(next);
     input.kept?.keep({
       token: answer.session,

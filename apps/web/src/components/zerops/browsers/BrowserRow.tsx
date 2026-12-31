@@ -1,17 +1,14 @@
 import { agoWords } from "@t3tools/shared/timeWords";
+import { useState } from "react";
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Badge } from "~/components/ui/badge";
-import { BrowserCode } from "./BrowserCode";
+import { Button } from "~/components/ui/button";
 import { BrowserActions } from "./BrowserActions";
-import {
-  askSignOut,
-  browserTitle,
-  COMPARE_WORDS,
-  comparePresses,
-  ownWords,
-  type browserRows,
-  type Reader,
-} from "./browserDisplay";
+import { ConfirmBrowserDialog, OwnCodeDialog } from "./BrowserDialogs";
+import { askSignOut, browserTitle, type browserRows, type Reader } from "./browserDisplay";
+
+type Row = ReturnType<typeof browserRows>[number];
+type Question = NonNullable<Row["question"]>;
 
 export function BrowserRow({
   row,
@@ -19,17 +16,24 @@ export function BrowserRow({
   now,
   windowOnly,
 }: {
-  readonly row: ReturnType<typeof browserRows>[number];
+  readonly row: Row;
   readonly reader: Reader;
   readonly now: number;
   readonly windowOnly: boolean;
 }) {
   const ago = (at: string) => agoWords(at, now, { style: "sentence" });
   const first = ago(row.firstUsedAt);
-  const last = ago(row.lastUsedAt);
+  const last = row.signedOutAt
+    ? "signed out " + ago(row.signedOutAt)
+    : row.own
+      ? null
+      : "last used " + ago(row.lastUsedAt);
   const { end } = reader;
   const name = browserTitle(row.name);
-  const press = reader.presses.get(row.id);
+  // What the open dialog is about stays in it while it closes, though HQ's list no longer asks.
+  const [asked, setAsked] = useState<{ question: Question; open: boolean }>();
+  const [shown, setShown] = useState<{ code: string; open: boolean }>();
+  const { question, code } = row;
   return (
     <SettingsRow
       titleWraps
@@ -37,39 +41,56 @@ export function BrowserRow({
         <span className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 wrap-anywhere">{name}</span>
           {row.own ? <Badge>this one</Badge> : null}
-          {!row.known ? <Badge tone="warning">New</Badge> : null}
+          {row.known ? null : <Badge>Not confirmed</Badge>}
         </span>
       }
       description={
         <>
-          {row.own || last !== first ? <>First used {first}</> : null}
-          {row.own ? null : last === first ? <>Last used {last}</> : <>, last used {last}</>}
+          First used {first}
+          {last ? <>, {last}</> : null}
         </>
       }
-      status={
-        row.action === "compare"
-          ? COMPARE_WORDS
-          : row.known
-            ? null
-            : reader.claims === "unread"
-              ? "Reload Mate here to confirm it"
-              : row.own && row.code
-                ? ownWords(windowOnly)
-                : null
-      }
       control={
-        row.action === "signOut" && end ? (
-          <BrowserActions name={name} press={press} end={() => void askSignOut(row, end)} />
-        ) : null
+        <span className="flex flex-wrap items-start justify-end gap-2">
+          {question ? (
+            <Button
+              aria-label={`Confirm ${name}`}
+              size="sm"
+              variant="ghost"
+              onClick={() => setAsked({ question, open: true })}
+            >
+              Confirm
+            </Button>
+          ) : code ? (
+            <Button size="sm" variant="ghost" onClick={() => setShown({ code, open: true })}>
+              Show code
+            </Button>
+          ) : null}
+          {row.signsOut && end ? (
+            <BrowserActions
+              name={name}
+              press={reader.presses.get(row.id)}
+              end={() => void askSignOut(row, end)}
+            />
+          ) : null}
+        </span>
       }
     >
-      {row.code && (row.action === "compare" || (row.own && reader.claims === "new")) ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2">
-          <BrowserCode code={row.code} />
-          {row.question ? (
-            <BrowserActions name={name} press={press} {...comparePresses(row.question, reader)} />
-          ) : null}
-        </div>
+      {asked ? (
+        <ConfirmBrowserDialog
+          question={question ?? asked.question}
+          reader={reader}
+          open={asked.open && question !== undefined}
+          close={() => setAsked({ ...asked, open: false })}
+        />
+      ) : null}
+      {shown ? (
+        <OwnCodeDialog
+          code={code ?? shown.code}
+          windowOnly={windowOnly}
+          open={shown.open && code !== undefined}
+          close={() => setShown({ ...shown, open: false })}
+        />
       ) : null}
     </SettingsRow>
   );

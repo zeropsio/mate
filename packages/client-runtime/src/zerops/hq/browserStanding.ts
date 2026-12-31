@@ -1,4 +1,5 @@
 import type { KeptSessionStorage } from "../keptSessions.ts";
+import type { DoorBrowser } from "./browserKey.ts";
 
 export const HQ_BROWSERS_KEY = "hq-browsers.v1";
 export const BROWSER_SIGNED_OUT = "You signed this browser out from another one.";
@@ -36,6 +37,11 @@ export interface BrowserStanding {
   readonly key: string;
   readonly at: number;
   readonly doubted?: boolean;
+  /**
+   * When another browser last signed this one out, as HQ said it at this sign-in; "" for never. Another value later means
+   * that this page was signed out. Absent: kept by a page from before HQ said it, so the next value is taken as it is.
+   */
+  readonly signedOutAt?: string;
 }
 
 export function browserToCheck(standing: BrowserStanding | null, heldKey?: string | null) {
@@ -72,6 +78,9 @@ export function readStanding(
     key,
     at,
     ...("doubted" in entry && entry.doubted === true ? { doubted: true } : {}),
+    ...("signedOutAt" in entry && typeof entry.signedOutAt === "string"
+      ? { signedOutAt: entry.signedOutAt }
+      : {}),
   };
 }
 
@@ -103,7 +112,7 @@ export function browserStanding(storage: KeptSessionStorage, address: string) {
   };
   return {
     read,
-    keep: ({ id, known, key, at }: BrowserStanding) => save({ id, known, key, at }),
+    keep: ({ doubted: _doubted, ...value }: BrowserStanding) => save(value),
     forget: () => save(null),
     doubt: () => {
       const current = read();
@@ -114,6 +123,9 @@ export function browserStanding(storage: KeptSessionStorage, address: string) {
 
 const DAY_MS = 86_400_000;
 
+const signedOutSince = (standing: BrowserStanding, at: unknown) =>
+  standing.signedOutAt !== undefined && standing.signedOutAt !== (typeof at === "string" ? at : "");
+
 export function missingBrowser(
   check: BrowserStanding,
   rows: readonly unknown[],
@@ -123,7 +135,11 @@ export function missingBrowser(
   let known = 0;
   for (const row of rows) {
     if (row !== null && typeof row === "object") {
-      if ("id" in row && row.id === check.id) return "present";
+      if ("id" in row && row.id === check.id)
+        return key === check.key &&
+          signedOutSince(check, "signedOutAt" in row ? row.signedOutAt : undefined)
+          ? "ended"
+          : "present";
       if ("known" in row && row.known === false) continue;
     }
     known++;
@@ -131,9 +147,13 @@ export function missingBrowser(
   return key === check.key && now - check.at < 59 * DAY_MS && known < 100 ? "ended" : "unknown";
 }
 
+/**
+ * What to send when a sign-in shows that this page had been signed out: the browser HQ made in its place goes, and for
+ * the same browser only the session just issued.
+ */
 export function replacementWithdrawal(
   standing: BrowserStanding | null,
-  answer: { readonly session: string; readonly browser?: { readonly id?: string } },
+  answer: { readonly session: string; readonly browser?: DoorBrowser },
   key: string | undefined,
   now: number,
   origin: string,
@@ -143,12 +163,14 @@ export function replacementWithdrawal(
     !standing ||
     standing.key !== key ||
     !id ||
-    standing.id === id ||
-    now - standing.at >= 59 * DAY_MS
+    (standing.id === id
+      ? !signedOutSince(standing, answer.browser?.signedOutAt)
+      : now - standing.at >= 59 * DAY_MS)
   )
     return null;
   return {
-    url: origin + "/api/me/browsers/" + encodeURIComponent(id),
+    url:
+      origin + (standing.id === id ? "/api/session" : "/api/me/browsers/" + encodeURIComponent(id)),
     init: {
       method: "DELETE",
       headers: { Authorization: "Bearer " + answer.session },

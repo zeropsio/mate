@@ -17,11 +17,19 @@ const laptop = {
   name: "Chrome on Mac",
   own: true,
   known: true,
-  code: undefined,
   firstUsedAt,
   lastUsedAt: firstUsedAt,
+  signedOutAt: undefined,
 };
-const phone = { ...question, own: false, known: false, lastUsedAt };
+const phone = {
+  id: question.id,
+  name: question.name,
+  firstUsedAt,
+  own: false,
+  known: false,
+  lastUsedAt,
+  signedOutAt: undefined,
+};
 const done = async () => {};
 export const known = {
   claims: "known",
@@ -42,12 +50,22 @@ export const fresh = {
   ...known,
   claims: "new" as const,
   questions: [],
-  own: { id: phone.id, code: phone.code },
+  own: { id: phone.id, code: question.code },
   rows: [
     { ...phone, own: true },
     { ...laptop, own: false },
   ],
 };
+/** The other browser was signed out from this one, which isn't confirmed. */
+export const signedOut = {
+  ...fresh,
+  rows: [
+    { ...phone, own: true },
+    { ...laptop, own: false, signedOutAt: minutesAgo(4) },
+  ],
+};
+/** No confirmed browser is left to compare a code in. */
+export const alone = { ...fresh, rows: [{ ...phone, own: true }] };
 export const unproved = {
   ...known,
   claims: "unread" as const,

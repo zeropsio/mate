@@ -23,6 +23,7 @@ function page(served = true, proved = true) {
   const store = makeAccountStore(AtomRegistry.make());
   const state = {
     proved,
+    known: true,
     changed: () => {},
     reads: 0,
     ends: 0,
@@ -44,7 +45,7 @@ function page(served = true, proved = true) {
           state.changed = () => {};
         };
       },
-      thisBrowser: () => (state.proved ? { id: "here", known: true } : null),
+      thisBrowser: () => (state.proved ? { id: "here", known: state.known } : null),
       browsers: () => {
         state.reads++;
         return state.proved ? state.read() : Promise.resolve({ known: false, browsers: [phone] });
@@ -322,5 +323,32 @@ it("AD-BROWSEROPEN: Opening Settings reads the list again while a pending questi
     expect(p.state.reads).toBe(2);
   } finally {
     p.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | if (row.signedOutAt) publish → if (!row.signedOutAt) publish
+it("AD-BROWSERSIGNEDOUT: A browser that isn't confirmed leaves the one it signed out in the list, and the list settles a lost answer", async () => {
+  for (const lost of [false, true]) {
+    const p = page();
+    p.state.known = false;
+    let browsers: Array<typeof phone & { signedOutAt?: string }> = [phone];
+    p.state.read = async () => ({ ...list, known: false, browsers });
+    try {
+      p.host.again();
+      await expect.poll(() => p.view().claims).toBe("new");
+      p.state.end = async () => {
+        browsers = [{ ...phone, signedOutAt: "2026-01-03" }];
+        if (lost) throw new TypeError("Offline");
+      };
+      const asked = p.host.end(phone.id);
+      if (!lost) p.state.read = () => new Promise(() => {});
+      await asked;
+      await expect.poll(() => p.view().rows[0]?.signedOutAt).toBeDefined();
+      expect(p.host.snapshot().get(phone.id)?.state).toBe("ended");
+      expect(p.view().rows).toHaveLength(1);
+      expect(p.state.ends).toBe(1);
+    } finally {
+      p.close();
+    }
   }
 });

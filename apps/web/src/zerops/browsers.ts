@@ -47,6 +47,6 @@ export function useBrowsersOverdue(page: ReturnType<typeof useBrowsers>) {
 
 /** What the person's presses did, for every page; HQ's list is read only while one has no answer. */
 export function useBrowserOutcomes() {
-  const { rows, questions, claims, presses, end, said } = useBrowserPage(true);
-  return { rows, questions, claims, presses, end, said };
+  const { rows, claims, presses, end, said } = useBrowserPage(true);
+  return { rows, claims, presses, end, said };
 }
