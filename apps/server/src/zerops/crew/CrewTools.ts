@@ -560,6 +560,9 @@ const prepare = <A>(definition: CrewToolDefinition<A>): CrewToolBinding => {
     name: definition.name,
     description: definition.description,
     inputSchema,
+    // A crewmate uses them in every piece: found by name first, each of its sessions and every
+    // compaction would cost it a call to look them up.
+    inEveryRequest: true,
     run: (input) =>
       Effect.flatMap(caller, (member) =>
         Option.isNone(member) || !member.value.live

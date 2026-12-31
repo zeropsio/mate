@@ -338,6 +338,20 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/crew/CrewTools.ts | inEveryRequest: true, → inEveryRequest: false,
+it("CM-TOOLSWHOLE: A crewmate of every kind gets each of its crew tools whole in every request; breaks: on Claude it looks them up by name first, at the start of each piece and again after every compaction", () => {
+  const byName = (["writer", "reader", "lead"] as const).flatMap((kind) =>
+    crewThreadTools(
+      { kind, memory: true },
+      makeHost(Ref.makeUnsafe<ReadonlyArray<HostCall>>([])),
+      Effect.succeedNone,
+    )
+      .filter((tool) => tool.inEveryRequest !== true)
+      .map((tool) => tool.name),
+  );
+  expect(byName).toEqual([]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewTools.ts | Option.isNone(member) || !member.value.live → Option.isNone(member)
 it.effect(
   "CM55: A crew tool called from a thread that is no longer a crewmate's, or from a retired stint, reaches nothing in the crew",

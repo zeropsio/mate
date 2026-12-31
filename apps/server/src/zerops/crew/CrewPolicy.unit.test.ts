@@ -211,7 +211,6 @@ it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: 
     "deny",
   );
   expect(decision(writer, "mcp__zerops__zerops_manage", { action: "restart" }).kind).toBe("deny");
-  expect(decision(writer, "WebFetch", { url: "https://example.com" }).kind).toBe("deny");
   expect(decision(writer, "mcp__t3-code__browser_open", {}).kind).toBe("deny");
 });
 
@@ -776,6 +775,33 @@ it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft
     describe(lead, { service: "apppool-9", description: "…", handover: true }),
     describe(writer, { service: "apppool-9", description: "…" }),
   ]).toEqual(["deny", "deny", "deny"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | protocol === "https:" && → protocol !== "" &&
+it("CM-WEB: A crewmate of any kind searches the web and reads a public page, on Claude as on Codex, and no address that answers only inside the project or on the Mate's machine; breaks: the same crewmate can look something up on one agent and not on another, or a page's words send it to a service nobody lent it", () => {
+  const reads = (url: string) =>
+    [writer, reader, lead].map((ctx) => decision(ctx, "WebFetch", { url }).kind);
+  const everyone = ["allow", "allow", "allow"];
+  const nobody = ["deny", "deny", "deny"];
+  expect({
+    search: [writer, reader, lead].map((ctx) => decision(ctx, "WebSearch", { query: "x" }).kind),
+    listed: ["WebSearch", "WebFetch"].filter((tool) => crewUnlistedTools("reader").includes(tool)),
+    page: reads("https://docs.example.com/guide?a=1"),
+    plain: reads("http://docs.example.com/guide"),
+    service: reads("https://appdev:3001/"),
+    container: reads("https://node-id-7.runtime.webpool.zerops/"),
+    machine: reads("https://127.0.0.1/"),
+    nothing: reads("docs"),
+  }).toEqual({
+    search: everyone,
+    listed: [],
+    page: everyone,
+    plain: nobody,
+    service: nobody,
+    container: nobody,
+    machine: nobody,
+    nothing: nobody,
+  });
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | "deploy", → "verify",

@@ -185,6 +185,8 @@ const ALWAYS_ALLOWED = new Set([
   "TaskUpdate",
   "TaskList",
   "TaskGet",
+  // As an agent that searches by itself (Codex) does, with nothing here to ask.
+  "WebSearch",
 ]);
 export const ZEROPS_TOOL_PREFIX = "mcp__zerops__";
 const CREW_TOOL_PREFIX = "mcp__crew__";
@@ -213,8 +215,6 @@ const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
     "ReportFindings",
     "ScheduleWakeup",
     "Skill",
-    "WebFetch",
-    "WebSearch",
     "Workflow",
   ],
   ...[
@@ -1344,6 +1344,24 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
+/**
+ * A page of the public web. What answers only inside the project or on the Mate's own machine has
+ * no such name: there a page is the browser's to open, by its own rules.
+ */
+const onPublicWeb = (url: unknown): boolean => {
+  if (typeof url !== "string") return false;
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      protocol === "https:" &&
+      /^(?:[a-z\d-]+\.)+[a-z][a-z\d-]*$/u.test(hostname) &&
+      !/\.(?:zerops|internal|local|localhost)$/u.test(hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
 /** A URL where the crew's landed work runs: a pool container of the crew, not a copy's own app. */
 const onLandedWork = (ctx: LiveGateContext, url: unknown): boolean => {
   if (typeof url !== "string") return false;
@@ -1455,6 +1473,12 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
       return decideWrite(ctx, args.notebook_path);
     case "Bash":
       return decideCommand(ctx, args);
+    case "WebFetch":
+      return onPublicWeb(args.url)
+        ? allow
+        : deny(
+            "WebFetch reads public https pages only. For an app of this project use zerops_browser.",
+          );
     case "AskUserQuestion":
       return deny("Ask through crew_report with a question; the person answers it there.");
     case "Agent":
