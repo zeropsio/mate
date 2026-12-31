@@ -28,7 +28,7 @@
  *
  * @module provider/Services/ProviderInstanceRegistryMutator
  */
-import type { ProviderInstanceConfigMap } from "@t3tools/contracts";
+import type { ProviderInstanceConfigMap, ProviderInstanceId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -44,6 +44,11 @@ export interface ProviderInstanceRegistryMutatorShape {
    * erroring out on a single bad entry.
    */
   readonly reconcile: (configMap: ProviderInstanceConfigMap) => Effect.Effect<void>;
+  /**
+   * Builds the live instances `which` picks again from their unchanged config: the server's own
+   * environment moved, and an instance reads it only as it is built.
+   */
+  readonly rebuild: (which: (id: ProviderInstanceId) => boolean) => Effect.Effect<void>;
 }
 
 export class ProviderInstanceRegistryMutator extends Context.Service<

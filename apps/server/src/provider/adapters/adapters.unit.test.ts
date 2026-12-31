@@ -1203,6 +1203,58 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/provider/Layers/ProviderInstanceRegistryLive.ts | if (again(instanceId)) { → if (false) {
+it.effect(
+  "PA-REBUILD: An instance asked to be built again is, once and with its unchanged settings, while the others live on; breaks: an agent keeps the token it was started with after the project's token was taken from it",
+  () =>
+    Effect.gen(function* () {
+      const driverKind = ProviderDriverKind.make("claudeAgent");
+      const created: Array<string> = [];
+      const ended: Array<string> = [];
+      const driver: AnyProviderDriver = {
+        driverKind,
+        metadata: { displayName: "Claude" } as never,
+        configSchema: ClaudeSettings,
+        defaultConfig: () => decodeDefaultClaudeSettings({}),
+        create: ({ instanceId, environment }) =>
+          Effect.gen(function* () {
+            created.push(`${instanceId}:${environment.map(({ value }) => value).join()}`);
+            yield* Effect.addFinalizer(() => Effect.sync(() => ended.push(instanceId)));
+            return {
+              instanceId,
+              driverKind,
+              continuationIdentity: { driverKind, continuationKey: instanceId },
+              displayName: undefined,
+              enabled: true,
+              snapshot: {
+                getSnapshot: Effect.never,
+                refresh: Effect.never,
+                streamChanges: Stream.empty,
+              } as never,
+              adapter: { capabilities: {} } as never,
+              setCustomModels: () => Effect.void,
+            } satisfies ProviderInstance;
+          }),
+      };
+      yield* Effect.gen(function* () {
+        const mutator = yield* ProviderInstanceRegistryMutator;
+        yield* mutator.reconcile({
+          [ProviderInstanceId.make("claudeAgent")]: {
+            driver: driverKind,
+            environment: [{ name: "REGION", value: "eu", sensitive: false }],
+          },
+          [ProviderInstanceId.make("claudeAgent-evas")]: { driver: driverKind },
+        });
+        created.length = 0;
+        yield* mutator.rebuild((id) => id === "claudeAgent");
+        expect(created).toEqual(["claudeAgent:eu"]);
+        expect(ended).toEqual(["claudeAgent"]);
+      }).pipe(
+        Effect.provide(ProviderInstanceRegistryMutableLayer({ drivers: [driver], configMap: {} })),
+      );
+    }),
+);
+
 // witness: apps/server/src/provider/opencodeJobs.ts | cancelled: "stopped", → cancelled: "completed",
 it("PA-OCJOBS: An OpenCode job is told once as it starts and once as it ends: a subagent as a helper and any other job as background work, a failed one as failed and a cancelled one as stopped, with what it returned as its report, and a job a subagent's session runs as that subagent's; breaks: a cancelled job, which sends no result, reads as finished and waits for a turn to take a result that never comes", () => {
   const time = { started: 1 };

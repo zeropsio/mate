@@ -11,6 +11,7 @@ import type { ZeropsAgentId } from "@t3tools/contracts";
 import { CLAUDE_TOKEN_VARIABLES } from "../provider/ProviderInstanceEnvironment.ts";
 
 export {
+  CLAUDE_TOKEN_VARIABLES,
   instanceProcessEnvironment,
   NO_CLAUDE_TOKEN,
 } from "../provider/ProviderInstanceEnvironment.ts";

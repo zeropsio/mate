@@ -559,8 +559,11 @@ const movedMate = (input: {
   readonly signIns: SignInStore;
   readonly end?: () => SignOutEnd;
   readonly left?: Array<string>;
+  /** Whether each hold of the project's token lasts, in turn. */
+  readonly holds?: Array<boolean>;
 }) =>
   Effect.gen(function* () {
+    let onToken = true;
     const signedOut: Array<string> = [];
     const { signers } = yield* makeProjectSigners.pipe(
       Effect.provideService(ZeropsSignIns, input.signIns),
@@ -569,11 +572,20 @@ const movedMate = (input: {
       signers,
       owner: Effect.succeed(EVA),
       signIns: input.signIns,
-      logins: Effect.succeed([
+      logins: Effect.sync(() => [
         login("evas-key", "authorized", { kind: "apiKey", signedInBy: EVA }),
         login("terminal", "authorized"),
-        login("project", "authorized", { token: true }),
+        login("project", "authorized", { token: onToken }),
       ]),
+      ...(input.holds === undefined
+        ? {}
+        : {
+            holdTokens: Effect.sync(() => {
+              const lasts = input.holds?.shift() === true;
+              if (lasts) onToken = false;
+              return lasts;
+            }),
+          }),
       endSignInsOf: () => Effect.void,
       signOut: (target) =>
         Effect.sync(() => {
@@ -599,7 +611,7 @@ const movedMate = (input: {
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (last === undefined || last === orgId) return undefined; → if (last !== orgId) return undefined;
 it.effect(
-  "RH-ORG: Another organization at HQ's welcome ends every login a person made, the owner's too, with API keys and computers, once; the first one named and the same again end none, and the project's token stays; breaks: a Mate in its new organization works on the accounts of the old one, or a restart signs everyone out",
+  "RH-ORG: Another organization at HQ's welcome ends every login a person made, the owner's too, with API keys and computers, once; the first one named and the same again end none, and a login on a token is not signed out as a person's; breaks: a Mate in its new organization works on the accounts of the old one, or a restart signs everyone out",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -623,6 +635,27 @@ it.effect(
       expect(yield* restarted.welcomed("org-2")).toBe(false);
       expect(yield* (yield* started).welcomed("org-2")).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (move !== undefined && held) { → if (move !== undefined) {
+it.effect(
+  "RH-ORG-TOKEN: The project's token is held before the logins are read, so the account under it is signed out too, and a move whose hold did not last is taken up again at the next welcome; breaks: the old organization's token, or the account it stood over, works on in the new one",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const holds = [false, true, true];
+      const mate = yield* movedMate({ signIns, holds });
+      yield* mate.welcomed("org-1");
+      expect(holds.length).toBe(3);
+      yield* mate.welcomed("org-2");
+      expect(yield* signIns.organization).toBe("org-1");
+      expect(mate.signedOut).not.toContain("project");
+      yield* mate.welcomed("org-2");
+      expect(yield* signIns.organization).toBe("org-2");
+      expect(mate.signedOut).toContain("project");
+      yield* mate.welcomed("org-2");
+      expect(holds).toEqual([true]);
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (item.because === "other-organization") return item; → if (false) return item;

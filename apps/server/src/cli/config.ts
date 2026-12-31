@@ -24,6 +24,7 @@ import * as CliError from "effect/cli/CliError";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, hostHomeDir, resolveBaseDir } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
+import { leaveOutHeldTokens } from "../zerops/heldTokens.ts";
 import {
   MATE_STATE_FILE_ENV,
   publishHqOrigin,
@@ -312,6 +313,8 @@ export const resolveServerConfig = (
     }
     yield* fs.makeDirectory(cwd, { recursive: true });
     yield* ServerConfig.ensureServerDirectories(derivedPaths);
+    // Before anything is started: every agent and terminal inherits this environment.
+    yield* leaveOutHeldTokens(derivedPaths.stateDir, process.env);
     const persistedObservabilitySettings = yield* loadPersistedObservabilitySettings(
       derivedPaths.settingsPath,
     );

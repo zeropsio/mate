@@ -48,12 +48,18 @@
  * named, every login a person made goes, API keys and computers included. A sign-in made after that
  * welcome stays. A Mate that remembers none only remembers this one.
  *
+ * The AI tokens it runs on stay with the organization that paid for them: that pass first holds
+ * them (`heldTokens.ts`), so the agent reads signed out until somebody signs in or the project gets
+ * a new token. A hand-over holds none: the organization, and so who pays, is the same.
+ *
  * @module ZeropsOffboarding
  */
 import {
   type ZeropsAgentId,
   type ZeropsAgentLoginState,
   type ZeropsLogin,
+  ProviderDriverKind,
+  ProviderInstanceId,
   ZeropsUserId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -61,24 +67,32 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { CLAUDE_TOKEN_VARIABLES } from "../spi/agentProjectToken.ts";
+import { ProviderInstances } from "../spi/providerInstances.ts";
 import { computersOfPeople, leaveWithPerson } from "./computer/attach.ts";
 import { computerPaths, type ComputerRecord } from "./computer/record.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { FINISHED_SIGN_IN, ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
+import { holdTokens } from "./heldTokens.ts";
 import type { Offboarder } from "./loginActs.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
+import { MateEngine } from "../engine/MateEngine.ts";
 import { goneFor, type SignOutTarget, ZeropsSignOut } from "./ZeropsSignOut.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
+import { extraLoginAgent } from "./zeropsLoginIds.ts";
 import { type OwedSignOut, ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
 
 export class ZeropsOffboarding extends Context.Service<
@@ -102,6 +116,8 @@ const targetOf = (key: string): SignOutTarget =>
   (KNOWN_AGENT_IDS as ReadonlyArray<string>).includes(key)
     ? { agentId: key as ZeropsAgentId }
     : { loginId: key };
+
+const CLAUDE = ProviderDriverKind.make("claudeAgent");
 
 const loginKey = (login: ZeropsLogin): string => (login.default ? login.agent : login.id);
 
@@ -217,6 +233,11 @@ export const make = (options: {
   ) => Effect.Effect<Pick<ZeropsAgentLoginState, "startedAt" | "startedBy"> | undefined>;
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
+  /**
+   * Ends every use of the tokens the project and the settings hold, for an organization it left;
+   * answers whether that lasts. While it does not, a later pass does it again.
+   */
+  readonly holdTokens?: Effect.Effect<boolean>;
   /** The computers connected or let in here, whose each is, and the end of one's connection. */
   readonly computers?: {
     readonly kept: Effect.Effect<ReadonlyArray<Pick<ComputerRecord, "id" | "person">>>;
@@ -311,6 +332,9 @@ export const make = (options: {
             sessionsBefore: same?.sessionsBefore ?? since,
           });
         };
+        // First: a login a token stood over is a person's again, and leaves with the others.
+        const held =
+          move === undefined || options.holdTokens === undefined || (yield* options.holdTokens);
         if (move !== undefined) {
           const everyone = () => true;
           const leaving = personalSignOutTargets(
@@ -342,7 +366,7 @@ export const make = (options: {
         // Before the owner is remembered: a server that dies between the two finds one of them.
         const written = owed.size === 0 && kept.length === 0 ? true : yield* keepOwed;
         if (!owedOnly && typeof owner === "string") yield* Ref.set(takenUp, owner);
-        if (move !== undefined) {
+        if (move !== undefined && held) {
           yield* Ref.set(organizationTakenUp, move.orgId);
           yield* Ref.update(movedTo, (next) => (next === move ? undefined : next));
         }
@@ -500,6 +524,53 @@ export const layer = Layer.effect(
     const agentLogin = yield* ZeropsAgentLogin;
     const signIns = yield* ZeropsSignIns;
     const computers = computerPaths(config.baseDir);
+    const settings = yield* ServerSettingsService;
+    const instances = yield* ProviderInstances;
+    const engine = yield* MateEngine;
+    const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+    /** Every instance but a login beyond the defaults, which is signed out as a person's. */
+    const onProjectToken = (instanceId: string) => extraLoginAgent(instanceId) === undefined;
+    const holdEveryToken = Effect.gen(function* () {
+      if (!(yield* holdTokens(config.stateDir, process.env))) return false;
+      const { providerInstances } = yield* settings.getSettings;
+      for (const [id, { driver, environment = [] }] of Object.entries(providerInstances)) {
+        const typed = CLAUDE_TOKEN_VARIABLES.filter((name) =>
+          environment.some((row) => row.name === name),
+        );
+        if (driver !== CLAUDE || !onProjectToken(id) || typed.length === 0) continue;
+        yield* settings.updateSettingsFrom(() =>
+          Effect.succeed([
+            {
+              providerInstance: {
+                kind: "change" as const,
+                instanceId: ProviderInstanceId.make(id),
+                driver,
+                change: { environment: typed.map((name) => ({ name, remove: true as const })) },
+              },
+            },
+            undefined,
+          ] as const),
+        );
+      }
+      const running = (yield* instances.providers)
+        .map(({ instanceId }) => instanceId)
+        .filter(onProjectToken);
+      yield* engine
+        .stopSessionsOn(running, "sign-out")
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("zerops offboarding: could not stop the sessions on a token", cause),
+          ),
+        );
+      yield* instances.rebuild(onProjectToken);
+      yield* agentAuth.recheckNow("claude-code");
+      return true;
+    }).pipe(
+      Effect.provideContext(files),
+      Effect.catchCause((cause) =>
+        Effect.as(Effect.logWarning("zerops offboarding: a token is still used", cause), false),
+      ),
+    );
     // Answers heard between passes, kept until a pass can act on them.
     const pending = yield* Ref.make<SignerStandings>({});
     const { checkNow, repeatOwed, organizationHeard } = yield* make({
@@ -518,6 +589,7 @@ export const layer = Layer.effect(
           return signIn === undefined || FINISHED_SIGN_IN.has(signIn.phase) ? undefined : signIn;
         }),
       takeHeard: Ref.getAndSet(pending, {}),
+      holdTokens: holdEveryToken,
       computers: {
         kept: Effect.sync(() => computersOfPeople(computers)),
         leave: (one) => Effect.promise(() => leaveWithPerson(computers, one)),

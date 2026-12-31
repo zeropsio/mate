@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 
 import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
 import { ProviderInstanceRegistry } from "../provider/Services/ProviderInstanceRegistry.ts";
+import { ProviderInstanceRegistryMutator } from "../provider/Services/ProviderInstanceRegistryMutator.ts";
 import { ProviderRegistry } from "../provider/Services/ProviderRegistry.ts";
 import type { ThreadProfileSupport } from "./threadToolPolicy.ts";
 
@@ -118,6 +119,8 @@ export class ProviderInstances extends Context.Service<
     readonly processEnvironmentOf: (
       instanceId: string,
     ) => Effect.Effect<Readonly<Record<string, string | undefined>> | undefined>;
+    /** Builds the live instances `which` picks again, on the server's environment as it is now. */
+    readonly rebuild: (which: (instanceId: string) => boolean) => Effect.Effect<void>;
     /** An instance was added, removed or built again. */
     readonly instanceChanges: Stream.Stream<void>;
   }
@@ -128,6 +131,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* ProviderRegistry;
     const instanceRegistry = yield* ProviderInstanceRegistry;
+    const instanceMutator = yield* ProviderInstanceRegistryMutator;
     const probes = Effect.gen(function* () {
       const instances = yield* instanceRegistry.listInstances;
       const unavailable = yield* instanceRegistry.listUnavailable;
@@ -217,6 +221,7 @@ export const layer = Layer.effect(
         instanceRegistry
           .getInstance(ProviderInstanceId.make(instanceId))
           .pipe(Effect.map((instance) => instance?.processEnvironment)),
+      rebuild: instanceMutator.rebuild,
       instanceChanges: Stream.unwrap(
         Effect.map(instanceRegistry.subscribeChanges, (changes) =>
           Stream.fromSubscription(changes),

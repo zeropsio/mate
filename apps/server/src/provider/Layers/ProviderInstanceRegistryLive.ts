@@ -50,6 +50,7 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { buildUnavailableProviderSnapshot } from "../unavailableProviderSnapshot.ts";
@@ -329,9 +330,12 @@ const makeReconcile = <R>(input: {
   readonly state: RegistryState;
   readonly driversById: ReadonlyMap<ProviderDriverKind, AnyProviderDriver<R>>;
   readonly parentScope: Scope.Scope;
-}): ((configMap: ProviderInstanceConfigMap) => Effect.Effect<void, never, R>) => {
+}): ((
+  configMap: ProviderInstanceConfigMap,
+  again?: (id: ProviderInstanceId) => boolean,
+) => Effect.Effect<void, never, R>) => {
   const { state, driversById, parentScope } = input;
-  return (configMap: ProviderInstanceConfigMap) =>
+  return (configMap: ProviderInstanceConfigMap, again = () => false) =>
     Effect.gen(function* () {
       const previousEntries = yield* Ref.get(state.entries);
       const previousUnavailable = yield* Ref.get(state.unavailable);
@@ -352,6 +356,10 @@ const makeReconcile = <R>(input: {
           continue;
         }
         const nextEntry = configMap[instanceId];
+        if (again(instanceId)) {
+          replacedIds.add(instanceId);
+          continue;
+        }
         if (nextEntry === undefined || runtimeEqual(live.entry, nextEntry)) continue;
         const customModels = catalogOnly(live.entry, nextEntry)
           ? yield* customModelsOf(nextEntry)
@@ -498,8 +506,21 @@ const makeProviderInstanceRegistry = <R>(input: {
 
     const state: RegistryState = { entries, unavailable, changes };
     const reconcileWithR = makeReconcile({ state, driversById, parentScope });
+    /** The last config map asked for: what a rebuild starts from. */
+    const asked = yield* Ref.make(input.configMap);
+    const oneAtATime = yield* Semaphore.make(1);
     const reconcile: ProviderInstanceRegistryMutatorShape["reconcile"] = (configMap) =>
-      reconcileWithR(configMap).pipe(Effect.provideContext(driverContext));
+      Ref.set(asked, configMap).pipe(
+        Effect.andThen(reconcileWithR(configMap)),
+        oneAtATime.withPermits(1),
+        Effect.provideContext(driverContext),
+      );
+    const rebuild: ProviderInstanceRegistryMutatorShape["rebuild"] = (which) =>
+      Ref.get(asked).pipe(
+        Effect.flatMap((configMap) => reconcileWithR(configMap, which)),
+        oneAtATime.withPermits(1),
+        Effect.provideContext(driverContext),
+      );
 
     // Hydrate the initial configMap synchronously so callers can read
     // `listInstances` immediately after this effect completes.
@@ -533,7 +554,7 @@ const makeProviderInstanceRegistry = <R>(input: {
       },
     };
 
-    const mutator: ProviderInstanceRegistryMutatorShape = { reconcile };
+    const mutator: ProviderInstanceRegistryMutatorShape = { reconcile, rebuild };
 
     return { registry, mutator };
   });

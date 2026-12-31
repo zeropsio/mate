@@ -97,12 +97,15 @@ const settingsWatcher = (drivers: ReadonlyArray<AnyProviderDriver<unknown>>) =>
  *
  * Composing via `Layer.provideMerge` makes the watcher's deps available
  * from the mutable layer while still surfacing the registry as an output.
- * The mutator tag is technically also exposed; only this module imports
- * it, so the visibility leak is harmless in practice.
+ * The mutator is exposed too: `spi/providerInstances.ts` has instances built again through it.
  */
 export const makeProviderInstanceRegistryHydration = <R>(
   drivers: ReadonlyArray<AnyProviderDriver<R>>,
-): Layer.Layer<ProviderInstanceRegistry, never, R | ServerSettingsService> =>
+): Layer.Layer<
+  ProviderInstanceRegistry | ProviderInstanceRegistryMutator,
+  never,
+  R | ServerSettingsService
+> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsService;
@@ -121,4 +124,8 @@ export const makeProviderInstanceRegistryHydration = <R>(
 
       return settingsWatcher(drivers).pipe(Layer.provideMerge(mutableLayer));
     }),
-  ) as Layer.Layer<ProviderInstanceRegistry, never, R | ServerSettingsService>;
+  ) as Layer.Layer<
+    ProviderInstanceRegistry | ProviderInstanceRegistryMutator,
+    never,
+    R | ServerSettingsService
+  >;
