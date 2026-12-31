@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import {
   CrewCommandError,
+  EnvironmentAuthorizationError,
   EnvironmentId,
   WS_METHODS,
   ZeropsAgentLoginError,
@@ -27,6 +28,7 @@ const environmentId = EnvironmentId.make("mate");
 type RigFailure =
   | { readonly _tag: "RpcClientError" }
   | CrewCommandError
+  | EnvironmentAuthorizationError
   | EnvironmentRpcUnavailableError;
 function rig<E>(
   answer: Effect.Effect<unknown, E>,
@@ -250,6 +252,16 @@ it.effect(
       expect(yield* alone([])).toEqual(Array.from({ length: 5 }, () => "request-1"));
       const refusal = Effect.fail(new CrewCommandError({ reason: "wrong-state", detail: null }));
       expect(yield* alone([LOST, refusal])).toHaveLength(2);
+      // The Mate turned the press away at its door: the person hears why now, not a minute later.
+      const door = Effect.fail(
+        new EnvironmentAuthorizationError({
+          message: "Update ready; waiting for your work to finish.",
+          requiredScope: "orchestration:operate",
+        }),
+      );
+      expect(yield* alone([door])).toHaveLength(1);
+      // After a lost answer the door says nothing of the first one, so the press still asks.
+      expect(yield* alone([LOST, door])).toHaveLength(5);
       expect(yield* alone([], { _tag: "removeCrew", crewId: "main" })).toEqual([undefined]);
       expect(yield* alone([], SAID, false)).toEqual([undefined]);
       expect(

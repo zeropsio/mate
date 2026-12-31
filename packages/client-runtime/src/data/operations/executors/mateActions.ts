@@ -141,7 +141,14 @@ export function makeMateActions(options: {
           }),
         );
       const first = yield* Effect.exit(send(false));
-      if (!named || Exit.isSuccess(first) || !answerLost(first.cause)) return yield* first;
+      if (
+        !named ||
+        Exit.isSuccess(first) ||
+        !answerLost(first.cause) ||
+        // Turned away at the Mate's door (an update waits, no right to it): the crew never heard it.
+        workspaceFailure(Cause.squash(first.cause)).outcome === "authoritative-denial"
+      )
+        return yield* first;
       const lostAt = yield* Clock.currentTimeMillis;
       const late = Effect.map(Clock.currentTimeMillis, (now) => now - lostAt > RESEND_WITHIN_MS);
       for (const wait of RESEND_AFTER_MS) {
