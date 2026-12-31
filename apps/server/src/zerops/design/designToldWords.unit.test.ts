@@ -1,7 +1,14 @@
 import type { Op, OpStep } from "@t3tools/shared/design/ops";
 import { assert, it } from "@effect/vitest";
 
-import { agentCalled, goneWith, keptLines, remadeAfter, wroteWhole } from "./designSteps.ts";
+import {
+  agentCalled,
+  changedAfter,
+  goneWith,
+  keptLines,
+  remadeAfter,
+  wroteWhole,
+} from "./designSteps.ts";
 
 const PART = "parts/button.html";
 const BUTTON = "s:id-Juno:13:1";
@@ -197,3 +204,50 @@ it("DG-GONEWITH: A page another took away (not moved on) is told, once, to each 
     ],
   );
 });
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   const was = thing.last.get(one.does); →   const was = undefined;
+it("DG-TOLDPASTLOOKS: Ben types in home.html's heading at Mira; another agent changes the heading's look; an agent that showed the page whole after that writes the heading with other words: his words go lawfully, and his Mate tells him once, by the hand that took them, whoever changed the look between; breaks: Ben's words go and nobody tells him, because an agent's class step stood between his typing and the write", () => {
+  const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+  const h1 = "c:1:1";
+  const juno = { kind: "mate" as const, id: "juno", name: "Juno" };
+  const came = (seat: string, clock: number, ops: OpStep["ops"], by: DesignByOf) => ({
+    step: { seat, clock, file: "home.html", ops },
+    by,
+    at: 0,
+  });
+  const typed = came(
+    "mira.b",
+    10,
+    [{ op: "text", id: h1, from: "Home", to: "Ben43 benheadline43" }],
+    ben,
+  );
+  const look = came(
+    "fern",
+    12,
+    [{ op: "class", id: h1, name: "text-6xl", to: true, from: false }],
+    {
+      kind: "mate",
+      id: "fern",
+      name: "Fern",
+    },
+  );
+  const write = came(
+    "juno",
+    14,
+    [{ op: "text", id: h1, from: "Ben43 benheadline43", to: "Whole Juno19" }],
+    juno,
+  );
+  const told = new Set<string>();
+  const last = new Map();
+  const said = [typed, look, write, write].flatMap((one) =>
+    changedAfter(last, [one], "mira", told, 0),
+  );
+  assert.deepStrictEqual(
+    said.map((one) => [one.mine.by?.name, one.after, one.by?.seat]),
+    [["Ben", "both", "juno"]],
+  );
+});
+
+type DesignByOf =
+  | { readonly kind: "person"; readonly id: string; readonly name: string; readonly mate: string }
+  | { readonly kind: "mate"; readonly id: string; readonly name: string };
