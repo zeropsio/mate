@@ -1313,6 +1313,40 @@ it("MN-MERGEDCOUNT: Merged lists the merged changes HQ stands in no release, eac
   ]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | anyRelease && (work.change.release → (work.change.release
+it("MN-NORELEASE: A merged change says nothing of a release where Mate releases to no production, outside Mate or in another organization; breaks: every merged change says it is not in the release beside a Release card that says there can be none", () => {
+  const [, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const merged = (number: number, reason: "outside-production" | "not-production") => ({
+    ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
+    work: {
+      key: `c:${String(number)}`,
+      title: "Work title",
+      state: "merged" as const,
+      stands: { stage: false, release: null, reason, liveIn: null, since: null },
+    },
+  });
+  const sections = overviewSections({
+    changes: [merged(8, "outside-production"), merged(7, "not-production")],
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const lane = boardLanes(
+    { state: "known", board: boardOf([], 0, {}) },
+    { state: "known", sections },
+    new Set(),
+    Date.parse(mergedAt),
+  ).lanes.find(({ id }) => id === "merged");
+  expect(
+    lane?.items.map((item) => [
+      item.key,
+      item.kind === "change" ? (rowLook({ item, age: "" }).word?.text ?? null) : "task",
+    ]),
+  ).toEqual([
+    ["#8", null],
+    ["#7", "Not in the release"],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | versions.length > 0 || versionsMore; → versions.length > 0;
 it("MN-PICK-OLDER: Live offers its versions while older ones may still be read, also where none of the newest ten went live, and none where there is nothing to read; breaks: after ten releases that did not go live the older live versions cannot be reached", () => {
   expect([

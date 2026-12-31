@@ -844,8 +844,9 @@ export interface BoardChangeItem {
   /** The Board says what it waits for (`boardHold`): its row keeps its mark, not the words. */
   readonly heldOnBoard?: true;
   /**
-   * Merged, and HQ's Work stands it in no release (not carried, or its application has no
-   * production it goes to): listed, and its row says so.
+   * Merged, and HQ's Work stands it in no release (not carried, or it reaches no production):
+   * listed, and its row says so. Production outside Mate or in another organization has no release
+   * at all, and the row says nothing of one.
    */
   readonly outsideRelease?: true;
 }
@@ -1032,7 +1033,9 @@ export function boardLanes(
       ];
     }
     const status = releasedStatus("merged", work.change.release) ?? "merged";
-    const outside = work.change.release === "merged" || work.change.release === "final";
+    const anyRelease = work.change.row.pull.work?.stands?.reason !== "outside-production";
+    const outside =
+      anyRelease && (work.change.release === "merged" || work.change.release === "final");
     return [
       {
         lane: status === "live" ? "live" : "merged",
