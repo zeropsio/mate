@@ -18,7 +18,7 @@ import {
   stageOptionsChanged,
   stageSays,
 } from "~/zerops/addPlace.logic";
-import { stageSetupMissing, type StageSheetModel } from "~/zerops/addStage.logic";
+import { stageSetupMissing, type SetupReread, type StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
@@ -47,6 +47,7 @@ export function StageConfirm({
   limit,
   optionsOpen,
   branchProblem = false,
+  reread,
   onDetails,
   onPress,
   onCancel,
@@ -88,6 +89,8 @@ export function StageConfirm({
   readonly optionsOpen?: boolean | undefined;
   /** The branch typed under *More options* cannot be sent: the fold opens on it and the press waits. */
   readonly branchProblem?: boolean | undefined;
+  /** Reads the setup files again, where they could not be read (`setupReread`). */
+  readonly reread?: SetupReread | undefined;
   /** A stopped set-up's steps, where the last one stopped. */
   readonly onDetails?: (() => void) | undefined;
   readonly onPress: () => void;
@@ -116,6 +119,7 @@ export function StageConfirm({
           ? "branch"
           : undefined,
     hold: missing ? undefined : model.hold,
+    again: reread,
     stopped: onDetails !== undefined,
   });
   const creates = placeCreates(zeropsName, model.stage.creates);

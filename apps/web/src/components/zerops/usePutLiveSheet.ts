@@ -22,6 +22,7 @@ import { outsideAddressOf } from "./project/outsideProduction.logic";
 import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId } from "~/zerops/accountData";
+import { setupReread } from "~/zerops/addStage.logic";
 import { PUT_LIVE_WORDS } from "~/zerops/addPlace.logic";
 import { setupStepsAhead } from "~/zerops/firstMerge.logic";
 import {
@@ -467,6 +468,8 @@ export function usePutLiveSheet(groupId: string) {
       productionProject === undefined ? undefined : { groupId, environmentId: productionProject },
     standing,
     view,
+    /** Reads the setup files again, where they could not be read. */
+    reread: setupReread(view.hold, recipe),
     /** The press here: idle, on its way, taken by HQ, its answer lost, or refused. */
     pressed: press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */

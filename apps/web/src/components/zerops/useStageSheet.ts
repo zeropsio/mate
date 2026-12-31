@@ -21,6 +21,7 @@ import { useAccountOrgId } from "~/zerops/accountData";
 import {
   movedAnswers,
   SETUP_MOVED,
+  setupReread,
   sheetOperation,
   stageMoved,
   stageFilesNow,
@@ -368,6 +369,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   const form = { draft, onDraft: setDraft, problem: said.problem, disabled: asked };
   return {
     sheet,
+    /** Reads the setup files again, where they could not be read. */
+    reread: setupReread(sheet.hold, recipe),
     /** The Zerops project the press makes, from the typed name; `undefined` while read. */
     zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
     /** The typed name is another place's of the project. */

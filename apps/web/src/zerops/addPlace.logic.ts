@@ -4,6 +4,7 @@
  * line, or above it as a notice, never both (`stageSays`, `putLiveSays`). Pure.
  */
 
+import type { SetupReread } from "./addStage.logic";
 import type { StageDraft } from "./stage.logic";
 import type { PutLiveService } from "./putLive.logic";
 
@@ -126,7 +127,12 @@ export type PutLiveNotice = "findings" | "limit";
  */
 export type PlaceFoot =
   | { readonly kind: "none" }
-  | { readonly kind: "reason"; readonly words: string }
+  | {
+      readonly kind: "reason";
+      readonly words: string;
+      /** The setup files could not be read: reads them again. */
+      readonly again?: SetupReread | undefined;
+    }
   | { readonly kind: "refused"; readonly words: string }
   | { readonly kind: "stopped" };
 
@@ -153,6 +159,8 @@ export function stageSays(input: {
   readonly field: "name" | "name-taken" | "branch" | undefined;
   /** Why the sheet waits (`StageSheetModel.hold`), the setup files' absence aside. */
   readonly hold: string | undefined;
+  /** The way on beside `hold` (`setupReread`). */
+  readonly again?: SetupReread | undefined;
   readonly stopped: boolean;
 }): PlaceSays<StageNotice> {
   const foot = (words: string) => ({ notice: undefined, foot: { kind: "reason", words } }) as const;
@@ -172,7 +180,11 @@ export function stageSays(input: {
   if (input.field === "name-taken") return foot(ADD_STAGE_WORDS.waitsFreeName);
   if (input.field === "name") return foot(ADD_STAGE_WORDS.waitsName);
   if (input.field === "branch") return foot(ADD_STAGE_WORDS.waitsBranch);
-  if (input.hold !== undefined) return foot(input.hold);
+  if (input.hold !== undefined)
+    return {
+      notice: undefined,
+      foot: { kind: "reason", words: input.hold, ...(input.again && { again: input.again }) },
+    };
   return { notice: undefined, foot: input.stopped ? { kind: "stopped" } : NONE };
 }
 
@@ -191,6 +203,8 @@ export function putLiveSays(input: {
   /** Zerops' project limit stands: a release that makes a project would be refused. */
   readonly limit: boolean;
   readonly hold: string | undefined;
+  /** The way on beside `hold` (`setupReread`). */
+  readonly again?: SetupReread | undefined;
   /** The start's answer was lost: said beside a press that is the person's again. */
   readonly lost: string | undefined;
   readonly stopped: boolean;
@@ -200,7 +214,11 @@ export function putLiveSays(input: {
   if (input.ahead) return { notice: undefined, foot: NONE };
   if (input.findings) return { notice: "findings", foot: NONE };
   if (input.limit) return { notice: "limit", foot: NONE };
-  if (input.hold !== undefined) return foot(input.hold);
+  if (input.hold !== undefined)
+    return {
+      notice: undefined,
+      foot: { kind: "reason", words: input.hold, ...(input.again && { again: input.again }) },
+    };
   if (input.lost !== undefined)
     return { notice: undefined, foot: { kind: "refused", words: input.lost } };
   return { notice: undefined, foot: input.stopped ? { kind: "stopped" } : NONE };

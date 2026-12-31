@@ -90,6 +90,19 @@ const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the M
 export const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 export const SETUP_TOO_LARGE =
   "The project's setup files are too large for Mate to read. Its Mate can make them smaller.";
+/** The press beside setup files that could not be read: it reads them again. */
+export interface SetupReread {
+  readonly press: () => void;
+  /** Asked again, and no answer yet. */
+  readonly busy: boolean;
+}
+/** The way on where `hold` is setup files that could not be read; every other hold has its own. */
+export function setupReread(
+  hold: string | undefined,
+  recipe: { readonly reread: () => void; readonly rereading: boolean },
+): SetupReread | undefined {
+  return hold === SETUP_UNREADABLE ? { press: recipe.reread, busy: recipe.rereading } : undefined;
+}
 /** HQ refused the press because the files moved: the sheet now draws the ones it answered with. */
 export const SETUP_MOVED = "The setup files changed. Here is what the Stage gets now.";
 /** The project's rename or deletion runs: HQ refuses every place's start (`operation_in_flight`). */

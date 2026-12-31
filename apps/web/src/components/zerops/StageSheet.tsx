@@ -12,12 +12,13 @@ import type {
 import { ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
-import type { StageSheetModel } from "~/zerops/addStage.logic";
+import type { SetupReread, StageSheetModel } from "~/zerops/addStage.logic";
 import type { OperationPresses } from "~/zerops/useOperationPresses";
 
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
+import { SetupRereadPress } from "./place/AddPlaceDialog";
 import { ProcessLine, StepPress } from "./process/ProcessLine";
 import { HqProblems } from "./review/HqProblems";
 import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
@@ -48,9 +49,12 @@ export function StageSheet({
   onClose,
   headingRef,
   limit,
+  reread,
   waiting,
 }: {
   readonly model: StageSheetModel;
+  /** Reads the setup files again, where they could not be read (`setupReread`). */
+  readonly reread?: SetupReread | undefined;
   /**
    * The Continue and End of a set-up that waits for the reader (`useOperationPresses`): their
    * working words and hold, and what HQ said of either, under the reader's step.
@@ -119,6 +123,7 @@ export function StageSheet({
     said === undefined ? null : (
       <Text render={<p />} role="status" variant="remark">
         {said}
+        <SetupRereadPress again={reread} />
       </Text>
     );
   return (

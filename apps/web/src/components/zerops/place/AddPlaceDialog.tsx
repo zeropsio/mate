@@ -13,6 +13,7 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
+import type { SetupReread } from "~/zerops/addStage.logic";
 import type { PlaceFoot } from "~/zerops/addPlace.logic";
 import { PLACE_STOPPED_WORDS } from "~/zerops/addPlace.logic";
 import { cn } from "~/lib/utils";
@@ -196,6 +197,18 @@ export function AddPlaceDialog({
   );
 }
 
+/** After the words that the setup files could not be read: reads them again. */
+export function SetupRereadPress({ again }: { readonly again: SetupReread | undefined }) {
+  return again === undefined ? null : (
+    <>
+      {" "}
+      <InlineButton disabled={again.busy} onClick={again.press}>
+        Try again
+      </InlineButton>
+    </>
+  );
+}
+
 /** The foot's line: why the press waits, HQ's refusal, or the stopped try with its steps. */
 function Foot({
   foot,
@@ -213,6 +226,7 @@ function Foot({
       return (
         <Text render={<p />} variant="remark">
           {foot.words}
+          <SetupRereadPress again={foot.again} />
         </Text>
       );
     case "stopped":

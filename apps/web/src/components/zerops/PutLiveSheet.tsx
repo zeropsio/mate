@@ -14,6 +14,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
+import type { SetupReread } from "~/zerops/addStage.logic";
 import { PUT_LIVE_WORDS, type PlaceFoot } from "~/zerops/addPlace.logic";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 import type { OperationPresses } from "~/zerops/useOperationPresses";
@@ -50,6 +51,7 @@ export function PutLiveSheet({
   headingRef,
   waiting,
   limit,
+  reread,
   sending = false,
   place,
 }: {
@@ -83,6 +85,8 @@ export function PutLiveSheet({
   readonly waiting?: OperationPresses | undefined;
   /** Zerops' project limit, after a stop: again would stop there again, so the press is the way out. */
   readonly limit?: ProjectLimitHeld | undefined;
+  /** Reads the setup files again, where they could not be read (`setupReread`). */
+  readonly reread?: SetupReread | undefined;
   /** Pressed again, and HQ has not answered yet. */
   readonly sending?: boolean;
   /** Production as its page is addressed: where a domain of the person's own is set. */
@@ -138,7 +142,7 @@ export function PutLiveSheet({
     );
   return (
     <AddPlaceDialog
-      foot={footOf({ going, hold: view.hold, waiting })}
+      foot={footOf({ going, hold: view.hold, reread, waiting })}
       headingRef={headingRef}
       leave="close"
       line={
@@ -230,15 +234,19 @@ const NO_PRESSES: ReadonlyArray<ProcessPress> = [];
 function footOf({
   going,
   hold,
+  reread,
   waiting,
 }: {
   readonly going: boolean;
   readonly hold: string | undefined;
+  readonly reread: SetupReread | undefined;
   readonly waiting: OperationPresses | undefined;
 }): PlaceFoot {
   if (waiting?.failure != null) return { kind: "refused", words: waiting.failure };
   const words = waiting?.line ?? hold ?? (going ? PUT_LIVE_WORDS.carriesOn : undefined);
-  return words === undefined ? { kind: "none" } : { kind: "reason", words };
+  return words === undefined
+    ? { kind: "none" }
+    : { kind: "reason", words, again: words === hold ? reread : undefined };
 }
 
 /** The way to where production's domains and addresses are set: the sheet makes way for its page. */

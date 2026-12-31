@@ -9,6 +9,7 @@ import {
   stageOptionsChanged,
   stageSays,
 } from "./addPlace.logic";
+import { SETUP_UNREADABLE, setupReread } from "./addStage.logic";
 import { NEW_STAGE_DRAFT } from "./stage.logic";
 
 const STAGE_CALM = {
@@ -77,6 +78,30 @@ describe("addPlace.logic", () => {
       kind: "reason",
       words: "Checking…",
     });
+  });
+
+  // witness: apps/web/src/zerops/addStage.logic.ts | hold === SETUP_UNREADABLE → hold === undefined
+  it("CDS-ADD-PLACE-REREAD: Setup files that cannot be read are said with a press that reads them again, by a Stage and by Put live alike, and no other hold has one; breaks: a person stands before a grey press with no way on", () => {
+    const reread = () => {};
+    const recipe = { reread, rereading: false };
+    const again = setupReread(SETUP_UNREADABLE, recipe);
+    const foot = {
+      kind: "reason",
+      words: SETUP_UNREADABLE,
+      again: { press: reread, busy: false },
+    };
+    expect(stageSays({ ...STAGE_CALM, hold: SETUP_UNREADABLE, again }).foot).toEqual(foot);
+    expect(putLiveSays({ ...LIVE_CALM, hold: SETUP_UNREADABLE, again }).foot).toEqual(foot);
+    expect(setupReread(SETUP_UNREADABLE, { reread, rereading: true })?.busy).toBe(true);
+    expect(setupReread("Reading how the project runs…", recipe)).toBeUndefined();
+    expect(setupReread(undefined, recipe)).toBeUndefined();
+    // The field that holds the press is the person's to mend: the read is not said there.
+    expect(stageSays({ ...STAGE_CALM, field: "name", hold: SETUP_UNREADABLE, again }).foot).toEqual(
+      {
+        kind: "reason",
+        words: ADD_STAGE_WORDS.waitsName,
+      },
+    );
   });
 
   // witness: apps/web/src/zerops/addPlace.logic.ts | foot: { kind: "refused", words: input.lost } → foot: NONE

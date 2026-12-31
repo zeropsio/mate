@@ -14,6 +14,7 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { FirstMergeDoor } from "~/zerops/useFirstMerge";
 import { PUT_LIVE_WORDS, putLiveSays, type PutLiveWay } from "~/zerops/addPlace.logic";
+import type { SetupReread } from "~/zerops/addStage.logic";
 import type { OnlineLine } from "~/zerops/productionPlan.logic";
 import type { PutLiveService, PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 
@@ -87,6 +88,7 @@ export function PutLiveConfirm({
   elsewhere,
   onContinue,
   onSaved,
+  reread,
   onDetails,
   onPress,
   onCancel,
@@ -127,6 +129,8 @@ export function PutLiveConfirm({
   readonly onContinue: (address: string) => void;
   /** Where it runs was saved: the dialog closes. */
   readonly onSaved: () => void;
+  /** Reads the setup files again, where they could not be read (`setupReread`). */
+  readonly reread?: SetupReread | undefined;
   readonly onDetails?: (() => void) | undefined;
   /** The Zerops way's press (`view.press`). */
   readonly onPress: () => void;
@@ -190,6 +194,7 @@ export function PutLiveConfirm({
           findings: findings !== undefined && findings.length > 0,
           // A read on its way turns in the press itself: no line says it.
           hold: view.reading ? undefined : view.hold,
+          again: reread,
           lost,
           stopped: onDetails !== undefined,
         });

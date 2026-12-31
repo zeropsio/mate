@@ -166,6 +166,7 @@ function PutLiveWindow({
           }}
           onShape={sheet.setShape}
           project={project}
+          reread={sheet.reread}
           sending={sending}
           plan={
             sheet.plan === undefined ? undefined : (
@@ -239,6 +240,7 @@ function PutLiveWindow({
           place={sheet.place}
           process={sheet.process}
           project={project}
+          reread={sheet.reread}
           reader={sheet.reader}
           view={view}
         />
@@ -276,6 +278,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
     form,
     access,
     onRow,
+    reread,
   } = useStageSheet(groupId, ask.details === true ? (ask.projectId ?? true) : false);
   // HQ took the press and the Stage's row says Being created: the confirm closes.
   useEffect(() => {
@@ -381,6 +384,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                 />
               }
               project={project}
+              reread={reread}
               sending={sending || onRow}
               zeropsName={zeropsName}
             />
@@ -409,6 +413,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
               onProject={onProject}
               process={process}
               project={project}
+              reread={reread}
               reader={reader}
             />
           )}

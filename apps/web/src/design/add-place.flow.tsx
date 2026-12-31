@@ -194,6 +194,7 @@ function StageDialog({ state }: { readonly state: State }) {
       optionsOpen={state === "stage-options"}
       ownMate={<StageOwnMateField checked={draft.ownMate} disabled={sending} onChange={noop} />}
       project="Almanac"
+      reread={state === "stage-unreadable" ? { press: noop, busy: false } : undefined}
       sending={sending}
       zeropsName={
         state === "stage-reading" || taken || draft.name.trim() === ""
