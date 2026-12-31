@@ -1768,6 +1768,35 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | AND json_extract(end_json, '$.kind') IS NOT 'folded' →
+it.effect(
+  "RS-REFUSEDFOLD: Messages that waited together and were refused together leave the work before them as the finished one; breaks: the bell rings for a message nobody worked on",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...[send(), prepared(1), opened(1), sent(1)],
+        ...[send("And the menu"), send("And the docs"), ended(1)],
+        {
+          _tag: "EffectSettled",
+          effectId: effectId(r(3), "run.prepare", 1),
+          outcome: {
+            kind: "failed",
+            reason: "not-permitted",
+            refused: true,
+            admission: { loginId: "default", reason: "not-permitted" },
+          },
+        },
+      ]);
+      expect([state.runs[r(2)]?.end?.kind, state.runs[r(3)]?.end?.kind]).toEqual([
+        "folded",
+        "failed",
+      ]);
+      const { results } = attentionOf((yield* readConversationView(conversation))!);
+      expect(results.map(({ turnId }) => turnId)).toEqual([r(1)]);
+    }).pipe(Effect.provide(engine)),
+);
+
 // witness: apps/server/src/engine/read/stands.ts | noticeOf(state, last.principal.messageId)?.item.settled !== undefined → false
 it.effect(
   "RS-NOTICEEND: A settled notice clears the failure and its retry everywhere; breaks: a merged change still calls for repair",

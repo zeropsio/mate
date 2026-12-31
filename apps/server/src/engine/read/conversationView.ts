@@ -412,6 +412,7 @@ const projectView = (
       : yield* sql<RunRow>`
           SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
             AND NOT (${sql.literal(HOUSEKEEPING)}) AND NOT ${sql.in("run_id", takenBack)}
+            AND json_extract(end_json, '$.kind') IS NOT 'folded'
             AND COALESCE(json_extract(end_json, '$.admission.reason'), '') NOT IN ('not-permitted', 'unrecorded')
           ORDER BY ordinal DESC LIMIT 1
         `;

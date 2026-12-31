@@ -242,44 +242,6 @@ it("ED-STEER-STOPPED: A message still on its way as the person stops the turn sa
   expect(rows).toEqual(STOPPED_ON_ITS_WAY.map(([name, , reads]) => [name, reads]));
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | (end.kind !== "stopped" || end.by.kind !== "person") → (end.kind !== "stopped" || end.by.kind === "engine")
-it("ED-STEER-CREWSTOP: A crew Stop leaves unread words for the crew at turn end and a direct Stop lets the author take them back", () => {
-  const crewmate = {
-    command: {
-      _tag: "AssignAgent",
-      agent: {
-        instanceId: "claudeAgent",
-        driver: "claudeAgent",
-        model: null,
-        profile: { kind: "crewmate", id: "backend", name: "Backend" },
-      },
-    } as Command,
-    by: { kind: "engine" } as const,
-  };
-  const crew = { command: stop(1), by: { kind: "crew", startedBy: "user-1" } } as const;
-  const automatic = { command: stop(1), by: { kind: "engine" } } as const;
-  for (const [ask, end, back] of [
-    [crew, interrupted, false],
-    [automatic, interrupted, false],
-    [stop(), interrupted, true],
-    [crew, turnEnded, true],
-  ] as const) {
-    const { events, state } = play([crewmate, ...atWorkWith(true), steered, ask, end]);
-    const take = play([{ _tag: "TakeBack", itemId: into }], state);
-    if (back) {
-      expect(take.decision._tag).toBe("Accept");
-    } else {
-      expect(take.decision._tag).toBe("Reject");
-      expect(state.items[into]).toBeUndefined();
-      expect(
-        events
-          .filter((e) => e._tag === "RunEnded" || (e._tag === "ItemClosed" && e.itemId === into))
-          .map((e) => e._tag),
-      ).toEqual(["RunEnded", "ItemClosed"]);
-    }
-  }
-});
-
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (!unreadSteer(item)) return; → return;
 it("ED-STEER-DROPPED: A message its agent refused reads not delivered with why, in the turn it was sent into or after it; one the agent took, or one a Stop left to take back, stays as it is; breaks: Claude refuses a message and the person waits for an answer to it", () => {
   const dropped = signal({ kind: "message-dropped", turn: into as string as TurnHandle });

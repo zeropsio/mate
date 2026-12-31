@@ -2,6 +2,7 @@
 import { expect, it } from "vite-plus/test";
 import {
   CommandId,
+  BootId,
   ConversationId,
   SessionId,
   effectId,
@@ -1226,6 +1227,22 @@ it("ED-LOGIN-REFUSED: Try again after the sign-in failed the brief once more sti
   ]);
   const sent = effects.filter((e) => e.kind === "provider.send").at(-1)?.payload;
   expect(JSON.stringify(sent)).toContain("Also the footer.");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | run.sendAttempts > 0 → false
+it("ED-LOGIN-CUT: A brief started after a sign-in and cut by a restart before its agent read it goes again on the same login; breaks: the task stops and nobody is told", () => {
+  const { state, effects } = play(loginChat, [
+    ...expired,
+    resume,
+    ...begun(loginChat, 2),
+    { _tag: "Recovered", bootId: BootId.make("boot"), cutEffects: [] },
+  ]);
+  expect(state.runs[runId(loginChat, 2)]?.end).toBeNull();
+  const asked = effects.filter((e) => e.kind === "run.prepare" && e.runId === runId(loginChat, 2));
+  expect(asked.map((e) => e.payload)).toMatchObject([
+    { briefLogin: "claude-code" },
+    { briefLogin: "claude-code" },
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/loginBrief.ts | other.joins === id && other.id !== retry?.id → false

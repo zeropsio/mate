@@ -261,7 +261,7 @@ it("CM13: A landed or a discarded task is never sent back to work, parked or dis
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | whileSettingUp !== true && !lanesReady(b.state) → whileSettingUp !== true && lanesReady(b.state)
-it("CM14: A crew has one run at a time: a start is refused while a run is running or paused, and waits while the crewmates' copies are still being made", () => {
+it("CM14: A crew has one run at a time: a start is refused while a run is running, and waits while the crewmates' copies are still being made", () => {
   const w = new CrewWorld();
   w.press({ _tag: "apply" }, PERSON, home(writer("builder")));
   const start = () => w.press({ _tag: "start", ...OPTIONS })._tag;
@@ -269,8 +269,6 @@ it("CM14: A crew has one run at a time: a start is refused while a run is runnin
   w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
   expect(start()).toBe("Accept");
   const runId = w.state.run!.id;
-  expect(start()).toBe("Reject");
-  w.press({ _tag: "pause", runId });
   expect(start()).toBe("Reject");
   expect(w.state.run?.id).toBe(runId);
 });

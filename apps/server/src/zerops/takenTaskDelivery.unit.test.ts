@@ -563,12 +563,16 @@ it.effect(
         "not-now",
         "not-now",
         "sent",
-        [{ taskId: task.id, conversationId: mate, take: 42 }],
+        // The refused one is the crew's own run, told under its own number.
+        [
+          { taskId: task.id, conversationId: mate, take: 41 },
+          { taskId: task.id, conversationId: mate, take: 42 },
+        ],
       ]);
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.take !== crewHold.take → false
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | crewHold.take !== task.take → false
 it.effect(
   "RH-CREWRETRY: A new brief waits while an earlier crew take is queued or its start report times out, then starts once the crew lets go",
   () =>
@@ -1009,6 +1013,7 @@ it.effect(
       yield* Effect.all([after.letGoEnded, after.letGoEnded], { concurrency: 2 });
       yield* world.settle;
       expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate, take: 41 }]);
+      expect((yield* (yield* world.engine).taskTake(task.id))?.started).toBe(true);
       expect(yield* world.run(runId(mate, 2))).toMatchObject({
         state: "running",
         joins: runId(mate, 1),

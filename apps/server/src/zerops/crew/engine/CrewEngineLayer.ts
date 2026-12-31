@@ -213,7 +213,6 @@ import {
   copyBeingRemoved,
   isCopyUnread,
   keepsCopy,
-  runningRun,
 } from "./state.ts";
 
 /** A press the Mate's own tool made: the conversation it came from, and the pictures kept with its words. */

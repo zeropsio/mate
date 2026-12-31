@@ -490,7 +490,6 @@ const agentSignOutHarness = (input: {
         latest: Effect.succeed([]),
         resolve: (id) => Effect.succeed(input.login?.id === id ? input.login : undefined),
         recheckNow: () => Effect.void,
-        standing: () => Effect.succeed(undefined),
         forget: (id) => record("forget", id),
       },
       stopSessions: (target) =>
@@ -901,7 +900,6 @@ it.effect(
           latest: Effect.succeed([]),
           resolve: (id) => Effect.succeed([WORK, KEY].find((login) => login.id === id)),
           recheckNow: (id) => step(`recheck:${id}`),
-          standing: () => Effect.succeed(undefined),
           forget: (id) => step(`forget:${id}`),
         },
         zeropsAgentLogin: {

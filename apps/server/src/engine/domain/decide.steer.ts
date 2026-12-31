@@ -65,12 +65,12 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
         }
       : typedAbout(command.about);
   const words = calledWith(toldWith(command.text, command.context), from);
-  steerInto(b, run, session.id, command.text, attachments, steerWords(b.state, run, words), from);
+  steerInto(b, run, session.id, command.text, attachments, steerWords(b, run, words), from);
 };
 
 // The agent needs the item id to move the message behind this turn with queue_after_this.
-export const steerWords = (state: ConversationState, run: RunRecord, words: string) => {
-  const mate = mateSenderOf(state, run);
+export const steerWords = (b: StepBuilder, run: RunRecord, words: string) => {
+  const mate = mateSenderOf(b.state, run);
   return (item: ItemId) =>
     steeredWith(words, {
       item,

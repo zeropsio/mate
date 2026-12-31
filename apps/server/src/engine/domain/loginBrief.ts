@@ -6,6 +6,13 @@ const loginBriefId = (id: RunId, take: number) => CommandId.make(`login-brief:${
 export const afterSignIn = (run: RunRecord): run is RunRecord & { readonly joins: RunId } =>
   run.joins !== null && run.trigger.kind === "wake" && run.trigger.cause === SIGNED_IN_WAKE;
 
+/** The login a brief already sent once goes again on: its later sends are no new start. */
+export const sentLogin = (state: ConversationState, id: RunId) => {
+  const end = state.runs[id]?.end;
+  const loginId = end?.kind === "failed" ? end.admission?.loginId : undefined;
+  return loginId === undefined ? undefined : { loginId };
+};
+
 export const loginBrief = (state: ConversationState, id: RunId, now: number, retry?: RunRecord) => {
   const run = state.runs[id];
   if (

@@ -99,7 +99,7 @@ export const send = (
   if (target === undefined) refuseOverWork(b);
   if (target !== undefined) {
     const { run, sessionId } = target;
-    const words = run.awaitsMessage ? told : steerWords(b.state, run, told);
+    const words = run.awaitsMessage ? told : steerWords(b, run, told);
     return steerInto(b, run, sessionId, command.text, attachments, words, steeredFrom(from));
   }
   const ordinal = b.state.nextRunOrdinal;

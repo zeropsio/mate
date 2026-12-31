@@ -45,7 +45,7 @@ import {
 } from "./decide.step.ts";
 import { forgetUndrawn } from "./decide.cards.ts";
 import { withLostWorkNote, spendLostWorkNote, releaseLostWork } from "./decide.lostWork.ts";
-import { afterSignIn, loginBrief } from "./loginBrief.ts";
+import { afterSignIn, loginBrief, sentLogin } from "./loginBrief.ts";
 import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
 import {
   agentOwes,
@@ -256,7 +256,7 @@ const filesOf = (run: RunRecord) => ownFilesOf(run).filter(isSent);
 export const askAdmission = (
   b: StepBuilder,
   run: RunRecord,
-  brief?: ReturnType<typeof loginBrief>,
+  brief?: ReturnType<typeof sentLogin>,
 ): void => {
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
@@ -297,7 +297,11 @@ const selectionOf = (state: ConversationState) =>
  */
 export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => {
   const automatic = afterSignIn(run);
-  const brief = automatic ? loginBrief(b.state, run.joins, b.now, run) : undefined;
+  const brief = !automatic
+    ? undefined
+    : run.sendAttempts > 0
+      ? sentLogin(b.state, run.joins)
+      : loginBrief(b.state, run.joins, b.now, run);
   if (automatic && brief === undefined) {
     endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
     return admitNext(b);

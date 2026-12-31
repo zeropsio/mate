@@ -652,6 +652,7 @@ const keyLogins = (hold: "save" | "remove") =>
     return {
       logins,
       homes,
+      first,
       next,
       started: Deferred.await(started),
       resume: Deferred.succeed(resume, undefined),
@@ -662,7 +663,7 @@ const keyLogins = (hold: "save" | "remove") =>
 
 // witness: apps/server/src/zerops/ZeropsLogins.ts | yield* signIns.save(id, { by }); → yield* sync(next); yield* signIns.save(id, { by });
 it.effect(
-  "RH-KEY-REUSE: A key appears only with its signer and a delayed save cannot name a replacement under the same label",
+  "RH-KEY-REUSE: A key appears only with its signer, whoever adds another under the same label meanwhile",
   () =>
     Effect.gen(function* () {
       const keys = yield* keyLogins("save");
@@ -670,14 +671,15 @@ it.effect(
       yield* keys.started;
       yield* TestClock.adjust("1 millis");
       const visible = yield* keys.logins.latest;
-      const reuse = yield* keys.logins
-        .forget("claudeAgent-work")
-        .pipe(Effect.andThen(keys.replacement), Effect.forkScoped);
+      const another = yield* keys.replacement.pipe(Effect.forkScoped);
       yield* TestClock.adjust("1 millis");
       yield* keys.resume;
       const { id } = yield* Fiber.join(original);
-      expect(yield* Fiber.join(reuse)).toEqual({ id });
-      expect(yield* keys.logins.latest).toMatchObject([{ id, signedInBy: keys.next }]);
+      const { id: anotherId } = yield* Fiber.join(another);
+      expect(yield* keys.logins.latest).toMatchObject([
+        { id, signedInBy: keys.first },
+        { id: anotherId, signedInBy: keys.next },
+      ]);
       expect(visible).toEqual([]);
     }).pipe(Effect.scoped),
 );
@@ -695,8 +697,8 @@ it.effect(
       yield* TestClock.adjust("1 millis");
       yield* keys.resume;
       yield* Fiber.join(removal);
-      expect(yield* Fiber.join(replacement)).toEqual({ id });
-      const login = yield* keys.logins.resolve(id);
+      const { id: added } = yield* Fiber.join(replacement);
+      const login = yield* keys.logins.resolve(added);
       expect(login && keys.homes.has(login.home)).toBe(true);
     }).pipe(Effect.scoped),
 );
@@ -709,28 +711,10 @@ it.effect(
       const keys = yield* keyLogins("save");
       const adding = yield* keys.original.pipe(Effect.forkScoped);
       yield* keys.started;
-      const met = yield* keys.logins.resolve("claudeAgent-work");
+      const [home = ""] = keys.homes;
+      const met = yield* keys.logins.resolve(home.slice(home.lastIndexOf("/") + 1));
       yield* keys.resume;
       const { id } = yield* Fiber.join(adding);
       expect(met?.id).toBe(id);
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/ZeropsLogins.ts | (was !== undefined && watchers.get(id) !== was) → false
-it.effect(
-  "RH-KEY-LATE-REMOVAL: A removal that ended late leaves the key another person added under the same label",
-  () =>
-    Effect.gen(function* () {
-      const keys = yield* keyLogins("save");
-      const adding = yield* keys.original.pipe(Effect.forkScoped);
-      yield* keys.started;
-      yield* keys.resume;
-      const { id } = yield* Fiber.join(adding);
-      const standing = yield* keys.logins.standing(id);
-      yield* keys.logins.forget(id, standing);
-      yield* keys.replacement;
-      const late = yield* Effect.flip(keys.logins.forget(id, standing));
-      expect(late.reason).toBe("unknown-login");
-      expect(yield* keys.logins.latest).toMatchObject([{ id, signedInBy: keys.next }]);
     }).pipe(Effect.scoped),
 );

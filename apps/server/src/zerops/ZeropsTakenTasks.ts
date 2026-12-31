@@ -387,10 +387,11 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
             ...takeNamed(crewHold.take),
           });
           if (told.outcome === "refused" && told.reason === "not_taken_here")
-            return { heard: "over" } as const;
+            // Only the brief's own take is over; another one's run is still finishing.
+            return crewHold.take === task.take
+              ? ({ heard: "over" } as const)
+              : notNow("a crew's run for an earlier take still holds it");
         }
-        if (task.take !== undefined && crewHold.take !== undefined && task.take !== crewHold.take)
-          return notNow("a crew holds a different take of the task");
         return { heard: "crew" } as const;
       }
       // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.

@@ -1,9 +1,10 @@
-import type {
-  ConversationId,
-  Rejection,
-  RunId,
-  TaskTakeHeld,
-  TaskTakeReleased,
+import {
+  type ConversationId,
+  type Rejection,
+  type RunId,
+  SIGNED_IN_WAKE,
+  type TaskTakeHeld,
+  type TaskTakeReleased,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -49,7 +50,7 @@ export const readUnbegunTakes = (sql: SqlClient.SqlClient) =>
   `.pipe(Effect.map((rows) => rows.map((row) => row.task_id)));
 
 /**
- * A person's Try again can deliver a refused brief. An agent's own turn can join the
+ * A person's Try again, or their sign-in, can deliver a refused brief. An agent's own turn can join the
  * same run without ever receiving the brief.
  */
 export const readTaskTake = (
@@ -71,7 +72,8 @@ export const readTaskTake = (
       SELECT brief.conversation_id, brief.original, brief.take, later.run_id, later.started_at
       FROM brief JOIN engine_run AS later
         ON later.conversation_id = brief.conversation_id AND later.joins = brief.run_id
-      WHERE json_extract(later.trigger_json, '$.kind') = 'person'
+      WHERE (json_extract(later.trigger_json, '$.kind') = 'person'
+          OR json_extract(later.trigger_json, '$.cause') = ${SIGNED_IN_WAKE})
         AND brief.started_at IS NULL
     )
     SELECT conversation_id, original AS run_id, take, max(started_at IS NOT NULL) AS started
