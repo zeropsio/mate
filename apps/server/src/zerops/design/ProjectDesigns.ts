@@ -144,6 +144,7 @@ import {
   nextInPass,
   nextPass,
   overdue,
+  type PassEnd,
   retryWait,
   type Waiting,
   waitedFor,
@@ -488,6 +489,14 @@ type Outcome =
   | { readonly _tag: "drawing" }
   /** The folder or the branch moved meanwhile: looked at again at once. */
   | { readonly _tag: "again"; readonly look: boolean };
+
+/** How a settle ended, in the pace's words (`PassEnd`). */
+const passEndOf = (outcome: Outcome): PassEnd =>
+  outcome._tag !== "settled"
+    ? outcome._tag
+    : outcome.saved === null
+      ? "nothing"
+      : outcome.saved._tag;
 
 export const make = Effect.fn("ProjectDesigns.make")(function* (options: ProjectDesignsOptions) {
   const fs = yield* FileSystem.FileSystem;
@@ -996,6 +1005,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let retryMs = retryWait(false, false, 0);
   /** Designs whose last pass ran out of tries, every one lost to a race (`dueAfterPass`). */
   const ranOut = new Set<string>();
+  /** What woke the pass now running, for its designs' spans: a write, a picture, a look, the retry. */
+  let passWoke: "write" | "picture" | "look" | "retry" | "rest" | "press" = "look";
   /** HQ was last asked in vain: it is asked at the even pace until it answers. */
   let unanswered = false;
   /** A look at HQ answered since the start (or the Mate is in no project). */
@@ -5542,43 +5553,65 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Settled while HQ is silent, an open design still waits for what HQ holds.
         if (remote._tag === "remote") inView.delete(name);
         settledNow.push(name);
-        let { tracked } = found;
-        for (let tries = 0; ; tries++) {
-          const outcome: Outcome = yield* settle(name, tracked, remote, midway).pipe(
-            Effect.catchTags({
-              DesignGitError: (error) =>
-                error.kind === "broken"
-                  ? Effect.fail(error)
-                  : Effect.succeed<Outcome>({
-                      _tag: "settled",
-                      saved: { _tag: "waiting", why: "no-answer" },
-                    }),
-            }),
-          );
-          if (yield* ended(name, outcome)) {
-            ranOut.delete(name);
-            break;
-          }
-          if (tries === MERGE_TRIES) {
-            // Drawn on without a pause, here or elsewhere: due again in its own time, once; a
-            // second pass that runs out of tries waits for the retry, so HQ is not pushed at on.
-            touchedNames.add(name);
-            if (dueAfterPass("again", ranOut.has(name)) === "retry") waiting = true;
-            else {
-              ranOut.add(name);
-              owe({ wrote: yield* Clock.currentTimeMillis, since: unsavedSince(name) });
-            }
-            break;
-          }
-          if (outcome._tag === "again" && outcome.look && remote._tag === "remote")
-            yield* look(remote.remote).pipe(
+        // One span a design a pass takes: what woke the pass, how it ended, what it left due.
+        yield* Effect.gen(function* () {
+          let { tracked } = found;
+          for (let tries = 0; ; tries++) {
+            const outcome: Outcome = yield* settle(name, tracked, remote, midway).pipe(
               Effect.catchTags({
                 DesignGitError: (error) =>
-                  error.kind === "broken" ? Effect.fail(error) : Effect.void,
+                  error.kind === "broken"
+                    ? Effect.fail(error)
+                    : Effect.succeed<Outcome>({
+                        _tag: "settled",
+                        saved: { _tag: "waiting", why: "no-answer" },
+                      }),
               }),
             );
-          tracked = yield* git.tracked;
-        }
+            if (yield* ended(name, outcome)) {
+              const end = passEndOf(outcome);
+              yield* Effect.annotateCurrentSpan({
+                "design.end": end,
+                "design.tries": tries + 1,
+                "design.due": dueAfterPass(end, false),
+                ...(outcome._tag === "settled" && outcome.saved?._tag === "waiting"
+                  ? { "design.why": outcome.saved.why }
+                  : {}),
+              });
+              ranOut.delete(name);
+              break;
+            }
+            if (tries === MERGE_TRIES) {
+              // Drawn on without a pause, here or elsewhere: due again in its own time, once; a
+              // second pass that runs out of tries waits for the retry, so HQ is not pushed at on.
+              touchedNames.add(name);
+              const due = dueAfterPass("again", ranOut.has(name));
+              yield* Effect.annotateCurrentSpan({
+                "design.end": "again",
+                "design.tries": tries + 1,
+                "design.due": due,
+              });
+              if (due === "retry") waiting = true;
+              else {
+                ranOut.add(name);
+                owe({ wrote: yield* Clock.currentTimeMillis, since: unsavedSince(name) });
+              }
+              break;
+            }
+            if (outcome._tag === "again" && outcome.look && remote._tag === "remote")
+              yield* look(remote.remote).pipe(
+                Effect.catchTags({
+                  DesignGitError: (error) =>
+                    error.kind === "broken" ? Effect.fail(error) : Effect.void,
+                }),
+              );
+            tracked = yield* git.tracked;
+          }
+        }).pipe(
+          Effect.withSpan("design.pass", {
+            attributes: { "design.name": name, "design.woke": passWoke },
+          }),
+        );
         // What others drew before its first settle here, now that it settled.
         yield* takeEarly(name);
       }
@@ -5753,6 +5786,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       touchedNames.add(name);
       hurried.add(name);
+      passWoke = "press";
       yield* pass(true, false, true);
       const read = yield* options.remote(false);
       const saved = standings.get(name);
@@ -5836,6 +5870,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const why = yield* putInDraft(name, tip, main, draft, remote);
           if (why !== null) return yield* notNow(why);
           touchedNames.add(name);
+          passWoke = "press";
           yield* pass(true, false, true);
           return { _tag: "in-draft", number: opened.number };
         }
@@ -5864,6 +5899,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (yield* inLine(lands)) return { _tag: "in-main" } as const;
       }
       touchedNames.add(name);
+      passWoke = "press";
       yield* guarded(true, false, true);
       return { _tag: "landing", number } as const;
     });
@@ -5918,6 +5954,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const at = yield* git.madeAt(id);
         touchedNames.add(name);
         hurried.add(name);
+        passWoke = "press";
         yield* pass(true, false, true);
         const saved = standings.get(name);
         const tip = (yield* git.tracked).get(designBranch(name));
@@ -5957,6 +5994,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What stands again is saved like any change.
         hurried.add(name);
         touchedNames.add(name);
+        passWoke = "press";
         yield* pass(true, false, true);
       }),
     );
@@ -6026,6 +6064,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           besides.delete(name);
           touchedNames.add(name);
           hurried.add(name);
+          passWoke = "press";
           yield* pass(true, false, true);
           return { _tag: "brought-in" } as const;
         }
@@ -6054,6 +6093,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             draft: draft.number,
           });
         touchedNames.add(name);
+        passWoke = "press";
         yield* pass(true, false, true);
         return { _tag: "in-draft", number: draft.number };
       }),
@@ -6580,6 +6620,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // meanwhile still waits for its pause.
       if (left.size > 0 && (next === null || next.at > now)) {
         passDecided = now;
+        passWoke = "rest";
         yield* guarded(false, writing !== null);
         passedAt = yield* Clock.currentTimeMillis;
         continue;
@@ -6593,6 +6634,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       lookWanted = false;
       theirsDue = null;
+      passWoke = next.looking
+        ? "look"
+        : writing?.picture !== undefined
+          ? "picture"
+          : writing !== null
+            ? "write"
+            : "retry";
       if (!next.midway) writing = null;
       passDecided = now;
       yield* guarded(next.looking, next.midway);
@@ -7558,6 +7606,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.gen(function* () {
         touchedNames.add(name);
         hurried.add(name);
+        passWoke = "press";
         yield* guarded(true, false, true);
         return standings.get(name);
       }),

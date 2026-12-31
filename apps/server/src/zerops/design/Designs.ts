@@ -1923,9 +1923,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           : failure("unwritable", "The design's steps could not be taken"),
       ),
     );
+    // How long it waited for the design's lock (a pass's settle holds it while it reads the
+    // folder): said on this write's span.
+    const asked = yield* Clock.currentTimeMillis;
     const result = yield* lockOf(folder).withPermits(1)(
-      Effect.flatMap(stepsTaken, (taken): Effect.Effect<DesignWriteResult, DesignError> =>
-        taken !== null ? Effect.succeed(taken) : textsWritten,
+      Clock.currentTimeMillis.pipe(
+        Effect.flatMap((got) => Effect.annotateCurrentSpan("design.lockWaitMs", got - asked)),
+        Effect.andThen(stepsTaken),
+        Effect.flatMap((taken): Effect.Effect<DesignWriteResult, DesignError> =>
+          taken !== null ? Effect.succeed(taken) : textsWritten,
+        ),
       ),
     );
     if (result._tag === "written") {

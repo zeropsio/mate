@@ -40,6 +40,19 @@ open p50 and p90 by kind.
 grep -h '"name":"engine.open"' <logs dir>/server.trace.ndjson* | grep -F '<conversation id>'
 ```
 
+## A design's save pass
+
+Each design a save pass takes is one `design.pass` span in the server trace: `design.name`,
+`design.woke` (what woke the pass: `write`, `picture`, `look`, `retry`, `press`, or `rest` for what
+a pass that gave way left), `design.end` (`saved`, `drawing`, `again`, `waiting`, `saving`,
+`nothing`), `design.why` for `waiting`, `design.tries`, and `design.due`: what it left due (`own`,
+due again in its own time; `retry`, the retry for HQ; `none`). A person's steps waiting for the
+design's lock behind a pass show as `design.lockWaitMs` on their `Designs.write` span.
+
+```sh
+grep -h '"name":"design.pass"' <logs dir>/server.trace.ndjson* | grep -F '<design name>'
+```
+
 ## An error in the browser
 
 What breaks in the hosted web goes to HQ as one `browser error` line
