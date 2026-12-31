@@ -23,6 +23,8 @@ export interface DesignLooks {
   /** Shown in part, or changed where it stands. */
   readonly part: ReadonlyArray<string>;
   readonly partAny: boolean;
+  /** Changed where it stands (`sed -i`, a script that reads and writes it, an edit, a patch). */
+  readonly changed?: ReadonlyArray<string>;
 }
 
 interface Found {
@@ -32,6 +34,7 @@ interface Found {
   wholeAny: boolean;
   part: Set<string>;
   partAny: boolean;
+  changed: Set<string>;
 }
 
 const SCREEN_ADDRESS =
@@ -113,6 +116,7 @@ const note = (found: Map<string, Found>, design: string) => {
     wholeAny: false,
     part: new Set<string>(),
     partAny: false,
+    changed: new Set<string>(),
   };
   found.set(design, one);
   return one;
@@ -195,7 +199,9 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
   const inPlace = (name: string) => {
     const where = inDesign(cwd, unquote(name));
     if (where === null || where.file === "" || GLOB.test(where.file)) return;
-    note(found, where.design).part.add(where.file);
+    const one = note(found, where.design);
+    one.part.add(where.file);
+    one.changed.add(where.file);
   };
   const files = (args: ReadonlyArray<string>) =>
     args.flatMap((arg) => {
@@ -325,7 +331,11 @@ export const designLooksIn = (
   // Changed where it stood by an edit or a patch: made on what it held.
   for (const file of use?.edited ?? []) {
     const where = inDesign(cwd, file);
-    if (where !== null && where.file !== "") note(found, where.design).part.add(where.file);
+    if (where !== null && where.file !== "") {
+      const one = note(found, where.design);
+      one.part.add(where.file);
+      one.changed.add(where.file);
+    }
   }
   for (const { path: file, whole } of use?.read ?? []) {
     const where = inDesign(cwd, file);
@@ -353,6 +363,7 @@ export const designLooksIn = (
         wholeAny: one.wholeAny,
         part: [...one.part],
         partAny: one.partAny,
+        changed: [...one.changed],
       },
     ]),
   );

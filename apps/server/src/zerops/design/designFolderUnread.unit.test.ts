@@ -14,6 +14,7 @@ import { DesignCopies, layer as copiesLayer } from "../../spi/designCopies.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { makeDesignDisk } from "./designDisk.ts";
 import { revisionOf } from "./designFiles.ts";
+import { designLooksIn } from "./designLooks.ts";
 import * as Link from "./designLink.ts";
 import * as Designs from "./Designs.ts";
 import * as Project from "./ProjectDesigns.ts";
@@ -261,7 +262,7 @@ const ownPage = Effect.gen(function* () {
 
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |               one.shown.get(name)?.get(file) ?? -1, →               one.shown.get(name)?.get(file) ?? Infinity,
 it.live(
-  "DG-FOLDERUNREAD: Ana types into her card; an agent whose turn began after that writes the page whole straight into the design's folder without having shown it whole: her words stand, and what it wrote is kept beside them on her canvas (hers stands, Juno's does not); having shown it whole in its copy after her typing, its write stands and she is told her card went; having shown it whole before her typing, her words stand; its own page, made in its copy and touched by nobody since, is taken as written, nothing kept out or told; breaks: an agent's whole write from its own head takes away words a person typed before its turn began, as if its words had been a look at them",
+  "DG-FOLDERUNREAD: Ana types into her card; an agent whose turn began after that writes the page whole straight into the design's folder without having shown it whole: her words stand, what it wrote is kept beside them on her canvas, and it hears at its next words that part of its write did not go in; having shown it whole in its copy after her typing, its write stands and she is told her card went; having shown it whole before her typing, her words stand; its own page, made in its copy and touched by nobody since, is taken as written, nothing kept out or told; breaks: an agent's whole write from its own head takes away words a person typed before its turn began, as if its words had been a look at them",
   () =>
     Effect.gen(function* () {
       const none = yield* play("none");
@@ -277,7 +278,7 @@ it.live(
         ],
         [
           [true, 0, false],
-          [true, ["both Ana>Juno"], false],
+          [true, ["both Ana>Juno"], true],
           [false, ["gone Juno>Ana"]],
           [true, ["both Ana>Juno"]],
         ],
@@ -318,7 +319,15 @@ it.live(
         yield* Effect.sleep("300 millis");
         yield* fs.writeFileString(`${DESIGN(mate.ws)}/poke.txt`, "x");
         yield* fs.remove(`${DESIGN(mate.ws)}/poke.txt`);
-        yield* Effect.sleep("1500 millis");
+        yield* Effect.sleep("600 millis");
+        // Its call's end: a write from its head, nothing changed where it stood.
+        yield* mate.project.callEnded(
+          "c2",
+          new Map([
+            ["shop", { named: ["q0.html"], whole: [], wholeAny: false, part: [], partAny: false }],
+          ]),
+        );
+        yield* Effect.sleep("1200 millis");
         return yield* typed;
       });
       // In its copy.
@@ -356,4 +365,106 @@ it.live(
       assert.deepStrictEqual(ends, [true, true, true, true, true]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
+);
+
+/**
+ * Ana types into her card; Juno's agent c2 (asked by Ben), shown the page in part only, edits a line
+ * of its copy, then changes the page in the design's folder: `how` (a script that reads it and takes
+ * her card out, `sed -i` on her words, or a whole `cat >` from its head), its call's end naming it.
+ * `other`: a second conversation at work that named the design too.
+ */
+const inPlace = (how: "script" | "sed" | "whole", other = false) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const text = yield* fs.readFileString(`${folder}/q0.html`);
+    yield* mate.designs.write(
+      {
+        path: PATH,
+        edits: [
+          {
+            file: "q0.html",
+            base: revisionOf(new TextEncoder().encode(text)),
+            text: text.replace("Her card", "Her card, typed"),
+          },
+        ],
+      } as never,
+      ANA as never,
+    );
+    yield* Effect.sleep("800 millis");
+    yield* mate.words("c2", "Redo app-designs/design/shop q0", AS_BEN);
+    if (other) yield* mate.words("c3", "Look at app-designs/design/shop q0", AS_BEN);
+    // A partial read of the page.
+    yield* mate.project.callEnded(
+      "c2",
+      new Map([
+        [
+          "shop",
+          { named: ["q0.html"], whole: [], wholeAny: false, part: ["q0.html"], partAny: false },
+        ],
+      ]),
+    );
+    // An edit of one line of its copy.
+    const copy = `${mate.ws}/app-designs/.drawing/c2/design/shop/q0.html`;
+    const own = yield* fs.readFileString(copy);
+    yield* fs.writeFileString(copy, own.replace("</body>", "<p>A note</p>\n</body>"));
+    yield* Effect.sleep("1200 millis");
+    const now = yield* fs.readFileString(`${folder}/q0.html`);
+    const shell =
+      how === "script"
+        ? `python3 - <<'E'\nimport pathlib\np=pathlib.Path('${folder}/q0.html')\nt=p.read_text()\nassert t.count('Her card')==1\np.write_text(t.replace('<div class="card">Her card, typed</div>',''))\nE`
+        : how === "sed"
+          ? `sed -i 's/Her card, typed/Our card/' ${folder}/q0.html`
+          : `cat > ${folder}/q0.html <<'E'\nx\nE`;
+    const after =
+      how === "script"
+        ? now.replace('<div class="card">Her card, typed</div>\n', "")
+        : how === "sed"
+          ? now.replace("Her card, typed", "Our card")
+          : page('<h1 class="card">Card two</h1>\n');
+    yield* fs.writeFileString(`${folder}/q0.html`, after);
+    yield* fs.writeFileString(`${folder}/poke.txt`, "x");
+    yield* fs.remove(`${folder}/poke.txt`);
+    yield* Effect.sleep("1200 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn({ shell, cwd: folder, read: [], edited: [], written: [] }, undefined, undefined)
+        .looks,
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    if (other) yield* mate.project.turnEnded("c3");
+    yield* Effect.sleep("1200 millis");
+    const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    const page2 = yield* fs.readFileString(`${folder}/q0.html`);
+    return {
+      hers: page2.includes("Her card, typed"),
+      told: mate.clashes
+        .filter(({ file, lost }) => file === "q0.html" && lost.some(({ name }) => name === "Ana"))
+        .map(({ kind, who }) => `${kind} ${who.map(({ name }) => name).join("+")}`),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         writer === undefined ? -1 : inPlace.has(there) ? record.clock : writer.saw(there); →         writer === undefined ? -1 : writer.saw(there);
+it.live(
+  "DG-FOLDERCHANGED: Ana types into her card; an agent shown the page in part only, after an edit of its copy, changes the page in the design's folder in place: a script that reads it and takes her card out, or `sed -i` on her words: what it took or changed goes and she is told by Juno; also with another conversation at work on the design; a whole write from its head beside it keeps her words and the agent hears its write did not all go in; breaks: an agent's script takes a heading out of the page it read and the heading stands again seconds later, no step made, the agent told nothing",
+  () =>
+    Effect.gen(function* () {
+      const script = yield* inPlace("script");
+      const sed = yield* inPlace("sed");
+      const two = yield* inPlace("script", true);
+      const whole = yield* inPlace("whole");
+      assert.deepStrictEqual(
+        [script, sed, two, [whole.hers, whole.agent]],
+        [
+          { hers: false, told: ["gone Juno"], agent: false },
+          { hers: false, told: ["both Juno"], agent: false },
+          { hers: false, told: ["gone Juno"], agent: false },
+          [true, true],
+        ],
+      );
+    }).pipe(Effect.provide(layer)),
+  240_000,
 );

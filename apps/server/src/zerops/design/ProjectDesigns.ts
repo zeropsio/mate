@@ -1003,6 +1003,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * where it stands, or wrote a page of its own there (`takeOwn`).
    */
   const looksOwed = new Map<string, ReadonlySet<string>>();
+  /**
+   * By design, the conversations at work one of which wrote in its folder what the law kept
+   * something out of: taken at the next end of a call of theirs, which says whether the write
+   * changed the page where it stood (its looks), else at their turn's end.
+   */
+  const folderOwed = new Map<string, ReadonlySet<string>>();
+  /**
+   * By conversation at work, what its last call changed where it stood, by design: its write there
+   * may be taken only after that call's end (a write in place fires no watch on every system).
+   */
+  const changedInPlace = new Map<string, ReadonlyMap<string, ReadonlySet<string>>>();
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -1996,11 +2007,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** A copy's file a put-in moved aside, written into since: a write on the page it held then. */
     aside?: { readonly at: string; readonly on: Held },
     /**
-     * A write at a name a put-in brought that its conversation never saw is decided now; false
-     * while its turn is at work: it waits for its call's end, which says whether the call read the
-     * page or changed it where it stands (`looksOwed`).
+     * A write whose base only its call's end can say is decided now: at a name a put-in brought
+     * that its conversation never saw (`looksOwed`), or in the design's folder what the law kept
+     * out of (`folderOwed`). Not deciding, while its turn is at work it waits for that end.
      */
-    decides = true,
+    decides = false,
     /** The files the call that decides changed where they stand (`DesignLooks.part`). */
     inPlace: ReadonlySet<string> = NO_NAMES,
     /** Its own writes that met a removal they could not know of, taken again (`metRemoval`). */
@@ -2019,6 +2030,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const was = copy === undefined ? undefined : record.copies?.[copy];
       // A write in the design's folder by a conversation at work, judged as one in its copy.
       const writer = copy === undefined && by === undefined ? writerOf(name) : undefined;
+      /**
+       * What a folder writer saw of a page: its whole looks (`writerOf`); a change in place (`sed -i`,
+       * a script that reads the file and writes it, an edit) was made on the page as it stood, every
+       * step put down there before it.
+       */
+      const sawOf = (there: string) =>
+        writer === undefined ? -1 : inPlace.has(there) ? record.clock : writer.saw(there);
       const inCopy: Record<string, Held> = { ...was?.files, ...was?.coming };
       const known: Record<string, Held> = { ...was?.read };
       const knownAt: Record<string, number> = { ...was?.readAt };
@@ -2030,6 +2048,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         DesignAside & { readonly who: ReadonlyArray<DesignBy>; readonly step?: DesignStamp }
       > = [];
       const putRight = new Set<string>();
+      /** What a folder write of a conversation with a copy kept out: said at its next words. */
+      const folderKept = new Map<string, Record<string, KeptWord>>();
       const owedAt = `${copy}${COPY_KEY}${name}`;
       /** Its names that wait for its call's end (`looksOwed`), as this take leaves them. */
       const owed = new Set(copy === undefined ? [] : (looksOwed.get(owedAt) ?? []));
@@ -2144,8 +2164,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     ]
                       .filter(
                         (one) =>
-                          one.step.file === there &&
-                          (one.step.clock <= writer.saw(there) || own(one)),
+                          one.step.file === there && (one.step.clock <= sawOf(there) || own(one)),
                       )
                       .map(({ step }) => step),
                   ).file,
@@ -2217,11 +2236,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // words on her thing goes through only after a look since her change, and a put-in is
           // no look. Nothing of the write takes or sets that step.
           const saw =
-            was !== undefined
-              ? (knownAt[file] ?? -1)
-              : writer === undefined
-                ? -1
-                : writer.saw(there);
+            was !== undefined ? (knownAt[file] ?? -1) : writer === undefined ? -1 : sawOf(there);
           // Judged by the steps known, and by what the page holds that its last reading did not,
           // where the log no longer reaches back to that reading (`judgedSteps`).
           const seen = readNamed(
@@ -2725,6 +2740,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* toldOver(end);
             break;
           case "refused":
+            // Kept out of a write in the design's folder by a conversation at work: whether it was
+            // made on the page as it stood (a change in place) only its call's end says; until
+            // then nothing of it is taken and the folder is left as written.
+            if (
+              copy === undefined &&
+              !decides &&
+              writer !== undefined &&
+              [...writer.conversations].some((one) => atWork.has(one))
+            ) {
+              folderOwed.set(
+                name,
+                new Set([...(folderOwed.get(name) ?? []), ...writer.conversations]),
+              );
+              continue;
+            }
             // What the law let through is steps as any; the folder is put right for the rest.
             yield* stepOf(now, end, person);
             yield* toldOver(end);
@@ -2734,6 +2764,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const key = (yield* keysNow).get(end.there);
             if (copy !== undefined && end.said !== null && key != null)
               notIn[key] = keptJoin(notIn[key], toldNames(end.said.who), now.text === null);
+            // A write in the design's folder by a conversation with a copy: told it at its next
+            // words as a write in its copy is, so it never fights what stands blindly.
+            if (
+              copy === undefined &&
+              end.said !== null &&
+              key != null &&
+              writer?.conversation !== undefined &&
+              record.copies?.[writer.conversation] !== undefined
+            ) {
+              const words = { ...folderKept.get(writer.conversation) };
+              words[key] = keptJoin(words[key], toldNames(end.said.who), now.text === null);
+              folderKept.set(writer.conversation, words);
+            }
             break;
           default:
             return absurd(end);
@@ -2836,6 +2879,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           folder: kept,
           before,
           clock: made.length > 0 ? stamp.clock : record.clock,
+          // Its folder write's words, kept in its copy's record for its next words.
+          ...(folderKept.size === 0
+            ? {}
+            : {
+                copies: Object.fromEntries(
+                  Object.entries(record.copies ?? {}).map(([conversation, one]) => {
+                    const words = folderKept.get(conversation);
+                    return [
+                      conversation,
+                      words === undefined
+                        ? one
+                        : copyWith(one, { kept: { ...one.kept, ...words } }),
+                    ];
+                  }),
+                ),
+              }),
           ...(copy === undefined || was === undefined
             ? {}
             : {
@@ -5865,7 +5924,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * rest (`drawnNow`). A design not settled here, or whose folder went, a picture, and what does
    * not read as the record holds it are the pass's, as before.
    */
-  const takeWatched = (name: string) =>
+  const takeWatched = (
+    name: string,
+    /** A write the law kept something out of is decided now, not held for its call's end. */
+    decides = false,
+    /** The files the call that decides changed where they stand. */
+    inPlace: ReadonlySet<string> = NO_NAMES,
+  ) =>
     disk
       .lockOf(folderOf(name))
       .withPermits(1)(
@@ -5873,6 +5938,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const record = settledHere(name);
           const held = yield* readFolder(folderOf(name));
           if (held !== null) watches.add(held.folders);
+          // What a call of a conversation at work changed where it stood, its end come already.
+          const changedHere =
+            inPlace.size > 0
+              ? inPlace
+              : new Set(
+                  [...changedInPlace].flatMap(([conversation, by]) =>
+                    atWork.has(conversation) ? [...(by.get(name) ?? [])] : [],
+                  ),
+                );
           if (record === undefined || held === null) {
             if (yield* movedOn(name)) owe({ wrote: yield* Clock.currentTimeMillis });
             return;
@@ -5886,7 +5960,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const texts = changed.filter(isDesignTextFile);
           if (texts.length < changed.length) owe({ wrote: yield* Clock.currentTimeMillis });
           if (texts.length === 0) return;
-          yield* tell(name, yield* writesOf(name, record, texts), false, yield* options.link.live);
+          yield* tell(
+            name,
+            yield* writesOf(name, record, texts),
+            false,
+            yield* options.link.live,
+            undefined,
+            undefined,
+            decides,
+            changedHere,
+          );
           // What the take left as it was (being written, or waiting for its call to be heard) is
           // taken at the next call's start or end, else by the save.
           const after = settledHere(name);
@@ -5918,8 +6001,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** The conversation whose copy was written; none: the design's folder. */
     copy?: string,
     aside?: { readonly at: string; readonly on: Held },
-    /** A copy's write that waits for its call's end is decided now (`takeOwn`). */
-    decides = true,
+    /** A write that waits for its call's end is decided now (`takeOwn`). */
+    decides = false,
     /** The files the call that decides changed where they stand. */
     inPlace: ReadonlySet<string> = NO_NAMES,
     /** Its own writes that met a removal they could not know of, taken again (`metRemoval`). */
@@ -6767,10 +6850,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               }),
               (name) =>
                 disk.lockOf(folderOf(name)).withPermits(1)(
-                  takeCopy(conversation, name, false, true, new Set(looks.get(name)?.part ?? [])),
+                  takeCopy(
+                    conversation,
+                    name,
+                    false,
+                    true,
+                    new Set(looks.get(name)?.changed ?? []),
+                  ),
                 ),
               { discard: true },
             ),
+          ),
+          // A write in the design's folder that waited for this end (`folderOwed`): on what the
+          // call changed where it stood.
+          Effect.andThen(
+            Effect.suspend(() => {
+              changedInPlace.set(
+                conversation,
+                new Map(
+                  [...looks].map(([name, one]) => [name, new Set(one.changed ?? [])] as const),
+                ),
+              );
+              const names = [...folderOwed].flatMap(([name, by]) =>
+                by.has(conversation) ? [name] : [],
+              );
+              for (const name of names) folderOwed.delete(name);
+              return Effect.forEach(
+                names,
+                (name) => takeWatched(name, true, new Set(looks.get(name)?.changed ?? [])),
+                { discard: true },
+              );
+            }),
           ),
           Effect.catchCause((cause) =>
             Effect.logWarning("What an agent's call was shown was not kept", { cause }),
@@ -6812,9 +6922,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (working !== undefined)
           yield* Effect.forEach(
             working.named.size > 0 ? [...working.named] : [...recorded.keys()],
-            (name) => takeWatched(name),
+            (name) => takeWatched(name, true),
             { discard: true },
           );
+        for (const [name, by] of folderOwed)
+          if (by.has(conversation)) {
+            folderOwed.delete(name);
+            yield* takeWatched(name, true);
+          }
+        changedInPlace.delete(conversation);
         atWork.delete(conversation);
         const now = yield* Clock.currentTimeMillis;
         // Its copies' writes are taken as they are given the design: still its turn's.
