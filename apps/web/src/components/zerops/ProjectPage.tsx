@@ -173,7 +173,7 @@ function ProjectPage<T>({
         id: row.id,
         tier: row.kind,
         row:
-          row.movedAway === true ? (
+          row.movedAway === true && row.kind !== "dev" ? (
             <MovedPlaceRow kind={row.kind} title={row.name} />
           ) : (
             <HiddenPlaceRow requests={requests} row={row} />
