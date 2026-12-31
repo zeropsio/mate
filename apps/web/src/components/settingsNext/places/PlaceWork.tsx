@@ -22,7 +22,7 @@ import {
   flowVerbLabel,
   movedCount,
   type FlowReleaseRow,
-  liveRelease,
+  recordedLive,
   mergedChangesHere,
   releaseMoment,
   rollBackTags,
@@ -450,7 +450,7 @@ function usePlaceWork({
   const deployment = deployments.get(projectId) ?? UNREAD_DEPLOYMENT;
   const view = stopView({ deployment, row: stop, nowMs });
   const releases = production ? flow.releases : NO_RELEASES;
-  const live = liveRelease(flow.releases);
+  const live = flow.releases.find(recordedLive);
   const releasingTag = flow.release.inFlight ?? (release.releasing ? release.tag : undefined);
   const releasing = production ? releasingTag : undefined;
   const releasedAge =

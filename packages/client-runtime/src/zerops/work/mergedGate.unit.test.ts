@@ -18,7 +18,15 @@ import {
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const READS = { clock: "24-hour", nowMs: NOW } as const;
 
-const open = { known: true, merged: true, suggestion: "v1.0.0", fromRoot: false, next: readyNext };
+const open = {
+  known: true,
+  merged: true,
+  reading: false,
+  mayRelease: true,
+  suggestion: "v1.0.0",
+  fromRoot: false,
+  next: readyNext,
+};
 const wentLive = { tag: "v0.9.0", at: "2026-12-03T08:00:00Z" };
 const landed = {
   ...readyNext,
@@ -133,6 +141,36 @@ it("WSA-FIRSTRELEASE: The first release opens only with permission and names kno
   expect(viewOf(mergedGateOf({ ...open, next: allowed }, undefined))?.presses[0]?.press).toBe(
     "setUp",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | empty: !release.reading && !release.merged → empty: !release.merged
+it("WSA-FIRST-UNREAD: Put live is no empty offer while what is merged is unread", () => {
+  const next = { ...readyNext, word: "first_ready", may: [{ act: "put_live" }] };
+  const empty = (reading: boolean) => {
+    const gate = mergedGateOf({ ...open, merged: false, reading, next }, undefined);
+    return gate.g === "noProduction" && gate.first.kind === "yours" ? gate.first.empty : undefined;
+  };
+  expect([empty(true), empty(false)]).toEqual([false, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | next.word === "held" || next.word === "unreadable" → next.word === "held"
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | next.word.startsWith("first_") → next.word === "first_waits"
+it("WSA-HELD: What is merged still waits, with HQ's reason, while nobody can release it", () => {
+  const read = (word: string, act: string) => {
+    const next = { ...readyNext, word, line: "Wait.", may: [{ act, not: word }] };
+    const gate = mergedGateOf({ ...open, next }, undefined);
+    return [gate.g, mateBarRelease(gate, viewOf(gate), {})?.waits];
+  };
+  const waits = { can: false, count: 2 };
+  expect([
+    read("held", "review_release"),
+    read("unreadable", "review_release"),
+    read("first_making", "put_live"),
+  ]).toEqual([
+    ["held", waits],
+    ["held", waits],
+    ["noProduction", waits],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts | (can === null ? view.detail : `${can.words} can ${act}.`) → view.detail

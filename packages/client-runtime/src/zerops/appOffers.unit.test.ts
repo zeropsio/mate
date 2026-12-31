@@ -88,7 +88,15 @@ it("ZV-TIERHELD: A tier refusal survives zero changes and known releasers", () =
     people: [{ id: "u1" }],
     may: [{ act: "review_release", not: "release_tier_absent", line }],
   } as const;
-  const release = { next, known: true, merged: false, suggestion: null, fromRoot: false };
+  const release = {
+    next,
+    known: true,
+    merged: false,
+    reading: false,
+    mayRelease: true,
+    suggestion: null,
+    fromRoot: false,
+  };
   const gate = mergedGateOf(release, undefined, { id: "u2", nameOf: () => "Member" });
   expect(mergedGateView(gate, 0, "24-hour")).toMatchObject({
     head: next.label,

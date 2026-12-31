@@ -7,6 +7,7 @@ import {
   NO_PRODUCTION_OFFER,
   productionRunsOf,
   releaseContentsSummary,
+  recordedLive,
   releaseMoment,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -250,7 +251,7 @@ function useProjectPageFacts(
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
   const moment = useReleaseMoment();
   const personName = usePersonNames(useAccountOrgId() ?? undefined);
-  const live = flow?.releases.find((entry) => entry.standing === "live");
+  const live = flow?.releases.find(recordedLive);
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
@@ -314,6 +315,7 @@ function useProjectPageFacts(
         ? undefined
         : {
             tag: live.tag,
+            word: live.word,
             when: moment(releaseMoment(live)),
             backTo: live.rollbackOf,
             by: live.by === undefined ? undefined : personName(live.by),

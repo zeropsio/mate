@@ -376,7 +376,7 @@ it("ZV-BACK-ACROSS: A roll back across an earlier roll back and the release that
   });
 });
 
-// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   const live = liveRelease(input.releases)?.tag; →   const live = input.releases[0]?.tag;
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   const live = input.releases.find(recordedLive)?.tag; →   const live = input.releases[0]?.tag;
 it("ZV-FROM-LIVE: A release replaces the release that stands live, the one every surface names as what production runs, even where an older release was the last to land by a rollout of its own; breaks: the sheet reads v1.0.8 -> v1.0.9 while the pill and Production say v1.0.7 runs", () => {
   const facts = releaseFacts({
     tag: "v1.0.9",

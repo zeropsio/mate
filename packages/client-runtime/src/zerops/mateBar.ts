@@ -287,6 +287,13 @@ export function mateBarRelease(
         opens: card,
         waits: gate.count === 0 ? null : { can: false, count: gate.count },
       };
+    case "held":
+      return {
+        look: "rest",
+        ...says,
+        opens: card,
+        waits: gate.count === 0 ? null : { can: false, count: gate.count },
+      };
     case "noRelease":
     case "noReleaser":
       return {

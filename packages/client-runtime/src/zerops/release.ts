@@ -491,8 +491,10 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly receipt?: { readonly label: string; readonly line: string };
 }
 
-export const recordedLive = (row: Pick<FlowReleaseRow, "standing" | "receipt">) =>
-  row.standing === "live" || row.receipt !== undefined;
+export const recordedLive = (row: {
+  readonly standing: string | undefined;
+  readonly receipt?: object | undefined;
+}): boolean => row.standing === "live" || row.receipt !== undefined;
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
 

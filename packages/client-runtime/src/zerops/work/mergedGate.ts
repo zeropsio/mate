@@ -23,8 +23,10 @@ export interface MergedGateRelease {
   readonly merged: boolean;
   /** Another organization has Production now (`projectRelease.moved`). */
   readonly moved?: true;
-  /** The reader may release, whatever the next release carries. */
-  readonly mayRelease?: boolean;
+  /** HQ has not read what waits, so `merged` says nothing yet. */
+  readonly reading: boolean;
+  /** Whether the reader may make releases, whatever holds this one. */
+  readonly mayRelease: boolean;
   readonly requests?: ReadonlyArray<HqReleaseRequest>;
   readonly mayRequest?: boolean;
   readonly known: boolean;
@@ -91,10 +93,17 @@ type GateCard =
       readonly says?: string;
       readonly afterMerge?: AfterMerge;
     }
-  /**
-   * HQ reads what the next release would carry (its gate's `pending`), as after every merge: nothing
-   * is known to wait or not. `yours`: whatever it carries, the release is the reader's to make.
-   */
+  /** No release can be made now, for the reason HQ `says`; what is merged waits. */
+  | {
+      readonly g: "held";
+      readonly count: number;
+      readonly commits?: ReleaseCommits;
+      readonly runs: string | null;
+      readonly says: string;
+    } /**
+     * HQ reads what the next release would carry (its gate's `pending`), as after every merge: nothing
+     * is known to wait or not. `yours`: whatever it carries, the release is the reader's to make.
+     */
   | { readonly g: "reading"; readonly runs: string | null; readonly yours: boolean }
   /**
    * Nothing merged that Production lacks, and its last release, `version`, landed at `at` carrying
@@ -134,12 +143,9 @@ type GateCard =
       readonly runs: string | null;
       readonly halves: string | null;
     } & GateAsks)
-  /**
-   * If the gate is closed for everyone, `says` explains why. Otherwise `releasers` names who may release.
-   */
+  /** `releasers` names who may release; `says` is HQ's line where it names nobody. */
   | ({
       readonly g: "noRelease";
-      readonly closed?: true;
       readonly count: number;
       readonly runs: string | null;
       readonly says: string | null;
@@ -224,7 +230,7 @@ export function mergedGateOf(
       ? {
           g: "reading",
           runs: null,
-          yours: false,
+          yours: release.mayRelease,
           headline: { label: RELEASE_CHECKING, line: "", tone: "info", moving: true },
         }
       : { g: "unread" };
@@ -266,11 +272,16 @@ export function mergedGateOf(
       halves: next.halves.join(" · ") || null,
     };
   if (next.word === "outside") return { g: "outside", headline };
-  if (putLive || next.word === "first_ready" || next.word === "first_waits") {
+  if (putLive || next.word.startsWith("first_")) {
     const first: FirstReleaser = putLive
-      ? { kind: "yours", empty: !release.merged }
-      : next.word === "first_waits"
-        ? { kind: "waits", empty: false, says: next.line, releasers: people }
+      ? { kind: "yours", empty: !release.reading && !release.merged }
+      : next.word !== "first_ready"
+        ? {
+            kind: "waits",
+            empty: false,
+            says: next.line,
+            ...(next.word === "first_waits" ? { releasers: people } : {}),
+          }
         : next.people?.length === 0
           ? { kind: "nobody" }
           : { kind: "theirs", releasers: people };
@@ -281,7 +292,7 @@ export function mergedGateOf(
     return { ...base, g: "noRelease", says: next.line, releasers: people };
   }
   if (next.word === "hidden") return { g: "hidden", headline, count };
-  if (next.word === "reading") return { ...base, g: "reading", yours: false };
+  if (next.word === "reading") return { ...base, g: "reading", yours: release.mayRelease };
   if (next.word === "nothing" && next.wentLive !== undefined && next.tag === next.wentLive.tag)
     return {
       g: "released",
@@ -291,7 +302,9 @@ export function mergedGateOf(
       at: next.wentLive.at,
       count: work?.live?.tag === next.wentLive.tag ? (work.phases.live?.length ?? 0) : 0,
     };
-  // Held for another reason, a merge alone lets nobody release.
+  if (next.word === "held" || next.word === "unreadable")
+    return { ...base, g: "held", says: next.line };
+  // A word this page does not know yet may hold it for another reason than nothing to release.
   const open = next.word === "nothing" || next.word === "nothing_here";
   return { ...base, g: "nothing", says: next.line, ...(open ? { afterMerge } : {}) };
 }
@@ -542,7 +555,6 @@ const PUT_LIVE = "put it live";
  * time where it reads no clock. `null` for a gate whose line tells a release instead.
  */
 export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseCardLine | null {
-  if (gate.g === "noRelease" && gate.closed && gate.says !== null) return said(gate.says);
   switch (gate.g) {
     case "ready":
     case "unknown":

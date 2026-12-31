@@ -78,6 +78,39 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | releases.find(recordedLive) → releases.find((row) => row.standing === "live")
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | flow?.releases.find(recordedLive) → flow?.releases.find((row) => row.standing === "live")
+it("ZV-RECORDED-TOLD: A Mate hears which release Production was left on where a half-failed release or a version put there by hand leaves nothing confirmed; breaks: it is told nothing runs there", () => {
+  const held = release("v0.1.0", {
+    standing: "was_live",
+    standingAt: "2026-11-30T08:10:00Z",
+    receipt: { label: "Went live", line: "v0.1.0 went live." },
+  });
+  const half = release("v0.1.1", {
+    standing: "failed",
+    taggedAt: "2026-11-30T09:00:00Z",
+    failure: {
+      word: "failed",
+      at: "2026-11-30T09:05:00Z",
+      why: "web failed",
+      parts: [],
+      failed: ["web"],
+      uncreated: null,
+      over: false,
+      last: true,
+    },
+  });
+  const ended = releaseEndedEvents([half, held]);
+  expect(ended.find(({ outcome }) => outcome === "failed")?.stillRuns).toBe("v0.1.0");
+  const live = productionRelease({ releases: [held], environments: [] });
+  expect(live?.tag).toBe("v0.1.0");
+  if (live === undefined) return;
+  const told = productionTurnNotes({ ...live, address: undefined }, "2026-11-30T08:00:00Z", ended);
+  expect(told).toHaveLength(2);
+  expect(told[0]).toContain("v0.1.0 is live on production");
+  expect(told[1]).toContain("Production still runs v0.1.0.");
+});
+
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | live === undefined || live.pushed === true) → live === undefined)
 it("ZV-PUSHED-NOT-LIVE: A release pushed to a Git production reads as pushed in the conversation and its Mate is not told it is live; breaks: a Mate sends a person to an app nobody deployed", () => {
   const made = release("v0.1.0", { pushed: true });

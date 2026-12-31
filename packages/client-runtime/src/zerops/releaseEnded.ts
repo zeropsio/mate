@@ -9,7 +9,7 @@
 import { listWords } from "@t3tools/shared/listWords";
 import type { LandedRelease } from "./changeHistory.ts";
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
-import { liveRelease, releaseWentLive, type FlowReleaseRow } from "./release.ts";
+import { recordedLive, releaseWentLive, type FlowReleaseRow } from "./release.ts";
 import { releaseFailure, type ReleaseFailure } from "./releaseFacts.ts";
 
 /** A failure's cause in a clause, as far as the flow knows it. */
@@ -29,7 +29,7 @@ export function releaseEndedEvents(
   /** Newest first, as the flow lists them. */
   releases: ReadonlyArray<FlowReleaseRow>,
 ): ReadonlyArray<ReleaseEndedEvent> {
-  const live = liveRelease(releases);
+  const live = releases.find(recordedLive);
   const liveIndex = live === undefined ? -1 : releases.indexOf(live);
   const events: Array<ReleaseEndedEvent> = [];
   for (const [index, release] of releases.entries()) {

@@ -7,6 +7,7 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
+import { recordedLive } from "@t3tools/client-runtime/zerops";
 import { carriedWords, type ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import {
@@ -153,6 +154,6 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
     changeCount: summary.changeCount,
     atLeast: summary.atLeast,
     stage: flow.ladder.mainStages[0]?.name,
-    from: flow.releases.find((release) => release.standing === "live")?.tag,
+    from: flow.releases.find(recordedLive)?.tag,
   };
 }

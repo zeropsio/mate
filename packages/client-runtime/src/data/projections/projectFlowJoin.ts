@@ -52,6 +52,7 @@ import {
   type GitReleaseReviewFacts,
   isReleaseTag,
   liveRelease,
+  recordedLive,
   RELEASE_CHECKING,
   runsNewerParts,
 } from "../../zerops/release.ts";
@@ -473,7 +474,7 @@ export function canonicalStopRow(
 ): CanonicalEnvironmentRow {
   const row = canonicalEnvironmentRow(entry);
   if (releases !== undefined) {
-    const live = entry.tier === "production" ? liveRelease(releases) : undefined;
+    const live = entry.tier === "production" ? releases.find(recordedLive) : undefined;
     return live === undefined ? row : nameStopByRelease(row, live.tag);
   }
   // A part a later release left unchanged keeps the name of the release that deployed it.

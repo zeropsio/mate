@@ -4,11 +4,15 @@
  * made it; a Stage the day what it runs was chosen. The release's own words (its sheet, its
  * changes) are Production's page's.
  */
+import { LANDED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+
 import { RELEASE_ROW_WORDS } from "../ZeropsReleaseRows";
 
 /** What production runs, as its row says it: its tag, when, and the release a roll back went to. */
 export interface LiveRelease {
   readonly tag: string;
+  /** Its row's word: Live, Went live or Pushed. */
+  readonly word: string;
   /** When it went out, in the page's one form (`formatReleaseMoment`). */
   readonly when: string | undefined;
   /** The release a roll back went back to. */
@@ -21,7 +25,10 @@ export interface LiveRelease {
 const inSentence = (when: string): string =>
   when.replace(/^(Today|Yesterday)/u, (day) => day.toLowerCase());
 
-/** Production's words: its version and since when; a roll back the version it went back to, and who. */
+/**
+ * Production's words: its version and since when, or when it went live where nothing confirms it
+ * still runs; a roll back the version it went back to, and who.
+ */
 export function LiveSays({ live }: { readonly live: LiveRelease }) {
   const what =
     live.backTo === undefined
@@ -36,7 +43,7 @@ export function LiveSays({ live }: { readonly live: LiveRelease }) {
       {live.when === undefined
         ? what
         : live.backTo === undefined
-          ? `${what}, live since ${inSentence(live.when)}`
+          ? `${what}, ${live.word === LANDED_WORDS.live ? "live since" : live.word.toLowerCase()} ${inSentence(live.when)}`
           : `${what}, ${inSentence(live.when)}`}
     </span>
   );

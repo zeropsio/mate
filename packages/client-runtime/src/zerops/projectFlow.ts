@@ -40,6 +40,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
+import { recordedLive } from "./release.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
 import { mergedByOf } from "./work/changeByline.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
@@ -532,6 +533,7 @@ export function productionRelease(
           readonly taggedAt: string;
           readonly standing: string | undefined;
           readonly standingAt?: string | undefined;
+          readonly receipt?: object | undefined;
           readonly pushed?: true | undefined;
         }>;
         readonly environments: ReadonlyArray<EnvironmentPlace>;
@@ -542,7 +544,7 @@ export function productionRelease(
       readonly projectId: string | undefined;
     })
   | undefined {
-  const live = flow?.releases.find((release) => release.standing === "live");
+  const live = flow?.releases.find(recordedLive);
   if (flow === undefined || live === undefined || live.pushed === true) return undefined;
   return {
     tag: live.tag,

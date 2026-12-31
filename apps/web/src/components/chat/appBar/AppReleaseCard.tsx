@@ -62,6 +62,7 @@ import {
 /** The gates with no release to show: their words, and before Production its list, are the card. */
 const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
   "nothing",
+  "held",
   "reading",
   "noProduction",
   "hidden",
@@ -210,7 +211,7 @@ export function ReleaseCardFor({
   );
   // What Production runs, where the card says nothing waits or is read yet.
   const runs =
-    gate.g === "nothing" || gate.g === "reading"
+    gate.g === "nothing" || gate.g === "held" || gate.g === "reading"
       ? gate.runs
       : gate.g === "released"
         ? gate.version

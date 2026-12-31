@@ -5,7 +5,7 @@ import { stageCoversRelease } from "@t3tools/client-runtime/data";
  * and a project's changes.
  */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { formatRunClock, liveRelease, rollBackTarget } from "@t3tools/client-runtime/zerops";
+import { formatRunClock, recordedLive, rollBackTarget } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -59,7 +59,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       rollBack: productionBroken(entry) ? undefined : rollBackTarget(releases),
       history: historyOffered({
         releases: releases.length,
-        runs: liveRelease(releases) !== undefined,
+        runs: releases.some(recordedLive),
       }),
       runs: production.stop.version !== undefined || production.stop.state === "deployed",
     };

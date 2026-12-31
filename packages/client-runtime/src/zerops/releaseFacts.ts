@@ -20,7 +20,6 @@ import type { HqReleaseFailure } from "@t3tools/shared/hqRelease";
 import { creationReason } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
 import {
-  liveRelease,
   recordedLive,
   releaseMoment,
   releaseMoving,
@@ -58,7 +57,9 @@ export function releaseFacts(input: {
    * that is live is what production runs in full now (`FlowRelease.standing`) — what this one
    * replaces, as every surface that names what runs says it.
    */
-  readonly releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing">>;
+  readonly releases: ReadonlyArray<
+    Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "receipt">
+  >;
   readonly contents: ReadonlyArray<Moved>;
   /** Per service, `main` against production (`compareForRelease`). */
   readonly comparison: ReadonlyArray<ReleaseComparison>;
@@ -66,7 +67,7 @@ export function releaseFacts(input: {
   readonly productionServices: ReadonlyArray<string>;
 }): ReleaseFacts {
   const moving = input.comparison.filter((row) => row.changed).map((row) => row.service);
-  const live = liveRelease(input.releases)?.tag;
+  const live = input.releases.find(recordedLive)?.tag;
   return {
     tag: input.tag,
     replaces:
@@ -162,7 +163,9 @@ export function releaseFollows(input: {
       ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused")
       : undefined;
   const superseded =
-    newer === undefined ? undefined : { by: newer.tag, live: liveRelease(input.releases)?.tag };
+    newer === undefined
+      ? undefined
+      : { by: newer.tag, live: input.releases.find(recordedLive)?.tag };
   const stalled =
     releasing &&
     superseded === undefined &&

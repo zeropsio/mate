@@ -12,7 +12,8 @@ import type {
   GroupEnvironmentTier,
 } from "@t3tools/client-runtime/zerops";
 
-import { flowWorkStep } from "@t3tools/client-runtime/zerops";
+import { flowWorkStep, recordedLive } from "@t3tools/client-runtime/zerops";
+import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 import { placeLineStatus, type PlaceLine } from "../projects/projectCard.logic";
@@ -31,13 +32,12 @@ const newestFirst = (left: string | undefined, right: string | undefined) =>
 export function changesWaitingForRelease(
   merged: ReadonlyArray<FlowPullRequest>,
   releases: ReadonlyArray<
-    Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing" | "rollbackOf" | "verdict">
+    Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing" | "receipt" | "rollbackOf" | "verdict">
   >,
 ): ReadonlyArray<FlowPullRequest> {
   // What production runs is not told: the newest release HQ made stands for it.
   const live =
-    releases.find((release) => release.standing === "live") ??
-    releases.find((release) => release.verdict !== "refused");
+    releases.find(recordedLive) ?? releases.find((release) => release.verdict !== "refused");
   const runs =
     live?.rollbackOf === undefined
       ? live

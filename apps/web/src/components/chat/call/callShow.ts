@@ -444,6 +444,8 @@ function showRelease(now: ShowNow): ShowPlan {
     case "nothing":
     case "released":
       return refused(NONE_WAITS);
+    case "held":
+      return refused(gate.says);
     case "hidden":
       return refused("they may not see production");
     case "outside":
