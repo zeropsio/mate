@@ -909,7 +909,7 @@ const EIGHT = sourceRows({
     waiting: 1,
     health: null,
     approval: "outside",
-    stands: neverHeard,
+    stands: heard,
   },
   slack: known({
     channel: {
