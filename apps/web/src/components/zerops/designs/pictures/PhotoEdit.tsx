@@ -15,7 +15,7 @@ import { elementOfId, idOfElement } from "../elementIds";
 import { RoomPeopleContext } from "../people/RoomMarks";
 import { NO_PHOTO_DRAWING, photoDraws } from "../photo/photoDraws";
 import { OpenPhotoEditor } from "../photo/photoEditorLazy";
-import { photoPlaceOf } from "../photo/photoFile.logic";
+import { photoPlaceOf, type PhotoPlace } from "../photo/photoFile.logic";
 import type { PhotoInDesign } from "../photo/photoInDesign";
 import { openedPhoto, setOpenedPhoto, watchPhotoEditing, type OpenedPhoto } from "./photoOpened";
 
@@ -41,22 +41,28 @@ export function photoPictureIn(
   return anyway || srcOf(page, screen, node) === src ? node : null;
 }
 
-/** Opens the editor over the picture element `node`, or says why this one cannot be. */
-export function openPhotoEdit(store: DesignSessionStore, screen: string, node: NodeId) {
-  const session = store.getState();
-  const element = session.tree(screen)?.nodes.get(node);
-  if (!element || element.tag !== "img") {
-    session.say("Select one picture.");
-    return;
-  }
-  if (!photoDraws()) {
-    session.say(NO_PHOTO_DRAWING);
-    return;
-  }
+/**
+ * The photo the editor opens on the element `node`: a picture saved in this design, as a photo of
+ * its own or one already made; null for any other element or picture.
+ */
+export function photoOf(
+  session: Pick<DesignSession, "tree" | "assetUrl">,
+  screen: string,
+  node: NodeId,
+): { readonly src: string; readonly place: PhotoPlace } | null {
+  if (session.tree(screen)?.nodes.get(node)?.tag !== "img") return null;
   const src = srcOf(session, screen, node);
   const place = src === "" || session.assetUrl(src) === null ? null : photoPlaceOf(src);
-  if (place === null) {
-    session.say("Only a picture saved in this design can be edited as a photo.");
+  return place === null ? null : { src, place };
+}
+
+/** Opens the editor over the photo `node` (`photoOf`), or says why this browser cannot. */
+export function openPhotoEdit(store: DesignSessionStore, screen: string, node: NodeId) {
+  const session = store.getState();
+  const photo = photoOf(session, screen, node);
+  if (photo === null) return;
+  if (!photoDraws()) {
+    session.say(NO_PHOTO_DRAWING);
     return;
   }
   const id = idOfElement(session, screen, node);
@@ -64,7 +70,7 @@ export function openPhotoEdit(store: DesignSessionStore, screen: string, node: N
     session.say("The page is being written: try again in a moment.");
     return;
   }
-  setOpenedPhoto({ store, screen, element: id, src, place });
+  setOpenedPhoto({ store, screen, element: id, src: photo.src, place: photo.place });
 }
 
 export function PhotoEdit() {

@@ -84,7 +84,7 @@ const JOIN_KEYS: Readonly<Record<JoinKind, string>> = {
   exclude: "⌥⇧X",
 };
 import { endCrop, startCrop } from "../paint/pictureActs";
-import { openPhotoEdit } from "../pictures/PhotoEdit";
+import { openPhotoEdit, photoOf } from "../pictures/PhotoEdit";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
 import { pickPictures } from "./pickPictures";
@@ -272,6 +272,12 @@ function pictureElement(session: DesignSession): { screen: string; node: NodeId 
   const nodes = picked(session);
   if (!nodes || target?.kind !== "image" || target.file === null) return null;
   return { screen: nodes.screen, node: nodes.nodes[0]! };
+}
+
+/** The one picture selected that the photo editor opens (`photoOf`): one saved in this design. */
+function photoInHand(session: DesignSession): { screen: string; node: NodeId } | null {
+  const picture = pictureElement(session);
+  return picture && photoOf(session, picture.screen, picture.node) ? picture : null;
 }
 
 /** Puts the picture ask for the selected element in the composer, with its size on its screen. */
@@ -2459,10 +2465,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Edit photo",
     group: "Pictures",
     keys: null,
-    can: (session) => session.mayEdit && pictureElement(session) !== null,
+    can: (session) => session.mayEdit && photoInHand(session) !== null,
     run: (store) => {
-      const picture = pictureElement(store.getState());
-      if (picture) openPhotoEdit(store, picture.screen, picture.node);
+      const photo = photoInHand(store.getState());
+      if (photo) openPhotoEdit(store, photo.screen, photo.node);
     },
   },
   {
