@@ -6850,6 +6850,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     bringBack: (name: string, id: string, by: DesignBy | null, landed: Landed) =>
       inLine(bringBack(name, id, by, landed)),
     /**
+     * The copy `conversation` draws `name` in given the design as it stands, where it has one and
+     * no call of it writes there now (as words in its turn give one): a file the Mate wrote into the
+     * design (a made picture) stands there for the agent's next command, not only at its next words.
+     */
+    copyGiven: (conversation: string, name: string) =>
+      Effect.gen(function* () {
+        if (recorded.get(name)?.copies?.[conversation] === undefined) return;
+        if (running.get(conversation)?.has(name) === true) return;
+        const now = yield* Clock.currentTimeMillis;
+        yield* givenNow(conversation, name, now + PUT_IN_BEFORE_WORDS_MS);
+      }),
+    /**
      * Before words reach the agent of `conversation`: its own copy of each design they name, made
      * where it has none; at a new turn (not `steer`), each copy it has takes what it wrote and is
      * given the design as it stands, so its agent sees people's changes at the message. Answers the

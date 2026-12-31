@@ -70,12 +70,13 @@ const fakeDesigns = (box: "there" | "gone" = "there", design: "here" | "gone" = 
     placed,
     designs: {
       madeTarget: () => Effect.succeed({ kind: "box" as const }),
-      madeInto: () =>
+      madeInto: (path: string) =>
         design === "here"
-          ? Effect.void
+          ? Effect.succeed(path)
           : Effect.fail(
               new DesignError({ failure: "not_found", message: "The design is not there" }),
             ),
+      madeToCopy: () => Effect.void,
       assetBytes: () => Effect.succeed({ bytes: PICTURE, mimeType: "image/png" }),
       putMade: (_path: string, name: string, bytes: Uint8Array) =>
         Effect.sync(() => {
@@ -299,7 +300,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/design/designMakes.ts | yield* designs.madeInto(input.path); → yield* Effect.void;
+// witness: apps/server/src/zerops/design/designMakes.ts | const path = yield* designs.madeInto(input.path); → const path = input.path;
 it.effect(
   "DG-MADE-NODESIGN: An agent's make into a design that is not here asks HQ for nothing; breaks: a make is paid whose file has nowhere to go",
   () =>

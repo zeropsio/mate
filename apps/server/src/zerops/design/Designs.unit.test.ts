@@ -1468,7 +1468,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | (isDesignName(designPath) ? { copy: (yield* home) ?? "", name: designPath } : null); → null;
+// witness: apps/server/src/zerops/design/Designs.ts | const name = designNamed(written); → const name = written.includes("/") ? designNamed(written) : null;
 it.effect(
   "DG-BARENAME: A design asked for by its name alone, as an agent takes the guide's folder, is the one in the designs' own folder, and a name no design has is told missing; breaks: an agent asks for its page by the design's name, is told it is no design's folder, and says it could not look at what it drew",
   () =>

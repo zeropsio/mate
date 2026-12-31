@@ -479,7 +479,15 @@ const MakeMediaVerbLive = Layer.effectDiscard(
           : (zeropsUserIdOf(SessionSubject.make(subject)) ?? null);
       }).pipe(Effect.mapError(() => "unreadable" as const));
     yield* policies.verbs.install({
-      toolsFor: (thread) => [makeMediaTool({ makes, askerOf, newId, threadId: thread.threadId })],
+      toolsFor: (thread) => [
+        makeMediaTool({
+          makes,
+          askerOf,
+          newId,
+          threadId: thread.threadId,
+          conversation: conversationOfThread(thread.threadId),
+        }),
+      ],
     });
   }),
 ).pipe(Layer.provide(MateEngineLive), Layer.provide(DesignMakesLive));

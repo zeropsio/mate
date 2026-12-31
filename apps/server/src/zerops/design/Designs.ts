@@ -112,6 +112,7 @@ import {
   MANIFEST_FILE,
   PROJECT_HOME,
   designFileKind,
+  designNamed,
   designPathOf,
   projectDesignsIn,
   folderInWords,
@@ -120,6 +121,7 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { listChanges } from "@t3tools/shared/design/list";
+import { listWords } from "@t3tools/shared/listWords";
 import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
 import { BOXES_KEYWORD } from "@t3tools/shared/design/io/elementBoxes";
 import { pngSize, withPngText } from "@t3tools/shared/design/io/pngText";
@@ -338,8 +340,17 @@ export interface DesignsShape {
     screen: string,
     element: string,
   ) => Effect.Effect<PictureTarget, DesignError>;
-  /** A design here that a made file may be written into; refused where it is not, or only looked at. */
-  readonly madeInto: (path: string) => Effect.Effect<void, DesignError>;
+  /**
+   * The design here a made file is written into, by its own path, however an agent wrote it
+   * (`designNamed`); refused where there is none of that name (with the names there are), or it is
+   * only looked at.
+   */
+  readonly madeInto: (written: string) => Effect.Effect<string, DesignError>;
+  /**
+   * A conversation's copy of the design given what it holds now, a made file with it, where its
+   * agent draws in one and no call of it writes there now; else it comes at the next words.
+   */
+  readonly madeToCopy: (conversation: string, path: string) => Effect.Effect<void>;
   /** One of a design's own pictures, every byte: what a make starts from. */
   readonly assetBytes: (
     path: string,
@@ -574,13 +585,29 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
   };
 
+  /**
+   * A design's own path (`<copy>/design/<name>`) from how anybody writes it: a path the canvas
+   * uses stands; any other way of naming the project's design (`designNamed`: its name alone, as
+   * the guide's `<folder>`, `design/<name>`, a path to its folder or to a conversation's copy of
+   * it) is the design in its own folder. Null where it names no design.
+   */
+  const ownPath = (written: string) =>
+    Effect.gen(function* () {
+      const parsed = designPathOf(written) === undefined ? parseDesignPath(written) : null;
+      // `design/<name>` is the project's design where there is a project, else the root's own.
+      if (parsed !== null && (parsed.copy !== "" || project === undefined)) return written;
+      const name = designNamed(written);
+      const into = yield* home;
+      return name === null || !isDesignName(name) || into === undefined
+        ? null
+        : [into, DESIGNS_FOLDER, name].filter((part) => part !== "").join("/");
+    });
+
   /** The design a path names: its folder, canonical where it exists, and whether it does. */
   const locate = (designPath: string) =>
     Effect.gen(function* () {
-      // A bare name, as an agent takes the guide's `<folder>`, is the design in its own folder.
-      const parsed =
-        parseDesignPath(designPath) ??
-        (isDesignName(designPath) ? { copy: (yield* home) ?? "", name: designPath } : null);
+      const own = yield* ownPath(designPath);
+      const parsed = own === null ? null : parseDesignPath(own);
       if (parsed === null) return yield* failure("outside_workspace", "Not a design's folder");
       if (!(yield* places).includes(parsed.copy))
         return yield* failure("not_found", "No working copy holds this design");
@@ -2023,12 +2050,41 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return node === undefined ? null : { tree, node };
   };
 
-  const madeInto = Effect.fn("Designs.madeInto")(function* (designPath: string) {
-    if (project !== undefined && projectName(designPath) === null)
-      return yield* failure("unwritable", LOOK_ONLY);
-    const { exists } = yield* locate(designPath);
-    if (!exists) return yield* failure("not_found", "The design is not there");
+  /** The names of the designs in the folder new ones go in, for one that names none of them. */
+  const namesHere = Effect.gen(function* () {
+    const into = yield* home;
+    if (into === undefined) return Option.some<ReadonlyArray<string>>([]);
+    const names = yield* fs
+      .readDirectory(path.join(root, into, DESIGNS_FOLDER))
+      .pipe(Effect.option);
+    return Option.map(names, (all) => all.filter(isDesignName).toSorted());
   });
+
+  const madeInto = Effect.fn("Designs.madeInto")(function* (written: string) {
+    const own = yield* ownPath(written);
+    if (own !== null && project !== undefined && projectName(own) === null)
+      return yield* failure("unwritable", LOOK_ONLY);
+    if (own !== null && (yield* locate(own)).exists) return own;
+    const names = yield* namesHere;
+    return yield* failure(
+      "not_found",
+      Option.match(names, {
+        onNone: () => `There is no design “${written}” here.`,
+        onSome: (all) =>
+          all.length === 0
+            ? `There is no design “${written}” here, and no design yet.`
+            : `There is no design “${written}” here. The designs here: ${listWords(all)}; name one by its folder's name.`,
+      }),
+    );
+  });
+
+  const madeToCopy = (conversation: string, designPath: string) =>
+    Effect.suspend(() => {
+      const name = projectName(designPath);
+      return project === undefined || name === null
+        ? Effect.void
+        : project.designs.copyGiven(conversation, name);
+    });
 
   const madeTarget = Effect.fn("Designs.madeTarget")(function* (
     designPath: string,
@@ -3155,6 +3211,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     readPage,
     madeTarget,
     madeInto,
+    madeToCopy,
     assetBytes,
     putMade,
     placeMade,

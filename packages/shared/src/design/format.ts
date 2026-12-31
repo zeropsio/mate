@@ -79,6 +79,30 @@ export const designPathOf = (
   };
 };
 
+/**
+ * The project's design however a person or an agent writes it: any path to its folder
+ * (`designPathOf`: from the Mate's root, absolute, or a conversation's copy of it), `design/<name>`,
+ * or its name alone. Null for a path into a design (one of its files) or one that names none.
+ */
+export const designNamed = (written: string): string | null => {
+  const trimmed = written.trim().replace(/\/+$/u, "");
+  const found = designPathOf(trimmed);
+  if (found !== undefined) return found.file === "" ? found.name : null;
+  return /^(?:\.\/)?(?:design\/)?([^/]+)$/u.exec(trimmed)?.[1] ?? null;
+};
+
+/**
+ * A file of a design however it is written: by its path in the design (`assets/egret.jpg`), by any
+ * path to it (`designPathOf`, `design/<name>/…`), or a picture by its name alone, which is in
+ * `assets/`.
+ */
+export const designAssetNamed = (written: string): string => {
+  const trimmed = written.trim();
+  const file = designPathOf(trimmed)?.file || trimmed.replace(/^(?:\.\/)+/u, "");
+  const inAssets = /(?:^|\/)(assets\/.+)$/u.exec(file)?.[1];
+  return inAssets ?? (file.includes("/") ? file : `assets/${file}`);
+};
+
 export const MANIFEST_FILE = "design.json";
 export const THEME_FILE = "theme.css";
 export const PARTS_FOLDER = "parts/";

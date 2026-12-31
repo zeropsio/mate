@@ -47,6 +47,8 @@ export const makeMediaTool = (deps: {
   readonly askerOf: (threadId: ThreadId) => Effect.Effect<string | null, "unreadable">;
   readonly newId: Effect.Effect<string>;
   readonly threadId: ThreadId;
+  /** The conversation the thread is of, whose copy of the design gets the file before the answer. */
+  readonly conversation?: string | undefined;
 }): ThreadTool => ({
   name: NAME,
   description:
@@ -66,11 +68,15 @@ export const makeMediaTool = (deps: {
         description:
           "What is in it, what changes, or what happens in the video; for another, wider and cutout only what should differ, if anything.",
       },
-      design: { type: "string", description: "The design's folder, as the guide names it." },
+      design: {
+        type: "string",
+        description:
+          "The design: its folder's name, as the guide names it, or any path to it or to your copy of it.",
+      },
       from: {
         type: "string",
         description:
-          "A picture of the design's own (assets/x.png) to start from, or a video's first frame.",
+          "A picture of the design's own to start from, or a video's first frame: assets/x.png, its name, or its path.",
       },
       ratio: {
         type: "string",
@@ -141,6 +147,7 @@ export const makeMediaTool = (deps: {
           from,
           name,
           askedBy,
+          conversation: deps.conversation,
         }),
       );
       if (asked._tag === "Failure") return answer(asked.failure.message, true);

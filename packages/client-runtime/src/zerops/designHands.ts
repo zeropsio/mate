@@ -5,7 +5,12 @@
  * (`mateDesignHands`) and the Mate's own server, which tells the design's room (`ToldHand`).
  */
 import type { ConversationRow, Item } from "@t3tools/contracts";
-import { COPIES_FOLDER, DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
+import {
+  COPIES_FOLDER,
+  designNamed,
+  DESIGNS_FOLDER,
+  PROJECT_HOME,
+} from "@t3tools/shared/design/format";
 
 import { extractChangedFiles } from "../work-log/activityNormalization.ts";
 import { readPlaceOf, writePlaceOf, type ReadPlace } from "./designReadPlace.ts";
@@ -79,9 +84,10 @@ export function designFoldersNamed(words: string): ReadonlyArray<string> {
   )) {
     named.push({ at: match.index, folder: match[1]! });
   }
+  // A look's address names the design as make_media does, by any of its ways (`designNamed`).
   for (const match of words.matchAll(/[?&]design=([^&\s"'`]+)/gu)) {
-    const folder = designFolderOf(decodeURIComponent(match[1]!));
-    if (folder !== null) named.push({ at: match.index, folder });
+    const name = designNamed(decodeURIComponent(match[1]!));
+    if (name !== null) named.push({ at: match.index, folder: `${DESIGNS_FOLDER}/${name}` });
   }
   return named.toSorted((a, b) => a.at - b.at).map(({ folder }) => folder);
 }

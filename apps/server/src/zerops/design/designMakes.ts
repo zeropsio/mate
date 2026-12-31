@@ -19,6 +19,7 @@ import {
   type MadeKind,
   type MadeOffer,
 } from "@t3tools/contracts";
+import { designAssetNamed } from "@t3tools/shared/design/format";
 import { madeRefusalWords } from "@t3tools/shared/hqMade";
 import type { KeyLinkDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -74,10 +75,13 @@ export interface DesignMakesShape {
   ) => Effect.Effect<DesignMakeAccepted, DesignError>;
   /**
    * An agent's make into the design `path` as `name` (`assets/<words>-<id>`), no box: answered at
-   * HQ's acceptance, then `made` once its delivery came (an agent waiting on a picture).
+   * HQ's acceptance, then `made` once its delivery came and stands in the copy `conversation`
+   * draws in (an agent waiting on a picture). `path` and `from` as the agent wrote them: any way
+   * of naming the design (`madeInto`) and its picture (`designAssetNamed`).
    */
   readonly agentMake: (input: {
     readonly path: string;
+    readonly conversation?: string | undefined;
     readonly kind: MadeKind;
     readonly act: string;
     readonly model: string;
@@ -154,7 +158,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
   readonly hq: MadeHq;
   readonly designs: Pick<
     DesignsShape,
-    "madeTarget" | "madeInto" | "assetBytes" | "putMade" | "placeMade"
+    "madeTarget" | "madeInto" | "madeToCopy" | "assetBytes" | "putMade" | "placeMade"
   >;
   /** This Mate as its agent's makes name it. */
   readonly mate: Effect.Effect<{ readonly name: string; readonly face?: string }>;
@@ -272,8 +276,9 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
   const agentMake: DesignMakesShape["agentMake"] = (input) =>
     Effect.gen(function* () {
       // Nothing is paid for a design that is not here to take the file.
-      yield* designs.madeInto(input.path);
-      const inputs = yield* inputOf(input.path, input.from, input.kind);
+      const path = yield* designs.madeInto(input.path);
+      const from = input.from === undefined ? undefined : designAssetNamed(input.from);
+      const inputs = yield* inputOf(path, from, input.kind);
       const wait = yield* Deferred.make<AgentMade>();
       const accepted = yield* askOnce({
         kind: input.kind,
@@ -284,7 +289,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
         ratio: input.ratio,
         seconds: input.seconds,
         price: input.price,
-        design: input.path,
+        design: path,
         file: input.name,
         askedBy: input.askedBy,
       });
@@ -293,10 +298,17 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
         earlyEnds.delete(accepted.id);
         yield* Deferred.succeed(wait, early);
       } else agentWaits.set(accepted.id, wait);
+      const { conversation } = input;
       return {
         accepted,
         made: Deferred.await(wait).pipe(
           Effect.ensuring(Effect.sync(() => agentWaits.delete(accepted.id))),
+          // Made: in the copy its agent draws in too, before its call answers.
+          Effect.tap((end) =>
+            end._tag === "made" && conversation !== undefined
+              ? designs.madeToCopy(conversation, path)
+              : Effect.void,
+          ),
         ),
       };
     });

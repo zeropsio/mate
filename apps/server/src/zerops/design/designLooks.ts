@@ -12,7 +12,7 @@
 import * as NodePath from "node:path";
 
 import type { SpiFileUse } from "@t3tools/contracts";
-import { designPathOf } from "@t3tools/shared/design/format";
+import { designNamed, designPathOf } from "@t3tools/shared/design/format";
 
 /** Of one design: the files shown whole, in part, and taken and written back; `any`: every page. */
 export interface DesignLooks {
@@ -707,7 +707,9 @@ export const designLooksIn = (
     for (const match of text.matchAll(SCREEN_ADDRESS)) {
       const [design, screen] =
         match[1] !== undefined ? [match[1], match[2]!] : [match[4]!, match[3]!];
-      const one = note(found, decodeURIComponent(design));
+      // The address names the design as the canvas's tools do, by any of its ways (`designNamed`).
+      const named = decodeURIComponent(design);
+      const one = note(found, designNamed(named) ?? named);
       one.whole.add(decodeURIComponent(screen));
       one.part.add(decodeURIComponent(screen));
     }
