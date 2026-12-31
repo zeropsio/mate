@@ -1101,7 +1101,14 @@ const othersLineGone = (order: Order) =>
       ).looks,
     );
     yield* mate.project.turnEnded("c2");
-    yield* Effect.sleep("5000 millis");
+    // Until what c3 is to be told is kept on its copy: told by the steps' telling, whenever it runs.
+    for (let look = 0; look < 400; look += 1) {
+      const record = JSON.parse(
+        yield* fs.readFileString(`${mate.ws}/state/design-records/shop.json`),
+      ) as { readonly copies?: Readonly<Record<string, { readonly kept?: object }>> };
+      if (Object.keys(record.copies?.["c3"]?.kept ?? {}).length > 0) break;
+      yield* Effect.sleep("50 millis");
+    }
     const next = yield* mate.words("c3", "Go on with app-designs/design/shop", AS_BEN);
     return [
       there.includes("Its own line"),

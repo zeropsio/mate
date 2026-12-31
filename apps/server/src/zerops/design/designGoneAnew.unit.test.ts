@@ -120,7 +120,8 @@ const play = (row: Row) =>
         ANA as never,
       );
     }
-    yield* Effect.sleep("800 millis");
+    // Its removal taken in, whoever made it.
+    yield* until(Effect.map(recordHolds(mate.design, "plans.html"), (there) => !there));
     if (row.remade === true) {
       yield* words("c3");
       yield* fs.writeFileString(
@@ -129,7 +130,7 @@ const play = (row: Row) =>
       );
       yield* Effect.sleep("500 millis");
       yield* mate.project.turnEnded("c3");
-      yield* Effect.sleep("800 millis");
+      yield* until(recordHolds(mate.design, "plans.html"));
     }
     // c1's turn is still open: its copy still holds plans.html as it came.
     const at = `${mate.copyOf("c1")}/plans.html`;
@@ -239,6 +240,28 @@ it.live(
 );
 
 /** B: c1 adds a line to plans.html, c2 takes the page away; C: c1 moves home.html on, c3 writes it from memory. */
+/** Until `holds` says so, however busy it is here; twenty seconds at most. */
+const until = (holds: Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem>) =>
+  Effect.gen(function* () {
+    for (let look = 0; look < 400; look += 1) {
+      if (yield* holds.pipe(Effect.orElseSucceed(() => false))) return;
+      yield* Effect.sleep("50 millis");
+    }
+  });
+
+/** Whether Shop's record holds `file` as a page now: what was taken in, not the disk. */
+const recordHolds = (design: string, file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* fs.readFileString(
+      design.replace("/app-designs/design/shop", "/state/design-records/shop.json"),
+    );
+    return (
+      (JSON.parse(text) as { readonly folder: Readonly<Record<string, unknown>> }).folder[file] !==
+      undefined
+    );
+  });
+
 const playOther = (kind: "B" | "C") =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -252,15 +275,7 @@ const playOther = (kind: "B" | "C") =>
         yield* fs.rename(`${at}.new`, at);
         yield* Effect.sleep("600 millis");
       });
-    /** Until the design's folder holds what a write in a copy brings there, however busy it is here. */
-    const until = (holds: Effect.Effect<boolean, PlatformError.PlatformError>) =>
-      Effect.gen(function* () {
-        for (let look = 0; look < 400; look += 1) {
-          if (yield* holds.pipe(Effect.orElseSucceed(() => false))) return;
-          yield* Effect.sleep("50 millis");
-        }
-      });
-    const inDesign = (file: string) => fs.exists(`${mate.design}/${file}`);
+    const inDesign = (file: string) => recordHolds(mate.design, file);
     if (kind === "B") {
       yield* words("c1");
       const text = yield* fs.readFileString(`${mate.copyOf("c1")}/plans.html`);
