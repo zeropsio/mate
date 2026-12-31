@@ -259,7 +259,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     standing.kind !== "waiting";
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
-  const read = { recipe, file: useStageFile(groupId, draft) };
+  const branchFile = useStageFile(groupId, draft);
+  const read = { recipe, file: branchFile.file };
   const files = stageFilesNow(read, moved, draft);
   const { state, tier } = files.recipe;
   const model = stageSheet({ project, recipe: state, yaml: tier?.yaml, file: files.file });
@@ -370,7 +371,13 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   return {
     sheet,
     /** Reads the setup files again, where they could not be read. */
-    reread: setupReread(sheet.hold, recipe),
+    reread: setupReread(
+      sheet.hold,
+      // A Stage with its own agent stands on its branch's file alone (`stageFilesNow`).
+      draft.ownMate && branchFile.file.kind === "unknown" && branchFile.file.why === "unreadable"
+        ? { reread: branchFile.reread, rereading: false }
+        : recipe,
+    ),
     /** The Zerops project the press makes, from the typed name; `undefined` while read. */
     zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
     /** The typed name is another place's of the project. */

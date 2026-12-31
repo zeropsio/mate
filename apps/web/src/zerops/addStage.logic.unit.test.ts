@@ -100,7 +100,7 @@ it("CDS-STAGE-BRANCH-TIER: A branch with its own Stage setup supplies the tier e
   expect(shown(read(missing), undefined, BRANCH).held).toBe(true);
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | draft.ownMate && (file.kind === "unknown" || file.kind === "absent") → draft.ownMate && file.kind === "absent"
+// witness: apps/web/src/zerops/addStage.logic.ts | (file.why ?? "loading") → (file.why ?? "present")
 it("CDS-STAGE-BIRTH-RECIPE: A Stage with its own agent uses the selected branch's setup and revision and waits for that file; breaks: creation imports main's services while the branch is still loading", () => {
   const draft = { ...BRANCH, ownMate: true };
   const main = present("main", "db");
@@ -109,11 +109,66 @@ it("CDS-STAGE-BIRTH-RECIPE: A Stage with its own agent uses the selected branch'
     [{ kind: "main" }, main],
     [{ kind: "unknown" }, { state: "loading", tier: undefined }],
     [{ kind: "absent" }, { state: "absent", tier: undefined }],
+    [
+      { kind: "unknown", why: "unreadable" },
+      { state: "unreadable", tier: undefined },
+    ],
+    [
+      { kind: "unknown", why: "too_large" },
+      { state: "too_large", tier: undefined },
+    ],
   ] as const) {
     const files = stageFilesNow(read(main, file), undefined, draft);
     expect(files.recipe).toEqual(expected);
     expect(files.recipeHead).toBe(expected.tier?.revision);
   }
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | if (branchProblem(typed) !== undefined) return { kind: "unknown", why: "branch" }; → void 0;
+it("CDS-STAGE-BIRTH-ENDS: A Stage with its own agent waits only while the branch's file is read: with no branch Git takes its press is open and says so, and a read that ended without the file says why; breaks: the dialog reads for ever and no press moves it on", () => {
+  const draft = { ...BRANCH, ownMate: true };
+  const known = { state: "known", answer: { sha: "release" }, busy: false, failed: false };
+  const blob = (answer: object) => ({ state: "known", answer, busy: false, failed: false });
+  const failed = { state: "failed", words: "" };
+  const state = (branch: string, home?: object, read?: object) =>
+    stageFilesNow(
+      {
+        recipe: present("main", "db"),
+        file: stageFileOf({
+          draft: { ...draft, branch },
+          asked: branch,
+          home: home as never,
+          blob: read as never,
+        }),
+      },
+      undefined,
+      { ...draft, branch },
+    ).recipe.state;
+  expect([
+    state(""),
+    state("a..b"),
+    state("release"),
+    state("release", { ...known, busy: true }),
+    state("release", failed),
+    state("release", { state: "withheld" }),
+    state("release", { ...known, answer: { sha: null } }),
+    state("release", known),
+    state("release", known, failed),
+    state("release", known, blob({ content: null, truncated: false })),
+    state("release", known, blob({ content: "", truncated: true })),
+  ]).toEqual([
+    "present",
+    "present",
+    "loading",
+    "loading",
+    "unreadable",
+    "unreadable",
+    "unreadable",
+    "loading",
+    "unreadable",
+    "unreadable",
+    "too_large",
+  ]);
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };

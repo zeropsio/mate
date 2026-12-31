@@ -12,11 +12,18 @@ import { useGitBrowseReads } from "./useGitBrowse";
 /** How long the typed branch rests before it is read: a read per name, not per letter. */
 const BRANCH_DEBOUNCE_MS = 300;
 
-export function useStageFile(appId: string, draft: StageDraft): StageFile {
+export function useStageFile(
+  appId: string,
+  draft: StageDraft,
+): {
+  readonly file: StageFile;
+  /** Reads the branch and its file again. */
+  readonly reread: () => void;
+} {
   const asked = useDebouncedValue(draft.branch.trim(), BRANCH_DEBOUNCE_MS);
   const wanted = draft.source === "branch" && branchProblem(asked) === undefined;
   const at = { appId, repo: RECIPE_REPO };
-  const home = useGitBrowseReads(
+  const homes = useGitBrowseReads(
     wanted
       ? [
           {
@@ -27,13 +34,20 @@ export function useStageFile(appId: string, draft: StageDraft): StageFile {
         ]
       : [],
     true,
-  ).views[0];
+  );
+  const home = homes.views[0];
   const sha = home?.state === "known" ? home.answer.sha : null;
-  const blob = useGitBrowseReads(
+  const blobs = useGitBrowseReads(
     sha === null
       ? []
       : [{ ...at, read: "blob" as const, params: { sha, path: RECIPE_TIER_PATHS.stage } }],
     true,
-  ).views[0];
-  return stageFileOf({ draft, asked, home, blob });
+  );
+  return {
+    file: stageFileOf({ draft, asked, home, blob: blobs.views[0] }),
+    reread: () => {
+      homes.again();
+      blobs.again();
+    },
+  };
 }

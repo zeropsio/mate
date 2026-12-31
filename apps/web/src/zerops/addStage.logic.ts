@@ -156,7 +156,11 @@ export type StageFile =
   | { readonly kind: "main" }
   | { readonly kind: "branch"; readonly revision: string; readonly yaml: string }
   | { readonly kind: "absent" }
-  | { readonly kind: "unknown" };
+  | {
+      readonly kind: "unknown";
+      /** Why, where nothing is being read: no branch Git takes yet, or a read that ended without it. */
+      readonly why?: "branch" | "unreadable" | "too_large";
+    };
 
 export function stageFileOf(input: {
   readonly draft: Pick<StageDraft, "source" | "branch" | "ownMate">;
@@ -167,18 +171,30 @@ export function stageFileOf(input: {
 }): StageFile {
   const { draft, asked, home, blob } = input;
   if (draft.source === "main") return { kind: "main" };
-  if (asked !== draft.branch.trim() || branchProblem(asked) !== undefined)
-    return { kind: "unknown" };
+  const typed = draft.branch.trim();
+  if (branchProblem(typed) !== undefined) return { kind: "unknown", why: "branch" };
+  if (asked !== typed) return { kind: "unknown" };
   if (home?.state === "refused" && home.reason === "commit_not_found") return { kind: "main" };
   // An answer kept from an earlier visit may predate a push: it is read again before it prices.
-  if (home?.state !== "known" || home.busy || home.failed) return { kind: "unknown" };
-  if (blob?.state === "refused" && blob.reason === "path_not_found") return { kind: "absent" };
-  if (blob?.state !== "known" || blob.answer.truncated) return { kind: "unknown" };
+  if (home?.state !== "known" || home.busy || home.failed) return notRead(home);
   const revision = home.answer.sha;
+  if (revision === null) return UNREADABLE_FILE;
+  if (blob?.state === "refused" && blob.reason === "path_not_found") return { kind: "absent" };
+  if (blob?.state !== "known") return notRead(blob);
+  if (blob.answer.truncated) return { kind: "unknown", why: "too_large" };
   const yaml = blob.answer.content;
-  return revision === null || yaml === null || recipeTierRunning(yaml) === undefined
-    ? { kind: "unknown" }
+  return yaml === null || recipeTierRunning(yaml) === undefined
+    ? UNREADABLE_FILE
     : { kind: "branch", revision, yaml };
+}
+
+const UNREADABLE_FILE: StageFile = { kind: "unknown", why: "unreadable" };
+
+/** A read that gave no answer: still under way, or over. */
+function notRead(view: GitBrowseView<unknown> | undefined): StageFile {
+  const reading =
+    view === undefined || view.state === "unread" || (view.state === "known" && view.busy);
+  return reading ? { kind: "unknown" } : UNREADABLE_FILE;
 }
 
 /** The setup files as read: `main`'s, and the file HQ imports the drafted Stage from. */
@@ -241,12 +257,15 @@ export function stageFilesNow(
 ): StageFiles {
   const { recipe, file } = read;
   const recipeHead = headRead(read);
-  if (draft.ownMate && (file.kind === "unknown" || file.kind === "absent"))
-    return {
-      recipe: { state: file.kind === "absent" ? "absent" : "loading", tier: undefined },
-      file,
-      recipeHead,
-    };
+  // With no branch to read yet the press is open: it answers with what the branch's name lacks.
+  const without =
+    file.kind === "absent"
+      ? "absent"
+      : file.kind === "unknown" && file.why !== "branch"
+        ? (file.why ?? "loading")
+        : undefined;
+  if (draft.ownMate && without !== undefined)
+    return { recipe: { state: without, tier: undefined }, file, recipeHead };
   const settled = file.kind === "main" ? recipe.state !== "loading" : file.kind !== "unknown";
   if (moved === undefined || !movedAnswers(moved, draft) || (settled && recipeHead !== moved.over))
     return {
