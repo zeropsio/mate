@@ -29,7 +29,7 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
-import { answerOf, neverLeft } from "../../rpc/link.ts";
+import { answerOf, neverLeft, unknownToMate } from "../../rpc/link.ts";
 import { mateDesignId, type MateDesignKey, type MateDesignValue } from "../families/mateDesign.ts";
 import { operationResult } from "../model.ts";
 import { makeOperations } from "../operations/coordinator.ts";
@@ -385,7 +385,14 @@ export function makeDesignWrites(options: {
         base64,
         ...(writer === undefined ? {} : { writer }),
       }),
-    );
+    ).catch((error: unknown) => {
+      // The editor keeps the work in this browser until Done is through.
+      if (unknownToMate(error))
+        throw new Error(
+          "This Mate needs its update before photos can go in. Your work is kept here.",
+        );
+      throw error;
+    });
     if (answer._tag === "Success") return;
     const error = answer.failure;
     if (neverLeft(error))

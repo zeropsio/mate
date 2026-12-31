@@ -27,6 +27,21 @@ export const neverLeft = (
 ): error is EnvironmentRpcUnavailableError | EnvironmentNotRegisteredError =>
   isUnavailable(error) || isUnregistered(error);
 
+/**
+ * The Mate knows no such request: it runs a version from before the request was made (the web is
+ * newer than a Mate not yet updated). Its server answers in Effect RPC's own words, as a defect,
+ * which reaches this client as those words or an error carrying them.
+ */
+export const unknownToMate = (error: unknown): boolean => {
+  const said =
+    typeof error === "string"
+      ? error
+      : typeof error === "object" && error !== null && "message" in error
+        ? String(error.message)
+        : "";
+  return said.startsWith("Unknown request tag: ");
+};
+
 /** The link went under a request: whether the Mate got it, and what came of it, is not known. */
 export const ANSWER_LOST = "answer-lost";
 

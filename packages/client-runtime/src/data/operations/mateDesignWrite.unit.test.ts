@@ -1,10 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import type { DesignWriteInput, DesignWriteResult } from "@t3tools/contracts";
+import { DesignError, type DesignWriteInput, type DesignWriteResult } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { makeMateDesignSink } from "../adapters/mateDesign.ts";
-import { makeDesignWrites } from "../adapters/mateDesignWrites.ts";
+import { makeDesignWrites, type DesignPhotoFileSend } from "../adapters/mateDesignWrites.ts";
 import { mateDesign } from "../projections/mateDesign.ts";
 import { makeAccountStore } from "../store.ts";
 import type { DesignWriteSend } from "./executors/mateDesignWrite.ts";
@@ -58,7 +58,10 @@ it("OP-DESIGNLOST: An edit whose answer was lost reads as written once its files
   });
 });
 
-function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<DesignWriteSend>) {
+function rig(
+  send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<DesignWriteSend>,
+  sendPhotoFile: DesignPhotoFileSend = () => Effect.die("no photo in this case"),
+) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sink = makeMateDesignSink({ store, key });
@@ -84,7 +87,7 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
       return send(sink);
     },
     sendAsset: () => Effect.die("no picture in this case"),
-    sendPhotoFile: () => Effect.die("no photo in this case"),
+    sendPhotoFile,
     sendFonts: {
       find: () => Effect.die("no font in this case"),
       take: () => Effect.die("no font in this case"),
@@ -158,4 +161,27 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
   } finally {
     r.dispose();
   }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesignWrites.ts | if (unknownToMate(error)) → if (unknownToMate(error) && false)
+it("OP-PHOTOOLDMATE: A photo's file sent to a Mate not yet updated, whose server knows no such request, is refused in a person's words, the work said kept; any other failure keeps its own reason; breaks: Done shows the runtime's words about an unknown request tag", async () => {
+  const done = (sendPhotoFile: DesignPhotoFileSend) =>
+    rig(() => Effect.die("no edit in this case"), sendPhotoFile)
+      .writes.putPhotoFile(key, "assets/egret.photo/egret-1.webp", "", undefined)
+      .then(
+        () => "put in",
+        (error: Error) => error.message,
+      );
+  const OLD = "This Mate needs its update before photos can go in. Your work is kept here.";
+  expect(await done(() => Effect.die("Unknown request tag: designs.putPhotoFile"))).toBe(OLD);
+  expect(await done(() => Effect.die(new Error("Unknown request tag: designs.putPhotoFile")))).toBe(
+    OLD,
+  );
+  expect(
+    await done(() =>
+      Effect.fail(
+        new DesignError({ failure: "too_large", message: "The file is larger than 10 MB" }),
+      ),
+    ),
+  ).toBe("The file is larger than 10 MB");
 });
