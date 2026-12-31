@@ -50,6 +50,19 @@ export const CREW_NOTE_OPENS = {
   app: "and nothing answers on your crew port",
 } as const;
 
+/** The crew's own order under a card that sends a crewmate on with its piece. */
+export const CREW_GO_ON_ORDER = "Carry on with your piece from your copy and its history.";
+
+/**
+ * The words somebody wrote that a new session's first card carries under why the session is new
+ * (`carriedCard`); "" where it holds only the crew's own order.
+ */
+export const crewCarriedWords = (why: string, text: string): string => {
+  const at = text.indexOf(`\n${why}\n\n`);
+  const words = at === -1 ? "" : text.slice(at + why.length + 3).trim();
+  return words === CREW_GO_ON_ORDER ? "" : words;
+};
+
 export type CrewNoteKind = keyof typeof CREW_NOTE_OPENS;
 
 /** Which of the crew's own notes `text` is; `null` for words somebody wrote. */

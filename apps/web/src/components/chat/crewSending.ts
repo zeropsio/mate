@@ -90,17 +90,19 @@ export function beginCrewSending(
 const plain = (text: string) => text.replace(/\s+/gu, " ").trim();
 
 /**
- * Whether the conversation draws it. While its answer is out only its own words prove it, alone,
- * in a task's card or joined with others the crew kept; once taken, what comes next is it.
+ * Whether the conversation draws it: its own words, after what stood there at the press, alone, in
+ * a task's card or joined with others the crew kept. Nothing else ends it, since the crew can write
+ * it minutes later (a builder's copy is made first) and other messages come meanwhile.
  */
 function isDrawn({ message, before }: CrewSending, drawn: ReadonlyArray<Drawn>): boolean {
   const words = plain(message.text);
-  return drawn.some(
-    ({ id, role, text, crewCard }) =>
-      role === "user" &&
-      !before.has(id) &&
-      (message.sending !== true || plain(`${text}\n${crewCard?.why ?? ""}`).includes(words)),
-  );
+  const last = drawn.findLastIndex(({ id }) => before.has(id));
+  return drawn
+    .slice(last + 1)
+    .some(
+      ({ role, text, crewCard }) =>
+        role === "user" && plain(`${text}\n${crewCard?.why ?? ""}`).includes(words),
+    );
 }
 
 /** The conversation's messages still on their way to its crewmate, none drawn twice. */

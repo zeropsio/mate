@@ -40,6 +40,20 @@ it("CD-SENDINGSHOWN: A message to a crewmate stands in the conversation as sendi
   expect(crewSendingOf(thread, [...before, item("m2", "Fix the footer")])).toEqual([]);
 });
 
+// witness: apps/web/src/components/chat/crewSending.ts | .slice(last + 1) → .slice(0)
+it("CD-SENDINGHELD: Words the crew took stand until the crew's own copy of them is drawn: neither an older page of the conversation nor another device's message ends them; breaks: they vanish while a builder's copy is being made, and the person sends them again", () => {
+  const thread = ref("held");
+  const before = [item("m1", "Hello"), item("m2", "Make it red")];
+  const send = press(thread, "Fix the footer", before);
+  send.taken();
+  send.end();
+  const words = (drawn: ReadonlyArray<ChatMessage>) =>
+    crewSendingOf(thread, drawn).map(({ text }) => text);
+  expect(words([item("m0", "Fix the footer"), ...before])).toEqual(["Fix the footer"]);
+  expect(words([...before, item("m3", "Another device's words")])).toEqual(["Fix the footer"]);
+  expect(words([...before, item("m3", "Other"), item("m4", "Fix the footer")])).toEqual([]);
+});
+
 // witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text
 it("CD-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
   const thread = ref("once");

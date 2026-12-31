@@ -36,9 +36,13 @@ the receipts of commands that only a sender living in the previous process could
 
 - A command id belongs to one owner. Repeating the same act as the same principal returns its receipt.
   A different request gets `other-words` and leaves the receipt intact. Receipts without keys answer by id.
+  The id identifies the act; the key counts only what a repeat keeps, so a page that uploads its
+  pictures again or lost a terminal selection over a reload still repeats itself. What the Mate
+  delivers on its own has no key: its id alone identifies it.
   Send and Steer share one message key across routes. After upload and before claim, hash the UTF-8
-  compact JSON array `[text, attachments, about ?? null]` with SHA-256 and use lowercase hex.
-  Keep exact text and attachment order. Each attachment contributes `[type, id, sourceAttachmentId ?? null]`.
+  compact JSON array `[words, attachments, about ?? null]` with SHA-256 and use lowercase hex.
+  `words` is the text as its person wrote it (`keptWords`): without attached blocks and their mentions,
+  each run of blanks one space. Each attachment contributes `[type, name, mimeType, sizeBytes]`, in order.
   Sort object keys recursively. Settings and notes can change independently.
 - If the Mate advertises `crewPressIds`, a direct crew press that names itself (`pressId`) is taken
   once: the same one sent again hears the first answer, a changed one is refused, and finish and

@@ -438,7 +438,7 @@ function CrewNote({ note, words }: { readonly note: CrewToldNote; readonly words
   );
 }
 
-/** What a note is about: the check's output, the files that clash, why the piece stopped. */
+/** What a note is about: the check's output, the clashing files, why it stopped, whose words it goes on. */
 function noteAbout(note: CrewToldNote): ReactNode {
   if (note.is === "check" && note.output !== "")
     return (
@@ -457,6 +457,12 @@ function noteAbout(note: CrewToldNote): ReactNode {
           </li>
         ))}
       </ul>
+    );
+  if (note.is === "goes-on" && note.words !== undefined)
+    return (
+      <FoldedWords folds={foldsLikeAMessage(note.words)}>
+        <ChatMarkdown cwd={undefined} lineBreaks text={note.words} variant="answer" />
+      </FoldedWords>
     );
   if (note.is === "stopped" && note.why !== "")
     return <p className="min-w-0 text-prose text-pretty text-foreground">{sentence(note.why)}</p>;
