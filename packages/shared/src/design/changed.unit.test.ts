@@ -98,3 +98,22 @@ it("DSG-NOTEWORDS: What two states differ in on the canvas itself is said by its
     "Invitation moved",
   ]);
 });
+
+// witness: packages/shared/src/design/changed.ts | else photos.add(photo); → else pictures++;
+it("DSG-PHOTOWORDS: One Done of the photo editor is said as one act, the photo edited, however many of its squares and states it wrote, and the page's picture pointed at its new state is not said again; a picture put in beside it is still counted; breaks: a row of the history reads Picture of Hero and 16 pictures for one edit of one photo", () => {
+  const hero = (src: string) =>
+    `<title>Home</title>\n<body>\n  <img data-label="Hero" src="${src}">\n</body>\n`;
+  const tiles = Array.from(
+    { length: 15 },
+    (_, i) => `assets/egret-2mp.photo/t-${String(i).padStart(16, "0")}.png`,
+  );
+  const flat = "assets/egret-2mp.photo/egret-2mp-1.webp";
+  const done = (more: ReadonlyArray<string>) =>
+    changeWords(
+      new Map([["home.html", hero("assets/egret-2mp.png")]]),
+      new Map([["home.html", hero(flat)]]),
+      ["home.html", ...tiles, flat, ...more],
+    );
+  expect(done([])).toBe("Egret 2mp edited in the photo editor");
+  expect(done(["assets/fern.png"])).toBe("1 picture and Egret 2mp edited in the photo editor");
+});

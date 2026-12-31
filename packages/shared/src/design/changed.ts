@@ -7,6 +7,7 @@ import { countWords, listWords, oneOrMany } from "../listWords.ts";
 import {
   desktopOf,
   designFileKind,
+  photoOfFile,
   ownVersionName,
   readManifest,
   versionOfFile,
@@ -284,6 +285,8 @@ export function changeWords(
     names[file] ?? (readScreen(text).head.title || fileWords(file));
   const theme: string[] = [];
   let pictures = 0;
+  /** Photos the photo editor wrote, by name: each is one act, whatever files it took. */
+  const photos = new Set<string>();
   const list: string[] = [];
   let moves: ReadonlyArray<string> = [];
   let places = false;
@@ -325,8 +328,11 @@ export function changeWords(
     }
     // A keep is said by what was kept: the screen it became and the pages it brought are its own.
     if (kind === "screen" && kept.length > 0) continue;
-    if (kind === "asset") pictures++;
-    else if (kind === "theme") theme.push(...variableWords(was ?? "", now ?? ""));
+    if (kind === "asset") {
+      const photo = photoOfFile(file);
+      if (photo === null) pictures++;
+      else photos.add(photo);
+    } else if (kind === "theme") theme.push(...variableWords(was ?? "", now ?? ""));
     else if (kind === "manifest") {
       const [one, two] = [readManifest(was ?? null), readManifest(now ?? null)];
       if (one.name !== null && two.name !== null && one.name !== two.name)
@@ -346,7 +352,10 @@ export function changeWords(
     else if (was !== undefined) pages.deleted.push(title(file, was));
   }
   // A component made from what was selected takes its place: that is said, not what came and went.
-  const { texts, looks, moved } = changed;
+  const { texts, moved } = changed;
+  // A page's picture pointed at a photo's new state is that photo's edit, said once.
+  const looks =
+    photos.size > 0 ? changed.looks.filter(({ what }) => what !== "picture") : changed.looks;
   const [added, deleted] = made.length > 0 ? [[], []] : [changed.added, changed.deleted];
   if (made.length === 1) list.unshift(`component “${short(made[0]!)}” made`);
   else if (made.length > 1) list.unshift(`${String(made.length)} components made`);
@@ -377,6 +386,7 @@ export function changeWords(
     ...(moved ? ["order"] : []),
     ...theme,
     ...(pictures > 0 ? [countWords(pictures, "picture")] : []),
+    ...[...photos].map((photo) => `${short(fileWords(photo))} edited in the photo editor`),
     ...list,
   ];
   // Where screens stand is said alone: a new one moves others, and is said itself.

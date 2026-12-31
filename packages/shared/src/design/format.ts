@@ -83,6 +83,13 @@ export const MANIFEST_FILE = "design.json";
 export const THEME_FILE = "theme.css";
 export const PARTS_FOLDER = "parts/";
 export const ASSETS_FOLDER = "assets/";
+
+/**
+ * The photo a file of the design belongs to: the folder the photo editor keeps it in
+ * (`assets/egret.photo/…`), by its name (`egret`); null for any other file.
+ */
+export const photoOfFile = (file: string): string | null =>
+  /^assets\/(?:.+\/)?([^/]+)\.photo\/[^/]+$/u.exec(file)?.[1] ?? null;
 /** The space the canvas leaves between screens it places itself. */
 export const SCREEN_GAP = 120;
 /** The height a screen is placed with while it is as tall as its content and not yet measured. */
