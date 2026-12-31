@@ -22,7 +22,6 @@ import {
   SplineIcon,
   SunMoonIcon,
   Redo2Icon,
-  MousePointerClickIcon,
   MoveIcon,
   PaletteIcon,
   SquareDashedIcon,
@@ -92,13 +91,11 @@ import {
 } from "./photoAdjust.logic";
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
-import { SAM_SIDE } from "./photoSam";
 import { PipetteMark } from "./PipetteMark";
 import { writeItemsToClipboard } from "~/hooks/useCopyToClipboard";
 import { holdAppSize, isPinch, keepGesture, keepPinch } from "../canvas/wheelOwner";
 import { RESIZE_HANDLES, turnAngle, turnedResize, type ResizeHandle } from "../canvas/geometry";
 import {
-  boundsIn,
   isPlain,
   ownMove,
   ownPoint,
@@ -108,10 +105,8 @@ import {
   scaleWords,
   seenPlace,
   type OwnBox,
-  type Placed,
   type SeenPlace,
 } from "./photoPlace.logic";
-import type { Cut } from "./photoMatte.logic";
 import {
   clipBase,
   cutName,
@@ -155,13 +150,6 @@ interface Layer extends ScreenLayer {
 const opOf = (e: { shiftKey: boolean; altKey: boolean }): SelectOp =>
   e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
 
-/** The picture pixels a layer's own pixels cover as it stands: where a read of it stands. */
-const readBox = (l: Placed) =>
-  isPlain(l) ? { x: l.x, y: l.y, w: l.w, h: l.h } : boundsIn(l, { x: 0, y: 0, w: l.w, h: l.h });
-
-/** A layer key no layer has: a placed layer's pixels put down for a moment, to be squeezed. */
-const SCRATCH = Number.MIN_SAFE_INTEGER;
-
 interface Picture {
   /** What it is called: the file it was opened from, and the file it is written to. */
   readonly name: string;
@@ -200,7 +188,7 @@ const CUT_MARGIN = 128;
 /** How much of the picture (screen pixels) stays in view on each side however it is moved. */
 const KEEP = 80;
 
-type Tool = "hand" | "move" | "wand" | "lasso" | "pick" | "brush" | "clone" | "heal" | "tone";
+type Tool = "hand" | "move" | "wand" | "lasso" | "brush" | "clone" | "heal" | "tone";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -1168,7 +1156,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
   const wandRef = useRef(wandHands);
   const [selected, setSelected] = useState(false);
   const selection = useRef<Uint8Array | null>(null);
-  const [selecting, setSelecting] = useState<"wand" | "lasso" | "pick" | "selection" | null>(null);
+  const [selecting, setSelecting] = useState<"wand" | "lasso" | "selection" | null>(null);
   const [featherBy, setFeatherBy] = useState(8);
   const nextMask = useRef(1);
   // Masks' bytes (the card holds them too), for writing a Photoshop file.
@@ -1442,7 +1430,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
   );
 
   // ── History ──
-  // How often each layer's pixels changed: Select an object reads a layer again once they have.
+  // How often each layer's pixels changed: what a layer paints is read again once they have.
   const pixelsAt = useRef(new Map<number, number>());
   // In a design: the book of what changed since it was last kept, and a rest a second after a step.
   const book = useRef<PhotoBook | null>(null);
@@ -1566,16 +1554,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     [pushStep, want],
   );
 
-  const cutColours = useRef<
-    | (NonNullable<Cut["colours"]> & { readonly layer: number; readonly selection: Uint8Array })
-    | null
-  >(null);
-  // ── Select an object: Segment Anything reads the chosen layer once, then answers each press ──
-  // The layer read last and how its pixels stood then: a stroke on it means reading it again.
-  const readFor = useRef<{ key: number; at: number; place: string; done: Promise<void> } | null>(
-    null,
-  );
-  const [reading, setReading] = useState(false);
   // A layer's pixels as the picture has them, and where they stand: its own while it stands
   // unscaled and unturned, else drawn as it is placed (the screen's arithmetic).
   const layerPixels = useCallback((l: Layer) => {
@@ -1588,177 +1566,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     const b = s.placed(l);
     return b ? { pixels: b.pixels, w: b.w, h: b.h, ox: b.x, oy: b.y } : null;
   }, []);
-  const readLayer = useCallback(() => {
-    const p = picRef.current;
-    const s = screen.current;
-    const w = work.current;
-    const layer = p?.layers.find((l) => l.key === activeRef.current);
-    if (!p || !s || !w || !layer || layer.adjust) return null;
-    const at = pixelsAt.current.get(layer.key) ?? 0;
-    const place = `${layer.x} ${layer.y} ${layer.sx} ${layer.sy} ${layer.turn}`;
-    const was = readFor.current;
-    if (was && was.key === layer.key && was.at === at && was.place === place) return was.done;
-    const read = layerPixels(layer);
-    if (!read) return null;
-    let small: Uint8Array | null;
-    if (isPlain(layer)) small = s.squeeze(layer.key, SAM_SIDE, SAM_SIDE);
-    else {
-      s.putLayer(SCRATCH, read.w, read.h, read.pixels);
-      small = s.squeeze(SCRATCH, SAM_SIDE, SAM_SIDE);
-      s.dropLayer(SCRATCH);
-    }
-    if (!small) return null;
-    setReading(true);
-    const done = w
-      .read({
-        small,
-        pixels: read.pixels,
-        w: read.w,
-        h: read.h,
-        ox: read.ox,
-        oy: read.oy,
-        size: { w: p.w, h: p.h },
-        base: import.meta.env.BASE_URL,
-      })
-      // Read: the presses that wait on it go on.
-      .then(() => undefined)
-      .catch((error: unknown) => {
-        readFor.current = null;
-        setFailed(failureWords(error, "The picture could not be read"));
-      })
-      .finally(() => setReading(false));
-    readFor.current = { key: layer.key, at, place, done };
-    return done;
-  }, [layerPixels]);
-  // The object being made: its presses, the selection it was made on and how it meets it, and the
-  // selection it gave (another hand's selection ends it).
-  const object = useRef<{
-    layer: number;
-    presses: Array<{ x: number; y: number; keep: boolean }>;
-    base: Uint8Array | null;
-    op: SelectOp;
-    gave: Uint8Array | null;
-  } | null>(null);
-  const pressesFor = useCallback(
-    (at: { x: number; y: number }, e: { shiftKey: boolean; altKey: boolean }) => {
-      const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
-      if (!layer) return null;
-      const stands = readBox(layer);
-      const here = { x: at.x - stands.x, y: at.y - stands.y };
-      const o = object.current;
-      const going = o && o.layer === layer.key && o.gave === selection.current;
-      if (going && (e.shiftKey || e.altKey)) {
-        return { ...o, presses: [...o.presses, { ...here, keep: !e.altKey }] };
-      }
-      return {
-        layer: layer.key,
-        presses: [{ ...here, keep: true }],
-        base: e.shiftKey || e.altKey ? selection.current : null,
-        op: opOf(e),
-        gave: null,
-      };
-    },
-    [],
-  );
-  const pickObject = useCallback(
-    async (at: { x: number; y: number }, e: { shiftKey: boolean; altKey: boolean }) => {
-      const s = screen.current;
-      const w = work.current;
-      const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
-      if (!s || !w || !layer || selecting) return;
-      setSelecting("pick");
-      try {
-        await readLayer();
-        const next = pressesFor(at, e);
-        if (!next) return;
-        const got = await w.pick(next.presses);
-        const before = selection.current;
-        // An object on a layer is at most what the layer paints: where it is empty (a cut-out's
-        // surroundings, which the model sees as black) is never part of it.
-        const pic = picRef.current;
-        const own = layerPixels(layer);
-        const mask = pic && own ? new Uint8Array(got.mask.length) : got.mask;
-        if (pic && own)
-          for (let y = 0; y < own.h; y++) {
-            const py = y + own.oy;
-            if (py < 0 || py >= pic.h) continue;
-            for (let x = 0; x < own.w; x++) {
-              const px = x + own.ox;
-              if (px < 0 || px >= pic.w) continue;
-              const i = py * pic.w + px;
-              mask[i] = Math.min(got.mask[i]!, own.pixels[(y * own.w + x) * 4 + 3]!);
-            }
-          }
-        const made = await w.select(next.base?.slice() ?? null, next.op, { kind: "mask", mask });
-        const after = made.some((v) => v > 0) ? made : null;
-        selection.current = after;
-        object.current = { ...next, gave: after };
-        // The object's own border colours go with this selection while it stands as it is.
-        cutColours.current =
-          after && got.colours && isPlain(layer)
-            ? { layer: layer.key, selection: after, ...got.colours }
-            : null;
-        setSelected(after !== null);
-        s.putHover(null);
-        s.putSelection(after);
-        pushStep({ kind: "selection", before, after });
-        want();
-      } catch (error) {
-        setFailed(failureWords(error, "The object could not be selected"));
-      } finally {
-        setSelecting(null);
-      }
-    },
-    [layerPixels, pressesFor, pushStep, readLayer, selecting, want],
-  );
-  // The object a press would take, shown under the pointer: the model's own answer, one at a time.
-  const hovering = useRef<{
-    busy: boolean;
-    inside: boolean;
-    next: { x: number; y: number; shiftKey: boolean; altKey: boolean } | null;
-  }>({
-    busy: false,
-    inside: false,
-    next: null,
-  });
-  const hoverAt = useCallback(
-    (at: { x: number; y: number; shiftKey: boolean; altKey: boolean } | null) => {
-      const h = hovering.current;
-      h.next = at;
-      h.inside = at !== null;
-      if (h.busy) return;
-      const s = screen.current;
-      const w = work.current;
-      const run = async () => {
-        while (h.next) {
-          const q = h.next;
-          h.next = null;
-          const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
-          const ready = readFor.current;
-          if (!s || !w || !layer || !ready || ready.key !== layer.key) return;
-          const next = pressesFor(q, q);
-          if (!next) return;
-          const got = await w.hover(next.presses);
-          if (toolRef.current !== "pick" || !h.inside) {
-            s.putHover(null);
-          } else s.putHover(got.mask, got.side, readBox(layer));
-          want();
-        }
-      };
-      h.busy = true;
-      void run().finally(() => {
-        h.busy = false;
-      });
-    },
-    [pressesFor, want],
-  );
-  // The object's outline belongs to its hand: another hand chosen, it goes.
-  useEffect(() => {
-    if (tool === "pick") return;
-    hovering.current.inside = false;
-    screen.current?.putHover(null);
-    want();
-  }, [tool, want]);
 
   // A mask's edge softened: the mask as it stands, feathered by the radius, as one step back. It
   // softens inwards only: what the mask hides stays hidden (a cut-out's own ground round it never
@@ -1796,8 +1603,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
   );
 
   // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
-  // The mask takes the selection over, so the selection goes; an object's own border colours,
-  // found with it, go onto the layer. One step back undoes all three.
+  // The mask takes the selection over, so the selection goes. One step back undoes both.
   const maskLayer = useCallback(() => {
     const p = picRef.current;
     const s = screen.current;
@@ -1817,28 +1623,22 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
           py = Math.min(p.h - 1, Math.max(0, Math.floor(q.y)));
         mask[y * layer.w + x] = sel[py * p.w + px]!;
       }
-    const steps: Array<Step> = [];
-    const own = cutColours.current;
-    if (own && own.layer === layer.key && own.selection === sel) {
-      const region = s.putPixels(layer.key, own.x, own.y, own.w, own.h, own.pixels);
-      if (region) {
-        steps.push({ kind: "pixels", region });
-        thumbOf([layer.key]);
-      }
-    }
-    cutColours.current = null;
     const id = nextMask.current++;
     s.putMask(id, layer.w, layer.h, mask);
     thumbOf([maskKey(id)]);
     const before = p.layers;
     const after = before.map((l) => (l.key === layer.key ? { ...l, mask: id } : l));
     show({ ...p, layers: after });
-    steps.push({ kind: "look", before, after });
     selection.current = null;
     setSelected(false);
     s.putSelection(null);
-    steps.push({ kind: "selection", before: sel, after: null });
-    pushStep({ kind: "together", steps });
+    pushStep({
+      kind: "together",
+      steps: [
+        { kind: "look", before, after },
+        { kind: "selection", before: sel, after: null },
+      ],
+    });
     want();
   }, [pushStep, show, stoodOf, thumbOf, want]);
 
@@ -2318,7 +2118,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       const steps: Array<Step> = [{ kind: "look", before, after }];
       if (sel) {
         selection.current = null;
-        cutColours.current = null;
         setSelected(false);
         s.putSelection(null);
         steps.push({ kind: "selection", before: sel, after: null });
@@ -2420,7 +2219,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       tool === "move" ||
       tool === "wand" ||
       tool === "lasso" ||
-      tool === "pick" ||
       spaceHeld.current
     )
       return;
@@ -2628,15 +2426,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
           ? s.readLayer(maskKey(layer.mask))
           : s.placed({ ...layer, key: maskKey(layer.mask) });
     const sel = selection.current;
-    // An object's own border colours, found with the selection, go with it (no fringe of its ground).
-    const own = cutColours.current;
-    const pixels = new Uint8Array(src.pixels);
-    if (own && own.layer === layer.key && own.selection === sel && isPlain(layer))
-      for (let y = 0; y < own.h; y++)
-        pixels.set(
-          own.pixels.subarray(y * own.w * 4, (y + 1) * own.w * 4),
-          ((own.y + y) * src.w + own.x) * 4,
-        );
+    const pixels = src.pixels;
     // How much of each pixel is cut out: the selection (past the picture's end as at its end) and
     // the layer's own mask.
     const cut = sel || m ? new Uint8Array(src.w * src.h) : null;
@@ -2758,7 +2548,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       const steps: Array<Step> = [{ kind: "look", before, after }];
       if (sel) {
         selection.current = null;
-        cutColours.current = null;
         setSelected(false);
         s.putSelection(null);
         steps.push({ kind: "selection", before: sel, after: null });
@@ -2967,10 +2756,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       drag.current = { kind: "lasso", points: [at], op: opOf(e) };
       return;
     }
-    if (tool === "pick") {
-      void pickObject(at, e);
-      return;
-    }
     const layer = stoodOf(activeRef.current);
     if (!layer || !layer.visible || selecting) return;
     if (tool === "wand") {
@@ -3083,8 +2868,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     const r = stage.current!.getBoundingClientRect();
     pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
     const d = drag.current;
-    if (tool === "pick" && !d && !selecting)
-      hoverAt({ ...toPicture(e), shiftKey: e.shiftKey, altKey: e.altKey });
     if (tool === "move" && !d) hoverMove(toPicture(e));
     placeMove(e);
     if (d?.kind === "lasso") {
@@ -3582,8 +3365,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
         onPointerDown={onDown}
         onPointerLeave={() => {
           pointer.current = null;
-          hoverAt(null);
-          screen.current?.putHover(null);
           want();
           drawOver();
         }}
@@ -3600,7 +3381,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
                 ? "grab"
                 : tool === "move"
                   ? "default"
-                  : tool === "wand" || tool === "lasso" || tool === "pick"
+                  : tool === "wand" || tool === "lasso"
                     ? "crosshair"
                     : "none",
         }}
@@ -3704,25 +3485,6 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
             name="Lasso"
             onTool={setTool}
             tool="lasso"
-          />
-          <ToolPress
-            current={tool}
-            icon={
-              <SpinnerOver
-                waitsFor={
-                  reading ? "Reading the picture" : selecting === "pick" ? "Selecting" : undefined
-                }
-              >
-                <MousePointerClickIcon />
-              </SpinnerOver>
-            }
-            name="Select an object"
-            onTool={(t) => {
-              setTool(t);
-              void readLayer();
-            }}
-            tip="Select an object · press it; ⇧ takes in more, ⌥ leaves out"
-            tool="pick"
           />
           <Popover>
             <Tooltip>

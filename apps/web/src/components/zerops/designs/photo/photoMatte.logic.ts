@@ -1,6 +1,6 @@
 /**
- * The matte step: a cut-out model's soft answer (which pixels are the subject) made into a cut a
- * person can put on another ground, along the picture's own edges. Pure; it runs in the cut-out
+ * The matte step: a soft answer of which pixels are the subject (the wand's picks brought to a
+ * coarse grid) made into a selection along the picture's own edges. Pure; it runs in the editor's
  * worker.
  */
 
@@ -9,25 +9,16 @@ export interface MatteInput {
   readonly pixels: Uint8Array;
   readonly w: number;
   readonly h: number;
-  /** The model's answer, 0…1 a pixel, `mw` × `mh`, stretched over the whole layer. */
+  /** The soft answer, 0…1 a cell, `mw` × `mh`, stretched over the whole layer. */
   readonly matte: Float32Array;
   readonly mw: number;
   readonly mh: number;
-  /** The whole layer's longer side, when these pixels are a part of it: the border's width. */
-  readonly side?: number;
-  /**
-   * The model's answer was shown to the person (an outline under the pointer): every piece lying on
-   * it stays, as shown, and only what grew off it goes.
-   */
-  readonly shown?: boolean;
-  /** Every piece stays, however small (a sky seen through needles is many). */
-  readonly allPieces?: boolean;
-  /** Pixels surely in (a byte a pixel, non-zero: in), beside the model's own sure part. */
+  /** Pixels surely in (a byte a pixel, non-zero: in), beside the answer's own sure part. */
   readonly seeds?: Uint8Array;
 }
 
 /**
- * What the model is sure of, and what it is not sure of but touches it: a thin leg or a beak's tip
+ * What the answer is sure of, and what it is not sure of but touches it: a thin leg or a beak's tip
  * comes back at a third or a half, and would fall off a cut at one half. Grown from the sure part
  * over everything above `FAINT` that touches it, and lifted to sure by `FULL`; faint patches that
  * touch nothing sure go.
@@ -68,13 +59,6 @@ export function growMatte(matte: Float32Array, mw: number, mh: number): Float32A
   return out;
 }
 
-/** The model's own answer (cells of at least one half), as a byte a pixel. */
-function answerPart(input: MatteInput, model: Uint8Array): Uint8Array {
-  const out = new Uint8Array(input.w * input.h);
-  for (let i = 0; i < out.length; i++) out[i] = model[i]! >= 128 ? 1 : 0;
-  return out;
-}
-
 /** For each of `n` pixels, the two cells of `m` it lies between and how far along (edges held). */
 function taps(n: number, m: number): { a: Int32Array; b: Int32Array; t: Float32Array } {
   const a = new Int32Array(n),
@@ -93,39 +77,26 @@ function taps(n: number, m: number): { a: Int32Array; b: Int32Array; t: Float32A
 const BIN_SHIFT = 3;
 const BINS = 32;
 const LIKELY = 0.6;
-/** How far the model is believed where the colour decides: its odds are held within 49 to 1. */
+/** How far the answer is believed where the colour decides: its odds are held within 49 to 1. */
 const TRUST = 0.98;
 /** How far (RGB distance) a colour may lie off the line between subject and ground to be a mix. */
 const OFF_LINE = 30;
 
 /**
- * The cut-out as a person uses it: inside the subject fully opaque, only the true border soft, and
- * the border's colour the subject's own. The model says roughly where the subject is; the picture
- * says where it ends. Seeds are where the model is sure; the subject grows from them, inside the
- * model's envelope, over pixels whose colour belongs to the subject more than to the ground around
- * it (a 32³ colour count of each); what is doubtful stays out. Holes are filled. On a thin ring
- * along the border each pixel is unmixed between the local subject and ground colours: its share
- * is the cover, and the subject's colour replaces the ground's in it.
+ * The subject's cover, a byte a layer pixel: inside fully opaque, only the true border soft. The
+ * answer says roughly where the subject is; the picture says where it ends. Seeds are where the
+ * answer is sure; the subject grows from them, inside the answer's envelope, over pixels whose
+ * colour belongs to the subject more than to the ground around it (a 32³ colour count of each);
+ * what is doubtful stays out. Holes are filled; every piece stays (a sky through needles is many).
+ * On a thin ring along the border each pixel is unmixed between the local subject and ground
+ * colours: its share is the cover.
  */
-export interface Cut {
-  /** The subject's cover, a byte a layer pixel. */
-  readonly mask: Uint8Array;
-  /** Its own colours along the border, where they differ from the layer's: a box, straight RGBA. */
-  readonly colours: {
-    readonly x: number;
-    readonly y: number;
-    readonly w: number;
-    readonly h: number;
-    readonly pixels: Uint8Array;
-  } | null;
-}
-
-export function cutMatte(input: MatteInput): Cut {
+export function cutMatte(input: MatteInput): Uint8Array {
   const { pixels, w, h, matte: answer, mw, mh } = input;
   const n = w * h;
   const grown = growMatte(answer, mw, mh);
-  // On the model's grid: seeds (sure, one cell in from their edge), the envelope (reached, two
-  // cells out) and the ground counted for colour (five cells out, clear of thin parts the model missed).
+  // On the answer's grid: seeds (sure, one cell in from their edge), the envelope (reached, two
+  // cells out) and the ground counted for colour (five cells out, clear of thin parts the answer missed).
   const sure = new Float32Array(mw * mh),
     env = new Float32Array(mw * mh),
     ground = new Float32Array(mw * mh);
@@ -147,13 +118,13 @@ export function cutMatte(input: MatteInput): Cut {
   const IN = 2,
     ENV = 1;
   const state = new Uint8Array(n);
-  // The model's answer at each pixel, looked up once (a byte: 0…255).
+  // The answer's answer at each pixel, looked up once (a byte: 0…255).
   const model = new Uint8Array(n);
   let ex0 = w,
     ey0 = h,
     ex1 = 0,
     ey1 = 0;
-  // Bilinear from the model's grid, with each column's and row's cells and weights found once.
+  // Bilinear from the answer's grid, with each column's and row's cells and weights found once.
   const xs = taps(w, mw),
     ys = taps(h, mh);
   for (let y = 0; y < h; y++) {
@@ -180,8 +151,7 @@ export function cutMatte(input: MatteInput): Cut {
     }
   }
   const mask = new Uint8Array(n);
-  const colours = new Uint8Array(pixels);
-  if (ex1 < ex0) return { mask, colours: null };
+  if (ex1 < ex0) return mask;
   // The colour counts: the subject from its seeds, the ground from around the envelope.
   const binOf = (o: number) =>
     ((pixels[o]! >> BIN_SHIFT) * BINS + (pixels[o + 1]! >> BIN_SHIFT)) * BINS +
@@ -234,38 +204,10 @@ export function cutMatte(input: MatteInput): Cut {
     }
   }
   const modelAt = (i: number) => model[i]! / 255;
-  closeUp(
-    mask,
-    w,
-    h,
-    modelAt,
-    queue,
-    input.shown ? answerPart(input, model) : null,
-    input.allPieces ?? false,
-  );
+  closeUp(mask, w, h, modelAt, queue);
   const groundLike = (i: number) => share[binOf(i * 4)]! < 1;
-  const changed = edge(
-    pixels,
-    w,
-    h,
-    mask,
-    colours,
-    model,
-    groundLike,
-    queue,
-    input.side ?? Math.max(w, h),
-  );
-  const bx0 = changed.x0,
-    by0 = changed.y0,
-    bx1 = changed.x1,
-    by1 = changed.y1;
-  if (bx1 < 0) return { mask, colours: null };
-  const bw = bx1 - bx0 + 1,
-    bh = by1 - by0 + 1;
-  const box = new Uint8Array(bw * bh * 4);
-  for (let y = 0; y < bh; y++)
-    box.set(colours.subarray(((by0 + y) * w + bx0) * 4, ((by0 + y) * w + bx1 + 1) * 4), y * bw * 4);
-  return { mask, colours: { x: bx0, y: by0, w: bw, h: bh, pixels: box } };
+  edge(pixels, w, h, mask, model, groundLike, queue);
+  return mask;
 }
 
 /** Cells (chessboard steps) from the nearest reached cell of the grown answer, up to 8. */
@@ -318,10 +260,8 @@ function likeness(fg: Float32Array, bg: Float32Array): Float32Array {
 }
 
 /**
- * Ground the subject closes in on all sides becomes the subject where the model calls it so (a
- * shadow inside a wing), and stays ground where it does not (sky between crossed legs). Then the
- * pieces off the answer the person was shown go; with none shown, pieces under a hundredth of the
- * largest (a twig end the model took in).
+ * Ground the subject closes in on all sides becomes the subject where the answer calls it so (a
+ * shadow inside a wing), and stays ground where it does not (sky between crossed legs).
  */
 function closeUp(
   mask: Uint8Array,
@@ -329,8 +269,6 @@ function closeUp(
   h: number,
   modelAt: (i: number) => number,
   queue: Int32Array,
-  reached: Uint8Array | null,
-  allPieces: boolean,
 ): void {
   const label = new Int32Array(mask.length);
   // Pieces of one kind (subject or ground), four-connected: their pixels in `queue`, from `start`.
@@ -371,20 +309,9 @@ function closeUp(
     sizes.push({ start: at, end, kind: mask[i]! });
     at = end;
   }
-  let largest = 0;
-  for (const p of sizes) if (p.kind) largest = Math.max(largest, p.end - p.start);
-  // The pieces of the cut that lie on the model's own answer, the one the person was shown (a frame
-  // the step between its tubes broke stays whole, a far piece shown stays); no other piece stays.
-  const held = new Set<number>();
-  if (reached) for (let i = 0; i < mask.length; i++) if (mask[i] && reached[i]) held.add(label[i]!);
   for (const p of sizes) {
     const n = p.end - p.start;
-    if (p.kind) {
-      const id = label[queue[p.start]!]!;
-      const loose = allPieces ? false : held.size > 0 ? !held.has(id) : n < largest / 100;
-      if (loose) for (let q = p.start; q < p.end; q++) mask[queue[q]!] = 0;
-      continue;
-    }
+    if (p.kind) continue;
     let border = false,
       model = 0;
     for (let q = p.start; q < p.end; q++) {
@@ -399,10 +326,10 @@ function closeUp(
 }
 
 /**
- * The border: pixels within `ring` of it, and those near it the model is unsure of (a plume's
+ * The border: pixels within `ring` of it, and those near it the answer is unsure of (a plume's
  * hairs over water) or whose colour is the ground's, are unmixed between the subject's and the ground's colours nearby (means
- * over a window, from pixels the model is sure of on each side). Their share of the subject is
- * the cover; their colour becomes the subject's. Where the two colours are too alike to tell, the
+ * over a window, from pixels the answer is sure of on each side). Their share of the subject is
+ * the cover. Where the two colours are too alike to tell, the
  * border stays where the growth put it.
  */
 function edge(
@@ -410,14 +337,11 @@ function edge(
   w: number,
   h: number,
   mask: Uint8Array,
-  colours: Uint8Array,
   model: Uint8Array,
   groundLike: (i: number) => boolean,
   queue: Int32Array,
-  side: number,
-): { x0: number; y0: number; x1: number; y1: number } {
-  const box = { x0: w, y0: h, x1: -1, y1: -1 };
-  const ring = Math.max(2, Math.round(side / 700));
+): void {
+  const ring = Math.max(2, Math.round(Math.max(w, h) / 700));
   const soft = ring * 6;
   const reach = soft + ring * 2;
   // Distance from the border, in steps, up to `soft` on each side.
@@ -467,7 +391,7 @@ function edge(
     const d = dist[i]!;
     if (d === far) continue;
     const m = model[i]!;
-    // Outside the grown cut only the thin ring; inside it, where the model wavers or the colour
+    // Outside the grown cut only the thin ring; inside it, where the answer wavers or the colour
     // is the ground's (hairs over water).
     const inside = mask[i] === 255;
     if (d <= ring || (inside && ((m > 5 && m < 250) || groundLike(i)))) {
@@ -475,8 +399,8 @@ function edge(
       band.push(i);
     }
   }
-  if (band.length === 0) return box;
-  // Clean subject and clean ground (the model sure, not in the band) summed per cell of `step`
+  if (band.length === 0) return;
+  // Clean subject and clean ground (the answer sure, not in the band) summed per cell of `step`
   // pixels, then over the window of cells round each cell: a border pixel reads its cell's means.
   const step = Math.max(1, Math.round(reach / 4));
   const cw = Math.ceil(w / step),
@@ -572,17 +496,5 @@ function edge(
     if (off > Math.max(OFF_LINE, 0.5 * Math.sqrt(span))) continue;
     const a = Math.min(1, Math.max(0, along));
     mask[i] = Math.round(a * 255);
-    if (a <= 0) continue;
-    box.x0 = Math.min(box.x0, x);
-    box.x1 = Math.max(box.x1, x);
-    box.y0 = Math.min(box.y0, y);
-    box.y1 = Math.max(box.y1, y);
-    // The subject's own colour: the pixel with the ground taken out, the local subject's if faint.
-    for (let k = 0; k < 3; k++) {
-      const un = (pixels[o + k]! - (1 - a) * B[k]!) / a;
-      const t = Math.min(1, a / 0.5);
-      colours[o + k] = Math.round(Math.min(255, Math.max(0, un * t + F[k]! * (1 - t))));
-    }
   }
-  return box;
 }

@@ -12,8 +12,7 @@ serveWork(async (req) => {
   }
   if (req.kind !== "select") throw new Error(`${req.kind} is not this worker's`);
   const { was, op, make } = req.input;
-  const empty = () =>
-    new Uint8Array(make.kind === "mask" ? make.mask.length : make.size.w * make.size.h);
+  const empty = () => new Uint8Array(make.size.w * make.size.h);
   const made =
     make.kind === "wand"
       ? followEdge(
@@ -34,18 +33,16 @@ serveWork(async (req) => {
         ? lasso(make.points, make.size)
         : make.kind === "feather"
           ? feather(was ?? empty(), make.size, make.radius)
-          : make.kind === "invert"
-            ? invertSelection(was ?? empty())
-            : make.mask;
+          : invertSelection(was ?? empty());
   const mask = make.kind === "feather" || make.kind === "invert" ? made : combine(was, made, op);
   return { reply: { id: req.id, kind: "select", mask }, transfer: buffersOf(mask) };
 });
 
 /**
  * The wand's selection given an edge that follows the picture: its picked pixels brought to a
- * coarse grid (each cell the share picked) and handed to the matte step as a model's answer would
- * be, so a sky's pixels half covered by a needle are picked by half, and no halo is left when the
- * sky is changed. Every piece stays (a sky through needles is many).
+ * coarse grid (each cell the share picked) and handed to the matte step as its soft answer, so a
+ * sky's pixels half covered by a needle are picked by half, and no halo is left when the sky is
+ * changed.
  */
 function followEdge(make: Extract<SelectMake, { kind: "wand" }>, picked: Uint8Array): Uint8Array {
   const { pixels, layer, ox, oy, size } = make;
@@ -78,6 +75,5 @@ function followEdge(make: Extract<SelectMake, { kind: "wand" }>, picked: Uint8Ar
     for (let x = 0; x < w; x++)
       if (pick(x, y) && pick(x - 1, y) && pick(x + 1, y) && pick(x, y - 1) && pick(x, y + 1))
         seeds[y * w + x] = 1;
-  const cut = cutMatte({ pixels, w, h, matte, mw, mh, allPieces: true, seeds });
-  return place(cut.mask, layer, ox, oy, size);
+  return place(cutMatte({ pixels, w, h, matte, mw, mh, seeds }), layer, ox, oy, size);
 }

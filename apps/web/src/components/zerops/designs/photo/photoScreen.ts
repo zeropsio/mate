@@ -108,15 +108,6 @@ export interface PhotoScreen {
   forget(region: Region): void;
   /** The selection, a byte a picture pixel; null: none (every hand works everywhere). */
   putSelection(mask: Uint8Array | null): void;
-  /**
-   * The thing under the pointer before a press: a square `side` of 0…255 stretched over `box`
-   * (picture pixels), drawn as an outline with a light tint; null: none.
-   */
-  putHover(
-    mask: Uint8Array | null,
-    side?: number,
-    box?: { x: number; y: number; w: number; h: number },
-  ): void;
   /** A layer mask, a byte a layer pixel, for `ScreenLayer.mask`. */
   putMask(id: number, width: number, height: number, mask: Uint8Array): void;
   /** An adjustment layer's table (`adjustmentTable`): 256 × RGBA, what each value under it becomes. */
@@ -125,8 +116,6 @@ export interface PhotoScreen {
   readLayer(key: number): { w: number; h: number; pixels: Uint8Array } | null;
   /** A rectangle of a layer's pixels as they stand now, straight RGBA, top row first. */
   readRegion(key: number, x: number, y: number, w: number, h: number): Uint8Array | null;
-  /** A layer squeezed to exactly `w` × `h` (a model's input), straight RGBA, top row first. */
-  squeeze(key: number, w: number, h: number): Uint8Array | null;
   /**
    * A layer (or the part `part` of its own pixels) at most `size` px a side, straight RGBA, top row
    * first; read back without waiting on the card (a fence, looked at between frames), so no frame
@@ -517,15 +506,7 @@ uniform vec2 uSize;
 uniform vec3 uGround;
 uniform bool uHasSel;
 uniform sampler2D uSel;
-uniform bool uHasHover;
-uniform sampler2D uHover;
-uniform vec4 uHoverBox;
 out vec4 frag;
-float hoverAt(vec2 p) {
-  vec2 t = (p - uHoverBox.xy) / uHoverBox.zw;
-  if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) return 0.0;
-  return texture(uHover, t).r;
-}
 float selAt(vec2 p) {
   if (p.x < 0.0 || p.y < 0.0 || p.x >= uSize.x || p.y >= uSize.y) return 0.0;
   return texelFetch(uSel, ivec2(p), 0).r;
@@ -541,21 +522,6 @@ void main() {
     back = mix(vec3(1.0), vec3(0.86), k);
   }
   vec3 o = mix(back, c.rgb, c.a);
-  // The thing a press would take: a light tint and a two-pixel outline in the accent.
-  if (uHasHover) {
-    const vec3 ink = vec3(0.16, 0.45, 1.0);
-    float px = 1.0 / uView.x;
-    bool inside = hoverAt(p) >= 0.5;
-    if (inside) o = mix(o, ink, 0.18);
-    for (int k = 1; k <= 2; k++) {
-      float d = float(k) * px;
-      if ((hoverAt(p + vec2(d, 0.0)) >= 0.5) != inside || (hoverAt(p + vec2(0.0, d)) >= 0.5) != inside
-        || (hoverAt(p - vec2(d, 0.0)) >= 0.5) != inside || (hoverAt(p - vec2(0.0, d)) >= 0.5) != inside) {
-        o = ink;
-        break;
-      }
-    }
-  }
   // The selection's edge, dashed black and white (it stands still: nothing repaints for it).
   if (uHasSel) {
     float px = 1.0 / uView.x;
@@ -702,11 +668,6 @@ export function createPhotoScreen(
   const kept = new Map<Region, Kept>();
   const tables = new Map<number, WebGLTexture>();
   let selection: WebGLTexture | null = null;
-  let hover: {
-    tex: WebGLTexture;
-    side: number;
-    box: { x: number; y: number; w: number; h: number };
-  } | null = null;
   let order: ReadonlyArray<ScreenLayer> = [];
   let picture = { w: 1, h: 1 };
   let view: ScreenView = { scale: 1, x: 0, y: 0 };
@@ -972,33 +933,6 @@ export function createPhotoScreen(
     const y1 = Math.min(h, Math.ceil(v.y + picture.h * v.scale));
     // The scissor counts from the bottom.
     return [x0, h - y1, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
-  };
-
-  // A layer drawn small through its smaller levels, read out top row first.
-  const shrink = (t: LayerTex, w: number, h: number): Uint8Array => {
-    if (t.stale) {
-      gl.bindTexture(gl.TEXTURE_2D, t.tex);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      t.stale = false;
-    }
-    const small = target(w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, small.fb);
-    gl.viewport(0, 0, w, h);
-    gl.useProgram(thumbProg.p);
-    gl.uniform1i(thumbProg.u("uSrc"), 1);
-    gl.uniform2f(thumbProg.u("uSize"), w, h);
-    gl.uniform4f(thumbProg.u("uPart"), 0, 0, 1, 1);
-    bind(1, t.tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.bindVertexArray(emptyVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const pixels = new Uint8Array(w * h * 4);
-    // The small target's rows run from the layer's top, as the layer's own do.
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    gl.deleteFramebuffer(small.fb);
-    gl.deleteTexture(small.tex);
-    dirty = true;
-    return pixels;
   };
 
   // A target's pixels into a buffer on the card, read once the card says it is done: no stall.
@@ -1274,10 +1208,6 @@ export function createPhotoScreen(
       gl.uniform1i(u("uSel"), 3);
       gl.uniform1i(u("uHasSel"), selection ? 1 : 0);
       bind(3, selection);
-      gl.uniform1i(u("uHover"), 4);
-      gl.uniform1i(u("uHasHover"), hover ? 1 : 0);
-      if (hover) gl.uniform4f(u("uHoverBox"), hover.box.x, hover.box.y, hover.box.w, hover.box.h);
-      bind(4, hover?.tex ?? null);
       bind(0, pic.tex);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return performance.now() - t0;
@@ -1299,22 +1229,6 @@ export function createPhotoScreen(
           mask,
         );
       }
-      dirty = true;
-    },
-    putHover(mask, side = 0, box = { x: 0, y: 0, w: 1, h: 1 }) {
-      if (!mask) {
-        if (hover) gl.deleteTexture(hover.tex);
-        hover = null;
-        dirty = true;
-        return;
-      }
-      if (!hover || hover.side !== side) {
-        if (hover) gl.deleteTexture(hover.tex);
-        hover = { tex: texture(side, side, gl.R8, 1, false)!, side, box };
-      }
-      hover.box = box;
-      gl.bindTexture(gl.TEXTURE_2D, hover.tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, side, side, gl.RED, gl.UNSIGNED_BYTE, mask);
       dirty = true;
     },
     putMask(id, w, h, mask) {
@@ -1345,11 +1259,6 @@ export function createPhotoScreen(
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
       gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       return { w: t.w, h: t.h, pixels };
-    },
-    squeeze(key, w, h) {
-      const t = layers.get(key);
-      if (!t) return null;
-      return shrink(t, w, h);
     },
     async thumbnail(key, side, part) {
       const t = layers.get(key);
