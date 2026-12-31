@@ -730,3 +730,103 @@ it.live(
     }).pipe(Effect.provide(layer)),
   60_000,
 );
+
+/**
+ * c2 (asked by Ana) reads q0.html whole; then Ana puts a paragraph "Text" into it and Ben a named
+ * note; c2, given the design again at its next words, deletes both in its copy where they stand:
+ * `how` (a Python script that reads, asserts and writes, `sed -i`, or an edit to nothing).
+ */
+const deletedInPlace = (how: "python" | "sed" | "edit") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const dir = `${mate.ws}/app-designs/.drawing/c2/design/shop`;
+    const copy = `${dir}/q0.html`;
+    yield* mate.words("c2", "Look at app-designs/design/shop q0", AS_ANA);
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        { read: [{ path: copy }], edited: [], written: [] } as never,
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* mate.project.turnEnded("c2");
+    const add = (by: typeof ANA | typeof BEN, what: string) =>
+      Effect.gen(function* () {
+        const text = yield* fs.readFileString(`${folder}/q0.html`);
+        yield* mate.designs.write(
+          {
+            path: PATH,
+            edits: [
+              {
+                file: "q0.html",
+                base: revisionOf(new TextEncoder().encode(text)),
+                text: text.replace("</body>", `${what}\n</body>`),
+              },
+            ],
+          } as never,
+          by as never,
+        );
+        yield* Effect.sleep("800 millis");
+      });
+    yield* add(ANA, '<p class="w-fit">Text</p>');
+    yield* add(BEN, '<p data-name="Note" class="w-fit">Ben note</p>');
+    yield* mate.words("c2", "Delete the paragraph that reads only Text, and the note", AS_ANA);
+    const own = yield* fs.readFileString(copy);
+    const shell =
+      how === "python"
+        ? `cd ${mate.ws}/app-designs; python3 -I - <<'E'\np='.drawing/c2/design/shop/q0.html'\ns=open(p).read()\nassert s.count('>Text<')==1\nopen(p,'w').write(s.replace('<p class="w-fit">Text</p>\\n','').replace('<p data-name="Note" class="w-fit">Ben note</p>\\n',''))\nE\nsleep 45`
+        : how === "sed"
+          ? `sed -i '/>Text</d;/Ben note/d' ${copy}`
+          : undefined;
+    yield* fs.writeFileString(
+      copy,
+      own
+        .replace('<p class="w-fit">Text</p>\n', "")
+        .replace('<p data-name="Note" class="w-fit">Ben note</p>\n', ""),
+    );
+    yield* Effect.sleep("1200 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        shell === undefined
+          ? ({ read: [], edited: [copy], written: [] } as never)
+          : ({ shell, cwd: dir, read: [], edited: [], written: [] } as never),
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1200 millis");
+    const next = yield* mate.words("c2", "Thanks", AS_ANA);
+    const page = yield* fs.readFileString(`${folder}/q0.html`);
+    return {
+      gone: !page.includes(">Text<") && !page.includes("Ben note"),
+      told: mate.clashes
+        .filter(({ file }) => file === "q0.html")
+        .flatMap(({ lost }) => lost.map(({ name }) => name))
+        .toSorted(),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             ...(inPlace.has(file) ? (was?.files[file]?.ids ?? []) : []), →             ...(inPlace.has(file) ? [] : []),
+it.live(
+  "DG-DELETEDINPLACE: An agent whose last whole look at a page came before Ana put a paragraph into it and Ben a named note deletes both in its copy where they stand, after its copy was given them: a Python script that reads, asserts and writes, `sed -i`, or an edit to nothing; both go, Ana and Ben are told, and the agent hears nothing kept; breaks: the deletion makes no step, the paragraph stands again in its copy after its turn, and the agent has told Ana it deleted it",
+  () =>
+    Effect.gen(function* () {
+      const wanted = { gone: true, told: ["Ana", "Ben"], agent: false };
+      assert.deepStrictEqual(
+        [
+          yield* deletedInPlace("python"),
+          yield* deletedInPlace("sed"),
+          yield* deletedInPlace("edit"),
+        ],
+        [wanted, wanted, wanted],
+      );
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);

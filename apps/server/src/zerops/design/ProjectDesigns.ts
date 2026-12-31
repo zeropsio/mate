@@ -2229,8 +2229,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 : [],
             ),
           );
+          // A change in place in its copy was made on the page as its copy held it: every thing
+          // of that page is one it saw, a person's put in since its last whole look too.
           const seenHere = new Set([
             ...(reading?.ids ?? []),
+            ...(inPlace.has(file) ? (was?.files[file]?.ids ?? []) : []),
             ...page.ids.filter((id) => ownStamps.has(id.slice(0, id.lastIndexOf(":") + 1))),
           ]);
           const asked =
@@ -2252,10 +2255,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 ? -1
                 : sawOf(there);
           // Judged by the steps known, and by what the page holds that its last reading did not,
-          // where the log no longer reaches back to that reading (`judgedSteps`).
+          // where the log no longer reaches back to that reading (`judgedSteps`); a change in place
+          // by the page its copy held.
+          const onPage = (inPlace.has(file) ? was?.files[file] : undefined) ?? reading;
           const seen = readNamed(
             file,
-            gone || reading === undefined ? null : yield* idTextOf(file, reading),
+            gone || onPage === undefined ? null : yield* idTextOf(file, onPage),
           );
           const law =
             was === undefined ? steps : judgedSteps(there, steps, seen && { saw, seen }, standing);
@@ -2362,9 +2367,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // made them before the steps known here is read from the design's saves within a
           // moment; where they do not read in it (a shallow store, a slow disk), the write goes
           // on with those the steps known here name.
+          // A change in place is none: it was made on the page its copy held, each thing it took
+          // told by name.
           const unread =
             copy !== undefined &&
             was !== undefined &&
+            !inPlace.has(file) &&
             isPageFile(there) &&
             page.id !== null &&
             known[file] === undefined &&
