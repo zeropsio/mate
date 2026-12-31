@@ -159,7 +159,7 @@ it("DG-REMADE: A page a conversation here took away or moved on, made again at t
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |       if (its.some(({ step: other }) => other.ops.some((op) => op.op === "make"))) return []; →       return [];
-it("DG-GONEWITH: A page another took away (not moved on) is told, once, to each conversation here whose change of it went with it, by what it did there (added to it, or changed it); never to its maker (told as the maker), to the one that took it away, or for a page moved on, whose changes stand under its new name; breaks: Juno's agent added a line to plans.html, Mira's agent took the page away, and Juno's agent believes its line stands", () => {
+it("DG-GONEWITH: A page another took away is told, once, to each conversation here whose change of it went with it, by what it did there (added to it, or changed it); never to its maker (told as the maker), or to the one that took it away; breaks: Juno's agent added a line to plans.html, Mira's agent took the page away, and Juno's agent believes its line stands", () => {
   const PAGE = "<!doctype html>\n<html><body><p>x</p></body></html>\n";
   const step = (seat: string, clock: number, file: string, ops: OpStep["ops"]): OpStep => ({
     seat,
@@ -201,6 +201,49 @@ it("DG-GONEWITH: A page another took away (not moved on) is told, once, to each 
       ],
       ["Mira's agent took away plans.html, where you had added to it."],
       [],
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |           along.to === undefined →           true
+it("DG-MOVEDWITH: A page another moved on to a new name is told, once, to each conversation here that changed it, by what it did there and where the page stands now, its changes with it; breaks: Juno's agent changed nJuno5.html, another conversation renamed it to pJuno16.html, and Juno's agent's copy still holds nJuno5.html at its turn's end with nothing said", () => {
+  const PAGE = "<!doctype html>\n<html><body><p>x</p></body></html>\n";
+  const step = (seat: string, clock: number, file: string, ops: OpStep["ops"]): OpStep => ({
+    seat,
+    clock,
+    file,
+    ops,
+  });
+  const make = step("id-Mira", 1, "nJuno5.html", [{ op: "make", file: "nJuno5.html", text: PAGE }]);
+  const words = step("id-Juno", 3, "nJuno5.html", [
+    { op: "text", id: "s:id-Mira:1:0", to: "Its words", from: "x" },
+  ]);
+  const away = step("id-Juno", 6, "nJuno5.html", [{ op: "drop", file: "nJuno5.html", was: PAGE }]);
+  const into = step("id-Juno", 6, "pJuno16.html", [
+    { op: "make", file: "pJuno16.html", text: PAGE },
+  ]);
+  const steps = [
+    { step: make },
+    { step: words, conversation: "c1" },
+    { step: away, conversation: "c2" },
+    { step: into, conversation: "c2" },
+  ];
+  const said = goneWith(
+    [{ step: away, at: 0, conversation: "c2" }],
+    steps,
+    "id-Juno",
+    () => "another conversation of yours",
+    new Set(),
+    0,
+  );
+  assert.deepStrictEqual(
+    said.flatMap(({ conversation, word }) => [
+      conversation,
+      ...keptLines({ k: { who: [], cut: false, removal: false, goneWith: word } }, () => null),
+    ]),
+    [
+      "c1",
+      "Another conversation of yours renamed nJuno5.html, where you had changed it, to pJuno16.html.",
     ],
   );
 });

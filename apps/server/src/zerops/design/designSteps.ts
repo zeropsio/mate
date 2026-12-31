@@ -2087,6 +2087,8 @@ export type GoneWith = {
   readonly by: string;
   readonly page: string;
   readonly how: "added to" | "changed";
+  /** Moved on to this name, not taken away: its changes stand there. */
+  readonly to?: string;
 };
 
 /**
@@ -2257,11 +2259,12 @@ export const madeGone = (
 };
 
 /**
- * Of the steps new here, each that takes a page away (not moved on) by another hand, to each
- * conversation of this Mate (`mate`) whose change of that page went with it: its steps on the page
- * since the page was last made, none of them the make (its maker hears `madeGone`). Told once each
- * (`told`), by the page's name, with what it had done there (`added to` where a step put something
- * in, else `changed`). A step taken in longer than its while before `now` tells nothing.
+ * Of the steps new here, each that takes a page away or moves it on (`to`) by another hand, to
+ * each conversation of this Mate (`mate`) whose change of that page went with it, or moved with it:
+ * its steps on the page since the page was last made, none of them the make (its maker hears
+ * `madeGone`). Told once each (`told`), by the page's name, with what it had done there (`added to`
+ * where a step put something in, else `changed`). A step taken in longer than its while before
+ * `now` tells nothing.
  */
 export const goneWith = (
   came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
@@ -2289,15 +2292,14 @@ export const goneWith = (
       return [];
     const drop = step.ops.find((op) => op.op === "drop");
     if (drop?.op !== "drop") return [];
-    // Moved on, its changes stand under the new name.
-    const moved = steps.some(
+    // Moved on, its changes stand under the new name: said as a move.
+    const to = steps.find(
       ({ step: other }) =>
         other.seat === step.seat &&
         other.clock === step.clock &&
         other.file !== step.file &&
         other.ops.some((op) => op.op === "make" && op.text === drop.was),
-    );
-    if (moved) return [];
+    )?.step.file;
     // In the fold's own order (`later`: counter, then seat), before it, since the page was made.
     const on = steps.filter((other) => other.step.file === step.file && later(step, other.step));
     const made = on
@@ -2330,6 +2332,7 @@ export const goneWith = (
             by: hand(one),
             page: step.file,
             how: added ? ("added to" as const) : ("changed" as const),
+            ...(to === undefined ? {} : { to }),
           },
         },
       ];
@@ -2654,7 +2657,9 @@ export const keptLines = (
         );
       if (along !== undefined)
         maker.push(
-          `${upperFirst(along.by)} took away ${along.page}, where you had ${along.how} it.`,
+          along.to === undefined
+            ? `${upperFirst(along.by)} took away ${along.page}, where you had ${along.how} it.`
+            : `${upperFirst(along.by)} renamed ${along.page}, where you had ${along.how} it, to ${along.to}.`,
         );
       if (remade !== undefined)
         maker.push(

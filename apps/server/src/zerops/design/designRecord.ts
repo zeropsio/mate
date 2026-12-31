@@ -206,6 +206,8 @@ const DesignCopy = Schema.Struct({
             by: Schema.String,
             page: Schema.String,
             how: Schema.Literals(["added to", "changed"]),
+            /** Moved on to this name, not taken away: its changes stand there. */
+            to: Schema.optionalKey(Schema.String),
           }),
         ),
         /** A page it took away or moved, made again at that name by another (`Remade`). */
