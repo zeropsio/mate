@@ -28,7 +28,12 @@ import {
 } from "../../../zerops/stageLacks.ts";
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
 import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
-import { MOVED_AWAY, PLACE_MOVED_AWAY_LINE, placeMovedAway } from "../../../zerops/movedAway.ts";
+import {
+  MOVED_AWAY,
+  PLACE_MOVED_AWAY_LINE,
+  PLACE_NO_ACCESS,
+  placeMovedAway,
+} from "../../../zerops/movedAway.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import { otherVersions, otherVersionWords, type OtherVersion } from "../../../zerops/serviceRun.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
@@ -184,7 +189,7 @@ const PLACE_ROW_WORDS = {
   noStageWhy: "A copy of Production to try changes on before they go live",
   outside: "Outside Mate",
   outsideWhy: "Mate puts nothing live here",
-  noAccess: "No access",
+  noAccess: PLACE_NO_ACCESS,
   runsMerged: "Runs what is merged",
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
@@ -581,6 +586,7 @@ function hiddenRow(
       ...empty,
       state: word(MOVED_AWAY, "neutral"),
       why: placeMovedAway(environmentTitle(kind)),
+      movedAway: true,
     };
   const row = { ...empty, state: word(PLACE_ROW_WORDS.noAccess, "neutral") };
   const ask = { kind: "askRead", environmentId: id } as const;

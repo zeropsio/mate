@@ -126,6 +126,20 @@ it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any of
   ]);
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |       if (input.hidden !== undefined) →       if (input.hidden === null)
+it("MN-PRODUCTION-SLOT-HIDDEN: A production the reader does not reach says it moved to another organization, or that they have no access, whatever HQ offers; breaks: a member reads Not live yet of a production that runs", () => {
+  const slot = (hidden: { readonly elsewhere?: true }) =>
+    productionSlotOf({
+      standing: { kind: "none" },
+      offer: { kind: "none" },
+      hidden,
+      readerId: "dana",
+      nameOf: () => undefined,
+    });
+  expect(slot({ elsewhere: true })).toEqual({ kind: "hidden", moved: true });
+  expect(slot({})).toEqual({ kind: "hidden", moved: false });
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts |   const mine = standing.kind === "review" && standing.by === input.readerId; →   const mine = standing.kind === "review";
 it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's maker is offered its review or its Continue; anyone else's slot names whose it waits for; breaks: a colleague presses Review release on the row and HQ refuses them, or reads On hold with nobody named", () => {
   const at = (readerId: string, standing: PutLiveStanding = { kind: "review", by: "ada" }) =>

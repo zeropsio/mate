@@ -13,6 +13,7 @@
 import type { ReactNode } from "react";
 
 import { PROJECT_BEING_DELETED } from "@t3tools/client-runtime/zerops";
+import { MOVED_AWAY, PLACE_NO_ACCESS } from "@t3tools/client-runtime/zerops/movedAway";
 
 import { useProductionSlot } from "~/zerops/putLive";
 import {
@@ -310,6 +311,10 @@ function rowParts(
         words: PROJECT_BEING_DELETED,
         end: null,
       };
+    case "hidden": {
+      const words = slot.moved ? MOVED_AWAY : PLACE_NO_ACCESS;
+      return { mark: <Badge aria-label={words} dot hollow />, words, end: null };
+    }
     case "run":
       return {
         mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,

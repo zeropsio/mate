@@ -4,6 +4,9 @@
  */
 export const MOVED_AWAY = "Moved away";
 
+/** A place the reader's own access does not reach. */
+export const PLACE_NO_ACCESS = "No access";
+
 /** A Mate's card and Settings: what stays here of it. */
 export const MATE_MOVED_AWAY_LINE = "In another organization now. Its code stays here.";
 

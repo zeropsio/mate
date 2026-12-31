@@ -493,6 +493,10 @@ it("PJ-MOVEDPLACE: A Production or Stage another organization has says Moved awa
     true,
     undefined,
   ]);
-  expect([stage?.state?.word, stage?.action]).toEqual(["Moved away", undefined]);
+  expect([stage?.state?.word, stage?.movedAway, stage?.action]).toEqual([
+    "Moved away",
+    true,
+    undefined,
+  ]);
   expect(read.failed).toBe(false);
 });

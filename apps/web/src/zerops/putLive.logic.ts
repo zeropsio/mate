@@ -218,7 +218,9 @@ export type ProductionSlot =
   /** HQ is removing Production (`production_removal`): the row says so in place of its line. */
   | { readonly kind: "removing" }
   /** HQ is deleting the project and no Production stands: the row says that, with no press. */
-  | { readonly kind: "deleting" };
+  | { readonly kind: "deleting" }
+  /** It stands where the reader does not reach it: in another organization now, or without access. */
+  | { readonly kind: "hidden"; readonly moved: boolean };
 
 /**
  * Where a door to the next release goes (the menu's release mark, *Next release*): while the
@@ -338,6 +340,8 @@ export function productionSlotOf(input: {
   readonly production?: ProductionRelease | undefined;
   /** Production is said to run outside Mate: its own line stands, with no Put live. */
   readonly outside?: boolean | undefined;
+  /** The production the reader does not reach, as HQ names it (`hiddenEnvironments`). */
+  readonly hidden?: { readonly elsewhere?: true | undefined } | undefined;
   /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
   readonly readerId: string | undefined;
   /** People's names by Zerops user id, as the member list calls them. */
@@ -401,6 +405,8 @@ export function productionSlotOf(input: {
             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}),
           };
     case "none":
+      if (input.hidden !== undefined)
+        return { kind: "hidden", moved: input.hidden.elsewhere === true };
       // A production outside Mate is its own line: it runs there, and its *Change* takes it back.
       if (input.outside === true) return { kind: "place" };
       switch (input.offer.kind) {

@@ -59,6 +59,7 @@ import { ProjectSpend } from "./projects/ProjectSpend";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePlaceFix } from "./projects/usePlaceFix";
 import { HiddenPlaceRow } from "./project/HiddenPlaceRow";
+import { MovedPlaceRow } from "./project/ProjectPlaceRow";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 import { ProjectReadFailures, useStageFirstDeploys, useWithheldStops } from "./projectStopReads";
 import { PageBody } from "../ui/page";
@@ -171,7 +172,12 @@ function ProjectPage<T>({
         kind: "hidden" as const,
         id: row.id,
         tier: row.kind,
-        row: <HiddenPlaceRow requests={requests} row={row} />,
+        row:
+          row.movedAway === true ? (
+            <MovedPlaceRow kind={row.kind} title={row.name} />
+          ) : (
+            <HiddenPlaceRow requests={requests} row={row} />
+          ),
       })),
   };
   const groupName = useProjectName(groupId);

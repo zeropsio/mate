@@ -110,6 +110,7 @@ export function useProductionSlot(
       offer,
       ask: releaseAskOf(release, readerId),
       outside: flowProduction.kind === "outside",
+      hidden: app?.hiddenEnvironments?.find(({ tier }) => tier === "production"),
       steps: production?.release?.steps,
       production: productionReleaseOf({
         production: flowProduction,
