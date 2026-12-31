@@ -65,7 +65,7 @@ export function useDoorStands(one: ComputerView, door: DoorPresses | undefined):
 }
 
 /** Signs exactly what the computer asked and hands it over. */
-export const letIn =
+export const openComputerDoor =
   (
     door: DoorPresses | undefined,
     computer: string,

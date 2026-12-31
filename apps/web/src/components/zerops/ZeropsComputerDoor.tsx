@@ -11,7 +11,7 @@ import { Row } from "../ui/row";
 import { Spinner, SpinnerOver } from "../ui/spinner";
 import { type DoorStands, givesWords } from "./computer.logic";
 import { type ComputerAct, THERE, useComputerPress } from "./computerPress";
-import { type DoorPresses, letIn } from "./useComputerDoor";
+import { type DoorPresses, openComputerDoor } from "./useComputerDoor";
 
 /** What closed it, and where the yes is given when this browser can't. */
 export function DoorWhy({
@@ -102,7 +102,7 @@ export function ComputerDoorRow({
             <Button
               aria-busy={busy || undefined}
               disabled={busy}
-              onClick={() => run(letIn(door, one.id, asked, onAct))}
+              onClick={() => run(openComputerDoor(door, one.id, asked, onAct))}
               size="sm"
               variant="secondary"
             >

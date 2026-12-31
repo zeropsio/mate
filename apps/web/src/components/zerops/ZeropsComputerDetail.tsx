@@ -66,7 +66,7 @@ import {
   type WindowRefusal,
 } from "./computer.logic";
 import { type ComputerAct, THERE, useComputerPress, whyNot } from "./computerPress";
-import { type DoorPresses, letIn, useDoorStands } from "./useComputerDoor";
+import { type DoorPresses, openComputerDoor, useDoorStands } from "./useComputerDoor";
 import { ComputerDoorRow } from "./ZeropsComputerDoor";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { ConnectSteps, READ_ONLY_KEEPS_OUT, YOURS } from "./ZeropsComputerConnect";
@@ -753,7 +753,7 @@ function RightNow({
                   ? undefined
                   : stands.asked === undefined
                     ? null
-                    : letIn(door, one.id, stands.asked, onAct)
+                    : openComputerDoor(door, one.id, stands.asked, onAct)
               }
               gives={stands.is === "closed" ? stands.gives : undefined}
               now={now}

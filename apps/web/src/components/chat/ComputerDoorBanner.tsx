@@ -9,7 +9,7 @@ import { Button } from "../ui/button";
 import { SpinnerOver } from "../ui/spinner";
 import { computerName, doorOf } from "../zerops/computer.logic";
 import { type ComputerAct, THERE, useComputerPress } from "../zerops/computerPress";
-import { type ComputersInWords, letIn } from "../zerops/useComputerDoor";
+import { type ComputersInWords, openComputerDoor } from "../zerops/useComputerDoor";
 import { DoorWhy } from "../zerops/ZeropsComputerDoor";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
@@ -61,7 +61,7 @@ export function useWantedDoor({
           <Button
             aria-busy={busy || undefined}
             disabled={busy}
-            onClick={() => run(letIn(door, one.id, asked, act))}
+            onClick={() => run(openComputerDoor(door, one.id, asked, act))}
             size="sm"
             variant="secondary"
           >
