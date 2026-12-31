@@ -60,9 +60,9 @@ const inDesign = (
 /** A shell word without its quotes. */
 const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/su, "$2");
 
-/** Words of a simple command, quotes kept together. */
+/** Words of a simple command, quotes kept together, as the shell joins quoted and bare pieces. */
 const wordsOf = (command: string): Array<string> =>
-  [...command.matchAll(/'[^']*'|"(?:\\.|[^"\\])*"|[^\s]+/gu)].map(([word]) => word);
+  [...command.matchAll(/(?:'[^']*'|"(?:\\.|[^"\\])*"|[^\s'"])+/gu)].map(([word]) => word);
 
 /** Heredoc bodies cut out of a command, and the text that runs. */
 const heredocs = (text: string): { readonly run: string; readonly bodies: Array<string> } => {
@@ -86,6 +86,32 @@ const heredocs = (text: string): { readonly run: string; readonly bodies: Array<
  * changed where it stands, whatever it kept of the head (`replace('</body>', …)` names one end).
  */
 const writesBody = (text: string) => /<body/u.test(text) && /<\/body>/u.test(text);
+
+/**
+ * A script file's words as a run of it gives them its arguments: `sys.argv[1]` (Node's
+ * `process.argv[2]`) the run's first, quoted; a redirect is none.
+ */
+const withArgs = (body: string, args: ReadonlyArray<string>, node: boolean) =>
+  args
+    .filter((arg) => !/^(?:\d|&)?[<>]/u.test(arg))
+    .reduce(
+      (text, arg, at) =>
+        text.replaceAll(
+          node ? `process.argv[${String(at + 2)}]` : `sys.argv[${String(at + 1)}]`,
+          JSON.stringify(unquote(arg)),
+        ),
+      body,
+    );
+
+/** A script with the helper files it runs (`exec(open('/tmp/put.py').read())`) put in their place, where their words are known. */
+const withHelpers = (body: string, known: (name: string) => string | undefined): string =>
+  body.replace(
+    /exec\(\s*open\(\s*(['"])([^'"]+)\1\s*\)\.read\(\)\s*\)/gu,
+    (whole, _, name: string) => {
+      const helper = known(name);
+      return helper === undefined ? whole : helper;
+    },
+  );
 
 /** A script's statements: its lines, and the parts of a line `;` divides outside quotes. */
 const statementsOf = (body: string): Array<string> =>
@@ -345,9 +371,38 @@ const silences = (stage: string) => {
 };
 
 /** One shell command's looks, its `cd`s followed in order from `began`; the folder it ends in. */
-const shellLooks = (text: string, began: string | undefined, found: Map<string, Found>) => {
+/** A script file's name as a command gives it: where it stands, or its words where a name is a variable's. */
+const scriptKey = (cwd: string | undefined, word: string) => {
+  const name = unquote(word);
+  return name.includes("$") || (cwd === undefined && !name.startsWith("/"))
+    ? name
+    : NodePath.posix.resolve(cwd ?? "/", name);
+};
+
+/** A script file by its name: `.py`, `.mjs`, `.js`, `.cjs`. */
+const SCRIPT_FILE = /\.(?:py|mjs|cjs|js)$/u;
+
+const shellLooks = (
+  text: string,
+  began: string | undefined,
+  found: Map<string, Found>,
+  /** Script files earlier calls of its conversation wrote, by `scriptKey`: their words. */
+  earlier: ReadonlyMap<string, string>,
+  /**
+   * Script files this call writes by heredoc, by `scriptKey`, filled here; null for one it writes
+   * any other way after (`sed -i`, a redirect, `cp`, a script's write): its words are not known.
+   */
+  scripts: Map<string, string | null>,
+) => {
   const { run, bodies } = heredocs(text);
   let cwd = began;
+  /** A script file's words, as this call left them, else as earlier calls did. */
+  const known = (key: string) =>
+    scripts.has(key) ? (scripts.get(key) ?? undefined) : earlier.get(key);
+  /** A script file written here any other way than by a heredoc: its words not known now. */
+  const forget = (word: string) => {
+    if (SCRIPT_FILE.test(unquote(word))) scripts.set(scriptKey(cwd, word), null);
+  };
   const loops = new Map<string, Array<string>>();
   // What the stage being read shows: as it says, only a part of it when its lines are piped on,
   // nothing when a later stage lets none through.
@@ -420,6 +475,20 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     }
     if (/<<-?\s*['"]?[A-Za-z_]/u.test(piece)) heredoc++;
     if (verb === undefined) continue;
+    /** The script files this stage writes by heredoc: no other write of them here. */
+    const byHeredoc = new Set<string>();
+    // A script file a heredoc writes (`cat > /tmp/e.py <<'E'`, `>>` adds to it): its words, for a
+    // run of it in this call or a later one of the turn.
+    if (verb === "cat" && /<<-?\s*['"]?[A-Za-z_]/u.test(piece))
+      for (const [at, word] of words.entries()) {
+        const to = /^>(>?)(.*)$/u.exec(word);
+        const target = to === null ? undefined : to[2] === "" ? words[at + 1] : to[2];
+        if (target === undefined || !SCRIPT_FILE.test(unquote(target))) continue;
+        const key = scriptKey(cwd, target);
+        const body = bodies[heredoc] ?? "";
+        byHeredoc.add(target);
+        scripts.set(key, to![1] === ">" ? `${known(key) ?? ""}\n${body}` : body);
+      }
     // A redirect onto a file (`>`, never `>>`) writes it whole, as `tee` without `-a` and the
     // target of `cp`, `mv` or `install` do.
     for (const [at, word] of words.entries()) {
@@ -428,11 +497,21 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       const target = to[1] === "" ? words[at + 1] : to[1];
       if (target !== undefined) wholly(target);
     }
+    // A script file written any other way than by a heredoc here (`>`, `>>`, `tee`, `cp`, `mv`)
+    // is one whose words are not known any more.
+    for (const [at, word] of words.entries()) {
+      const to = /^(?:\d|&)?>>?(?!&)(.*)$/u.exec(word);
+      const target = to === null ? undefined : to[1] === "" ? words[at + 1] : to[1];
+      if (target !== undefined && !byHeredoc.has(target)) forget(target);
+    }
     if (verb === "tee" && !args.some((arg) => /^-[a-zA-Z]*a/u.test(arg)))
       for (const file of files(args)) wholly(file);
+    if (verb === "tee") for (const file of files(args)) forget(file);
     if (/^(cp|mv|install)$/u.test(verb)) {
       const target = files(args).at(-1);
       if (target !== undefined) wholly(target);
+      for (const file of verb === "mv" ? files(args) : target === undefined ? [] : [target])
+        forget(file);
     }
     if (verb === "cd") {
       // `cd` alone, `cd -`, `cd ~` or a variable: somewhere not known.
@@ -458,9 +537,11 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       const words = args.filter((arg, index) => index !== at && unquote(arg) !== "");
       const script = verb === "sed" ? words.find((arg) => !arg.startsWith("-")) : undefined;
       const said = verb === "sed" ? script : args[at];
-      for (const file of files(words.filter((arg) => arg !== script)))
+      for (const file of files(words.filter((arg) => arg !== script))) {
+        forget(file);
         if (writesBody(said ?? "")) wholly(file);
         else inPlace(file);
+      }
     } else if (
       verb === "sed" &&
       args.includes("-n") &&
@@ -475,24 +556,37 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     else if (verb === "grep" && !args.some((arg) => /^-[a-zA-Z]*[clLq]/u.test(arg))) {
       const [, ...names] = args.filter((arg) => !arg.startsWith("-"));
       for (const file of files(names)) shown(file, false);
-    } else if (
-      (/^python3?$/u.test(verb) || verb === "node") &&
-      // Its code given as words (`-c`, `-e`) or on its input: no file of a script named.
-      (args.some((arg) => /^-[ce]$/u.test(arg)) ||
-        args.every((arg) => arg.startsWith("-") || arg.startsWith("<")))
-    ) {
-      // A script, given by heredoc or by `-c`/`-e`, names the pages it opens, to read or write;
-      // one it writes with what it read of it it changes where it stands, any other it writes whole.
+    } else if (/^python3?$/u.test(verb) || verb === "node") {
+      // A script, given by heredoc, by `-c`/`-e`, or by a file this call or an earlier one of the
+      // turn wrote (its words as written, never the disk), names the pages it opens, to read or
+      // write; one it writes with what it read of it it changes where it stands, any other it
+      // writes whole. A file of a script not written so says nothing.
       const inline = args.findIndex((arg) => /^-[ce]$/u.test(arg));
-      const body = inline >= 0 ? unquote(args[inline + 1] ?? "") : (bodies[heredoc] ?? "");
-      const { reads, writes, inPlace: changed } = scriptUse(body);
+      const at = args.findIndex((arg) => !arg.startsWith("-") && !arg.startsWith("<"));
+      const file = inline < 0 && at >= 0 ? scriptKey(cwd, args[at]!) : undefined;
+      const body =
+        inline >= 0
+          ? unquote(args[inline + 1] ?? "")
+          : file === undefined
+            ? (bodies[heredoc] ?? "")
+            : known(file) === undefined
+              ? undefined
+              : withArgs(known(file)!, args.slice(at + 1), verb === "node");
+      if (body === undefined) continue;
+      const {
+        reads,
+        writes,
+        inPlace: changed,
+      } = scriptUse(withHelpers(body, (name) => known(scriptKey(cwd, name))));
       for (const file of [...reads, ...writes]) {
         const where = inDesign(cwd, file);
         if (where !== null) note(found, where.design).named.add(where.file);
       }
-      for (const file of writes)
+      for (const file of writes) {
+        forget(file);
         if (changed.has(file)) inPlace(file);
         else wholly(file);
+      }
     }
   }
   if (groupPiped) for (const one of found.values()) partOnly(one);
@@ -524,10 +618,22 @@ export const designLooksIn = (
   use: SpiFileUse | undefined,
   began: string | undefined,
   said: unknown,
-): { readonly looks: ReadonlyMap<string, DesignLooks>; readonly leftIn: string | undefined } => {
+  /** Script files earlier calls of its turn wrote, by name: their words (`scripts` of those). */
+  earlier: ReadonlyMap<string, string> = new Map(),
+): {
+  readonly looks: ReadonlyMap<string, DesignLooks>;
+  readonly leftIn: string | undefined;
+  /**
+   * The script files this call wrote by heredoc, by name: their words, for a later run; null for
+   * one it wrote any other way (its words forgotten).
+   */
+  readonly scripts: ReadonlyMap<string, string | null>;
+} => {
   const found = new Map<string, Found>();
+  const scripts = new Map<string, string | null>();
   const cwd = use?.cwd ?? (use?.carried === true ? began : undefined);
-  const leftIn = use?.shell === undefined ? cwd : shellLooks(use.shell, cwd, found);
+  const leftIn =
+    use?.shell === undefined ? cwd : shellLooks(use.shell, cwd, found, earlier, scripts);
   for (const file of [
     ...(use?.read ?? []).map(({ path }) => path),
     ...(use?.edited ?? []),
@@ -537,6 +643,9 @@ export const designLooksIn = (
     const where = inDesign(cwd, file);
     if (where !== null) note(found, where.design).named.add(where.file);
   }
+  // A script file an edit or a write tool changes: its words not known any more.
+  for (const file of [...(use?.edited ?? []), ...(use?.written ?? []), ...(use?.removed ?? [])])
+    if (SCRIPT_FILE.test(file)) scripts.set(scriptKey(cwd, file), null);
   for (const file of use?.written ?? []) {
     const where = inDesign(cwd, file);
     if (where !== null && where.file !== "") note(found, where.design).wholly.add(where.file);
@@ -581,5 +690,5 @@ export const designLooksIn = (
       },
     ]),
   );
-  return { looks, leftIn: use?.carried === true ? leftIn : undefined };
+  return { looks, leftIn: use?.carried === true ? leftIn : undefined, scripts };
 };

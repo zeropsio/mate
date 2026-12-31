@@ -876,6 +876,38 @@ it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, don
     assert.deepStrictEqual(of(event(type)), [], type);
 });
 
+// witness: apps/server/src/zerops/design/Designs.ts |     if (wrote.size > 0) { →     if (false) {
+it("DG-SCRIPTKEPT: A script file one call of a turn writes by heredoc is read by its words when a later call of that turn runs it, from where that call stands, and no longer after the turn's end; breaks: an agent that writes its edit into /tmp/e.py and runs it next is never seen to change the page in place, and her line it edits on the page as it stood is refused", () => {
+  const D = "/var/www/app-designs/design/shop";
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  const call = (command: string, type = "item.completed") =>
+    of(
+      enrichedEvent({
+        type,
+        provider: "claudeAgent",
+        threadId: "t1",
+        itemId: `i${++n}`,
+        payload: {
+          itemType: "command_execution",
+          status: "completed",
+          data: { toolName: "Bash", input: { command } },
+        },
+      } as unknown as Parameters<typeof enrichedEvent>[0]).event,
+    );
+  const changed = (calls: ReturnType<typeof call>) =>
+    calls.flatMap((one) =>
+      one._tag === "ended" ? [...(one.looks.get("shop")?.changed ?? [])] : [],
+    );
+  call(
+    `cat > /tmp/e.py <<'P'\np='${D}/home.html'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nP`,
+  );
+  const ran = changed(call("python3 -I /tmp/e.py"));
+  of({ type: "turn.completed", threadId: "t1" } as unknown as SpiEvent);
+  const after = changed(call("python3 -I /tmp/e.py"));
+  assert.deepStrictEqual([ran, after], [["home.html"], []]);
+});
+
 // witness: apps/server/src/spi/fileUse.ts |     event.type !== "item.updated" →     true
 it("DG-CALLRUNS: Every driver's call that changes a page in place says so while it runs, from its input: Claude's and OpenCode's at the update that gives the input whole, Codex's, Grok's and Antigravity's at their start; a start without its input yet says nothing; breaks: a Claude agent's edit waits for its call's end, and a script that writes the page and then looks at the saved page in the same call finds its write missing", () => {
   const D = "/var/www/app-designs/design/shop";

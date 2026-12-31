@@ -3314,6 +3314,11 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
   const shells = new Map<string, string | null>();
   /** By thread, the folder its session began in, as its driver said it (`began`). */
   const begun = new Map<string, string>();
+  /**
+   * By thread, the script files its turn's calls wrote by heredoc, by name: their words, so a later
+   * call that runs one is read by them (`designLooksIn`), never by the disk. Gone at its turn's end.
+   */
+  const scripts = new Map<string, ReadonlyMap<string, string>>();
   const callOf = (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.
     const ends =
@@ -3324,6 +3329,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       shells.delete(event.threadId);
       begun.delete(event.threadId);
     }
+    if (ends) scripts.delete(event.threadId);
     const runs = event.type === "item.started" || event.type === "item.updated";
     if (event.type !== "item.completed" && event.type !== "turn.started" && !ends && !runs)
       return [];
@@ -3337,13 +3343,33 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
     if (runs) {
       if (event.fileUse === undefined) return [];
       const changes = new Map(
-        [...designLooksIn(event.fileUse, shell, event.toolCall?.arguments).looks].flatMap(
-          ([name, one]) => ((one.changed?.length ?? 0) > 0 ? [[name, one.changed!] as const] : []),
+        [
+          ...designLooksIn(
+            event.fileUse,
+            shell,
+            event.toolCall?.arguments,
+            scripts.get(event.threadId),
+          ).looks,
+        ].flatMap(([name, one]) =>
+          (one.changed?.length ?? 0) > 0 ? [[name, one.changed!] as const] : [],
         ),
       );
       return changes.size === 0 ? [] : [{ _tag: "running", conversation, changes }];
     }
-    const { looks, leftIn } = designLooksIn(event.fileUse, shell, event.toolCall?.arguments);
+    const written = scripts.get(event.threadId);
+    const {
+      looks,
+      leftIn,
+      scripts: wrote,
+    } = designLooksIn(event.fileUse, shell, event.toolCall?.arguments, written);
+    if (wrote.size > 0) {
+      // Each script written by heredoc kept by its words; one written any other way forgotten.
+      const kept = new Map(written ?? []);
+      for (const [name, words] of wrote)
+        if (words === null) kept.delete(name);
+        else kept.set(name, words);
+      scripts.set(event.threadId, kept);
+    }
     if (event.fileUse?.carried === true) shells.set(event.threadId, leftIn ?? null);
     return [
       {

@@ -187,6 +187,61 @@ it("DG-WHOLERULES: A call changes a page in place where it writes the page with 
   );
 });
 
+/** What the last of a turn's calls changed in place, each earlier one's script words kept as a turn keeps them. */
+const later = (...calls: ReadonlyArray<string | { readonly edited: ReadonlyArray<string> }>) => {
+  const kept = new Map<string, string>();
+  let changed: ReadonlyArray<string> = [];
+  for (const call of calls) {
+    const use =
+      typeof call === "string"
+        ? { shell: call, cwd: D, read: [], edited: [], written: [] }
+        : { cwd: D, read: [], edited: call.edited, written: [] };
+    const out = designLooksIn(use, undefined, undefined, kept);
+    for (const [name, words] of out.scripts)
+      if (words === null) kept.delete(name);
+      else kept.set(name, words);
+    changed = out.looks.get("shop")?.changed ?? [];
+  }
+  return changed;
+};
+const script = `cat > /tmp/e.py <<'P'\np='home.html'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nP`;
+
+// witness: apps/server/src/zerops/design/designLooks.ts |             : known(file) === undefined →             : true
+it("DG-SCRIPTFILE: A script file written by heredoc is read by its words when it runs, in the same call or a later one of its turn (`earlier`): its writes in place or whole as a heredoc's, the run's arguments given (`sys.argv`), a helper it runs (`exec(open(…).read())`) put in; a script whose words were never written in the turn says nothing, so its write is whole; breaks: the scripts agents write into /tmp and run read as no change, and an edit of a line a person typed is refused though the agent read the page as it stood", () => {
+  const table: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+    // A script file written by heredoc and run in the same call, its words followed as a heredoc's.
+    [
+      `cat > /tmp/e.py <<'P'\np='home.html'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nP\npython3 -I /tmp/e.py`,
+      HOME,
+    ],
+    [
+      `d=$(mktemp -d)\ncat > $d/c.py <<'P'\np='${D}/home.html'\ns=open(p).read()\nopen(p,'w').write(s)\nP\npython3 -I $d/c.py; rm -r $d`,
+      HOME,
+    ],
+    [
+      `cat > /tmp/e.py <<'P'\nimport sys\np=sys.argv[1]\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nP\npython3 /tmp/e.py plans.html`,
+      ["plans.html"],
+    ],
+    [
+      `cat > /tmp/put.py <<'P'\np='home.html'\ns=open(p).read()\nP\ncat > /tmp/e.py <<'P'\nexec(open('/tmp/put.py').read())\nopen(p,'w').write(s.replace('a','b'))\nP\npython3 /tmp/e.py`,
+      HOME,
+    ],
+    [
+      `cat > /tmp/e.py <<'P'\np='home.html'\nprint(len(open(p).read()))\nopen(p,'w').write('<p>x</p>')\nP\npython3 /tmp/e.py`,
+      [],
+    ],
+    [`python3 /tmp/never-written.py`, []],
+  ];
+  assert.deepStrictEqual(
+    [
+      ...table.map(([command]) => [...changedBy(command)].toSorted()),
+      later(script, "python3 -I /tmp/e.py"),
+      later("echo nothing", "python3 -I /tmp/e.py"),
+    ],
+    [...table.map(([, changed]) => changed), HOME, []],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designLooks.ts |           shown(name, /^p$/u.test(unquote(script))); →           shown(name, true);
 it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n p, its picture's address or a read tool, its names read against the command's own cd; a range, head or a grep that prints lines show a part; sed -i, an edit and a script that reads the page and writes it back (by open or pathlib) change it where it stands, a part; grep -c, wc, a script that only writes, a redirect into it or a write tool show nothing; breaks: an agent that cd's into the design and cats Home is taken never to have seen it, and the change she asks it for never goes through, or one that read ten lines is taken to have seen her box", () => {
   const home = { whole: ["home.html"], part: ["home.html"] };
@@ -279,4 +334,18 @@ it("DG-PIPEDPART: Only what reaches the agent uncut is a whole look: a page's li
     whole: ["home.html"],
     part: ["home.html"],
   });
+});
+
+// witness: apps/server/src/zerops/design/designLooks.ts |     if (SCRIPT_FILE.test(unquote(word))) scripts.set(scriptKey(cwd, word), null); →     if (false) scripts.set(scriptKey(cwd, word), null);
+it("DG-SCRIPTFORGOTTEN: A script file written any other way after its heredoc (`sed -i` on it, `cp` onto it, an edit tool, in the same call or between two of the turn's) is one whose words are not known: its run says nothing, so its write is whole; one changed only after its run is read by its words; breaks: an agent turns its in-place script into one that writes the page whole and runs it, and the write is taken as a change on the page as it stood, a person's words it never read gone", () => {
+  assert.deepStrictEqual(
+    [
+      changedBy(`${script}\nsed -i 's/b/c/' /tmp/e.py\npython3 -I /tmp/e.py`),
+      changedBy(`${script}\ncp /tmp/other.py /tmp/e.py\npython3 -I /tmp/e.py`),
+      changedBy(`${script}\npython3 -I /tmp/e.py\nsed -i 's/b/c/' /tmp/e.py`),
+      later(script, { edited: ["/tmp/e.py"] }, "python3 -I /tmp/e.py"),
+      later(script, "sed -i 's/b/c/' /tmp/e.py", "python3 -I /tmp/e.py"),
+    ],
+    [[], [], HOME, [], []],
+  );
 });
