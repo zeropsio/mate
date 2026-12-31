@@ -33,6 +33,7 @@ import {
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
 import { bellAbility, handheld, ringer, type BellAbility } from "./bellRingers";
 import { useTabShown } from "./browserSignals";
+import { useNotificationPermission } from "./notificationPermission";
 import { useMateRows } from "./useMateRows";
 import { useOwnChief } from "./ownChief";
 import { useZeropsSession } from "./ZeropsSessionProvider";
@@ -125,11 +126,12 @@ export function useBellDevices() {
   // A window with no worker (the desktop app) rings by itself, for as long as it is open.
   const byWindow = ability === "none" && typeof Notification !== "undefined";
   const alerts = hasDesktopNotifications(mode);
+  const permission = useNotificationPermission();
+  const heard = useRingHeardHere();
   const listed =
-    ringsHere !== null &&
-    (bell.state !== "known" || bell.view.devices.some(({ id }) => id === ringsHere));
+    heard && (bell.state !== "known" || bell.view.devices.some(({ id }) => id === ringsHere));
   const blocked =
-    ability === "blocked" || (byWindow && Notification.permission === "denied")
+    ability === "blocked" || (byWindow && permission === "denied")
       ? device === null
         ? "Allow notifications for Mate in your browser’s site settings, then come back here."
         : blockedOnIPhone(own ? "Mate" : "Zerops Mate")

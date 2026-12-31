@@ -100,5 +100,10 @@ export function localAlert(
     : alerts && ring.kind !== "completion" && permitted
       ? "desktop"
       : null;
-  return { notice, sound: sound && (!covered || !ringsHere || notice !== null) };
+  // HQ rings once for all that a crew asks, and a phone may refuse to show it: what the person set
+  // for an open Mate holds in front, and only a page behind leaves the sound to HQ.
+  return {
+    notice,
+    sound: sound && ((foreground && !sameThread) || !covered || !ringsHere || notice !== null),
+  };
 }
