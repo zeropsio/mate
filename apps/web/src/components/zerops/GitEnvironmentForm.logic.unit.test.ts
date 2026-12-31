@@ -3,6 +3,7 @@ import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 import {
   gitSetupBranchValid,
+  gitSetupRepositories,
   gitSetupRepository,
   gitSetupReview,
 } from "./GitEnvironmentForm.logic.ts";
@@ -95,4 +96,50 @@ it("MN4: Adopting existing code is accepted only with fresh tips of every connec
   expect(gitSetupReview(undefined, "live", [reviewOf(shop, "live")])).toBe("unread");
   expect(gitSetupRepository(undefined, "github.com/acme/shop")).toBeUndefined();
   expect(gitSetupReview([recipe], "live", undefined)).toBe("empty");
+});
+
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | (remote.invalidSince === null && !APP_STOPS.has(word)) → remote.invalidSince === null
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.logic.ts | sameRemote && stop === undefined → sameRemote && remote.invalidSince === null
+it("MN-GIT-APP-STOP: A repository whose GitHub app stopped is left out with the connection's own words, and its address asks for no token; breaks: the form says the remote refused a token nobody gave, or adds an environment nothing can be pushed to", () => {
+  const app = {
+    ...shop,
+    remote: { ...shopRemote, via: "app" as const, githubAppId: 31 },
+    connection: {
+      stands: {
+        word: "suspended",
+        label: "Suspended",
+        line: "GitHub suspended the app.",
+        tone: "warning" as const,
+        moving: false,
+        since: null,
+        seen: null,
+      },
+      turn: "structure-writers",
+      githubAppId: "31",
+      installationId: "124",
+      account: "acme",
+    },
+  };
+  const gone = { ...app, remote: { ...app.remote, invalidSince: "2026-11-03T08:00:00Z" } };
+  const { connection: _, ...old } = gone;
+  const refused = { ...shop, remote: { ...shopRemote, invalidSince: "2026-11-03T08:00:00Z" } };
+  const said = "Paused · GitHub suspended the GitHub app on acme.";
+  expect(
+    gitSetupRepositories([app, gone, old, refused, shop])?.map((entry) => entry.leftOut),
+  ).toEqual([
+    said,
+    said,
+    "The GitHub connection has stopped.",
+    "The remote refused its token. Replace it before adding this repository.",
+    undefined,
+  ]);
+  const at = (repo: RepoListEntry) => {
+    const found = gitSetupRepository([repo], shopRemote.url);
+    return [found?.connected, found?.stopped];
+  };
+  expect([at(app), at(refused), at(shop)]).toEqual([
+    [false, said],
+    [false, undefined],
+    [true, undefined],
+  ]);
 });

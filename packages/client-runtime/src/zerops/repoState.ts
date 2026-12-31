@@ -8,8 +8,10 @@
  */
 import { connectionOffers, connectionState, type ConnectionAct } from "./repoConnection.ts";
 export {
+  CONNECTION_STOPPED,
   connectionOffers,
   connectionMirrors,
+  remoteStop,
   FIX_WORDS,
   type ConnectionAct,
 } from "./repoConnection.ts";

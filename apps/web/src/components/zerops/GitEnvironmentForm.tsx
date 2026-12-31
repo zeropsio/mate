@@ -93,6 +93,8 @@ export function GitEnvironmentForm({
   const repository = gitSetupRepository(repos, address, groupName);
   const remote = repository?.existing?.remote;
   const connected = repository?.connected === true;
+  const stopped = repository?.stopped;
+  const asksToken = step === "token" && stopped === undefined;
   const previewKey =
     step === "branch" && connected && offered.add && gitSetupBranchValid(readBranch) && !uncertain
       ? JSON.stringify([
@@ -172,7 +174,8 @@ export function GitEnvironmentForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (step === "repository") {
-          if (repository && !busy && !uncertain) setStep(connected ? "branch" : "token");
+          if (repository && stopped === undefined && !busy && !uncertain)
+            setStep(connected ? "branch" : "token");
         } else if (step === "token") {
           if (connected && !busy && !uncertain) setStep("branch");
         } else {
@@ -192,10 +195,10 @@ export function GitEnvironmentForm({
     >
       <DialogHeader>
         <DialogTitle>
-          {step === "token" ? "A token that may write to it" : "A branch in your Git repository"}
+          {asksToken ? "A token that may write to it" : "A branch in your Git repository"}
         </DialogTitle>
         <DialogDescription>
-          {step === "token"
+          {asksToken
             ? `Give Mate access to ${repository?.guide.repository ?? "your repository"}.`
             : "Mate pushes there. What that repository does with a push is up to how it is set up."}
         </DialogDescription>
@@ -218,11 +221,13 @@ export function GitEnvironmentForm({
                 setNotice(undefined);
               }}
             />
-            <Text render={<p />} variant="note">
-              {repository
-                ? `${repository.guide.hostLabel} · a token comes next`
-                : "A token comes next"}
-            </Text>
+            {connected || stopped !== undefined ? null : (
+              <Text render={<p />} variant="note">
+                {repository
+                  ? `${repository.guide.hostLabel} · a token comes next`
+                  : "A token comes next"}
+              </Text>
+            )}
             {address.trim() !== "" && repos !== undefined && repository === undefined ? (
               <Text render={<p />} role="alert" variant="error">
                 {gitSetupRepositoryHint(address)}
@@ -240,7 +245,12 @@ export function GitEnvironmentForm({
             ) : null}
           </div>
         ) : null}
-        {step === "token" && repository ? (
+        {stopped !== undefined ? (
+          <Text render={<p />} role="alert" variant="error">
+            {stopped}
+          </Text>
+        ) : null}
+        {asksToken && repository ? (
           <div className="space-y-3">
             {repository.guide.host === "github" ? (
               <>
@@ -493,7 +503,7 @@ export function GitEnvironmentForm({
           type="submit"
           disabled={
             step === "repository"
-              ? repository === undefined || busy || uncertain
+              ? repository === undefined || stopped !== undefined || busy || uncertain
               : step === "token"
                 ? !connected || busy || uncertain
                 : !canAdd

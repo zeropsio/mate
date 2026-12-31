@@ -1,3 +1,4 @@
+import { CONNECTION_STOPPED, remoteStop } from "@t3tools/client-runtime/zerops/repoState";
 import {
   RepoName,
   type HqGitAdoption,
@@ -9,6 +10,11 @@ import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import * as Schema from "effect/Schema";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 
+const leftOutWords = (stop: ReturnType<typeof remoteStop>) =>
+  stop?.via === "token"
+    ? "The remote refused its token. Replace it before adding this repository."
+    : stop && (stop.line ?? CONNECTION_STOPPED);
+
 /** The streamed roster owns connectivity; an operation answer never invents a repository. */
 export function gitSetupRepositories(repos: ReadonlyArray<RepoListEntry> | undefined) {
   if (repos === undefined) return undefined;
@@ -17,11 +23,7 @@ export function gitSetupRepositories(repos: ReadonlyArray<RepoListEntry> | undef
     .map((repo) => ({
       repo,
       leftOut:
-        repo.remote == null
-          ? "No verified remote connected."
-          : repo.remote.invalidSince !== null
-            ? "The remote refused its token. Replace it before adding this repository."
-            : undefined,
+        repo.remote == null ? "No verified remote connected." : leftOutWords(remoteStop(repo)),
     }));
 }
 
@@ -122,6 +124,9 @@ export function gitSetupRepository(
   if (!gitSetupRepoNameValid(name) || name === RECIPE_REPO) return undefined;
   const remote = existing?.remote;
   const sameRemote = remote != null && sameAddress(remote.url) === sameAddress(url);
-  const connected = sameRemote && remote.invalidSince === null;
-  return { name, url, existing, guide, connected, sameRemote };
+  const stop = sameRemote && existing ? remoteStop(existing) : undefined;
+  const connected = sameRemote && stop === undefined;
+  // No token opens a repository its GitHub app reaches.
+  const stopped = stop?.via === "app" ? leftOutWords(stop) : undefined;
+  return { name, url, existing, guide, connected, sameRemote, stopped };
 }

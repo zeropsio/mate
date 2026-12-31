@@ -5,6 +5,7 @@ import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
+import { remoteStop } from "./repoConnection.ts";
 import { shortCommit } from "./versionName.ts";
 
 export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
@@ -282,7 +283,7 @@ export function gitDeliveryOf(
                 ? `It isn’t known whether ${target.branch} took ${asked}. ${blocker?.evidence?.nextAction ?? "Check the remote branch."}`
                 : `${label} wasn't pushed: ${result}`;
   const refusal = facts.repos?.find(
-    (repo) => repo.remote?.invalidSince != null && delivers?.has(repo.name) !== false,
+    (repo) => remoteStop(repo) !== undefined && delivers?.has(repo.name) !== false,
   );
   const preflights = Object.values(facts.preflight ?? {}).filter((entry) => {
     const repo = facts.repos?.find((repo) => repo.name === entry.repo);
@@ -294,15 +295,14 @@ export function gitDeliveryOf(
     );
   });
   const preflight = preflights.find((entry) => entry.verdict !== "ready");
-  // HQ found the branch ready after its push refused it as diverged: the person settled it.
-  const diverged =
-    failed?.reason === "diverged" &&
-    !preflights.some(
-      (entry) =>
-        entry.repo === failed.repo &&
-        entry.verdict === "ready" &&
-        Date.parse(entry.checkedAt) > Date.parse(failed.job?.endedAt ?? failed.job?.at ?? ""),
-    );
+  // HQ found the branch ready after its push was refused: the person settled it.
+  const settled = preflights.some(
+    (entry) =>
+      entry.repo === failed?.repo &&
+      entry.verdict === "ready" &&
+      Date.parse(entry.checkedAt) > Date.parse(failed.job?.endedAt ?? failed.job?.at ?? ""),
+  );
+  const diverged = failed?.reason === "diverged" && !settled;
   const failedRemote = facts.repos?.find((repo) => repo.name === failed?.repo)?.remote;
   const attempted = failed?.job?.evidence?.attempt;
   const replaced =
@@ -315,14 +315,32 @@ export function gitDeliveryOf(
   const credential =
     refusal !== undefined ||
     preflight?.verdict === "credential" ||
-    (failed?.reason === "credential" && !replaced);
+    (failed?.reason === "credential" && !replaced && !settled);
+  const refusedRepo =
+    refusal ??
+    facts.repos?.find(
+      (repo) => repo.name === (preflight?.verdict === "credential" ? preflight.repo : failed?.repo),
+    );
+  const app = credential && refusedRepo?.remote?.via === "app";
+  const token = credential && !app;
+  const stop = refusal && remoteStop(refusal);
+  const refusedWords = !app
+    ? "The remote refused Mate's token, so this release can't go out. Replace the token in this production's settings, then release again."
+    : stop === undefined
+      ? `GitHub refused Mate's app, so this release can't go out. Check the app's access to ${refusedRepo.name} on GitHub, then check again.`
+      : [
+          "The GitHub connection has stopped, so this release can't go out.",
+          stop.via === "app" ? stop.line : undefined,
+        ]
+          .filter((words) => words !== undefined)
+          .join(" ");
   const reason =
     target.delivery !== "direct"
       ? "Pull-request delivery is not available here yet."
       : blocker !== undefined
         ? line
         : credential
-          ? "The remote refused Mate's token, so this release can't go out. Replace the token in this production's settings, then release again."
+          ? refusedWords
           : preflight !== undefined
             ? (preflight.reason ??
               `The remote preflight is ${preflight.verdict}; this release can't go out.`)
@@ -348,20 +366,19 @@ export function gitDeliveryOf(
     nextAction:
       blocker?.evidence?.nextAction ??
       (replaced ? undefined : failed?.job?.evidence?.nextAction) ??
-      (credential ? "Replace token" : ""),
+      (token ? "Replace token" : ""),
     blocked: reason !== undefined,
     recheck:
       target.delivery === "direct" &&
       blocker === undefined &&
-      !credential &&
-      (preflight !== undefined || diverged),
+      (app ? stop === undefined : !credential && (preflight !== undefined || diverged)),
     release: {
       allowed: reason === undefined,
       reason,
       actions:
         reason === undefined
           ? ["release", "cancel"]
-          : credential
+          : token
             ? ["replace-token", "cancel"]
             : ["cancel"],
     },

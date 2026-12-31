@@ -88,6 +88,31 @@ function sentence(answer: HqConnection, repo: string, app: string, now: number) 
   }
 }
 
+/** The words of an app connection HQ still holds and pushes nothing through. */
+const APP_STOPS: ReadonlySet<string> = new Set(["suspended", "replaced", "unsealed"]);
+
+/** Why nothing can be pushed to a repository's remote, through whichever access it goes. */
+export function remoteStop({
+  name,
+  remote,
+  connection,
+}: Pick<RepoListEntry, "name" | "remote" | "connection">):
+  | { readonly via: "token" }
+  | { readonly via: "app"; readonly line: string | undefined }
+  | undefined {
+  if (remote == null) return undefined;
+  const word = connection?.stands.word ?? "";
+  if (remote.via !== "app") return remote.invalidSince === null ? undefined : { via: "token" };
+  if (remote.invalidSince === null && !APP_STOPS.has(word)) return undefined;
+  return {
+    via: "app",
+    line: connection == null ? undefined : sentence(connection, name, "the GitHub app", 0),
+  };
+}
+
+/** What a stopped app connection says where no answer of HQ names why. */
+export const CONNECTION_STOPPED = "The GitHub connection has stopped.";
+
 function numericId(id: string | null) {
   const value = Number(id);
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
