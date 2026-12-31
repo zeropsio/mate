@@ -39,6 +39,154 @@ const shown2 = (use: Parameters<typeof designLooksIn>[0]) => {
       };
 };
 
+/** What a call changed where it stands of the design `shop`, its shell command run in it. */
+const changedBy = (command: string) =>
+  designLooksIn(
+    { shell: command, cwd: D, read: [], edited: [], written: [] },
+    undefined,
+    undefined,
+  ).looks.get("shop")?.changed ?? [];
+
+const py = (body: string) => `python3 - <<'E'\n${body}\nE`;
+const HOME = ["home.html"];
+
+// witness: apps/server/src/zerops/design/designLooks.ts |         changed: [...one.changed].filter((file) => !one.wholly.has(file)), →         changed: [...one.changed],
+it("DG-WHOLERULES: A call changes a page in place where it writes the page with what it read of it, in the forms agents write (a name carrying the read through others, `with open … as f`, an encoding, readlines, pathlib, a loop over pages, `python3 -c`, perl -0pi, Node's fs), and nowhere that anything of it also writes the page whole: `cat >` with `sed -i`, a script's own text, a name given anew, a script that writes its own body between `<body` and `</body>`, `cp` onto it, `sed > tmp && mv`; breaks: a whole write in the same call as a change in place is judged on the page as it stood and a person's words it never read go, or an agent's everyday edit waits for its call's end and its deletion of her thing is dropped", () => {
+  const write = `cat > home.html <<'W'\n<p>x</p>\nW`;
+  const table: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+    // In place.
+    [py(`p='home.html'\ns=open(p).read()\ns=s.replace('a','b')\nopen(p,'w').write(s)`), HOME],
+    [
+      py(
+        `import re\np='home.html'\ns=open(p).read()\nnew=re.sub('a','b',s)\nopen(p,'w').write(new)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\ns=open(p).read()\na=s.replace('a','b')\nb=a.replace('c','d')\nopen(p,'w').write(b)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\nwith open(p) as f:\n    s=f.read()\ns=s.replace('a','b')\nwith open(p,'w') as f:\n    f.write(s)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `with open('home.html','r',encoding='utf-8') as f:\n    s = f.read()\ns = s.replace('a','b')\nwith open('home.html','w',encoding='utf-8') as f:\n    f.write(s)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\ns=open(p,encoding='utf-8').read()\ns=s.replace('a','b')\nopen(p,'w',encoding='utf-8').write(s)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\nL=open(p).readlines()\nL=[l for l in L if 'Text' not in l]\nopen(p,'w').writelines(L)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\nL=open(p).read().split('\\n')\ndel L[3]\nopen(p,'w').write('\\n'.join(L))`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `from pathlib import Path\np=Path('home.html')\ns=p.read_text()\ns=s.replace('a','b')\np.write_text(s)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `from pathlib import Path\np=Path('home.html')\np.write_text(p.read_text().replace('a','b'))`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `from pathlib import Path\np=Path('home.html')\ns=p.read_text()\nt=s.replace('a','b')\np.write_text(t)`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\ns=open(p).read()\nassert s.count('a')==1\ns=s.replace('a','b',1)\nopen(p,'w').write(s)\nprint('ok')`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `for p in ['home.html','plants.html']:\n    s=open(p).read()\n    s=s.replace('a','b')\n    open(p,'w').write(s)`,
+      ),
+      ["home.html", "plants.html"],
+    ],
+    [`python3 -c "p='home.html'; s=open(p).read(); open(p,'w').write(s.replace('a','b'))"`, HOME],
+    [`sed -i 's/a/b/' home.html`, HOME],
+    [`perl -0pi -e 's/a/b/' home.html`, HOME],
+    [
+      `node -e "const fs=require('fs');let s=fs.readFileSync('home.html','utf8');s=s.replace('a','b');fs.writeFileSync('home.html',s)"`,
+      HOME,
+    ],
+    [`sed -i 's/a/b/' home.html | tee home.log`, HOME],
+    [
+      py(
+        `p='home.html'\ns=open(p).read()\nopen(p,'w').write(s.replace('</body>','<p>x</p></body>'))`,
+      ),
+      HOME,
+    ],
+    [
+      py(
+        `p='home.html'\ns=open(p).read()\ni=s.index('</main>')\nopen(p,'w').write(s[:i]+'<p>x</p>'+s[i:])`,
+      ),
+      HOME,
+    ],
+    [`sed -i 's/a/b/' home.html 2>/dev/null`, HOME],
+    // Whole.
+    [py(`p='home.html'\nprint(len(open(p).read()))\nopen(p,'w').write('<p>x</p>')`), []],
+    [
+      py(
+        `p='home.html'\nwith open(p) as f:\n    print(len(f.read()))\nwith open(p,'w') as f:\n    f.write('<p>x</p>')`,
+      ),
+      [],
+    ],
+    [py(`p='home.html'\ns=open(p).read()\ns='<p>x</p>'\nopen(p,'w').write(s)`), []],
+    [
+      py(`p='home.html'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))`) + `\n${write}`,
+      [],
+    ],
+    [`${write}\nsed -i 's/x/y/' home.html`, []],
+    [`sed -i 's/a/b/' home.html; ${write}`, []],
+    [`sed -i 's/a/b/' home.html && cp home.bak home.html`, []],
+    [
+      py(
+        `p='home.html'\ns=open(p).read()\nhead=s.split('<body>')[0]\nbody='<body><p>x</p></body>'\nopen(p,'w').write(head+body)`,
+      ),
+      [],
+    ],
+    [
+      py(
+        `import re\np='home.html'\ns=open(p).read()\nnew='<body><p>x</p></body>'\nopen(p,'w').write(re.sub(r'<body.*</body>', new, s, flags=re.S))`,
+      ),
+      [],
+    ],
+    [`sed 's/a/b/' home.html > /tmp/h && mv /tmp/h home.html`, []],
+    [py(`s=open('/tmp/other.html').read()\nopen('home.html','w').write(s)`), []],
+    [write, []],
+  ];
+  assert.deepStrictEqual(
+    table.map(([command]) => [...changedBy(command)].toSorted()),
+    table.map(([, changed]) => changed),
+  );
+});
+
 // witness: apps/server/src/zerops/design/designLooks.ts |           shown(name, /^p$/u.test(unquote(script))); →           shown(name, true);
 it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n p, its picture's address or a read tool, its names read against the command's own cd; a range, head or a grep that prints lines show a part; sed -i, an edit and a script that reads the page and writes it back (by open or pathlib) change it where it stands, a part; grep -c, wc, a script that only writes, a redirect into it or a write tool show nothing; breaks: an agent that cd's into the design and cats Home is taken never to have seen it, and the change she asks it for never goes through, or one that read ten lines is taken to have seen her box", () => {
   const home = { whole: ["home.html"], part: ["home.html"] };

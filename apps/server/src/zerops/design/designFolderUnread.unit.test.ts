@@ -830,3 +830,82 @@ it.live(
     }).pipe(Effect.provide(layer)),
   60_000,
 );
+
+/**
+ * Ana typed her card before c2 (asked by Ben), never shown the page whole, was given it; in one
+ * call c2 writes the page whole by `shellOf` its copy's folder, its card "Our card".
+ */
+const wholeInOneCall = (shellOf: (dir: string) => string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const text = yield* fs.readFileString(`${folder}/q0.html`);
+    yield* mate.designs.write(
+      {
+        path: PATH,
+        edits: [
+          {
+            file: "q0.html",
+            base: revisionOf(new TextEncoder().encode(text)),
+            text: text.replace("Her card", "Her card, typed"),
+          },
+        ],
+      } as never,
+      ANA as never,
+    );
+    yield* Effect.sleep("800 millis");
+    yield* mate.words("c2", "Redo app-designs/design/shop q0", AS_BEN);
+    const dir = `${mate.ws}/app-designs/.drawing/c2/design/shop`;
+    const shell = shellOf(dir);
+    yield* fs.writeFileString(`${dir}/q0.html`, page('<div class="card">Our card</div>\n'));
+    yield* Effect.sleep("1200 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        { shell, cwd: dir, read: [], edited: [], written: [] } as never,
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1200 millis");
+    const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    return {
+      hers: (yield* fs.readFileString(`${folder}/q0.html`)).includes("Her card, typed"),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/designLooks.ts |         changed: [...one.changed].filter((file) => !one.wholly.has(file)), →         changed: [...one.changed],
+it.live(
+  "DG-WHOLETHENSED: Ana typed her card before an agent never shown the page whole was given it; in one call the agent writes the page whole from its head (`cat >`) and then changes it with `sed -i`: the whole write rules, her words stand and the agent hears its write did not all go in; breaks: the call is taken as a change in place on the page as its copy held it, and her words go",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* wholeInOneCall(
+          (dir) =>
+            `cat > ${dir}/q0.html <<'E'\n<div class="card">Card</div>\nE\nsed -i 's/Card/Our card/' ${dir}/q0.html`,
+        ),
+        { hers: true, agent: true },
+      );
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/designLooks.ts | const writesBody = (text: string) => /<body/u.test(text) && /<\/body>/u.test(text); → const writesBody = (text: string) => false;
+it.live(
+  "DG-BODYANEW: Ana typed her card before an agent never shown the page whole was given it; the agent's script reads the page, keeps its head and writes its own body: the page is put in anew, her words stand and the agent hears its write did not all go in; breaks: the script is taken as a change in place on the page as its copy held it, and her words go",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* wholeInOneCall(
+          (dir) =>
+            `python3 - <<'E'\np='${dir}/q0.html'\ns=open(p).read()\nhead=s.split('<body')[0]\nopen(p,'w').write(head+'<body><div class="card">Our card</div></body></html>')\nE`,
+        ),
+        { hers: true, agent: true },
+      );
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);

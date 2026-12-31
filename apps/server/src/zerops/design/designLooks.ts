@@ -35,6 +35,8 @@ interface Found {
   part: Set<string>;
   partAny: boolean;
   changed: Set<string>;
+  /** Written whole by something of the call (a redirect, `tee`, `cp`/`mv` onto it, a script's own text). */
+  wholly: Set<string>;
 }
 
 const SCREEN_ADDRESS =
@@ -80,33 +82,203 @@ const heredocs = (text: string): { readonly run: string; readonly bodies: Array<
 };
 
 /**
- * A Python body's pages it opens to read and to write, by literal or by a name given one: `open`,
- * and a `pathlib` path's `read_text`/`read_bytes` and `write_text`/`write_bytes`.
+ * A script that names both ends of a page's body writes its own body: the page put in anew, never
+ * changed where it stands, whatever it kept of the head (`replace('</body>', …)` names one end).
  */
-const pythonOpens = (body: string) => {
-  const given = new Map<string, string>();
-  for (const [, name, , value] of body.matchAll(
-    /(\w+)\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?(['"])([^'"\n]+)\2/gu,
-  ))
-    if (!given.has(name!)) given.set(name!, value!);
+const writesBody = (text: string) => /<body/u.test(text) && /<\/body>/u.test(text);
+
+/** A script's statements: its lines, and the parts of a line `;` divides outside quotes. */
+const statementsOf = (body: string): Array<string> =>
+  body.split("\n").flatMap((line) => {
+    const out = [""];
+    let quote: string | null = null;
+    for (const char of line) {
+      if (quote !== null) {
+        if (char === quote) quote = null;
+      } else if (char === "'" || char === '"') quote = char;
+      else if (char === ";") {
+        out.push("");
+        continue;
+      }
+      out[out.length - 1] += char;
+    }
+    return out.map((one) => one.trim()).filter((one) => one !== "");
+  });
+
+/** A call's arguments as written, split at its top-level commas. */
+const argsOf = (text: string): Array<string> => {
+  const out = [""];
+  let depth = 0;
+  let quote: string | null = null;
+  for (const char of text) {
+    if (quote !== null) {
+      if (char === quote) quote = null;
+    } else if (char === "'" || char === '"') quote = char;
+    else if ("([{".includes(char)) depth++;
+    else if (")]}".includes(char)) depth--;
+    else if (char === "," && depth === 0) {
+      out.push("");
+      continue;
+    }
+    out[out.length - 1] += char;
+  }
+  return out.map((one) => one.trim());
+};
+
+/** The text inside the parentheses that open at `at` (just after the `(`). */
+const insideAt = (text: string, at: number): string => {
+  let depth = 1;
+  let quote: string | null = null;
+  for (let end = at; end < text.length; end++) {
+    const char = text[end]!;
+    if (quote !== null) {
+      if (char === quote) quote = null;
+    } else if (char === "'" || char === '"') quote = char;
+    else if (char === "(") depth++;
+    else if (char === ")" && --depth === 0) return text.slice(at, end);
+  }
+  return text.slice(at);
+};
+
+/**
+ * What a Python or Node script does with pages, by one rule: a name carries where its value came
+ * from. A path is a quoted name, `Path('…')` or a name given one (a loop's list gives it each);
+ * `open(X, mode)` (with `with … as f`, or given to a name) a handle on X; a read of X (`.read()`,
+ * `readlines()`, `read_text()`, `readFileSync(X)`) came from X, and a name given an expression that
+ * holds what came from X came from X (the last giving rules). A write of X (`.write(e)`,
+ * `writelines(e)`, `write_text(e)`, `writeFileSync(X, e)`) is in place where e holds what came from
+ * X, else whole; one whole write of X makes it whole.
+ */
+const scriptUse = (body: string) => {
+  const paths = new Map<string, Set<string>>();
+  const from = new Map<string, Set<string>>();
+  const handles = new Map<string, { readonly files: Set<string>; readonly write: boolean }>();
   const reads = new Set<string>();
-  const writes = new Set<string>();
-  for (const [, quoted, name, way] of body.matchAll(
-    /(?:(?:pathlib\.)?Path\(\s*['"]([^'"\n]+)['"]\s*\)|(\w+))\.(read|write)_(?:text|bytes)\(/gu,
-  )) {
-    const file = quoted ?? given.get(name!);
-    if (file !== undefined) (way === "write" ? writes : reads).add(file);
+  const onRead = new Set<string>();
+  const whole = new Set<string>();
+  const quoted = (text: string) => /^(['"`])(.*)\1$/su.exec(text.trim())?.[2];
+  /** The pages a path's words name. */
+  const pathOf = (text: string): Set<string> => {
+    const word = text.trim();
+    const literal =
+      quoted(word) ?? /^(?:pathlib\.)?Path\(\s*(['"])([^'"]+)\1\s*\)$/u.exec(word)?.[2];
+    if (literal !== undefined) return new Set([literal]);
+    return new Set(paths.get(word) ?? []);
+  };
+  const modeOf = (args: ReadonlyArray<string>) =>
+    quoted(args.find((arg) => /^mode\s*=/u.test(arg))?.replace(/^mode\s*=\s*/u, "") ?? "") ??
+    (args[1] !== undefined && !args[1].includes("=") ? (quoted(args[1]) ?? "r") : "r");
+  /** What an expression holds that came from a page: its names', and the reads in it. */
+  const cameFrom = (text: string): Set<string> => {
+    const out = new Set<string>();
+    for (const [name, files] of from)
+      if (new RegExp(`(^|[^\\w.])${name}\\b`, "u").test(text))
+        for (const file of files) out.add(file);
+    for (const match of text.matchAll(/\bopen\(/gu)) {
+      const inner = insideAt(text, match.index + match[0].length);
+      const rest = text.slice(match.index + match[0].length + inner.length + 1);
+      if (/^\s*\.\s*read(?:lines)?\(/u.test(rest)) {
+        const args = argsOf(inner);
+        if (!/[wa]/u.test(modeOf(args))) for (const file of pathOf(args[0] ?? "")) out.add(file);
+      }
+    }
+    for (const [, name, literal] of text.matchAll(
+      /(?:(\w+)|(?:pathlib\.)?Path\(\s*['"]([^'"]+)['"]\s*\))\.read_(?:text|bytes)\(/gu,
+    ))
+      for (const file of literal !== undefined ? [literal] : pathOf(name!)) out.add(file);
+    for (const [, name] of text.matchAll(/(\w+)\.read(?:lines)?\(/gu)) {
+      const handle = handles.get(name!);
+      if (handle !== undefined && !handle.write) for (const file of handle.files) out.add(file);
+    }
+    for (const match of text.matchAll(/\breadFileSync\(/gu))
+      for (const file of pathOf(argsOf(insideAt(text, match.index + match[0].length))[0] ?? ""))
+        out.add(file);
+    for (const file of out) reads.add(file);
+    return out;
+  };
+  const wrote = (files: Iterable<string>, text: string) => {
+    const came = cameFrom(text);
+    for (const file of files) (came.has(file) ? onRead : whole).add(file);
+  };
+  for (const raw of statementsOf(body)) {
+    let line = raw.replace(/^(?:(?:const|let|var)\s+)/u, "");
+    const loop = /^for\s+(\w+)\s+in\s+\[(.*)\]\s*:\s*(.*)$/u.exec(line);
+    if (loop !== null) {
+      paths.set(loop[1]!, new Set(argsOf(loop[2]!).flatMap((one) => [...pathOf(one)])));
+      line = loop[3]!;
+      if (line === "") continue;
+    }
+    const opened = /^with\s+open\((.*)\)\s+as\s+(\w+)\s*:\s*(.*)$/u.exec(line);
+    if (opened !== null) {
+      const args = argsOf(opened[1]!);
+      handles.set(opened[2]!, {
+        files: pathOf(args[0] ?? ""),
+        write: /[wa]/u.test(modeOf(args)),
+      });
+      line = opened[3]!;
+      if (line === "") continue;
+    }
+    // Writes: on a handle, on an open, on a path, by Node.
+    for (const [, name, how] of line.matchAll(/(\w+)\.(write|writelines)\(/gu)) {
+      const handle = handles.get(name!);
+      if (handle?.write === true) {
+        const at = line.indexOf(`${name}.${how}(`) + name!.length + how!.length + 2;
+        wrote(handle.files, insideAt(line, at));
+      }
+    }
+    for (const match of line.matchAll(/\bopen\(/gu)) {
+      const inner = insideAt(line, match.index + match[0].length);
+      const args = argsOf(inner);
+      const after = match.index + match[0].length + inner.length + 1;
+      const write = /^\s*\.\s*(?:write|writelines)\(/u.exec(line.slice(after));
+      if (/[wa]/u.test(modeOf(args)) && write !== null)
+        wrote(pathOf(args[0] ?? ""), insideAt(line, after + write[0].length));
+    }
+    for (const match of line.matchAll(
+      /(?:(\w+)|(?:pathlib\.)?Path\(\s*['"]([^'"]+)['"]\s*\))\.write_(?:text|bytes)\(/gu,
+    ))
+      wrote(
+        match[2] !== undefined ? [match[2]] : pathOf(match[1]!),
+        insideAt(line, match.index + match[0].length),
+      );
+    for (const match of line.matchAll(/\bwriteFileSync\(/gu)) {
+      const [target = "", text = ""] = argsOf(insideAt(line, match.index + match[0].length));
+      wrote(pathOf(target), text);
+    }
+    // A name given: a path, a handle, or what came from pages (the last giving rules).
+    const given = /^(\w+)\s*(\+)?=(?!=)\s*(.*)$/u.exec(line);
+    if (given === null) {
+      cameFrom(line);
+      continue;
+    }
+    const [, name, add, value] = given as unknown as [string, string, string | undefined, string];
+    const trimmed = value.trim();
+    const opens = trimmed.startsWith("open(") ? insideAt(trimmed, 5) : null;
+    if (opens !== null && opens.length + 6 === trimmed.length) {
+      const args = argsOf(opens);
+      handles.set(name, { files: pathOf(args[0] ?? ""), write: /[wa]/u.test(modeOf(args)) });
+      continue;
+    }
+    const path = pathOf(value);
+    if (
+      path.size > 0 &&
+      (quoted(value) !== undefined || /^(?:pathlib\.)?Path\(/u.test(value.trim()))
+    )
+      paths.set(name, path);
+    const came = cameFrom(value);
+    const before = add === undefined ? [] : [...(from.get(name) ?? [])];
+    const now = new Set([...before, ...came]);
+    if (now.size === 0) from.delete(name);
+    else from.set(name, now);
   }
-  for (const [, arg, mode] of body.matchAll(
-    /open\(\s*([^,()]+?)\s*(?:,\s*['"]([rwab+]+)['"]\s*)?\)/gu,
-  )) {
-    const quoted = /^(['"])(.+)\1$/u.exec(arg!.trim());
-    const file = quoted !== null ? quoted[2]! : given.get(arg!.trim());
-    if (file === undefined) continue;
-    if (mode !== undefined && /[wa]/u.test(mode)) writes.add(file);
-    else reads.add(file);
-  }
-  return { reads, writes };
+  const writes = new Set([...onRead, ...whole]);
+  return {
+    reads,
+    writes,
+    inPlace: writesBody(body)
+      ? new Set<string>()
+      : new Set([...onRead].filter((file) => !whole.has(file))),
+  };
 };
 
 const note = (found: Map<string, Found>, design: string) => {
@@ -117,6 +289,7 @@ const note = (found: Map<string, Found>, design: string) => {
     part: new Set<string>(),
     partAny: false,
     changed: new Set<string>(),
+    wholly: new Set<string>(),
   };
   found.set(design, one);
   return one;
@@ -195,6 +368,12 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     if (any) one.partAny = true;
     else one.part.add(where.file);
   };
+  /** A file something of it writes whole: never one it changed where it stands. */
+  const wholly = (name: string) => {
+    const where = inDesign(cwd, unquote(name));
+    if (where === null || where.file === "" || GLOB.test(where.file)) return;
+    note(found, where.design).wholly.add(where.file);
+  };
   /** A file it changed where it stands: its write was made on what the file held. */
   const inPlace = (name: string) => {
     const where = inDesign(cwd, unquote(name));
@@ -207,7 +386,8 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     args.flatMap((arg) => {
       const loop = /^"?\$\{?(\w+)\}?"?$/u.exec(arg);
       if (loop !== null) return loops.get(loop[1]!) ?? [];
-      return arg.startsWith("-") || arg.includes("$") ? [] : [arg];
+      // A redirect is no file of the verb.
+      return arg.startsWith("-") || arg.includes("$") || /^(?:\d|&)?[<>]/u.test(arg) ? [] : [arg];
     });
   let heredoc = -1;
   // A group piped on (`done | head`, `} | grep`): all it showed is a part.
@@ -240,6 +420,20 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     }
     if (/<<-?\s*['"]?[A-Za-z_]/u.test(piece)) heredoc++;
     if (verb === undefined) continue;
+    // A redirect onto a file (`>`, never `>>`) writes it whole, as `tee` without `-a` and the
+    // target of `cp`, `mv` or `install` do.
+    for (const [at, word] of words.entries()) {
+      const to = /^(?:\d|&)?>(?![>&])(.*)$/u.exec(word);
+      if (to === null) continue;
+      const target = to[1] === "" ? words[at + 1] : to[1];
+      if (target !== undefined) wholly(target);
+    }
+    if (verb === "tee" && !args.some((arg) => /^-[a-zA-Z]*a/u.test(arg)))
+      for (const file of files(args)) wholly(file);
+    if (/^(cp|mv|install)$/u.test(verb)) {
+      const target = files(args).at(-1);
+      if (target !== undefined) wholly(target);
+    }
     if (verb === "cd") {
       // `cd` alone, `cd -`, `cd ~` or a variable: somewhere not known.
       const to = args[0] === undefined ? undefined : unquote(args[0]);
@@ -254,13 +448,19 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     } else if (verb === "for" && args[1] === "in") loops.set(args[0]!, args.slice(2));
     else if (args.some((arg) => arg.startsWith(">"))) continue;
     else if (verb === "cat") for (const file of files(args)) shown(file, true);
-    else if ((verb === "sed" || verb === "perl") && args.some((arg) => /^-[a-zA-Z]*i/u.test(arg))) {
+    else if (
+      (verb === "sed" || verb === "perl") &&
+      args.some((arg) => /^-[a-zA-Z0-9]*i/u.test(arg))
+    ) {
       // Changed where it stands: its script (sed's first word, perl's after `-e`) is no file, nor
       // BSD sed's empty suffix.
       const at = verb === "perl" ? args.findIndex((arg) => /^-[a-zA-Z]*e$/u.test(arg)) + 1 : -1;
       const words = args.filter((arg, index) => index !== at && unquote(arg) !== "");
       const script = verb === "sed" ? words.find((arg) => !arg.startsWith("-")) : undefined;
-      for (const file of files(words.filter((arg) => arg !== script))) inPlace(file);
+      const said = verb === "sed" ? script : args[at];
+      for (const file of files(words.filter((arg) => arg !== script)))
+        if (writesBody(said ?? "")) wholly(file);
+        else inPlace(file);
     } else if (
       verb === "sed" &&
       args.includes("-n") &&
@@ -275,15 +475,24 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     else if (verb === "grep" && !args.some((arg) => /^-[a-zA-Z]*[clLq]/u.test(arg))) {
       const [, ...names] = args.filter((arg) => !arg.startsWith("-"));
       for (const file of files(names)) shown(file, false);
-    } else if (/^python3?$/u.test(verb) && args.includes("-")) {
-      // A script names the pages it opens, to read or write.
-      const { reads, writes } = pythonOpens(bodies[heredoc] ?? "");
+    } else if (
+      (/^python3?$/u.test(verb) || verb === "node") &&
+      // Its code given as words (`-c`, `-e`) or on its input: no file of a script named.
+      (args.some((arg) => /^-[ce]$/u.test(arg)) ||
+        args.every((arg) => arg.startsWith("-") || arg.startsWith("<")))
+    ) {
+      // A script, given by heredoc or by `-c`/`-e`, names the pages it opens, to read or write;
+      // one it writes with what it read of it it changes where it stands, any other it writes whole.
+      const inline = args.findIndex((arg) => /^-[ce]$/u.test(arg));
+      const body = inline >= 0 ? unquote(args[inline + 1] ?? "") : (bodies[heredoc] ?? "");
+      const { reads, writes, inPlace: changed } = scriptUse(body);
       for (const file of [...reads, ...writes]) {
         const where = inDesign(cwd, file);
         if (where !== null) note(found, where.design).named.add(where.file);
       }
-      // One it reads and writes it changes where it stands.
-      for (const file of reads) if (writes.has(file)) inPlace(file);
+      for (const file of writes)
+        if (changed.has(file)) inPlace(file);
+        else wholly(file);
     }
   }
   if (groupPiped) for (const one of found.values()) partOnly(one);
@@ -328,6 +537,10 @@ export const designLooksIn = (
     const where = inDesign(cwd, file);
     if (where !== null) note(found, where.design).named.add(where.file);
   }
+  for (const file of use?.written ?? []) {
+    const where = inDesign(cwd, file);
+    if (where !== null && where.file !== "") note(found, where.design).wholly.add(where.file);
+  }
   // Changed where it stood by an edit or a patch: made on what it held.
   for (const file of use?.edited ?? []) {
     const where = inDesign(cwd, file);
@@ -363,7 +576,8 @@ export const designLooksIn = (
         wholeAny: one.wholeAny,
         part: [...one.part],
         partAny: one.partAny,
-        changed: [...one.changed],
+        // A file the call also wrote whole is no change in place: the whole write rules.
+        changed: [...one.changed].filter((file) => !one.wholly.has(file)),
       },
     ]),
   );
