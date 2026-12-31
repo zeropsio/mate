@@ -20,6 +20,7 @@ import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
   changedAfter,
+  keptByCome,
   type LostHere,
   lossesToTellNow,
   untoldLost,
@@ -613,6 +614,52 @@ describe("a design's steps and saves, as ops on element ids", () => {
       within: 45_000,
     });
     assert.deepStrictEqual(put.holds.get(HOME), [["mira.m", "41-42"]]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |       if ((op.op === "runs" || op.op === "text") && typedOn.has(`${step.file}\n${op.id}`)) →       if (false)
+  it("DG-TYPEDUNDOTOLD: Ana's undo of her typing, saved before Ben's typing over her words comes in his save, is told not taken back once, by his first step, as it is taken in: Ben in one step or in three, at another Mate or at hers; breaks: her heading stays Ben's and nobody tells her why her words did not come back (D9's 71242)", () => {
+    const H = "c:p0:0";
+    const pageOf = (line: string) => `<title>Home</title>\n<body>\n  <h1>${line}</h1>\n</body>\n`;
+    const typed = (seat: string, clock: number, from: string, to: string): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops: [{ op: "runs", id: H, from: [from], to: [to] }],
+    });
+    const ana = typed("juno.ana", 3, "Whole Mira8", "Ana40 anaheadline40");
+    const undo: OpStep = {
+      seat: "juno.ana",
+      clock: 9,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 3 } }],
+    };
+    const told = (seat: string, steps: number) => {
+      const ben = [
+        typed(seat, 5, "Ana40 anaheadline40", steps === 1 ? "Ben43 benheadline43" : "Ben4"),
+        ...(steps === 1
+          ? []
+          : [typed(seat, 6, "Ben4", "Ben43"), typed(seat, 7, "Ben43", "Ben43 benheadline43")]),
+      ];
+      const all = [ana, undo, ...ben];
+      const page = { text: pageOf("Ben43 benheadline43"), ids: idsOf(pageOf("Whole Mira8"), "p0") };
+      return keptByCome(
+        ben,
+        [ana, undo, ...(seat.startsWith("juno") ? ben : [])].map((step) => ({ step })),
+        (file) => fileNow(file, page, all, { holds: (step) => all.includes(step) }).lost,
+      ).map(
+        ({ mine, by }) =>
+          `${mine.step.seat}:${String(mine.step.clock)}←${by?.seat}:${String(by?.clock)}`,
+      );
+    };
+    assert.deepStrictEqual(
+      [told("mira.ben", 1), told("mira.ben", 3), told("juno.ben", 1), told("juno.ben", 3)],
+      [
+        ["juno.ana:9←mira.ben:5"],
+        ["juno.ana:9←mira.ben:5"],
+        ["juno.ana:9←juno.ben:5"],
+        ["juno.ana:9←juno.ben:5"],
+      ],
+    );
   });
 
   // witness: packages/shared/src/design/ops.ts | kept === undefined ? by === undefined || !later(by, step) : kept === "saved"; → kept === undefined ? by === undefined || !later(by, step) : true;

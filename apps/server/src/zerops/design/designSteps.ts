@@ -787,10 +787,26 @@ export const filesKeptByCome = (
   for (const { step } of own)
     for (const op of step.ops) if (op.op === "undo") undone.add(`${step.file}\n${stepKey(op.of)}`);
   if (undone.size === 0) return files;
+  // The lines an undone typing of this Mate's own wrote: another's typing come on one of them may
+  // keep her undo from taking hold (D9's 71242: Ben typed over Ana's words, her undo was saved
+  // first, and she was never told it did not come back).
+  const typedOn = new Set(
+    own.flatMap(({ step }) =>
+      undone.has(`${step.file}\n${stepKey(step)}`)
+        ? step.ops.flatMap((op) =>
+            op.op === "runs" || op.op === "text" ? [`${step.file}\n${op.id}`] : [],
+          )
+        : [],
+    ),
+  );
   // What it works on, and what its words of a line name (`namedIn`), by the step that made it.
-  for (const step of came)
+  for (const step of came) {
     for (const id of [...worksOn(step), ...step.ops.flatMap(namedIn)])
       if (undone.has(`${step.file}\n${stepKey(stampOf(id))}`)) files.add(step.file);
+    for (const op of step.ops)
+      if ((op.op === "runs" || op.op === "text") && typedOn.has(`${step.file}\n${op.id}`))
+        files.add(step.file);
+  }
   return files;
 };
 

@@ -3813,9 +3813,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         touched.size === 0
           ? []
           : [...laidOf(record.log), ...[...record.mine, ...record.theirs].map((one) => one.step)];
+      // Folded as the saves hold the log: a saved typing is not laid again on the saved page.
+      const inLog = new Set(laidOf(record.log).map(stepFileKey));
       for (const file of touched) {
         const page = yield* idTextOf(file, record.project[file]);
-        folded.set(file, fileNow(file, page, known).lost);
+        folded.set(
+          file,
+          fileNow(file, page, known, { holds: (step) => inLog.has(stepFileKey(step)) }).lost,
+        );
       }
       const fresh = [
         ...untoldLost(lossesToTellNow(put.lost, takenAt, at), told, wasHeard),
