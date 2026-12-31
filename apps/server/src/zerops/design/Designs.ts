@@ -136,6 +136,7 @@ import { ServerConfig } from "../../config.ts";
 import { ProviderRuntimeEventBus } from "../../spi/ProviderRuntimeEventBus.ts";
 import { isZeropsEnvironment, type ZeropsEnvironment } from "../ZeropsEnvironment.ts";
 import { ZeropsMateKey } from "../ZeropsMateKey.ts";
+import { ZeropsMatePeers } from "../ZeropsMatePeers.ts";
 import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZEROPS_WORKSPACE_ROOT, ZeropsRepositorySource } from "../ZeropsRepositorySource.ts";
 import {
@@ -3526,6 +3527,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   const fs = yield* FileSystem.FileSystem;
   const mateKey = yield* ZeropsMateKey;
   const mateState = yield* ZeropsMateState;
+  const peers = yield* Effect.serviceOption(ZeropsMatePeers);
   const draws = yield* AgentDraws;
   const link = yield* DesignLink;
   const hq = yield* makeDesignHq({ hqOrigin: zerops.hqOrigin, mateKey, mateState });
@@ -3579,6 +3581,16 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
       branchOf,
       agentDrew: draws.offer,
       link,
+      // The project's other Mates by HQ's name for each, where HQ answers.
+      ...(Option.isNone(peers)
+        ? {}
+        : {
+            peers: Effect.map(peers.value.peers, (answer): ReadonlyMap<string, string> =>
+              answer.read === "answered"
+                ? new Map(answer.mates.map((one) => [one.projectId, one.mateName]))
+                : new Map(),
+            ),
+          }),
       mate: Effect.sync(() => ({
         kind: "mate",
         id: zerops.projectId,

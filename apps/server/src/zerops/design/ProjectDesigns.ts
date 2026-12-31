@@ -400,6 +400,11 @@ export interface ProjectDesignsOptions {
   readonly link: Pick<DesignLink["Service"], "hearing" | "opened" | "tell" | "live">;
   /** Told what this Mate's own agents drew, as a pass finds it. */
   readonly agentDrew: (draws: ReadonlyArray<AgentDraw>) => Effect.Effect<void>;
+  /**
+   * The project's other Mates as HQ names them, by id (`ZeropsMatePeers`): a Mate no save named yet
+   * is told by that name. Empty where HQ does not say.
+   */
+  readonly peers?: Effect.Effect<ReadonlyMap<string, string>>;
 }
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
@@ -733,8 +738,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    */
   const putDowns = yield* PubSub.unbounded<string>();
 
-  /** What the project's other Mates are called, as their saves say. */
+  /** What the project's other Mates are called, as their saves say, else as HQ names them. */
   const matesCalled = new Map<string, string>();
+  /** Mates HQ was asked to name once: one it does not know stays "Another Mate". */
+  const peersAsked = new Set<string>();
+  /**
+   * A Mate no save named yet, named by HQ (`peers`) once, beside the take: nothing waits for HQ;
+   * what is told before its answer says "Another Mate", what comes after it the name.
+   */
+  const namedByHq = (mate: string) =>
+    Effect.suspend(() => {
+      const peers = options.peers;
+      if (matesCalled.has(mate) || peersAsked.has(mate) || peers === undefined) return Effect.void;
+      peersAsked.add(mate);
+      return Effect.forkIn(
+        Effect.map(peers, (named) => {
+          for (const [id, called] of named)
+            if (!matesCalled.has(id) && called.trim() !== "") matesCalled.set(id, called.trim());
+        }),
+        scope,
+      ).pipe(Effect.asVoid);
+    });
   /**
    * The one door a step of this Mate's own enters its record by, whoever made it (an agent's take,
    * a person's act or undo, a write set apart on a page of its own): one it could not write down
@@ -6294,6 +6318,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ({ path: file, content }) => file === MANIFEST_FILE && content === null,
       );
       const folder = folderOf(name);
+      yield* namedByHq(change.mate);
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
           ? { kind: "mate", id: change.mate, name: matesCalled.get(change.mate) ?? "Another Mate" }

@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { makeDesignDisk } from "./designDisk.ts";
-import { revisionOf } from "./designFiles.ts";
+import { contentId, revisionOf } from "./designFiles.ts";
 import * as Link from "./designLink.ts";
 import * as Designs from "./Designs.ts";
 import * as Project from "./ProjectDesigns.ts";
@@ -27,57 +27,63 @@ const page = (body: string) =>
 const BOX =
   '<div data-k="k1" class="absolute left-[40px] top-[40px] w-[160px] h-[60px] bg-[#336699]">k1</div>';
 
-/** One Mate of a project whose link relays: its designs, and every design-change it tells. */
-const mate = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
-  const ws = `${root}/Juno`;
-  yield* fs.makeDirectory(ws, { recursive: true });
-  const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
-  const disk = yield* makeDesignDisk;
-  const project = yield* Project.make({
-    home: `${ws}/app-designs`,
-    state: `${ws}/state`,
-    disk,
-    link,
-    agentDrew: () => Effect.void,
-    mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
-    hq: {
-      changes: Effect.succeed({ drafts: [], landings: [] }),
-      standing: () => Effect.succeed(null),
-      open: () => Effect.succeed({ _tag: "silent" }),
-      close: () => Effect.void,
-      handOverAgain: () => Effect.void,
-    },
-    branchOf: () => Effect.succeed(null),
-    personAsked: () => Effect.succeed(true),
-    askOf: () => Effect.succeed({ by: "person" as const }),
-    remote: () =>
-      Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
-  } as unknown as Parameters<typeof Project.make>[0]);
-  const designs = yield* Designs.make({
-    root: ws,
-    disk,
-    copies: Effect.succeed([]),
-    settled: Stream.never,
-    guide: Effect.succeed("x"),
-    project: { home: "app-designs", designs: project, link },
-  } as unknown as Parameters<typeof Designs.make>[0]);
-  const told: Array<string> = [];
-  const toldFiles: Array<string> = [];
-  yield* Effect.forkScoped(
-    link.relay((frame) =>
-      Effect.sync(() => {
-        if (frame.type === "design-change")
-          for (const file of frame.files) {
-            if ((file.ops ?? []).length > 0) toldFiles.push(file.path);
-            for (const step of file.ops ?? []) told.push(`${step.seat}:${String(step.clock)}`);
-          }
-      }),
-    )({ writes: true, moves: true, hands: false }),
-  );
-  return { designs, told, toldFiles, project, ws, link };
-});
+/**
+ * One Mate of a project whose link relays: its designs, and every design-change it tells. `peers`:
+ * the project's other Mates as HQ names them.
+ */
+const mateWith = (peers?: Effect.Effect<ReadonlyMap<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    const ws = `${root}/Juno`;
+    yield* fs.makeDirectory(ws, { recursive: true });
+    const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
+    const disk = yield* makeDesignDisk;
+    const project = yield* Project.make({
+      home: `${ws}/app-designs`,
+      state: `${ws}/state`,
+      disk,
+      link,
+      agentDrew: () => Effect.void,
+      mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
+      ...(peers === undefined ? {} : { peers }),
+      hq: {
+        changes: Effect.succeed({ drafts: [], landings: [] }),
+        standing: () => Effect.succeed(null),
+        open: () => Effect.succeed({ _tag: "silent" }),
+        close: () => Effect.void,
+        handOverAgain: () => Effect.void,
+      },
+      branchOf: () => Effect.succeed(null),
+      personAsked: () => Effect.succeed(true),
+      askOf: () => Effect.succeed({ by: "person" as const }),
+      remote: () =>
+        Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
+    } as unknown as Parameters<typeof Project.make>[0]);
+    const designs = yield* Designs.make({
+      root: ws,
+      disk,
+      copies: Effect.succeed([]),
+      settled: Stream.never,
+      guide: Effect.succeed("x"),
+      project: { home: "app-designs", designs: project, link },
+    } as unknown as Parameters<typeof Designs.make>[0]);
+    const told: Array<string> = [];
+    const toldFiles: Array<string> = [];
+    yield* Effect.forkScoped(
+      link.relay((frame) =>
+        Effect.sync(() => {
+          if (frame.type === "design-change")
+            for (const file of frame.files) {
+              if ((file.ops ?? []).length > 0) toldFiles.push(file.path);
+              for (const step of file.ops ?? []) told.push(`${step.seat}:${String(step.clock)}`);
+            }
+        }),
+      )({ writes: true, moves: true, hands: false }),
+    );
+    return { designs, told, toldFiles, project, ws, link };
+  });
+const mate = mateWith();
 
 const layer = Layer.mergeAll(
   VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer)),
@@ -791,5 +797,113 @@ it.live(
         { since: ["Ben: the words of h1"], words: "<strong>By pi</strong>cture bent1" },
       ]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
+/**
+ * Ana draws a box; Mira, a Mate whose save this Mate never read, deletes it over the link: whom
+ * Ana's canvas is told it was, with HQ naming the project's Mates (`peers`) or not.
+ */
+const deletedByMira = (peers?: Effect.Effect<ReadonlyMap<string, string>>) =>
+  Effect.gen(function* () {
+    const { designs, link, ws } = yield* mateWith(peers);
+    const first = yield* designs.write(
+      {
+        path: PATH,
+        edits: [
+          {
+            file: "design.json",
+            base: null,
+            text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+          },
+          { file: "home.html", base: null, text: page("") },
+        ],
+      } as never,
+      ANA as never,
+    );
+    const whose: Array<string> = [];
+    yield* Effect.forkScoped(
+      Stream.runForEach(designs.subscribe(PATH), (event) =>
+        Effect.sync(() => {
+          if (event._tag === "changed")
+            for (const clash of event.clashes ?? [])
+              for (const one of clash.who) if (one.kind === "mate") whose.push(one.name);
+        }),
+      ),
+    );
+    yield* Effect.sleep("2500 millis");
+    const base =
+      first._tag === "written"
+        ? (first.files?.find((file) => file.file === "home.html")?.revision ?? null)
+        : null;
+    const act = {
+      seat: SEAT,
+      clock: 1,
+      ops: [{ op: "insert", id: `s:${SEAT}:1:0`, html: BOX, parent: "body", after: null }],
+    };
+    yield* designs.write(
+      {
+        path: PATH,
+        edits: [{ file: "home.html", base, text: page(`${BOX}\n`), steps: [act] }],
+      } as never,
+      ANA as never,
+    );
+    yield* Effect.sleep("1500 millis");
+    const left = page("");
+    yield* link.heard({
+      type: "design-change",
+      mate: "id-Mira",
+      run: "run-1",
+      design: "kettle",
+      seq: 1,
+      files: [
+        {
+          path: "home.html",
+          content: left,
+          blob: contentId(new TextEncoder().encode(left)),
+          ops: [
+            {
+              seat: "id-Mira",
+              clock: 5,
+              ops: [
+                {
+                  op: "delete",
+                  id: `s:${SEAT}:1:0`,
+                  was: BOX,
+                  ids: [`s:${SEAT}:1:0`],
+                  parent: "body",
+                  after: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as never);
+    yield* Effect.sleep("2000 millis");
+    const fs = yield* FileSystem.FileSystem;
+    const gone = !(yield* fs.readFileString(`${ws}/${PATH}/home.html`)).includes("k1");
+    return { told: [...new Set(whose)], gone };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |       yield* namedByHq(change.mate); →       yield* Effect.void;
+it.live(
+  "DG-MATENAMEDBYHQ: Ana's box deleted by Mira, a Mate whose save this Mate never read: her canvas is told it was Mira, by the name HQ gives the project's Mates; where HQ names nobody, another Mate; where HQ is slow or away nothing waits for it, the box goes and she is told it was another Mate; breaks: the first act of a Mate new to the design is told as Another Mate's, just when she most wants to know who",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        [
+          yield* deletedByMira(Effect.succeed(new Map([["id-Mira", "Mira"]]))),
+          yield* deletedByMira(),
+          // HQ slow or away: nothing waits for it, the change is taken and told without the name.
+          yield* deletedByMira(Effect.never),
+        ],
+        [
+          { told: ["Mira"], gone: true },
+          { told: ["Another Mate"], gone: true },
+          { told: ["Another Mate"], gone: true },
+        ],
+      );
+    }).pipe(Effect.provide(layer)),
   60_000,
 );
