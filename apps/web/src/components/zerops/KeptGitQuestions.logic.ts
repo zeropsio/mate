@@ -11,8 +11,21 @@ export function keptCodeLine(count: number): string | undefined {
   );
 }
 
+/** A Stage or Production Mate delivers to outside Zerops is still there when the last project goes. */
+const outsideZerops = ({ environments }: Pick<KeptGitQuestion, "environments">) =>
+  environments?.some(({ target }) => target !== "zerops") === true;
+
+/** The question itself, true of what is left. */
+export function keptCodeAsk(question: Pick<KeptGitQuestion, "appName" | "environments">): string {
+  const left = outsideZerops(question)
+    ? "no project left in Zerops"
+    : "no Mate, Stage or Production left";
+  return `${question.appName} has ${left}. Keep its code?`;
+}
+
 /** What Delete code deletes for good and what stays, said before the second press. */
-export function keptCodeConfirm(repos: KeptGitQuestion["repos"]): string {
+export function keptCodeConfirm(question: Pick<KeptGitQuestion, "repos" | "environments">): string {
+  const { repos } = question;
   const code =
     repos === undefined
       ? "any repository the project has with its history, and "
@@ -23,5 +36,8 @@ export function keptCodeConfirm(repos: KeptGitQuestion["repos"]): string {
             `the repository ${listWords(repos)} with its history, and `,
             `the repositories ${listWords(repos)} with their history, and `,
           );
-  return `Delete code permanently deletes ${code}the project's tasks, changes and releases in Mate. Repositories on GitHub and sites outside Zerops stay.`;
+  const rest = outsideZerops(question)
+    ? "tasks, changes, releases and environments"
+    : "tasks, changes and releases";
+  return `Delete code permanently deletes ${code}the project's ${rest} in Mate. Repositories on GitHub and sites outside Zerops stay.`;
 }
