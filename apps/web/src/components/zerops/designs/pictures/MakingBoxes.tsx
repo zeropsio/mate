@@ -5,7 +5,7 @@
  * it. Nothing here is the tab's own: the Mate says what is being made (`DesignSource.making`), so
  * every canvas on the design shows the same, and a closed page loses nothing.
  */
-import { newPictureEdits, newVideoEdits } from "@t3tools/shared/design/pictures";
+import { boxFitEdits, newPictureEdits, newVideoEdits } from "@t3tools/shared/design/pictures";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 import { useEffect, useRef } from "react";
 import { preferredMateTint, readMateFace } from "@t3tools/shared/mateFaces";
@@ -55,6 +55,7 @@ export function MakingBoxes() {
 /**
  * A file made for this person stands in the design: their own canvas puts it in its box, as their
  * own change, so their undo takes it out like any other; then the Mate lets it go. Once per make.
+ * A wider picture's box takes its shape in the same change (`boxFitEdits`): one undo gives both back.
  */
 function usePutsInOwn(making: ReadonlyArray<MakingBox>) {
   const store = useDesignSessionStore();
@@ -72,7 +73,10 @@ function usePutsInOwn(making: ReadonlyArray<MakingBox>) {
       done.current.add(each.id);
       const edits =
         each.kind === "picture"
-          ? newPictureEdits([element], each.file)
+          ? [
+              ...newPictureEdits([element], each.file),
+              ...(each.fit === undefined ? [] : boxFitEdits(element, each.fit)),
+            ]
           : newVideoEdits(tree, element, each.file);
       if (edits.length > 0) session.edit(each.screen, edits);
       session.madeDone(each.id, "placed");

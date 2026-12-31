@@ -1059,6 +1059,17 @@ export const DesignMadeOfferInput = Schema.Struct({ kind: MadeKind });
 export type DesignMadeOfferInput = typeof DesignMadeOfferInput.Type;
 
 /**
+ * How a box takes a wider picture made into it, said at the press, where its place is measured:
+ * the picture's `ratio`, which the box takes with it (its height follows its width), and its new
+ * `width` in pixels where it grows; without one it keeps its width and gives up height.
+ */
+export const MadeFit = Schema.Struct({
+  ratio: TrimmedNonEmptyString.check(Schema.isMaxLength(16)),
+  width: Schema.optionalKey(PositiveInt),
+});
+export type MadeFit = typeof MadeFit.Type;
+
+/**
  * A press of the Picture menu: make `kind` into the box `element` (its lasting id) of `screen`,
  * the Mate asking HQ with the presser as who asked. `from`: the design's picture it starts from.
  * A video carries the `price` its card showed; HQ refuses another.
@@ -1075,6 +1086,8 @@ export const DesignMakeInput = Schema.Struct({
   seconds: Schema.optionalKey(PositiveInt),
   price: Schema.optionalKey(Schema.Number),
   from: Schema.optionalKey(DesignFileName),
+  /** A wider picture's: how its box takes it. */
+  fit: Schema.optionalKey(MadeFit),
   writer: Schema.optionalKey(DesignWriterName),
 });
 export type DesignMakeInput = typeof DesignMakeInput.Type;
@@ -1110,6 +1123,8 @@ export const DesignMaking = Schema.Struct({
   since: NonNegativeInt,
   file: Schema.optionalKey(DesignFileName),
   failed: Schema.optionalKey(Schema.String),
+  /** A wider picture's: how its box takes it, with the file, as one change. */
+  fit: Schema.optionalKey(MadeFit),
 });
 export type DesignMaking = typeof DesignMaking.Type;
 

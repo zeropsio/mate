@@ -93,3 +93,17 @@ export const widerShapes = (
   ratios
     .filter((ratio) => ratioValue(ratio) > boxRatio * 1.01)
     .toSorted((a, b) => ratioValue(a) - ratioValue(b));
+
+/**
+ * How a box takes a wider picture of `ratio` (`MadeFit`): it keeps its height and grows in width
+ * as far as its place lets it (`room`: from its left edge to its place's right one), and where it
+ * fills its place already it keeps its width and gives up height.
+ */
+export function widerFit(
+  box: { readonly width: number; readonly height: number },
+  room: number,
+  ratio: string,
+): { readonly ratio: string; readonly width?: number } {
+  const width = Math.round(Math.min(box.height * ratioValue(ratio), room));
+  return width > Math.round(box.width) ? { ratio, width } : { ratio };
+}

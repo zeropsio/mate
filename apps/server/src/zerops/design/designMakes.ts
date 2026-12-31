@@ -16,6 +16,7 @@ import {
   type DesignMakeInput,
   type DesignMaking,
   DesignError,
+  MadeFit,
   type MadeKind,
   type MadeOffer,
 } from "@t3tools/contracts";
@@ -54,6 +55,8 @@ interface Place {
   readonly screen: string;
   readonly element: string;
   readonly by: Asker | null;
+  /** A wider picture's: how its box takes it. */
+  readonly fit?: MadeFit;
 }
 
 interface Entry {
@@ -146,6 +149,7 @@ const PlaceJson = Schema.fromJsonString(
     screen: Schema.String,
     element: Schema.String,
     by: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    fit: Schema.optionalKey(MadeFit),
   }),
 );
 const encodePlace = Schema.encodeSync(PlaceJson);
@@ -236,7 +240,12 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
       return yield* refused("This box holds no picture to start from.");
     const inputs = yield* inputOf(input.path, input.act === "new" ? undefined : from, input.kind);
     const name = madeName(madeSaid(input.act, input.words, from), input.kind, yield* options.newId);
-    const place: Place = { screen: input.screen, element: input.element, by: asker };
+    const place: Place = {
+      screen: input.screen,
+      element: input.element,
+      by: asker,
+      ...(input.fit === undefined ? {} : { fit: input.fit }),
+    };
     const accepted = yield* askOnce({
       kind: input.kind,
       act: input.act,
@@ -268,6 +277,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
               ? { kind: "mate", ...(yield* options.mate) }
               : { kind: "person", id: asker.id, name: asker.name },
           since,
+          ...(input.fit === undefined ? {} : { fit: input.fit }),
         },
       });
     return accepted;
@@ -381,6 +391,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
               ? { kind: "mate" as const, ...(yield* options.mate) }
               : { kind: "person" as const, id: place.by.id, name: place.by.name },
           since: yield* Clock.currentTimeMillis,
+          ...(place.fit === undefined ? {} : { fit: place.fit }),
         },
       } satisfies Entry;
     });
@@ -477,6 +488,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
           element: entry.making.element,
           file,
           kind: made.kind,
+          ...(entry.making.fit === undefined ? {} : { fit: entry.making.fit }),
         }),
       );
       if (placedHere._tag === "Failure" && placedHere.failure.failure === "not_now") return false;
@@ -505,6 +517,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
               ? { kind: "mate", ...(yield* options.mate) }
               : { kind: "person", id: place.by.id, name: place.by.name },
           since: Number.isFinite(since) ? since : yield* Clock.currentTimeMillis,
+          ...(place.fit === undefined ? {} : { fit: place.fit }),
         },
       });
     }

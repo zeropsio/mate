@@ -14,6 +14,7 @@ import {
   DESIGN_ASSET_MAX_BYTES,
   DESIGN_FILE_MAX_BYTES,
   DesignError,
+  type MadeFit,
   type DesignAsset,
   type DesignBringPageInput,
   type DesignBrought,
@@ -78,6 +79,7 @@ import { HttpServer } from "effect/http";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { FONT_FILE } from "@t3tools/shared/design/fonts";
 import {
+  boxFitEdits,
   newPictureEdits,
   newVideoEdits,
   pictureTargetOf,
@@ -377,6 +379,8 @@ export interface DesignsShape {
     readonly element: string;
     readonly file: string;
     readonly kind: "picture" | "video";
+    /** A wider picture's: its box takes its shape in the same write (`boxFitEdits`). */
+    readonly fit?: MadeFit;
   }) => Effect.Effect<"placed" | "gone", DesignError>;
   /** Takes a picture of a page of the web into the design's assets, its boxes inside it. */
   readonly takePicture: (
@@ -2161,6 +2165,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     readonly element: string;
     readonly file: string;
     readonly kind: "picture" | "video";
+    readonly fit?: MadeFit;
   }) {
     // Read and written apart: a write between the two refuses the base, and the box is found again.
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -2178,7 +2183,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       if (target.kind !== "box" && target.file === input.file) return "placed" as const;
       const edits =
         input.kind === "picture"
-          ? newPictureEdits([found.node], input.file)
+          ? [
+              ...newPictureEdits([found.node], input.file),
+              ...(input.fit === undefined ? [] : boxFitEdits(found.node, input.fit)),
+            ]
           : newVideoEdits(found.tree, found.node, input.file);
       let next = text;
       for (const edit of edits) {

@@ -39,6 +39,7 @@ import {
   pictureRoute,
   type PictureAct,
   type PictureRoute,
+  widerFit,
 } from "./pictures.logic";
 
 /** The Mate's picture acts by their act's id: the ones a route decides who draws. */
@@ -284,15 +285,22 @@ function MadeSurface({
     const box = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
     return box === undefined ? "1:1" : nearestRatio(box.width, box.height);
   });
-  // The box as measured: what a wider picture is wider than.
+  // The box as measured, and the room its place leaves it from its left edge: what a wider picture
+  // is wider than, and how far the box grows with it (`widerFit`).
   const measured = useDesignSession((s) => {
     if (s.selection.kind !== "nodes" || s.selection.nodes.length !== 1) return "";
-    const own = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
-    return own === undefined || !(own.height > 0)
-      ? ""
-      : `${String(own.width)} ${String(own.height)}`;
+    const node = s.selection.nodes[0]!;
+    const boxes = s.boxes.get(s.selection.screen);
+    const own = boxes?.[node];
+    if (own === undefined || !(own.height > 0)) return "";
+    const tree = s.tree(s.selection.screen);
+    const parent = tree?.nodes.get(node)?.parent ?? null;
+    const place = parent === null ? undefined : boxes?.[parent];
+    const right =
+      place === undefined ? (tree?.head.width ?? own.x + own.width) : place.x + place.width;
+    return `${String(own.width)} ${String(own.height)} ${String(Math.max(own.width, right - own.x))}`;
   });
-  const [boxWidth, boxHeight] = measured === "" ? [] : measured.split(" ").map(Number);
+  const [boxWidth, boxHeight, room] = measured === "" ? [] : measured.split(" ").map(Number);
   // The box by its lasting id: the Mate finds it there however the page moved meanwhile.
   const box = useDesignSession((s) =>
     s.selection.kind !== "nodes" || s.selection.nodes.length !== 1
@@ -341,6 +349,11 @@ function MadeSurface({
                     act: ask.kind === "video" || ask.act === "alive" ? "video" : ask.act,
                     screen,
                     element,
+                    ...(ask.act === "wider" && boxWidth !== undefined
+                      ? {
+                          fit: widerFit({ width: boxWidth, height: boxHeight! }, room!, ask.ratio),
+                        }
+                      : {}),
                   })
                   .then((failure) => {
                     if (failure === null) onClose();

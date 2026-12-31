@@ -98,6 +98,30 @@ export function newPictureEdits(
   });
 }
 
+/**
+ * What a box takes with a wider picture made into it (`MadeFit`): the picture's shape, its height
+ * following its width (whatever held it: a height, an aspect class), and its new width where it
+ * grows; where it keeps its width (a `w-full` box, one that fills its place) it gives up height.
+ */
+export function boxFitEdits(
+  node: ScreenNode,
+  fit: { readonly ratio: string; readonly width?: number },
+): ReadonlyArray<ScreenEdit> {
+  const [w, h] = fit.ratio.split(":").map(Number);
+  if (!(w! > 0) || !(h! > 0)) return [];
+  return [
+    {
+      kind: "style",
+      nodes: [node.id],
+      set: {
+        "aspect-ratio": `${String(w)} / ${String(h)}`,
+        height: "auto",
+        ...(fit.width === undefined ? {} : { width: `${String(fit.width)}px` }),
+      },
+    },
+  ];
+}
+
 /** A video's element as a box gets it: filling the box, playing muted on a loop as a page's own does. */
 const videoHtml = (file: string, className: string, poster: string | null) =>
   `<video class="${className}" src="${file}"${poster === null ? "" : ` poster="${poster}"`} autoplay muted loop playsinline></video>`;

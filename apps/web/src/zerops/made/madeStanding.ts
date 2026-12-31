@@ -30,6 +30,14 @@ export interface MakingBox {
   readonly since: number;
   readonly file?: string;
   readonly failed?: string;
+  /** A wider picture's: how its box takes it (`MadeFit`, `boxFitEdits`). */
+  readonly fit?: BoxFit;
+}
+
+/** How a box takes a wider picture (`MadeFit`): its ratio, and its new width where it grows. */
+export interface BoxFit {
+  readonly ratio: string;
+  readonly width?: number;
 }
 
 export const PROVIDER_NAMES: Readonly<Record<KeyProvider, string>> = {
@@ -315,6 +323,7 @@ export interface MakerPresses {
     readonly ratio: string;
     readonly seconds?: number;
     readonly price?: number;
+    readonly fit?: BoxFit;
   }) => Promise<MakeRefused | null>;
   readonly saveKey: (
     kind: CardKind,
