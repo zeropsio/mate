@@ -44,6 +44,12 @@ export const openBrowsers: Projection<string, readonly HqOpenBrowser[] | null> =
   equals: sameValue,
 };
 
+type Listed = HqBrowsers["browsers"][number];
+
+/** When it was signed out, while it has not come back since. */
+const signedOutSince = ({ signedOutAt, lastUsedAt }: Listed) =>
+  signedOutAt && Date.parse(signedOutAt) >= Date.parse(lastUsedAt) ? signedOutAt : undefined;
+
 export function browsersView(
   list: HqBrowsers | null,
   live: readonly HqNewBrowser[] | null,
@@ -55,19 +61,15 @@ export function browsersView(
       : list.known
         ? "known"
         : "new";
-  const rows = (live && list ? list.browsers : []).map(
-    ({ id, name, known, firstUsedAt, lastUsedAt, signedOutAt }) => ({
-      id,
-      name,
-      known,
-      firstUsedAt,
-      lastUsedAt,
-      /** Present while it has not come back since. */
-      signedOutAt:
-        signedOutAt && Date.parse(signedOutAt) >= Date.parse(lastUsedAt) ? signedOutAt : undefined,
-      own: claims !== "unread" && id === list?.this,
-    }),
-  );
+  const rows = (live && list ? list.browsers : []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    known: row.known,
+    firstUsedAt: row.firstUsedAt,
+    lastUsedAt: row.lastUsedAt,
+    signedOutAt: signedOutSince(row),
+    own: claims !== "unread" && row.id === list?.this,
+  }));
   const here = list?.browsers.find((row) => row.id === list.this);
   const pending = new Map(live?.map((row) => [row.id, row.code]));
   const own =
@@ -78,9 +80,12 @@ export function browsersView(
     claims !== "known" || !list
       ? []
       : list.browsers
-          .flatMap(({ id, known, key, number, code, name, firstUsedAt }) => {
+          .flatMap((row) => {
+            const { id, known, key, number, code, name, firstUsedAt } = row;
             if (id === list.this || known || pending.get(id) !== code || !key || !number || !code)
               return [];
+            // A signed-out browser can show its code nowhere.
+            if (signedOutSince(row)) return [];
             return [{ id, name, code, key, number, firstUsedAt }];
           })
           .sort((a, b) => Date.parse(b.firstUsedAt) - Date.parse(a.firstUsedAt));
