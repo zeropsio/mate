@@ -126,7 +126,7 @@ const cardAsk = (view: ConversationView): ViewRequest | undefined =>
 
 /**
  * A helper's ask after the run that started it ended: the only approval or question the agent
- * waits on that outlives its run (one asked by message is answered by a message, never waited on).
+ * waits on that outlives its run (one asked by message waits on the person, `waitedOn`).
  */
 const helperWaitsOn = (request: ViewRequest): boolean =>
   request.answerable &&

@@ -53,6 +53,8 @@ const IN_THE_WAY =
   '  elif [ -d "$p" ] && [ ! -L "$p" ]; then [ -n "$(git ls-files --others -- ":(literal)$p" | head -n 1)" ] || continue\n' +
   '  elif stands "$p"; then ! held "$to" "$p" || continue\n' +
   "  else continue; fi\n" +
+  // A merge writes only what the other side changed: a file this side stopped tracking stays.
+  '  [ -z "$base" ] || ! git diff --quiet "$base" "$to" -- ":(literal)$p" || continue\n' +
   "  printf '\\t%s\\n' \"$at\"\n";
 
 /**
@@ -64,15 +66,15 @@ export const wayClear = (
   to: string | ShellVariable,
   how: "move" | "merge" = "move",
 ): string =>
-  `( cd ${root(at)} && names=$(mktemp) || exit 1\n` +
+  `( cd ${root(at)} && base= && names=$(mktemp) || exit 1\n` +
   "  trap 'rm -f \"$names\"' EXIT\n" +
   (how === "merge"
     ? // Git before 2.38 writes no merge's tree; the other side names every file the merge can bring.
       `  if git merge-tree --write-tree HEAD ${word(to)} > "$names" 2>/dev/null || [ "$?" = 1 ]; then read -r tree < "$names" || exit 1\n` +
-      `  else tree=${word(to)}; fi\n`
+      `  else tree=${word(to)}; base=$(git merge-base HEAD ${word(to)}) || base=; fi\n`
     : `  tree=${word(to)}\n`) +
   '  git diff -z --name-only --no-renames --diff-filter=A HEAD "$tree" > "$names" || exit 1\n' +
-  `  taken=$(${eachPath(["to"], IN_THE_WAY, ['"$tree"'])} < "$names") || exit 1\n` +
+  `  taken=$(${eachPath(["to", "base"], IN_THE_WAY, ['"$tree"', '"$base"'])} < "$names") || exit 1\n` +
   '  [ -n "$taken" ] || exit 0\n' +
   "  printf 'error: The following untracked working tree files would be overwritten by merge:\\n%s\\nPlease move or remove them first.\\n' \"$(printf '%s\\n' \"$taken\" | sort -u)\" >&2; exit 1 )";
 

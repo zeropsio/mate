@@ -365,6 +365,35 @@ const cells: ReadonlyArray<Cell> = [
     }),
   },
   {
+    // The merge's tree says this itself; without one, what the sides share does.
+    id: "MERGEIN-OLDGIT-UNTRACKED",
+    state:
+      "file the copy stopped tracking and keeps, unchanged in your tree, Git writes no merge's tree",
+    event: "your tree is merged into a copy",
+    answer: "merged, mine",
+    play: Effect.gen(function* () {
+      const w = yield* seated;
+      w.fault("old-git");
+      w.git("-C", COPY, "rm", "-q", "--cached", "a.txt");
+      w.git(
+        "-C",
+        COPY,
+        "-c",
+        "user.name=Zerops Mate Crew",
+        "-c",
+        "user.email=crew@zerops.io",
+        "commit",
+        "-qm",
+        "no longer tracked",
+      );
+      w.rows.set("ada", { ...w.rows.get("ada")!, recordedTip: w.git("rev-parse", BRANCH) });
+      w.put(`${COPY}/a.txt`, "mine\n");
+      w.commit({ "note.txt": "theirs\n" }, "main moved");
+      const answer = yield* said(w.integration.mergeIn(KEY));
+      return `${answer.split(":")[0]}, ${w.read(`${COPY}/a.txt`).trim()}`;
+    }),
+  },
+  {
     id: "MERGEIN-OLDGIT-CLEAR",
     state: "nothing in the way, Git writes no merge's tree",
     event: "your tree is merged into a copy",
