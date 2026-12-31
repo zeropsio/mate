@@ -12,6 +12,11 @@ export type ReadPlace =
   | { readonly kind: "selector"; readonly selector: string }
   /** A component's file read: where its page uses it first. */
   | { readonly kind: "part"; readonly part: string }
+  /**
+   * Where a write that runs will land, by its own words: the texts it replaces, then the names,
+   * ids and headings it names, strongest first; the first that stands on the page is the place.
+   */
+  | { readonly kind: "near"; readonly words: ReadonlyArray<string> }
   | { readonly kind: "whole" };
 
 const WHOLE: ReadPlace = { kind: "whole" };
@@ -93,4 +98,63 @@ export function readPlaceOf(item: Extract<Item, { kind: "call" }>, file: string)
     return shellPlace(command, file);
   }
   return null;
+}
+
+/** A string literal as a script spells it: its escapes read, so it matches the file's text. */
+const unescaped = (text: string): string =>
+  text.replace(/\\(n|t|"|'|\\|\/)/gu, (_, char: string) =>
+    char === "n" ? "\n" : char === "t" ? "\t" : char,
+  );
+
+/** A text and its first line, each long enough to say where: the whole first, as it is exact. */
+const andFirstLine = (text: string): ReadonlyArray<string> => {
+  const first = text
+    .split("\n")
+    .find((line) => line.trim().length >= 4)
+    ?.trim();
+  return [text, ...(first === undefined || first === text ? [] : [first])].filter(
+    (one) => one.trim().length >= 4,
+  );
+};
+
+/** What a sed substitution looks for, as plain text: up to its first sign that is no letter. */
+const sedLiteral = (pattern: string): string =>
+  (/^(?:\\.|[^.*[\]^$+?(){}|\\])+/u.exec(pattern)?.[0] ?? "").replace(/\\(.)/gu, "$1");
+
+/**
+ * Where a call that writes a page will land, as its own words say, while it runs: the texts it
+ * replaces (an edit's old text, a script's `.replace('…'`, a `sed s/…/`), then the names, ids and
+ * headings its words carry. A call that writes the page whole (a Write, `cat >`) says no place in
+ * it: its walk does. Null where its words say none. Which of them stands on the page is the page's
+ * to say (`readNode`), never guessed here. Pure.
+ */
+export function writePlaceOf(item: Extract<Item, { kind: "call" }>): ReadPlace | null {
+  const shows = item.shows ?? {};
+  const input = record(shows.input) ?? {};
+  const words: Array<string> = [];
+  const old = typeof input.old_string === "string" ? input.old_string : input.oldString;
+  if (typeof old === "string") words.push(...andFirstLine(old));
+  for (const edit of Array.isArray(input.edits) ? input.edits : []) {
+    const one = record(edit)?.old_string;
+    if (typeof one === "string") words.push(...andFirstLine(one));
+  }
+  if (item.step === "edit" && words.length === 0) return null;
+  const command =
+    typeof shows.command === "string"
+      ? shows.command
+      : typeof item.input === "string"
+        ? item.input
+        : "";
+  if (/\bcat\s*>\s*\S+\.html?\b|\btee\s+\S+\.html?\b/u.test(command)) return null;
+  for (const found of command.matchAll(/\.replace\(\s*r?('''|"""|'|")([\s\S]+?)(?<!\\)\1\s*,/gu))
+    words.push(...andFirstLine(unescaped(found[2]!)));
+  for (const found of command.matchAll(/\bsed\s+(?:-\w+\s+)*['"]?s([/|#])((?:\\.|(?!\1).)+)\1/gu)) {
+    const literal = sedLiteral(found[2]!);
+    if (literal.length >= 4) words.push(literal);
+  }
+  for (const found of command.matchAll(/\b(data-name|id)=(\\?["'])([^"'\\]{1,80})\2/gu))
+    words.push(`${found[1]!}="${found[3]!}"`);
+  for (const found of command.matchAll(/<h[1-6]\b[^>]*>([^<]{3,80})</gu))
+    words.push(`>${found[1]!.trim()}<`);
+  return words.length === 0 ? null : { kind: "near", words: [...new Set(words)] };
 }

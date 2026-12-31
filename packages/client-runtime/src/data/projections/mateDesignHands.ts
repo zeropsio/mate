@@ -47,7 +47,10 @@ export interface MateDesignHand {
   readonly screen: string | null;
   /** Its last touch was a look at the screen (its address), not a write. */
   readonly looking: boolean;
-  /** Where on its screen its last call read (`ReadPlace`); absent after a write or none. */
+  /**
+   * Where on its screen its last call reads (`ReadPlace`), or where its write lands while it runs;
+   * absent after a write or none.
+   */
   readonly reading?: ReadPlace;
   /** What a subagent was started for, in its words ("Home · V2"): it may name its screen. */
   readonly words: string | null;

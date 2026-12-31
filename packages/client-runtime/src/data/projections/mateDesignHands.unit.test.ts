@@ -613,3 +613,46 @@ it("PJ-DESIGNTURNREAD: A turn whose call read the design is at work in it from t
     ],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | item.state === "running" && writesDesign(item) ? writePlaceOf(item) : null; → writesDesign(item) ? writePlaceOf(item) : null;
+it("PJ-DESIGNWRITEPLACE: While a write runs its hand says where it will land by the write's own words: the text a script's replace or a sed substitution or an edit replaces, then the names and headings it carries; a write of the page whole says no place, and once a write ends its place is gone, its walk saying where it went; breaks: a subagent's pointer waits at the page's corner while its python script rewrites the reviews section", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const page = "/var/www/app/design/checkout/home.html";
+  const placeOf = (patch: Partial<Extract<Item, { kind: "call" }>>) =>
+    designWriters({
+      row,
+      items: [callItem("mine/r/1", 1, { state: "running", ...patch })],
+      path: key.path,
+      root: key.root,
+    })[0]?.reading ?? null;
+  const command = (words: string) => placeOf({ shows: { command: words } });
+  expect([
+    command(
+      `python3 - <<'PY'\np='${page}'\ns=open(p).read()\ns=s.replace('<h2>Reviews</h2>', '<h2>What guests say</h2>')\nopen(p,'w').write(s)\nPY`,
+    ),
+    command(`sed -i 's/Sleep under the sky/Wake under the sky/' ${page}`),
+    placeOf({
+      step: "edit",
+      tool: { name: "Edit" },
+      input: page,
+      shows: {
+        input: { file_path: page, old_string: "<p>Two nights\nfrom 90</p>", new_string: "" },
+      },
+    }),
+    command(
+      `python3 - <<'PY'\nimport re\np='${page}'\ns=re.sub(r'<section data-name="Map">.*?</section>', '', open(p).read(), flags=re.S)\nopen(p,'w').write(s)\nPY`,
+    ),
+    command(`cat > ${page} <<'EOF'\n<h1>Lumi</h1>\nEOF`),
+    placeOf({ state: "done", shows: { command: `sed -i 's/Sleep under the sky/Wake/' ${page}` } }),
+  ]).toEqual([
+    { kind: "near", words: ["<h2>Reviews</h2>", ">Reviews<", ">What guests say<"] },
+    { kind: "near", words: ["Sleep under the sky"] },
+    { kind: "near", words: ["<p>Two nights\nfrom 90</p>", "<p>Two nights"] },
+    { kind: "near", words: ['data-name="Map"'] },
+    null,
+    null,
+  ]);
+});

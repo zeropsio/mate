@@ -8,7 +8,7 @@ import type { ConversationRow, Item } from "@t3tools/contracts";
 import { COPIES_FOLDER, DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
 
 import { extractChangedFiles } from "../work-log/activityNormalization.ts";
-import { readPlaceOf, type ReadPlace } from "./designReadPlace.ts";
+import { readPlaceOf, writePlaceOf, type ReadPlace } from "./designReadPlace.ts";
 import { subagentName } from "./subagentName.ts";
 
 /**
@@ -269,7 +269,10 @@ export interface DesignWriter {
   readonly helper: { readonly index: number; readonly words: string | null } | null;
   readonly screen: string | null;
   readonly looking: boolean;
-  /** Where on its screen its last call read, as the call says; null after a write or none. */
+  /**
+   * Where on its screen its last call reads, as the call says, or where its write lands while that
+   * write runs (`writePlaceOf`); null after a write or none.
+   */
   readonly reading: ReadPlace | null;
   /** It writes the design in another copy of the code. */
   readonly copy: boolean;
@@ -291,6 +294,10 @@ export interface DesignWriter {
 }
 
 const NO_WRITERS: ReadonlyArray<DesignWriter> = [];
+
+/** Where a write lands, by its words, only while it runs: once it ends, its walk says where it went. */
+const placeWhileWrites = (item: Extract<Item, { kind: "call" }>): ReadPlace | null =>
+  item.state === "running" && writesDesign(item) ? writePlaceOf(item) : null;
 const NONE: ReadonlySet<string> = new Set();
 
 /**
@@ -388,12 +395,18 @@ export function designWriters({
       const own = designScreenOf(changed, path, root);
       const screen = own ?? designScreenInCopy(changed, path);
       if (screen !== null)
-        last.set(writer, { item, screen, own: own !== null, look: false, reading: null });
+        last.set(writer, {
+          item,
+          screen,
+          own: own !== null,
+          look: false,
+          reading: placeWhileWrites(item),
+        });
     }
     // A shell write or a patch names its file only in its words; a look, the screen's address.
     const touched = designScreensNamed(callWords(item), path, root).at(-1);
     if (touched !== undefined && last.get(writer)?.item !== item) {
-      const reading = readPlaceOf(item, touched.screen);
+      const reading = readPlaceOf(item, touched.screen) ?? placeWhileWrites(item);
       const part = /^parts\/([\w.-]+)\.html?$/u.exec(touched.screen)?.[1];
       const was = last.get(writer);
       // A component read while it draws a page: where that page uses it.

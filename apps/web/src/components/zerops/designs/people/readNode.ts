@@ -1,7 +1,8 @@
 /**
  * The element of a page an agent's read stands for (`ReadPlace`): the first element that starts on
  * the lines it reads (else the one those lines lie in), the one holding the first match of the
- * words it searched for, the first the look's selector matches, a component's first use. Null for
+ * words it searched for, the first the look's selector matches, a component's first use, the one
+ * holding the first of a running write's words that stands on the page. Null for
  * a read of the page whole, or a place the page no longer holds: nothing is guessed. Pure.
  */
 import type { NodeId, ScreenNode, ScreenTree } from "@t3tools/shared/design/model";
@@ -99,5 +100,15 @@ export function readNode(
     }
     case "part":
       return inOrder(tree).find((node) => node.tag === `x-${place.part}`)?.id ?? null;
+    case "near": {
+      // The first of its words that stands on the page, strongest first: a section new to it
+      // stands nowhere yet.
+      for (const words of place.words) {
+        const at = text.indexOf(words);
+        const node = at < 0 ? null : holding(tree, at);
+        if (node) return node.id;
+      }
+      return null;
+    }
   }
 }
