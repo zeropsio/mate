@@ -110,6 +110,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, homeWritten, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { onChatAccount } from "./chatAccount.ts";
 import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
@@ -207,6 +208,7 @@ import {
   copyBeingRemoved,
   isCopyUnread,
   keepsCopy,
+  runningRun,
 } from "./state.ts";
 
 /** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
@@ -1716,13 +1718,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               definition = {
                 ...definition,
                 // The old agent's model and effort are no other's: the new login's defaults stand.
-                members: definition.members.map((spec) => {
-                  const move = moves.find((each) => each.handle === spec.handle);
-                  if (move === undefined || current.members[move.handle]?.login === move.login)
-                    return spec;
-                  const { model: _model, effort: _effort, ...rest } = spec;
-                  return { ...rest, login: move.login };
-                }),
+                members: yield* Effect.forEach(definition.members, (spec) =>
+                  Effect.gen(function* () {
+                    const move = moves.find((each) => each.handle === spec.handle);
+                    const was = current.members[spec.handle]?.login;
+                    if (move === undefined || was === undefined || was === move.login) return spec;
+                    const [from, to] = [yield* agentOf(was), yield* agentOf(move.login)];
+                    if (from !== undefined && from.driver === to?.driver)
+                      return { ...spec, login: move.login };
+                    const { model: _model, effort: _effort, ...rest } = spec;
+                    return { ...rest, login: move.login };
+                  }),
+                ),
               };
               for (const login of new Set(moves.map((move) => move.login))) {
                 if ((yield* agentOf(login)) === undefined)
@@ -1894,13 +1901,66 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
 
+        /**
+         * The crew's crewmates on the accounts a run spends now (`onChatAccount`), saved as *Runs
+         * on* is, before the press that begins the run or goes on with it. Nothing moves to an
+         * account whoever presses may not spend, and the press is judged as it would have been.
+         */
+        const toChatAccount = (press: CrewCommand, principal: CrewPressPrincipal) =>
+          Effect.gen(function* () {
+            const current = yield* state;
+            // A run that works already is not begun or gone on with: the press is refused.
+            if (
+              press._tag !== "apply" &&
+              (current.applied === null || runningRun(current) !== undefined)
+            )
+              return;
+            const from =
+              press._tag === "start"
+                ? press.from
+                : press._tag === "apply"
+                  ? press.start?.from
+                  : current.run?.from;
+            const parsed = yield* home.load(crewId);
+            if (parsed.definition === undefined || parsed.issues.length > 0) return;
+            const chat = (yield* engine.conversations).views
+              .map(engineShellOf)
+              .find((shell) => shell.id === from?.conversationId);
+            const moved = onChatAccount(
+              parsed.definition,
+              yield* instances.providers,
+              chat?.modelSelection.instanceId,
+            );
+            if (moved === null || (yield* admitAt(moved.logins, principal)) !== null) return;
+            const files = yield* home.read(crewId);
+            yield* home.write(
+              crewId,
+              renderCrewHome(moved.definition).filter((file) => file.path === CREWMATES_FILE),
+            );
+            // An Apply reads the home itself.
+            const lead = moved.definition.members[0];
+            if (press._tag === "apply" || lead === undefined) return;
+            yield* runCommand(
+              { _tag: "jobSave", handle: lead.handle, apply: "fresh" },
+              principal,
+            ).pipe(Effect.tapError(() => home.write(crewId, files).pipe(Effect.ignore)));
+          });
+
         /** `shown`: the pictures the Mate's own words go with, kept already (`keepPictures`). */
         const command = (
           press: CrewCommand,
           principal: CrewPressPrincipal,
           shown?: ReadonlyArray<ChatAttachment>,
         ) => {
-          const act = runWithStartGate(press, principal, shown);
+          const run = runWithStartGate(press, principal, shown);
+          if (press._tag === "start" || press._tag === "resume")
+            return Semaphore.withPermits(
+              homeWrites,
+              1,
+            )(toChatAccount(press, principal)).pipe(Effect.andThen(run));
+          const act = startsRun(press)
+            ? toChatAccount(press, principal).pipe(Effect.andThen(run))
+            : run;
           const homeShared =
             press._tag === "apply" ||
             press._tag === "removeCrew" ||

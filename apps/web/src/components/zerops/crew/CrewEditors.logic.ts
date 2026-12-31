@@ -36,11 +36,14 @@ interface CrewLoginOption extends CrewLogin {
  * The logins a crewmate may run on: every installed, enabled one whose agent
  * carries the crew's rules (`threadProfile`). The lead hands out and lands
  * the work with the crew tools, so it is offered only an agent that hosts them.
+ * Where an agent has several accounts here, each is called by its address.
  */
 export function crewLoginOptions(
   providers: ReadonlyArray<ServerProvider>,
   lead: boolean,
 ): ReadonlyArray<CrewLoginOption> {
+  const several = (driver: ServerProvider["driver"]) =>
+    providers.filter((provider) => provider.enabled && provider.driver === driver).length > 1;
   return providers.flatMap((provider) => {
     const profile = provider.threadProfile;
     if (!provider.enabled || !provider.installed || profile === undefined) return [];
@@ -50,7 +53,10 @@ export function crewLoginOptions(
     return [
       {
         id: provider.instanceId,
-        label: provider.displayName ?? provider.instanceId,
+        label:
+          (several(provider.driver) ? provider.auth.email : undefined) ??
+          provider.displayName ??
+          provider.instanceId,
         ...(agent === undefined ? {} : { agent }),
         tools: profile.tools,
       },

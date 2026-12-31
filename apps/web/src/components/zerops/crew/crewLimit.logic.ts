@@ -43,13 +43,15 @@ export function crewOpenLogins(
   runnable: (instanceId: ServerProvider["instanceId"]) => boolean,
   nowMs: number,
 ): ReadonlyArray<CrewOpenLogin> {
-  return crewLoginOptions(
-    providers.filter(
-      (provider) =>
-        runnable(provider.instanceId) && crewLoginLimitedUntil(provider, nowMs) === null,
-    ),
-    false,
+  const open = new Set<string>(
+    providers
+      .filter(
+        (provider) =>
+          runnable(provider.instanceId) && crewLoginLimitedUntil(provider, nowMs) === null,
+      )
+      .map((provider) => provider.instanceId),
   );
+  return crewLoginOptions(providers, false).filter((login) => open.has(login.id));
 }
 
 type Seat = Pick<Crewmate, "handle" | "displayName" | "kind" | "login">;
@@ -57,8 +59,9 @@ type Seat = Pick<Crewmate, "handle" | "displayName" | "kind" | "login">;
 /**
  * How the work a usage-limit row holds can go on, from the logins open now. The row is its
  * login's, and holds every crewmate on it (`limit.handles`; an older server's row, its `handle`
- * alone). Each crewmate moves to the first other login it may run on (`moves`: a lead's must host
- * the crew tools, and a login this crew holds too is no way on); its own login goes on once its
+ * alone). Each crewmate moves to the first other login it may run on, another account of its own
+ * agent before another agent (`moves`: a lead's must host the crew tools, and a login this crew
+ * holds too is no way on); its own login goes on once its
  * plan has room again (`again`, where its plan refused a turn), or past the run's usage stop
  * (`pastStop`, where it reached that stop). Never the same agent while its plan is used up. `null`
  * for a row that is no usage limit.
@@ -91,10 +94,11 @@ export function crewLimitWays(
     login: limit.login,
     mates,
     moves: mates.flatMap((mate) => {
-      const to = open.find(
+      const others = open.filter(
         (login) =>
           login.id !== limit.login && !held.has(login.id) && (mate.kind !== "lead" || login.tools),
       );
+      const to = others.find((login) => login.agent === mate.login.agent) ?? others[0];
       return to === undefined ? [] : [{ mate, to }];
     }),
     again: limit.stop === undefined && open.some((login) => login.id === limit.login),
