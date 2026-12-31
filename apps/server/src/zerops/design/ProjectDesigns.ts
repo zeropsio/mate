@@ -1047,6 +1047,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const running = new Map<string, Map<string, ReadonlySet<string>>>();
   /** The saved web pages an agent was told of (`savedWebPage`), by copy, design, file and contents. */
   const webTold = new Set<string>();
+  /**
+   * One copy's take-in as a new design (`takeInNew`) and its going (`dropCopy`), one at a time: a
+   * sweep at another's words waits for a take-in its call's end is running, and then finds the copy
+   * recorded, never takes the same folder in again under a free name. Taken before the design's own
+   * lock, never inside it.
+   */
+  const copyLocked = (conversation: string, name: string) =>
+    disk.lockOf(copyFolderOf(conversation, name)).withPermits(1);
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -1269,69 +1277,76 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * design whose record this start could not read keeps its copies.
    */
   const dropCopy = (conversation: string, name: string, goes: CopyGoes) =>
-    disk
-      .lockOf(folderOf(name))
-      .withPermits(1)(
-        Effect.gen(function* () {
-          const folder = copyFolderOf(conversation, name);
-          const record = settledHere(name) ?? (yield* recordOf(name));
-          if (unknown.has(name) || !goes(conversation, record.copies?.[conversation]?.named))
-            return;
-          if (record.copies?.[conversation] !== undefined) {
-            if (yield* fs.exists(folder)) {
-              yield* takeCopy(conversation, name, true);
-              // Only a copy whose every file was taken goes: one that did not read, or that holds
-              // what its record does not say, stays until a later look takes it.
-              const left = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation];
-              const held = yield* readFolder(folder);
-              // A page left with nothing in it holds nothing to lose (`unfinishedWrite`).
-              const untaken =
-                held === null || left === undefined
-                  ? []
-                  : yield* Effect.filter(
-                      [...new Set([...held.files.keys(), ...Object.keys(left.files)])].filter(
-                        (file) => (held.files.get(file) ?? null) !== (left.files[file]?.id ?? null),
-                      ),
-                      (file) =>
-                        !held.files.has(file) || !isDesignTextFile(file)
-                          ? Effect.succeed(true)
-                          : Effect.map(
-                              fs.readFileString(path.join(folder, file)),
-                              (text) => !unfinishedWrite(file, text, left.files[file]),
-                            ),
-                    );
-              if ((held?.unread.size ?? 0) > 0 || untaken.length > 0)
-                return yield* Effect.logWarning(
-                  "A left copy holds a write not taken yet: it stays until it is",
-                  { design: name, conversation },
-                );
+    copyLocked(
+      conversation,
+      name,
+    )(
+      disk
+        .lockOf(folderOf(name))
+        .withPermits(1)(
+          Effect.gen(function* () {
+            const folder = copyFolderOf(conversation, name);
+            const record = settledHere(name) ?? (yield* recordOf(name));
+            if (unknown.has(name) || !goes(conversation, record.copies?.[conversation]?.named))
+              return;
+            if (record.copies?.[conversation] !== undefined) {
+              if (yield* fs.exists(folder)) {
+                yield* takeCopy(conversation, name, true);
+                // Only a copy whose every file was taken goes: one that did not read, or that holds
+                // what its record does not say, stays until a later look takes it.
+                const left = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation];
+                const held = yield* readFolder(folder);
+                // A page left with nothing in it holds nothing to lose (`unfinishedWrite`).
+                const untaken =
+                  held === null || left === undefined
+                    ? []
+                    : yield* Effect.filter(
+                        [...new Set([...held.files.keys(), ...Object.keys(left.files)])].filter(
+                          (file) =>
+                            (held.files.get(file) ?? null) !== (left.files[file]?.id ?? null),
+                        ),
+                        (file) =>
+                          !held.files.has(file) || !isDesignTextFile(file)
+                            ? Effect.succeed(true)
+                            : Effect.map(
+                                fs.readFileString(path.join(folder, file)),
+                                (text) => !unfinishedWrite(file, text, left.files[file]),
+                              ),
+                      );
+                if ((held?.unread.size ?? 0) > 0 || untaken.length > 0)
+                  return yield* Effect.logWarning(
+                    "A left copy holds a write not taken yet: it stays until it is",
+                    { design: name, conversation },
+                  );
+              }
+              const now = settledHere(name) ?? (yield* recordOf(name));
+              yield* keepRecord(name, {
+                ...now,
+                copies: Object.fromEntries(
+                  Object.entries(now.copies ?? {}).filter(([one]) => one !== conversation),
+                ),
+              });
             }
-            const now = settledHere(name) ?? (yield* recordOf(name));
-            yield* keepRecord(name, {
-              ...now,
-              copies: Object.fromEntries(
-                Object.entries(now.copies ?? {}).filter(([one]) => one !== conversation),
-              ),
-            });
-          }
-          copyWatches.drop(folder);
-          yield* fs.remove(folder, { recursive: true }).pipe(Effect.ignore);
-          for (const above of [path.dirname(folder), path.dirname(path.dirname(folder))]) {
-            const left = yield* fs.readDirectory(above).pipe(Effect.option);
-            if (Option.isSome(left) && left.value.length === 0)
-              yield* fs.remove(above, { recursive: true }).pipe(Effect.ignore);
-          }
-        }),
-      )
-      .pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("A conversation's copy of a design could not go", {
-            design: name,
-            conversation,
-            cause,
+            copyWatches.drop(folder);
+            yield* fs.remove(folder, { recursive: true }).pipe(Effect.ignore);
+            for (const above of [path.dirname(folder), path.dirname(path.dirname(folder))]) {
+              const left = yield* fs.readDirectory(above).pipe(Effect.option);
+              if (Option.isSome(left) && left.value.length === 0)
+                yield* fs.remove(above, { recursive: true }).pipe(Effect.ignore);
+            }
           }),
+        )
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A conversation's copy of a design could not go", {
+              design: name,
+              conversation,
+              cause,
+            }),
+          ),
         ),
-      );
+    );
+
   /** Every copy that `goes` says of, whether its folder stands or only a record says of it. */
   const copiesGo = (goes: CopyGoes) =>
     Effect.gen(function* () {
@@ -1389,62 +1404,74 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * and taken there as one written whole; from then on that folder is its copy. True where it was.
    */
   const takeInNew = (conversation: string, name: string) =>
-    Effect.gen(function* () {
-      const from = copyFolderOf(conversation, name);
-      const held = yield* readFolder(from);
-      const texts = [...(held?.files.keys() ?? [])].filter(isDesignTextFile);
-      if (held === null || held.unread.size > 0 || texts.length === 0) return false;
-      const record = recorded.get(name) ?? (yield* recordOf(name));
-      const known = yield* designKnown(name);
-      if (known && record.copies?.[conversation] !== undefined) return false;
-      const to = known
-        ? freeName(
-            name,
-            new Set([
-              ...recorded.keys(),
-              ...(yield* fs.readDirectory(designs)).filter(isDesignName),
-            ]),
-          )
-        : name;
-      yield* disk.lockOf(folderOf(to)).withPermits(1)(
-        Effect.gen(function* () {
-          for (const file of held.files.keys()) {
-            yield* fs.makeDirectory(path.dirname(path.join(folderOf(to), file)), {
-              recursive: true,
-            });
-            yield* fs.copyFile(path.join(from, file), path.join(folderOf(to), file));
-          }
-          yield* tell(
-            to,
-            yield* writesOf(to, yield* recordOf(to), texts),
-            false,
-            yield* options.link.live,
-          );
-        }),
-      );
-      if (to !== name) yield* fs.rename(from, copyFolderOf(conversation, to));
-      yield* disk.lockOf(folderOf(to)).withPermits(1)(putIn(to, conversation));
-      const copy = yield* readFolder(copyFolderOf(conversation, to));
-      if (copy !== null) copyWatches.add(copy.folders);
-      owe({ wrote: yield* Clock.currentTimeMillis });
-      yield* Effect.logInfo("A design a conversation made in its copies' folder is the project's", {
-        design: to,
-        made: name,
-        conversation,
-      });
-      return true;
-    }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.as(
-          Effect.logWarning("A design a conversation made in its copies' folder was not taken in", {
-            design: name,
-            conversation,
-            cause,
+    copyLocked(
+      conversation,
+      name,
+    )(
+      Effect.gen(function* () {
+        const from = copyFolderOf(conversation, name);
+        const held = yield* readFolder(from);
+        const texts = [...(held?.files.keys() ?? [])].filter(isDesignTextFile);
+        if (held === null || held.unread.size > 0 || texts.length === 0) return false;
+        const record = recorded.get(name) ?? (yield* recordOf(name));
+        const known = yield* designKnown(name);
+        if (known && record.copies?.[conversation] !== undefined) return false;
+        const to = known
+          ? freeName(
+              name,
+              new Set([
+                ...recorded.keys(),
+                ...(yield* fs.readDirectory(designs)).filter(isDesignName),
+              ]),
+            )
+          : name;
+        yield* disk.lockOf(folderOf(to)).withPermits(1)(
+          Effect.gen(function* () {
+            for (const file of held.files.keys()) {
+              yield* fs.makeDirectory(path.dirname(path.join(folderOf(to), file)), {
+                recursive: true,
+              });
+              yield* fs.copyFile(path.join(from, file), path.join(folderOf(to), file));
+            }
+            yield* tell(
+              to,
+              yield* writesOf(to, yield* recordOf(to), texts),
+              false,
+              yield* options.link.live,
+            );
           }),
-          false,
+        );
+        if (to !== name) yield* fs.rename(from, copyFolderOf(conversation, to));
+        yield* disk.lockOf(folderOf(to)).withPermits(1)(putIn(to, conversation));
+        const copy = yield* readFolder(copyFolderOf(conversation, to));
+        if (copy !== null) copyWatches.add(copy.folders);
+        owe({ wrote: yield* Clock.currentTimeMillis });
+        yield* Effect.logInfo(
+          "A design a conversation made in its copies' folder is the project's",
+          {
+            design: to,
+            made: name,
+            conversation,
+          },
+        );
+        return true;
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.as(
+            Effect.logWarning(
+              "A design a conversation made in its copies' folder was not taken in",
+              {
+                design: name,
+                conversation,
+                cause,
+              },
+            ),
+            false,
+          ),
         ),
       ),
     );
+
   /** Each design a conversation made in its copies' folder, taken in (`takeInNew`). */
   const takeInNewOf = (conversation: string) =>
     Effect.gen(function* () {

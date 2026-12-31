@@ -593,3 +593,62 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+/**
+ * An agent makes bench-dawn in its copies' folder; another conversation's words come `when` its
+ * call's end has made it a design of the project (listed) and before its copy is given it, or later;
+ * the agent then writes about.html and edits home.html in its copy of it.
+ */
+const wordsWhileTakenIn = (when: "listed" | "after") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    yield* mate.words("cA", "Work on app-designs/design/shop please");
+    const made = `${mate.ws}/app-designs/.drawing/cA/design/bench-dawn`;
+    yield* fs.makeDirectory(made, { recursive: true });
+    yield* fs.writeFileString(`${made}/design.json`, MANIFEST("Bench dawn"));
+    yield* fs.writeFileString(`${made}/home.html`, page("<h1>Dawn</h1>\n"));
+    yield* mate.call("cA", "w1", "Bash", "command_execution", { command: `cp -r x ${made}` }, true);
+    yield* mate.listed("app-designs/design/bench-dawn");
+    if (when === "after") yield* Effect.sleep("1500 millis");
+    yield* mate.words("cB", "Something else");
+    yield* fs.makeDirectory(made, { recursive: true });
+    yield* fs.writeFileString(`${made}/about.html`, page("<h1>About</h1>\n"));
+    const home = (yield* fs.exists(`${made}/home.html`))
+      ? yield* fs.readFileString(`${made}/home.html`)
+      : page("<h1>Dawn</h1>\n");
+    yield* fs.writeFileString(`${made}/home.html`, home.replace(">Dawn<", ">Dawn and dusk<"));
+    yield* mate.call(
+      "cA",
+      "w2",
+      "Bash",
+      "command_execution",
+      { command: `cd ${made} && cat > about.html && sed -i s/Dawn/x/ home.html` },
+      true,
+    );
+    const there = `${mate.ws}/app-designs/design/bench-dawn`;
+    yield* mate.listed("app-designs/design/bench-dawn");
+    for (let look = 0; look < 200 && !(yield* fs.exists(`${there}/about.html`)); look += 1)
+      yield* Effect.sleep("50 millis");
+    return {
+      designs: (yield* fs.readDirectory(`${mate.ws}/app-designs/design`)).toSorted(),
+      about: yield* fs.exists(`${there}/about.html`),
+      home: (yield* fs.readFileString(`${there}/home.html`)).includes("Dawn and dusk"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |     disk.lockOf(copyFolderOf(conversation, name)).withPermits(1); →     <A, E, R>(one: Effect.Effect<A, E, R>) => one;
+it.live(
+  "DG-NEWNOTTWICE: Another conversation's words that come while a call's end takes a new design of an agent's copies' folder in (made a design of the project, its copy not given yet) wait for that take-in: the design is one, and what the agent writes there next goes into it; breaks: the words' sweep takes the same folder in again under a free name, bench-dawn-2, and the agent's next pages and edits land in that second design",
+  () =>
+    Effect.gen(function* () {
+      const wanted = { designs: ["bench-dawn", "shop"], about: true, home: true };
+      // The words at the moment it is listed, several times: that moment is short and busy.
+      const whens = ["listed", "listed", "listed", "listed", "after"] as const;
+      assert.deepStrictEqual(
+        yield* Effect.forEach(whens, wordsWhileTakenIn),
+        whens.map(() => wanted),
+      );
+    }).pipe(Effect.provide(layer)),
+  120_000,
+);
