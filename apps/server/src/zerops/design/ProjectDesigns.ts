@@ -2772,7 +2772,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
         }
         const back = backSaid(drop) ? drop : undefined;
-        const end = yield* endOf(file, there, now, person, back !== undefined, back);
+        // Kept apart at a name free in the design (`nameOf`): no page stands there, so the write
+        // makes its own page there, never steps on the page its copy last knew, which stand on
+        // nothing.
+        const free = there !== file && record.folder[there] === undefined;
+        const end = yield* endOf(file, there, now, person, back !== undefined || free, back);
         // Its page made anew where an agent took it away: said at its next words, by the page.
         if (back !== undefined && copy !== undefined && end.end === "steps" && now.text !== null) {
           const key = pageKeyOf(end.there, stamp, [{ ...stamp, file: end.there, ops: end.ops }]);

@@ -980,3 +980,73 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         const free = there !== file && record.folder[there] === undefined; →         const free = false;
+it.live(
+  "DG-APARTMAKES: An agent read q0.html whole; another conversation takes it away and Ana makes a page of her own at that name, which comes into the agent's copy; the agent writes q0.html whole: its write is a page of its own kept beside hers at a free name, made there whole, and it is told so; breaks: its write becomes steps on the page it once read, under a name where no page stands, so it stands nowhere, no copy kept beside, and the agent hears nothing",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const folder = DESIGN(mate.ws);
+      const copy = `${mate.ws}/app-designs/.drawing/c2/design/shop/q0.html`;
+      yield* mate.words("c2", "Work on app-designs/design/shop", AS_BEN);
+      yield* mate.project.callEnded(
+        "c2",
+        designLooksIn(
+          { read: [{ path: copy, whole: true }], edited: [], written: [] } as never,
+          undefined,
+          undefined,
+        ).looks,
+      );
+      yield* mate.project.turnEnded("c2");
+      yield* mate.words("c3", "Tidy app-designs/design/shop", AS_BEN);
+      yield* fs.remove(`${folder}/q0.html`);
+      yield* mate.project.callEnded(
+        "c3",
+        designLooksIn(
+          { shell: `rm ${folder}/q0.html`, read: [], edited: [], written: [] } as never,
+          undefined,
+          undefined,
+        ).looks,
+      );
+      yield* mate.project.turnEnded("c3");
+      yield* Effect.sleep("1500 millis");
+      yield* mate.designs.write(
+        {
+          path: PATH,
+          edits: [
+            { file: "q0.html", base: null, text: page('<div class="card">Ana anew</div>\n') },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("1500 millis");
+      yield* mate.words("c2", "Again app-designs/design/shop", AS_BEN);
+      yield* fs.writeFileString(copy, page('<h1 class="absolute left-[144px]">Its own</h1>\n'));
+      yield* Effect.sleep("1200 millis");
+      yield* mate.project.callEnded(
+        "c2",
+        designLooksIn(
+          { shell: `cat > ${copy} <<'E'\nx\nE`, read: [], edited: [], written: [] } as never,
+          undefined,
+          undefined,
+        ).looks,
+      );
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("1500 millis");
+      const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+      const files = (yield* fs.readDirectory(folder)).filter((one) => one.startsWith("q0"));
+      const beside = files.includes("q0-2.html")
+        ? yield* fs.readFileString(`${folder}/q0-2.html`)
+        : "";
+      assert.deepStrictEqual(
+        {
+          hers: (yield* fs.readFileString(`${folder}/q0.html`)).includes("Ana anew"),
+          beside: beside.includes("Its own"),
+          told: next.includes("kept beside it as q0-2.html"),
+        },
+        { hers: true, beside: true, told: true },
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
