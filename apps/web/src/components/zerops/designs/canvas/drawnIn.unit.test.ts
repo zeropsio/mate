@@ -270,6 +270,67 @@ it("CNV-HANDOFTEXT: Each page a told change brings is walked by the hand of the 
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/whoWrote.ts |     lastWriteOf(its, file) ?? →     its.find((hand) => hand.screen === file && hand.writing) ??
+it("CNV-HELPERWROTE: A page a conversation's change brings is walked by its hand whose call wrote that page last, running or ended (a subagent's heredoc, sed or script that ended before the change was read), not one that only read it; the Mate's own where it wrote last while its subagents rest, and where no call of the conversation wrote the page; breaks: a subagent's section pops in while its pointer stands beside it, the walk given to its Mate that waits with no pointer", () => {
+  const page = (file: string, text: string, revision: string, conversation?: string) => ({
+    file,
+    text,
+    revision,
+    ...(conversation === undefined ? {} : { conversation }),
+  });
+  let files: DesignSource["files"] = new Map(
+    ["home", "cart", "rooms"].map((name) => [
+      `${name}.html`,
+      page(`${name}.html`, whole(name), "r0"),
+    ]),
+  );
+  const hand = (id: string, patch: Partial<DesignHand>): DesignHand => ({
+    ...helper("Home"),
+    id,
+    name: id,
+    conversation: "c-juno",
+    ...patch,
+  });
+  let hands: ReadonlyArray<DesignHand> = [
+    hand("juno", { by: "mate", of: null, words: null, waiting: true }),
+    hand("hero", { screen: "home.html", wroteAt: 900 }),
+    hand("reviews", { screen: "home.html", step: "read" }),
+  ];
+  const source = (): DesignSource => ({
+    path: "app/design/lodge",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands,
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  const change = (file: string, revision: string) => {
+    files = new Map(files).set(
+      file,
+      page(file, `${whole(file)}<p>${revision}</p>\n`, revision, "c-juno"),
+    );
+    store.getState().sync(source());
+    return store.getState().writerOf(file);
+  };
+  // The hero's helper wrote its section by a python heredoc, which ended before the change came.
+  const helperWrote = change("home.html", "r1");
+  // The Mate writes the cart itself while its helpers rest; nobody's call wrote the rooms page.
+  hands = [
+    hand("juno", { by: "mate", of: null, words: null, screen: "cart.html", wroteAt: 1000 }),
+    hand("hero", { screen: "home.html", wroteAt: 900 }),
+    hand("reviews", { screen: "home.html" }),
+  ];
+  expect([helperWrote, change("cart.html", "r2"), change("rooms.html", "r3")]).toEqual([
+    "hero",
+    "juno",
+    "juno",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts | if (page.ended === "failed" || personOn(state, file)) { → if (personOn(state, file)) {
 it("CNV-PICTURE: A page an agent's call is writing shows on the canvas as its picture so far, a new page too, in the row its Mate tells, nothing of it written; the file that lands stands in its place, a failed call takes a new page away at once, and nothing of a new page can be chosen meanwhile; breaks: the page is seen only when its whole file lands, or a refused write leaves a page on the canvas that is in no file", () => {
   const files: DesignSource["files"] = new Map([

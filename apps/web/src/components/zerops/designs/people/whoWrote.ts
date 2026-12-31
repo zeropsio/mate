@@ -2,7 +2,7 @@
  * Who wrote a change to a screen that no person on this canvas made: the file on disk is the
  * truth of a write, whatever the agent wrote it with (a tool that names the file, a shell command,
  * a patch). Of the hands whose turns run, the writer is the one whose call writes that screen now,
- * then a subagent started for it ("Home · V2" for `home.v2.html`), then one that last touched it,
+ * then the one whose write of it ended last, then a subagent started for it ("Home · V2" for `home.v2.html`), then one that last touched it,
  * then the turn's own writer: the Mate itself, never nobody and never a guess at a subagent.
  */
 import type { DesignSession } from "../designSession";
@@ -63,10 +63,26 @@ export function changedBy(
 }
 
 /**
+ * Of `hands`, the one whose call wrote `file` last, by the calls the conversation holds: one whose
+ * write of it runs now, else the one whose write of it ended last. A hand whose last touch of the
+ * page was a read or a look wrote nothing there.
+ */
+function lastWriteOf(hands: ReadonlyArray<DesignHand>, file: string): DesignHand | undefined {
+  let found: DesignHand | undefined;
+  for (const hand of hands) {
+    if (hand.screen !== file || hand.wroteAt === undefined) continue;
+    if (hand.wroteAt === null) return hand;
+    if (found === undefined || hand.wroteAt > (found.wroteAt ?? 0)) found = hand;
+  }
+  return found;
+}
+
+/**
  * The hand whose write a text the Mate told is, as the Mate says it: of the conversation its copy's
- * take names (`DesignText.conversation`), the one writing that page, else the turn's own writer,
- * else one of its subagents; none where that conversation has no hand here. Only where the Mate
- * names no conversation (one from before) is the writer guessed from the calls (`whoWrote`).
+ * take names (`DesignText.conversation`), the one whose call wrote that page last (`lastWriteOf`),
+ * else the turn's own writer, else one of its subagents; none where that conversation has no hand
+ * here. Only where the Mate names no conversation (one from before) is the writer guessed from the
+ * calls (`whoWrote`).
  */
 export function writerOfText(
   hands: ReadonlyArray<DesignHand>,
@@ -77,18 +93,14 @@ export function writerOfText(
   const its = hands.filter(
     (hand) => hand.conversation === conversation && hand.mate === undefined && !hand.copy,
   );
-  return (
-    its.find((hand) => hand.screen === file && hand.writing) ??
-    its.find((hand) => hand.by !== "subagent") ??
-    its[0] ??
-    null
-  );
+  return lastWriteOf(its, file) ?? its.find((hand) => hand.by !== "subagent") ?? its[0] ?? null;
 }
 
 export function whoWrote(hands: ReadonlyArray<DesignHand>, file: string): DesignHand | null {
   const here = hands.filter((hand) => !hand.copy);
   return (
     here.find((hand) => hand.writing && hand.screen === file) ??
+    lastWriteOf(here, file) ??
     here.find(
       (hand) => hand.by === "subagent" && hand.words !== null && wordsNameScreen(hand.words, file),
     ) ??
