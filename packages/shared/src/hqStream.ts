@@ -1161,6 +1161,8 @@ export const HqReleaseNext = Schema.Struct({
   operationId: Schema.optionalKey(Schema.String),
   by: Schema.optionalKey(Schema.String),
   wentLive: Schema.optionalKey(Schema.Struct({ tag: Schema.String, at: Schema.String })),
+  /** The next release, or the one in flight, is the first its Production takes; absent where it is not. */
+  first: Schema.optionalKey(Schema.Literal(true)),
   untold: Schema.Array(Schema.String),
   changes: Schema.Int,
   commits: Schema.Int,

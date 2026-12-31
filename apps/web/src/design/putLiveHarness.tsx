@@ -84,7 +84,7 @@ import { cn } from "~/lib/utils";
 import "../index.css";
 
 /** Who may decide a release, as HQ says it to anyone else. */
-const REVIEWERS = "Only the people who may merge this project's changes release it.";
+const REVIEWERS = "Anyone who may merge this project's changes can release it.";
 
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet");
@@ -247,7 +247,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Not live, you may not",
     slot: {
       kind: "who-can",
-      reason: "Only the people who may merge this project's changes release it.",
+      reason: "Anyone who may merge this project's changes can release it.",
     },
   },
   {
@@ -287,7 +287,12 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
   },
   {
     name: "Stops for your review",
-    slot: { kind: "review", may: true, label: "Waits for your review", line: "It creates cache." },
+    slot: {
+      kind: "review",
+      may: true,
+      label: "Waits for your review",
+      line: "This release creates a new service: cache.",
+    },
   },
   {
     name: "Stops for someone else's review",
@@ -304,7 +309,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     slot: {
       kind: "again",
       may: false,
-      reason: "Only the people who may merge this project's changes release it.",
+      reason: "Anyone who may merge this project's changes can release it.",
     },
   },
 ];
@@ -674,7 +679,7 @@ function sheetState(name: string): {
     case "who-can":
       return {
         standing: { kind: "none" },
-        refusal: "Only the people who may merge this project's changes release it.",
+        refusal: "Anyone who may merge this project's changes can release it.",
         process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
       };
     case "waiting-other":
@@ -751,7 +756,7 @@ function sheetState(name: string): {
                 kind: "review",
                 may: true,
                 label: "Waits for your review",
-                line: "It creates cache.",
+                line: "This release creates a new service: cache.",
               }
             : { kind: "review", may: false, label: "Waits for a release review", line: REVIEWERS },
         shape: "small",
@@ -793,7 +798,7 @@ function sheetState(name: string): {
         // Its production was placed before it stopped: HQ offers no second one.
         ...(name === "failed-placed" ? { placed: true, unoffered: true } : {}),
         ...(name === "failed-who-can"
-          ? { refusal: "Only the people who may merge this project's changes release it." }
+          ? { refusal: "Anyone who may merge this project's changes can release it." }
           : {}),
         process: {
           setup: {

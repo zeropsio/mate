@@ -364,8 +364,8 @@ export function productionReleaseOf(input: {
   readonly failed: string | null | undefined;
   /** When what HQ says of the release now began. */
   readonly since: string | null | undefined;
-  /** A release went live before, as HQ says it: a service this one creates is not its first run. */
-  readonly wentLive: boolean;
+  /** HQ says this release is the first Production takes (`HqReleaseNext.first`). */
+  readonly first: true | undefined;
 }): ProductionRelease {
   const { production } = input;
   return {
@@ -373,7 +373,7 @@ export function productionReleaseOf(input: {
     failed: production.kind === "deploy-failed" || input.failed != null,
     since: instantOf(input.since),
     first:
-      !input.wentLive &&
+      input.first === true &&
       (production.kind === "releasing" || production.kind === "deploying") &&
       production.stop.state !== "checking" &&
       production.stop.served === undefined,

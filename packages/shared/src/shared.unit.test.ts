@@ -587,7 +587,7 @@ it("SH-PUT-LIVE-HQ: The doors' Put live offer is HQ's verdict on the reader's st
     );
   const refused = {
     allow: false,
-    reason: "Only the people who may merge this project's changes release it.",
+    reason: "Anyone who may merge this project's changes can release it.",
     code: "not_app_merger",
   } as const;
   expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
