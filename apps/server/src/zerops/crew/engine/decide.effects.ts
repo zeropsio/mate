@@ -22,6 +22,7 @@ import {
 } from "./command.ts";
 import type { TaskPatch } from "./events.ts";
 import {
+  isStarting,
   copyKeptRowId,
   copyUnreadRowId,
   copyUnreadWords,
@@ -227,7 +228,8 @@ export const settled = (
       return;
     }
     case "crew.lane.reset": {
-      if (member === undefined || task === undefined || task.starting === null) return;
+      if (member === undefined || task === undefined || !isStarting(task) || task.starting === null)
+        return;
       const reset = valueOf("crew.lane.reset", value);
       switch (reset._tag) {
         case "ready":

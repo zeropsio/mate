@@ -1162,7 +1162,7 @@ export const isOpenTask = (state: CrewTaskState): boolean => !NOT_OPEN.has(state
 export const usesPort = (state: CrewState, member: MemberRecord): boolean =>
   member.app === "running" ||
   Object.values(state.tasks).some(
-    (task) => task.owner === member.handle && (task.starting !== null || isOpenTask(task.state)),
+    (task) => task.owner === member.handle && (isStarting(task) || isOpenTask(task.state)),
   );
 
 /**
@@ -1667,11 +1667,18 @@ export const waitsForPiece = (state: CrewState, task: TaskRecord): boolean =>
 export const personStopped = (task: TaskRecord): boolean =>
   task.state === "working" && task.midway?.ending === PERSON_STOPPED.ending;
 
+/**
+ * The piece's first turn is on its way. One that left the plan before that turn began starts nothing
+ * any more, whatever its last start left on it.
+ */
+export const isStarting = (task: TaskRecord): boolean =>
+  task.state === "queued" && task.starting !== null;
+
 /** A crewmate the crew may hand a turn to now: nothing runs in its conversation or its copy. */
 export const isFree = (state: CrewState, handle: string): boolean =>
   !isWorking(state, handle) &&
   !copyBusy(state, handle) &&
-  !Object.values(state.tasks).some((task) => task.owner === handle && task.starting !== null);
+  !Object.values(state.tasks).some((task) => task.owner === handle && isStarting(task));
 
 /**
  * The crew starts no piece of the crewmate's by itself now: its login holds it, or the piece is of

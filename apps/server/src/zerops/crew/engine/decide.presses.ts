@@ -1082,6 +1082,9 @@ export const discard = (b: Builder, task: TaskRecord): void => {
   }
   if (task.state === "proposed" || task.state === "queued" || task.state === "parked") {
     stepOrRefuse(b, task, { type: "discard" }, { cantStart: null });
+    // Its first turn stops before its agent begins; one still on its way does as it is let in.
+    const owner = b.state.members[task.owner];
+    if (owner?.active?.taskId === task.id) interruptCrew(b, [owner]);
     return;
   }
   const member = b.member(task.owner);

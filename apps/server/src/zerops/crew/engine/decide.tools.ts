@@ -21,6 +21,7 @@ import type {
 import { acceptedCard, messageCard } from "./cards.ts";
 import type { CrewToolCall } from "./command.ts";
 import {
+  isStarting,
   accepted,
   appAddressOf,
   copyWriting,
@@ -936,7 +937,7 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   if (member.handle === lead.handle) return replyError(b, "You can't message yourself.");
   if (input.text.trim() === "") return replyError(b, "Say something to send.");
   const open = openTaskOf(b.state, handle);
-  const starting = tasksOf(b.state, handle).find((task) => task.starting !== null);
+  const starting = tasksOf(b.state, handle).find(isStarting);
   const piece = open ?? starting;
   if (piece === undefined) {
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);

@@ -6023,6 +6023,42 @@ it("CD-WITHDRAWWORKING: The lead withdraws a piece its builder is working on: th
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts | task.state === "queued" && task.starting !== null; → task.starting !== null;
+it("CD-WITHDRAWSTARTING: The lead withdraws a piece whose first turn is on its way, its builder's copy being made ready or that turn sent already: the turn stops as it is let in, and the builder takes its next piece; breaks: a builder counts as starting a piece that left the plan, and never starts another one, in no later run either", () => {
+  const next = (onItsWay: (w: CrewWorld) => void) => {
+    const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
+    finish(w, "backend");
+    w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+    w.settle("crew.land", "backend", LANDED);
+    onItsWay(w);
+    w.tool("lead", { tool: "withdraw", tasks: [2] });
+    const withdrawn = [w.reply()?.isError, w.task(2).state];
+    if (w.pending("crew.lane.reset", "backend") !== undefined)
+      w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+    else {
+      if (w.state.members["backend"]?.active == null) w.run("backend", false);
+      w.end("backend", { kind: "stopped", by: PERSON });
+    }
+    const stopped = w.controls("backend").includes("Stop");
+    if (w.pending("crew.lane.reset", "backend") !== undefined) w.start("backend");
+    return [...withdrawn, stopped, w.task(3).state];
+  };
+  const copyReady = (w: CrewWorld) =>
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  expect({
+    copyComing: next(() => {}),
+    turnSent: next(copyReady),
+    turnLetIn: next((w) => {
+      copyReady(w);
+      w.run("backend", false);
+    }),
+  }).toEqual({
+    copyComing: [false, "discarded", false, "working"],
+    turnSent: [false, "discarded", true, "working"],
+    turnLetIn: [false, "discarded", true, "working"],
+  });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.counters.attempt > 1) { →   if (task.started) {
 it("CD-HANDON: The lead hands a waiting piece to a free crewmate of the same kind, who starts it at once; a reader never gets a writer's piece, and a piece somebody began stays theirs, back in the line or not; breaks: a lead whose builder is busy or out of plan throws its waiting pieces away and writes each again for another crewmate, or a piece goes on without the work that lies in its first builder's copy", () => {
   const w = new CrewWorld();

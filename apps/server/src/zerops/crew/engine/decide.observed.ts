@@ -13,6 +13,7 @@ import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { NO_REPORT, PERSON_STOPPED, attemptEndingOf } from "../crewMachines.ts";
 import { deliveryOfCommand } from "./command.ts";
 import {
+  isStarting,
   isOpenTask,
   crewHolds,
   limitHeld,
@@ -226,7 +227,8 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
           set: { active, lastEnd: null, lastNote: null },
         });
         // Its piece was taken out while this turn was on its way.
-        if (active.taskId !== null && b.state.tasks[active.taskId]?.leaving === true)
+        const piece = active.taskId === null ? undefined : b.state.tasks[active.taskId];
+        if (piece?.leaving === true || piece?.state === "discarded")
           interruptCrew(b, [b.state.members[member.handle]!]);
       };
     }
@@ -402,7 +404,7 @@ const passedAdmission = (b: Builder, handle: string): void => {
   const active = b.state.members[handle]?.active;
   if (active == null) return;
   const task = active.taskId === null ? undefined : b.state.tasks[active.taskId];
-  if (active.purpose === "task" && task?.starting != null) {
+  if (active.purpose === "task" && task !== undefined && isStarting(task)) {
     step(
       b,
       task,
