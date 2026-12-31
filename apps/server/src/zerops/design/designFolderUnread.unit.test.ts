@@ -1,0 +1,287 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
+import type { DesignClash, Principal } from "@t3tools/contracts";
+
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import { DesignCopies, layer as copiesLayer } from "../../spi/designCopies.ts";
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { makeDesignDisk } from "./designDisk.ts";
+import { revisionOf } from "./designFiles.ts";
+import * as Link from "./designLink.ts";
+import * as Designs from "./Designs.ts";
+import * as Project from "./ProjectDesigns.ts";
+
+const ANA = { kind: "person", id: "u-ana", name: "Ana" } as const;
+const page = (body: string) =>
+  `<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="relative w-[1280px] h-[900px] bg-white">\n${body}</body>\n</html>\n`;
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@t",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@t",
+};
+
+const layer = Layer.mergeAll(
+  VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+  Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) }),
+);
+
+/**
+ * Juno, a Mate whose project's repository is a bare one beside it: its designs and Ana's canvas of
+ * Shop, its pages Ana's and saved.
+ */
+const juno = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const vcs = yield* VcsProcess.VcsProcess;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+  const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+    vcs.run({ operation: "test", command: "git", args, cwd, env: { ...process.env, ...GIT_ENV } });
+  yield* git(root, "init", "-q", "--bare", "-b", "main", "hq.git");
+  yield* git(root, "init", "-q", "-b", "main", "seed");
+  yield* fs.writeFileString(`${root}/seed/README.md`, "x\n");
+  yield* git(`${root}/seed`, "add", ".");
+  yield* git(`${root}/seed`, "commit", "-q", "-m", "first");
+  yield* git(`${root}/seed`, "push", "-q", `${root}/hq.git`, "main");
+  const ws = `${root}/Juno`;
+  const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
+  const disk = yield* makeDesignDisk;
+  const project = yield* Project.make({
+    home: `${ws}/app-designs`,
+    state: `${ws}/state`,
+    disk,
+    link,
+    agentDrew: () => Effect.void,
+    mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
+    hq: {
+      changes: Effect.succeed({ drafts: [], landings: [] }),
+      standing: () => Effect.succeed("working"),
+      open: ({ branch }: { readonly branch: string }) =>
+        Effect.succeed({ _tag: "opened", number: 8, branch, joined: true }),
+      close: () => Effect.void,
+      handOverAgain: () => Effect.succeed(true),
+    },
+    branchOf: () => Effect.succeed(null),
+    askOf: () => Effect.succeed({ by: "person" as const }),
+    remote: () =>
+      Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
+  } as unknown as Parameters<typeof Project.make>[0]);
+  const copies = Context.get(yield* Layer.build(copiesLayer), DesignCopies);
+  const designs = yield* Designs.make({
+    root: ws,
+    disk,
+    copies: Effect.succeed([]),
+    settled: Stream.never,
+    guide: Effect.succeed("x"),
+    drawing: Stream.never,
+    project: { home: "app-designs", designs: project, link },
+  } as unknown as Parameters<typeof Designs.make>[0]).pipe(
+    Effect.provideService(DesignCopies, copies),
+  );
+  yield* project.ready;
+  // What Ana's canvas is told of what did not stand of hers.
+  const clashes: Array<DesignClash> = [];
+  // Each page as her canvas was last shown it.
+  const shown = new Map<
+    string,
+    { readonly text: string; readonly revision: string; readonly ids: ReadonlyArray<string> }
+  >();
+  const heard: Array<() => void> = [];
+  yield* Effect.forkScoped(
+    Stream.runForEach(designs.subscribe(PATH), (event) =>
+      Effect.sync(() => {
+        for (const file of (event as { readonly files?: ReadonlyArray<never> }).files ?? []) {
+          const one = file as {
+            readonly file: string;
+            readonly text?: string;
+            readonly revision: string;
+            readonly ids?: ReadonlyArray<string>;
+          };
+          if (one.text !== undefined)
+            shown.set(one.file, { text: one.text, revision: one.revision, ids: one.ids ?? [] });
+        }
+        if (event._tag !== "changed" || event.clashes === undefined) return;
+        clashes.push(...event.clashes);
+        for (const done of heard.splice(0)) done();
+      }),
+    ),
+  );
+  /** Until Ana's canvas was told of `file`. */
+  const toldOf = (file: string) =>
+    Effect.callback<void>((resume) => {
+      const look = () => {
+        if (clashes.some((one) => one.file === file)) resume(Effect.void);
+        else heard.push(look);
+      };
+      look();
+    });
+  /** A conversation's words, by whom; its copies are made before them. */
+  const words = (conversation: string, text: string, whose: Principal | undefined) =>
+    Effect.flatMap(copies.answer, (answer) =>
+      answer!
+        .beforeWords(conversation, text, false, whose)
+        .pipe(Effect.flatMap(({ text, said }) => Effect.as(said, text))),
+    );
+  /** A conversation's agent writes `file` whole in its copy, then its turn ends. */
+  const writes = (conversation: string, files: Readonly<Record<string, string>>) =>
+    Effect.gen(function* () {
+      const copy = `${ws}/app-designs/.drawing/${conversation}/design/shop`;
+      for (const [file, text] of Object.entries(files))
+        yield* fs.writeFileString(`${copy}/${file}`, text);
+      yield* project.turnEnded(conversation);
+    });
+  yield* designs.write(
+    {
+      path: PATH,
+      edits: [
+        { file: "design.json", base: null, text: manifest(["p0.html", "q0.html", "r0.html"]) },
+        { file: "p0.html", base: null, text: page('<div class="box">Her box</div>\n') },
+        { file: "q0.html", base: null, text: page('<div class="card">Her card</div>\n') },
+        { file: "r0.html", base: null, text: page('<p class="note">Her note</p>\n') },
+      ],
+    } as never,
+    ANA as never,
+  );
+  let last: string | null = null;
+  /** Until Shop is saved again: a page saved is no page of one conversation's alone. */
+  const saved = designs.list.pipe(
+    Stream.filterMap(({ designs: all }) => {
+      const at = all.find(({ path }) => path === PATH)?.saved;
+      return at?._tag === "saved" && at.at !== null && at.at !== last
+        ? Result.succeed(at.at)
+        : Result.failVoid;
+    }),
+    Stream.runHead,
+    Effect.map((at) => {
+      last = Option.getOrNull(at);
+    }),
+  );
+  yield* saved;
+  return { words, writes, toldOf, saved, clashes, ws, designs, shown, project };
+});
+
+const PATH = "app-designs/design/shop";
+const manifest = (screens: ReadonlyArray<string>) =>
+  `${JSON.stringify({ name: "Shop", pages: [{ name: "Main", screens }] })}\n`;
+const AS_ANA = { kind: "person", subject: "zerops-user:u-ana" } as const;
+const AS_BEN = { kind: "person", subject: "zerops-user:u-ben" } as const;
+
+const DESIGN = (ws: string) => `${ws}/app-designs/design/shop`;
+
+/**
+ * Ana types into her card on q0.html; Juno's agent (c2, asked by Ben) writes q0.html whole straight
+ * into the design's folder, from its own head. `look`: when it showed q0 whole in its copy, if at
+ * all.
+ */
+const play = (look: "none" | "after" | "before") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const typed = Effect.gen(function* () {
+      const text = yield* fs.readFileString(`${DESIGN(mate.ws)}/q0.html`);
+      yield* mate.designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "q0.html",
+              base: revisionOf(new TextEncoder().encode(text)),
+              text: text.replace("Her card", "Her card, typed"),
+            },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("800 millis");
+    });
+    const shownWhole = mate.project.callEnded(
+      "c2",
+      new Map([
+        [
+          "shop",
+          { named: ["q0.html"], whole: ["q0.html"], wholeAny: false, part: [], partAny: false },
+        ],
+      ]),
+    );
+    if (look !== "before") yield* typed;
+    yield* mate.words("c2", "Redo app-designs/design/shop q0", AS_BEN);
+    if (look === "after") yield* shownWhole;
+    if (look === "before") {
+      yield* shownWhole;
+      yield* typed;
+    }
+    yield* fs.writeFileString(
+      `${DESIGN(mate.ws)}/q0.html`,
+      page('<h1 class="card">Card two</h1>\n'),
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1200 millis");
+    const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    return {
+      typed: (yield* fs.readFileString(`${DESIGN(mate.ws)}/q0.html`)).includes("Her card, typed"),
+      told: mate.clashes
+        .filter(({ file }) => file === "q0.html")
+        .map(
+          ({ kind, who, lost }) =>
+            `${kind} ${who.map(({ name }) => name).join("+")}>${lost.map(({ name }) => name).join("+")}`,
+        ),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+/** An agent writes its own page, made in its copy and untouched since, whole into the folder. */
+const ownPage = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const mate = yield* juno;
+  yield* mate.words("c1", "Add a page to app-designs/design/shop", AS_ANA);
+  yield* mate.writes("c1", {
+    "n1.html": page("<h1>New one</h1>\n"),
+    "design.json": manifest(["p0.html", "q0.html", "r0.html", "n1.html"]),
+  });
+  yield* Effect.sleep("1200 millis");
+  yield* mate.words("c1", "Change the new page in app-designs/design/shop", AS_ANA);
+  yield* fs.writeFileString(`${DESIGN(mate.ws)}/n1.html`, page("<h1>New two</h1>\n"));
+  yield* Effect.sleep("1500 millis");
+  yield* mate.project.turnEnded("c1");
+  yield* Effect.sleep("1200 millis");
+  const next = yield* mate.words("c1", "Go on with app-designs/design/shop", AS_ANA);
+  return [
+    (yield* fs.readFileString(`${DESIGN(mate.ws)}/n1.html`)).includes("New two"),
+    mate.clashes.length,
+    next.includes("did not go in"),
+  ];
+}).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               one.shown.get(name)?.get(file) ?? -1, →               one.shown.get(name)?.get(file) ?? Infinity,
+it.live(
+  "DG-FOLDERUNREAD: Ana types into her card; an agent whose turn began after that writes the page whole straight into the design's folder without having shown it whole: her words stand, and what it wrote is kept beside them on her canvas (hers stands, Juno's does not); having shown it whole in its copy after her typing, its write stands and she is told her card went; having shown it whole before her typing, her words stand; its own page, made in its copy and touched by nobody since, is taken as written, nothing kept out or told; breaks: an agent's whole write from its own head takes away words a person typed before its turn began, as if its words had been a look at them",
+  () =>
+    Effect.gen(function* () {
+      const none = yield* play("none");
+      const after = yield* play("after");
+      const before = yield* play("before");
+      const own = yield* ownPage;
+      assert.deepStrictEqual(
+        [
+          own,
+          [none.typed, none.told, none.agent],
+          [after.typed, after.told],
+          [before.typed, before.told],
+        ],
+        [
+          [true, 0, false],
+          [true, ["both Ana>Juno"], false],
+          [false, ["gone Juno>Ana"]],
+          [true, ["both Ana>Juno"]],
+        ],
+      );
+    }).pipe(Effect.provide(layer)),
+  180_000,
+);

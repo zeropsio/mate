@@ -792,23 +792,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** The conversation that last drew each design: its Draft takes the design along. */
   const drawnIn = new Map<string, string>();
   /**
-   * The conversations at work, from their words to their turn's end: the clock each design stood at
-   * as the words came, the clock at which each page was since shown it whole, and the designs it
-   * named since (in its words or a call's end). Its write in a design's folder is judged as one in
+   * The conversations at work, from their words to their turn's end: the clock at which each page
+   * was since shown it whole, and the designs it named since (in its words or a call's end). Its write in a design's folder is judged as one in
    * its copy, against what it saw (`writerOf`).
    */
   const atWork = new Map<
     string,
     {
-      readonly at: ReadonlyMap<string, number>;
       readonly shown: Map<string, Map<string, number>>;
       readonly named: Set<string>;
     }
   >();
-  /** A conversation's turn begins: what each design stands at now is what it saw of it. */
+  /** A conversation's turn begins: its words are no look at any page. */
   const beginsWork = (conversation: string) =>
     atWork.set(conversation, {
-      at: new Map([...recorded].map(([name, record]) => [name, record.clock])),
       shown: new Map(),
       named: new Set(),
     });
@@ -816,8 +813,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * Who wrote in a design's folder as far as this Mate can say: the conversations at work that named
    * it, else every conversation at work (a script that writes it by a path its command does not
    * hold, or before its call's end names it). What it saw of a page is the clock it was last shown
-   * whole at, else its turn's start; of several, the earliest, so a person's change stands too
-   * often rather than too seldom. Undefined while no turn runs here: an outside write (a hand in
+   * whole at, there or in its copy, else nothing (its words, its turn's start, are no look); of
+   * several, the earliest, so a person's change stands too often rather than too seldom. Undefined while no turn runs here: an outside write (a hand in
    * the shell).
    */
   const writerOf = (name: string) => {
@@ -828,7 +825,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       conversation: at.length === 1 ? at[0]![0] : undefined,
       conversations: new Set(at.map(([conversation]) => conversation)),
       saw: (file: string) =>
-        Math.min(...at.map(([, one]) => one.shown.get(name)?.get(file) ?? one.at.get(name) ?? -1)),
+        Math.min(
+          ...at.map(([conversation, one]) =>
+            Math.max(
+              one.shown.get(name)?.get(file) ?? -1,
+              // Shown it whole in its copy: the put-in that page came with.
+              recorded.get(name)?.copies?.[conversation]?.readAt[file] ?? -1,
+            ),
+          ),
+        ),
     };
   };
   /** The Mate's Drafts and landings as HQ last said them; null before it did. */
