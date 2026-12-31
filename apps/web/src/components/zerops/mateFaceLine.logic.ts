@@ -244,6 +244,8 @@ export function mateLineOf(input: {
   /** The viewer's own Mate; `false` for a colleague's; `undefined` where nobody can say yet. */
   readonly mine: boolean | undefined;
   readonly startQuestion?: boolean;
+  /** Another organization has its project now (`mateRow.elsewhereSince`). */
+  readonly movedAway?: boolean;
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   /**
@@ -272,6 +274,7 @@ export function mateLineOf(input: {
   const deletionLine = mateDeletionLine(input.deletion);
   if (deletionLine !== undefined) return deletionLine;
   if (input.projectChange !== undefined) return input.projectChange;
+  if (input.movedAway === true) return { kind: "moved-away" };
   // No computer: no restart, stop or absence of the one that was stands over that.
   if (input.noContainer) return { kind: "no-container" };
   // A project shows one HQ operation at a time: its hand-over, its restart or its move.

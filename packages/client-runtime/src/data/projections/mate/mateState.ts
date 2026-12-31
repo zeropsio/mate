@@ -216,6 +216,12 @@ export function mateState(facts: MateFacts): MateState {
   const record =
     viewer?.offers?.held === true && candidate.project.hq?.mate != null ? viewer.offers : undefined;
   const mate = hasMate(candidate);
+  // Nobody here has a role on its project now: HQ takes its deletion from an owner or admin alone.
+  if (candidate.project.hq?.mate?.elsewhereSince !== undefined)
+    return {
+      ...state("setup", { ...NO_VERBS, delete: viewer?.handsOver === true }),
+      operates: false,
+    };
   const edits = record !== undefined && mate ? hqVerb(record.edit) : "no";
   const remove = edits === "offered";
   if (arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove });

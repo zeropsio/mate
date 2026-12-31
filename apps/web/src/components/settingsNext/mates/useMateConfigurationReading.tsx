@@ -141,6 +141,7 @@ function useSettingsMateState(
     name,
     operation: inFlight,
     noContainer,
+    movedAway: row.elsewhereSince !== undefined,
     stop,
     keyRefused: personFacts?.keyRefused,
     updateFailed: configuration?.updateFailed === true,

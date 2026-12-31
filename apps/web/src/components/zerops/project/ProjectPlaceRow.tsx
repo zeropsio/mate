@@ -1,13 +1,15 @@
 /**
  * A place on the project page (`ProjectPlaceRow`): Production or a Stage as one of the page's rows.
  */
+import { MOVED_AWAY, PLACE_MOVED_AWAY_LINE } from "@t3tools/client-runtime/zerops/movedAway";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRightIcon, FlaskConicalIcon, RocketIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { PageRow, RowOpens } from "~/components/settingsNext/pageRows";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
-import { InlineButton } from "~/components/ui/button";
+import { Badge } from "~/components/ui/badge";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { useIsMobile } from "~/hooks/useMediaQuery";
@@ -21,6 +23,43 @@ import { RunMeter } from "../system/RunMeter";
 /** What stands before a place's name, so every row of the page starts its words on one edge. */
 export function PlaceTile({ kind }: { readonly kind: PlaceLineData["kind"] }) {
   return <LogoTile>{kind === "production" ? <RocketIcon /> : <FlaskConicalIcon />}</LogoTile>;
+}
+
+/**
+ * A place another organization has now: its name, that it moved, and what that means here. The row
+ * opens its page; `remove`, where the person may, leads to its removal on its settings.
+ */
+export function MovedPlaceRow({
+  kind,
+  title,
+  onOpen,
+  remove,
+}: {
+  readonly kind: PlaceLineData["kind"];
+  readonly title: string;
+  readonly onOpen?: (() => void) | undefined;
+  /** The way to its removal, drawn as the press. */
+  readonly remove?: ReactElement | undefined;
+}) {
+  return (
+    <div data-zerops-place={kind} data-zerops-place-line="moved-away">
+      <PageRow
+        badges={<Badge>{MOVED_AWAY}</Badge>}
+        end={onOpen === undefined ? undefined : <RowOpens />}
+        fix={
+          remove === undefined ? undefined : (
+            <Button render={remove} size="sm" variant="secondary">
+              Remove {title}…
+            </Button>
+          )
+        }
+        lead={<PlaceTile kind={kind} />}
+        line={PLACE_MOVED_AWAY_LINE}
+        onPress={onOpen}
+        title={title}
+      />
+    </div>
+  );
 }
 
 /**

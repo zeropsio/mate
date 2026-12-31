@@ -96,6 +96,25 @@ export function deleteMateWords(input: {
   };
 }
 
+/**
+ * The dialog of a Mate whose project another organization has now: it only leaves this one, so no
+ * name is typed. `opensCode`: with it goes the application's last project, which bounded who reads
+ * its code.
+ */
+export function deleteMovedMateWords(name: string, opensCode: boolean): DeleteWords {
+  return {
+    title: `Delete ${name}?`,
+    body:
+      `This removes ${name} from this organization. Nothing is deleted in the organization that has ` +
+      "the project now. Its open Drafts here will close." +
+      (opensCode
+        ? " Everyone in the organization will be able to read this application's code and changes. To avoid that, delete the application."
+        : ""),
+    submit: `Delete ${name}`,
+    pending: MATE_DELETING_WORD,
+  };
+}
+
 /** The verb in a Mate's menu: its name, and the dialog it opens. */
 export function deleteMateVerb(name: string): string {
   return `Delete ${name}…`;

@@ -77,7 +77,9 @@ export function PlacePage({
       />
     );
   // A Zerops place's key is its project; a Git Stage's is HQ's, which reads no project.
-  const projectId = row !== undefined && row.git === undefined ? place : undefined;
+  // One another organization has now is read by nobody here.
+  const projectId =
+    row !== undefined && row.git === undefined && row.movedAway !== true ? place : undefined;
   return projectId === undefined ? (
     <PlaceFacts groupId={groupId} place={place} projectId={undefined} row={row} />
   ) : (
@@ -269,7 +271,7 @@ export function PlacePageView({
               title={row.cause}
             />,
           ]
-        : !production && (row.why ?? row.git?.line) !== undefined
+        : (!production || row.movedAway === true) && (row.why ?? row.git?.line) !== undefined
           ? [
               <PageRow
                 key="why"

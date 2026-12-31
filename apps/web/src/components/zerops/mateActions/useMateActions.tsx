@@ -106,6 +106,7 @@ import {
   openBirthLeft,
   deleteMateServiceCount,
   deleteMateWords,
+  deleteMovedMateWords,
   landingAfterDelete,
 } from "../ZeropsDeleteMateDialog.logic";
 import { emptyApplications } from "../projects/emptyApps.logic";
@@ -997,7 +998,12 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     (candidate: ZeropsCandidatePresentation) => {
       setPress(UNPRESSED);
       const { offer, project } = deletionOfferFor(candidate);
-      if (project === undefined || offer.kind === "mate" || offer.kind === "last-mate-only") {
+      if (
+        project === undefined ||
+        offer.kind === "mate" ||
+        offer.kind === "last-mate-only" ||
+        offer.kind === "moved-mate"
+      ) {
         setDialog({ kind: "delete", candidate });
         return;
       }
@@ -1456,19 +1462,27 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           }}
           open
           pending={press.pending}
-          words={deleteMateWords({
-            name: rowName(mateRows, dialog.candidate.project.id),
-            environment: rowName(mateRows, dialog.candidate.project.id),
-            services: deletingRead
-              ? deleteMateServiceCount(
-                  candidates.find((row) => row.project.id === deleting) ?? dialog.candidate,
-                  deletingHolding.services,
+          asksName={mateOffer?.kind !== "moved-mate"}
+          words={
+            mateOffer?.kind === "moved-mate"
+              ? deleteMovedMateWords(
+                  rowName(mateRows, dialog.candidate.project.id),
+                  mateOffer.opensCode,
                 )
-              : undefined,
-            owner: colleagueOf(dialog.candidate),
-            stays: mateStays,
-            stage: deletingStage,
-          })}
+              : deleteMateWords({
+                  name: rowName(mateRows, dialog.candidate.project.id),
+                  environment: rowName(mateRows, dialog.candidate.project.id),
+                  services: deletingRead
+                    ? deleteMateServiceCount(
+                        candidates.find((row) => row.project.id === deleting) ?? dialog.candidate,
+                        deletingHolding.services,
+                      )
+                    : undefined,
+                  owner: colleagueOf(dialog.candidate),
+                  stays: mateStays,
+                  stage: deletingStage,
+                })
+          }
         />
       ) : null}
       {deletingBirth === null ? null : (

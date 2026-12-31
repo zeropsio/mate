@@ -26,6 +26,7 @@ import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/ma
 import type { MateStopStanding } from "./index.ts";
 import { NEEDS_YOU_WORD } from "../../../zerops/phaseWords.ts";
 import { SIGN_IN_WORDS } from "../../../zerops/signInWords.ts";
+import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "../../../zerops/movedAway.ts";
 import { statusLabel } from "../../../zerops/statusWords.ts";
 
 /** How the reader's settings say a time; the surface that knows its format hands it in. */
@@ -273,6 +274,7 @@ export type MateChip = {
     | "stopped"
     | "not-answering"
     | "no-container"
+    | "moved-away"
     | "zerops-key-refused"
     | "restart-failed"
     | "update-failed"
@@ -425,6 +427,7 @@ export function mateStateChip(
 function placedStateChip({
   name,
   operation,
+  movedAway,
   noContainer,
   stop,
   keyRefused,
@@ -443,6 +446,8 @@ function placedStateChip({
 }: {
   readonly name: string;
   readonly operation: MateOperationLine | undefined;
+  /** Another organization has its project now (`mateRow.elsewhereSince`): nothing else of it stands. */
+  readonly movedAway?: boolean | undefined;
   /** It has no computer (`mateRow.noContainer`): no presence, stop or sign-in of its own stands. */
   readonly noContainer?: boolean | undefined;
   readonly stop: MateStopStanding | undefined;
@@ -492,6 +497,12 @@ function placedStateChip({
         operationText,
       );
     }
+  }
+  if (movedAway === true) {
+    return mateNotice(
+      { label: MOVED_AWAY, kind: "moved-away", tone: "neutral", cannotWork: true },
+      MATE_MOVED_AWAY_LINE,
+    );
   }
   if (noContainer === true) {
     return mateNotice(

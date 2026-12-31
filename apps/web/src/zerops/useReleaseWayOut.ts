@@ -151,7 +151,7 @@ export function useReleaseWayOut(
     key: {
       keyHeld: production.keyHeld,
       keyInvalid: production.keyInvalid,
-      mayKeep: mayKeepKey(projectId),
+      mayKeep: production.elsewhereSince === undefined && mayKeepKey(projectId),
     },
     problems,
     job: failedJobOf(flow, tag),

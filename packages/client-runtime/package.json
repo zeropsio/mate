@@ -211,6 +211,10 @@
       "types": "./src/zerops/work/changeReviewOffers.ts",
       "default": "./src/zerops/work/changeReviewOffers.ts"
     },
+    "./zerops/movedAway": {
+      "types": "./src/zerops/movedAway.ts",
+      "default": "./src/zerops/movedAway.ts"
+    },
     "./zerops/work/placeLine": {
       "types": "./src/zerops/work/placeLine.ts",
       "default": "./src/zerops/work/placeLine.ts"

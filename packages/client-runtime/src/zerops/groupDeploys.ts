@@ -206,6 +206,8 @@ export interface GroupEnvironmentRowInput {
   readonly keyHeld: boolean;
   /** Whether the deploy key HQ holds for it no longer answers, or reaches more than its project. */
   readonly keyInvalid: boolean;
+  /** Another organization has its project now, since HQ first heard so. */
+  readonly elsewhereSince?: string | undefined;
   /**
    * The services its tier declares on the recipe's `main`, by hostname; none while the recipe is
    * not read (audit D2: a service the project lacks is a person's to add).
@@ -427,6 +429,9 @@ export function canonicalEnvironmentRowInputsOf(input: {
         environment: environment.name,
         keyHeld: environment.keyHeld,
         keyInvalid: environment.keyInvalid,
+        ...(environment.elsewhereSince === undefined
+          ? {}
+          : { elsewhereSince: environment.elsewhereSince }),
         services: [
           ...listed.map((service) => state(service.hostname, service.serviceId)),
           ...unlisted.map((hostname) => state(hostname)),

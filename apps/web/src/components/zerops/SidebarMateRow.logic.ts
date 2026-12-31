@@ -981,6 +981,8 @@ export type MateRowSecond = MateRowLine & {
 
 type MateRowLine =
   | { readonly kind: "coming" }
+  /** Another organization has its project now (`MATE_MOVED_AWAY_LINE`). */
+  | { readonly kind: "moved-away" }
   /**
    * On its way off Zerops (`mateDeletionLine`): deleting, or its deletion waiting for its maker.
    * `waitsOn`: the Zerops user id of the person someone else's stopped deletion waits for; the

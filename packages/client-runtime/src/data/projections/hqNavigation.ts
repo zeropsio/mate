@@ -198,6 +198,7 @@ function mateOf(
     ...(mate.serviceAsks === undefined ? {} : { serviceAsks: mate.serviceAsks }),
     ...(mate.answersServices === true ? { answersServices: true as const } : {}),
     ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),
+    ...(mate.elsewhereSince === undefined ? {} : { elsewhereSince: mate.elsewhereSince }),
   };
 }
 

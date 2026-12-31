@@ -346,3 +346,26 @@ it("PJ-VERSIONREAD: A place names no version while what runs on it is unread, an
   expect(read("unread")).toEqual(["stopped", undefined, false, undefined, false, false]);
   expect(read("read").slice(0, 4)).toEqual(["stopped", "v2", true, "v2"]);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (input.movedAway) return chipOf("prod", "moved-away"); →
+it("PJ-MOVEDCHIP: A Production another organization has says it moved, whatever its last deploy and the platform say; breaks: the old organization reads it as failed or live", () => {
+  const chip = applicationPlaceFacts({
+    flow: {
+      production: { kind: "deploy-failed", stop: failedDeploy, line: "", candidate: undefined },
+      stages: [],
+      creatingStages: [],
+      main: NO_MAIN,
+    },
+    itemOf: () => SERVING,
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => undefined,
+    releases: { releasesRead: "answered", releases: [] },
+    releaseFailed: true,
+    untold: [],
+    movedAway: (id) => id === "prod",
+  }).production;
+  expect(chip?.state).toBe("moved-away");
+  expect(chip === undefined ? undefined : chipWords(chip)).toContain(
+    "moved to another organization",
+  );
+});

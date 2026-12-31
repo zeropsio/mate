@@ -6,7 +6,7 @@
  * the overview's flow reads and draws through the same slots and system components its card does,
  * so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
@@ -48,7 +48,7 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
-import { ProjectPlaceRow } from "./ProjectPlaceRow";
+import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
 import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -61,7 +61,11 @@ import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useOpenReview } from "~/zerops/review";
+import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
+import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
+import { useGitEnvironmentOffers } from "~/zerops/useGitTargetOperations";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
 import { FirstReleaseAhead } from "~/zerops/useFirstReleaseReads";
@@ -521,8 +525,11 @@ function ProjectPlaces<T>({
         key={slot.id}
         under={
           <>
-            {stageTrouble(environment.stage?.environment, stageRowOf(environment.stage)?.held)}
-            {notice !== null ? null : environment.tier === "production" ? (
+            {environment.elsewhereSince !== undefined
+              ? null
+              : stageTrouble(environment.stage?.environment, stageRowOf(environment.stage)?.held)}
+            {environment.elsewhereSince !== undefined ||
+            notice !== null ? null : environment.tier === "production" ? (
               productionTail(line, slot.note?.text)
             ) : slot.note === undefined ? null : (
               <p className={PAGE_WORDS}>{slot.note.text}</p>
@@ -530,7 +537,9 @@ function ProjectPlaces<T>({
           </>
         }
       >
-        {line === undefined || notice !== null ? (
+        {environment.elsewhereSince !== undefined && !(environment.id in removing) ? (
+          <MovedPlace environment={environment} groupId={groupId} />
+        ) : line === undefined || notice !== null ? (
           <StopLine
             environment={environment}
             firstDeploy={facts.firstDeployOf?.(projectId)}
@@ -605,6 +614,35 @@ function ProjectPlaces<T>({
         )}
       </PageRows>
     </Section>
+  );
+}
+
+/** A place another organization has now, with the way to its removal for who may remove it. */
+function MovedPlace({
+  environment,
+  groupId,
+}: {
+  readonly environment: EnvironmentRow;
+  readonly groupId: string;
+}) {
+  const navigate = useNavigate();
+  const stages = useEnvironmentOffers()(groupId)?.stage === true;
+  const can = useGitEnvironmentOffers(groupId, environment.id);
+  const removes =
+    environment.tier === "stage" ? stages : hqOffer(can, "remove_production").kind === "allowed";
+  return (
+    <MovedPlaceRow
+      kind={environment.tier}
+      onOpen={() => {
+        void navigate(placePageLocation(groupId, environment.id));
+      }}
+      remove={
+        removes ? (
+          <PlacePageLink groupId={groupId} place={environment.id} sub="settings" />
+        ) : undefined
+      }
+      title={environmentTitle(environment.tier, environment.name)}
+    />
   );
 }
 

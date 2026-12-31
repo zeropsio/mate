@@ -114,21 +114,23 @@ const archiveSourcesAtom = Atom.make((get): ReadonlyArray<ArchiveSource> => {
       .rows.filter(mateHasNoContainer)
       .map(({ project }) => project.id),
   );
-  return Object.entries(rows).flatMap(([projectId, { mate, noContainer, settingUp, stop }]) =>
-    mate &&
-    !noContainer &&
-    settingUp !== true &&
-    !bare.has(projectId) &&
-    get(shownMateVisibilityAtom(projectId)) === "open"
-      ? [
-          {
-            projectId,
-            environmentId: told?.get(projectId)?.identity?.environmentId,
-            // Zerops says a stop first: HQ holds it online until its link breaks.
-            up: stop === undefined && get(hqMateAddressAtom(projectId)) !== null,
-          },
-        ]
-      : [],
+  return Object.entries(rows).flatMap(
+    ([projectId, { mate, noContainer, settingUp, stop, elsewhereSince }]) =>
+      mate &&
+      elsewhereSince === undefined &&
+      !noContainer &&
+      settingUp !== true &&
+      !bare.has(projectId) &&
+      get(shownMateVisibilityAtom(projectId)) === "open"
+        ? [
+            {
+              projectId,
+              environmentId: told?.get(projectId)?.identity?.environmentId,
+              // Zerops says a stop first: HQ holds it online until its link breaks.
+              up: stop === undefined && get(hqMateAddressAtom(projectId)) !== null,
+            },
+          ]
+        : [],
   );
 }).pipe(Atom.withEquality(sameValue), Atom.withLabel("settings:archive-sources"));
 

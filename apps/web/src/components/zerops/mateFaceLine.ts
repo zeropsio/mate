@@ -276,6 +276,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     notAnswering,
     outsideHq,
     noContainer: row.noContainer || mateHasNoContainer(candidate),
+    movedAway: row.elsewhereSince !== undefined,
     mine: row.mine === undefined ? undefined : row.actsForViewer,
     startQuestion: activity?.asksFor === "start",
     asks,

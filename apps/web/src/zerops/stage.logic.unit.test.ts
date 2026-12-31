@@ -191,7 +191,7 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
   expect(newStageName(["production", "Stage 2"], 1)).toBe("Stage 3");
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |   const goes = whole → const goes = !whole
+// witness: apps/web/src/zerops/stage.logic.ts | `${project} stays in Zerops as it is; → `${project} goes from Zerops as it is;
 it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
     line: "Its services and their data go with it",
@@ -344,4 +344,19 @@ it("CDS-STAGE-TROUBLE: A Stage's setting that got no answer says so until the St
     stageTroubleSaid(source, demo),
     stageTroubleSaid(source, onMain),
   ]).toEqual([null, words, null, words, null]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | ? MOVED_AWAY_REMOVAL_BODY → ? ""
+it("CDS-STAGE-REMOVAL-MOVED: Removing a Stage another organization has says nothing is deleted there, its own Mate included; breaks: the dialog says its project and data go", () => {
+  const said = stageRemovalSaid({
+    name: "Demo",
+    project: "almanac-demo",
+    deleteProject: true,
+    movedAway: true,
+    mate: "Rhea",
+  });
+  expect(said.line).toBe("It goes from this organization only");
+  expect(said.words.body).toBe(
+    "Demo holds its own Mate Rhea, which goes with it. This removes it from this organization. Nothing is deleted in the organization that has the project now. Production, the merged code and every change stay as they are.",
+  );
 });

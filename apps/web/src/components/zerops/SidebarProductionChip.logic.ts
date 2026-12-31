@@ -5,6 +5,7 @@
  *
  * Pure: no React, no clock, no store.
  */
+import { MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import { PRODUCTION_FAILED } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type {
   ChipLabel,
@@ -29,6 +30,7 @@ const MAIN_DOT: Record<ChipState, ChipDot> = {
   restarting: "spinner",
   moving: "spinner",
   stopped: "hollow",
+  "moved-away": "off",
   creating: "spinner",
   empty: "off",
 };
@@ -54,6 +56,8 @@ export function chipDot(chip: ProductionChip): ChipDot {
  */
 export function placeStateWord(label: ChipLabel, state: Exclude<ChipState, "moving">): string {
   switch (state) {
+    case "moved-away":
+      return MOVED_AWAY;
     case "lacking":
       return "Missing a value";
     case "restarting":

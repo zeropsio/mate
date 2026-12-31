@@ -67,6 +67,8 @@ export interface EnvironmentRow {
    * nothing there until somebody mints one.
    */
   readonly keyGap: boolean;
+  /** Another organization has its project now, since HQ first heard so. */
+  readonly elsewhereSince?: string | undefined;
   /** HQ bringing it up (`HqEnvironment.birth`); absent where nothing told. */
   readonly birth?: EnvironmentBirth | null;
   /**
@@ -262,6 +264,7 @@ export function environmentRowDisplay(input: {
   /** Whether HQ holds its deploy key, and whether that key no longer works; unknown works. */
   readonly keyHeld?: boolean | undefined;
   readonly keyInvalid?: boolean | undefined;
+  readonly elsewhereSince?: string | undefined;
   readonly birth?: EnvironmentBirth | null | undefined;
   /** A production's newest release rollout: the parts it stopped (`ReleaseRollout.leftOut`). */
   readonly release?: ReleaseRollout | null | undefined;
@@ -328,7 +331,9 @@ export function environmentRowDisplay(input: {
     ...(partsLine === undefined ? {} : { parts: partsLine }),
     tone,
     deploys: input.services.flatMap(({ deploy }) => (deploy === undefined ? [] : [deploy.latest])),
-    keyGap: input.keyHeld === false || input.keyInvalid === true,
+    keyGap:
+      input.elsewhereSince === undefined && (input.keyHeld === false || input.keyInvalid === true),
+    ...(input.elsewhereSince === undefined ? {} : { elsewhereSince: input.elsewhereSince }),
     ...(input.birth === undefined ? {} : { birth: input.birth }),
     ...(input.stage === undefined
       ? {}

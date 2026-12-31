@@ -28,6 +28,7 @@ import {
 } from "../../../zerops/stageLacks.ts";
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
 import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
+import { MOVED_AWAY, PLACE_MOVED_AWAY_LINE, placeMovedAway } from "../../../zerops/movedAway.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import { otherVersions, otherVersionWords, type OtherVersion } from "../../../zerops/serviceRun.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
@@ -99,6 +100,8 @@ export interface PlaceRowRead {
   readonly when: string | undefined;
   /** Why it stands where it does, where its state alone does not say. */
   readonly why: string | undefined;
+  /** Another organization has its project now: its page and settings read nothing of it. */
+  readonly movedAway?: true;
   /** What went wrong, said once in red. */
   readonly cause: string | undefined;
   /** HQ's own words for it, under Details. */
@@ -232,6 +235,7 @@ const BRIEF: Readonly<Record<string, string>> = {
   [PLACE_ROW_WORDS.settingUp]: "Creating",
   [PLACE_ROW_WORDS.beingCreated]: "Creating",
   [PLACE_ROW_WORDS.beingRemoved]: "Removing",
+  [MOVED_AWAY]: "Moved",
   [PLACE_ROW_WORDS.deploying]: "Building",
   [PLACE_ROW_WORDS.checking]: "Checking",
   [PLACE_ROW_WORDS.notDeployed]: "Empty",
@@ -313,7 +317,11 @@ export interface PlaceRowsFacts {
   /** HQ is deleting the application: a Production already gone is no longer one not live yet. */
   readonly deleting?: boolean | undefined;
   /** The places Zerops does not show the reader, by HQ's id and tier (`hiddenEnvironments`). */
-  readonly hidden: ReadonlyArray<{ readonly id: string; readonly tier: "stage" | "production" }>;
+  readonly hidden: ReadonlyArray<{
+    readonly id: string;
+    readonly tier: "stage" | "production";
+    readonly elsewhere?: true | undefined;
+  }>;
   /**
    * The hidden places whose project Zerops deletes now (`projectBeingDeleted`): HQ lists one hidden
    * once its own key reads the project gone and before it drops it, and it says Being removed, not
@@ -342,6 +350,8 @@ function stateOf(
     return { state: word(PLACE_ROW_WORDS.pushFailed, "danger"), cause: line };
   }
   switch (chip.state) {
+    case "moved-away":
+      return { state: word(MOVED_AWAY, "neutral") };
     case "ok":
     case "waiting":
       return {
@@ -427,6 +437,15 @@ function placeRow(
       projectId,
     };
   }
+  if (facts.chip?.state === "moved-away")
+    return {
+      ...emptyRow(facts.environmentId, kind),
+      name: environmentTitle(kind, facts.name),
+      state: word(MOVED_AWAY, "neutral"),
+      why: PLACE_MOVED_AWAY_LINE,
+      movedAway: true,
+      page: facts.key,
+    };
   const production = kind === "production";
   const reading = facts.chip === undefined;
   const { state, cause, raw } = reading ? { state: undefined } : stateOf(facts, production);
@@ -552,10 +571,17 @@ function hiddenRow(
   id: string,
   kind: "stage" | "production",
   { hiddenRemoving, readAccess, nameOf }: PlaceRowsFacts,
+  elsewhere: true | undefined,
 ): PlaceRowRead {
   const empty = { ...emptyRow(id, kind), hidden: true } as const;
   if (hiddenRemoving?.has(id) === true)
     return { ...empty, state: word(PLACE_ROW_WORDS.beingRemoved, "info", true) };
+  if (elsewhere === true)
+    return {
+      ...empty,
+      state: word(MOVED_AWAY, "neutral"),
+      why: placeMovedAway(environmentTitle(kind)),
+    };
   const row = { ...empty, state: word(PLACE_ROW_WORDS.noAccess, "neutral") };
   const ask = { kind: "askRead", environmentId: id } as const;
   const open =
@@ -624,7 +650,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   const hiddenProduction = facts.hidden.find(({ tier }) => tier === "production");
   const production: ReadonlyArray<PlaceRowRead> =
     hiddenProduction !== undefined
-      ? [hiddenRow(hiddenProduction.id, "production", facts)]
+      ? [hiddenRow(hiddenProduction.id, "production", facts, hiddenProduction.elsewhere)]
       : facts.production.kind === "place"
         ? [placeRow(facts.production.place, "production", facts.asker)]
         : facts.production.kind === "coming"
@@ -657,7 +683,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
     ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker)),
-    ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts)),
+    ...hiddenStages.map(({ id, elsewhere }) => hiddenRow(id, "stage", facts, elsewhere)),
   ];
   const rows = [
     ...production,

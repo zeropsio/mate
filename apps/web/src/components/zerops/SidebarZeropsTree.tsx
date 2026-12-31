@@ -209,6 +209,7 @@ import {
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
 import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { MATE_MOVED_AWAY_LINE } from "@t3tools/client-runtime/zerops/movedAway";
 import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { SeenRow } from "./SeenRow";
 import { sidebarMenuShown } from "./SidebarStage";
@@ -3295,6 +3296,15 @@ function MateLastLine({
       return (
         <span className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground">
           {NOT_IN_HQ_LINE}
+        </span>
+      );
+    case "moved-away":
+      return (
+        <span
+          className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground"
+          data-zerops-surface="sidebar-mate-moved-away"
+        >
+          {MATE_MOVED_AWAY_LINE}
         </span>
       );
     case "no-container":

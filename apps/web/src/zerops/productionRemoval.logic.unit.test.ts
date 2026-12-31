@@ -19,4 +19,18 @@ describe("productionRemovalSaid", () => {
       "Production",
     ]);
   });
+
+  // witness: apps/web/src/zerops/productionRemoval.logic.ts | if (production.movedAway === true) → if (production.movedAway === true && !production.deleteProject)
+  it("CDS-PROD-REMOVE-MOVED: Removing a Production another organization has says nothing is deleted there, also where HQ made its project; breaks: the dialog says its Zerops project and data go", () => {
+    const said = productionRemovalSaid({
+      project: "shop-live",
+      deleteProject: true,
+      movedAway: true,
+    });
+    expect([said.name, said.line]).toEqual(["Production", "It goes from this organization only"]);
+    expect(said.words.body).toContain(
+      "Nothing is deleted in the organization that has the project now.",
+    );
+    expect(said.words.body).not.toContain("goes from Zerops");
+  });
 });

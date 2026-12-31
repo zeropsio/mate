@@ -28,6 +28,10 @@ const setUpMateWords = (name: string, effect: SetUpMateEffect): string => {
   }
 };
 
+/** Its container may have been a Mate's before, in this organization or another one. */
+const USED_BEFORE_WORDS =
+  "If someone used Mate here before, their conversations and files are still in this project. If that was in another organization, its AI accounts are signed out.";
+
 export function ZeropsSetUpMateDialog({
   name,
   effect,
@@ -50,6 +54,9 @@ export function ZeropsSetUpMateDialog({
         <DialogHeader>
           <DialogTitle>{`Set up Mate in ${name}`}</DialogTitle>
           <DialogDescription>{setUpMateWords(name, effect)}</DialogDescription>
+          {effect === "adds-container" ? null : (
+            <DialogDescription>{USED_BEFORE_WORDS}</DialogDescription>
+          )}
         </DialogHeader>
         <DialogFooter>
           <Button onClick={onCancel} variant="ghost">

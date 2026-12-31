@@ -32,6 +32,8 @@ export type DeletionEnvironment =
       readonly deletable: boolean;
       /** HQ proves Mate made it (`deleteProjectOnRemoval`): only such a Production may go. */
       readonly madeByMate: boolean;
+      /** Another organization has it now: a deletion here only lets it go. */
+      readonly elsewhere?: true;
     }
   | {
       readonly tier: "stage" | "production";
@@ -76,6 +78,8 @@ export interface DeletionProject {
     readonly deletable: boolean;
     /** HQ's deletion of its Mate (`hqOperationOf` its `mate_deletion`); absent: none shown. */
     readonly mateDeletion?: HqOperationStanding;
+    /** Another organization has it now: a deletion here only lets it go. */
+    readonly elsewhere?: true;
   }>;
   /** The Mates on their way into it. */
   readonly births: ReadonlyArray<DeletionBirth>;
@@ -127,6 +131,11 @@ export type DeletionFacts = { readonly past?: string | undefined } & (
 export type DeletionOffer =
   | { readonly kind: "mate"; readonly projectId: string; readonly stays: string | undefined }
   | { readonly kind: "last-mate-only"; readonly projectId: string; readonly stays: string }
+  /**
+   * The Mate alone, another organization having its project: nothing of it is deleted there.
+   * `opensCode`: nothing else stands in the application, so its code opens to everyone here.
+   */
+  | { readonly kind: "moved-mate"; readonly projectId: string; readonly opensCode: boolean }
   | { readonly kind: "project"; readonly appId: string; readonly mate?: DeletionFacts["mate"] }
   | {
       readonly kind: "standing";
@@ -134,6 +143,10 @@ export type DeletionOffer =
     };
 
 const MATE_KINDS: ReadonlySet<string> = new Set(["mate", "devstage"]);
+
+/** A part another organization has, as the application's deletion says it. */
+const MOVED_PART_GOES =
+  "Goes from this organization. Nothing is deleted in the organization that has it now.";
 
 /** Other Mates and births, excluding the Mate this page names. */
 function otherHolders(project: DeletionProject, projectId: string | undefined) {
@@ -157,6 +170,8 @@ interface DeletionMate {
    * still being set up it names by its birth.
    */
   readonly live: boolean;
+  /** Another organization has its project now (`DeletionProject.placements`). */
+  readonly elsewhere?: true;
   readonly adoption?: DeletionBirth["adoption"];
 }
 
@@ -206,13 +221,15 @@ function matesInProject(
       placementOf(mate.projectId) === undefined
         ? birthOf(mate.projectId)
         : adoptionOf(mate.projectId);
+    const placed = placementOf(mate.projectId);
     add({
       ...(birth === undefined
         ? {
             id: mate.projectId,
             name: mate.name,
-            deletion: placementOf(mate.projectId)?.mateDeletion ?? NO_DELETION,
+            deletion: placed?.mateDeletion ?? NO_DELETION,
             live: true,
+            ...(placed?.elsewhere === true ? { elsewhere: true as const } : {}),
           }
         : ofBirth(birth, mate.name)),
       services: mate.services,
@@ -229,6 +246,7 @@ function matesInProject(
               name,
               deletion: placement.mateDeletion ?? NO_DELETION,
               live: true,
+              ...(placement.elsewhere === true ? { elsewhere: true as const } : {}),
             }
           : ofBirth(adoption, name),
       );
@@ -256,6 +274,19 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
   if (deletion.kind === "going" || deletion.kind === "waiting")
     return { kind: "standing", deletion };
   if (mate !== undefined) {
+    const moved = project.placements.find(
+      ({ projectId, elsewhere }) => projectId === mate.projectId && elsewhere === true,
+    );
+    if (moved !== undefined)
+      return {
+        kind: "moved-mate",
+        projectId: mate.projectId,
+        opensCode:
+          project.births.length === 0 &&
+          project.hidden.length === 0 &&
+          project.placements.every(({ projectId }) => projectId === mate.projectId) &&
+          project.environments.every(({ projectId }) => projectId === mate.projectId),
+      };
     const { placements: others, births } = otherHolders(project, mate.projectId);
     if (others.length > 0 || births.length > 0) {
       return {
@@ -404,12 +435,13 @@ export function deletionProjectOf(
   return {
     appId: app.id,
     name: app.name,
-    placements: app.projects.map(({ projectId, kind, name, can, operation }) => ({
+    placements: app.projects.map(({ projectId, kind, name, can, operation, mate }) => ({
       projectId,
       kind,
       name,
       deletable: hqOffer(can, "delete_project").kind === "allowed",
       ...(MATE_KINDS.has(kind) ? { mateDeletion: hqOperationOf(operation, "mate_deletion") } : {}),
+      ...(mate?.elsewhereSince === undefined ? {} : { elsewhere: true as const }),
     })),
     births: [...births],
     deleteApp: hqOffer(structure?.can, "delete_app").kind,
@@ -426,6 +458,7 @@ export function deletionProjectOf(
                 name: named.get(target.projectId),
                 deletable: hqOffer(environment.can, "delete_project").kind === "allowed",
                 madeByMate: environment.deleteProjectOnRemoval === true,
+                ...(environment.elsewhereSince === undefined ? {} : { elsewhere: true as const }),
               },
             ];
       }),
@@ -550,7 +583,13 @@ export interface DeletionRow {
 }
 
 type DeletionStartBody =
-  | { readonly kind: "start-mate-deletion"; readonly projectId: string; readonly keptGit?: "keep" }
+  | {
+      readonly kind: "start-mate-deletion";
+      readonly projectId: string;
+      readonly keptGit?: "keep";
+      /** The person was told another organization has its project, which HQ then leaves alone. */
+      readonly elsewhere?: true;
+    }
   | {
       readonly kind: "start-app-deletion";
       readonly appId: string;
@@ -673,15 +712,19 @@ export function deletionReview(input: {
       fate: "goes",
       switchable: false,
       line:
-        each.adoption !== undefined
-          ? `Goes first, with what its setup made.${joinedOf(each) === "goes" ? "" : " The Zerops project it joined stays."}`
-          : `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
+        each.elsewhere === true
+          ? MOVED_PART_GOES
+          : each.adoption !== undefined
+            ? `Goes first, with what its setup made.${joinedOf(each) === "goes" ? "" : " The Zerops project it joined stays."}`
+            : `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
       summary:
-        each.adoption !== undefined
-          ? joinedOf(each) === "goes"
-            ? `${each.name}, with what its setup made`
-            : `${each.name}, but not the Zerops project it joined`
-          : lastMateGoes(each.name, each.services),
+        each.elsewhere === true
+          ? `${each.name}, only in this organization`
+          : each.adoption !== undefined
+            ? joinedOf(each) === "goes"
+              ? `${each.name}, with what its setup made`
+              : `${each.name}, but not the Zerops project it joined`
+            : lastMateGoes(each.name, each.services),
     });
   // HQ's one deletion of the project deletes every live Mate it names first, in its own job, and
   // then every Mate still being born, each by its birth: the page's own Mate first, then the others. A Mate HQ
@@ -699,8 +742,10 @@ export function deletionReview(input: {
     deletable: boolean;
     madeByMate: boolean;
     unavailable?: boolean;
+    elsewhere?: boolean;
   }) => {
     const { kind, id, deletable, madeByMate } = part;
+    const elsewhere = part.elsewhere === true;
     const name = part.name?.trim() ? part.name : undefined;
     const badge = kind === "plain" ? "Zerops project" : kind === "stage" ? "Stage" : "Production";
     const title =
@@ -713,35 +758,44 @@ export function deletionReview(input: {
         : `${badge} ${name}`;
     const switchable =
       !part.unavailable &&
-      (kind === "production" && !madeByMate ? true : deletable && name !== undefined);
-    const defaultFate = kind === "stage" && switchable ? "goes" : "stays";
+      (kind === "production" && !madeByMate
+        ? true
+        : deletable && (elsewhere || name !== undefined));
+    const defaultFate = (kind === "stage" || elsewhere) && switchable ? "goes" : "stays";
     const fate = switchable ? (choice.fates[id] ?? defaultFate) : "stays";
     const needsSlide =
       fate === "goes" &&
+      !elsewhere &&
       name !== undefined &&
       (kind === "plain" || (kind === "production" && madeByMate));
-    const letsGo = kind === "production" && !madeByMate && fate === "goes";
+    const letsGo = !elsewhere && kind === "production" && !madeByMate && fate === "goes";
     const line = part.unavailable
       ? "Details unavailable; it stays in this project."
-      : !switchable
-        ? name === undefined
-          ? "You have no access to it."
-          : "You are not an Admin of it."
-        : letsGo
-          ? "Leaves this project. It keeps running in Platform: Mate did not make it."
-          : fate === "stays"
-            ? kind === "stage"
-              ? "Stays in this project"
-              : "Stays in this project and keeps running"
-            : kind === "production"
-              ? "Goes from Zerops, with its services and data"
-              : "Goes from Zerops, with everything in it";
+      : elsewhere && (fate === "goes" || !switchable)
+        ? fate === "goes"
+          ? MOVED_PART_GOES
+          : "Another organization has it now."
+        : !switchable
+          ? name === undefined
+            ? "You have no access to it."
+            : "You are not an Admin of it."
+          : letsGo
+            ? "Leaves this project. It keeps running in Platform: Mate did not make it."
+            : fate === "stays"
+              ? kind === "stage"
+                ? "Stays in this project"
+                : "Stays in this project and keeps running"
+              : kind === "production"
+                ? "Goes from Zerops, with its services and data"
+                : "Goes from Zerops, with everything in it";
     const summary =
       fate === "stays"
         ? title
-        : letsGo
-          ? `${title} stays in Platform and keeps running. Mate lets go of it.`
-          : `${title} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+        : elsewhere
+          ? `${title}, only in this organization`
+          : letsGo
+            ? `${title} stays in Platform and keeps running. Mate lets go of it.`
+            : `${title} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     rows.push({
       kind,
       id,
@@ -785,6 +839,7 @@ export function deletionReview(input: {
           deletable: env.kind === "zerops" && env.deletable,
           madeByMate: env.kind === "unavailable" || env.madeByMate,
           unavailable: env.kind === "unavailable",
+          elsewhere: env.kind === "zerops" && env.elsewhere === true,
         });
     const hiddenParts: DeletionProject["hidden"] = project.hidden;
     hiddenParts.forEach((hidden, index) => {
@@ -994,7 +1049,12 @@ export function deletionReview(input: {
     missing !== null
       ? undefined
       : mateOnly && last !== undefined
-        ? { kind: "start-mate-deletion", projectId: last.id, keptGit: "keep" }
+        ? {
+            kind: "start-mate-deletion",
+            projectId: last.id,
+            keptGit: "keep",
+            ...(last.elsewhere === true ? { elsewhere: true as const } : {}),
+          }
         : {
             kind: "start-app-deletion",
             appId: project.appId,
@@ -1038,6 +1098,8 @@ export function deletionStart(input: {
 }): (DeletionStartBody & { readonly orgId: string; readonly id: string }) | undefined {
   const { orgId, id, offer, review } = input;
   if (offer.kind === "standing") return undefined;
+  if (offer.kind === "moved-mate")
+    return { kind: "start-mate-deletion", orgId, id, projectId: offer.projectId, elsewhere: true };
   if (offer.kind === "mate" || offer.kind === "last-mate-only")
     return {
       kind: "start-mate-deletion",
@@ -1055,7 +1117,11 @@ export function sameDeletionStart(
 ): boolean {
   if (left.kind !== right.kind || left.orgId !== right.orgId) return false;
   if (left.kind === "start-mate-deletion" && right.kind === "start-mate-deletion")
-    return left.projectId === right.projectId && left.keptGit === right.keptGit;
+    return (
+      left.projectId === right.projectId &&
+      left.keptGit === right.keptGit &&
+      left.elsewhere === right.elsewhere
+    );
   if (left.kind === "start-app-deletion" && right.kind === "start-app-deletion")
     return (
       left.appId === right.appId &&

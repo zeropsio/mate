@@ -39,7 +39,9 @@ export function PlaceSettingsPage({
   const key = page ?? place;
   // A Zerops place's key is its project; a Git Stage's is HQ's, which reads no project.
   const projectId = row !== undefined && row.git === undefined ? key : undefined;
-  const stage = useStageRecord(groupId, row?.kind === "stage" ? projectId : undefined);
+  // Another organization has its project now: only its removal is left here.
+  const moved = row?.movedAway === true;
+  const stage = useStageRecord(groupId, row?.kind === "stage" && !moved ? projectId : undefined);
   if (row === undefined && rows.read === "known") return <ToProject groupId={groupId} />;
   return (
     <PageBody data-place-settings="">
@@ -52,13 +54,13 @@ export function PlaceSettingsPage({
       ) : (
         <>
           {stage === undefined ? null : <StageBuildSettings appId={groupId} stage={stage} />}
-          {projectId === undefined ? null : (
+          {projectId === undefined || moved ? null : (
             <Section title="Who has access">
               <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
             </Section>
           )}
           <PageRows>
-            {projectId === undefined ? null : (
+            {projectId === undefined || moved ? null : (
               <PageRow
                 end={
                   <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />

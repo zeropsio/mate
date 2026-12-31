@@ -107,6 +107,7 @@ export function StageRemovalView({
         title={`Remove ${said.name}`}
       />
       <ZeropsDeleteDialog
+        asksName={stage.movedAway !== true}
         error={refused ?? null}
         held={held}
         name={said.name}

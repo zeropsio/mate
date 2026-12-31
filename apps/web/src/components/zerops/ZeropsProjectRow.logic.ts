@@ -31,7 +31,9 @@ import {
   mateHasNoContainer,
   NO_CONTAINER_LINE,
   type ZeropsCandidate,
+  mateMovedAwaySince,
 } from "@t3tools/client-runtime/zerops/candidates";
+import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import type { HqMateOfferStates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { RESTARTING_PHRASE } from "@t3tools/client-runtime/zerops/environments";
 import type { CandidatePresence } from "@t3tools/client-runtime/zerops/projections";
@@ -468,6 +470,9 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     };
   }
   if (candidate.group === "unavailable" && input.power.word !== "late stop") {
+    if (mateMovedAwaySince(candidate) !== undefined) {
+      return { status: { label: MOVED_AWAY, tone: "off" }, detail: MATE_MOVED_AWAY_LINE };
+    }
     // Deleted on Zerops while HQ still holds its Mate: said as it is, nothing offered.
     if (candidate.projectGone === true) {
       return { status: { label: "Gone", tone: "off" }, detail: MATE_PROJECT_GONE_LINE };

@@ -474,3 +474,25 @@ it("PJ-ASKFAILED: An unread list holds the ask and a failed list offers a retry 
     action: { kind: "read-asks", label: "Try again", offered: true },
   });
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   if (elsewhere === true) →   if (elsewhere === undefined)
+it("PJ-MOVEDPLACE: A Production or Stage another organization has says Moved away, on a place the reader reaches and on one never shown, and offers no read access; breaks: the old organization asks for access to a project nobody there can grant", () => {
+  const read = placeRowsOf(
+    facts({
+      production: {
+        kind: "place",
+        place: place({ chip: { label: "prod", state: "moved-away" }, served: "v1.0.0" }),
+      },
+      hidden: [{ id: "h-stage", tier: "stage", elsewhere: true }],
+    }),
+  );
+  const production = rowOf(read, "production");
+  const stage = rowOf(read, "stage");
+  expect([production?.state?.word, production?.movedAway, production?.version]).toEqual([
+    "Moved away",
+    true,
+    undefined,
+  ]);
+  expect([stage?.state?.word, stage?.action]).toEqual(["Moved away", undefined]);
+  expect(read.failed).toBe(false);
+});

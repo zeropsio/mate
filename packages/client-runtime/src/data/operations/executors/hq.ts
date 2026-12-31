@@ -848,6 +848,7 @@ export function makeHqExecutor(ports: {
               api.startMateDeletion(intent.projectId, {
                 id: intent.id,
                 ...(intent.keptGit === undefined ? {} : { keptGit: intent.keptGit }),
+                ...(intent.elsewhere === undefined ? {} : { elsewhere: intent.elsewhere }),
               }),
             catch: (cause) => faultOf(cause, true),
           }),

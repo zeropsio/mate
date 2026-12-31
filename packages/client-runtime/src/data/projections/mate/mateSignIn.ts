@@ -56,8 +56,9 @@ export const mateSignIn: Projection<
     const parts = read.fact("mateParts", key.projectId);
     if (parts.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
     const { person, mate } = record.value;
-    // It waits for a new key (`mateKeyRefusedLine`): no sign-in of its agents brings it back.
-    if (mate?.keyRefused === true) return UNKNOWN_MATE_SIGN_IN;
+    // It waits for a new key, or another organization has it: no sign-in here brings it back.
+    if (mate?.keyRefused === true || mate?.elsewhereSince !== undefined)
+      return UNKNOWN_MATE_SIGN_IN;
     const { everSignedIn, signedInNow } = parts.value;
     const overview = read.derived(hqMateOverview, key);
     const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId;

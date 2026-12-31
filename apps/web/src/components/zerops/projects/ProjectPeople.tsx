@@ -222,7 +222,9 @@ function useHiddenPlaces(groupId: string): AccessProjects {
     () =>
       hidden === undefined
         ? NO_HIDDEN_PLACES
-        : hidden.map(({ id, tier }) => ({ projectId: id, kind: tier, mate: false, hidden: true })),
+        : hidden
+            .filter(({ elsewhere }) => elsewhere !== true)
+            .map(({ id, tier }) => ({ projectId: id, kind: tier, mate: false, hidden: true })),
     [hidden],
   );
 }

@@ -98,7 +98,8 @@ export function useStageRemoval(
   const may = offers?.stage === true;
   if (environmentId === undefined || !may) return undefined;
   const name = input.name;
-  const deleteProject = input.deleteProjectOnRemoval === true;
+  const movedAway = input.elsewhereSince !== undefined;
+  const deleteProject = !movedAway && input.deleteProjectOnRemoval === true;
   // HQ shows a Stage's removal on its own environment (mate-hq b66), on every device.
   const stands = stageRemovalStands(hqOperationOf(input.operation, "stage_removal"), started);
   const failed =
@@ -127,7 +128,7 @@ export function useStageRemoval(
       });
   };
   return {
-    stage: { name: title, project: project?.name, deleteProject },
+    stage: { name: title, project: project?.name, deleteProject, movedAway },
     going: stands.going,
     sending,
     refused,

@@ -42,6 +42,7 @@ import type {
   MateRowView,
 } from "../SidebarMateRow.logic";
 import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { placeStateWord } from "../SidebarProductionChip.logic";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
@@ -95,6 +96,7 @@ const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
   down: "down",
   stopped: "none",
   creating: "unknown",
+  "moved-away": "none",
   moving: "releasing",
   unknown: "unknown",
 };
@@ -152,6 +154,15 @@ function stagePlaceLine(
   const pending = facts?.addressPending;
   const down = facts?.down ?? [];
   const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
+  if (chip?.state === "moved-away")
+    return {
+      ...base,
+      addresses: [],
+      dot: "none",
+      words: [MOVED_AWAY],
+      trouble: false,
+      nothingDeployed: true,
+    };
   // Being made: it says so and how far, as its page does, from the press until it runs — never
   // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
   const creation = read?.stageMaking?.[stop.id];
@@ -252,13 +263,13 @@ export function placeLines(input: {
     })),
   ];
   const stop = "stop" in production ? production.stop : undefined;
-  const addresses = addressesOf("production", stop?.id);
   const productionLine = productionStanding({
     ...input.read?.productionRelease,
     production,
     chip: input.lines?.production,
     rollsBackTo: input.read?.productionRelease?.rollsBackTo ?? input.lines?.rollsBackTo,
   });
+  const addresses = productionLine.kind === "moved-away" ? [] : addressesOf("production", stop?.id);
   const git = stop?.git;
   const dot: PlaceDot =
     git === undefined
@@ -287,7 +298,8 @@ export function placeLines(input: {
       dot,
       words,
       trouble: dot === "failed" || dot === "down",
-      nothingDeployed: productionLine.kind === "none" ? true : undefined,
+      nothingDeployed:
+        productionLine.kind === "none" || productionLine.kind === "moved-away" ? true : undefined,
       ...(run === undefined ? {} : { run: run.meter }),
       ...(run?.since === undefined ? {} : { clock: { since: run.since } }),
     },
@@ -446,6 +458,8 @@ export function cardSecondWords(input: {
       return muted(second.text);
     case "outside":
       return muted(NOT_IN_HQ_LINE);
+    case "moved-away":
+      return muted(MATE_MOVED_AWAY_LINE);
     case "no-container":
       return muted(NO_CONTAINER_LINE);
     case "zerops-key-refused":

@@ -1286,7 +1286,7 @@ it("MN93: After a Delete that leaves the project standing the person is told whe
   }
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const defaultFate = kind === "stage" && switchable ? "goes" : "stays"; → const defaultFate = (kind === "stage" || kind === "production") && switchable ? "goes" : "stays";
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const defaultFate = (kind === "stage" || elsewhere) && switchable ? "goes" : "stays"; → const defaultFate = (kind === "stage" || kind === "production") && switchable ? "goes" : "stays";
 it("MN100: A project's deletion page lists every part it holds, going or staying by default (its Mate, its Stages and its code go; a Production and a Zerops project without a Mate stay) and switchable only where the person may delete that part and HQ can leave or keep it: the Mate always goes, a part that is not theirs stays, and code stays while anything of the project stays in Zerops; breaks: a Production goes that nobody set to go, a part of someone else's is offered a switch HQ refuses, or code reads as going from a project that stays.", () => {
   const plain = { projectId: "p", kind: "plain", name: "plain", deletable: true };
   const rows = [
@@ -2528,4 +2528,45 @@ it("MN-ADOPTION-FIRST: An adoption under way goes in the project's one press and
     undefined,
   ]);
   expect(review(bakery({ births: [birth("Z_BORN")] }), MATE).missing).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | projectId === mate.projectId && elsewhere === true → projectId === mate.projectId && elsewhere === undefined
+it("MN-MOVEDDELETE: Deleting a Mate another organization has starts its own deletion, says so to HQ, and warns that the code opens only where nothing else of the application stands; breaks: the person is led to the project's deletion, or HQ is asked to delete a project that is no longer here", () => {
+  const moved = {
+    projectId: "Z_RYE",
+    kind: "mate",
+    name: "Rye",
+    deletable: false,
+    elsewhere: true,
+  } as const;
+  const last = bakery({ placements: [moved], environments: [] });
+  const beside = bakery({ placements: [moved, ...bakery().placements.slice(1)] });
+  const offers = [last, beside].map((project) => deletionOffer({ mate: MATE, project }));
+  expect(offers).toEqual([
+    { kind: "moved-mate", projectId: "Z_RYE", opensCode: true },
+    { kind: "moved-mate", projectId: "Z_RYE", opensCode: false },
+  ]);
+  expect(deletionStart({ orgId: "org", id: "op-1", offer: offers[0]! })).toEqual({
+    kind: "start-mate-deletion",
+    orgId: "org",
+    id: "op-1",
+    projectId: "Z_RYE",
+    elsewhere: true,
+  });
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const defaultFate = (kind === "stage" || elsewhere) && switchable ? "goes" : "stays"; → const defaultFate = kind === "stage" && switchable ? "goes" : "stays";
+it("MN-MOVEDPARTS: An application's deletion lets a moved Production go with no slide and says nothing of it is deleted where it is now; breaks: the person confirms destroying another organization's Production, or its record stays behind", () => {
+  const { rows, start } = review(
+    bakery({
+      environments: [production("Z_LIVE", { elsewhere: true } as Partial<DeletionEnvironment>)],
+    }),
+    MATE,
+  );
+  const row = rows.find(({ id }) => id === "Z_LIVE");
+  expect([row?.fate, row?.line]).toEqual([
+    "goes",
+    "Goes from this organization. Nothing is deleted in the organization that has it now.",
+  ]);
+  expect(start).toMatchObject({ kind: "start-app-deletion", productions: ["Z_LIVE"] });
 });

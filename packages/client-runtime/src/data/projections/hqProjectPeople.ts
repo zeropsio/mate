@@ -45,6 +45,8 @@ export interface HqProjectPeople {
   readonly waitsOnViewer?: MatePartsValue["waitsOnViewer"];
   /** Zerops refused its key and HQ admitted none since: it cannot connect until handed over. */
   readonly keyRefused?: true | undefined;
+  /** Another organization has its project now, since HQ first heard so. */
+  readonly elsewhereSince?: string | undefined;
   /**
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
    * Read from its Mate's parts (`mateParts`); absent while they are unread.
@@ -73,6 +75,7 @@ function peopleOf(
     ...(person?.entry === undefined ? {} : { entry: person.entry }),
     ...(person?.role === undefined ? {} : { role: person.role }),
     keyRefused: placement.mate?.keyRefused,
+    elsewhereSince: placement.mate?.elsewhereSince,
   };
   const parts = read.fact("mateParts", projectId);
   if (parts.kind !== "known") return placed;

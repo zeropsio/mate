@@ -187,6 +187,7 @@ import { useMateActions } from "./mateActions/useMateActions";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { handsOverMates } from "@t3tools/shared/zeropsRoles";
+import { mateMovedAwayWords } from "@t3tools/client-runtime/zerops/movedAway";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { MateDetailFailure } from "./MateDetailFailure";
@@ -872,6 +873,10 @@ function ExistingMateComingPage({
       : openBirth === undefined
         ? undefined
         : mateActions.birthActionsFor(openBirth.id).find((entry) => entry.id === "delete");
+  const deleteMoved =
+    deleteEntry === undefined || "separator" in deleteEntry || deleteEntry.disabled === true
+      ? undefined
+      : deleteEntry.onSelect;
   const removeEntry = exitEntry === undefined || "separator" in exitEntry ? undefined : exitEntry;
 
   const restartSetup = useRestartMate();
@@ -1168,6 +1173,41 @@ function ExistingMateComingPage({
         )
       : null;
   const openHandOver = candidate === undefined ? undefined : mateActions.handOver(candidate);
+  // Another organization has its project now: its page says what went and what stayed, and who may
+  // delete it here.
+  const movedSince = projectPerson?.elsewhereSince;
+  const deletesMoved = handsOverMates(activeOrganization ?? undefined);
+  const moved =
+    movedSince === undefined
+      ? null
+      : mateMovedAwayWords({ mate: named.name, since: movedSince, deletes: deletesMoved });
+  const movedAwayView =
+    moved === null ? null : (
+      <MateEmptyStateView
+        mate={shownMate}
+        phase={null}
+        signIn={null}
+        signInStanding={null}
+        unknown={null}
+        coming={{
+          kind: "unreachable",
+          face: "sleep",
+          severity: "info",
+          headline: moved.headline,
+          sentence: moved.sentence,
+          below: deletesMoved ? (
+            <Button
+              disabled={deleteMoved === undefined}
+              onClick={deleteMoved}
+              size="md"
+              variant="secondary"
+            >
+              Delete Mate
+            </Button>
+          ) : null,
+        }}
+      />
+    );
   const keyRefusedView =
     keyRefused === null ? null : (
       <MateEmptyStateView
@@ -1195,6 +1235,9 @@ function ExistingMateComingPage({
         }}
       />
     );
+
+  // What stands in the way of its conversation, whatever its link says.
+  const closedView = movedAwayView ?? keyRefusedView;
 
   const chiefRefused =
     page?.kind === "unreachable" &&
@@ -1228,12 +1271,12 @@ function ExistingMateComingPage({
     ) : null;
   const showsDetailFailure =
     chiefRegistration === null &&
-    keyRefusedView === null &&
+    closedView === null &&
     detailFailure !== null &&
     !projectUnavailable &&
     !chiefRefused;
   const route =
-    showingDeletion || showsDetailFailure || chiefRegistration !== null || keyRefusedView !== null
+    showingDeletion || showsDetailFailure || chiefRegistration !== null || closedView !== null
       ? "blocked"
       : environmentId !== null && link.reachability?.kind === "ready" && page?.kind === "up"
         ? "linked"
@@ -1381,7 +1424,7 @@ function ExistingMateComingPage({
     <MateFaceAsMark.Provider value={isChief}>
       <MateComingFrame
         composer={
-          chiefRegistration === null && keyRefusedView === null && standsInComposer ? (
+          chiefRegistration === null && closedView === null && standsInComposer ? (
             <ConversationFooterStandIn
               draft={draft}
               question={
@@ -1395,7 +1438,7 @@ function ExistingMateComingPage({
             />
           ) : null
         }
-        bar={chiefRegistration === null && keyRefusedView === null ? standInBar : null}
+        bar={chiefRegistration === null && closedView === null ? standInBar : null}
         header={
           <MateComingHeader
             arriving={shown !== undefined && opening.kind === "link"}
@@ -1410,7 +1453,7 @@ function ExistingMateComingPage({
           />
         }
       >
-        {chiefRegistration ?? keyRefusedView ?? (
+        {chiefRegistration ?? closedView ?? (
           <MatePageConversationStage
             opening={opening}
             name={named.name}

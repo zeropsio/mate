@@ -105,13 +105,15 @@ declare module "../model.ts" {
     );
     /**
      * A Mate's deletion, which HQ runs as its operation `id` on the person's token; `keptGit: "keep"`
-     * keeps its application's Git once its last Mate is gone.
+     * keeps its application's Git once its last Mate is gone. `elsewhere`: the person was told
+     * another organization has its project, so HQ only drops its records.
      */
     readonly "start-mate-deletion": {
       readonly orgId: string;
       readonly projectId: string;
       readonly id: string;
       readonly keptGit?: "keep";
+      readonly elsewhere?: true;
     };
     /** A Mate's restart, which HQ runs as its operation `id` on the person's token. */
     readonly "start-mate-restart": MateOperationStart;

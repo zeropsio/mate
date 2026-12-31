@@ -410,3 +410,24 @@ it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one sti
   expect(failed.verbs.start).toBe(false);
   expect(Object.keys(failed.verbs)).not.toContain("redeploy");
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | ...state("setup", { ...NO_VERBS, delete: viewer?.handsOver === true }), → ...state("setup", { ...NO_VERBS, delete: true }),
+it("ZV-MOVEDVERBS: A Mate another organization has offers Delete alone, to the organization's Owner or Admin; breaks: its maker is offered Restart or a Delete HQ refuses", () => {
+  const candidate: ZeropsCandidate = {
+    ...RUNNING,
+    project: {
+      ...RUNNING.project,
+      hq: {
+        appId: "app-bakery",
+        appName: "Bakery",
+        kind: "mate",
+        mate: { elsewhereSince: "2026-12-30T10:00:00.000Z" },
+      },
+    },
+  };
+  const offered = (handsOver: boolean) =>
+    Object.entries(mateState(facts({ candidate, viewer: { ...OWNER, handsOver } })).verbs).flatMap(
+      ([verb, offers]) => (offers === true ? [verb] : []),
+    );
+  expect([offered(true), offered(false)]).toEqual([["delete"], []]);
+});

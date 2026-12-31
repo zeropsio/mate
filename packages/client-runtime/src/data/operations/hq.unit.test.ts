@@ -1497,3 +1497,25 @@ it.effect(
       expect(progress(store, "r1").stage).toBe("done");
     }),
 );
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(intent.elsewhere === undefined ? {} : { elsewhere: intent.elsewhere }), →
+it.effect(
+  "OP-MOVEDDELETE: Deleting a Mate another organization has tells HQ the person was told so; breaks: HQ asks the other organization's project to be deleted, or refuses the deletion as changed",
+  () =>
+    Effect.gen(function* () {
+      const sent: unknown[] = [];
+      const operations = operationsOf(account(), {
+        startMateDeletion: async (...args) => {
+          sent.push(args);
+        },
+      });
+      yield* operations.submit({
+        kind: "start-mate-deletion",
+        orgId: ORG,
+        projectId: "p-mate",
+        id: "op-1",
+        elsewhere: true,
+      });
+      expect(sent).toEqual([["p-mate", { id: "op-1", elsewhere: true }]]);
+    }),
+);

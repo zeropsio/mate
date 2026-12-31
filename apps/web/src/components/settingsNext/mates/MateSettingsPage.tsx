@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
+import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
@@ -348,17 +349,20 @@ function ExistingMatePage({
     orgId === null ? null : { orgId, projectId },
     NO_REACH,
   );
-  const reach = matePageReach(reachReading, mateGoing(deletion));
+  // Its doors stand in their places from the first frame, while HQ's word on the reader and
+  // Zerops' on their role are read.
+  const { up, elsewhereSince } = useMateRow(projectId);
+  // Another organization has its project now: nothing of its computer is read or pressed from here.
+  const moved = elsewhereSince !== undefined;
+  const reached = matePageReach(reachReading, mateGoing(deletion));
+  const reach = moved ? { ...reached, live: false, writable: false, update: false } : reached;
   const { writable } = reach;
   // Its live rows read the Mate for whoever it opens for; its verbs stay `writable`'s.
   const controlsEnvironment = reach.live ? environmentId : undefined;
   useMateScreenLease(reach.live ? projectId : null);
   const capabilities = useProjectCapabilities(reach.live ? projectId : undefined);
   const platformAccess = capabilities.read;
-  // Its doors stand in their places from the first frame, while HQ's word on the reader and
-  // Zerops' on their role are read.
-  const { up } = useMateRow(projectId);
-  const reachUnsaid = !reachReading.said;
+  const reachUnsaid = !moved && !reachReading.said;
   const accessUnknown = reachUnsaid || (reach.live && !capabilities.projectAccessKnown);
   // Its server's doors (Persona) while the link that reaches it is found: HQ has not said whether
   // the reader reaches it, or it does and its link is not known yet (0.35 s on a first visit).
@@ -713,11 +717,15 @@ function ExistingMatePage({
             )}
           </PageRows>
         )}
-        <MateAsksSetting name={name} projectId={projectId} />
-        <FollowSettings level={{ level: "mate", projectId }} />
-        <Section title="Who has access">
-          <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
-        </Section>
+        {moved ? null : (
+          <>
+            <MateAsksSetting name={name} projectId={projectId} />
+            <FollowSettings level={{ level: "mate", projectId }} />
+            <Section title="Who has access">
+              <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
+            </Section>
+          </>
+        )}
         {offers.delete === undefined ? null : (
           <PageRows>
             <PageRow
@@ -731,7 +739,12 @@ function ExistingMatePage({
                   Delete…
                 </Button>
               }
-              line={offers.delete.why ?? "Its computer and what is on it go with it"}
+              line={
+                offers.delete.why ??
+                (moved
+                  ? "Nothing is deleted in the organization that has it now"
+                  : "Its computer and what is on it go with it")
+              }
               title={`Delete ${name}`}
             />
           </PageRows>
@@ -760,33 +773,49 @@ function ExistingMatePage({
   ];
   return (
     <MatePageView
-      app={<MateMainPreview form="row" groupId={groupId} mateProjectId={projectId} />}
+      app={
+        moved ? undefined : (
+          <MateMainPreview form="row" groupId={groupId} mateProjectId={projectId} />
+        )
+      }
       back={backToProject(groupId)}
       dialogs={dialogs}
       doors={doors}
       name={name}
       needs={
-        <MateNeeds
-          access={reach.live ? <ObserveNotice name={name} projectId={projectId} /> : undefined}
-          fix={
-            press === undefined || fixAction === undefined
-              ? undefined
-              : { label: press.label, disabled: fixAction.disabled, onSelect: fixAction.onSelect }
-          }
-          fixedBy={fixedBy}
-          operation={
-            operationCause === undefined
-              ? undefined
-              : { cause: operationCause, presses: offers.recovery }
-          }
-          state={state}
-          trouble={operationCause === undefined ? actions.trouble : null}
-          version={versionNeedsYou(lead.version) ? versionRow() : undefined}
-        />
+        moved ? (
+          <PageRow
+            lead={
+              <RowSeat>
+                <Dot tone="neutral" />
+              </RowSeat>
+            }
+            line={MATE_MOVED_AWAY_LINE}
+            title={MOVED_AWAY}
+          />
+        ) : (
+          <MateNeeds
+            access={reach.live ? <ObserveNotice name={name} projectId={projectId} /> : undefined}
+            fix={
+              press === undefined || fixAction === undefined
+                ? undefined
+                : { label: press.label, disabled: fixAction.disabled, onSelect: fixAction.onSelect }
+            }
+            fixedBy={fixedBy}
+            operation={
+              operationCause === undefined
+                ? undefined
+                : { cause: operationCause, presses: offers.recovery }
+            }
+            state={state}
+            trouble={operationCause === undefined ? actions.trouble : null}
+            version={versionNeedsYou(lead.version) ? versionRow() : undefined}
+          />
+        )
       }
       open={(page) => <MatePageLink groupId={groupId} mate={mateKey} sub={page} />}
       openConversation={
-        reach.openConversation ? () => openMate(candidate ?? { projectId }) : undefined
+        reach.openConversation && !moved ? () => openMate(candidate ?? { projectId }) : undefined
       }
       owner={
         owner === null || reading.person?.mine !== false

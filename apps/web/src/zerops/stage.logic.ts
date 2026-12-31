@@ -15,6 +15,7 @@ import {
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
 import { deployStand, halfMergedWords, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { MOVED_AWAY_REMOVAL_BODY, MOVED_AWAY_REMOVAL_LINE } from "./productionRemoval.logic";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
 import {
   stageRuleSaid,
@@ -318,6 +319,8 @@ export function stageRemovalSaid(stage: {
   /** Its Zerops project's name, where the reader's list holds it. */
   readonly project: string | undefined;
   readonly deleteProject: boolean;
+  /** Another organization has its project now: only its record here goes, and no name is typed. */
+  readonly movedAway?: boolean;
   /** The Mate this Stage holds as its own, which goes with it (HQ removes it only so). */
   readonly mate?: string | undefined;
   /** That Mate's deletion, and whose Continue it waits for as the member list calls them. */
@@ -343,13 +346,19 @@ export function stageRemovalSaid(stage: {
   const { title } = stageSaid(stage.name);
   // A Stage holding its own Mate goes with that Mate's workspace, its own Zerops project.
   const whole = stage.deleteProject || stage.mate !== undefined;
-  const goes = whole
-    ? `${project} goes from Zerops with its services and data. This can't be undone.`
-    : `${project} stays in Zerops as it is; Mate stops deploying to it.`;
+  const goes =
+    stage.movedAway === true
+      ? MOVED_AWAY_REMOVAL_BODY
+      : whole
+        ? `${project} goes from Zerops with its services and data. This can't be undone.`
+        : `${project} stays in Zerops as it is; Mate stops deploying to it.`;
   return {
-    line: whole
-      ? "Its services and their data go with it"
-      : "Its services keep running on the Platform",
+    line:
+      stage.movedAway === true
+        ? MOVED_AWAY_REMOVAL_LINE
+        : whole
+          ? "Its services and their data go with it"
+          : "Its services keep running on the Platform",
     // Its page's Remove row says the one word its head and its row on the project say (§1), unless
     // its Mate's deletion waits for a person.
     going:
@@ -362,7 +371,9 @@ export function stageRemovalSaid(stage: {
       body:
         (stage.mate === undefined
           ? ""
-          : `${title} holds its own Mate ${stage.mate}, which goes with it: its conversations and anything it hasn't pushed. `) +
+          : stage.movedAway === true
+            ? `${title} holds its own Mate ${stage.mate}, which goes with it. `
+            : `${title} holds its own Mate ${stage.mate}, which goes with it: its conversations and anything it hasn't pushed. `) +
         `${goes} Production, the merged code and every change stay as they are.`,
       submit: `Remove ${title}`,
       pending: "Removing…",

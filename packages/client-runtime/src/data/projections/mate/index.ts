@@ -96,6 +96,11 @@ export interface MateRowFacts {
    */
   readonly noContainer: boolean;
   /**
+   * `mate.elsewhereSince`: when HQ first heard another organization has its project. While it
+   * stands the Mate is neither up nor stopped here.
+   */
+  readonly elsewhereSince?: string | undefined;
+  /**
    * `mate.state` is `being_born` on a placed Mate: Set up Mate makes it a computer again, and its
    * screens say it comes up, not Not answering, until the birth ends. Absent on an unplaced row.
    */
@@ -278,29 +283,33 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const crew = liveCrewOf(read.derived(hqMateOverview, key));
     const parts = read.fact("mateParts", key.projectId);
     const state = parts.kind === "known" && parts.value.state;
+    const elsewhereSince = placement.value.mate?.elsewhereSince;
+    const here = elsewhereSince === undefined;
+    const hereStop = here ? stop : undefined;
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
-      up: mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
+      up: here && mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
-      updateFailed: state === "update_failed",
-      noContainer: state === "no_container",
-      settingUp: state === "being_born",
+      updateFailed: here && state === "update_failed",
+      noContainer: here && state === "no_container",
+      ...(here ? {} : { elsewhereSince }),
+      settingUp: here && state === "being_born",
       automated: placement.value.mate?.automated === true,
       ...(placement.value.mate == null
         ? { moment: undefined, ownMoment: undefined }
         : mateMomentOf(read, key, placement.value.mate)),
       face: recordedMateFace(placement.value.mate?.face),
       application: appId == null ? undefined : { id: appId, name: named?.app },
-      stop,
-      ...(stop === "stopped" ? { stoppedBy: mateStoppedBy(read, key) } : {}),
+      stop: hereStop,
+      ...(hereStop === "stopped" ? { stoppedBy: mateStoppedBy(read, key) } : {}),
       deleting: deleting(placement.value.operation ?? undefined),
       backBeforeHq: mateBackBeforeHq(placement.value.operation ?? undefined, () =>
         backAtOf(read, key.projectId),
       ),
       mine: placement.value.person?.mine,
-      actsForViewer: parts.kind === "known" && parts.value.waitsOnViewer === true,
-      crewWorks: crew !== null && digestCrewWorks(crew),
+      actsForViewer: here && parts.kind === "known" && parts.value.waitsOnViewer === true,
+      crewWorks: here && crew !== null && digestCrewWorks(crew),
     };
   },
   equals: sameValue,
@@ -334,6 +343,7 @@ export const mateServicesNotBuilt: Projection<
     if (failed === undefined) return [];
     const row = read.derived(mateRow, key);
     if (!row.mate || row.deleting || row.noContainer || row.settingUp === true) return [];
+    if (row.elsewhereSince !== undefined) return [];
     const entry = read.derived(hqProjectPerson, key)?.entry;
     if (entry === "none" || entry === "read_only") return [];
     return servicesNotBuilt(failed, read.derived(projectServices, key).services);

@@ -176,6 +176,8 @@ export type ChipState =
   | "lacking"
   /** That Stage while HQ restarts what reads the value it was given. */
   | "restarting"
+  /** Another organization has its project now: nothing here reaches it. */
+  | "moved-away"
   /** The platform is at work on it: `platform` names the work. */
   | "moving"
   /** The platform says neither serving nor stopped: `platform` names its word. */
@@ -271,6 +273,8 @@ function stagePhrase({
   platform,
 }: NonNullable<ProductionChip["stages"]>[number]): string {
   switch (state) {
+    case "moved-away":
+      return `${name} moved to another organization`;
     case "moving":
       return `${name}: ${lowerFirst(movingWord(platform))}`;
     case "unverified":
@@ -329,6 +333,8 @@ export function chipWords(chip: ProductionChip): string {
   const named = (rest: string) =>
     chip.version === undefined ? `${tier}, ${rest}` : `${tier} ${chip.version}, ${rest}`;
   switch (chip.state) {
+    case "moved-away":
+      return `${tier} moved to another organization`;
     case "unverified":
       return named(chip.readLine ?? "runtime not verified");
     case "moving":
@@ -437,7 +443,7 @@ function gitChip(label: ChipLabel, git: GitDelivery): ProductionChip {
 }
 
 /**
- * Production's chip, worst first: being set up; down or stopped, from the platform alone and at
+ * Production's chip, worst first: moved to another organization; being set up; down or stopped, from the platform alone and at
  * once — with a release on its way, or changes waiting, beside it, since those are true as well;
  * unknown while what runs or how its services stand is unread, and while HQ's releases answer is,
  * where it is coming — with what the platform alone says as its `partial`; a release on its way; a
@@ -462,8 +468,10 @@ function productionChip(input: {
   readonly releaseFailed: boolean;
   /** HQ still creates it (`applicationPlaceFacts`). */
   readonly beingMade: boolean;
+  readonly movedAway: boolean;
 }): ChipView {
   const { production } = input;
+  if (input.movedAway) return chipOf("prod", "moved-away");
   if (production.kind === "creating") return chipOf("prod", "creating");
   // A production deployed outside Mate has no state anyone here read: no chip says one.
   if (production.kind === "absent" || production.kind === "unread" || production.kind === "outside")
@@ -575,6 +583,7 @@ interface StageInput {
   readonly name: string;
   readonly stop: GroupFlowStop;
   readonly serving: StopServing;
+  readonly movedAway: boolean;
 }
 
 /**
@@ -586,8 +595,10 @@ function stageStopChip(input: {
   readonly stop: GroupFlowStop;
   readonly serving: StopServing;
   readonly releases: ReleasesAnswer;
+  readonly movedAway: boolean;
 }): ChipView {
   const { stop, serving } = input;
+  if (input.movedAway) return chipOf("stage", "moved-away");
   if (stop.git !== undefined) return { kind: "chip", chip: gitChip("stage", stop.git) };
   const version = stageVersion(stop);
   if (serving.kind === "stopped") return chipOf("stage", "stopped", { version });
@@ -630,33 +641,37 @@ function stageStopChip(input: {
 /**
  * Several stages as one chip, in the worst state any of them is in: down, then missing a value,
  * then a failed deploy, then one deploying, restarting or moved by the platform. Stopped or empty only where every one is; one stopped beside another that
- * serves is nothing wrong.
+ * serves is nothing wrong. One another organization has says nothing of the rest.
  */
 function severalStages(
   stages: ReadonlyArray<{ readonly name: string; readonly chip: ProductionChip }>,
 ): ProductionChip {
-  const states = stages.map(({ chip }) => chip.state);
-  const state: ChipState = states.includes("down")
-    ? "down"
-    : states.includes("lacking")
-      ? "lacking"
-      : states.includes("unverified")
-        ? "unverified"
-        : states.includes("unknown")
-          ? "unknown"
-          : states.includes("failed")
-            ? "failed"
-            : states.includes("releasing")
-              ? "releasing"
-              : states.includes("restarting")
-                ? "restarting"
-                : states.includes("moving")
-                  ? "moving"
-                  : states.every((each) => each === "stopped")
-                    ? "stopped"
-                    : states.every((each) => each === "empty")
-                      ? "empty"
-                      : "ok";
+  const here = stages.filter(({ chip }) => chip.state !== "moved-away");
+  const states = here.map(({ chip }) => chip.state);
+  const state: ChipState =
+    here.length === 0
+      ? "moved-away"
+      : states.includes("down")
+        ? "down"
+        : states.includes("lacking")
+          ? "lacking"
+          : states.includes("unverified")
+            ? "unverified"
+            : states.includes("unknown")
+              ? "unknown"
+              : states.includes("failed")
+                ? "failed"
+                : states.includes("releasing")
+                  ? "releasing"
+                  : states.includes("restarting")
+                    ? "restarting"
+                    : states.includes("moving")
+                      ? "moving"
+                      : states.every((each) => each === "stopped")
+                        ? "stopped"
+                        : states.every((each) => each === "empty")
+                          ? "empty"
+                          : "ok";
   return {
     label: "stage",
     state,
@@ -681,7 +696,7 @@ function stageChip(input: {
 }): ChipView {
   const views = input.stages.map((stage) => ({
     name: stage.name,
-    view: stageStopChip({ stop: stage.stop, serving: stage.serving, releases: input.releases }),
+    view: stageStopChip({ ...stage, releases: input.releases }),
   }));
   const [first] = views;
   if (first === undefined) return input.beingCreated ? chipOf("stage", "creating") : NONE;
@@ -872,8 +887,11 @@ export function applicationPlaceFacts(input: {
   readonly untold: ReadonlyArray<string> | undefined;
   /** How the application's releases ended in Production (`releasesEnded`). */
   readonly ended?: ReadonlyArray<ReleaseEndedEvent> | undefined;
+  /** Another organization has a stop's project now (`HqNavigationEnvironment.elsewhereSince`). */
+  readonly movedAway?: ((stopId: string) => boolean) | undefined;
 }): PlaceLineRead {
   const { flow, itemOf, nameOf, deploymentOf } = input;
+  const movedAway = input.movedAway ?? (() => false);
   const releases = releasesAnswer(input.releases);
   const servingOf = (item: PlatformItem | undefined): StopServing =>
     item === undefined
@@ -900,6 +918,7 @@ export function applicationPlaceFacts(input: {
     name: nameOf(stop),
     stop: asRead(stop, deploymentOf(stop.id)),
     serving: underDeploy(servingOf(itemOf(stop.id)), stop.state === "deploying"),
+    movedAway: movedAway(stop.id),
   }));
   const prodBuilding = prodStop === undefined ? undefined : buildingOf(deploymentOf(prodStop.id));
   const prodChip = drawnChip(
@@ -915,6 +934,7 @@ export function applicationPlaceFacts(input: {
       releases,
       releaseFailed: input.releaseFailed,
       beingMade: input.productionBeingMade === true,
+      movedAway: prodStop !== undefined && movedAway(prodStop.id),
     }),
   );
   const factsOf = (
@@ -941,13 +961,13 @@ export function applicationPlaceFacts(input: {
     };
   };
   const places: Record<string, PlaceLineFacts> = {};
-  for (const { name, stop, serving } of stages)
+  for (const { name, stop, serving, movedAway } of stages)
     places[stop.id] = factsOf(
       stop,
       name,
       serving,
       itemOf(stop.id),
-      drawnChip(stageStopChip({ stop, serving, releases })),
+      drawnChip(stageStopChip({ stop, serving, releases, movedAway })),
       // A Stage runs what its last deploy put there, since that deploy.
       deployActivatedAt(deploymentOf(stop.id)) ?? itemOf(stop.id)?.services?.deployedAt,
     );
@@ -1026,6 +1046,7 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     productionBeingMade: hqOperationOf(putLive, "put_live").kind === "going",
     untold: input.release.untold,
     ended: read.derived(releasesEnded, { orgId, appId, viewer }),
+    movedAway: (stopId) => stops.get(stopId)?.row?.elsewhereSince !== undefined,
   });
   // A Zerops Stage's own source and rule, as HQ carries them on its environment.
   const stageOf = (stopId: string) => stops.get(stopId)?.row?.stage;

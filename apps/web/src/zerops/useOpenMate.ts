@@ -132,6 +132,7 @@ function doorEvidence(
     (chief && !ownChief) ||
     registry.get(heldProjectServicesAtom(projectId)).unavailableReason !== undefined ||
     registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true ||
+    registry.get(shownHqProjectPeopleAtom)[projectId]?.elsewhereSince !== undefined ||
     registry.get(shownMateVisibilityAtom(projectId)) === "listed";
   return {
     route: blocked ? "blocked" : "loading",

@@ -717,6 +717,11 @@ export const HqNavigationMate = Schema.Struct({
    */
   keyRefused: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * When HQ first heard that another organization has the Mate's project now; UTC at millisecond
+   * precision. Read first: `keyRefused` is absent while it stands.
+   */
+  elsewhereSince: Schema.optionalKey(Schema.String),
+  /**
    * The services main needs and the Mate's project lacks, each asked of the Mate's owner before it
    * is created; the Mate runs main's last version until then. Absent: none.
    */
@@ -879,6 +884,11 @@ export const HqNavigationEnvironment = Schema.Struct({
   keyHeld: Schema.Boolean,
   /** Whether the token held no longer answers, or reaches more than its project. */
   keyInvalid: Schema.Boolean,
+  /**
+   * When HQ first heard that another organization has its project now; UTC at millisecond
+   * precision. Read first: `keyInvalid` is `false` while it stands.
+   */
+  elsewhereSince: Schema.optionalKey(Schema.String),
   /**
    * A production's or a Zerops Stage's removal also deletes its project: HQ created it; `false`
    * or absent: removal lets the project go untouched.
@@ -1206,6 +1216,8 @@ export type HqNavigationRollout = typeof HqNavigationRollout.Type;
 export const HqHiddenEnvironment = Schema.Struct({
   id: Schema.String,
   tier: Schema.Literals(["stage", "production"]),
+  /** Another organization has its project now, so there is no access to ask for here. */
+  elsewhere: Schema.optionalKey(Schema.Literal(true)),
 });
 export type HqHiddenEnvironment = typeof HqHiddenEnvironment.Type;
 
@@ -1491,7 +1503,7 @@ export type HqNavigationProject = typeof HqNavigationProject.Type;
  */
 export const HqMateParts = Schema.Struct({
   /**
-   * The Mate's lifecycle state as HQ decides it: `handing_over`, `key_refused`, `update_failed`,
+   * The Mate's lifecycle state as HQ decides it: `elsewhere`, `handing_over`, `key_refused`, `update_failed`,
    * `being_born`, `online`, `offline`, `starting` or `no_container`; absent where the reader may not
    * operate the Mate. Read as a string, so a state that HQ adds later still decodes.
    */

@@ -300,8 +300,9 @@ function ZeropsProductionRemoval({
   if (operations === null || orgId === null || target.kind !== "zerops") return null;
   const removal = hqOperationOf(environment.operation, "production_removal");
   const details = removal.kind === "failed" ? operationFailureDetails(removal.failure) : null;
-  const deleteProject = environment.deleteProjectOnRemoval === true;
-  const said = productionRemovalSaid({ project: project?.name, deleteProject });
+  const movedAway = environment.elsewhereSince !== undefined;
+  const deleteProject = !movedAway && environment.deleteProjectOnRemoval === true;
+  const said = productionRemovalSaid({ project: project?.name, deleteProject, movedAway });
   const submit = async (intent: Parameters<typeof operations.submit>[0]) => {
     setBusy(true);
     setNotice(undefined);
@@ -429,6 +430,7 @@ function ZeropsProductionRemoval({
         open={asking && offered}
         pending={busy}
         held={held}
+        asksName={!movedAway}
         subject="Production"
         words={said.words}
       />

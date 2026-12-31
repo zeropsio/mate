@@ -164,7 +164,7 @@ it("PJ213: A Mate with no HQ owner waits on nobody even when its maker can sign 
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | if (mate?.keyRefused === true) return UNKNOWN_MATE_SIGN_IN; →
+// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | mate?.keyRefused === true || mate?.elsewhereSince !== undefined → mate?.elsewhereSince !== undefined
 it("PJ-KEYNOSIGNIN: A Mate whose key Zerops refused does not ask for a sign-in; breaks: the menu and Home say Needs sign-in while its page says Zerops refused its key", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -189,6 +189,37 @@ it("PJ-KEYNOSIGNIN: A Mate whose key Zerops refused does not ask for a sign-in; 
     return registry.get(store.data.project(mateSignIn, { orgId, projectId, viewer })).kind;
   };
   expect([kindOf({}), kindOf({ keyRefused: true })]).toEqual(["needs-sign-in", "unknown"]);
+  store.close();
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | mate?.keyRefused === true || mate?.elsewhereSince !== undefined → mate?.keyRefused === true
+it("PJ-MOVEDNOSIGNIN: A Mate another organization has asks nobody here for a sign-in; breaks: its owner is told to sign it in where they no longer reach it", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const viewer = ZeropsUserId.make("owner");
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [],
+      ungrouped: [
+        {
+          projectId: "wren",
+          name: "Wren",
+          mate: { face: "", madeBy: viewer, elsewhereSince: "2026-12-30T10:00:00.000Z" },
+        },
+      ],
+    },
+    mates: { wren: mate },
+    person: {
+      entry: "operates",
+      ownerUserId: viewer,
+      mine: true,
+      unseen: null,
+      waitsOnViewer: true,
+    },
+  });
+  const read = store.data.project(mateSignIn, { orgId: "org", projectId: "wren", viewer });
+  expect(registry.get(read).kind).toBe("unknown");
   store.close();
   registry.dispose();
 });

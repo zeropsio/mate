@@ -215,9 +215,11 @@ export function placedMenuRows(input: {
       candidates.set(row.project.id, row);
   }
   return [...input.placements].flatMap(([id, placement]): ReadonlyArray<CandidateRow> => {
-    const gone = input.gone.has(id);
+    // Zerops lists a project another organization has to nobody here, which is no deletion.
+    const elsewhere = placement.mate?.elsewhereSince !== undefined;
+    const gone = !elsewhere && input.gone.has(id);
     // A gone project's last row is no longer what it is: none of its container is carried on.
-    const row = gone ? undefined : candidates.get(id);
+    const row = gone || elsewhere ? undefined : candidates.get(id);
     const project = projects.get(id) ??
       row?.project ?? {
         id,
@@ -230,7 +232,11 @@ export function placedMenuRows(input: {
         ...(row ??
           (gone
             ? { key: id, group: "unavailable", presence: "known", projectGone: true }
-            : { key: id, group: "unavailable", presence: "unknown" })),
+            : {
+                key: id,
+                group: "unavailable",
+                presence: elsewhere ? "known" : "unknown",
+              })),
         project: { ...project, hq: placement },
       },
     ];

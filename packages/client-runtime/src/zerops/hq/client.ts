@@ -291,6 +291,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly task?: HqNavigationMateTask | null | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
+  /** When HQ first heard another organization has its project (`HqNavigationMate.elsewhereSince`). */
+  readonly elsewhereSince?: string | undefined;
   readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk> | undefined;
   readonly answersServices?: true | undefined;
   /** Its tier's services Zerops did not build (`HqNavigationMate.failedServices`); absent: none. */
@@ -1061,11 +1063,13 @@ export interface HqApi {
    * Starts a Mate's deletion with the person's access token (`POST
    * /api/projects/{projectId}/deletion`): HQ deletes its project and releases its records; `id` is
    * the operation's, made by the client, and the same id with the same body is answered again.
-   * `keptGit: "keep"` answers HQ's question whether to keep its application's Git.
+   * `keptGit: "keep"` answers HQ's question whether to keep its application's Git. `elsewhere`
+   * drops the records alone of a Mate whose project another organization has; HQ refuses it
+   * (`held_changed`) where that no longer holds.
    */
   readonly startMateDeletion: (
     projectId: string,
-    start: { readonly id: string; readonly keptGit?: "keep" },
+    start: { readonly id: string; readonly keptGit?: "keep"; readonly elsewhere?: true },
   ) => Promise<Partial<HqWriteCommit> | void>;
   /**
    * Starts a failed Mate's restart with the person's access token (`POST

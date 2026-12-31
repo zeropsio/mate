@@ -6,6 +6,7 @@ import type { AppAddress } from "../placeAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { MAIN_PREVIEW_WORDS } from "../mainPreview.ts";
+import { MOVED_AWAY } from "../movedAway.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
@@ -35,6 +36,7 @@ interface ProductionChipEvidence {
     /** A Stage's alone (`ChipState`). */
     | "lacking"
     | "restarting"
+    | "moved-away"
     | "moving"
     | "unknown";
   readonly platform?: { readonly object: string; readonly status: ServiceStatus | ProjectStatus };
@@ -79,6 +81,7 @@ export interface ProductionStanding {
     | "down"
     | "stopped"
     | "creating"
+    | "moved-away"
     | "moving"
     | "unknown";
   readonly text: string;
@@ -152,6 +155,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   const { outcome, production, requestedBy, failure } = input;
   const chip =
     input.chip ?? (production === undefined ? undefined : productionChipEvidence(production));
+  if (chip?.state === "moved-away") return { kind: "moved-away", text: MOVED_AWAY };
   const inFlight =
     input.inFlight ?? (production?.kind === "releasing" ? production.tag : undefined);
   if (input.outside || production?.kind === "outside")
