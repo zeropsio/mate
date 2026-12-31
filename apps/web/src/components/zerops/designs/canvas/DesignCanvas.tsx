@@ -1330,7 +1330,7 @@ function CanvasStage({
           >
             <SheetReading>
               {/* What can be done with it, as under the column's name; nothing where there is none. */}
-              <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
+              <div className="flex shrink-0 border-b border-rule px-3 py-2 has-[>:empty]:hidden">
                 <hand.HeadActs picture={picture} />
               </div>
               <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
