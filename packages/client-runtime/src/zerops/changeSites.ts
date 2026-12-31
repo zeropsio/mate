@@ -141,6 +141,8 @@ export function stageBehindRepos(stage: StageHold | undefined): ReadonlyArray<st
 
 export const CHANGE_SITES_WORDS = {
   building: "Building",
+  /** A Draft's dev copy whose dev server starts, woken or fresh: nothing of it is built. */
+  starting: "Starting",
   running: "Running",
   /** A part that runs with no address of its own while its public address is on its way. */
   noAddress: "No public address yet",
@@ -203,8 +205,6 @@ export interface RunStanding {
   readonly words?: string;
   /** Not while it builds with nothing served before, or did not build. */
   readonly serves: boolean;
-  /** Its run builds now: the platform's own state, never a gap between commits. */
-  readonly builds: boolean;
 }
 
 /**
@@ -220,12 +220,17 @@ function copyRunStanding(run: HqRun): RunStanding {
     : standing;
 }
 
-/** How a run stands, by its own state alone. */
+/**
+ * How a run stands, by its own state alone. No dev copy is ever built: zcp says `building` of one
+ * whose dev server starts (zcp `docs/spec-mate.md` §2.8e), so it reads starting.
+ */
 function runStanding(run: HqRun): RunStanding {
   return {
     ...MARK[run.state],
+    ...(run.slot === "dev" && run.state === "building"
+      ? { words: CHANGE_SITES_WORDS.starting }
+      : {}),
     serves: run.state !== "building" && run.state !== "failed",
-    builds: run.state === "building",
   };
 }
 
@@ -235,7 +240,7 @@ function runStanding(run: HqRun): RunStanding {
  */
 function servedStanding(run: HqRun): RunStanding {
   return run.commit !== null && (run.state === "building" || run.state === "failed")
-    ? { ...MARK.running, serves: true, builds: false }
+    ? { ...MARK.running, serves: true }
     : runStanding(run);
 }
 

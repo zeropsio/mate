@@ -28,7 +28,7 @@ export const PART_MARK: Readonly<Record<ChangePartMark, PartMarkLook>> = {
 
 export const COPY_START_WORDS = {
   start: "Start",
-  starting: "Starting",
+  starting: CHANGE_SITES_WORDS.starting,
   notStarted: "Didn't start",
 } as const;
 

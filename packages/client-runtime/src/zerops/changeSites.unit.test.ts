@@ -1307,6 +1307,36 @@ it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Sto
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts | ? { words: CHANGE_SITES_WORDS.starting } → ? { words: CHANGE_SITES_WORDS.building }
+it("ZV-COPYSTARTS: A Draft's dev copy whose dev server starts reads Starting, with nothing to open yet, while a change's Preview that is built reads Building; breaks: a Draft that only slept reads as if Zerops built it again", () => {
+  const part = (slot: "dev" | "preview", more: Partial<HqRun>) =>
+    decodeRun({
+      slot,
+      repo: "app",
+      part: "webstage",
+      role: "changed",
+      change: 15,
+      commit: null,
+      state: "building",
+      ...more,
+    });
+  const drawn = (slot: "dev" | "preview", run: HqRun) => {
+    const links = changeCardLinks(
+      { ...change, state: "open", open: openOf(slot, [run]) },
+      [run],
+      NO_ADDRESS_COMING,
+      NO_ORDER,
+    );
+    return links.kind === "none"
+      ? "none"
+      : links.parts.map(({ mark, words, address }) => [mark, words, address]);
+  };
+  expect([
+    drawn("dev", part("dev", { host: "webpool-3", branch: "change-15" })),
+    drawn("preview", part("preview", { host: "webc15" })),
+  ]).toEqual([[["busy", "Starting", undefined]], [["busy", "Building", undefined]]]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) }; →     return { ...tile, ...(standing ?? { mark: "busy" }) };
 it("ZV-BUILDOPENS: While a Draft's Accept builds its Preview, each part whose Draft copy still serves keeps opening that copy, as a Draft, and a browser opened on it stays there; a part with nothing serving builds; breaks: the card's tiles go pale with nothing to open while the Draft still runs (Karel 2026-12-20)", () => {
   const open = "open" as const;

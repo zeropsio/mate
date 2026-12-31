@@ -172,8 +172,8 @@ One word for each thing:
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. A running copy
   of an app is opened by one button, the same component everywhere (`OpenApp`): **Open**, one word and one width
   whatever it opens, the globe before it. It opens the front door beside the chat, or in a new tab where it cannot be
-  framed there. Asleep, a moon takes the globe's place and opening wakes it; while it is built a ring turns there and the
-  button is held; stopped, the same button is **Start**. Its arrow always stands, and lists every app with every
+  framed there. Asleep, a moon takes the globe's place and opening wakes it; while it starts or is built a ring turns
+  there and the button is held; stopped, the same button is **Start**. Its arrow always stands, and lists every app with every
   address, one a line, each with its new tab and its copy, **opens first** on the one Open opens, searched by name from
   nine apps up: never a row of links, never a **+N**. A change's list says what it **Changed here**, then what **Runs
   beside it**; a turn's parts that run its Mate's main stand under **Main**. Where a part did not build the arrow has a red
@@ -359,6 +359,8 @@ Source words and the product words that replace them:
 - Back to my tree → **Back to {Mate}'s**
 - parked → **Stopped**
 - a change's preview stopped after an hour unused → **Asleep**; starting again → **Waking…**
+- a Draft's copy whose app comes up, after its sleep or for the first time → **Starting**; **Building** only for what
+  Zerops builds
 - writer, reader, lead → **Builds, Reviews, Lead**
 - backup set, backup store → **backup, backup bucket**
 - git repositories → **repositories**
