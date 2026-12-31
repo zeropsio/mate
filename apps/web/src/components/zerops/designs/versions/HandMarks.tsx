@@ -1,11 +1,11 @@
 /**
  * Who is drawing, on the canvas, each said once: a ring in the writer's tint around the screen
- * being written, outside it so nothing is covered, and one pointer per writer with its face and
- * name, which walks each of its writes as the frame draws it in and rests where it ended (over the
- * screen's corner until its first write lands); its chip follows it. In the canvas's corner stands
- * a face for each who draws, in view or not: the way to them.
+ * being written, outside it so nothing is covered, and one pointer per hand only where its calls
+ * work (the page they named, never a place made up): it comes from its face in the corner bar,
+ * walks each of its writes as the frame draws it in and rests where it ended, held to its page; its
+ * chip follows it. In the canvas's corner stands a face for each who is at work, in view or not,
+ * with a page or none yet: the way to them.
  */
-import { countWords } from "@t3tools/shared/listWords";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
 import {
@@ -38,7 +38,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { stepDoingWords } from "~/components/chat/handDoing.logic";
+import { handCallWords } from "~/components/chat/handDoing.logic";
 
 import type { DesignHandStop } from "../source";
 import { worldBox } from "../canvas/geometry";
@@ -48,14 +48,12 @@ import {
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
-  type DesignSession,
   type DesignSessionStore,
   followedPerson,
   followPersonId,
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
-import { firstSheetPlace, nothingDrawn, waitingOnSheet } from "../canvas/firstSheet";
 import { Pointer, type PointerMotion } from "../people/Pointer";
 import { placePlates, type PlateIn, type PlatePlace } from "../people/placePlates";
 import type { DesignHand } from "../source";
@@ -180,12 +178,24 @@ export const HandMarks = memo(function HandMarks({
   readonly view?: ReactNode;
 }) {
   const hands = useDesignSession((s) => s.hands);
-  const allWaiting = useDesignSession((s) => s.waitingHands);
-  // Another Mate's hands with no page known stand on none: one plate a Mate, with their count.
-  const waiting = useMemo(() => gatherWaiting(allWaiting), [allWaiting]);
+  const unplaced = useDesignSession((s) => s.unplacedHands);
   const store = useDesignSessionStore();
-  // Where a waiting pointer stood when its hand began to draw: its pointer there goes on from it.
-  const [handoff] = useState(() => new Map<string, { x: number; y: number }>());
+  // Each face in the corner bar, by its hand: a pointer that comes sets out from its face.
+  const [faces] = useState(() => new Map<string, HTMLElement>());
+  const fromFace = useCallback(
+    (hand: string) => {
+      const face = faces.get(hand) ?? faces.get(MORE_FACES);
+      if (!face || !stage) return null;
+      const box = face.getBoundingClientRect();
+      const at = stage.getBoundingClientRect();
+      const { view } = store.getState();
+      return {
+        x: (box.left + box.width / 2 - at.left - view.x) / view.zoom,
+        y: (box.top + box.height / 2 - at.top - view.y) / view.zoom,
+      };
+    },
+    [faces, stage, store],
+  );
   const walkers = useWalksToHands(store);
   const recent = useRecentlyWalked(store);
   // Where each pointer rests, when it last set off, and how big its plate is: every plate on the
@@ -226,7 +236,7 @@ export const HandMarks = memo(function HandMarks({
       !hand.screen.includes("/") &&
       !(hand.waiting && !writingNow(hand)),
   );
-  // Every plate on the stage, a hand's, a waiting one's, a person's, placed together where none
+  // Every plate on the stage, a hand's, a person's, placed together where none
   // lies on another, from where each pointer goes. Asked as the view moves, it re-renders only
   // when a plate's place changes; each keeps the place it had while that is free.
   const placedBefore = useRef<ReadonlyMap<string, PlatePlace>>(new Map());
@@ -244,11 +254,7 @@ export const HandMarks = memo(function HandMarks({
     });
     const sizeOf = (plate: string) => sizes.get(plate) ?? PLATE_GUESS;
     const plates: Array<PlateIn> = [];
-    // Who stood longest keeps its plate's place: waiting ones, then hands by when they last set off.
-    for (const [index, { hand }] of waiting.entries()) {
-      const at = waitingSpot(s, hand, index);
-      plates.push({ id: hand.id, tip: onStage(at.x, at.y), size: sizeOf(hand.id), page: null });
-    }
+    // Who stood longest keeps its plate's place: hands by when they last set off.
     const still = drawn.toSorted((a, b) => (moves.get(a.id) ?? 0) - (moves.get(b.id) ?? 0));
     // Far out a hand's plate keeps off what it draws.
     const offWork = handsFarOut(view.zoom);
@@ -348,20 +354,9 @@ export const HandMarks = memo(function HandMarks({
           ? []
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
-      {waiting.map(({ hand, count }, index) => (
-        <WaitingPointer
-          count={count}
-          hand={hand}
-          handoff={handoff}
-          index={index}
-          key={hand.id}
-          onPlateSize={onPlateSize}
-          spot={spots.get(hand.id)}
-        />
-      ))}
       {drawn.map((hand) => (
         <HandPointer
-          handoff={handoff}
+          fromFace={fromFace}
           hand={hand}
           key={hand.id}
           onPlateSize={onPlateSize}
@@ -378,8 +373,9 @@ export const HandMarks = memo(function HandMarks({
       <RoomMarks onPlateSize={onPlateSize} people={people} spots={spots} />
       <FollowFrame people={people} stage={stage} />
       <DrawingNow
+        faces={faces}
         hands={hands}
-        waiting={allWaiting}
+        unplaced={unplaced}
         onStop={onStop}
         people={people}
         barRef={barRef}
@@ -426,6 +422,14 @@ const CHIP_ROOM = 180;
 /** A plate's size until it is first measured. */
 const PLATE_GUESS = { width: CHIP_ROOM, height: 24 };
 
+/**
+ * How long a pointer takes from its face in the corner bar to its page: one calm glide, longer
+ * only where the way is long (`Pointer`'s fastest).
+ */
+const COMES_MS = 240;
+/** The key the corner bar's "+N" press stands under among the faces: those folded into it. */
+const MORE_FACES = "\u0000more";
+
 /** How long after a walk ends its pointer sets off for where the next thing will stand. */
 const NEXT_AFTER_MS = 1400;
 /** That move's time: one slow glide, as a hand settling. */
@@ -450,23 +454,29 @@ const doingWidth = new Map<string, number>();
 const DOING_HELD_MS = 1500;
 
 /**
- * What a hand says it does: the conversation's own turn's as its working card says it; a subagent,
- * and any hand of another Mate's, by the call it runs now as that Mate tells it, a subagent
- * thinking while none runs.
+ * What a hand says it does, the same on its plate and its face: by its own calls (`handCallWords`),
+ * for every hand of this Mate's or another's; with none running, a Mate waiting for its subagents
+ * says so, and this Mate's own turn says what its working card says (waiting for an answer,
+ * writing to you), else thinking.
  */
-function useHandDoing(hand: DesignHand): string | null {
+function useHandDoing(hand: DesignHand): string {
   const own = useDesignSession((s) =>
-    s.doing !== null && s.doing.conversation === hand.conversation && hand.by !== "subagent"
+    s.doing !== null &&
+    s.doing.conversation === hand.conversation &&
+    hand.by !== "subagent" &&
+    hand.mate === undefined
       ? s.doing.words
       : null,
   );
-  if (hand.mate !== undefined && hand.step !== undefined) return stepDoingWords(hand.step);
-  if (hand.by !== "subagent") return own;
-  return hand.step === undefined ? "thinking" : stepDoingWords(hand.step);
+  if (hand.writing) return handCallWords(hand);
+  // Its call that runs is the one that started them.
+  if (hand.waiting) return "waiting for its subagents";
+  if (hand.step !== undefined) return handCallWords(hand);
+  return own ?? "thinking";
 }
 
 /** Words that change at most every DOING_HELD_MS: each new one waits until the last was read. */
-function useHeldDoing(words: string | null): string | null {
+function useHeldDoing(words: string): string {
   const [shown, setShown] = useState(words);
   const since = useRef(0);
   useEffect(() => {
@@ -484,8 +494,7 @@ function useHeldDoing(words: string | null): string | null {
 /**
  * What a hand does, on its plate after its name in the quieter colour ("Juno reading your pages"),
  * as a pause is said ("thinking"): the plate fits its words, and eases to new words' width rather
- * than jumping; the words keep their left edge. Its waiting pointer's plate hands its width on to
- * its writing one.
+ * than jumping; the words keep their left edge.
  */
 function PlateDoing({ id, words }: { readonly id: string; readonly words: string }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -519,9 +528,6 @@ function PlateDoing({ id, words }: { readonly id: string; readonly words: string
 
 /** How long a plate eases to its new words' width. */
 const DOING_EASE_MS = 200;
-
-/** How long a writer rests between writes before its plate says it is thinking. */
-const IDLE_SAID_MS = 10_000;
 
 /** How long a screen counts as being written after its walked change is drawn in. */
 const WRITTEN_LINGER_MS = 2400;
@@ -609,13 +615,14 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
 }
 
 /**
- * A writer's pointer: it waits over its screen's far corner until its first write lands, then
- * walks each write as the frame draws it (new elements in reading order, colours, typed words)
- * and rests where the write ended. Its chip is the press that follows it.
+ * A hand's pointer: it comes from its face in the corner bar to its screen's far corner as its
+ * calls first name the screen, then walks each write as the frame draws it (new elements in reading
+ * order, colours, typed words) and rests where the write ended, held to its page. Its chip is the
+ * press that follows it.
  */
 function HandPointer({
   hand,
-  handoff,
+  fromFace,
   walkers,
   onRest,
   spot,
@@ -628,8 +635,8 @@ function HandPointer({
   /** Where its plate stands among every plate on the stage (`placePlates`). */
   readonly spot: PlatePlace | undefined;
   readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
-  /** Where its waiting pointer stood before it drew: it comes on from there. */
-  readonly handoff: Map<string, { x: number; y: number }>;
+  /** Where its face stands in the corner bar, in the world: it sets out from there. */
+  readonly fromFace: (hand: string) => { x: number; y: number } | null;
   readonly walkers: Walkers;
   /** Where it now rests on its screen, for the others in the room. */
   readonly onRest: (hand: string, point: RoomPoint) => void;
@@ -640,22 +647,6 @@ function HandPointer({
   const followed = useDesignSession((s) => s.following === hand.id);
   // A tap of the plate shows its Stop, as a hover does; another tap puts it away.
   const [opened, setOpened] = useState(false);
-  // Between writes the arrow rests; only a pause that lasts is said, quietly, on the plate.
-  const [idle, setIdle] = useState(false);
-  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const waitIdle = useCallback(() => {
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setIdle(true), IDLE_SAID_MS);
-  }, []);
-  const restAgain = useCallback(() => {
-    setIdle(false);
-    waitIdle();
-  }, [waitIdle]);
-  // A writing call ends: the pause counts from then (while it writes, nothing is said anyway).
-  useEffect(() => {
-    if (!hand.writing) waitIdle();
-    return () => clearTimeout(idleTimer.current);
-  }, [hand.writing, waitIdle]);
   // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
   const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
   // Once a walk is done, the pointer goes once, slowly, to where the next thing will stand (under
@@ -665,7 +656,6 @@ function HandPointer({
 
   useEffect(() => {
     const walkTo: WalkTo = (screen, walk) => {
-      restAgain();
       clearTimeout(nextTimer.current);
       const motion = pointer.current;
       const path = walkPath(walk.steps, { x: 0, y: 0, width: 0, height: 0 });
@@ -675,9 +665,9 @@ function HandPointer({
       onRest(hand.id, { s: screen, x: Math.round(end.x), y: Math.round(end.y) });
       // The page as it is shown: pulled by a person's hand, the Mate's hand goes with it.
       const origin = () => shownBox(store.getState(), screen) ?? { x: 0, y: 0 };
-      // A pointer that comes with its write sets out from where it waited, else from the page's
-      // far corner, as one that stood there.
-      const from = handoff.get(hand.id);
+      // A pointer that comes with its write sets out from its face, else from the page's far
+      // corner, as one that stood there.
+      const from = fromFace(hand.id);
       const page = shownBox(store.getState(), screen);
       if (motion.at() === null && from) motion.set(from.x, from.y);
       else if (motion.at() === null && page) motion.set(page.x + page.width, page.y);
@@ -704,9 +694,9 @@ function HandPointer({
         keepInView(store, hand.id, screen, bounds);
     };
     return walkers.take(hand.id, walkTo);
-  }, [handoff, hand.id, onRest, restAgain, store, walkers]);
+  }, [fromFace, hand.id, onRest, store, walkers]);
 
-  // Until a write lands on its screen, it waits over the screen's far corner. Resting on it, only
+  // Until a write lands on its screen, it stands over the screen's far corner. Resting on it, only
   // the screen's own move carries it, as far as the screen went: a screen growing as it is written
   // moves nothing, and a walk is never cut short (it reads its screen's place each frame).
   const placeX = place?.x;
@@ -726,12 +716,12 @@ function HandPointer({
     rest.current = null;
     onRest(hand.id, { s: hand.screen, x: Math.round(place.width), y: 0 });
     const corner = { x: place.x + place.width, y: place.y };
-    const from = handoff.get(hand.id);
-    handoff.delete(hand.id);
-    if (motion.at() === null && from) motion.set(from.x, from.y);
+    // It comes from its face in the corner bar, in one calm glide.
+    const from = motion.at() === null ? fromFace(hand.id) : null;
+    if (from) motion.set(from.x, from.y);
     if (motion.at() === null) motion.set(corner.x, corner.y);
-    else motion.glide(corner.x, corner.y);
-  }, [handoff, hand.id, hand.screen, onRest, place]);
+    else motion.glide(corner.x, corner.y, COMES_MS);
+  }, [fromFace, hand.id, hand.screen, onRest, place]);
 
   // Between its writes it stands where its last call read, as the call says: the element that
   // stands for the lines, words or selector it read, a component's first use; a read of the page
@@ -829,13 +819,7 @@ function HandPointer({
                 }
               >
                 {plateName(hand)}
-                {doing !== null ? (
-                  <PlateDoing id={hand.id} words={doing} />
-                ) : !idle || hand.writing ? null : (
-                  <Text variant="meta">
-                    {hand.waiting ? "waiting for its subagents" : "thinking"}
-                  </Text>
-                )}
+                <PlateDoing id={hand.id} words={doing} />
               </span>
             </TooltipTrigger>
             <TooltipPopup>
@@ -863,171 +847,15 @@ function HandPointer({
   );
 }
 
-/** How far apart waiting pointers stand, one under the other, in the stage's pixels. */
-const WAITING_GAP_PX = 44;
-/** What the lowest of them keeps free at the canvas's foot: its own plate and the tools. */
-const WAITING_FOOT_PX = 120;
-/** How far right of the design a waiting pointer comes in from, in the stage's pixels. */
-const WAITING_FROM_PX = 120;
-
-/**
- * Somebody started who has not drawn yet (a subagent just begun, a Mate starting): its pointer
- * comes in from beside the design and waits there with its name, one under the other, until its
- * first write takes it to its screen.
- */
-/**
- * Where a waiting pointer stands, in the world: beside the design's top right; under its bottom
- * left where the stage has no room beside it; on the blank page, under its words, while nothing is
- * drawn yet. Hands of a turn asked of one page wait beside that page, one under the other.
- */
-function waitingSpot(
-  s: DesignSession,
-  hand: DesignHand,
-  index: number,
-): { x: number; y: number; zoom: number } {
-  const zoom = s.view.zoom;
-  const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
-  if (boxes.length === 0 || nothingDrawn(s)) {
-    const at = waitingOnSheet(firstSheetPlace(s), index);
-    return { x: (at.x - s.view.x) / zoom, y: (at.y - s.view.y) / zoom, zoom };
-  }
-  const gap = (index * WAITING_GAP_PX) / zoom;
-  const asked =
-    s.doing?.conversation === hand.conversation && s.askedScreen !== null
-      ? screenBox(s, s.askedScreen)
-      : null;
-  // Asked of one page: they wait beside it, one under the other, never on its words. Where a
-  // panel leaves no room for their names beside it (the names would turn back onto the page and
-  // lie on its photo), they wait under it, their names to the right.
-  if (asked) {
-    const beside = asked.x + asked.width + 40 / zoom;
-    const roomBeside = (s.viewport.width - s.insetRight - CHIP_ROOM - s.view.x) / zoom;
-    return beside <= roomBeside
-      ? { x: beside, y: asked.y + gap, zoom }
-      : { x: asked.x, y: asked.y + asked.height + 48 / zoom + gap, zoom };
-  }
-  const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
-  const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
-  if (beside <= furthest)
-    return { x: beside, y: Math.min(...boxes.map((box) => box.y)) + gap, zoom };
-  // Under the pages where they end in view; else left of them where the stage has room for a
-  // name; else over their top. Never on a page: a hand with no page known stands on none.
-  const left = Math.min(...boxes.map((box) => box.x));
-  const top = Math.min(...boxes.map((box) => box.y));
-  const under = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
-  // Counted as they stand: another Mate's several as one plate.
-  const after = gatherWaiting(s.waitingHands).length - 1 - index;
-  const lowest =
-    (s.viewport.height - s.insetBottom - WAITING_FOOT_PX - after * WAITING_GAP_PX - s.view.y) /
-    zoom;
-  if (under <= lowest) return { x: left, y: under, zoom };
-  const leftOf = left - (CHIP_ROOM + 40) / zoom;
-  if (s.view.x + leftOf * zoom >= s.insetLeft + 16) return { x: leftOf, y: top + gap, zoom };
-  const over = top - (48 + (after + 1) * WAITING_GAP_PX) / zoom;
-  if (s.view.y + over * zoom >= 16) return { x: left, y: over, zoom };
-  // The pages fill the stage: at its foot, the least they hide there.
-  return { x: (s.insetLeft + 16 - s.view.x) / zoom, y: lowest, zoom };
-}
-
-/**
- * The waiting hands as they stand: this Mate's each with its pointer; another Mate's, which tells
- * no page for them (an older Mate tells none), one plate a Mate, its first hand standing for all.
- */
-function gatherWaiting(
-  hands: ReadonlyArray<DesignHand>,
-): ReadonlyArray<{ readonly hand: DesignHand; readonly count: number }> {
-  const out: Array<{ hand: DesignHand; count: number }> = [];
-  const byMate = new Map<string, { hand: DesignHand; count: number }>();
-  for (const hand of hands) {
-    const first = hand.mate === undefined ? undefined : byMate.get(hand.mate);
-    if (first !== undefined) {
-      first.count += 1;
-      continue;
-    }
-    const one = { hand, count: 1 };
-    if (hand.mate !== undefined) byMate.set(hand.mate, one);
-    out.push(one);
-  }
-  return out;
-}
-
-function WaitingPointer({
-  hand,
-  count,
-  index,
-  handoff,
-  spot,
-  onPlateSize,
-}: {
-  readonly hand: DesignHand;
-  /** How many of another Mate's hands it stands for. */
-  readonly count: number;
-  readonly index: number;
-  readonly handoff: Map<string, { x: number; y: number }>;
-  /** Where its plate stands among every plate on the stage (`placePlates`). */
-  readonly spot: PlatePlace | undefined;
-  readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
-}) {
-  const pointer = useRef<PointerMotion>(null);
-  const waitsAt = useDesignSession((s) => {
-    const at = waitingSpot(s, hand, index);
-    return `${String(Math.round(at.x))} ${String(Math.round(at.y))} ${String(at.zoom)}`;
-  });
-  useEffect(() => {
-    const motion = pointer.current;
-    if (!motion) return;
-    const [x = 0, y = 0, zoom = 1] = waitsAt.split(" ").map(Number);
-    if (motion.at() === null) motion.set(x + WAITING_FROM_PX / zoom, y);
-    motion.glide(x, y, NEXT_GLIDE_MS);
-  }, [waitsAt]);
-  useEffect(
-    () => () => {
-      const at = pointer.current?.at();
-      if (at) handoff.set(hand.id, at);
-    },
-    [hand.id, handoff],
-  );
-  const plateFace = readMateFace(hand.ofFace ?? hand.face);
-  // The turn's own hand says what its working card says it does, a word held long enough to read.
-  const waitingDoing = useHeldDoing(useHandDoing(hand));
-  // Another Mate's: no page known, so no arrow; several, their count, as the head says them.
-  const theirs = hand.mate !== undefined;
-  const many = count > 1 ? `${hand.of ?? hand.name} · ${countWords(count, "subagent")}` : null;
-  return (
-    <Pointer
-      bare={theirs}
-      colour={`var(--zerops-mate-tint-${readMateFace(hand.face)?.tint ?? "sky"})`}
-      label={
-        many ??
-        (hand.by === "subagent" && hand.of !== null
-          ? `${hand.of}'s subagent ${hand.name}`
-          : hand.name)
-      }
-      onPlateSize={(size) => onPlateSize(hand.id, size)}
-      ref={pointer}
-      spot={spot}
-    >
-      <div className="w-fit">
-        <Toolbar aria-label={hand.name}>
-          <span className="flex items-center gap-1.5 px-1.5 whitespace-nowrap">
-            <MateFace
-              shape={plateFace?.shape}
-              size={16}
-              state="working"
-              tint={plateFace?.tint ?? "sky"}
-            />
-            {/* As the plate of a hand that drew says it: the name as its press does, then what
-                it does, quieter. */}
-            <span className="text-2xs font-medium text-foreground">{many ?? plateName(hand)}</span>
-            {waitingDoing === null || many !== null ? null : (
-              <PlateDoing id={hand.id} words={waitingDoing} />
-            )}
-          </span>
-        </Toolbar>
-      </div>
-    </Pointer>
-  );
-}
+/** The hand the view follows, with its page or still without one; null for none or a person. */
+const followedHand = (s: {
+  readonly following: string | null;
+  readonly hands: ReadonlyArray<DesignHand>;
+  readonly unplacedHands: ReadonlyArray<DesignHand>;
+}): DesignHand | null =>
+  s.hands.find((one) => one.id === s.following) ??
+  s.unplacedHands.find((one) => one.id === s.following) ??
+  null;
 
 /**
  * Whom the view follows, said by a thin frame round the stage in their colour (their name stands on
@@ -1043,7 +871,7 @@ function FollowFrame({
 }) {
   const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
-  const hand = useDesignSession((s) => s.hands.find((one) => one.id === s.following) ?? null);
+  const hand = useDesignSession(followedHand);
   // Escape anywhere on the stage, a press of its chrome focused or not, ends the following first.
   useEffect(() => {
     if (following === null || !stage) return;
@@ -1091,7 +919,7 @@ function FollowFrame({
 export function FollowingLabel() {
   const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
-  const hand = useDesignSession((s) => s.hands.find((one) => one.id === s.following) ?? null);
+  const hand = useDesignSession(followedHand);
   const people = use(RoomPeopleContext);
   if (following === null) return null;
   const personId = followedPerson(following);
@@ -1211,30 +1039,32 @@ function stopWords(hand: DesignHand, hands: ReadonlyArray<DesignHand>): string {
     : `Stop ${whose}`;
 }
 
-/** One face in the corner: a hand drawing a screen, or one waiting (`screen` null) at its spot. */
+/** One face in the corner: a hand on a screen, or one at work with none yet (`screen` null). */
 interface Worker {
   readonly key: string;
   readonly hand: DesignHand;
   readonly screen: string | null;
-  /** Its place among the waiting pointers; -1 while it draws. */
-  readonly index: number;
 }
 
 const whoKey = (hand: DesignHand): string => `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
 
 /**
- * Everyone at work on the design now, each a press: a drawing hand's follows it, a waiting one's
- * (a turn or subagent that has not written yet) goes to where its pointer waits.
+ * Everyone at work on the design now, each a face that says who and what it does, and the press
+ * that follows it: the view goes to its page, at once where it has one, else as its calls first
+ * name one. Only here is one with no page seen at all.
  */
 function DrawingNow({
   barRef,
+  faces,
   hands,
   onStop,
   people,
   seat,
+  unplaced,
   view,
-  waiting,
 }: {
+  /** Where each face stands, by its hand, for the pointer that sets out from it. */
+  readonly faces: Map<string, HTMLElement>;
   readonly hands: ReadonlyArray<PlacedHand>;
   readonly onStop: ((stop: DesignHandStop) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
@@ -1242,36 +1072,34 @@ function DrawingNow({
   readonly view: ReactNode;
   readonly barRef: ((bar: HTMLElement | null) => void) | undefined;
   readonly seat: HTMLElement | null;
-  /** Who is at work but has not written yet, each where its waiting pointer stands. */
-  readonly waiting: ReadonlyArray<DesignHand>;
+  /** Who is at work with no page of their own yet: their face here is all there is of them. */
+  readonly unplaced: ReadonlyArray<DesignHand>;
 }) {
-  const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
-  const nameOf = useDesignSession((s) => s.screenName);
-  // Each who keeps the seat it first took, waiting or drawing: its first write never moves it.
+  // Each who keeps the seat it first took, with a page or none: its first write never moves it.
   const [seats] = useState(() => new Map<string, number>());
   // One face per who at work now (a Mate, each subagent), in view or not: it comes and goes with
-  // its hand, at the first screen it writes, or where it waits until it writes.
+  // its hand.
   const workers = useMemo(() => {
     const seen = new Map<string, Worker>();
     for (const hand of hands) {
       const key = whoKey(hand);
-      if (!seen.has(key)) seen.set(key, { key, hand, screen: hand.screen, index: -1 });
+      if (!seen.has(key)) seen.set(key, { key, hand, screen: hand.screen });
     }
-    waiting.forEach((hand, index) => {
+    for (const hand of unplaced) {
       const key = whoKey(hand);
-      if (!seen.has(key)) seen.set(key, { key, hand, screen: null, index });
-    });
+      if (!seen.has(key)) seen.set(key, { key, hand, screen: null });
+    }
     for (const key of seen.keys()) if (!seats.has(key)) seats.set(key, seats.size);
     return [...seen.values()].toSorted((a, b) => seats.get(a.key)! - seats.get(b.key)!);
-  }, [hands, seats, waiting]);
-  // The canvas's one stop stands here while anyone is at work, drawing or still waiting, in view
-  // or not: never a minute after the faces.
+  }, [hands, seats, unplaced]);
+  // The canvas's one stop stands here while anyone is at work, with a page or none, in view or
+  // not: never a minute after the faces.
   // Another Mate's hands stop only at that Mate.
   const atWork = useMemo(
-    () => [...hands, ...waiting].filter((hand) => hand.mate === undefined),
-    [hands, waiting],
+    () => [...hands, ...unplaced].filter((hand) => hand.mate === undefined),
+    [hands, unplaced],
   );
   const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
   // Where the corner bars are short of room (`barGiveWay`), the faces at work fold to the first
@@ -1290,16 +1118,6 @@ function DrawingNow({
   const anyone = workers.length > 0 || people.length > 0 || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;
-  const goTo = (worker: Worker) => {
-    const state = store.getState();
-    const at = waitingSpot(state, worker.hand, worker.index);
-    const { viewport, insetLeft, insetRight } = state;
-    state.glideView({
-      x: (insetLeft + viewport.width - insetRight) / 2 - at.x * at.zoom,
-      y: viewport.height / 2 - at.y * at.zoom,
-      zoom: at.zoom,
-    });
-  };
   // Drawn into its seat beside the corner bar, so the keys reach it right after that one.
   if (seat === null) return null;
   return createPortal(
@@ -1315,43 +1133,15 @@ function DrawingNow({
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {people.length === 0 || front !== null ? null : <RoomFaces people={people} />}
-        {shownWorkers.map((worker) => {
-          const { hand, screen } = worker;
-          const face = readMateFace(hand.ofFace ?? hand.face);
-          const on = screen !== null && following === hand.id;
-          return (
-            <Tooltip key={worker.key}>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={
-                      screen === null
-                        ? `Go to ${hand.name}`
-                        : on
-                          ? `Stop following ${hand.name}`
-                          : `Follow ${hand.name}`
-                    }
-                    aria-pressed={screen === null ? undefined : on}
-                    data-pressed={on || undefined}
-                    onClick={() => (screen === null ? goTo(worker) : follow(on ? null : hand.id))}
-                    size="icon-sm"
-                    variant="ghost"
-                  />
-                }
-              >
-                <MateFace
-                  shape={face?.shape}
-                  size={20}
-                  state={screen === null ? "idle" : "working"}
-                  tint={face?.tint ?? "sky"}
-                />
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">
-                {handWho(hand)} · {screen === null ? "not drawing yet" : nameOf(screen)}
-              </TooltipPopup>
-            </Tooltip>
-          );
-        })}
+        {shownWorkers.map((worker) => (
+          <WorkerFace
+            faces={faces}
+            following={following === worker.hand.id}
+            key={worker.key}
+            onFollow={follow}
+            worker={worker}
+          />
+        ))}
         {more === 0 ? null : (
           <Menu>
             <MenuTrigger
@@ -1366,7 +1156,16 @@ function DrawingNow({
                 />
               }
             >
-              +{more}
+              <span
+                ref={(element) => {
+                  if (element) faces.set(MORE_FACES, element);
+                  return () => {
+                    faces.delete(MORE_FACES);
+                  };
+                }}
+              >
+                +{more}
+              </span>
             </MenuTrigger>
             <MenuPopup align="end">
               {morePeople.map((person) => {
@@ -1384,14 +1183,11 @@ function DrawingNow({
               {moreWorkers.map((worker) => {
                 const face = readMateFace(worker.hand.ofFace ?? worker.hand.face);
                 return (
-                  <MenuItem
-                    key={worker.key}
-                    onClick={() => (worker.screen === null ? goTo(worker) : follow(worker.hand.id))}
-                  >
+                  <MenuItem key={worker.key} onClick={() => follow(worker.hand.id)}>
                     <MateFace
                       shape={face?.shape}
                       size={16}
-                      state={worker.screen === null ? "idle" : "working"}
+                      state="working"
                       tint={face?.tint ?? "sky"}
                     />
                     {handWho(worker.hand)}
@@ -1412,5 +1208,58 @@ function DrawingNow({
       </Toolbar>
     </div>,
     seat,
+  );
+}
+
+/**
+ * One face at work in the corner bar: pointed at or focused, who it is, what it does in the words
+ * its plate says, and its page where it has one; pressed, the view follows it.
+ */
+function WorkerFace({
+  faces,
+  following,
+  onFollow,
+  worker,
+}: {
+  readonly faces: Map<string, HTMLElement>;
+  readonly following: boolean;
+  readonly onFollow: (hand: string | null) => void;
+  readonly worker: Worker;
+}) {
+  const { hand, screen } = worker;
+  const face = readMateFace(hand.ofFace ?? hand.face);
+  const doing = useHeldDoing(useHandDoing(hand));
+  const page = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
+  const who = handWho(hand);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={following ? `Stop following ${who}` : `Follow ${who}`}
+            aria-pressed={following}
+            data-pressed={following || undefined}
+            onClick={() => onFollow(following ? null : hand.id)}
+            size="icon-sm"
+            variant="ghost"
+          />
+        }
+      >
+        <span
+          className="flex"
+          ref={(element) => {
+            if (element) faces.set(hand.id, element);
+            return () => {
+              if (faces.get(hand.id) === element) faces.delete(hand.id);
+            };
+          }}
+        >
+          <MateFace shape={face?.shape} size={20} state="working" tint={face?.tint ?? "sky"} />
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        {page === null ? `${who} · ${doing}` : `${who} · ${doing} · ${page}`}
+      </TooltipPopup>
+    </Tooltip>
   );
 }

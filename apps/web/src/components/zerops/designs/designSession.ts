@@ -117,7 +117,7 @@ import {
   type ToldRange,
   toldLinesAfter,
 } from "./people/toldOnce";
-import { pageNamedBy, whoWrote, writerOfText } from "./people/whoWrote";
+import { whoWrote, writerOfText } from "./people/whoWrote";
 import type { MakingBox } from "~/zerops/made/madeStanding";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, PagesWriting } from "./source";
 import { pageSoFar } from "@t3tools/shared/design/pageSoFar";
@@ -686,10 +686,11 @@ export interface DesignSessionState {
    */
   readonly hands: ReadonlyArray<PlacedHand>;
   /**
-   * Those started who have not touched a screen yet (a subagent just begun, a Mate starting): their
-   * pointer waits at the design's edge with their name until they draw.
+   * Those at work who have no page of their own yet (a subagent just begun, one that only looks
+   * things up, a Mate starting or waiting for its subagents): no pointer stands for them anywhere;
+   * their faces stand in the corner bar until their calls name a page.
    */
-  readonly waitingHands: ReadonlyArray<DesignHand>;
+  readonly unplacedHands: ReadonlyArray<DesignHand>;
   /**
    * An agent is at work in the design: a turn of this Mate's that drew or works here runs (its
    * writers, placed or not, waiting for subagents or thinking), or another Mate tells hands here.
@@ -701,11 +702,6 @@ export interface DesignSessionState {
   readonly doing: { readonly conversation: string; readonly words: string } | null;
   /** What the Mate makes into boxes now (`DesignSource.making`). */
   readonly making: ReadonlyArray<MakingBox>;
-  /**
-   * The screen the person was on as that turn began: what they asked about, where its Mate's hand
-   * comes in and waits. Null for none (a new design: the hand comes where its page will stand).
-   */
-  readonly askedScreen: string | null;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
   /** What the conversation's last turn wrote of the app (`DesignSource.appWrites`). */
@@ -1545,20 +1541,12 @@ const speck = (box: { readonly width: number; readonly height: number }, zoom: n
 const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
 const NO_MAKING: ReadonlyArray<MakingBox> = [];
-const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
+const NO_UNPLACED_HANDS: ReadonlyArray<DesignHand> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
 const WATCH_EDGE = 48;
 const WATCH_BOTTOM = 120;
-/** The screen a selection is on, one only; null for none or several. */
-const selectedScreen = (selection: CanvasSelection): string | null =>
-  selection.kind === "nodes"
-    ? selection.screen
-    : selection.kind === "screens" && selection.screens.length === 1
-      ? (selection.screens[0] ?? null)
-      : null;
-
 /** How long an act waits at most for a page that is a picture to wake. */
 const WAKES_WITHIN_MS = 2500;
 
@@ -2169,16 +2157,14 @@ export function createDesignSession(
   const placeHands = (
     hands: ReadonlyArray<DesignHand>,
     standing: ReadonlyArray<string>,
-    pages: ReadonlyArray<string>,
   ): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
       const claim = claims.get(hand.id);
       const said = claim && claim.over === hand.screen ? claim.screen : hand.screen;
-      // A subagent started for one page stands on it from its start, before its first write; a
-      // write of the theme, the manifest or a part stands on no page: it waits beside them.
-      const screen = said !== null && onAPage(said) ? said : (pageNamedBy(hand, pages) ?? null);
-      return screen === null ? [] : [{ ...hand, screen }];
+      // A hand stands only on the page its calls named: never one guessed from its task or the
+      // view. A write of the theme, the manifest or a part stands on no page.
+      return said !== null && onAPage(said) ? [{ ...hand, screen: said }] : [];
     });
     if (hands.length === 0) {
       // A turn that ended leaves nothing to draw in: a page framed later opens as it stands.
@@ -2198,26 +2184,13 @@ export function createDesignSession(
       if (!turnScreens.includes(hand.screen)) turnScreens.push(hand.screen);
     return placed;
   };
-  const notYetDrawing = (
+  /** Who is at work here with no page of their own: a face in the corner bar, no pointer. */
+  const unplaced = (
     hands: ReadonlyArray<DesignHand>,
     placed: ReadonlyArray<PlacedHand>,
-    doing: DesignSessionState["doing"],
   ): ReadonlyArray<DesignHand> => {
-    // A Mate's own pointer comes in with its turn's first word (its plate says what it does; for
-    // another Mate, the call it runs), or with its first subagent; never a pointer that says
-    // nothing, nor one waiting for its subagents: they are at work, each on its page or here.
-    const subagents = hands.some((hand) => hand.by === "subagent");
-    const waiting = hands.filter(
-      (hand) =>
-        !placed.some((one) => one.id === hand.id) &&
-        !hand.copy &&
-        !hand.waiting &&
-        (hand.by === "subagent" ||
-          subagents ||
-          hand.conversation === doing?.conversation ||
-          (hand.mate !== undefined && hand.step !== undefined)),
-    );
-    return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
+    const aside = hands.filter((hand) => !hand.copy && !placed.some((one) => one.id === hand.id));
+    return aside.length === 0 ? NO_UNPLACED_HANDS : aside;
   };
 
   /** A component's card is titled by its name (`titledCard`), read once per tree. */
@@ -4379,11 +4352,10 @@ export function createDesignSession(
       fontsFound: source.findFonts !== undefined,
       // Nothing is read yet: every hand waits until the first files say where.
       hands: NO_PLACED_HANDS,
-      waitingHands: notYetDrawing(source.hands, NO_PLACED_HANDS, source.doing ?? null),
+      unplacedHands: unplaced(source.hands, NO_PLACED_HANDS),
       working: source.hands.length > 0,
       doing: source.doing ?? null,
       making: source.making ?? NO_MAKING,
-      askedScreen: null,
       files: new Map(),
       assets: source.assets,
       assetsComing: new Set(),
@@ -4721,7 +4693,6 @@ export function createDesignSession(
         const placed = placeHands(
           theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
           get().screens,
-          [...files.keys()].filter(onAPage),
         );
         show(files, {
           path: next.path,
@@ -4731,20 +4702,12 @@ export function createDesignSession(
           fontsFound: next.findFonts !== undefined,
           hands: placed,
           working: next.hands.length > 0 || theirs.length > 0,
-          waitingHands: notYetDrawing(
+          unplacedHands: unplaced(
             theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
             placed,
-            next.doing ?? null,
           ),
           doing: next.doing ?? null,
           making: next.making ?? NO_MAKING,
-          // As the turn begins, what the person was on is what they asked about.
-          askedScreen:
-            (next.doing ?? null) === null
-              ? null
-              : get().doing === null
-                ? selectedScreen(get().selection)
-                : get().askedScreen,
           clashes: next.clashes ?? null,
           ...(taken.length === 0 ? {} : { taken }),
           lastChange:
@@ -4785,8 +4748,10 @@ export function createDesignSession(
         const { following } = get();
         if (following && followedPerson(following) === null) {
           const hand = get().hands.find((h) => h.id === following);
-          if (!hand) set({ following: null });
-          else if (hand.screen !== followedScreen) {
+          // Followed before it had a page: the view goes to the page it comes to.
+          if (!hand) {
+            if (!get().unplacedHands.some((h) => h.id === following)) set({ following: null });
+          } else if (hand.screen !== followedScreen) {
             // The view moves when the hand goes to another screen, not with each of its writes.
             followedScreen = hand.screen;
             const box = screenBox(get(), hand.screen);

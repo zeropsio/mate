@@ -534,11 +534,9 @@ function CanvasStage({
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   // A new design's one page, nothing on it yet: what its Mate starts says it there.
   const blank = useDesignSession(nothingDrawn);
-  // Anybody at work on the design, drawing or still waiting (the corner's faces): an empty design
-  // says its Mate starts, the pointers waiting under the words.
-  const atWork = useDesignSession((s) => s.hands.length > 0 || s.waitingHands.length > 0);
-  // A pointer waits on the first page: it says the work goes on, no ring beside it.
-  const pointerWaits = useDesignSession((s) => s.waitingHands.length > 0);
+  // Anybody at work on the design, with a page or none yet (the corner's faces): an empty design
+  // says its Mate starts.
+  const atWork = useDesignSession((s) => s.hands.length > 0 || s.unplacedHands.length > 0);
   const startingWords =
     starting ?? (atWork && mate !== undefined ? `${mate} is starting` : undefined);
   // First pages are coming (a file brought in, its Mate starting): the page they come on says so;
@@ -1099,14 +1097,14 @@ function CanvasStage({
             {shown ? <hand.PageAids /> : null}
             {shown ? <CanvasOverlay /> : null}
           </div>
-          {/* Under the pointers: who is about to draw waits on the page. */}
+          {/* Under the pointers: the page who is about to draw will draw on. */}
           {sourceState === "gone" ||
           sourceState === "refused" ||
           (sourceState === "reading" && !coming) ? null : coming ? (
-            // The page the Mate is about to draw stands there already, and says who is coming: its
-            // pointer at work waits under the words; a ring only while no pointer is there yet.
+            // The page the Mate is about to draw stands there already, and says who is coming;
+            // their faces stand in the corner bar until their calls name a page.
             <FirstSheet starting title={startingWords}>
-              {pointerWaits ? null : <Spinner aria-label={startingWords} size="md" />}
+              <Spinner aria-label={startingWords} size="md" />
               {fileComing ? (
                 <span className="min-h-5">
                   <Text variant="note">{howFar ?? "Reading the file"}</Text>

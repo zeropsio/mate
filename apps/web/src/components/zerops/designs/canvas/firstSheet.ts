@@ -1,8 +1,7 @@
 /**
  * The blank page an empty design shows, where its first screen will stand: in the middle of the
- * canvas the columns leave free. One place for it, because three things stand by it: what the page
- * says, the pointers of those about to draw, waiting on it under the words, and the first screen
- * itself, which takes the page's very place when it comes.
+ * canvas the columns leave free. One place for it, because two things stand by it: what the page
+ * says, and the first screen itself, which takes the page's very place when it comes.
  */
 import type { Box } from "@t3tools/shared/design/model";
 
@@ -15,11 +14,6 @@ const ROUND_PX = 24;
 const FOOT_PX = 96;
 /** From the page's top to the words, while its Mate starts, as a share of its height. */
 const WORDS_AT = 0.24;
-/** From the words' top to the first pointer, and from one pointer to the next. */
-const WORDS_PX = 100;
-const NEXT_PX = 44;
-/** Half of what a pointer and its plate usually take: the column of them stands in the middle. */
-const COLUMN_HALF_PX = 84;
 
 export interface FirstSheetPlace {
   readonly left: number;
@@ -84,12 +78,4 @@ export function firstPageView(room: Room, page: Box, fit: CanvasView): CanvasVie
   return fit.zoom <= zoom
     ? fit
     : { zoom, x: place.left - page.x * zoom, y: place.top - page.y * zoom };
-}
-
-/** Where the pointer waiting as the `index`th stands on it, in the stage's pixels. */
-export function waitingOnSheet(place: FirstSheetPlace, index: number): { x: number; y: number } {
-  return {
-    x: place.left + place.width / 2 - COLUMN_HALF_PX,
-    y: place.top + place.words + WORDS_PX + index * NEXT_PX,
-  };
 }

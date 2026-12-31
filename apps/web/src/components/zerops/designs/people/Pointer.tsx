@@ -48,11 +48,8 @@ export function Pointer({
   label,
   spot,
   onPlateSize,
-  bare = false,
   ref,
 }: {
-  /** Its chip alone, no arrow: one who stands on no page points at nothing. */
-  readonly bare?: boolean;
   /** A Mate's colour (`var(--zerops-mate-tint-*)`); absent for a person, who wears their hue. */
   readonly colour?: string | undefined;
   /** A person's hue: their pointer wears it as their avatar does (`person-to`). */
@@ -289,7 +286,7 @@ export function Pointer({
       />
       <svg
         aria-hidden
-        className={cn("absolute top-0 left-0 drop-shadow-xs", bare && "hidden")}
+        className="absolute top-0 left-0 drop-shadow-xs"
         height="18"
         viewBox="0 0 16 18"
         width="16"
