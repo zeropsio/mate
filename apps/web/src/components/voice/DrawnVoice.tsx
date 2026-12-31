@@ -361,6 +361,7 @@ function VoiceDrawing({
                               asksFor="voice"
                               face={<PersonAvatar name={asking[0]!} picture={null} size={24} />}
                               names={asking}
+                              notNow="Not now"
                               onNotNow={() =>
                                 change({
                                   ask: { state: "not-now", by: "Jana", on: TODAY },

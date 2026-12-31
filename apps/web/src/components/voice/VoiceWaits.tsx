@@ -21,6 +21,7 @@ export function MediaAskWait({
   asksFor,
   names,
   face,
+  notNow,
   onNotNow,
   organizationPage,
   waitKey,
@@ -28,6 +29,8 @@ export function MediaAskWait({
   readonly asksFor: "voice" | "pictures";
   readonly names: ReadonlyArray<string>;
   readonly face: ReactNode;
+  /** What the press that turns them down says (`mediaNotNowWord`). */
+  readonly notNow: string;
   readonly onNotNow: () => void;
   readonly organizationPage: ReactElement;
   readonly waitKey: string;
@@ -39,12 +42,12 @@ export function MediaAskWait({
       stacked
       text={words(names)}
       verb={
-        <span className="flex gap-1.5">
+        <span className="flex flex-wrap gap-1.5">
           <Button render={organizationPage} size="xs" variant="primary">
             {press}
           </Button>
           <Button onClick={onNotNow} size="xs" variant="ghost">
-            Not now
+            {notNow}
           </Button>
         </span>
       }

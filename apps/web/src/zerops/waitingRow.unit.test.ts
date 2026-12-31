@@ -19,6 +19,7 @@ import {
   waitingPhrase,
 } from "~/zerops/waitingKinds";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
+import { mediaNotNowWord } from "~/zerops/made/madeStanding";
 import { openCrewWait } from "~/zerops/waitingOpens";
 import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
@@ -298,6 +299,17 @@ it("CDS-PICTURESWAITS: Everybody who asks for pictures stands in one row, apart 
     title: "OpenRouter no longer accepts the organization’s key. Nothing is made on it.",
     word: "Replace it",
   });
+});
+
+// witness: apps/web/src/zerops/made/madeStanding.ts | asked[other].length > 0 → asked[asksFor].length > 1
+it("CDS-MEDIANOTNOW: While somebody asks for voice and somebody for pictures, the press that turns one down says that it turns down the other too; breaks: an admin turns down pictures and turns down voice without knowing it", () => {
+  const both = { voice: ["Eva"], pictures: ["Tom"] };
+  expect([
+    mediaNotNowWord("voice", both),
+    mediaNotNowWord("pictures", both),
+    mediaNotNowWord("voice", { voice: ["Eva"], pictures: [] }),
+    mediaNotNowWord("pictures", { voice: [], pictures: ["Tom"] }),
+  ]).toEqual(["Not now to pictures too", "Not now to voice too", "Not now", "Not now"]);
 });
 
 // witness: apps/web/src/zerops/waitingKinds.ts | const { press } = waitingWords(operation.code); → const press = "Continue";

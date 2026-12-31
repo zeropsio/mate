@@ -15,7 +15,8 @@ import { appLazy } from "~/lib/appChunks";
 import { MediaAskWait, PicturesKeyWait, VoiceKeyWait } from "~/components/voice/VoiceWaits";
 import { organizationVoiceLink } from "~/components/voice/voicePlaces";
 import { useVoicePresses, useVoiceStanding } from "~/zerops/voice/useVoice";
-import { useVoiceOrganization } from "~/zerops/voice/useVoicePages";
+import { mediaNotNowWord } from "~/zerops/made/madeStanding";
+import { useOrganizationVoice, useVoiceOrganization } from "~/zerops/voice/useVoicePages";
 import { waitingWords } from "@t3tools/client-runtime/data";
 import { useInstallationAccept } from "~/zerops/useInstallationAccept";
 import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
@@ -399,10 +400,7 @@ function OperationWait({
   );
 }
 
-/**
- * Who asks for voice or pictures: the page that turns it on for everyone, or Not now, which HQ
- * takes as the answer to every ask for either.
- */
+/** Who asks for voice or pictures: the page that turns it on for everyone, or Not now. */
 function MediaAsked({
   asksFor,
   entry,
@@ -413,11 +411,13 @@ function MediaAsked({
   readonly names: ReadonlyArray<string>;
 }) {
   const { notNow } = useVoicePresses();
+  const asked = useOrganizationVoice();
   return (
     <MediaAskWait
       asksFor={asksFor}
       face={<CardWaitFace wait={entry} />}
       names={names}
+      notNow={mediaNotNowWord(asksFor, asked)}
       onNotNow={notNow}
       organizationPage={organizationVoiceLink}
       waitKey={entry.key}

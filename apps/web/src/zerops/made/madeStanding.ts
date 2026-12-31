@@ -201,6 +201,18 @@ const keyOutWords = (
 export const picturesAskWords = (people: ReadonlyArray<string>): string =>
   `${listSome(people)} ${oneOrMany(people.length, "wants to make pictures with their Mate", "want to make pictures with their Mates")}.`;
 
+/**
+ * The press that turns down who asks for voice or pictures. HQ takes one Not now as the answer to
+ * every ask for either, so while somebody asks for the other use the press names it.
+ */
+export const mediaNotNowWord = (
+  asksFor: "voice" | "pictures",
+  asked: Readonly<Record<"voice" | "pictures", ReadonlyArray<string>>>,
+): string => {
+  const other = asksFor === "voice" ? "pictures" : "voice";
+  return asked[other].length > 0 ? `Not now to ${other} too` : "Not now";
+};
+
 /** A kept OpenRouter key in trouble, as its settings and its Owners' and Admins' Needs you say it. */
 export const picturesKeyWords = (whose: string, reason: "key-refused" | "no-credit"): string =>
   `${keyOutWords("openrouter", whose, reason)} Nothing is made on it.`;
