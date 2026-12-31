@@ -285,3 +285,75 @@ it.live(
     }).pipe(Effect.provide(layer)),
   180_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           wroteHere.add(file); →           knownAt[file] = was.at; wroteHere.add(file);
+it.live(
+  "DG-OWNWRITENOLOOK: Ana types into her card; an agent whose turn began after that, never having shown the page whole, writes it in its copy, then whole into the design's folder, then into the folder in two halves, then whole again: her words stand through every write; its own earlier write is no reading of what she typed; breaks: the agent's second write is judged as a change of what it wrote itself and takes her words, nobody told",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const text = yield* fs.readFileString(`${DESIGN(mate.ws)}/q0.html`);
+      yield* mate.designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "q0.html",
+              base: revisionOf(new TextEncoder().encode(text)),
+              text: text.replace("Her card", "Her card, typed"),
+            },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("800 millis");
+      yield* mate.words("c2", "Redo app-designs/design/shop q0", AS_BEN);
+      const typed = Effect.map(fs.readFileString(`${DESIGN(mate.ws)}/q0.html`), (one) =>
+        one.includes("Her card, typed"),
+      );
+      const ends: Array<boolean> = [];
+      // A write in place fires no folder watch on every system: the folder is looked at once more.
+      const looked = Effect.gen(function* () {
+        yield* Effect.sleep("300 millis");
+        yield* fs.writeFileString(`${DESIGN(mate.ws)}/poke.txt`, "x");
+        yield* fs.remove(`${DESIGN(mate.ws)}/poke.txt`);
+        yield* Effect.sleep("1500 millis");
+        return yield* typed;
+      });
+      // In its copy.
+      yield* fs.writeFileString(
+        `${mate.ws}/app-designs/.drawing/c2/design/shop/q0.html`,
+        page('<h1 class="card">Card one</h1>\n'),
+      );
+      yield* Effect.sleep("1500 millis");
+      ends.push(yield* typed);
+      // Whole into the folder.
+      yield* fs.writeFileString(
+        `${DESIGN(mate.ws)}/q0.html`,
+        page('<h1 class="card">Card two</h1>\n'),
+      );
+      ends.push(yield* looked);
+      // In two halves into the folder.
+      const halves = page('<h1 class="card">Card three</h1>\n');
+      const cut = halves.indexOf('class="card"') + 4;
+      const file = yield* fs.open(`${DESIGN(mate.ws)}/q0.html`, { flag: "w" });
+      yield* file.write(new TextEncoder().encode(halves.slice(0, cut)));
+      yield* file.sync;
+      yield* Effect.sleep("60 millis");
+      yield* file.write(new TextEncoder().encode(halves.slice(cut)));
+      yield* file.sync;
+      ends.push(yield* looked);
+      // Whole again.
+      yield* fs.writeFileString(
+        `${DESIGN(mate.ws)}/q0.html`,
+        page('<h1 class="card">Card four</h1>\n'),
+      );
+      ends.push(yield* looked);
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("1200 millis");
+      ends.push(yield* typed);
+      assert.deepStrictEqual(ends, [true, true, true, true, true]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);

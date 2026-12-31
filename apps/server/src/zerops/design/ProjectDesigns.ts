@@ -2788,7 +2788,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         } else {
           inCopy[file] = held;
           known[file] = held;
-          knownAt[file] = was.at;
+          // Its own write is no look at what others did there: what it saw of them stays what
+          // its last whole look showed (`readAt`), none where it never had one.
           wroteHere.add(file);
           // What its name means now: the page it made, else the page it wrote on.
           const key =
