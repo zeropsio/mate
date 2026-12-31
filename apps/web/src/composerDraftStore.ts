@@ -326,7 +326,7 @@ const PersistedPendingSend = Schema.Struct({
   ...persistedContentFields,
   about: Schema.optionalKey(MessageAbout),
   sendsBack: Schema.optionalKey(ChangeSendBack),
-  messageKeys: Schema.optionalKey(Schema.Array(Schema.String)),
+  messageKey: Schema.optionalKey(Schema.String),
 });
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
 
@@ -409,7 +409,7 @@ interface ComposerSend {
   about?: MessageAbout;
   sendsBack?: ChangeSendBack;
   /** The words as they went under this id (`messageKey`): its Mate says whether it has them. */
-  messageKeys?: ReadonlyArray<string>;
+  messageKey?: string;
 }
 
 export interface ComposerThreadDraftState extends ComposerContent {
@@ -1929,7 +1929,7 @@ export function partializeComposerDraftStoreState(
               ...persistedComposerContent(send.content),
               ...(send.about === undefined ? {} : { about: send.about }),
               ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }),
-              ...(send.messageKeys === undefined ? {} : { messageKeys: [...send.messageKeys] }),
+              ...(send.messageKey === undefined ? {} : { messageKey: send.messageKey }),
             })),
           }
         : {}),
@@ -2205,7 +2205,7 @@ function toHydratedThreadDraft(
             content: hydrateComposerContent(send),
             ...(send.about === undefined ? {} : { about: send.about }),
             ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }),
-            ...(send.messageKeys === undefined ? {} : { messageKeys: send.messageKeys }),
+            ...(send.messageKey === undefined ? {} : { messageKey: send.messageKey }),
             phase: "recovering",
           })),
         }
@@ -3594,8 +3594,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!key || !current?.pendingSends) return state;
             const pendingSends = current.pendingSends.map((send) => {
               if (send.messageId !== from) return send;
-              // The keys are of the words that went under the old id.
-              const { messageKeys: _, ...words } = send;
+              // The key is of the words that went under the old id.
+              const { messageKey: _, ...words } = send;
               return { ...words, messageId: to };
             });
             return {
@@ -3614,9 +3614,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!key || !current?.pendingSends?.some((send) => send.messageId === messageId))
               return state;
             const pendingSends = current.pendingSends.map((send) =>
-              send.messageId !== messageId || send.messageKeys?.includes(messageKey) === true
-                ? send
-                : { ...send, messageKeys: [...(send.messageKeys ?? []), messageKey] },
+              send.messageId === messageId ? { ...send, messageKey } : send,
             );
             return {
               draftsByThreadKey: {

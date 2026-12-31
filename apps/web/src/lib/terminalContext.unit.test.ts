@@ -1,6 +1,9 @@
 import { ThreadId } from "@t3tools/contracts";
+import { messageKey } from "@t3tools/shared/engineItems";
+import { applyClaudePromptEffortPrefix } from "@t3tools/shared/model";
 import { expect, it } from "vite-plus/test";
 import {
+  appendTerminalContextsToPrompt,
   contextsSendableAlone,
   filterTerminalContextsWithText,
   INLINE_TERMINAL_CONTEXT_PLACEHOLDER,
@@ -40,6 +43,32 @@ it("WL-CHIPGAP: A chip taken off the message takes the space its insertion added
     expect(inserted.prompt).toContain(INLINE_TERMINAL_CONTEXT_PLACEHOLDER);
     expect(removeInlineTerminalContextPlaceholder(inserted.prompt, 0).prompt).toBe(words);
   }
+});
+
+// witness: packages/shared/src/userAsk.ts | if (words.startsWith(EFFORT_PREFIX)) → if (false)
+it("WL-KEPT: A message sent again without the selections a reload lost, or with another effort picked, is still the same message, and one with other words is not; breaks: the person is told it changed on its way and sends it twice", () => {
+  const P = INLINE_TERMINAL_CONTEXT_PLACEHOLDER;
+  const prompt = `Why does ${P} fail for ${P} and ${P}?`;
+  const contexts = [
+    draft("shell", "exit 1\nexit 2"),
+    { ...draft("table", "orders: 12 rows"), kind: "data" as const, token: "db.public.orders" },
+    { ...draft("canvas", "<h1>Harbour swim</h1>"), kind: "design" as const },
+  ];
+  const review = "<review_comment>\nToo long\n</review_comment>";
+  const key = (words: string, given: TerminalContextDraft[], after = review) =>
+    messageKey({ text: `${appendTerminalContextsToPrompt(words, given)}\n\n${after}` });
+  const first = key(prompt, contexts);
+  expect(key(prompt, [])).toBe(first);
+  expect(
+    messageKey({
+      text: applyClaudePromptEffortPrefix(
+        `${appendTerminalContextsToPrompt(prompt, [])}\n\n${review}`,
+        "ultrathink",
+      ),
+    }),
+  ).toBe(first);
+  expect(key(`${prompt} Now?`, contexts)).not.toBe(first);
+  expect(key(prompt, contexts, "")).not.toBe(first);
 });
 
 // witness: apps/web/src/lib/terminalContext.ts | return filterTerminalContextsWithText(contexts).filter((context) => context.kind !== "design"); → return filterTerminalContextsWithText(contexts);

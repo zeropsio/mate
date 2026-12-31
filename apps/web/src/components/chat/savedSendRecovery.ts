@@ -215,7 +215,7 @@ export function useSavedSendRecovery(
         operations
           .messageEnd({
             ...{ environmentId, conversationId, messageId: send.messageId },
-            messageKeys: send.messageKeys,
+            messageKey: send.messageKey,
           })
           .pipe(Effect.map((end) => ({ send, end }))),
       ).pipe(Effect.retry(Schedule.spaced("5 seconds"))),

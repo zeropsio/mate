@@ -548,7 +548,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | if (said !== null && settledEnd(said) === "other-words") → if (said === null)
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | settledAnswer(target, id, target.messageKey) → settledAnswer(target, id)
 it.effect(
   "E10-SETTLE: A Mate that can say it is asked for a message's stored end with the words as they went, and no withdraw is sent: taken, never arrived, changed on its way or refused; the second id is asked only after a missed steer; breaks: words the Mate has come back to be sent twice, or words it never had count as sent",
   () =>
@@ -563,23 +563,13 @@ it.effect(
       const own = "message-7";
       const next = "message-7#next";
       const cases = [
-        [{ [own]: yes }, ["k1"], "taken", [[own, "k1"]]],
-        [{ [own]: no("never-arrived") }, ["k1"], "never-arrived", [[own, "k1"]]],
-        [{ [own]: no("other-words") }, ["k1"], "other-words", [[own, "k1"]]],
+        [{ [own]: yes }, "k1", "taken", [[own, "k1"]]],
+        [{ [own]: no("never-arrived") }, "k1", "never-arrived", [[own, "k1"]]],
+        [{ [own]: no("other-words") }, "k1", "other-words", [[own, "k1"]]],
         [{ [own]: no("wrong-agent") }, undefined, "refused", [[own, undefined]]],
-        // Its pictures went up anew before the second try: either time's words are the message.
-        [
-          { "message-7:k1": no("other-words"), "message-7:k2": yes },
-          ["k1", "k2"],
-          "taken",
-          [
-            [own, "k1"],
-            [own, "k2"],
-          ],
-        ],
         [
           { [own]: no("run-not-running"), [next]: yes },
-          ["k1"],
+          "k1",
           "taken",
           [
             [own, "k1"],
@@ -588,7 +578,7 @@ it.effect(
         ],
         [
           { [own]: no("run-not-running"), [next]: no("never-arrived") },
-          ["k1"],
+          "k1",
           "never-arrived",
           [
             [own, "k1"],
@@ -596,15 +586,15 @@ it.effect(
           ],
         ],
       ] as const;
-      for (const [stored, messageKeys, end, asks] of cases) {
+      for (const [stored, messageKey, end, asks] of cases) {
         const asked: Array<readonly [string, string | undefined]> = [];
         const says = stored as Readonly<Record<string, EngineSettleResult>>;
         const { operations, calls } = rig(1, undefined, {}, {}, (id, key) => {
           asked.push([id, key]);
-          return says[`${id}:${key}`] ?? says[id]!;
+          return says[id]!;
         });
         const target = { environmentId: ENV, conversationId: "thread-ada", messageId: own };
-        expect(yield* operations.messageEnd({ ...target, messageKeys })).toBe(end);
+        expect(yield* operations.messageEnd({ ...target, messageKey })).toBe(end);
         expect(asked).toEqual(asks);
         expect(calls).toEqual([]);
       }

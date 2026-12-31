@@ -86,19 +86,19 @@ it("E10.4: Words that never arrived, or changed on their way, come back after a 
   ]);
 });
 
-// witness: apps/web/src/composerDraftStore.ts | const { messageKeys: _, ...words } = send; → const words = send;
-it("E10.4-KEYS: A saved message keeps the words it left with under its id, once each, and none of them under another id; breaks: a Mate is asked about words that never went under that id, and says they changed", () => {
+// witness: apps/web/src/composerDraftStore.ts | const { messageKey: _, ...words } = send; → const words = send;
+it("E10.4-KEYS: A saved message keeps the words it last left with under its id, and none under another id; breaks: a Mate is asked about words that never went under that id, and says they changed", () => {
   const page = reloaded("e10-keys", "", ["first"]);
   const drafts = useComposerDraftStore.getState();
   const keys = () =>
     useComposerDraftStore
       .getState()
       .getComposerDraft(page.thread)
-      ?.pendingSends?.map(({ messageId, messageKeys }) => [messageId, messageKeys]);
+      ?.pendingSends?.map(({ messageId, messageKey }) => [messageId, messageKey]);
   const id = MessageId.make("first");
-  for (const key of ["a", "a", "b"]) drafts.keyComposerSend(page.thread, id, key);
+  for (const key of ["a", "b"]) drafts.keyComposerSend(page.thread, id, key);
   drafts.keyComposerSend(page.thread, MessageId.make("unknown"), "c");
-  expect(keys()).toEqual([["first", ["a", "b"]]]);
+  expect(keys()).toEqual([["first", "b"]]);
   drafts.renameComposerSend(page.thread, id, MessageId.make("first#again"));
   expect(keys()).toEqual([["first#again", undefined]]);
 });

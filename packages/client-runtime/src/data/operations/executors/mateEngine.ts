@@ -665,19 +665,15 @@ export function makeMateEngineOperations(options: {
       target: EngineOperationTarget & {
         readonly messageId: string;
         /**
-         * The words as they went (`messageKey`), one for each time their pictures were uploaded
-         * anew; absent where they were saved before the key was.
+         * The words as they went (`messageKey`); absent where they were saved before the key was.
          */
-        readonly messageKeys?: ReadonlyArray<string> | undefined;
+        readonly messageKey?: string | undefined;
       },
     ): Effect.Effect<SentMessageEnd, EngineOperationFailed> =>
       Effect.gen(function* () {
         let end: SentMessageEnd = "refused";
         for (const id of [target.messageId, engineResendId(target.messageId)]) {
-          let said = yield* settledAnswer(target, id, target.messageKeys?.[0]);
-          for (const key of target.messageKeys?.slice(1) ?? [])
-            if (said !== null && settledEnd(said) === "other-words")
-              said = yield* settledAnswer(target, id, key);
+          const said = yield* settledAnswer(target, id, target.messageKey);
           end =
             said !== null
               ? settledEnd(said)
