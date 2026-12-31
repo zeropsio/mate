@@ -262,7 +262,7 @@ export interface ReleaseWaits extends ReleaseCarried {
 function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.reading) return undefined;
   if (release.offered) return carriedOf(release);
-  return release.firstProduction && release.putLive && release.merged
+  return release.putLive && release.next?.word !== "outside" && release.merged
     ? { count: release.count, first: true }
     : undefined;
 }

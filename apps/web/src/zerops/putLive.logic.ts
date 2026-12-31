@@ -50,7 +50,6 @@ export type PutLiveStanding =
   | {
       readonly kind: "none";
       readonly unread?: true;
-      readonly startedAt?: number | undefined;
     }
   | {
       readonly kind: "going";
@@ -147,12 +146,8 @@ export function putLiveStandingOf(facts: {
           ? {}
           : { unplacedProjectId: operation.unplacedProjectId }),
       };
-    default: {
-      const ended = facts.operation;
-      return ended?.kind === "put_live" && ended.needs !== undefined
-        ? { kind: "none", startedAt: instantOf(ended.acceptedAt) }
-        : NOT_PUT_LIVE;
-    }
+    default:
+      return NOT_PUT_LIVE;
   }
 }
 
@@ -348,7 +343,15 @@ export interface ProductionRelease {
    * is still being created then, whatever HQ's ended Put live reads.
    */
   readonly first: boolean;
+  /** When it began, in milliseconds, as HQ says it. */
+  readonly since: number | undefined;
 }
+
+/** Its first release is on its way, however it was let go: production is still being created. */
+export const firstOnItsWay = (
+  production: ProductionRelease | undefined,
+): production is ProductionRelease =>
+  production?.onItsWay === true && production.first && !production.failed;
 
 /**
  * Production's release from its flow (`groupFlow`'s production) and HQ's navigation of its release
@@ -360,11 +363,14 @@ export function productionReleaseOf(input: {
   readonly production: GroupFlowProduction;
   readonly inFlight: string | null | undefined;
   readonly failed: string | null | undefined;
+  /** When what HQ says of the release now began. */
+  readonly since: string | null | undefined;
 }): ProductionRelease {
   const { production } = input;
   return {
     onItsWay: production.kind === "releasing" || input.inFlight != null,
     failed: production.kind === "deploy-failed" || input.failed != null,
+    since: instantOf(input.since),
     first:
       (production.kind === "releasing" || production.kind === "deploying") &&
       production.stop.state !== "checking" &&
@@ -457,17 +463,12 @@ export function productionSlotOf(input: {
         return { kind: "hidden", moved: input.hidden.elsewhere === true };
       // Its first release on its way is still the run: production is being created until it is
       // live, on the same line with its meter and clock (Karel, 12-20 10:55: nothing swaps in).
-      if (
-        standing.startedAt !== undefined &&
-        input.production?.onItsWay === true &&
-        input.production.first &&
-        !input.production.failed
-      )
+      if (firstOnItsWay(input.production))
         return {
           kind: "run",
           step: "releasing",
           meter: putLiveMeter({ releasing: true }, input.steps),
-          since: standing.startedAt,
+          since: input.production.since,
         };
       // A production outside Mate is its own line: it runs there, and its *Change* takes it back.
       if (input.outside === true) return { kind: "place" };

@@ -969,7 +969,8 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
   expect(stageSheetNow(model, { ...blocked, asker: undefined }).press).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |         input.production.first && →         input.production.onItsWay &&
+// witness: apps/web/src/zerops/putLive.logic.ts | production?.onItsWay === true && production.first && → production?.onItsWay === true &&
+// witness: apps/web/src/zerops/putLive.logic.ts |     since: instantOf(input.since), →     since: undefined,
 it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production is still being created on the run's line until it is live; a later or failed release is production's own line; breaks: the run's row turns into a place mid-run, or a live application reads as being created", () => {
   const stop = (served: string | undefined) =>
     ({ served: served === undefined ? undefined : { label: served } }) as unknown as GroupFlowStop;
@@ -1020,16 +1021,22 @@ it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production 
     expect([
       row,
       productionSlotOf({
-        standing: { kind: "none", startedAt: Date.parse("2026-11-24T10:00:00Z") },
+        standing: { kind: "none" },
         offer: { kind: "none" },
         nameOf: () => undefined,
         production: productionReleaseOf({
           production,
           inFlight: release.inFlight ?? null,
           failed: release.failed ?? null,
+          since: "2026-11-24T10:00:00Z",
         }),
-      }).kind,
-    ]).toEqual([row, slot]);
+      }),
+    ]).toEqual([
+      row,
+      slot === "place"
+        ? { kind: "place" }
+        : expect.objectContaining({ kind: "run", since: Date.parse("2026-11-24T10:00:00Z") }),
+    ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   if (input.removing === true) return { kind: "removing" }; →   if (false) return { kind: "removing" };

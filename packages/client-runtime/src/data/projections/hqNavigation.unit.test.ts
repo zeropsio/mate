@@ -6,7 +6,6 @@ import { expect } from "vite-plus/test";
 import {
   hqAppChangesFamily,
   hqAppChangesScope,
-  hqAppDeploysFamily,
   hqAppReleasesFamily,
   hqAppReleasesScope,
   hqAppDeploysScope,
@@ -911,12 +910,14 @@ it("PJ171: An application whose navigation record carries no change list this bu
   expect(told.cafe?.map(({ number }) => number)).toEqual([7]);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.merged →   return release.firstProduction && release.putLive
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.putLive && release.next?.word !== "outside" && release.merged →   return release.putLive && release.next?.word !== "outside"
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | release.putLive && release.next?.word !== "outside" → release.firstProduction && release.putLive
 it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
     outside = 0,
+    word = "first_ready",
   ) => {
     const releases = hqAppReleasesFamily.hq!.decode(
       {
@@ -942,7 +943,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
         putLive,
         next: {
           ...readyNext,
-          word: "first_ready",
+          word,
           changes: changeCount,
           may: [putLive.allow ? { act: "put_live" } : { act: "put_live", not: putLive.code }],
         },
@@ -972,6 +973,10 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
   expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
   expect(waitsWith(0, { allow: true }, 1)).toEqual([["shop", { count: 0, first: true }]]);
   expect(waitsWith(0, { allow: true })).toEqual([]);
+  expect(waitsWith(1, { allow: true }, 0, "first_failed")).toEqual([
+    ["shop", { count: 1, first: true }],
+  ]);
+  expect(waitsWith(1, { allow: true }, 0, "outside")).toEqual([]);
   expect(
     waitsWith(0, {
       allow: false,

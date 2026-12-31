@@ -63,6 +63,9 @@ export function releaseEndedEvents(
       cause: missing.length > 0 ? `${listWords(missing)} could not be created` : causeOf(failure),
       // What ran when it failed is known only while production has not moved since.
       stillRuns: liveIndex > index && live?.pushed !== true ? live?.tag : undefined,
+      ...(release.running === undefined
+        ? {}
+        : { runsOfIt: release.running.map(({ service }) => service) }),
     });
   }
   return events.toSorted((left, right) => left.endedAt.localeCompare(right.endedAt));

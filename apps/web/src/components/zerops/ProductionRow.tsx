@@ -116,7 +116,12 @@ export function productionRowParts(
     slot.kind === "who-can" ||
     slot.kind === "nothing-yet" ||
     ((slot.kind === "again" || slot.kind === "review") && !slot.may);
-  const wraps = why ? "whitespace-normal" : page ? "max-sm:whitespace-normal" : undefined;
+  const wraps =
+    why || slot.kind === "review"
+      ? "whitespace-normal"
+      : page
+        ? "max-sm:whitespace-normal"
+        : undefined;
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
       <Text render={<span />} variant="note">

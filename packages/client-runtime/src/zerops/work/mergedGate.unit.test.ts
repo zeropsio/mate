@@ -173,6 +173,21 @@ it("WSA-HELD: What is merged still waits, with HQ's reason, while nobody can rel
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | ? { run: "stopped" as const } → ? {}
+it("WSA-FIRST-RUN: A first release that runs or stopped opens its own sheet, where its steps and its Continue are; breaks: its maker reads Continue and finds no press for it", () => {
+  const opens = (word: string) => {
+    const next = { ...readyNext, word, line: "Wait.", may: [{ act: "continue" }] };
+    const gate = mergedGateOf({ ...open, next }, undefined);
+    const button = mateBarRelease(gate, viewOf(gate), {});
+    return [button?.look, button?.opens?.kind];
+  };
+  expect([opens("first_making"), opens("first_stopped"), opens("first_failed")]).toEqual([
+    ["releasing", "put-live"],
+    ["rest", "put-live"],
+    ["rest", "card"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts | (can === null ? view.detail : `${can.words} can ${act}.`) → view.detail
 it("WSA199: A reader who cannot release sees known releasers or HQ's supplied line", () => {
   const next = {

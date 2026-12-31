@@ -22,6 +22,7 @@ import { useOpenPutLive } from "./placeSheet";
 import { useProjectRelease } from "./projectDoor";
 import { useProductionPlace } from "./projectFlows";
 import {
+  firstOnItsWay,
   productionReleaseOf,
   productionSlotOf,
   firstOfferOf,
@@ -77,10 +78,18 @@ export function useProductionSlot(
 } {
   const standing = usePutLiveStanding(groupId);
   const structure = useHqStructure();
+  // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
+  const release = useProjectRelease(groupId);
+  const productionRelease = productionReleaseOf({
+    production: flowProduction,
+    inFlight: release.inFlight,
+    failed: release.failed,
+    since: release.next?.since,
+  });
   // Production's first release's steps, for the run's meter while it releases.
   const production = useProductionPlace(
     (standing.kind === "going" && standing.releasing) ||
-      (standing.kind === "none" && standing.startedAt !== undefined)
+      (standing.kind === "none" && firstOnItsWay(productionRelease))
       ? groupId
       : null,
   );
@@ -94,8 +103,6 @@ export function useProductionSlot(
     undefined,
     standing.kind === "waiting" ? standing.press : undefined,
   );
-  // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
-  const release = useProjectRelease(groupId);
   const readerId = useZeropsSessionOptional()?.user?.id;
   const nameOf = usePersonNames(orgId === null ? undefined : orgId);
   // Production's removal, as HQ's navigation shows it on its environment to every device.
@@ -117,11 +124,7 @@ export function useProductionSlot(
       outside: flowProduction.kind === "outside",
       hidden: app?.hiddenEnvironments?.find(({ tier }) => tier === "production"),
       steps: production?.release?.steps,
-      production: productionReleaseOf({
-        production: flowProduction,
-        inFlight: release.inFlight,
-        failed: release.failed,
-      }),
+      production: productionRelease,
       nameOf,
       removing,
       deleting: flowProduction.kind === "absent" && appBeingDeleted(app),

@@ -36,6 +36,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { DESIGN_CHANGE_TITLE, RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
+import { listWords } from "@t3tools/shared/listWords";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
@@ -584,6 +585,8 @@ export interface ReleaseEndedEvent {
   readonly cause: string | undefined;
   /** A failed one: the release production still runs, where an earlier one does. */
   readonly stillRuns: string | undefined;
+  /** A failed one: the services production runs its commit on, where HQ says it; none is `[]`. */
+  readonly runsOfIt?: ReadonlyArray<string>;
 }
 
 /** The words and version spans in a release receipt. */
@@ -649,11 +652,18 @@ export function productionTurnNotes(
     notes.push(
       [
         `Release ${failed.tag} did not go live on production${cause === undefined || cause === "" ? "" : `: ${cause}`}.`,
-        failed.stillRuns === undefined
-          ? "Nothing of it runs there."
-          : `Production still runs ${failed.stillRuns}.`,
+        failed.stillRuns === undefined ? undefined : `Production still runs ${failed.stillRuns}.`,
+        failed.runsOfIt === undefined
+          ? undefined
+          : failed.runsOfIt.length > 0
+            ? `Of it, production runs ${listWords(failed.runsOfIt)}.`
+            : failed.stillRuns === undefined
+              ? "Nothing of it runs there."
+              : undefined,
         "zerops_observe (action deployments) has Zerops' own words for why.",
-      ].join(" "),
+      ]
+        .filter((sentence) => sentence !== undefined)
+        .join(" "),
     );
   }
   return notes;

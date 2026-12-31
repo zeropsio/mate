@@ -78,6 +78,36 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: release.running.map(({ service }) => service) } → : { runsOfIt: [] }
+it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release production runs, that none does only where HQ says so, and neither where HQ says nothing; breaks: it is told nothing runs there while its api does", () => {
+  const told = (over: Partial<FlowReleaseRow>) =>
+    productionTurnNotes(
+      undefined,
+      "2026-11-30T07:00:00Z",
+      releaseEndedEvents([
+        release("v0.1.0", {
+          standing: "failed",
+          failure: {
+            word: "failed",
+            at: "2026-11-30T09:05:00Z",
+            why: "web failed",
+            parts: [],
+            failed: ["web"],
+            uncreated: null,
+            over: false,
+            last: true,
+          },
+          ...over,
+        }),
+      ]),
+    ).join(" ");
+  expect(told({ running: [{ service: "api", commit: "a".repeat(40) }] })).toContain(
+    "Of it, production runs api.",
+  );
+  expect(told({ running: [] })).toContain("Nothing of it runs there.");
+  expect(told({})).not.toMatch(/runs/u);
+});
+
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | releases.find(recordedLive) → releases.find((row) => row.standing === "live")
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | flow?.releases.find(recordedLive) → flow?.releases.find((row) => row.standing === "live")
 it("ZV-RECORDED-TOLD: A Mate hears which release Production was left on where a half-failed release or a version put there by hand leaves nothing confirmed; breaks: it is told nothing runs there", () => {
