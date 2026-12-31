@@ -59,8 +59,13 @@ export interface MateDesignHand {
   readonly ofFace?: string | undefined;
   /** It writes the design in another copy of the code: what it writes shows once it is brought back. */
   readonly copy: boolean;
-  /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
+  /** A call of it that writes the design runs now; else it rests where it last worked. */
   readonly writing: boolean;
+  /**
+   * Its last touch of the design was a write of its screen: when that call ended, null while it
+   * runs. Absent: its last touch was a read, a look or none.
+   */
+  readonly wroteAt?: number | null;
   /**
    * The kind of the call it runs now, anywhere (`read`, `command`, `edit`): what its plate says it
    * does. Absent while none runs.
@@ -174,6 +179,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         reading,
         copy,
         writing,
+        wroteAt,
         waiting,
         alone,
       } of writers) {
@@ -183,6 +189,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           ...(reading === null ? {} : { reading }),
           copy,
           writing,
+          ...(wroteAt === undefined ? {} : { wroteAt }),
           waiting,
           alone,
           id: `${rowId}\u0000${writer}`,

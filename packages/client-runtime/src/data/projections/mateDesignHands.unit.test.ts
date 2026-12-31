@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { RunId } from "@t3tools/contracts";
+import { RunId, type Item } from "@t3tools/contracts";
 import {
   callItem,
   engineRow,
@@ -154,7 +154,7 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
   expect(new Set([mate, ...hands.map((hand) => hand.face)]).size).toBe(3);
 });
 
-// witness: packages/client-runtime/src/zerops/designHands.ts | writing: writesHere || (item !== null && item.state === "running" && !look), → writing: writesHere || (item !== null && item.state === "running"),
+// witness: packages/client-runtime/src/zerops/designHands.ts | item.step === "edit" || (item.step === "command" && WRITES.test(callWords(item))); → item.step === "edit";
 it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen yet is its Mate's hand with no screen where its message pointed at the design", () => {
   const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
     itemRow(
@@ -501,4 +501,55 @@ it("PJ-DESIGNDREWHERE: A running turn the Mate says drew in the design, by its t
       ({ writer, screen }) => ({ writer, screen }),
     ),
   ).toEqual([{ writer: "", screen: null }]);
+});
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | if (writesDesign(item)) writesNowBy = writer; → if (writer === "") writesNowBy = writer;
+it("PJ-DESIGNWROTE: A hand is writing only while a call of it that writes the design runs, and says when its last write of its page ended: the Mate's word that the conversation writes now is the hand's whose writing call runs, a subagent's as much as its own; a subagent reading the page another writes wrote nothing there; breaks: while a subagent writes its section the Mate's hand says drawing, and the section pops in with no pointer walking it", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const page = "/var/www/app/design/checkout/home.html";
+  const items = [
+    workItem("mine/r/1", 1, { work: "w-hero", title: "Hero section" }),
+    workItem("mine/r/1", 2, { work: "w-reviews", title: "Reviews section" }),
+    callItem("mine/r/1", 3, {
+      shows: { command: `python3 - <<'PY'\nopen('${page}', 'w').write(page)\nPY` },
+      by: { kind: "helper", helperId: "w-hero" },
+      endedAt: 1_760_000_000_900,
+    }),
+    callItem("mine/r/1", 4, {
+      step: "read",
+      tool: { name: "Read" },
+      state: "running",
+      input: page,
+      by: { kind: "helper", helperId: "w-reviews" },
+    }),
+  ];
+  const read = (more: ReadonlyArray<Item>, writesNow: boolean) =>
+    designWriters({
+      row,
+      items: [...items, ...more],
+      path: key.path,
+      root: key.root,
+      writesNow,
+    }).map(({ writer, screen, writing, wroteAt }) => ({ writer, screen, writing, wroteAt }));
+  expect(read([], false)).toEqual([
+    { writer: "", screen: null, writing: false, wroteAt: undefined },
+    { writer: "w-hero", screen: "home.html", writing: false, wroteAt: 1_760_000_000_900 },
+    { writer: "w-reviews", screen: "home.html", writing: false, wroteAt: undefined },
+  ]);
+  // The hero's helper begins a Write of the cart page: the Mate says the conversation writes.
+  const write = callItem("mine/r/1", 5, {
+    step: "edit",
+    tool: { name: "Write" },
+    state: "running",
+    input: "/var/www/app/design/checkout/cart.html",
+    by: { kind: "helper", helperId: "w-hero" },
+  });
+  expect(read([write], true)).toEqual([
+    { writer: "", screen: null, writing: false, wroteAt: undefined },
+    { writer: "w-hero", screen: "cart.html", writing: true, wroteAt: null },
+    { writer: "w-reviews", screen: "home.html", writing: false, wroteAt: undefined },
+  ]);
 });

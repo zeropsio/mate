@@ -126,6 +126,13 @@ export function handIsIn(path: string, clues: HandClues): boolean {
 const WRITES =
   /(?:^|[\s;&|(])(?:tee|cp|mv|rm|mkdir|touch|python3?|node|perl\s+-i|sed\s+-i)\b|[^<>2&]>\s*[^\s&>]/u;
 
+/**
+ * A call that writes in a design it names: a file change, or a command that writes (`WRITES`); a
+ * read, a search, a look or a command that only reads does not.
+ */
+const writesDesign = (item: Extract<Item, { kind: "call" }>): boolean =>
+  item.step === "edit" || (item.step === "command" && WRITES.test(callWords(item)));
+
 /** The designs a call wrote in, as far as it says: the files it changed, a writing command's folders. */
 export function designFoldersWritten(item: Extract<Item, { kind: "call" }>): ReadonlyArray<string> {
   const changed = extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed);
@@ -272,7 +279,13 @@ export interface DesignWriter {
   readonly reading: ReadPlace | null;
   /** It writes the design in another copy of the code. */
   readonly copy: boolean;
+  /** A call of it that writes the design runs now (`writesDesign`), not a read or a look. */
   readonly writing: boolean;
+  /**
+   * Its last touch of the design was a write: when that call ended, null while it runs. Absent:
+   * its last touch was a read, a look or none. Whose a text the Mate took is (`writerOfText`).
+   */
+  readonly wroteAt?: number | null;
   /** The kind of the call it runs now; absent while none runs. */
   readonly step?: string;
   /** The turn's own writer, while subagents draw for it. */
@@ -359,11 +372,15 @@ export function designWriters({
     sets.set(key, (sets.get(key) ?? new Set()).add(folder));
   /** The call each writer runs now, the latest where several do. */
   const running = new Map<string, string>();
+  /** The writer whose writing call began last of those running now: whom `writesNow` is of. */
+  let writesNowBy = "";
   for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
     if (item.kind !== "call") continue;
     const writer = item.by.kind === "helper" ? item.by.helperId : "";
-    if (item.state === "running" && (writer !== "" || item.runId === row.activeRunId))
+    if (item.state === "running" && (writer !== "" || item.runId === row.activeRunId)) {
       running.set(writer, item.step);
+      if (writesDesign(item)) writesNowBy = writer;
+    }
     if (item.runId !== null)
       for (const folder of designFoldersWritten(item)) {
         add(runWrote, item.runId, folder);
@@ -401,7 +418,8 @@ export function designWriters({
   for (const [writer, { item, screen, own, look, reading }] of last) {
     const helper = writer === "" ? null : subagentOf(writer);
     const run = writer === "" ? row.activeRunId : (helperRun.get(writer) ?? null);
-    const writesHere = writesNow && writer === "";
+    // The Mate says the conversation writes here now: its writer whose writing call runs.
+    const writesHere = writesNow && writer === writesNowBy;
     const here =
       writesHere ||
       (drewHere && writer === "") ||
@@ -419,7 +437,11 @@ export function designWriters({
       looking: look,
       reading,
       copy: !own,
-      writing: writesHere || (item !== null && item.state === "running" && !look),
+      writing:
+        writesHere || (item !== null && item.state === "running" && !look && writesDesign(item)),
+      ...(item !== null && !look && writesDesign(item)
+        ? { wroteAt: item.state === "running" ? null : (item.endedAt ?? 0) }
+        : {}),
       ...(running.has(writer) ? { step: running.get(writer)! } : {}),
       // Its run waits on them after its turn, or a subagent it started works now: the
       // subagents draw, not it.
