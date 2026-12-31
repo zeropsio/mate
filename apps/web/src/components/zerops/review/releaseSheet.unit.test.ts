@@ -29,6 +29,7 @@ import {
   rollbackPlanAsked,
   releaseSheetOffers,
   releaseStopReason,
+  releaseStoppedWords,
   stoppedPressOf,
   untoldSaid,
   type ReleaseSheetServicePlan,
@@ -371,6 +372,29 @@ it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so 
   expect(
     releaseStopReason({ creation: undefined, deploys: [failed, deploy("dead")] })?.deployKey,
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | (outcome.error ?? job ?? outcome.detail) → (outcome.error ?? outcome.detail)
+it('RV-STOPPEDWHY: A stopped release says HQ\'s word on it, else what its stopped deploy says, else only that it failed; breaks: a release whose deploy Zerops refused says "The deploy of app failed" and hides the refusal', () => {
+  const refused = {
+    creation: undefined,
+    deploys: [
+      {
+        service: "app",
+        state: "refused" as const,
+        reason: "Zerops did not answer: timeout.",
+        at: "2026-12-06T16:40:00Z",
+        endedAt: "2026-12-06T16:41:00Z",
+      },
+    ],
+  };
+  const failed = { kind: "failed", detail: "The deploy of app failed", services: ["app"] } as const;
+
+  expect(releaseStoppedWords({ ...failed, error: "Health check failed" }, refused)).toBe(
+    "Health check failed",
+  );
+  expect(releaseStoppedWords(failed, refused)).toBe("Zerops did not answer: timeout.");
+  expect(releaseStoppedWords(failed, undefined)).toBe("The deploy of app failed");
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   const pressed = input.press === "running" || input.press === "done"; →   const pressed = input.press === "running";

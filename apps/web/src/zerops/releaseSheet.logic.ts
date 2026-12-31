@@ -539,6 +539,16 @@ export function releaseStopReason(progress: ReleaseProgress | undefined) {
     : { reason: job.reason, deployKey: job.deployKey, service: deploy?.service };
 }
 
+/** Why a release stopped: HQ's word on the release, else the stopped job's own, else that it did. */
+export function releaseStoppedWords(
+  outcome: ReleaseOutcome,
+  progress: ReleaseProgress | undefined,
+): string | undefined {
+  const job = releaseStopReason(progress)?.reason;
+  if (outcome.kind === "stalled") return outcome.error ?? job;
+  return outcome.kind === "failed" ? (outcome.error ?? job ?? outcome.detail) : job;
+}
+
 /**
  * HQ's note on what it asked for at the press, as the sheet says it: where it repeats the reason
  * already standing on the step that stopped ("HQ could not stop mail: <the same sentence>"), the
