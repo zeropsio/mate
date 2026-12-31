@@ -73,29 +73,18 @@ export function KeptCodeQuestion({
       </Button>
     </div>
   );
-  const confirmation = confirmDelete ? keptCodeConfirm(view.question) : null;
   const lines = (
     <div
       className="flex min-w-0 flex-col gap-2 wrap-anywhere"
       data-zerops-surface="kept-code-question"
     >
-      <Text variant="heading">{view.question.appName} has no places left. Keep its code?</Text>
+      <Text variant="heading">
+        {view.question.appName} has no Mate, Stage or Production left. Keep its code?
+      </Text>
       <Text variant="description">Kept code stays billed as storage until you delete it.</Text>
-      {confirmation ? (
+      {confirmDelete ? (
         <>
-          <Text variant="description">{confirmation.prompt}</Text>
-          {confirmation.items.length > 0 ? (
-            <>
-              <ul className="list-disc space-y-1 pl-5">
-                {confirmation.items.map((item, index) => (
-                  <Text key={index} variant="description" render={<li />}>
-                    {item}
-                  </Text>
-                ))}
-              </ul>
-              <Text variant="description">{confirmation.closing}</Text>
-            </>
-          ) : null}
+          <Text variant="description">{keptCodeConfirm(view.question.repos)}</Text>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
