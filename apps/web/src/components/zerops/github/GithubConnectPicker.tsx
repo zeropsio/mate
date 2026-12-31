@@ -559,6 +559,12 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
           });
   const pressWords = press.kind === "refused" || press.kind === "unconfirmed" ? press.words : null;
 
+  /** A press that ended badly goes, and where it was sent with it. */
+  const letGo = () => {
+    if (pressWords === null) return;
+    setSent(null);
+    actions.dismiss();
+  };
   const pick = (account: PickerAccount, fullName: string) => {
     setAccount(account.account);
     setPicked(fullName);
@@ -654,6 +660,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
             setPicked(null);
             setRefusal(null);
             setToken("");
+            letGo();
           }}
         >
           Open again
@@ -743,14 +750,14 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
       onNewName: (name) => {
         setNewName(name);
         setRefusal(null);
-        if (pressWords !== null) actions.dismiss();
+        letGo();
       },
       search,
       setSearch,
       refusal: refusal ?? pressWords,
       onPick: (account, fullName) => {
         pick(account, fullName);
-        if (pressWords !== null) actions.dismiss();
+        letGo();
       },
       onAccount: (next) => {
         setAccount(next);

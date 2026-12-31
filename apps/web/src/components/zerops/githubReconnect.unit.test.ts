@@ -437,3 +437,51 @@ it("MN-PICKERAGAIN: A picker closed because another Admin changed the connection
     root.unmount();
   }
 });
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | if (pressWords === null) return; → if (pressWords === null || sent !== null) return;
+it("MN-PICKERREFUSED: Another repository picked after a refused connect offers its own Connect; breaks: the picker says Connecting forever while nothing is on its way", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const press = {
+    kind: "refused",
+    press: {
+      kind: "connect",
+      requestId: "r",
+      target: `${app.owner}/shop`,
+      via: "app",
+      appName: app.name,
+    },
+    words: "GitHub refused it.",
+  } as const;
+  const draw = (state: typeof press | { readonly kind: "none" }) =>
+    flushSync(() =>
+      root.render(
+        pickerElement(imported, false, {
+          press: state,
+          initial: { sent: { target: `${app.owner}/shop`, app }, picked: `${app.owner}/shop` },
+          actions: {
+            connectViaApp: async () => null,
+            install: async () => false,
+            again: () => {},
+            checking: false,
+            leaving: () => {},
+            dismiss: () => draw({ kind: "none" }),
+          },
+        }),
+      ),
+    );
+  document.body.append(host);
+  try {
+    draw(press);
+    expect(host.textContent).toContain("GitHub refused it.");
+    const other = [...host.querySelectorAll<HTMLElement>("[role=radio]")].find(
+      (each) => each.getAttribute("aria-checked") !== "true",
+    );
+    flushSync(() => other?.click());
+    expect(host.textContent).toContain(`Connect ${base.name}`);
+    expect(host.textContent).not.toContain("GitHub refused it.");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
