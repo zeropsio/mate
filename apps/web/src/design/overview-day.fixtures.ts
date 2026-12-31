@@ -200,6 +200,8 @@ interface DayMate {
   readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk>;
   /** Zerops refuses its key. */
   readonly keyRefused?: true;
+  /** The repository it asks where to keep. */
+  readonly originAsk?: string;
 }
 
 /** An open change of a day's project. */
@@ -323,6 +325,17 @@ const mateWaits = (mate: DayMate): ReadonlyArray<HqWait> =>
         ...(mate.serviceAsks
           ? [{ kind: "services", key: mate.id, need: "answer", since: minutesAgo(5) }]
           : []),
+        ...(mate.originAsk === undefined
+          ? []
+          : [
+              {
+                kind: "repo",
+                key: `${mate.id}-origin`,
+                need: "origin",
+                mate: mate.id,
+                ...(mate.stopped === true ? { stopped: true as const } : {}),
+              },
+            ]),
         ...(mate.keyRefused === true
           ? [{ kind: "mate-key", key: mate.id, need: "hand-over", mate: mate.id }]
           : []),
@@ -398,6 +411,18 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
                 ? { status: "off" as const }
                 : { status: "applied" as const, ...mate.crew },
             logins: {},
+            ...(mate.originAsk === undefined
+              ? {}
+              : {
+                  asks: {
+                    [`origin:${mate.id}-origin`]: {
+                      kind: "origin",
+                      conversation: threadId,
+                      since: minutesAgo(20),
+                      title: mate.originAsk,
+                    },
+                  },
+                }),
             main: {
               id: threadId,
               title: mate.asked ?? "The week's work",
@@ -1157,6 +1182,15 @@ export const LEFT_BEHIND: ReadonlyArray<DayProject> = [
         keyRefused: true,
       },
     ],
+  },
+];
+
+/** One project whose stopped Mate asks where to keep its first repository. */
+export const REPO_ASK_STOPPED: ReadonlyArray<DayProject> = [
+  {
+    id: "bakery",
+    name: "Bakery",
+    mates: [{ id: "hazel", name: "Hazel", face: "amber", stopped: true, originAsk: "acme/shop" }],
   },
 ];
 

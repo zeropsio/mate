@@ -100,6 +100,11 @@ export default {
       shows: "known",
     },
     { id: "asks-board", label: "Tasks on the Board that wait for you", shows: "known" },
+    {
+      id: "asks-repo-stopped",
+      label: "A stopped Mate asks where to keep a repository",
+      shows: "known",
+    },
     { id: "asks-stopped", label: "A task put for your stopped Mate", shows: "known" },
     {
       id: "asks-sign-in",

@@ -56,6 +56,7 @@ import {
   ORGANIZATION_WAITS,
   READ_ASK,
   replyDay,
+  REPO_ASK_STOPPED,
   RELEASE_OF_COMMITS,
   overviewDay,
   askOfOwner,
@@ -821,6 +822,7 @@ export const overviewFixtures = {
   "asks-media-refused": overviewDay(ONE_PROJECT, "", mediaWaits("replace")),
   "asks-operation": continueRefused(overviewDay(BUSY_DAY, "", OPERATION_WAITS)),
   "asks-board": askingOverview(boardAsks),
+  "asks-repo-stopped": overviewDay(REPO_ASK_STOPPED),
   "asks-stopped": askingOverview(docsHeader, { stopped: true }),
   "asks-sign-in": askingOverview(docsHeader, { signIn: true }),
   "waits-held": {
