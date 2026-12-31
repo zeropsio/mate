@@ -311,6 +311,61 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     .filter((one) => !marked(one)) →     .filter(() => true)
+  it("DG-MARKBESIDEWORDS: Ana took a mark out of Home's heading and set its words plain; Juno's agent put both back: what she is told names the heading's words alone, never the mark beside them, which a line could only name by its page; a mark put back in another line is told as before; breaks: Ana reads that Juno changed the words of Home's heading and Home after she did", () => {
+    const ana = { kind: "person" as const, id: "u-Ana", name: "Ana", mate: "id-Juno" };
+    const H1 = "c:847a:0";
+    const MARK = "c:847a:1";
+    const hers = {
+      seat: "id-Juno.tab",
+      clock: 3,
+      file: HOME,
+      ops: [
+        {
+          op: "delete" as const,
+          id: MARK,
+          was: "<i>to swap</i>",
+          ids: [MARK],
+          parent: H1,
+          after: null,
+        },
+        {
+          op: "runs" as const,
+          id: H1,
+          to: ["Plants to swap near you"],
+          from: ["Plants ", { node: MARK, runs: ["to swap"] }, " near you"],
+        },
+      ],
+    } as OpStep;
+    const elsewhere = {
+      ...hers.ops[0]!,
+      id: "c:847a:5",
+      ids: ["c:847a:5"],
+      parent: "c:847a:4",
+    } as OpStep["ops"][number];
+    const by = { seat: "id-Juno", clock: 4 };
+    const notes = lostNotes(
+      [
+        { mine: { step: hers, by: ana }, op: hers.ops[0]!, by, after: "both" },
+        { mine: { step: hers, by: ana }, op: hers.ops[1]!, by, after: "both" },
+        { mine: { step: hers, by: ana }, op: elsewhere, by, after: "both" },
+      ] as never,
+      () => ({ kind: "mate", id: "id-Juno", name: "Juno" }),
+      (one) =>
+        one.op.op === "runs"
+          ? { label: "Plants to swap near you", tag: "h1" }
+          : { label: "", tag: "i" },
+      () => false,
+      { kind: "mate", id: "id-Juno", name: "Juno" },
+    );
+    assert.deepStrictEqual(
+      notes.map(({ of, id }) => [of, id]),
+      [
+        ["words", H1],
+        ["all", "c:847a:5"],
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts | return id === undefined ? [] : [id]; → return [];
   it("DG-ASKEDBY: Who asked a conversation's turn is each person whose words it answers: her own words, or her steer into another's turn, name her; a crew's words, and a turn whose words are not known (begun before a start), name nobody; breaks: a page Ana asked to have written anew is told to her as taken, or one Ben asked for is never told to her", () => {
     const her = { kind: "person" as const, subject: "zerops-user:u-ana" };

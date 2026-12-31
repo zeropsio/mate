@@ -3485,58 +3485,75 @@ export const lostNotes = (
   mate: DesignBy,
   /** Undos not taken back because somebody built on what they would take: changed since, not lost. */
   builtOn = false,
-): ReadonlyArray<DesignClash> =>
-  lost.map((one) => {
-    const { mine, op, by } = one;
-    // A step of this Mate's own seat with no hand is its agent's: named by the Mate.
-    const who =
-      one.unsaved !== undefined
-        ? one.unsaved.madeBy
-        : by === undefined
-          ? undefined
-          : (handOf(by) ?? (by.seat === mate.id ? mate : undefined));
-    const name = nameOf(one);
-    return {
-      file: mine.step.file,
-      of:
-        op.op === "text" || op.op === "runs" || one.line !== undefined
-          ? "words"
-          : op.op === "move" || op.op === "insert"
-            ? "place"
-            : op.op === "style" || op.op === "class" || op.op === "attr"
-              ? "look"
-              : op.op === "token"
-                ? "variable"
-                : op.op === "entry"
-                  ? op.id.startsWith("/notes/")
-                    ? "note"
-                    : "settings"
-                  : "all",
-      // A variable by its name, as a merge says it.
-      label: op.op === "token" ? (op.id.slice(2).split("@")[0] ?? "") : (name?.label ?? ""),
-      ...(name?.tag === undefined ? {} : { tag: name.tag }),
-      ...(one.id !== undefined ? { id: one.id } : "id" in op ? { id: op.id } : {}),
-      kind:
-        builtOn || op.op === "undo"
-          ? "since"
-          : one.after !== undefined
-            ? one.after
-            : by === undefined
-              ? "unplaced"
-              : one.over === true
-                ? "both"
-                : tookBack(one)
-                  ? "undone"
-                  : "gone",
-      ...(one.after === undefined ? {} : { after: true as const }),
-      ...(one.gone === true ? { gone: true as const } : {}),
-      ...(one.unsaved === undefined ? {} : { unsaved: true as const }),
-      who: who === undefined ? [] : [who],
-      lost: [mine.by ?? handOf(mine.step) ?? mate],
-      // The step that took it: what a canvas tells one write by, once.
-      ...(by === undefined ? {} : { step: { seat: by.seat, clock: by.clock } }),
-    };
-  });
+): ReadonlyArray<DesignClash> => {
+  // A mark that came back or went in a line whose words the same step's loss names too says
+  // nothing more: the line alone is named (its words).
+  const lines = new Set(
+    lost.flatMap(({ mine, op, by }) =>
+      (op.op === "runs" || op.op === "text") && by !== undefined
+        ? [`${stepKey(mine.step)}\n${stepKey(by)}\n${op.id}`]
+        : [],
+    ),
+  );
+  const marked = ({ mine, op, by }: LostHere) =>
+    by !== undefined &&
+    (op.op === "delete" || op.op === "restore" || op.op === "insert") &&
+    op.parent !== undefined &&
+    lines.has(`${stepKey(mine.step)}\n${stepKey(by)}\n${op.parent}`);
+  return lost
+    .filter((one) => !marked(one))
+    .map((one) => {
+      const { mine, op, by } = one;
+      // A step of this Mate's own seat with no hand is its agent's: named by the Mate.
+      const who =
+        one.unsaved !== undefined
+          ? one.unsaved.madeBy
+          : by === undefined
+            ? undefined
+            : (handOf(by) ?? (by.seat === mate.id ? mate : undefined));
+      const name = nameOf(one);
+      return {
+        file: mine.step.file,
+        of:
+          op.op === "text" || op.op === "runs" || one.line !== undefined
+            ? "words"
+            : op.op === "move" || op.op === "insert"
+              ? "place"
+              : op.op === "style" || op.op === "class" || op.op === "attr"
+                ? "look"
+                : op.op === "token"
+                  ? "variable"
+                  : op.op === "entry"
+                    ? op.id.startsWith("/notes/")
+                      ? "note"
+                      : "settings"
+                    : "all",
+        // A variable by its name, as a merge says it.
+        label: op.op === "token" ? (op.id.slice(2).split("@")[0] ?? "") : (name?.label ?? ""),
+        ...(name?.tag === undefined ? {} : { tag: name.tag }),
+        ...(one.id !== undefined ? { id: one.id } : "id" in op ? { id: op.id } : {}),
+        kind:
+          builtOn || op.op === "undo"
+            ? "since"
+            : one.after !== undefined
+              ? one.after
+              : by === undefined
+                ? "unplaced"
+                : one.over === true
+                  ? "both"
+                  : tookBack(one)
+                    ? "undone"
+                    : "gone",
+        ...(one.after === undefined ? {} : { after: true as const }),
+        ...(one.gone === true ? { gone: true as const } : {}),
+        ...(one.unsaved === undefined ? {} : { unsaved: true as const }),
+        who: who === undefined ? [] : [who],
+        lost: [mine.by ?? handOf(mine.step) ?? mate],
+        // The step that took it: what a canvas tells one write by, once.
+        ...(by === undefined ? {} : { step: { seat: by.seat, clock: by.clock } }),
+      };
+    });
+};
 
 /** A step as every Mate knows it: by its seat, its counter and its file, never by fewer. */
 export const stepFileKey = (step: {
