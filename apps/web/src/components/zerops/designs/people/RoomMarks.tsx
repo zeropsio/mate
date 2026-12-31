@@ -12,7 +12,7 @@ import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, DesignText, NodeId, WordRun } from "@t3tools/shared/design/model";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { photoEditing, watchPhotoEditing } from "../pictures/PhotoEdit";
+import { photoEditing, watchPhotoEditing } from "../pictures/photoOpened";
 import { clashWords, names, takenWords } from "./clashLines";
 import {
   fileSaid,

@@ -3,7 +3,7 @@
  * until Done. Its code comes only then (`photoEditorLazy`). While it is open the person's seat
  * says so (`here.photo`), so a colleague's press on the same photo waits with their name; Done
  * puts the photo's files in the design and points the page's picture at its new flat picture, one
- * step on the canvas (photo/INTO-A-DESIGN.md in the plans).
+ * step on the canvas.
  */
 import type { NodeId } from "@t3tools/shared/design/model";
 import { use, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -15,36 +15,9 @@ import { elementOfId, idOfElement } from "../elementIds";
 import { RoomPeopleContext } from "../people/RoomMarks";
 import { NO_PHOTO_DRAWING, photoDraws } from "../photo/photoDraws";
 import { OpenPhotoEditor } from "../photo/photoEditorLazy";
-import { photoPlaceOf, type PhotoPlace } from "../photo/photoFile.logic";
+import { photoPlaceOf } from "../photo/photoFile.logic";
 import type { PhotoInDesign } from "../photo/photoInDesign";
-
-interface Opened {
-  readonly store: DesignSessionStore;
-  readonly screen: string;
-  /** The picture's lasting id: a colleague's change of the page meanwhile renames its node. */
-  readonly element: string;
-  /** The picture's file as the page names it when it was opened. */
-  readonly src: string;
-  readonly place: PhotoPlace;
-}
-
-let opened: Opened | null = null;
-const listeners = new Set<() => void>();
-const watch = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const setOpened = (next: Opened | null) => {
-  opened = next;
-  for (const listener of listeners) listener();
-};
-
-/** The folder of the photo this tab has open, for the room; null: none. */
-export const photoEditing = (store: DesignSessionStore) =>
-  opened?.store === store ? opened.place.folder : null;
-export const watchPhotoEditing = watch;
+import { openedPhoto, setOpenedPhoto, watchPhotoEditing, type OpenedPhoto } from "./photoOpened";
 
 type Page = Pick<DesignSession, "tree" | "files">;
 
@@ -91,12 +64,12 @@ export function openPhotoEdit(store: DesignSessionStore, screen: string, node: N
     session.say("The page is being written: try again in a moment.");
     return;
   }
-  setOpened({ store, screen, element: id, src, place });
+  setOpenedPhoto({ store, screen, element: id, src, place });
 }
 
 export function PhotoEdit() {
   const store = useDesignSessionStore();
-  const state = useSyncExternalStore(watch, () => opened);
+  const state = useSyncExternalStore(watchPhotoEditing, openedPhoto);
   const people = use(RoomPeopleContext);
   const mine = state !== null && state.store === store ? state : null;
   // One hand at a time: a colleague who has this photo open is said by name, and it waits.
@@ -106,13 +79,13 @@ export function PhotoEdit() {
   useEffect(() => {
     if (!holder) return;
     store.getState().say(`${holder.short} edits this photo now.`);
-    setOpened(null);
+    setOpenedPhoto(null);
   }, [holder, store]);
   if (mine === null || holder) return null;
   return <PhotoOver key={`${mine.screen}:${mine.element}`} opened={mine} />;
 }
 
-function PhotoOver({ opened: o }: { readonly opened: Opened }) {
+function PhotoOver({ opened: o }: { readonly opened: OpenedPhoto }) {
   const photo = useMemo<PhotoInDesign>(
     () => ({
       key: { design: o.store.getState().path, folder: o.place.folder, from: o.place.state },
@@ -130,7 +103,7 @@ function PhotoOver({ opened: o }: { readonly opened: Opened }) {
         session.edit(o.screen, [{ kind: "attribute", nodes: [node], name: "src", value: flat }]);
         return true;
       },
-      leave: () => setOpened(null),
+      leave: () => setOpenedPhoto(null),
     }),
     [o],
   );
