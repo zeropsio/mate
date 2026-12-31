@@ -13,15 +13,11 @@
  * Pure: every word comes from the crew phrases; this module only arranges.
  */
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewPieceAfter, crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import type { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewAfterWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import {
-  CREW_NO_CODE_TASK_STATES,
-  type CrewCommand,
-  type CrewRun,
-  type CrewSnapshot,
-} from "@t3tools/contracts";
+import type { CrewCommand, CrewRun, CrewSnapshot } from "@t3tools/contracts";
 import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
 
 interface CrewPlanRow {
@@ -41,18 +37,13 @@ function waitsFor(
   dependsOn: ReadonlyArray<string>,
   tasks: CrewSnapshot["board"]["tasks"],
 ): string | null {
-  const pending = dependsOn
-    .map((id) => tasks.find((task) => task.id === id))
-    .find(
-      (task) =>
-        task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
-    );
+  const pending = crewPieceAfter(dependsOn, new Map(tasks.map((task) => [task.id, task])));
   return pending === undefined ? null : crewAfterWord(pending.title);
 }
 
 /** The lead's proposed tasks as one plan — the lead's row's and its chat's; `null` while none. */
 export function crewPlanCard(snapshot: CrewSnapshot, view: CrewView): CrewPlanCard | null {
-  const proposed = view.tasks.filter((row) => row.task.state === "proposed");
+  const proposed = view.tasks.filter((row) => crewPieceRead(row.task).stage === "proposed");
   if (proposed.length === 0) return null;
   return {
     rows: proposed.map(({ task, owner }) => ({

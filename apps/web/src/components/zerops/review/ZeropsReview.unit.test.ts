@@ -13,6 +13,7 @@ import {
   failedDraftTold,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { CrewTask } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import {
   changeSheetVerdict,
@@ -719,9 +720,9 @@ it("RV2: A description picture is read as the person's only when it is a change'
   expect(descriptionPicture(picturePath, undefined).kind).toBe("none");
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | task.state === "working" || task.state === "rework" ? "landNow" : "land" → task.state === "working" ? "landNow" : "land"
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | stage === "working" || stage === "rework" ? "landNow" : "land" → stage === "working" ? "landNow" : "land"
 it("RV4: Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land", () => {
-  const tagOf = (state: string) => crewLandCommand({ id: `task-${state}`, state })._tag;
+  const tagOf = (state: CrewTask["state"]) => crewLandCommand({ id: `task-${state}`, state })._tag;
   expect(tagOf("working")).toBe("landNow");
   expect(tagOf("rework")).toBe("landNow");
   expect(tagOf("ready")).toBe("land");
@@ -732,7 +733,7 @@ it("RV4: Land now is pressed only for a crew task still working or sent back for
 
 // witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = (read.kind === "unread" ? undefined : read.version) ?? drawn; → const seen = drawn;
 it("RV-LANDSEEN: Add names the version of the change its person read, and with none read the version drawn; breaks: a piece rebuilt while its change stood open goes in on a press made for the older one", () => {
-  const task = { id: "task-7", state: "ready", version: 2 };
+  const task = { id: "task-7", state: "ready", version: 2 } as const;
   const read = { kind: "read", files: [], truncated: false, version: 1 } as const;
   expect([
     crewLandCommand(task, read).version,
@@ -743,7 +744,7 @@ it("RV-LANDSEEN: Add names the version of the change its person read, and with n
   ]).toEqual([1, 1, 1, 2, false]);
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | (press.kind !== "refused" && JUDGED_STATES.has(state) ? review : null) → (JUDGED_STATES.has(state) ? review : null)
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | (press.kind !== "refused" && JUDGED_STATES.has(stage) ? review : null) → (JUDGED_STATES.has(stage) ? review : null)
 it("RV-REFUSEDSAID: A piece's sheet leads with its reviewer's verdict until a press on it is refused, whose reason and Accept then stand there; breaks: the press seems to do nothing and its button is gone until the sheet opens again", () => {
   const leads = (press: Parameters<typeof crewShownReview>[2]) =>
     crewShownReview("Rita accepted it", "review", press);

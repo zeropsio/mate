@@ -53,7 +53,7 @@ import {
 } from "./decide.run.ts";
 import { attemptsOf, INDEX_LOCK } from "./decide.step.ts";
 import { pieceStands } from "./pieceStands.ts";
-import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
+import { crewProgressOf, crewPulseOf, crewSaidOf, crewTurnsOf } from "./pulse.ts";
 import { runPhase } from "./runPhase.ts";
 import { runWorkOf } from "./runWork.ts";
 import { landingsToRead } from "./shipReads.ts";
@@ -924,7 +924,7 @@ const pulseOf = (
   state: CrewState,
   view: CrewView,
   needs: ReadonlyArray<CrewAttention>,
-): Pick<CrewSnapshot, "pulse" | "progress" | "said"> => {
+): Pick<CrewSnapshot, "pulse" | "turns" | "progress" | "said"> => {
   const pulse = crewPulseOf(state, {
     needs,
     held: view.heldForUpdate ?? [],
@@ -933,7 +933,9 @@ const pulseOf = (
   const progress = crewProgressOf(state, needs);
   const said = crewSaidOf(state);
   return {
-    ...(pulse === undefined ? {} : { pulse }),
+    ...(pulse === undefined
+      ? { turns: crewTurnsOf(state).map((member) => member.handle) }
+      : { pulse }),
     ...(progress === undefined ? {} : { progress }),
     ...(said === undefined ? {} : { said }),
   };
@@ -985,6 +987,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       crews: view.crews,
       status: "none",
       seq: state.headSeq,
+      turns: [],
       revision,
       devHosts: devHostsOf(view),
       ...keptCopies(state),

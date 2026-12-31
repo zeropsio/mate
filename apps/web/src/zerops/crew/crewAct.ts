@@ -13,6 +13,7 @@
  * @module zerops/crew/crewAct
  */
 import type { ActState } from "@t3tools/client-runtime/data";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, CrewSnapshot } from "@t3tools/contracts";
@@ -92,7 +93,9 @@ export function crewPressShown(
     case "planDiscard": {
       if (snapshot === null) return false;
       const proposed = new Set(
-        snapshot.board.tasks.filter((task) => task.state === "proposed").map((task) => task.id),
+        snapshot.board.tasks
+          .filter((task) => crewPieceRead(task).stage === "proposed")
+          .map((task) => task.id),
       );
       return command.taskIds.every((id) => !proposed.has(id));
     }

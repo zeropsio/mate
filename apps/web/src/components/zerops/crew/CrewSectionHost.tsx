@@ -36,6 +36,7 @@ import {
   crewAgentRefusal,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewFacesAtWork } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -776,7 +777,7 @@ export function CrewSectionHost({
   const pressing = busy || give.giving !== null || (upNextTask !== undefined && putBack === null);
   // A plan its lead asks about first waits on the line's own press (`need`) until it is accepted.
   const planned = (snapshot === null ? [] : crewPlannedPieces(snapshot)).flatMap((piece) => {
-    const face = piece.state === "queued" ? faceOf(piece.owner) : null;
+    const face = crewPieceRead(piece).stage === "queued" ? faceOf(piece.owner) : null;
     return face === null ? [] : [{ taskId: piece.id, title: piece.title, face }];
   });
 

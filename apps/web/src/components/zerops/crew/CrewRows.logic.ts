@@ -33,6 +33,7 @@ import {
   crewReworkMessage,
   crewRowVerbLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import {
   crewNeedOwner,
   crewNeedsByHandle,
@@ -425,7 +426,7 @@ export function crewNeedActions(
                 taskId,
                 dependsOn: task.dependsOn.filter((id) => id !== gone.id),
                 // The engine's crew writes an edit only over the task as this board showed it.
-                seen: { state: task.state, attempts: task.attempts },
+                seen: { state: crewPieceRead(task).stage, attempts: task.attempts },
               },
             },
             drop(taskId),

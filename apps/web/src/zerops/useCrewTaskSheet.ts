@@ -10,6 +10,7 @@ import {
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewPieceOrdinal,
+  crewPieceRead,
   crewRunWorkOf,
 } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -19,7 +20,6 @@ import type { GitCommitFile } from "@t3tools/shared/hqGitBrowse/commit";
 import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  CREW_FINISHED_TASK_STATES,
   recordedPersonId,
   type CrewCommand,
   type CrewTask,
@@ -213,7 +213,8 @@ const REVIEW_ORIGIN = "review";
 export function crewLandCommand(
   task: {
     readonly id: string;
-    readonly state: string;
+    readonly state: CrewTask["state"];
+    readonly standing?: NonNullable<CrewTask["standing"]>;
     readonly accept?: CrewTask["accept"];
     readonly version?: number | undefined;
   },
@@ -226,24 +227,23 @@ export function crewLandCommand(
   const drawn =
     task.accept != null && "version" in task.accept ? task.accept.version : task.version;
   const seen = (read.kind === "unread" ? undefined : read.version) ?? drawn;
+  const { stage } = crewPieceRead(task);
   return {
-    _tag:
-      task.accept?.act ??
-      (task.state === "working" || task.state === "rework" ? "landNow" : "land"),
+    _tag: task.accept?.act ?? (stage === "working" || stage === "rework" ? "landNow" : "land"),
     taskId: task.id,
     ...(seen === undefined ? {} : { version: seen }),
   };
 }
 
 /** The states a reviewer's verdict decides what comes next in: passed and waiting, or sent back. */
-const JUDGED_STATES: ReadonlySet<string> = new Set(["review", "ready", "rework"]);
+const JUDGED_STATES: ReadonlySet<CrewTask["state"]> = new Set(["review", "ready", "rework"]);
 
 /** The reviewer's verdict its sheet leads with; none where a refused press says why first. */
 export const crewShownReview = <Review>(
   review: Review | null,
-  state: string,
+  stage: CrewTask["state"],
   press: ReviewPress,
-): Review | null => (press.kind !== "refused" && JUDGED_STATES.has(state) ? review : null);
+): Review | null => (press.kind !== "refused" && JUDGED_STATES.has(stage) ? review : null);
 
 /**
  * What a crew piece's sheet offers its reader, from its verdict (`crewTaskReview`): its Add and its
@@ -273,11 +273,11 @@ export function crewTaskSheetVerdict({
   /** The name of the piece a review piece reviews (`task.reviews`); `null` for none or unknown. */
   readonly reviewsName?: string | null;
 }) {
+  const { stage, leftByStop, finished } = crewPieceRead(task);
   const model = crewTaskReview({
     ownerName,
     mateName,
-    // Put down by its run's stop before anybody started it: not started, never dropped.
-    state: task.state === "discarded" && task.standing === "next" ? "queued" : task.state,
+    state: leftByStop ? "queued" : stage,
     version: task.version,
     check: task.check,
     diffStat: task.diffStat,
@@ -307,9 +307,7 @@ export function crewTaskSheetVerdict({
         ? { _tag: "askResolve", taskId: task.id }
         : { _tag: "askFix", taskId: task.id };
   const discard: CrewCommand | undefined =
-    lock !== null || CREW_FINISHED_TASK_STATES.has(task.state)
-      ? undefined
-      : { _tag: "discard", taskId: task.id };
+    lock !== null || finished ? undefined : { _tag: "discard", taskId: task.id };
   return {
     model,
     fix,
@@ -357,7 +355,7 @@ export function useCrewTaskPress(
   const land = async () => {
     const { read } = changes;
     const command = crewLandCommand(task, read);
-    setPressedAt({ state: task.state, version: command.version });
+    setPressedAt({ state: crewPieceRead(task).stage, version: command.version });
     setPress({ kind: "running" });
     const result = await crewCommand.send(command, REVIEW_ORIGIN);
     setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });

@@ -17,7 +17,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
+import { crewPieceRead, crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
 import { crewRunRead, crewFacesOf, crewPiecesCounted, digestNeeds } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
@@ -293,11 +293,13 @@ const OWN_WORK: ReadonlySet<CrewTask["state"]> = new Set(["working", "checking"]
 
 /** The pieces builders are at that a person asked them for themselves, no run of their crew on. */
 const ownWork = (snapshot: Pick<CrewSnapshot, "board">) =>
-  snapshot.board.tasks.filter((task) => task.direct === true && OWN_WORK.has(task.state));
+  snapshot.board.tasks.filter(
+    (task) => task.direct === true && OWN_WORK.has(crewPieceRead(task).stage),
+  );
 
 /** A crew as its feed is read (`useCrew`): its frame, its conversations, and whether it is current. */
 export interface CrewWorkRead {
-  readonly snapshot: Pick<CrewSnapshot, "pulse"> | null;
+  readonly snapshot: Pick<CrewSnapshot, "pulse" | "turns"> | null;
   readonly view: {
     readonly crewmates: ReadonlyArray<{
       readonly crewmate: Pick<Crewmate, "handle">;
@@ -334,9 +336,9 @@ const NOBODY: ReadonlySet<string> = new Set();
 
 /**
  * Who of a crew works now, the one answer every face, row and ring of it reads: whoever has a turn
- * running, as its pulse says, whether its run is on or a person asked one of its builders for a
- * piece themselves; where no pulse stands, as their own conversations say, never as a piece's state
- * does, which stays as it was once its turn is stopped. While the frame is not current, what the
+ * running, as its pulse says while a run of it is on and its `turns` while none is, a person
+ * asking one of its builders themselves; an older Mate's crew by its own conversations, never by a
+ * piece's state, which stays as it was once its turn is stopped. While the frame is not current, what the
  * last one said may be over: whoever HQ says works (`relayed`), else nobody.
  */
 export function crewAtWorkNow({
@@ -349,6 +351,7 @@ export function crewAtWorkNow({
   if (!current) return relayed == null ? NOBODY : new Set(relayed);
   return (
     crewPulseWho(snapshot) ??
+    (snapshot.turns === undefined ? null : new Set(snapshot.turns)) ??
     new Set(view?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])))
   );
 }
@@ -399,7 +402,7 @@ const CHECKING: ReadonlySet<CrewTask["state"]> = new Set(["merging", "checking"]
 export function crewPulsePieces(input: {
   readonly snapshot: Pick<
     CrewSnapshot,
-    "pulse" | "board" | "run" | "crewmates" | "attention" | "work" | "progress"
+    "pulse" | "turns" | "board" | "run" | "crewmates" | "attention" | "work" | "progress"
   >;
   readonly view: CrewWorkRead["view"];
   readonly current: boolean;
@@ -411,14 +414,14 @@ export function crewPulsePieces(input: {
   if (crewPulseWho(snapshot) === null) {
     const own = ownWork(snapshot).map((task) => {
       const runs = who.has(task.owner);
+      const checking = crewPieceRead(task).stage === "checking";
       return {
         taskId: task.id,
         title: crewTaskName(task.title),
         handle: task.owner,
         moves: runs,
-        why:
-          runs || !current || task.state === "checking" ? null : CREW_PROCESS_WORDS.pieceNextTurn,
-        time: crewPieceTime(task, runs || task.state === "checking"),
+        why: runs || !current || checking ? null : CREW_PROCESS_WORDS.pieceNextTurn,
+        time: crewPieceTime(task, runs || checking),
       };
     });
     return own.length === 0 ? null : own;
@@ -432,12 +435,15 @@ export function crewPulsePieces(input: {
     return reviewed === undefined ? name : CREW_PULSE_WORDS.review(name);
   };
   return tasks
-    .filter((task) => UNDER_WAY.has(task.state) || CHECKING.has(task.state))
+    .filter((task) => {
+      const { stage } = crewPieceRead(task);
+      return UNDER_WAY.has(stage) || CHECKING.has(stage);
+    })
     .map((task): CrewPulsePiece => {
       const moves = who.has(task.owner);
       const crewmate = snapshot.crewmates.find((mate) => mate.handle === task.owner);
       const moment =
-        moves || !current || CHECKING.has(task.state)
+        moves || !current || CHECKING.has(crewPieceRead(task).stage)
           ? null
           : handedPieceMoment(task, {
               stopped: false,

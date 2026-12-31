@@ -28,6 +28,7 @@ import {
   type CrewLineUpSeat,
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
+import { crewPieceRead } from "./crewPieceStands.ts";
 import { crewNeedOwner, crewNeedsByHandle, crewRunRead } from "./crewRunStanding.ts";
 import { crewHeldPhrase, crewLimitAgent, crewNeedAct, crewNeedSentence } from "./phrases.ts";
 
@@ -301,9 +302,10 @@ export function crewPlannedPieces(
   crew: Pick<CrewSnapshot, "run" | "starting" | "board">,
 ): ReadonlyArray<CrewSnapshot["board"]["tasks"][number]> {
   if (crewRunRead(crew).open) return [];
-  return crew.board.tasks.filter(
-    (task) => task.source === "lead" && (task.state === "queued" || task.state === "proposed"),
-  );
+  return crew.board.tasks.filter((task) => {
+    const { stage } = crewPieceRead(task);
+    return task.source === "lead" && (stage === "queued" || stage === "proposed");
+  });
 }
 
 /**

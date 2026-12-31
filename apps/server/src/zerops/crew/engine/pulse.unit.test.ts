@@ -13,7 +13,7 @@ import {
   reader,
   writer,
 } from "./testing/crewDecideFixture.ts";
-import { crewPulseOf } from "./pulse.ts";
+import { crewPulseOf, crewTurnsOf } from "./pulse.ts";
 import type {
   ActiveRun,
   CrewState,
@@ -198,4 +198,17 @@ it("CD-PULSE: A crew's pulse works while a crewmate has a turn running, named in
     `waits crew Side [] since ${iso(7)}`,
     "none",
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/pulse.ts |   membersInOrder(state).filter((member) => member.active !== null); →   runAtWork(state) === null ? [] : membersInOrder(state).filter((member) => member.active !== null);
+it("CD-TURNSET: A direct message names its active crewmate without a run, in seat order; a turn on its way, one the update holds or a check alone names nobody; breaks: a builder a person writes to between runs stands as at rest, or its face rings before its turn began", () => {
+  const base = crew();
+  const turns = (row: Row) =>
+    crewTurnsOf(stateOf(base, { run: null, ...row })).map(({ handle }) => handle);
+  expect([
+    turns({ members: { reviewer: { active: turn(2) }, backend: { active: turn(1) } } }),
+    turns({ effects: ["crew.deliver"] }),
+    turns({ effects: ["crew.deliver"], held: [0] }),
+    turns({ effects: ["crew.check"] }),
+  ]).toEqual([["backend", "reviewer"], [], [], []]);
 });

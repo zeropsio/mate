@@ -26,6 +26,7 @@ import {
   type ZeropsLoginState,
   type ZeropsUserId,
 } from "@t3tools/contracts";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { rowKind } from "@t3tools/shared/conversationKind";
 import {
@@ -656,7 +657,7 @@ function crewOf(
     readyTasks: waiting
       .flatMap(({ of, key }) =>
         of.board.tasks
-          .filter((task) => task.state === "ready" && personLandsPiece(of, task.id))
+          .filter((task) => crewPieceRead(task).stage === "ready" && personLandsPiece(of, task.id))
           .map((task) => {
             const title = textOf(task.title, MATE_TITLE_MAX);
             return { id: key(task.id), owner: task.owner, ...(title === null ? {} : { title }) };

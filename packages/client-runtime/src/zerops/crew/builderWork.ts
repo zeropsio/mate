@@ -10,15 +10,10 @@
  *
  * Pure: the pill, the Mate's popover and the builder's conversation draw these answers.
  */
-import {
-  CREW_FINISHED_TASK_STATES,
-  CREW_NO_CODE_TASK_STATES,
-  type CrewSnapshot,
-  type CrewTask,
-  type Crewmate,
-} from "@t3tools/contracts";
+import type { CrewSnapshot, CrewTask, Crewmate } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import { crewPieceRead } from "./crewPieceStands.ts";
 import { crewRunRead } from "./crewRunStanding.ts";
 import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
 import { crewPossessive, crewWorkingOnWords, CREW_RUN_WORDS } from "./phrases.ts";
@@ -51,7 +46,7 @@ export function builderPieces(
   return snapshot.board.tasks.flatMap((task) => {
     if (task.direct !== true) return [];
     const carried = pieceDraft(task, mateProjectId, drafts);
-    if (carried === undefined && CREW_FINISHED_TASK_STATES.has(task.state)) return [];
+    if (carried === undefined && crewPieceRead(task).finished) return [];
     const builder = snapshot.crewmates.find(
       (row) => row.handle === task.owner && row.kind === "writer",
     );
@@ -70,18 +65,15 @@ export function builderPieces(
  * (a question answered) or was discarded has no card.
  */
 export function ownPieces(tasks: ReadonlyArray<CrewTask>, handle: string): ReadonlyArray<CrewTask> {
-  return tasks.filter(
-    (task) =>
-      task.direct === true &&
-      task.owner === handle &&
-      task.state !== "discarded" &&
-      !CREW_NO_CODE_TASK_STATES.has(task.state),
-  );
+  return tasks.filter((task) => {
+    const { discarded, closed } = crewPieceRead(task);
+    return task.direct === true && task.owner === handle && !discarded && !closed;
+  });
 }
 
 /** Where a builder's own piece's check stands, by its state. */
 function checkOf(task: CrewTask): ProcessPart["check"] {
-  switch (task.state) {
+  switch (crewPieceRead(task).stage) {
     case "checking":
       return "running";
     case "review":
@@ -92,13 +84,6 @@ function checkOf(task: CrewTask): ProcessPart["check"] {
     default:
       return task.check?.state === "failed" ? "failed" : "waiting";
   }
-}
-
-/** Its builder asked something and waits; an older Mate says it by the piece's state alone. */
-function asksFirst({ standing, state }: Pick<CrewTask, "standing" | "state">): boolean {
-  return standing === undefined || standing === "unknown"
-    ? state === "blocked"
-    : standing === "asks" || standing === "asks-lead" || standing === "asks-mate";
 }
 
 /** Its builder still builds it: its check has not run yet, so Build's time moves on. */
@@ -149,6 +134,7 @@ export function builderPiecePart(
   turn: BuilderTurn,
 ): { readonly part: ProcessPart; readonly tookMs: number | undefined } {
   const check = checkOf(task);
+  const { asks, landed } = crewPieceRead(task);
   const startedMs = task.startedAt === undefined ? undefined : Date.parse(task.startedAt);
   const endMs =
     check === "waiting" ? nowMs : task.landedAt === null ? undefined : Date.parse(task.landedAt);
@@ -159,9 +145,9 @@ export function builderPiecePart(
       builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
       place: builder.part ?? builder.host ?? "",
       check,
-      ...(asksFirst(task) ? { asks: true as const } : {}),
+      ...(asks ? { asks: true as const } : {}),
       ...(turn === "runs" ? {} : ({ rests: turn === "none" ? "no-turn" : "unseen" } as const)),
-      ...(task.state === "landed" && task.delivered ? { drafted: true as const } : {}),
+      ...(landed && task.delivered ? { drafted: true as const } : {}),
     },
     tookMs,
   };
@@ -202,15 +188,17 @@ export function handedPieces(
   running: boolean,
 ): ReadonlyArray<CrewTask> {
   if (crewmate.kind !== "writer") return [];
-  return tasks.filter(
-    (task) =>
+  return tasks.filter((task) => {
+    const { stage, discarded, closed } = crewPieceRead(task);
+    return (
       task.direct !== true &&
       task.owner === crewmate.handle &&
-      task.state !== "proposed" &&
-      task.state !== "discarded" &&
-      !CREW_NO_CODE_TASK_STATES.has(task.state) &&
-      !(running && builderPieceBuilds(task)),
-  );
+      stage !== "proposed" &&
+      !discarded &&
+      !closed &&
+      !(running && builderPieceBuilds(task))
+    );
+  });
 }
 
 /**
@@ -254,13 +242,13 @@ export function handedPieceMoment(
     readonly working: boolean | null;
   },
 ): PieceProcess["at"] {
-  const handed = handedAt(task.state);
+  const { stage, asks } = crewPieceRead(task);
+  const handed = handedAt(stage);
   const stopped = input.stopped;
   const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
   // Its builder asked and waits for the answer, or its next turn waits for the Mate's update: it
   // builds nothing meanwhile.
-  const moment =
-    at !== "building" ? at : asksFirst(task) ? "waits" : input.heldForUpdate ? "held" : at;
+  const moment = at !== "building" ? at : asks ? "waits" : input.heldForUpdate ? "held" : at;
   // Nor while its crew's pulse names it in no turn: under way on paper, nobody builds it now.
   return moment === "building" && input.working === false ? "next-turn" : moment;
 }

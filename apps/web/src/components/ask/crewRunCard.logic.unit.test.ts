@@ -968,7 +968,7 @@ it("AK-PROPOSEDMETER: A crew run card counts the pieces the person agreed to: no
   ]);
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | task.state === "discarded" && task.standing === "next" ? "queued" : task.state → task.state
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | state: leftByStop ? "queued" : stage, → state: stage,
 it("AK-STOPLEFT: A piece its run's stop put down before anybody started it stands Not started on the card and its sheet, and stays in the card's count, while one taken off the plan reads dropped and counts nowhere; breaks: the person stops a crew and reads that somebody took a piece off the plan", () => {
   const gone = (id: string, standing: CrewTask["standing"]): CrewTask => ({
     ...taskOf("task-12"),

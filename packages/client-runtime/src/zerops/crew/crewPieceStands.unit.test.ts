@@ -3,7 +3,12 @@ import { expect, it } from "vite-plus/test";
 
 import { crewRunRead } from "./crewRunStanding.ts";
 import { builderPiecePart } from "./builderWork.ts";
-import { crewPieceOrdinal, crewPieceStands, crewRunWorkOf } from "./crewPieceStands.ts";
+import {
+  crewPieceOrdinal,
+  crewPieceRead,
+  crewPieceStands,
+  crewRunWorkOf,
+} from "./crewPieceStands.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -68,7 +73,7 @@ it("CA-STANDS: A piece stands where its Mate says, whatever its state would tell
   ]).toEqual(["asks", "building", "asks-mate"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | ...(asksFirst(task) ? { asks: true as const } : {}), → ...(task.state === "landed" ? { asks: true as const } : {}),
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | ...(asks ? { asks: true as const } : {}), → ...(landed ? { asks: true as const } : {}),
 it("CA-ASKSFIRST: A builder's own piece that asked something says so on its card, as its sheet does; breaks: the card says its builder is building it while it waits for the person's answer", () => {
   const builder = fixture.crewmates[1]!;
   const asks = (patch: Partial<CrewTask>) =>
@@ -79,4 +84,31 @@ it("CA-ASKSFIRST: A builder's own piece that asked something says so on its card
     asks({ state: "blocked", standing: "asks" }),
     asks({ state: "working", standing: "building" }),
   ]).toEqual([true, true, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | leftByStop: discarded && standing === "next", → leftByStop: discarded,
+it("CA-PIECEWORD: A piece its run's stop put down is no dropped one, an answered one is closed but not in the code, one under its check is not finished, and one that asks says so whatever its state; breaks: a stopped piece's sheet says it was dropped, or an answered one says it went in", () => {
+  const facts = (patch: Partial<CrewTask>) => {
+    const { stage, ...read } = crewPieceRead(piece("a", patch));
+    return [stage, ...Object.entries(read).flatMap(([fact, holds]) => (holds ? [fact] : []))];
+  };
+  expect([
+    facts({ state: "discarded", standing: "next" }),
+    facts({ state: "discarded", standing: "dropped" }),
+    facts({ state: "landed", standing: "in" }),
+    facts({ state: "answered" }),
+    facts({ state: "checking", standing: "checking" }),
+    facts({ state: "blocked" }),
+    facts({ state: "working", standing: "asks-mate" }),
+    facts({ state: "blocked", standing: "building" }),
+  ]).toEqual([
+    ["discarded", "finished", "discarded", "leftByStop"],
+    ["discarded", "finished", "discarded"],
+    ["landed", "finished", "landed"],
+    ["answered", "finished", "closed"],
+    ["checking"],
+    ["blocked", "asks"],
+    ["working", "asks"],
+    ["blocked"],
+  ]);
 });

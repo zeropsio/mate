@@ -1,6 +1,7 @@
 /** The card's presentation and local presses, over shared Crew run standing. */
 import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   crewPieceTime,
@@ -796,7 +797,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         // The plan's pieces stand in the fold, open while it waits; Accept starts them all.
         case "plan": {
           const [first, ...rest] = placed
-            .filter(({ task }) => task.state === "proposed")
+            .filter(({ task }) => crewPieceRead(task).stage === "proposed")
             .map(({ task }) => task.id);
           return first === undefined
             ? null
@@ -1100,6 +1101,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return inPlan
       .filter((piece) => crewCountsAsPiece(piece.task))
       .map((piece) => {
+        const { stage, discarded } = crewPieceRead(piece.task);
         const { name, title } = crewReportPiece(piece.task.title);
         const drawn =
           needsReader(piece) || piece.lane === "off"
@@ -1115,7 +1117,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         // Built, its word says who reviews it: the time is that review's, not the piece's life.
         const reviewSince =
           inPlan.find(
-            (each) => each.task.reviews === piece.task.id && each.task.state === "working",
+            (each) =>
+              each.task.reviews === piece.task.id && crewPieceRead(each.task).stage === "working",
           )?.task.startedAt ?? drawn.need?.at;
         return {
           id: piece.task.id,
@@ -1140,10 +1143,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                     : null,
           opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
           // In the Mate's code, or off the plan finished with nothing of its own to add.
-          done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
+          done: piece.lane === "code" || (piece.lane === "off" && !discarded),
           built: piece.lane === "review",
-          dropped: piece.lane === "off" && piece.task.state === "discarded",
-          proposed: piece.task.state === "proposed",
+          dropped: piece.lane === "off" && discarded,
+          proposed: stage === "proposed",
           begun: piece.lane === "build" || time !== null,
           time:
             piece.lane !== "review"

@@ -8,6 +8,7 @@
  *
  * Pure: no clock, no I/O.
  */
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import {
   crewClosedOutcome,
   crewmateWhoseLine,
@@ -15,8 +16,6 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   CREW_BOARD_FINISHED_PER_CREWMATE,
-  CREW_FINISHED_TASK_STATES,
-  CREW_NO_CODE_TASK_STATES,
   type CrewTask,
   type CrewTaskPage,
   type CrewTaskPageInput,
@@ -56,26 +55,28 @@ export function crewmateEmptyModel(
   older: ReadonlyArray<CrewTask> | null = null,
 ): CrewmateEmptyModel {
   const own = tasks.filter((task) => task.owner === crewmate.handle);
-  const finishedOnBoard = own.filter((task) => CREW_FINISHED_TASK_STATES.has(task.state)).length;
+  const finishedOnBoard = own.filter((task) => crewPieceRead(task).finished).length;
   const held = new Set(own.map((task) => task.id));
   const work = [...own, ...(older ?? []).filter((task) => !held.has(task.id))]
-    .filter(
-      (task) =>
-        task.owner === crewmate.handle &&
-        (task.state === "landed" || CREW_NO_CODE_TASK_STATES.has(task.state)),
-    )
+    .filter((task) => {
+      const { landed, closed } = crewPieceRead(task);
+      return task.owner === crewmate.handle && (landed || closed);
+    })
     .toSorted(
       (left, right) =>
         (right.landedAt ?? right.createdAt).localeCompare(left.landedAt ?? left.createdAt) ||
         right.number - left.number,
     )
-    .map((task): CrewmateWorkRow => ({
-      taskId: task.id,
-      title: task.title,
-      outcome: task.state === "landed" ? crewWentInOutcome(mateName) : crewClosedOutcome(mateName),
-      wentIn: task.state === "landed",
-      at: task.landedAt,
-    }));
+    .map((task): CrewmateWorkRow => {
+      const { landed } = crewPieceRead(task);
+      return {
+        taskId: task.id,
+        title: task.title,
+        outcome: landed ? crewWentInOutcome(mateName) : crewClosedOutcome(mateName),
+        wentIn: landed,
+        at: task.landedAt,
+      };
+    });
   return {
     whose: crewmateWhoseLine(crewmate.kind, mateName, crewmate.part),
     work,

@@ -18,6 +18,7 @@ import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/d
 import { AGENT_OWNERSHIP_RECOVERY_LABEL, ZEROPS_AGENT_NAMES } from "../agentSignIn.ts";
 import { statusLabel } from "../statusWords.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
+import { crewPieceRead } from "./crewPieceStands.ts";
 import type {
   CrewAttention,
   CrewLaneSummary,
@@ -540,12 +541,12 @@ export const crewSentBackWord = (reason: string | null): string =>
 
 /** A piece standing under its work on the Board. */
 export function crewPieceWords(
-  state: CrewTask["state"],
+  stage: CrewTask["state"],
   waitsForYou: boolean,
   mateName: string,
   hasLead: boolean,
 ): string {
-  switch (state) {
+  switch (stage) {
     case "working":
       return "working";
     case "rework":
@@ -612,7 +613,7 @@ export const crewGoneDependency = (
 ): CrewTask | undefined =>
   task.dependsOn
     .map((id) => tasks.find((entry) => entry.id === id))
-    .find((entry) => entry?.state === "discarded");
+    .find((entry) => entry !== undefined && crewPieceRead(entry).discarded);
 
 /**
  * What stopped a piece, by the crew's row that says so: the one word its row ends in. A check

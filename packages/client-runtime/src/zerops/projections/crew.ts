@@ -99,7 +99,7 @@ export interface CrewView<S extends CrewShellInput = CrewShellInput> {
   /** The lead first, then in the crew home's order. */
   readonly crewmates: ReadonlyArray<CrewmateView<S>>;
   readonly lead: CrewmateView<S> | null;
-  /** Every task but a dropped one, in the snapshot's order. */
+  /** Every task, in the snapshot's order. */
   readonly tasks: ReadonlyArray<CrewTaskView<S>>;
   readonly workingCount: number;
   readonly retiredThreadIds: ReadonlySet<ThreadId>;
@@ -151,9 +151,10 @@ export function deriveCrewView<S extends CrewShellInput>(
   const byHandle = new Map(crewmates.map((row) => [row.crewmate.handle, row]));
   const lead = crewmates.find((row) => row.crewmate.kind === "lead") ?? null;
 
-  const tasks = snapshot.board.tasks.flatMap((task): ReadonlyArray<CrewTaskView<S>> =>
-    task.state === "discarded" ? [] : [{ task, owner: byHandle.get(task.owner) ?? null }],
-  );
+  const tasks = snapshot.board.tasks.map((task): CrewTaskView<S> => ({
+    task,
+    owner: byHandle.get(task.owner) ?? null,
+  }));
 
   const stints = new Map<ThreadId, CrewStintRef>();
   // A snapshot from the engine's crew: one conversation per crewmate, no stints.

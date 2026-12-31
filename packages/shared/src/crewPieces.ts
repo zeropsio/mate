@@ -12,8 +12,8 @@ export const crewCountsAsPiece = (task: { readonly reviews?: string | undefined 
   task.reviews === undefined;
 
 /** A piece no longer on a run's plan: dropped, or closed with no code to put in. */
-export const crewOffPlan = (task: { readonly state: CrewTaskState }): boolean =>
-  task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
+export const crewOffPlan = (state: CrewTaskState): boolean =>
+  state === "discarded" || CREW_NO_CODE_TASK_STATES.has(state);
 
 /**
  * What a crewmate at work is told of another's piece that went into the code its own goes into. The

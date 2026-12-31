@@ -25,6 +25,7 @@ import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   type CrewStandsBy,
   crewPieceAfter,
+  crewPieceRead,
   crewPieceStands,
   crewRunWorkOf,
   crewWordFrom,
@@ -1029,7 +1030,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const failure = failures[0];
   // A builder whose copy waits for what only the Mate gives: said quietly, never asked of the reader.
   const waitsForMate = onPlan.find(
-    (piece) => piece.task.state === "blocked" && piece.task.waitsFor === "mate",
+    (piece) => crewPieceRead(piece.task).stage === "blocked" && piece.task.waitsFor === "mate",
   );
   // A builder whose ask to show its work on the shared dev site lapsed unanswered.
   const lapsed = snapshot?.crewmates.find((crewmate) => crewmate.claimLapsed !== undefined);
@@ -1271,7 +1272,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
                   : CREW_MODE_PRESS_LINES[kind],
             },
     });
-    const atWork = working.size > 0 || tasks.some((task) => BUILDING.has(task.state));
+    const atWork =
+      working.size > 0 || tasks.some((task) => BUILDING.has(crewPieceRead(task).stage));
     if (ownStart !== undefined)
       return line(say ?? PHASE_WORDS.starting, ownStart.run === undefined ? undefined : "stop");
     if (ownRun === null || reading.active === null) {
@@ -1433,17 +1435,18 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       ? []
       : pieces
           .map(({ task }) => {
+            const { stage } = crewPieceRead(task);
             const offers = (rowsByTask.get(task.id) ?? []).map(boardAction);
             const review = offers.includes("review");
             const waiting = offers.some((offer) => offer !== null);
-            const order = waiting ? 0 : BOARD_ORDER[task.state];
+            const order = waiting ? 0 : BOARD_ORDER[stage];
             const group = order === 4 ? "in the work" : order === 5 ? "set aside" : null;
             return {
               task,
               review,
               order,
               group,
-              words: crewPieceWords(task.state, waiting, mateName, lead !== undefined),
+              words: crewPieceWords(stage, waiting, mateName, lead !== undefined),
             };
           })
           .sort((left, right) => left.order - right.order);
@@ -1499,6 +1502,7 @@ export function crewRunPieceWords(
   owner: string | null,
   stopped: boolean,
 ) {
+  const { stage, discarded } = crewPieceRead(piece.task);
   /** Its builder, while it is at this piece. */
   const atIt = snapshot.crewmates.find(
     (crewmate) => crewmate.handle === piece.task.owner && crewmate.openTaskId === piece.task.id,
@@ -1527,7 +1531,7 @@ export function crewRunPieceWords(
     // Its builder's next turn waits for the Mate's update: it builds nothing meanwhile.
     if (atIt?.heldForUpdate === true) return CREW_PROCESS_WORDS.pieceHeld(mateName);
     const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
-    if (piece.task.state === "blocked") {
+    if (stage === "blocked") {
       // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
       if (piece.task.waitsFor === "mate") return CREW_PROCESS_WORDS.pieceWaits(mateName);
       // Asked with no row for the reader: the lead has the question until it passes it on.
@@ -1562,7 +1566,7 @@ export function crewRunPieceWords(
       case "waits":
         if (piece.task.withLead === true) return crewStoppedWithLeadWord(piece.task.reason);
         // Its question went to its lead: what it asks, past whom it waits for.
-        return piece.task.state === "blocked" &&
+        return stage === "blocked" &&
           piece.task.waitsFor !== "mate" &&
           !stopped &&
           snapshot.crewmates.some((mate) => mate.kind === "lead")
@@ -1583,9 +1587,9 @@ export function crewRunPieceWords(
       case "added":
       case null: {
         if (piece.lane !== "off") return null;
-        if (piece.task.state === "discarded") return "Taken off the plan";
+        if (discarded) return "Taken off the plan";
         // A review given waits for nothing: its verdict is the judged piece's sheet's to say.
-        return piece.task.state === "reviewed" ? null : "Nothing to add";
+        return stage === "reviewed" ? null : "Nothing to add";
       }
     }
   }
@@ -1594,15 +1598,11 @@ export function crewRunPieceWords(
   function placeOf(): string {
     // A piece that put no code in finished all the same: answered, or reviewed another piece.
     if (piece.lane === "off")
-      return piece.task.state === "discarded"
-        ? "Dropped"
-        : piece.task.state === "reviewed"
-          ? "Reviewed"
-          : "Answered";
+      return discarded ? "Dropped" : stage === "reviewed" ? "Reviewed" : "Answered";
     switch (piece.kind) {
       case "next":
         // On a plan its lead proposed, until the person accepts it.
-        return piece.task.state === "proposed" ? "Planned" : stopped ? "Not started" : "Up next";
+        return stage === "proposed" ? "Planned" : stopped ? "Not started" : "Up next";
       // A review piece judges another piece: it reviews, never builds.
       case "builds":
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";

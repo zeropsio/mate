@@ -5,6 +5,7 @@
  * is not known.
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
   type CrewAttention,
   type CrewPieceStands,
@@ -16,6 +17,42 @@ import {
 import { crewOffPlan } from "@t3tools/shared/crewPieces";
 
 import { CREW_BROKE_WORDS } from "./phrases.ts";
+
+/** What a piece's state says: the one reading of `CrewTask.state` for clients and the Mate's words. */
+export interface CrewPieceRead {
+  /** The state itself, for a list's order, a word per state, and an edit's `seen`. */
+  readonly stage: CrewTask["state"];
+  /** Nothing more happens to it: in, closed or taken off. */
+  readonly finished: boolean;
+  readonly landed: boolean;
+  /** Finished with no code to put in: a question answered, a review given. */
+  readonly closed: boolean;
+  /** Taken off the plan. */
+  readonly discarded: boolean;
+  /** Put down by its run's stop before anybody started it: not started, never dropped. */
+  readonly leftByStop: boolean;
+  /** Its builder asked something and waits; an older Mate says it by the state alone. */
+  readonly asks: boolean;
+}
+
+export function crewPieceRead({
+  state,
+  standing,
+}: Pick<CrewTask, "state" | "standing">): CrewPieceRead {
+  const discarded = state === "discarded";
+  return {
+    stage: state,
+    finished: CREW_FINISHED_TASK_STATES.has(state),
+    landed: state === "landed",
+    closed: CREW_NO_CODE_TASK_STATES.has(state),
+    discarded,
+    leftByStop: discarded && standing === "next",
+    asks:
+      standing === undefined || standing === "unknown"
+        ? state === "blocked"
+        : standing === "asks" || standing === "asks-lead" || standing === "asks-mate",
+  };
+}
 
 /** What an older Mate's frame leaves to tell a piece's standing by. */
 export interface CrewStandsBy {
@@ -127,7 +164,7 @@ export function crewRunWorkOf(
       .filter(
         (task) =>
           since(task.createdAt) ||
-          (!crewOffPlan(task) && (task.state !== "landed" || since(task.landedAt))),
+          (!crewOffPlan(task.state) && (task.state !== "landed" || since(task.landedAt))),
       )
       .sort((left, right) => left.number - right.number),
     count: progress === undefined ? null : { inCode: progress.done, total: progress.total },
@@ -151,10 +188,11 @@ export const crewPieceAfter = (
 ): CrewTask | undefined =>
   ids
     .map((id) => tasksById.get(id))
-    .find(
-      (task) =>
-        task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
-    );
+    .find((task) => {
+      if (task === undefined) return false;
+      const { landed, closed } = crewPieceRead(task);
+      return !landed && !closed;
+    });
 
 /** Whose word a begun piece waits for: its crew's lead's, where its builder named no piece. */
 export const crewWordFrom = (

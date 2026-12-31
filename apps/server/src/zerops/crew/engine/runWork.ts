@@ -21,7 +21,7 @@ import { tasksInOrder, type CrewState, type RunRecord, type TaskRecord } from ".
 const carriesOn = (run: Pick<RunRecord, "startedAt">, task: TaskRecord): boolean =>
   (task.runId !== null || task.source === "lead") &&
   task.createdAt < run.startedAt &&
-  !crewOffPlan(task) &&
+  !crewOffPlan(task.state) &&
   (task.state !== "landed" || (task.landedAt !== null && task.landedAt >= run.startedAt));
 
 /** Everything of the run in the plan's order, its reviews and what was dropped included. */
@@ -38,7 +38,7 @@ export const runWorkOf = (
 ): CrewRunWork => {
   const tasks = tasksOfRun(state, run);
   const pieces = tasks.filter(
-    (task) => crewCountsAsPiece(task) && (task.leftByStop === true || !crewOffPlan(task)),
+    (task) => crewCountsAsPiece(task) && (task.leftByStop === true || !crewOffPlan(task.state)),
   );
   const counted = pieces.filter((task) => task.state !== "proposed");
   return {

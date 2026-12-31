@@ -404,16 +404,22 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         collection: crewSource ? /^runs$/u : /^(?!)$/u,
         types: new Set(["CrewRun"]),
       };
+      const crewPiece: RecordKind = {
+        name: crewSource ? /^(?:task|piece|dependency|entry|each|\w+(?:Task|Piece))$/u : /^(?!)$/u,
+        collection: crewSource ? /^(?:tasks|pieces)$/u : /^(?!)$/u,
+        types: new Set(["CrewTask"]),
+      };
       const readField = (
         node: ESTree.Node,
         field: string | undefined,
         record: (kind: RecordKind) => boolean,
       ) => {
         if (field === undefined) return;
-        // State is a generic name: only an identifiable Change's or crew run's is read.
+        // State is a generic name: only an identifiable Change's, crew run's or piece's is read.
         if (field === "state") {
           if (record(CHANGE)) readInput(node, view.fields.get("HqChange.state"));
           else if (record(crewRun)) readInput(node, view.fields.get("CrewRun.state"));
+          else if (record(crewPiece)) readInput(node, view.fields.get("CrewTask.state"));
           return;
         }
         const kinds = GENERIC_FIELDS.get(field);

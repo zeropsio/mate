@@ -37,7 +37,7 @@ const crewAt = (state: CrewRun["state"], landing: "lead" | "person" = "person") 
   board: { ...fixture.board, tasks: [] },
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if (carried === undefined && CREW_FINISHED_TASK_STATES.has(task.state)) return []; → if (carried === undefined && task.state === "discarded") return [];
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if (carried === undefined && crewPieceRead(task).finished) return []; → if (carried === undefined && crewPieceRead(task).discarded) return [];
 it("CA49: The Mate's In progress holds each builder's own piece from the person's message until it lands, with its builder; a piece a run or the board opened, and one that landed or closed, is not there; breaks: a builder's work never shows in the Mate's In progress, or counts twice once its Draft opens", () => {
   const pieces = builderPieces(
     {
@@ -183,7 +183,7 @@ it("CA-PIECEWAIT: A handed piece its builder has not started reads as waiting fo
   ).toEqual(["queued", "stopped"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | asksFirst(task) ? "waits" → !asksFirst(task) ? "waits"
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | asks ? "waits" → !asks ? "waits"
 it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting, for its Mate by name where it asked the Mate for its copy, never as building; breaks: the builder's conversation says it is building while it is blocked on a variable only its Mate can set", () => {
   const asked = { ...piece("task-1", "blocked", false), waitsFor: "mate" as const };
   const question = piece("task-2", "blocked", false);

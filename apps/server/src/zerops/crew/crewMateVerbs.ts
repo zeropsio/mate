@@ -21,7 +21,7 @@
  *
  * @module crewMateVerbs
  */
-import { crewRunWorkOf } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
+import { crewPieceRead, crewRunWorkOf } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf, crewPlannedPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
@@ -31,7 +31,6 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
-  CREW_FINISHED_TASK_STATES,
   type CrewAttention,
   type CrewCommand,
   type Principal,
@@ -418,14 +417,14 @@ export const crewPlanWords = (
             : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until a run starts: draw the crew run crew_card gives you, whose press starts it.`
           : `The run is ${phase.replaceAll("-", " ")}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
-    .filter((task) => task.state !== "discarded")
+    .filter((task) => !crewPieceRead(task).discarded)
     .map((task) => {
       const waits = task.dependsOn
         .map((id) => byId.get(id))
         .filter((dependency) => dependency !== undefined)
-        .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state))
+        .filter((dependency) => !crewPieceRead(dependency).finished)
         .map((dependency) => `piece ${dependency.number}`);
-      return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, ${pieceStuckWords(crew, task) ?? task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
+      return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, ${pieceStuckWords(crew, task) ?? crewPieceRead(task).stage}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
     });
   const needs = crew.attention.map((row) => {
     const task = row.taskId === null ? undefined : byId.get(row.taskId);

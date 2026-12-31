@@ -211,7 +211,7 @@ it("CA-FINISHCLOCK: A piece still under way while its run wraps up counts its ti
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | UNDER_WAY.has(task.state) || CHECKING.has(task.state) → UNDER_WAY.has(task.state)
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | UNDER_WAY.has(stage) || CHECKING.has(stage) → UNDER_WAY.has(stage)
 it("CA-CHECKROW: While the crew checks a piece, the builder's row keeps its title without showing a turn or a wait", () => {
   const fixture = crewSnapshotFixture();
   const task = fixture.board.tasks[0]!;
@@ -233,7 +233,7 @@ it("CA-CHECKROW: While the crew checks a piece, the builder's row keeps its titl
   }
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(task.state);
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(crewPieceRead(task).stage);
 it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among them, each moving only while its crewmate has a turn running, one that does not saying why as its builder's card does, and counts those still to start; built and finished pieces are no rows; breaks: the card says three builders work while one turn runs, or lists done work as under way", () => {
   const fixture = crewSnapshotFixture();
   const base = fixture.board.tasks[0]!;
@@ -340,6 +340,26 @@ it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's 
     [[false, "Waits for its next turn"]],
     [[false, null]],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |     (snapshot.turns === undefined ? null : new Set(snapshot.turns)) ?? →     null ??
+it("CA-TURNWORD: Where no pulse stands, who works is whoever its Mate names, and nobody where it names nobody, whatever an older conversation says; an older Mate's crew is read by its conversations; breaks: a face keeps its ring from a conversation whose turn is over", () => {
+  const { pulse: _, ...unpulsed } = crewSnapshotFixture();
+  const [first, second] = unpulsed.crewmates.map(({ handle }) => handle);
+  const view = {
+    crewmates: unpulsed.crewmates.map((crewmate) => ({
+      crewmate,
+      working: crewmate.handle === second,
+    })),
+  };
+  const who = (snapshot: Parameters<typeof crewAtWorkNow>[0]["snapshot"]) => [
+    ...crewAtWorkNow({ snapshot, view, current: true }),
+  ];
+  expect([
+    who({ ...unpulsed, turns: [] }),
+    who({ ...unpulsed, turns: [first!] }),
+    who(unpulsed),
+  ]).toEqual([[], [first], [second]]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |   if (!current) return relayed == null ? NOBODY : new Set(relayed); →   if (!current) return NOBODY;

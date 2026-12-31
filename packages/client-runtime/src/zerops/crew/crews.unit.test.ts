@@ -183,7 +183,7 @@ it("CA-ON-TASK: A Board task names the crew of its Mate that holds it: the crew 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts |     .filter((task) => task.owner === handle && !CREW_FINISHED_TASK_STATES.has(task.state)) →     .filter((task) => task.owner === handle && task.state === "working")
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |     .filter((task) => task.owner === handle && !crewPieceRead(task).finished) →     .filter((task) => task.owner === handle && crewPieceRead(task).stage === "working")
 it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a queued review among them, in the board's order, and never one landed, dropped or another crewmate's; breaks: removing a reviewer silently drops its queued review", () => {
   const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
     title,

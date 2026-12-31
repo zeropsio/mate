@@ -2102,6 +2102,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewTaskSheet",
       "CrewmateFace",
       "crewLandCommand",
+      "crewShownReview",
       "crewTaskSheetVerdict",
       "useCrewTaskPress",
       "useCrewTaskSheet",
@@ -2754,8 +2755,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept:
       "which pieces make up a crew's run and what each is at: the Mate's word, as clients read it",
     owner: [`${RUNTIME}/crew/crewPieceStands.ts`],
-    answer: ["crewPieceStands", "crewRunWorkOf", "crewPieceOrdinal"],
+    answer: [
+      "crewPieceStands",
+      "crewPieceRead",
+      "crewPieceAfter",
+      "crewRunWorkOf",
+      "crewPieceOrdinal",
+    ],
     derive: [],
+    inputs: { reader: `${RUNTIME}/crew/crewPieceStands.ts`, fields: ["CrewTask.state"] },
   },
   {
     concept: "crew run standing",

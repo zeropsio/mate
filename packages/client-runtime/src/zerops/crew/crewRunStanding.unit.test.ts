@@ -426,7 +426,7 @@ it("CA-REFUSEDNAMES: A piece its builder's agent refused is said under the build
   ]).toEqual([true, true]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | (piece) => piece.task.state === "blocked" && piece.task.waitsFor === "mate", → (piece) => piece.task.state === "blocked" && piece.task.waitsFor !== "mate",
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | (piece) => crewPieceRead(piece.task).stage === "blocked" && piece.task.waitsFor === "mate", → (piece) => crewPieceRead(piece.task).stage === "blocked" && piece.task.waitsFor !== "mate",
 it("CA-WAITSMATE: A builder whose copy waits for its Mate is said quietly under its name and the Mate's, with nothing waiting on the reader; breaks: the crew's card says nothing while a builder is blocked, or puts the Mate's work to the person", () => {
   const piece = task(12, "blocked", { waitsFor: "mate", question: "Give my copy a DATABASE_URL." });
   const standing = crewRunStanding(detail(crew([piece])), run());

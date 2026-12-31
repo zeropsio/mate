@@ -989,7 +989,7 @@ it("HO-CREWNEEDS: A Mate's crew digest carries what waits on the person in every
   });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |           .filter((task) => task.state === "ready" && personLandsPiece(of, task.id)) →           .filter((task) => task.state === "ready")
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |           .filter((task) => crewPieceRead(task).stage === "ready" && personLandsPiece(of, task.id)) →           .filter((task) => crewPieceRead(task).stage === "ready")
 it("HO-READYWAITS: A crew digest's ready pieces are those its crew's own record asks the person to land, never one its run lands by itself; breaks: Needs you and the bell ask the person to land a piece its run is about to land, once the web reads every crew's pieces without one crew's landing setting", () => {
   const landsItself = decodeCrew({
     ...CREW,

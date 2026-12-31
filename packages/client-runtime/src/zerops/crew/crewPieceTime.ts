@@ -1,6 +1,8 @@
 /** How long a piece of a crew's plan has taken, as every list of its pieces says it. */
 import type { CrewAttention, CrewTask } from "@t3tools/contracts";
 
+import { crewPieceRead } from "./crewPieceStands.ts";
+
 /** Under way since then, or in after so long. */
 export type CrewPieceTime = { readonly since: string } | { readonly tookMs: number };
 
@@ -22,7 +24,10 @@ const heldByPlan = (attention: ReadonlyArray<Waiting>, handle: string): boolean 
  * whose Mate says no start.
  */
 export function crewPieceTime(
-  task: Pick<CrewTask, "owner" | "state" | "begunAt" | "startedAt" | "landedAt" | "verdict">,
+  task: Pick<
+    CrewTask,
+    "owner" | "state" | "standing" | "begunAt" | "startedAt" | "landedAt" | "verdict"
+  >,
   runs: boolean,
   /** What of the crew waits, whether its crewmate works all the same, and whether it waits for another piece or its lead's word. */
   crew: {
@@ -35,13 +40,9 @@ export function crewPieceTime(
   if (since === undefined) return null;
   const stands =
     crew !== null && !crew.works && (crew.waits || heldByPlan(crew.attention, task.owner));
-  if (!OVER.has(task.state)) return runs && !stands ? { since } : null;
-  const end =
-    task.state === "landed"
-      ? task.landedAt
-      : task.state === "reviewed"
-        ? (task.verdict?.at ?? null)
-        : null;
+  const { stage, landed } = crewPieceRead(task);
+  if (!OVER.has(stage)) return runs && !stands ? { since } : null;
+  const end = landed ? task.landedAt : stage === "reviewed" ? (task.verdict?.at ?? null) : null;
   const tookMs = end === null ? Number.NaN : Date.parse(end) - Date.parse(since);
   return tookMs >= 0 ? { tookMs } : null;
 }

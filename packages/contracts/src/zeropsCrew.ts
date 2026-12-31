@@ -1061,6 +1061,8 @@ export const CrewSnapshot = Schema.Struct({
   attention: Schema.Array(CrewAttention),
   /** Whether it runs now; absent while no run of it is on, starts or is up next, and from an older server. */
   pulse: Schema.optionalKey(CrewPulse),
+  /** Who has a turn running, in seat order, while it has no pulse; absent beside one, and from an older server. */
+  turns: Schema.optionalKey(Schema.Array(CrewHandle)),
   /** Its crewmates' newest finished message; absent before one, and from an older server. */
   said: Schema.optionalKey(CrewSaid),
   /** Its run's pieces; absent while it has no pulse or no piece, and from an older server. */

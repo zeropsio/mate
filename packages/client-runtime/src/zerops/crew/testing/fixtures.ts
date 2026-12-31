@@ -406,7 +406,7 @@ const appliedCrew: CrewSnapshot = {
 export const withCrewWork = (snapshot: CrewSnapshot): CrewSnapshot => {
   const { run, board } = snapshot;
   if (run === null) return snapshot;
-  const pieces = board.tasks.filter((task) => crewCountsAsPiece(task) && !crewOffPlan(task));
+  const pieces = board.tasks.filter((task) => crewCountsAsPiece(task) && !crewOffPlan(task.state));
   const counted = pieces.filter((task) => task.state !== "proposed");
   return {
     ...snapshot,

@@ -4,7 +4,12 @@
  */
 import type { CrewSnapshot, CrewTask, Crewmate } from "@t3tools/contracts";
 
-import { type CrewStandsBy, crewPieceStands, crewWaitsFor } from "./crewPieceStands.ts";
+import {
+  type CrewStandsBy,
+  crewPieceRead,
+  crewPieceStands,
+  crewWaitsFor,
+} from "./crewPieceStands.ts";
 import { CREW_REVIEW_WORDS } from "./phrases.ts";
 
 /** Where one judge is with the piece, in the order a piece with several says them. */
@@ -83,7 +88,7 @@ export function crewPieceReview(
       waitsFor,
     });
     const reviews = snapshot.board.tasks.filter(
-      (each) => each.reviews === task.id && each.owner === handle && each.state !== "discarded",
+      (each) => each.reviews === task.id && each.owner === handle && !crewPieceRead(each).discarded,
     );
     // Its review is not on the Board: only its turn says whether it is at it.
     if (reviews.length === 0) return at(by.working.has(handle) ? "reviews" : "next-turn");

@@ -81,6 +81,10 @@ const iso = (millis: number): string => DateTime.formatIso(DateTime.makeUnsafe(m
 const runAtWork = (state: CrewState) =>
   isAtWork(state) ? (state.starting?.run ?? state.run) : null;
 
+/** Who has a turn running, in seat order, whether a run of the crew is on or not. */
+export const crewTurnsOf = (state: CrewState): ReadonlyArray<MemberRecord> =>
+  membersInOrder(state).filter((member) => member.active !== null);
+
 /**
  * Whether the crew runs now (`CrewPulse`), while a run of it is on, starts or is up next; none
  * otherwise. In order: it works while a crewmate has a turn running (named in seat order) or one
@@ -105,7 +109,7 @@ export const crewPulseOf = (state: CrewState, input: PulseInput): CrewPulse | un
   });
 
   const held = new Set(input.held);
-  const turns = members.filter((member) => member.active !== null);
+  const turns = crewTurnsOf(state);
   // A turn sent and not started yet is on its way, but for one the update holds back.
   const coming = Object.entries(state.deliveries).some(
     ([id, delivery]) => !held.has(id) && isTurnPurpose(delivery.purpose),

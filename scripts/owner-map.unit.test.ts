@@ -297,3 +297,20 @@ it("GA-CREWSTATE: A foreign run-state read names its owner", () => {
   ]);
   expect(reads(webPath)).toEqual(["HqChange.state", "CrewRun.state"]);
 });
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | types: new Set(["CrewTask"]), → types: new Set(),
+it("GA-CREWPIECE: A foreign piece-state read names its owner; breaks: a screen says a piece its run's stop put down was dropped", () => {
+  const source = `
+    const words = [task.state, piece?.task.state, proposedPiece.state, lane.state, check.state];
+    function card({ held: { state } }: { held: CrewTask }) { return state; }
+  `;
+  const reads = (path: string) => findings(path, source).map((report) => report?.fingerprint);
+  expect(reads("apps/web/src/components/zerops/crew/CrewRows.tsx")).toEqual([
+    "CrewTask.state",
+    "CrewTask.state",
+    "CrewTask.state",
+    "CrewTask.state",
+  ]);
+  expect(reads("packages/client-runtime/src/zerops/crew/crewPieceStands.ts")).toEqual([]);
+  expect(reads(webPath)).toEqual(["CrewTask.state"]);
+});

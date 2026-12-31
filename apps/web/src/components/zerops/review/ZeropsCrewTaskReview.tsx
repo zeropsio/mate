@@ -19,6 +19,7 @@ import type {
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import {
   CREW_PROCESS_WORDS,
   CREW_ROW_VERBS,
@@ -172,7 +173,7 @@ function CrewTaskData({
       titleId={titleId}
       tryIt={
         // As the builder's result row offers it: its work tried before it goes in.
-        task.state === "ready" ? (
+        crewPieceRead(task).stage === "ready" ? (
           <CrewTryIt
             crewId={crewId}
             environmentId={environmentId}
@@ -261,7 +262,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   // it: Accept, Try it, Ask to change it where it passed; Accept what it has so far where it
   // went back.
   const review = props.review ?? null;
-  const judged = crewShownReview(review, task.state, press);
+  const judged = crewShownReview(review, crewPieceRead(task).stage, press);
   const notesFold = useReviewFold();
   const reason = waits === null ? null : <Text variant="description">{waits}</Text>;
   const reviewPresses =

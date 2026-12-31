@@ -6,19 +6,19 @@
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
-import {
-  CREW_FINISHED_TASK_STATES,
-  type CrewAttention,
-  type CrewCopyHolds,
-  type CrewCopyShown,
-  type CrewMemberKind,
-  type CrewRun,
-  type CrewRunEndReceipt,
-  type CrewSnapshot,
-  type CrewTask,
+import type {
+  CrewAttention,
+  CrewCopyHolds,
+  CrewCopyShown,
+  CrewMemberKind,
+  CrewRun,
+  CrewRunEndReceipt,
+  CrewSnapshot,
+  CrewTask,
 } from "@t3tools/contracts";
 
 import type { ProcessCrew } from "../work/processSteps.ts";
+import { crewPieceRead } from "./crewPieceStands.ts";
 import { crewRunRead } from "./crewRunStanding.ts";
 import { crewNeedActOf, crewNeedOf } from "./crewTabLine.ts";
 import { crewOf } from "./crewWork.ts";
@@ -480,11 +480,11 @@ export function crewGone(
  * board's order. Its removal names them before the press.
  */
 export function crewWorkDroppedWith(
-  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "title">>,
+  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "standing" | "title">>,
   handle: string,
 ): ReadonlyArray<string> {
   return tasks
-    .filter((task) => task.owner === handle && !CREW_FINISHED_TASK_STATES.has(task.state))
+    .filter((task) => task.owner === handle && !crewPieceRead(task).finished)
     .map((task) => task.title);
 }
 
@@ -568,7 +568,7 @@ export function crewWorkDroppedWithCrew(
     readonly currentThreadId: string | null;
     readonly lane: { readonly ahead: number; readonly startedAt?: string | undefined } | null;
   }>,
-  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "title">>,
+  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "standing" | "title">>,
   attention: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "retry">>,
 ): ReadonlyArray<CrewDroppedWork> {
   const unread = new Set(
