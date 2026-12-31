@@ -403,7 +403,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // The person's computers connected to a Mate: what each is, what runs there and what was made is
-    // told in one view, so the tab never reads the stream or the wire's types itself.
+    // told in one view, so the tab never reads the stream or the wire's types itself. A computer that
+    // closed for its Mate is one of them: how it stands, why, and the yes that opens it.
     concept: "the person's computers",
     owner: [
       `${RUNTIME}/computers.ts`,
@@ -411,9 +412,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/computerEntry.ts`,
       `${WEB}/components/zerops/computer.logic.ts`,
       `${WEB}/components/zerops/useOthersNearComputers.ts`,
+      `${WEB}/components/zerops/useComputerDoor.ts`,
+      `${WEB}/components/zerops/useComputerCloses.ts`,
+      `${SHARED}/computerDoorWords.ts`,
     ],
     answer: [
       "usePersonComputers",
+      "useComputersInWords",
+      "ComputersInWords",
+      "useComputerDoor",
+      "DoorPresses",
+      "useDoorStands",
+      "DoorStands",
+      "doorOf",
+      "doorWhy",
+      "letIn",
+      "useComputerCloses",
       "PersonComputers",
       "useOthersNearComputers",
       "useComputerEntry",
@@ -3283,7 +3297,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "Mate settings address",
     owner: [`${WEB}/components/settingsNext/mates/useMateSettingsLocation.ts`],
-    answer: ["useMateSettingsLocation"],
+    answer: ["useMateSettingsLocation", "useMateSettingsHere", "useMateEntriesLocation"],
     derive: [],
     read: "`useMateSettingsLocation` from `components/settingsNext/mates/useMateSettingsLocation.ts`",
   },

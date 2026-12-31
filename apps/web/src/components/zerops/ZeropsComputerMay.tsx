@@ -28,13 +28,8 @@ import {
   levelsOn,
 } from "./computer.logic";
 import { ConnectSteps, type Others, OthersRow, YOURS } from "./ZeropsComputerConnect";
-import {
-  AppsRow,
-  type ComputerAct,
-  Fold,
-  useAppsAsk,
-  useComputerPress,
-} from "./ZeropsComputerDetail";
+import { type ComputerAct, useComputerPress } from "./computerPress";
+import { AppsRow, Fold, useAppsAsk } from "./ZeropsComputerDetail";
 import { LEVEL_TITLE, LevelRows } from "./ZeropsComputerLevels";
 import { type LoanOpened, LoanRow } from "./ZeropsComputerLoan";
 

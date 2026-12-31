@@ -9,15 +9,10 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
-import {
-  type ZeropsComputerDoor,
-  type ZeropsComputerDoorAsked,
-  ZeropsComputerDoorReason,
-} from "@t3tools/contracts";
+import { type ZeropsComputerDoorAsked, ZeropsComputerDoorReason } from "@t3tools/contracts";
 import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
 import { clockWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
-import type { HqMateEntriesPage } from "@t3tools/shared/hqActivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -238,7 +233,17 @@ const COMES_IN = new Set(["mate_entered", "operator_entry", "diagnostic_session"
 
 /** Nothing while the door is not in force there, or not known to be. */
 export function closesOf(
-  page: Pick<HqMateEntriesPage, "entries" | "next" | "doorInForce"> | undefined,
+  page:
+    | {
+        readonly entries: ReadonlyArray<{
+          readonly at: string;
+          readonly action: string;
+          readonly way?: string | null | undefined;
+        }>;
+        readonly next: unknown;
+        readonly doorInForce?: boolean | undefined;
+      }
+    | undefined,
   browsers: ReadonlyArray<string>,
 ): ComputerCloses | undefined {
   if (page?.doorInForce !== true) return undefined;

@@ -16,7 +16,7 @@ const visit = (day: number, hour: number, minute: number, length: number) => ({
 });
 
 // witness: packages/shared/src/computerDoorWords.ts |     ({ kind }) => kind === "mate_knocked", →     ({ kind }) => kind === "none",
-it("DOOR-WHY: A closed computer tells each kind of what came in plain words with its time; breaks: the person is asked to let the Mate back without knowing what happened", () => {
+it("SH-DOORWHY: A closed computer tells each kind of what came in plain words with its time; breaks: the person is asked to let the Mate back without knowing what happened", () => {
   const cases: ReadonlyArray<[Parameters<typeof doorWhy>[0], string]> = [
     [
       [{ kind: "mate_entered", at: iso(29, 3, 12), way: "ssh", visits: [visit(29, 3, 12, 4)] }],
@@ -66,7 +66,7 @@ it("DOOR-WHY: A closed computer tells each kind of what came in plain words with
 });
 
 // witness: packages/shared/src/computerDoorWords.ts |     ...(rest === 0 ? [] : [`${countWords(rest, "more thing")} happened there.`]), →     ...[],
-it("DOOR-WHY-MORE: Two kinds are told and the rest is counted, the entry first; breaks: a third reason disappears from the question", () => {
+it("SH-DOORWHYMORE: Two kinds are told and the rest is counted, the entry first; breaks: a third reason disappears from the question", () => {
   expect(
     doorWhy(
       [

@@ -24,7 +24,6 @@ import { appBasePath } from "../../basePath";
 import { isElectron } from "../../env";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
-import { type DoorPresses, useComputerCloses, useComputerDoor } from "../../zerops/computerDoor";
 import { useComputerEntry } from "../../zerops/computerEntry";
 import { usePersonComputers } from "../../zerops/computersLinks";
 import { MateEntriesLink, MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
@@ -69,8 +68,10 @@ import {
   Part,
   systemWords,
   type ReadPicture,
-  useComputerPress,
 } from "./ZeropsComputerDetail";
+import { useComputerPress } from "./computerPress";
+import { useComputerCloses } from "./useComputerCloses";
+import { type DoorPresses, useComputerDoor } from "./useComputerDoor";
 
 export interface ComputersPageProps {
   readonly view: ComputersView | "unavailable" | undefined;

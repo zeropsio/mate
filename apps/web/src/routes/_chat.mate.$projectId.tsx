@@ -1,15 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-import { type ReactNode, useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 
 import { taskCardSearch } from "../components/chat/taskCardSearch";
 import { ZeropsMateComingPage } from "../components/zerops/ZeropsMateComingPage";
-import { mateEntriesOf } from "../components/settingsNext/mates/mates.logic";
+import { useMateEntriesLocation } from "../components/settingsNext/mates/useMateSettingsLocation";
 import { comingHandOverDestination } from "../threadRoutes";
 import { useRightPanelStore } from "../rightPanelStore";
-import { awaitMateConversation } from "../zerops/mateOpening";
-import { menuTreeAtom } from "../zerops/menuRows";
 import { useKnownMateConversation } from "../zerops/useOpenMate";
 
 /**
@@ -46,11 +43,13 @@ function MateComingRoute() {
 
 /** Who came into the Mate's server; the Mate itself where its settings are not this reader's. */
 function MateEntries({ projectId, children }: { projectId: string; children: ReactNode }) {
-  const tree = useAtomValue(menuTreeAtom);
-  if (tree.state === "loading") return null;
-  const location = mateEntriesOf(tree.groups, projectId);
+  const location = useMateEntriesLocation(projectId);
+  if (location === undefined) return null;
   return location === null ? children : <Navigate {...location} replace />;
 }
+
+const openComputers: Parameters<typeof useKnownMateConversation>[1] = (conversation) =>
+  useRightPanelStore.getState().open(conversation, "computer");
 
 /** A Mate whose conversation is known already opens it, its page never built. */
 function MateAddress({
@@ -61,16 +60,7 @@ function MateAddress({
   readonly task: string | undefined;
   readonly computers: boolean;
 }) {
-  const known = useKnownMateConversation(props.projectId);
-  const { projectId } = props;
-  // A layout effect: the page below hands over in a plain one, and tells the conversation once.
-  useLayoutEffect(() => {
-    if (!computers) return;
-    const open: Parameters<typeof awaitMateConversation>[1] = (conversation) =>
-      useRightPanelStore.getState().open(conversation, "computer");
-    if (known === null) awaitMateConversation(projectId, open);
-    else open(known);
-  }, [computers, known, projectId]);
+  const known = useKnownMateConversation(props.projectId, computers ? openComputers : undefined);
   return known === null ? (
     <ZeropsMateComingPage {...props} />
   ) : (

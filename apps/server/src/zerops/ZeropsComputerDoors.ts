@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
-import type { AddressInfo } from "node:net";
+import type * as NodeNet from "node:net";
 import * as NodeUtil from "node:util";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -432,7 +432,7 @@ export const tellTime = Effect.acquireRelease(
       }),
   ),
   (server) => Effect.sync(() => void server.close()),
-).pipe(Effect.map((server) => (server.address() as AddressInfo | null)?.port ?? 0));
+).pipe(Effect.map((server) => (server.address() as NodeNet.AddressInfo | null)?.port ?? 0));
 
 export const layer = Layer.effect(
   ZeropsComputerDoors,

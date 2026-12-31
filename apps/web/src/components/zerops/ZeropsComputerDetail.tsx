@@ -12,7 +12,6 @@ import type {
   ComputerLines,
   ComputerMade,
   ComputerPicture,
-  ComputerPress,
   ComputerRun,
   ComputerSystem,
   ComputerView,
@@ -40,7 +39,6 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { prefersReducedMotion } from "../../lib/reducedMotion";
 import { useHourClock } from "../../hooks/useHourClock";
 import { cn } from "../../lib/utils";
-import type { DoorPresses } from "../../zerops/computerDoor";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
@@ -67,7 +65,9 @@ import {
   type ComputerMay,
   type WindowRefusal,
 } from "./computer.logic";
-import { DoorRow, letIn, useDoorStands } from "./ZeropsComputerDoor";
+import { type ComputerAct, THERE, useComputerPress, whyNot } from "./computerPress";
+import { type DoorPresses, letIn, useDoorStands } from "./useComputerDoor";
+import { ComputerDoorRow } from "./ZeropsComputerDoor";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { ConnectSteps, READ_ONLY_KEEPS_OUT, YOURS } from "./ZeropsComputerConnect";
 
@@ -102,9 +102,6 @@ const STAYS: Record<ComputerSystem, string> = {
 function typedText(key: LiveFrameKey): string | undefined {
   return key.key.length === 1 && !key.metaKey && !key.ctrlKey ? key.key : undefined;
 }
-
-/** What a press asks of one computer. */
-export type ComputerAct = (act: ComputerPress) => Promise<ComputerActed>;
 
 /**
  * One picture made there, as the Mate answered (its `data` absent where the computer is away or the
@@ -427,62 +424,6 @@ function OpenApp({
   );
 }
 
-/** Why a press did not go through; `unheard` where the Mate itself did not take it. */
-const whyNot = ({ took, refused }: ComputerActed, unheard: string): string | undefined =>
-  refused ?? (took ? undefined : unheard);
-
-/**
- * A press its row or button waits for: busy until the Mate answered, then why it did not go through.
- * `unheard` is said where the Mate itself did not take it.
- */
-export function useComputerPress(onAct: ComputerAct, unheard: string) {
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | undefined>(undefined);
-  const run = (doing: () => Promise<ComputerActed>) => {
-    setBusy(true);
-    setRefused(undefined);
-    void doing()
-      .then((acted) => setRefused(whyNot(acted, unheard)))
-      .finally(() => setBusy(false));
-  };
-  return { busy, refused, run, press: (act: ComputerPress) => run(() => onAct(act)) };
-}
-
-/** A computer of a system, spoken of from elsewhere, and where the connector stands on it. */
-export const THERE: Record<
-  ComputerSystem,
-  {
-    readonly called: string;
-    readonly sign: ReactNode;
-    /** Where the same sign lets a Mate in again. */
-    readonly letIn: ReactNode;
-  }
-> = {
-  mac: {
-    called: "that Mac",
-    sign: "from the Zerops Mate Connector in its menu bar",
-    letIn: "from the Zerops Mate Connector in its menu bar",
-  },
-  windows: {
-    called: "that PC",
-    sign: "from the Zerops Mate Connector beside its clock",
-    letIn: "from the Zerops Mate Connector beside its clock",
-  },
-  linux: {
-    called: "that computer",
-    sign: (
-      <>
-        with <code className="whitespace-nowrap">mate-connector lend</code> in its terminal
-      </>
-    ),
-    letIn: (
-      <>
-        with <code className="whitespace-nowrap">mate-connector let-in</code> in its terminal
-      </>
-    ),
-  },
-};
-
 /** What the person lent it for is over: since when, and where it is lent again, which is only there. */
 function OverRow({
   over,
@@ -793,7 +734,7 @@ function RightNow({
           />
         </Fold>
         <Fold show={shut}>
-          <DoorRow
+          <ComputerDoorRow
             door={door}
             entries={entries}
             mateName={mateName}

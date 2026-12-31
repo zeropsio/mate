@@ -36,7 +36,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import type { AtomRegistry } from "effect/reactivity";
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useState } from "react";
 
 import {
   heldProjectServicesAtom,
@@ -164,9 +164,13 @@ function readDoor(
 
 /**
  * The conversation an address of a Mate's page opens in the page's place, as a press would: read
- * once, as the address is entered. `null` leaves it to the page.
+ * once, as the address is entered. `null` leaves it to the page. `then` is told the conversation
+ * once, by the page where it has to come up first.
  */
-export function useKnownMateConversation(projectId: string): ScopedThreadRef | null {
+export function useKnownMateConversation(
+  projectId: string,
+  then?: (conversation: ScopedThreadRef) => void,
+): ScopedThreadRef | null {
   const registry = useContext(RegistryContext);
   const personId = useZeropsSession().user?.id;
   const { listing } = useZeropsDetailCandidates();
@@ -174,6 +178,12 @@ export function useKnownMateConversation(projectId: string): ScopedThreadRef | n
     const { opening } = readDoor(registry, candidateOf(listing, projectId), projectId, personId);
     return opening.kind === "conversation" ? opening.thread : null;
   });
+  // A layout effect: the page hands over in a plain one, and tells the conversation once.
+  useLayoutEffect(() => {
+    if (then === undefined) return;
+    if (known === null) awaitMateConversation(projectId, then);
+    else then(known);
+  }, [known, projectId, then]);
   return known;
 }
 

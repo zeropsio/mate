@@ -212,9 +212,9 @@ it.live(
             return { status: 204 };
           }),
       });
-      yield* Effect.promise(async () =>
-        expect.poll(() => Effect.runSync(doors.counted)).toEqual(counting.counted),
-      );
+      while ((yield* doors.counted).days !== counting.counted.days)
+        yield* Effect.sleep("10 millis");
+      expect(yield* doors.counted).toEqual(counting.counted);
       expect(yield* doors.acts("a")).toBe(true);
       publish(feed!, { ...counting, inForce: true });
       yield* Effect.promise(async () => expect.poll(doors.anyInForce).toBe(true));

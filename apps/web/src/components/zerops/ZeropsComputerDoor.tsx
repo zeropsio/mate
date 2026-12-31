@@ -1,43 +1,17 @@
 /** A computer that closed because somebody came into its Mate's server: why, and the yes that opens it. */
 import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
-import type { ZeropsComputerDoorAsked } from "@t3tools/contracts";
 import { doorWhy } from "@t3tools/shared/computerDoorWords";
 import { DoorClosedIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useHourClock } from "../../hooks/useHourClock";
-import type { DoorPresses } from "../../zerops/computerDoor";
-import { useHeldFor } from "../../zerops/useHeldFor";
 import { Button } from "../ui/button";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner, SpinnerOver } from "../ui/spinner";
-import { type ComputerActed, doorOf, type DoorStands, givesWords } from "./computer.logic";
-import { type ComputerAct, THERE, useComputerPress } from "./ZeropsComputerDetail";
-
-/** The computer settles most of what comes in by itself, sooner than anybody could read it. */
-const CHECKS_MS = 2_000;
-
-export function useDoorStands(one: ComputerView, door: DoorPresses | undefined): DoorStands {
-  const stands = doorOf(one.computer, door?.key);
-  const checked = useHeldFor(stands.is === "checking", CHECKS_MS);
-  return stands.is === "checking" && !checked ? { is: "open" } : stands;
-}
-
-/** Signs exactly what the computer asked and hands it over. */
-export const letIn =
-  (
-    door: DoorPresses | undefined,
-    computer: string,
-    asked: ZeropsComputerDoorAsked,
-    onAct: ComputerAct,
-  ) =>
-  async (): Promise<ComputerActed> => {
-    const act = await door?.sign(computer, asked);
-    return act === undefined
-      ? { took: true, refused: "This browser couldn't sign it. Try again." }
-      : onAct(act);
-  };
+import { type DoorStands, givesWords } from "./computer.logic";
+import { type ComputerAct, THERE, useComputerPress } from "./computerPress";
+import { type DoorPresses, letIn } from "./useComputerDoor";
 
 /** What closed it, and where the yes is given when this browser can't. */
 export function DoorWhy({
@@ -81,7 +55,7 @@ export function DoorWhy({
   );
 }
 
-export function DoorRow({
+export function ComputerDoorRow({
   one,
   stands,
   mateName,

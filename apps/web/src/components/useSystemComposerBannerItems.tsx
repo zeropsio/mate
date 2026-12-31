@@ -15,6 +15,7 @@ import { useComputerDoorBanner } from "./chat/ComputerDoorBanner";
 import { mateHealthBannerItem } from "./chat/MateHealthBanner";
 import { servicesNotBuiltBannerItem } from "./chat/ServicesNotBuiltBanner";
 import { useMateServicesNotBuilt } from "./zerops/MateServicesNotBuilt";
+import { useComputersInWords } from "./zerops/useComputerDoor";
 import {
   environmentConnectionBannerItem,
   mateVoiceBannerItem,
@@ -54,8 +55,7 @@ export function useSystemComposerBannerItems({
     recoveryMate.kind === "mate" ? (recoveryMate.mate.projectId ?? undefined) : undefined;
   const notBuilt = useMateServicesNotBuilt(mateProjectId);
   const computerDoor = useComputerDoorBanner(
-    environmentId,
-    mateProjectId,
+    useComputersInWords(environmentId, mateProjectId),
     recoveryMate.kind === "mate" ? recoveryMate.mate.name : "",
   );
   const routeServiceId = recoveryMate.kind === "mate" ? recoveryMate.mate.serviceId : undefined;

@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalFetch:off -- the real program runs.
 // The packed program itself, linked to a Mate's end of it on this machine, so it is the suite's.
 import * as NodeCrypto from "node:crypto";
-import { createInterface } from "node:readline";
+import * as NodeReadline from "node:readline";
 import { computerDoorYesText } from "@t3tools/shared/computerDoor";
 import type { DoorHere } from "../wire.ts";
 import * as NodeChildProcess from "node:child_process";
@@ -1438,7 +1438,7 @@ const withDoor = async () => {
     watched.add(socket);
     socket.on("error", () => {});
     socket.write('{"hello":{"container":"c","number":1}}\n');
-    createInterface({ input: socket }).on("line", (line) => {
+    NodeReadline.createInterface({ input: socket }).on("line", (line) => {
       const { read } = JSON.parse(line);
       if (read) socket.write(JSON.stringify({ read, number: 1 }) + "\n");
     });
@@ -1458,7 +1458,7 @@ const withDoor = async () => {
   const session = await mac.link();
   const follow = async (link: Session) => {
     const stream = await ask(link, "GET", "/door?port=22");
-    const lines = createInterface({ input: stream })[Symbol.asyncIterator]();
+    const lines = NodeReadline.createInterface({ input: stream })[Symbol.asyncIterator]();
     return async () => {
       for (;;) {
         const { value } = await lines.next();

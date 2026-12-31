@@ -647,7 +647,6 @@ it.effect(
 );
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | !pageSends(rpc._tag, payload) → true
-// witness: apps/server/src/auth/RpcAuthorization.ts | door !== "read" && door !== "work" && → true &&
 it.effect(
   "AU-BROWSER: What a page reads and sends by itself passes while HQ refuses the browser's first work",
   () =>
@@ -697,10 +696,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | if (method === WS_METHODS.terminalAttach) → if (method === "")
-// witness: apps/server/src/auth/RpcAuthorization.ts | reply === true && TERMINAL_ANSWERS.test(data) → false
 // witness: apps/server/src/auth/RpcAuthorization.ts | reply === true && TERMINAL_ANSWERS.test(data) → reply === true
-// witness: apps/server/src/auth/RpcAuthorization.ts | PAGE_ENV.has(name), → true,
 it.effect(
   "AU-TERMSHOWN: A page that shows an open terminal again gives no work, and its first typed line does; breaks: a person's computers close because they opened Mate in a new browser",
   () =>

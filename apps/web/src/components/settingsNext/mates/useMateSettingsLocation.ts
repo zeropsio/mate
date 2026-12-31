@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { menuTreeAtom } from "~/zerops/menuRows";
+import { useZeropsMate } from "~/zerops/useZeropsMates";
 
-import { mateSettingsLocation, mateSettingsOf } from "./mates.logic";
+import { mateEntriesOf, mateSettingsLocation, mateSettingsOf } from "./mates.logic";
 
 /**
  * The menu's key of a project's Mate, which its settings page is addressed by; `null` where its
@@ -31,4 +33,20 @@ export function useMateSettingsLocation(
       : mateSettingsKey(`${groupId}\u0000${projectId}`),
   );
   return groupId == null || key === null ? null : mateSettingsLocation(groupId, key);
+}
+
+/** The same from a Mate's environment: `null` too while its Mate is not known. */
+export function useMateSettingsHere(environmentId: EnvironmentId) {
+  const at = useZeropsMate(environmentId);
+  const { groupId, projectId } = at.kind === "mate" ? at.mate : {};
+  return useMateSettingsLocation(groupId, projectId);
+}
+
+/**
+ * Who came into the server of the Mate in a project, from its project alone: nothing while the
+ * Mates are read, `null` where they do not list it to this reader.
+ */
+export function useMateEntriesLocation(projectId: string) {
+  const tree = useAtomValue(menuTreeAtom);
+  return tree.state === "loading" ? undefined : mateEntriesOf(tree.groups, projectId);
 }

@@ -33,7 +33,7 @@ export function mateSettingsOf(
 }
 
 /** Who came into the server of the Mate in a project; `null` where this reader's Mates do not list it. */
-export function mateEntriesOf(groups: ReadonlyArray<MenuGroup>, projectId: string) {
+export function mateEntriesOf(groups: Parameters<typeof mateSettingsOf>[0], projectId: string) {
   for (const group of groups) {
     const location = mateSettingsOf(groups, group.id, projectId);
     if (location !== null)

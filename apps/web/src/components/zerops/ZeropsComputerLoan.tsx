@@ -19,7 +19,8 @@ import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { type ComputerCloses, type HowLong, whenWords } from "./computer.logic";
 import { ConnectSteps } from "./ZeropsComputerConnect";
-import { type ComputerAct, Fold, useComputerPress } from "./ZeropsComputerDetail";
+import { type ComputerAct, useComputerPress } from "./computerPress";
+import { Fold } from "./ZeropsComputerDetail";
 import type { LinesFor } from "./ZeropsComputerMay";
 
 const HOW_LONG: ReadonlyArray<HowLong> = ["work", "always"];
