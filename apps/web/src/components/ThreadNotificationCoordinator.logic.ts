@@ -221,7 +221,7 @@ export function localAlert(
     : alerts && ring.kind !== "completion" && permitted
       ? "desktop"
       : null;
-  return { notice, sound: sound && (!covered || notice !== null) };
+  return { notice, sound: sound && (!covered || !ringsHere || notice !== null) };
 }
 
 /**

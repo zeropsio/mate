@@ -103,25 +103,28 @@ it("RPB-CREWPUSH: A registered background browser leaves covered crew asks and t
 });
 
 // witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | !covered : desktop; → !covered : desktop && !covered;
-it("RPB-CREWDESKTOP: Without push, a crew ask sounds only with a permitted desktop alert", () => {
+it("RPB-CREWDESKTOP: Without push, a crew ask keeps the sound the person chose, also where no alert shows", () => {
   const ring = crewRing({ kind: "chat" });
   expect(localAlert(ring, background)).toEqual({ notice: "desktop", sound: true });
   expect(localAlert(ring, { ...background, sound: false })).toEqual({
     notice: "desktop",
     sound: false,
   });
-  expect(localAlert(ring, { ...background, permitted: false })).toEqual(quiet);
-  expect(localAlert(ring, { ...background, desktop: false })).toEqual(quiet);
+  const heard = { notice: null, sound: true };
+  expect(localAlert(ring, { ...background, permitted: false })).toEqual(heard);
+  expect(localAlert(ring, { ...background, desktop: false })).toEqual(heard);
 });
 
 // witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | inApp && !sameThread → inApp && !sameThread && !ringsHere
-it("RPB-CREWFRONT: In front, a crew question sounds only with its in-app indication outside the current conversation", () => {
+// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | !covered || !ringsHere || → !covered ||
+it("RPB-CREWFRONT: In front, a crew question's sound without its in-app indication is left to HQ only where HQ rings this browser", () => {
   const ring = crewRing({ kind: "row", rowId: "row", row: "question" });
   for (const ringsHere of [true, false]) {
     const front = { ...background, foreground: true, ringsHere };
+    const unshown = { notice: null, sound: !ringsHere };
     expect(localAlert(ring, front)).toEqual({ notice: "inApp", sound: true });
-    expect(localAlert(ring, { ...front, sameThread: true })).toEqual(quiet);
-    expect(localAlert(ring, { ...front, inApp: false })).toEqual(quiet);
+    expect(localAlert(ring, { ...front, sameThread: true })).toEqual(unshown);
+    expect(localAlert(ring, { ...front, inApp: false })).toEqual(unshown);
   }
 });
 
