@@ -569,9 +569,9 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
 
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | services: world.services.map((service) => ({ → services: world.services.filter((service) => scopeIn(view, serviceRef(service.serviceId))).map((service) => ({
 it("PJ-VAULTPLATFORM: A build container outside the vault resolves its hostname but leaves an unknown variable missing", () => {
-  for (const [reference, restarted] of [
-    ["${buildappdevv1790258582_hostname}", ["appdev", "appstage"]],
-    ["${buildappdevv1790258582_UNKNOWN}", ["appstage"]],
+  for (const [reference, missing] of [
+    ["${buildappdevv1790258582_hostname}", []],
+    ["${buildappdevv1790258582_UNKNOWN}", [["appdev", "buildappdevv1790258582_UNKNOWN"]]],
   ] as const) {
     const view = viewOf(
       base,
@@ -582,13 +582,12 @@ it("PJ-VAULTPLATFORM: A build container outside the vault resolves its hostname 
       ]),
     );
     const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
-    const plan = vaultRestarts(view, [
-      {
-        scope: { kind: "shared" },
-        write: { kind: "update", id, key, value: "debug", sensitive: false, from: null },
-      },
-    ]);
-    expect(plan.restart.map((service) => service.hostname)).toEqual(restarted);
+    const { blocked = [] } = vaultImpact(
+      view,
+      { kind: "shared" },
+      { kind: "update", id, key, value: "debug", sensitive: false, from: null },
+    );
+    expect(blocked.map((service) => [service.hostname, ...service.missing])).toEqual(missing);
   }
 });
 
@@ -1034,8 +1033,9 @@ it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither fo
   expect(restarted([remove], [app])).not.toContain("appdev");
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself)) → writes.some(({ write }) => write.kind === "remove") && onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself))
-it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only if the save restores the value", () => {
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | !before.get(serviceId)?.has(name) → true
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | !restarted.some((each) => each.serviceId === service.serviceId), → true,
+it("PJ-UNSETSAVE: A save restarts an app that already names a value nobody set, and the agent hears of the missing value only where nothing restarted; breaks: one optional value left unset keeps every later save from the app with nobody told", () => {
   const scope = { kind: "shared" } as const;
   const add = (key: string) => ({
     scope,
@@ -1057,7 +1057,7 @@ it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only 
     );
     const other = add("OTHER");
     const restore = add("MISSING");
-    expect(vaultRestarts(view, [other]).restart).toEqual([stage]);
+    expect(vaultRestarts(view, [other]).restart).toEqual([app, stage]);
     const note = vaultNote(vaultChangesSince(view, T(10), []));
     expect(note).toContain("appdev has no value for ${MISSING}. Set it before you restart.");
     expect(note).not.toContain("restart appdev");
@@ -1074,7 +1074,9 @@ it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only 
     ]);
     expect(own).toContain("restart appstage");
     expect(own).not.toContain("restart appdev");
-    expect(vaultRestarts(view, [other], [app], { byName: false }).restart).toEqual([]);
+    const [change] = vaultChangesSince(view, T(10), []);
+    expect(vaultNote([{ ...change!, restarted: [app] }])).not.toContain("before you restart");
+    expect(vaultRestarts(view, [other], [app], { byName: false }).restart).toEqual([app]);
     for (const writes of [
       [other, restore],
       [restore, other],

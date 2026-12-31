@@ -264,9 +264,9 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
  * that reads a written value once, however many changed — a running one restarts; one that runs
  * nothing, or one the view does not know, is named instead; one whose deploy is under way starts
  * with it — plus the services a caller names (the Mate's own list for a stage or production
- * value), held to the same. A service left on literal text after the writes restarts
- * for no other write and by no name: it runs the value it has until its reference is gone or the
- * value is back. `byName` false (the Mate's own project, where a restart stops the
+ * value), held to the same. A service these writes leave on literal text restarts for no other
+ * write and by no name: it runs the value it has. One that named a value nobody set before them
+ * restarts as any other: an optional value left unset holds back no save. `byName` false (the Mate's own project, where a restart stops the
  * agent's dev servers) restarts only the services whose entries reference what changed.
  */
 export function vaultRestarts(
@@ -277,7 +277,12 @@ export function vaultRestarts(
 ): VaultRestarts {
   const byName = options.byName ?? true;
   const { readers: projected, onText: literals } = readersAfter(view, writes);
-  const onText = new Set(literals.keys());
+  const { onText: before } = readersAfter(view, []);
+  const onText = new Set(
+    [...literals].flatMap(([serviceId, names]) =>
+      [...names.keys()].some((name) => !before.get(serviceId)?.has(name)) ? [serviceId] : [],
+    ),
+  );
   if (!view.complete) {
     for (const { scope, write } of writes)
       if (write.kind === "remove")
@@ -396,14 +401,17 @@ function blockedText({
 }
 
 function impactText(change: VaultChange): string {
-  const { blocked = [], restart } = change.impact;
+  const { restart } = change.impact;
+  const restarted = change.restarted ?? [];
+  const blocked = (change.impact.blocked ?? []).filter(
+    (service) => !restarted.some((each) => each.serviceId === service.serviceId),
+  );
   if (blocked.length === 0) return restartText(change);
   const safe = restart.filter(
     (service) => !blocked.some((each) => each.serviceId === service.serviceId),
   );
   const warning = blocked.map(blockedText).join(" ");
-  if (safe.length === 0 && (change.restarted?.length ?? 0) === 0 && change.kind !== "removed")
-    return warning;
+  if (safe.length === 0 && restarted.length === 0 && change.kind !== "removed") return warning;
   return `${restartText({ ...change, impact: { ...change.impact, restart: safe } })}. ${warning}`;
 }
 
