@@ -19,14 +19,13 @@ import {
 import { VOICE_SOUNDS } from "~/zerops/voice/voice.logic";
 import type { VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
 
-import { Text } from "~/components/ui/text";
-import { useMediaKeys } from "~/zerops/voice/useMediaKeys";
+import { useHqMediaKeys, useMediaKeys } from "~/zerops/voice/useMediaKeys";
 import { voiceAskWords } from "~/zerops/voice/voiceStanding";
 
 import { VoicePick } from "./voiceFields";
 import { YOUR_VOICE } from "./voicePlaces";
 import { MadeUsage } from "./MadeUsage";
-import { MediaKeys } from "./MediaKeys";
+import { MediaKeys, ownKeyFirstWords } from "./MediaKeys";
 import { YourVoice } from "./VoiceSettings";
 import { VoiceUsage } from "./VoiceUsage";
 
@@ -56,20 +55,24 @@ function ChiefVoice({ chief }: { readonly chief: Chief }) {
   );
 }
 
-/** You › Voice and pictures: the person's own keys, then what they speak in calls. */
+/** You › Voice and pictures: how the person's calls sound, then the keys of their own. */
 export function YourVoicePage() {
   const { at, presses, several, chief } = useYourVoice();
   const keys = useMediaKeys("own");
+  const shared = useHqMediaKeys()?.shared ?? [];
   if (at === null || keys === null) return <ReadingPage />;
   return (
     <SettingsPageContainer>
-      <MediaKeys {...keys} />
       <YourVoice
         chief={chief === undefined ? undefined : <ChiefVoice chief={chief} />}
         language={at.language}
         onLanguage={presses.speak}
         organization={at.standing.organization}
         several={several}
+      />
+      <MediaKeys
+        {...keys}
+        line={shared.length === 0 ? undefined : ownKeyFirstWords(keys.organization)}
       />
     </SettingsPageContainer>
   );
@@ -107,12 +110,7 @@ function EveryonesVoice() {
   if (keys === null) return <ReadingPage />;
   return (
     <SettingsPageContainer>
-      {waiting.length === 0 ? null : (
-        <Text className="px-3" render={<p />} variant="description">
-          {voiceAskWords(waiting)}
-        </Text>
-      )}
-      <MediaKeys {...keys} />
+      <MediaKeys {...keys} line={waiting.length === 0 ? undefined : voiceAskWords(waiting)} />
     </SettingsPageContainer>
   );
 }

@@ -10,9 +10,23 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     "org-both": { page: "keys", whose: "organization", keys: KEYS.both },
+    "org-managing": {
+      page: "keys",
+      whose: "organization",
+      keys: KEYS.both,
+      managing: "openrouter",
+    },
+    "org-calls": { page: "keys", whose: "organization", keys: KEYS.both, managing: "openai" },
+    "org-asked": {
+      page: "keys",
+      whose: "organization",
+      keys: {},
+      line: "Ana and Ben want to talk with their Mates.",
+    },
     "org-not-giver": {
       page: "keys",
       whose: "organization",
+      managing: "openrouter",
       keys: {
         openrouter: { ...KEYS.both.openrouter, giver: MIRA, pays: ["pictures"] },
         openai: { ...KEYS.both.openai, giver: MIRA },

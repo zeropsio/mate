@@ -3,10 +3,12 @@
  * Mira; every figure is invented.
  */
 import { SettingsBarView } from "~/components/settings/SettingsBar";
-import { SettingsPageContainer } from "~/components/settings/settingsLayout";
+import { SettingsPageContainer, SettingsRow } from "~/components/settings/settingsLayout";
 import { SettingsChoice, SettingsViews } from "~/components/settings/settingsParts";
 import { MadeUsage, type MadeUsageProps } from "~/components/voice/MadeUsage";
-import { MediaKeys, type MediaKeysProps } from "~/components/voice/MediaKeys";
+import { MediaKeys, type MediaKeysProps, ownKeyFirstWords } from "~/components/voice/MediaKeys";
+import { VoicePick } from "~/components/voice/voiceFields";
+import { YourVoice } from "~/components/voice/VoiceSettings";
 import type { MadeUsageRow } from "~/zerops/made/madeUsage.logic";
 
 import { ORGANIZATION_PAGES, YOUR_PAGES } from "./settings-bar.fixtures";
@@ -40,6 +42,8 @@ export interface KeysPageProps {
   readonly whose?: "organization" | "own";
   readonly keys?: MediaKeysProps["keys"];
   readonly formOpen?: MediaKeysProps["formOpen"];
+  readonly managing?: MediaKeysProps["managing"];
+  readonly line?: string;
   readonly member?: true;
   readonly usage?: Pick<MadeUsageProps, "initialDay" | "initialSplit">;
 }
@@ -74,6 +78,31 @@ const ROWS: ReadonlyArray<MadeUsageRow> = [
   row(29, { made: 9, usd: 0.36, payer: "own" }),
 ];
 
+/** How the person's calls sound, as their page has it over their keys. */
+function YourCalls() {
+  return (
+    <YourVoice
+      chief={
+        <SettingsRow
+          control={
+            <VoicePick
+              choices={[{ value: "vesper", label: "Vesper" }]}
+              name="Your Chief Mate’s voice"
+              onPick={nothing}
+              value="vesper"
+            />
+          }
+          description="Each of your Mates sets its own on its page."
+          title="Your Chief Mate’s voice"
+        />
+      }
+      language="en"
+      onLanguage={nothing}
+      organization={ORGANIZATION}
+    />
+  );
+}
+
 export function KeysPage(props: KeysPageProps) {
   const room = props.page === "keys" && props.whose === "own" ? "you" : "organization";
   const current =
@@ -92,16 +121,23 @@ export function KeysPage(props: KeysPageProps) {
       />
       <SettingsPageContainer>
         {props.page === "keys" ? (
-          <MediaKeys
-            keys={props.keys ?? {}}
-            onLimit={nothing}
-            onPays={nothing}
-            onRemove={nothing}
-            onSave={saved}
-            organization={ORGANIZATION}
-            whose={props.whose ?? "organization"}
-            {...(props.formOpen === undefined ? {} : { formOpen: props.formOpen })}
-          />
+          <>
+            {props.whose === "own" ? <YourCalls /> : null}
+            <MediaKeys
+              keys={props.keys ?? {}}
+              line={
+                props.line ?? (props.whose === "own" ? ownKeyFirstWords(ORGANIZATION) : undefined)
+              }
+              onLimit={nothing}
+              onPays={nothing}
+              onRemove={nothing}
+              onSave={saved}
+              organization={ORGANIZATION}
+              whose={props.whose ?? "organization"}
+              {...(props.formOpen === undefined ? {} : { formOpen: props.formOpen })}
+              {...(props.managing === undefined ? {} : { managing: props.managing })}
+            />
+          </>
         ) : (
           <>
             <SettingsViews

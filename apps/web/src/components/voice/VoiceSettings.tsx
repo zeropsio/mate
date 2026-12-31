@@ -29,7 +29,7 @@ export function YourVoice({
   chief,
 }: YourVoiceProps) {
   return (
-    <>
+    <div className="grid gap-3">
       <SettingsGroup title={`Your calls in ${organization}`}>
         <SettingsRow
           control={
@@ -50,6 +50,6 @@ export function YourVoice({
       <div className="px-3">
         <VoiceLeaves />
       </div>
-    </>
+    </div>
   );
 }

@@ -406,6 +406,13 @@ function VoiceDrawing({
         "you",
         YOUR_VOICE,
         <SettingsPageContainer>
+          <YourVoice
+            key={viewer}
+            language={language}
+            onLanguage={setLanguage}
+            organization={organization}
+            several={shown.several}
+          />
           <MediaKeys
             keys={drawnKeys(
               world.own[viewer] === undefined ? null : { by: NAMES[viewer], on: TODAY },
@@ -419,13 +426,6 @@ function VoiceDrawing({
             whose="own"
             {...(shown.formOpen === true ? { formOpen: { provider: "openai" as const } } : {})}
           />
-          <YourVoice
-            key={viewer}
-            language={language}
-            onLanguage={setLanguage}
-            organization={organization}
-            several={shown.several}
-          />
         </SettingsPageContainer>,
       ),
     organization: () =>
@@ -434,13 +434,9 @@ function VoiceDrawing({
         ORGANIZATION_VOICE,
         admin ? (
           <SettingsPageContainer>
-            {asking.length === 0 ? null : (
-              <Text className="px-3" render={<p />} variant="description">
-                {voiceAskWords(asking)}
-              </Text>
-            )}
             <MediaKeys
               keys={drawnKeys(world.shared, admin)}
+              line={asking.length === 0 ? undefined : voiceAskWords(asking)}
               onLimit={nothing}
               onPays={nothing}
               onRemove={() => change({ shared: null })}

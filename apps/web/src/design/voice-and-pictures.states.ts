@@ -7,6 +7,9 @@ export default {
   area: "Settings",
   states: [
     { id: "org-both", group: org, label: "Both keys, Mira gave them" },
+    { id: "org-managing", group: org, label: "The OpenRouter key opened" },
+    { id: "org-calls", group: org, label: "The OpenAI key opened, for calls alone" },
+    { id: "org-asked", group: org, label: "No key yet, two people ask" },
     { id: "org-not-giver", group: org, label: "An Owner who did not give the key" },
     { id: "org-none", group: org, label: "No key yet" },
     { id: "org-adding", group: org, label: "An OpenRouter key being added" },
