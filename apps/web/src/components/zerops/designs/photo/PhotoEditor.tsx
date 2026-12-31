@@ -25,7 +25,6 @@ import {
   MousePointerClickIcon,
   MoveIcon,
   PaletteIcon,
-  PipetteIcon,
   SquareDashedIcon,
   WandSparklesIcon,
   StampIcon,
@@ -94,6 +93,7 @@ import {
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { SAM_SIDE } from "./photoSam";
+import { PipetteMark } from "./PipetteMark";
 import { writeItemsToClipboard } from "~/hooks/useCopyToClipboard";
 import { holdAppSize, isPinch, keepGesture, keepPinch } from "../canvas/wheelOwner";
 import { RESIZE_HANDLES, turnAngle, turnedResize, type ResizeHandle } from "../canvas/geometry";
@@ -518,7 +518,7 @@ function CurveEditor({
               />
             }
           >
-            <PipetteIcon />
+            <PipetteMark />
           </TooltipTrigger>
           <TooltipPopup>Pick a grey · press what should have no colour</TooltipPopup>
         </Tooltip>
