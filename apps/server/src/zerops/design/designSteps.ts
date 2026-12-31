@@ -2115,6 +2115,8 @@ export type MadeGone = {
   readonly page: string;
   readonly to?: string;
   readonly history: boolean;
+  /** It renamed the page, not made it: the page is "yours" by the name it gave it. */
+  readonly named?: true;
 };
 
 /**
@@ -2152,8 +2154,16 @@ export const madeGone = (
   const on = (file: string, until: number) =>
     all.filter((step) => step.file === file && step.clock < until);
   const same = (one: OpStep, two: OpStep) => one.seat === two.seat && one.clock === two.clock;
-  /** The make a page standing under `file` before `until` came from, a rename followed back. */
-  const madeOf = (file: string, until: number, depth = 0): OpStep | null => {
+  /**
+   * The make a page standing under `file` before `until` came from, a rename followed back, and
+   * the makes of each rename on the way (`renames`: whoever last named the page belongs to it as
+   * its maker does).
+   */
+  const madeOf = (
+    file: string,
+    until: number,
+    renames: ReadonlyArray<OpStep> = [],
+  ): { readonly make: OpStep; readonly renames: ReadonlyArray<OpStep> } | null => {
     const made = pageMade(file, project.get(file) ?? null, on(file, until));
     if (made === null || made === "before") return null;
     const make = all.find((step) => step.file === file && same(step, made as OpStep));
@@ -2166,8 +2176,8 @@ export const madeGone = (
         step.file !== file &&
         step.ops.some((op) => op.op === "drop" && op.was === text.text),
     );
-    if (from === undefined) return make;
-    return depth > 16 ? null : madeOf(from.file, make.clock, depth + 1);
+    if (from === undefined) return { make, renames };
+    return renames.length > 16 ? null : madeOf(from.file, make.clock, [...renames, make]);
   };
   return came.flatMap((one) => {
     const { step } = one;
@@ -2181,18 +2191,23 @@ export const madeGone = (
       step.ops.some((op) => op.op === "insert") &&
       step.ops.some((op) => op.op === "delete");
     if (drop === undefined && !anew) return [];
-    const make = madeOf(step.file, step.clock);
-    const maker =
-      make === null
-        ? undefined
-        : steps.find(
-            (other) =>
-              same(other.step, make) &&
-              other.step.file === make.file &&
-              other.by?.kind !== "person",
-          );
-    const conversation = make?.seat === mate ? maker?.conversation : undefined;
-    if (make === null || conversation === undefined) return [];
+    const made = madeOf(step.file, step.clock);
+    if (made === null) return [];
+    const { make } = made;
+    // Its maker and each conversation that renamed it since, of this Mate, each once: a renamer
+    // by the name it gave the page.
+    const hands = new Map<string, boolean>();
+    for (const [at, one] of [make, ...made.renames].entries()) {
+      if (one.seat !== mate) continue;
+      const hand = steps.find(
+        (other) =>
+          same(other.step, one) && other.step.file === one.file && other.by?.kind !== "person",
+      );
+      if (hand?.conversation !== undefined && !hands.has(hand.conversation))
+        hands.set(hand.conversation, at > 0);
+    }
+    const conversations = [...hands.keys()];
+    if (conversations.length === 0) return [];
     const to =
       drop?.op !== "drop"
         ? undefined
@@ -2215,25 +2230,29 @@ export const madeGone = (
           ? "replaced"
           : null;
     if (how === null) return [];
-    // Its own act, here, it knows of.
-    if (one.conversation === conversation && step.seat === mate) return [];
     const key = pageKeyOf(make.file, make, all);
-    const once = `${stepFileKey(step)}\nmade\n${conversation}`;
-    if (key === null || told.has(once)) return [];
-    told.add(once);
-    return [
-      {
-        conversation,
-        key,
-        word: {
-          how,
-          by: hand(one),
-          page: step.file,
-          ...(to === undefined ? {} : { to }),
-          history: saved(make),
+    if (key === null) return [];
+    return conversations.flatMap((conversation) => {
+      // Its own act, here, it knows of.
+      if (one.conversation === conversation && step.seat === mate) return [];
+      const once = `${stepFileKey(step)}\nmade\n${conversation}`;
+      if (told.has(once)) return [];
+      told.add(once);
+      return [
+        {
+          conversation,
+          key,
+          word: {
+            how,
+            by: hand(one),
+            page: step.file,
+            ...(to === undefined ? {} : { to }),
+            history: saved(make),
+            ...(hands.get(conversation) === true ? { named: true as const } : {}),
+          },
         },
-      },
-    ];
+      ];
+    });
   });
 };
 
@@ -2619,10 +2638,10 @@ export const keptLines = (
           ? []
           : [
               made.how === "renamed"
-                ? `${upperFirst(made.by)} renamed ${made.page}, which you made, to ${made.to ?? made.page}.`
+                ? `${upperFirst(made.by)} renamed ${made.page}, which you ${made.named === true ? "named so" : "made"}, to ${made.to ?? made.page}.`
                 : made.how === "deleted"
-                  ? `${upperFirst(made.by)} deleted ${made.page}, which you made${made.history ? "; it is in History" : ""}.`
-                  : `${upperFirst(made.by)} replaced ${made.page}, which you made${made.history ? "; yours is in History" : ""}.`,
+                  ? `${upperFirst(made.by)} deleted ${made.page}, which you ${made.named === true ? "named so" : "made"}${made.history ? "; it is in History" : ""}.`
+                  : `${upperFirst(made.by)} replaced ${made.page}, which you ${made.named === true ? "named so" : "made"}${made.history ? "; yours is in History" : ""}.`,
             ];
       // A page gone or made again, by the name it had: said wherever it is now, or gone.
       if (wroteGone !== undefined)

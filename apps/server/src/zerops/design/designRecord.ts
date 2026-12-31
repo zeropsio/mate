@@ -187,6 +187,8 @@ const DesignCopy = Schema.Struct({
             page: Schema.String,
             to: Schema.optionalKey(Schema.String),
             history: Schema.Boolean,
+            /** It renamed the page to this name, not made it. */
+            named: Schema.optionalKey(Schema.Literal(true)),
           }),
         ),
         /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */

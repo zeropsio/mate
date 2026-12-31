@@ -20,6 +20,7 @@ import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
   changedAfter,
+  madeGone,
   keptByCome,
   type LostHere,
   lossesToTellNow,
@@ -317,6 +318,70 @@ describe("a design's steps and saves, as ops on element ids", () => {
         ["words", H1],
         ["all", "c:847a:5"],
       ],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         hands.set(hand.conversation, at > 0); →         if (at === 0) hands.set(hand.conversation, false);
+  it("DG-RENAMERTOLD: c1 made dawn.html, c2 renamed it to dusk.html, and another Mate's agent takes dusk.html away: both are told, the maker as the page it made, the renamer as the page it named so; the one that takes it away is never told its own act; breaks: an agent renames a page and another removes or renames it, and the renamer is told nothing", () => {
+    const TEXT = page("<h1>Dawn</h1>\n");
+    const make = {
+      seat: "id-Juno",
+      clock: 1,
+      file: "dawn.html",
+      ops: [{ op: "make" as const, file: "dawn.html", text: TEXT }],
+    };
+    const away = {
+      seat: "id-Juno",
+      clock: 2,
+      file: "dawn.html",
+      ops: [{ op: "drop" as const, file: "dawn.html", was: TEXT }],
+    };
+    const into = {
+      seat: "id-Juno",
+      clock: 2,
+      file: "dusk.html",
+      ops: [{ op: "make" as const, file: "dusk.html", text: TEXT }],
+    };
+    const gone = {
+      seat: "id-Mira",
+      clock: 3,
+      file: "dusk.html",
+      ops: [{ op: "drop" as const, file: "dusk.html", was: TEXT }],
+    };
+    const agent = { kind: "mate" as const, id: "id-Juno", name: "Juno" };
+    const steps = [
+      { step: make, by: agent, conversation: "c1" },
+      { step: away, by: agent, conversation: "c2" },
+      { step: into, by: agent, conversation: "c2" },
+      { step: gone, by: { kind: "mate" as const, id: "id-Mira", name: "Mira" } },
+    ];
+    const told = madeGone(
+      [{ step: gone, at: 1000 }],
+      steps,
+      new Map(),
+      "id-Juno",
+      () => "Mira's agent",
+      () => false,
+      new Set(),
+      1000,
+    );
+    assert.deepStrictEqual(
+      told.map(({ conversation, word }) => [
+        conversation,
+        word.how,
+        word.page,
+        word.named === true,
+      ]),
+      [
+        ["c1", "deleted", "dusk.html", false],
+        ["c2", "deleted", "dusk.html", true],
+      ],
+    );
+    assert.deepStrictEqual(
+      keptLines(
+        { k: { who: [], cut: false, removal: false, made: told[1]!.word } },
+        () => "dusk.html",
+      ),
+      ["Mira's agent deleted dusk.html, which you named so."],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | return id === undefined ? [] : [id]; → return [];
