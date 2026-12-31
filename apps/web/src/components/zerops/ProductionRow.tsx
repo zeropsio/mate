@@ -2,7 +2,7 @@
  * Production's row, the one door to *Put live*, the same on the overview card's Production and
  * the project page's: one line with one slot at its end (`productionSlotOf`). The slot holds, in
  * turn, *Put live*; who can; nothing to put live yet; the run — its step, a meter and its clock,
- * the row opening the sheet; the release's review; the maker's Continue; *Put live again*. It
+ * the row opening the sheet; the release's review; its maker's Continue; *Put live again*. It
  * adds nothing under the row, so the card never grows, but for HQ's reason why the reader may not: it
  * stands whole, on a line of its own where the row has no room. Live, outside Mate or made with nothing
  * deployed, production's own line stands instead (`slot.kind === "place"`).
@@ -18,7 +18,6 @@ import { MOVED_AWAY, PLACE_NO_ACCESS } from "@t3tools/client-runtime/zerops/move
 import { useProductionSlot } from "~/zerops/putLive";
 import {
   PRODUCTION_SLOT_WORDS as WORDS,
-  waitsForReview,
   waitsToContinue,
   type ProductionSlot,
 } from "~/zerops/putLive.logic";
@@ -114,10 +113,9 @@ export function productionRowParts(
   // phone under them, the words staying on their own first line.
   const held = slot.kind === "offer" || (slot.kind === "again" && slot.may) ? slot.held : undefined;
   const why =
-    held !== undefined ||
     slot.kind === "who-can" ||
     slot.kind === "nothing-yet" ||
-    (slot.kind === "again" && !slot.may);
+    ((slot.kind === "again" || slot.kind === "review") && !slot.may);
   const wraps = why ? "whitespace-normal" : page ? "max-sm:whitespace-normal" : undefined;
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
@@ -343,10 +341,17 @@ function rowParts(
         end: <RunMeter meter={slot.meter} since={slot.since} />,
       };
     case "review":
-      // Only its maker reviews it; anyone else reads whose review it waits for.
-      return slot.mine
-        ? { mark: waits, words: WORDS.review, end: presses.review() }
-        : { mark: waits, words: waitsForReview(slot.maker), end: null };
+      // Whoever HQ lets decide it has the press beside what is decided; anyone else reads who may.
+      return {
+        mark: waits,
+        words: slot.label,
+        end: (
+          <>
+            {presses.quiet(slot.line)}
+            {slot.may ? presses.review() : null}
+          </>
+        ),
+      };
     case "waiting":
       // Only its maker continues it; anyone else reads whose Continue it waits for.
       return slot.press === undefined

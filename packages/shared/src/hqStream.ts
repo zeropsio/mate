@@ -1157,6 +1157,9 @@ export type HqReleaseRequest = typeof HqReleaseRequest.Type;
 export const HqReleaseNext = Schema.Struct({
   ...Says.fields,
   tag: Schema.optionalKey(Schema.String),
+  /** The operation that makes production, and its maker, while the word is of the first release. */
+  operationId: Schema.optionalKey(Schema.String),
+  by: Schema.optionalKey(Schema.String),
   wentLive: Schema.optionalKey(Schema.Struct({ tag: Schema.String, at: Schema.String })),
   untold: Schema.Array(Schema.String),
   changes: Schema.Int,

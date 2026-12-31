@@ -13,8 +13,10 @@ import { useMemo } from "react";
 import { limitsOf } from "./productionPlan.logic";
 import { useCompactProjectFlows } from "./projectFlows";
 import { useProjectInventoryEntry } from "./projectsInventory";
+import { useProjectRelease } from "./projectDoor";
 import { usePutLiveStanding } from "./putLive";
 import {
+  firstOfferOf,
   firstReviewWanted,
   putLivePlanServices,
   putLiveServices,
@@ -97,7 +99,8 @@ export function useFirstReleaseReads(
   );
   const offers = useEnvironmentOffers()(groupId);
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "production", enabled: true });
-  const app = useAtomValue(applicationPlaceOperationsAtom(groupId));
+  const { next } = useProjectRelease(groupId);
+  const operation = useAtomValue(applicationOperationAtom(groupId));
   const work = useAppWork(groupId);
   const release = flow?.release;
   const facts = recipe.tier?.revision === release?.groupHead ? recipe.tier?.tierFacts : undefined;
@@ -129,17 +132,35 @@ export function useFirstReleaseReads(
     [facts, typeLimits],
   );
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
-  const otherSetup = pressWhy(projectPress(app, "put_live"));
-  const nothingMerged = environments.production.kind === "nothing-yet";
-  const { hold, reading } = firstReleaseHold({
-    recipe: recipe.state,
-    nothingMerged,
-    otherSetup,
-    read: work.answer !== undefined && flow !== undefined && facts !== undefined,
-    refused,
-  });
+  // HQ's admission, as every press reads it (`placeStartHeld`): the project's rename or deletion
+  // refuses this start (`operation_in_flight`); a Stage being created goes on beside it. Its own
+  // put-live is the window's run (`standing`), never its hold.
+  const otherSetup = placeStartHeld(
+    { appName: entry?.group.name, places: [], appOperation: appWideOperation({ operation }) },
+    { act: "put-live" },
+  );
+  // Read once what main holds is: no head, or none of its entries merged.
+  const read = work.answer !== undefined && flow !== undefined;
+  const standingUnread = standing.kind === "none" && standing.unread === true;
+  const noneMerged = release?.groupHead === undefined || release.entries.length === 0;
+  const hold =
+    recipe.state === "loading"
+      ? RECIPE_READING
+      : recipe.state === "absent"
+        ? SETUP_MISSING
+        : recipe.state === "unreadable"
+          ? SETUP_UNREADABLE
+          : recipe.state === "too_large"
+            ? SETUP_TOO_LARGE
+            : (otherSetup ??
+              (!read || standingUnread
+                ? READING_WHAT_GOES_LIVE
+                : noneMerged
+                  ? NOTHING_ON_MAIN
+                  : refused));
+  const offer = firstOfferOf(environments.production, next);
   const offered =
-    environments.production.kind === "offered" ||
+    offer.kind === "offered" ||
     // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
     (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true);
   // HQ's review of the first release, before anything is set up: production is set up only for a
@@ -170,6 +191,8 @@ export function useFirstReleaseReads(
     reading,
     nothingMerged,
     offered,
+    /** HQ's sentence where the first release is not the reader's to put live. */
+    refusal: offer.kind === "refused" ? offer.reason : undefined,
     wanted,
     firstReview,
   };

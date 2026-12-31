@@ -50,7 +50,7 @@ export function releaserOf(
 
 export function releaseAct(
   next: HqReleaseNext | null | undefined,
-  act: "review_release" | "put_live" | "ask_release",
+  act: "review_release" | "put_live" | "ask_release" | "continue",
 ): ReleaseGate {
   const answer = next?.may.find((entry) => entry.act === act);
   if (answer !== undefined && answer.not === undefined && answer.line === undefined)

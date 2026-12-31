@@ -83,6 +83,9 @@ import { OPERATION_PRESS_REFUSED, type OperationPresses } from "~/zerops/useOper
 import { cn } from "~/lib/utils";
 import "../index.css";
 
+/** Who may decide a release, as HQ says it to anyone else. */
+const REVIEWERS = "Only the people who may merge this project's changes release it.";
+
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
@@ -282,8 +285,14 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Releasing",
     slot: { kind: "run", step: "releasing", meter: { done: 3, total: 5 }, since: NOW - 220_000 },
   },
-  { name: "Stops for your review", slot: { kind: "review", mine: true } },
-  { name: "Stops for a colleague's review", slot: { kind: "review", mine: false, maker: "Ada" } },
+  {
+    name: "Stops for your review",
+    slot: { kind: "review", may: true, label: "Waits for your review", line: "It creates cache." },
+  },
+  {
+    name: "Stops for someone else's review",
+    slot: { kind: "review", may: false, label: "Waits for a release review", line: REVIEWERS },
+  },
   { name: "Waits for its maker, you", slot: { kind: "waiting", press: "Continue" } },
   {
     name: "Waits for its maker, someone else",
@@ -370,7 +379,6 @@ const COMPOSED: ReadonlyArray<{
       standing: { kind: "none" },
       offer: { kind: "offered" },
       outside: true,
-      readerId: "dana",
       nameOf: () => undefined,
     }),
     line: OUTSIDE_LINE,
@@ -573,10 +581,11 @@ const LIMIT_REACHED = {
   origin: "zerops",
   zerops: { words: "project limit reached" },
 } as const;
-const FAILED: PutLiveStanding = { kind: "failed", failure: LIMIT_REACHED };
+const FAILED: PutLiveStanding = { kind: "failed", line: "It stopped.", failure: LIMIT_REACHED };
 /** A stop after production was placed: HQ lost Zerops' answer about its deploy token. */
 const FAILED_PLACED: PutLiveStanding = {
   kind: "failed",
+  line: "It stopped.",
   failure: {
     step: "key",
     code: "deploy_token_mint_failed",
@@ -587,6 +596,7 @@ const FAILED_PLACED: PutLiveStanding = {
 };
 const FAILED_LONG: PutLiveStanding = {
   kind: "failed",
+  line: "It stopped.",
   failure: {
     step: "create",
     code: "projectLimitReached",
@@ -735,8 +745,15 @@ function sheetState(name: string): {
     case "review":
     case "review-other":
       return {
-        // Another's run reads whose review it waits for.
-        standing: { kind: "review", by: name === "review" ? "dana" : "ada" },
+        standing:
+          name === "review"
+            ? {
+                kind: "review",
+                may: true,
+                label: "Waits for your review",
+                line: "It creates cache.",
+              }
+            : { kind: "review", may: false, label: "Waits for a release review", line: REVIEWERS },
         shape: "small",
         process: {
           started: name === "review" ? started : { ...started, by: { id: "ada", name: "Ada" } },
@@ -781,7 +798,7 @@ function sheetState(name: string): {
         process: {
           setup: {
             state: "failed",
-            cause: standing.kind === "failed" ? putLiveCause(standing.failure) : "",
+            cause: standing.kind === "failed" ? putLiveCause(standing) : "",
           },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
@@ -878,7 +895,6 @@ function Sheet() {
     shape,
     hold: state.hold,
     elsewhereOffered: true,
-    readerId: "dana",
     nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",
     release: { tag: state.process.tag, steps: state.process.steps },
@@ -946,7 +962,10 @@ function Sheet() {
                 : STAGE === "done"
                   ? { state: "done" }
                   : STAGE === "stopped"
-                    ? { state: "failed", cause: putLiveCause(LIMIT_REACHED) }
+                    ? {
+                        state: "failed",
+                        cause: putLiveCause({ line: "It stopped.", failure: LIMIT_REACHED }),
+                      }
                     : { state: "next" },
             parts: model.stage.creates?.map(({ hostname }) => hostname) ?? [],
           }}

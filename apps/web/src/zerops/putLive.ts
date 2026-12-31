@@ -1,6 +1,6 @@
 /**
- * How a project's *Put live* stands: HQ's `put_live` operation on the application, as its
- * navigation shows it to every device (`putLiveOf`); what production's row holds in its one slot
+ * How a project's *Put live* stands, as HQ's
+ * word of the first release says (`putLiveStandingOf`); what production's row holds in its one slot
  * (`productionSlotOf`), and where its presses go. Its sheet is asked for through `placeSheet.ts`.
  */
 import { useAtomValue } from "@effect/atom-react";
@@ -24,7 +24,8 @@ import { useProductionPlace } from "./projectFlows";
 import {
   productionReleaseOf,
   productionSlotOf,
-  putLiveOf,
+  firstOfferOf,
+  putLiveStandingOf,
   type ProductionSlot,
   type PutLiveStanding,
   nextReleaseDoor,
@@ -43,12 +44,16 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
 });
 
 /**
- * How a project's *Put live* stands at HQ, for the person signed in (`putLiveOf`): Production's
- * own creation, its entry of HQ's `application.places`.
+ * How a project's *Put live* stands at HQ, for the person signed in (`putLiveStandingOf`): HQ's
+ * word of the first release, and Production's own creation in its `application.places`.
  */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
   const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
-  return putLiveOf(placeCreations(places, "production").at(-1)?.operation);
+  const { next } = useProjectRelease(groupId);
+  return putLiveStandingOf({
+    next,
+    operation: placeCreations(places, "production").at(-1)?.operation,
+  });
 }
 
 /**
@@ -74,7 +79,8 @@ export function useProductionSlot(
   const structure = useHqStructure();
   // Production's first release's steps, for the run's meter while it releases.
   const production = useProductionPlace(
-    (standing.kind === "going" && standing.releasing) || standing.kind === "review"
+    (standing.kind === "going" && standing.releasing) ||
+      (standing.kind === "none" && standing.startedAt !== undefined)
       ? groupId
       : null,
   );
@@ -90,7 +96,6 @@ export function useProductionSlot(
   );
   // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
   const release = useProjectRelease(groupId);
-  // Whose a run's review is: its maker's alone, by name to anyone else.
   const readerId = useZeropsSessionOptional()?.user?.id;
   const nameOf = usePersonNames(orgId === null ? undefined : orgId);
   // Production's removal, as HQ's navigation shows it on its environment to every device.
@@ -107,7 +112,7 @@ export function useProductionSlot(
   return {
     slot: productionSlotOf({
       standing,
-      offer,
+      offer: firstOfferOf(offer, release.next),
       ask: releaseAskOf(release, readerId),
       outside: flowProduction.kind === "outside",
       hidden: app?.hiddenEnvironments?.find(({ tier }) => tier === "production"),
@@ -116,9 +121,7 @@ export function useProductionSlot(
         production: flowProduction,
         inFlight: release.inFlight,
         failed: release.failed,
-        rolledOut: release.rolledOut,
       }),
-      readerId,
       nameOf,
       removing,
       deleting: flowProduction.kind === "absent" && appBeingDeleted(app),

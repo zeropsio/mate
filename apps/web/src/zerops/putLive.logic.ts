@@ -18,6 +18,8 @@ import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
+import type { HqReleaseNext } from "@t3tools/shared/hqStream";
+import { releaseAct } from "@t3tools/client-runtime/zerops/appOffers";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { PlanService, ServiceLimits } from "./productionPlan.logic";
 import {
@@ -33,38 +35,44 @@ export const PUT_LIVE_AFTER_CREATION = "Production is already being created.";
 // ---------------------------------------------------------------------------
 
 /**
- * Where an application's *Put live* stands: HQ runs it as its `put_live` operation, and its
- * navigation shows it on the application to every device (`hqOperationOf`). Nothing of it runs or
- * is remembered in a tab.
+ * Where an application's *Put live* stands for the person reading: HQ's word of its next release
+ * (`next`, `first_*`) decides it on every device, and its `put_live` operation only fills in what
+ * that word leaves out. Nothing of it runs or is remembered in a tab.
  *
+ * - `none` — no first release stands in HQ's word; `unread` while HQ has not said it, `startedAt`
+ *   where a run ended at its release's review, which its first release still answers.
  * - `going` — HQ makes production, or, `releasing`, releases to it; started at `startedAt` by `by`.
- * - `review` — production is made, and its release creates something the press did not approve or
- *   reads a value production's vault lacks: the person decides it in the release's review.
+ * - `review` — its release waits for a person's review: `may` where the reader decides it.
  * - `waiting` — it waits for its maker: their Continue (`id`) carries it on.
- * - `failed` — it stopped with HQ's failure; Put live is offered again.
+ * - `failed` — it stopped; Put live is offered again where HQ offers it.
  */
 export type PutLiveStanding =
-  | { readonly kind: "none" }
+  | {
+      readonly kind: "none";
+      readonly unread?: true;
+      readonly startedAt?: number | undefined;
+    }
   | {
       readonly kind: "going";
       readonly id: string;
       readonly releasing: boolean;
       readonly startedAt: number | undefined;
-      /** Its maker's Zerops user id (HQ's `madeBy`). */
+      /** Its maker's Zerops user id. */
       readonly by: string | undefined;
     }
   | {
       readonly kind: "review";
-      /** Its maker's Zerops user id (HQ's `madeBy`): the review is theirs. */
-      readonly by: string | undefined;
-      /** When HQ accepted the run (its `acceptedAt`): the clock of a first release it still makes. */
-      readonly startedAt?: number | undefined;
+      readonly may: boolean;
+      /** Whose turn it is, in HQ's words. */
+      readonly label: string;
+      /** What is decided, or who may decide it, in HQ's words. */
+      readonly line: string;
     }
   | {
       readonly kind: "waiting";
       readonly id: string;
       readonly yours: boolean;
-      /** Its maker's Zerops user id (HQ's `madeBy`): whose Continue it waits for. */
+      /** Its maker's Zerops user id: whose Continue it waits for. */
       readonly by: string | undefined;
       readonly press: WaitingWords["press"];
       readonly line: string;
@@ -73,7 +81,10 @@ export type PutLiveStanding =
     }
   | {
       readonly kind: "failed";
-      readonly failure: HqOperationFailure;
+      /** Why it stopped, in HQ's words. */
+      readonly line: string;
+      /** HQ's failure, where its operation is read. */
+      readonly failure?: HqOperationFailure | undefined;
       readonly unplacedProjectId?: string;
     };
 
@@ -82,49 +93,87 @@ const NOT_PUT_LIVE: PutLiveStanding = { kind: "none" };
 /** HQ's phases of a `put_live` past production's own: the release. */
 const RELEASING_PHASES: ReadonlySet<string> = new Set(["release_requested"]);
 
-/** How the application's `put_live` operation stands, for the person HQ read it for. */
-export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
-  const standing = hqOperationOf(operation, "put_live");
-  const started = operation === undefined ? Number.NaN : Date.parse(operation.acceptedAt);
-  switch (standing.kind) {
-    case "none":
-      return NOT_PUT_LIVE;
-    case "going": {
+const instantOf = (at: string | null | undefined): number | undefined => {
+  const ms = at == null ? Number.NaN : Date.parse(at);
+  return Number.isNaN(ms) ? undefined : ms;
+};
+
+/** How the application's first release stands, for the person HQ read it for (`PutLiveStanding`). */
+export function putLiveStandingOf(facts: {
+  readonly next: HqReleaseNext | null | undefined;
+  /** The newest operation that makes production, as HQ's navigation shows it. */
+  readonly operation: HqOperation | undefined;
+}): PutLiveStanding {
+  const { next } = facts;
+  if (next == null) return { kind: "none", unread: true };
+  const operation = facts.operation?.id === next.operationId ? facts.operation : undefined;
+  switch (next.word) {
+    case "first_making":
       return {
         kind: "going",
-        id: standing.id,
-        releasing: operation !== undefined && RELEASING_PHASES.has(operation.phase),
-        startedAt: Number.isNaN(started) ? undefined : started,
-        by: operation?.madeBy,
+        releasing:
+          next.inFlight !== null ||
+          (operation !== undefined && RELEASING_PHASES.has(operation.phase)),
+        startedAt: instantOf(next.since),
+        by: next.by,
       };
-    }
-    case "needs":
-      return standing.needs === "release_review"
-        ? {
-            kind: "review",
-            by: operation?.madeBy,
-            startedAt: Number.isNaN(started) ? undefined : started,
-          }
-        : NOT_PUT_LIVE;
-    case "waiting":
+    case "first_review":
+      return {
+        kind: "review",
+        may: releaseAct(next, "review_release").allowed,
+        label: next.label,
+        line: next.line,
+      };
+    case "first_stopped": {
+      if (next.operationId === undefined) return NOT_PUT_LIVE;
+      const held = operation === undefined ? undefined : hqOperationOf(operation, operation.kind);
+      const waiting = held?.kind === "waiting" ? held : undefined;
       return {
         kind: "waiting",
-        id: standing.id,
-        yours: standing.yours,
-        by: operation?.madeBy,
-        press: standing.press,
-        line: standing.line,
-        ...(standing.endable === true ? { endable: true as const } : {}),
+        id: next.operationId,
+        yours: releaseAct(next, "continue").allowed,
+        by: next.by,
+        press: waiting?.press ?? "Continue",
+        line: next.line,
+        ...(waiting?.endable === true ? { endable: true as const } : {}),
       };
-    case "failed":
+    }
+    case "first_failed":
       return {
         kind: "failed",
-        failure: standing.failure,
-        ...(standing.unplacedProjectId === undefined
+        line: next.line,
+        failure: operation?.failure,
+        ...(operation?.unplacedProjectId === undefined
           ? {}
-          : { unplacedProjectId: standing.unplacedProjectId }),
+          : { unplacedProjectId: operation.unplacedProjectId }),
       };
+    default: {
+      const ended = facts.operation;
+      return ended?.kind === "put_live" && ended.needs !== undefined
+        ? { kind: "none", startedAt: instantOf(ended.acceptedAt) }
+        : NOT_PUT_LIVE;
+    }
   }
+}
+
+/** HQ's words of an application whose first release may be put live, or says why not. */
+const FIRST_OFFERED: ReadonlySet<string> = new Set(["first_ready", "first_waits"]);
+/** HQ's words of a release it could not read: nothing is offered on them. */
+const UNTOLD_WORDS: ReadonlySet<string> = new Set(["reading", "unreadable", "outside", "unknown"]);
+
+/**
+ * What the doors offer of the first release: production's offer, held until HQ's word of the
+ * release is read and refused in that word's sentence where it is not the reader's to press.
+ */
+export function firstOfferOf(
+  offer: ProductionOffer,
+  next: HqReleaseNext | null | undefined,
+): ProductionOffer {
+  if (offer.kind !== "offered") return offer;
+  if (next == null || UNTOLD_WORDS.has(next.word)) return { kind: "none" };
+  if (!FIRST_OFFERED.has(next.word)) return offer;
+  const act = releaseAct(next, "put_live");
+  return act.allowed ? offer : { kind: "refused", reason: act.reason };
 }
 
 /**
@@ -183,8 +232,8 @@ function putLiveMeter(
  *   and where they stand with asking for it (`ask`, `releaseAskOf`);
  * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
- * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
- *   is (`maker`, their name where known) for anyone else;
+ * - `review` — its release waits for a review: one press to it for whoever HQ lets decide it, and
+ *   whose turn it is and why (`label`, `line`) for anyone else;
  * - `waiting` — it waits for its maker, whose press is Continue; anyone else reads whose it is;
  * - `again` — it stopped: *Put live again*, where the reader may, opens the sheet at the step
  *   that stopped; else who can, where HQ refuses the reader, and the row opens the sheet;
@@ -211,7 +260,12 @@ export type ProductionSlot =
       readonly meter: { readonly done: number; readonly total: number };
       readonly since: number | undefined;
     }
-  | { readonly kind: "review"; readonly mine: boolean; readonly maker?: string | undefined }
+  | {
+      readonly kind: "review";
+      readonly may: boolean;
+      readonly label: string;
+      readonly line: string;
+    }
   | {
       readonly kind: "waiting";
       readonly press: string | undefined;
@@ -235,14 +289,19 @@ export type ProductionSlot =
   | { readonly kind: "hidden"; readonly moved: boolean };
 
 /**
- * Where a door to the next release goes (the menu's release mark, *Next release*): while the
- * application has no production, Put live, whose first production is that release, as the
- * doors' words say ("waits for its first production"); else the release's sheet.
+ * Where a door to the next release goes (the menu's release mark, *Next release*): Put live while
+ * the application's first release is still to be made and is not at a review the reader decides,
+ * as the doors' words say ("waits for its first production"); else the release's sheet.
  */
 export function nextReleaseDoor(release: {
   readonly firstProduction: boolean;
+  readonly next?: HqReleaseNext | undefined;
 }): "put-live" | "release" {
-  return release.firstProduction ? "put-live" : "release";
+  if (release.firstProduction) return "put-live";
+  const { next } = release;
+  return next?.word.startsWith("first_") === true && !releaseAct(next, "review_release").allowed
+    ? "put-live"
+    : "release";
 }
 
 /** The slot's words, the same on both doors. */
@@ -284,8 +343,6 @@ export interface ProductionRelease {
   readonly onItsWay: boolean;
   /** Its last release or deploy ended without landing. */
   readonly failed: boolean;
-  /** HQ holds a release's rollout in it, whatever its state: a release reached it. */
-  readonly rolledOut: boolean;
   /**
    * The release on its way is its first: the flow knows production serves nothing yet. Production
    * is still being created then, whatever HQ's ended Put live reads.
@@ -295,7 +352,7 @@ export interface ProductionRelease {
 
 /**
  * Production's release from its flow (`groupFlow`'s production) and HQ's navigation of its release
- * (`projectRelease`: the tag in flight, the last one that failed, whether HQ holds a rollout),
+ * (`projectRelease`: the tag in flight, the last one that failed),
  * never from the platform's state of its services, which a first release's services being created,
  * a cold load or a failed read leaves unknown or absent.
  */
@@ -303,13 +360,11 @@ export function productionReleaseOf(input: {
   readonly production: GroupFlowProduction;
   readonly inFlight: string | null | undefined;
   readonly failed: string | null | undefined;
-  readonly rolledOut: boolean;
 }): ProductionRelease {
   const { production } = input;
   return {
     onItsWay: production.kind === "releasing" || input.inFlight != null,
     failed: production.kind === "deploy-failed" || input.failed != null,
-    rolledOut: input.rolledOut,
     first:
       (production.kind === "releasing" || production.kind === "deploying") &&
       production.stop.state !== "checking" &&
@@ -334,12 +389,9 @@ export function productionRowsOf(
 }
 
 /**
- * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
- * application first, whatever production stands as meanwhile; then, where production is not held,
- * what HQ offers the reader (`ProductionOffer`); else production's own line. The review is the
- * release's own step: once a release is on its way to production, failed there, or HQ holds a
- * rollout of one there, its line says where the release stands, however long HQ's run still reads
- * as waiting for it (HQ keeps an ended Put live's `needs` until the next start).
+ * The one rule for production's slot (`ProductionSlot`), read by both doors: its removal first; then
+ * its first release on its way, the run until it is live however it was let go; then where HQ says
+ * the first release stands; then what HQ offers the reader; else production's own line.
  */
 export function productionSlotOf(input: {
   readonly standing: PutLiveStanding;
@@ -353,10 +405,9 @@ export function productionSlotOf(input: {
   /** Production is said to run outside Mate: its own line stands, with no Put live. */
   readonly outside?: boolean | undefined;
   /** The production the reader does not reach, as HQ names it (`hiddenEnvironments`). */
-  readonly hidden?: { readonly elsewhere?: true | undefined } | undefined;
-  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
-  readonly readerId: string | undefined;
-  /** People's names by Zerops user id, as the member list calls them. */
+  readonly hidden?:
+    | { readonly elsewhere?: true | undefined }
+    | undefined /** People's names by Zerops user id, as the member list calls them. */;
   readonly nameOf: (userId: string) => string | undefined;
   /** HQ removes Production now (its environment's `production_removal` under way). */
   readonly removing?: boolean | undefined;
@@ -366,7 +417,6 @@ export function productionSlotOf(input: {
   const { standing } = input;
   if (input.removing === true) return { kind: "removing" };
   if (input.deleting === true) return { kind: "deleting" };
-  const mine = standing.kind === "review" && standing.by === input.readerId;
   switch (standing.kind) {
     case "going":
       return {
@@ -376,30 +426,12 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
-      // Its first release on its way is still the run: production is being created until it is
-      // live, on the same line with its meter and clock (Karel, 12-20 10:55: nothing swaps in).
-      if (input.production?.onItsWay === true && input.production.first && !input.production.failed)
-        return {
-          kind: "run",
-          step: "releasing",
-          meter: putLiveMeter({ releasing: true }, input.steps),
-          since: standing.startedAt,
-        };
-      // A release on its way, failed or rolled out is production's place, whatever HQ still reads.
-      if (
-        input.production?.onItsWay === true ||
-        input.production?.failed === true ||
-        input.production?.rolledOut === true
-      )
-        return { kind: "place" };
-      // The review is its maker's alone, as the sheet's (`putLiveSheetOf`): anyone else reads whose.
-      return mine
-        ? { kind: "review", mine: true }
-        : {
-            kind: "review",
-            mine: false,
-            maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
-          };
+      return {
+        kind: "review",
+        may: standing.may,
+        label: standing.label,
+        line: standing.line,
+      };
     case "waiting":
       return standing.yours
         ? { kind: "waiting", press: standing.press }
@@ -423,6 +455,20 @@ export function productionSlotOf(input: {
     case "none":
       if (input.hidden !== undefined)
         return { kind: "hidden", moved: input.hidden.elsewhere === true };
+      // Its first release on its way is still the run: production is being created until it is
+      // live, on the same line with its meter and clock (Karel, 12-20 10:55: nothing swaps in).
+      if (
+        standing.startedAt !== undefined &&
+        input.production?.onItsWay === true &&
+        input.production.first &&
+        !input.production.failed
+      )
+        return {
+          kind: "run",
+          step: "releasing",
+          meter: putLiveMeter({ releasing: true }, input.steps),
+          since: standing.startedAt,
+        };
       // A production outside Mate is its own line: it runs there, and its *Change* takes it back.
       if (input.outside === true) return { kind: "place" };
       switch (input.offer.kind) {
@@ -724,8 +770,6 @@ export function putLiveSheetOf(input: {
   readonly reading?: boolean | undefined;
   /** The reader may say production runs elsewhere. */
   readonly elsewhereOffered: boolean;
-  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
-  readonly readerId: string | undefined;
   /** People's names by Zerops user id, as the member list calls them. */
   readonly nameOf: (userId: string) => string | undefined;
   /** The reader's Mate in the project, asked to fix what HQ found; none where they have none here. */
@@ -814,16 +858,12 @@ export function putLiveSheetOf(input: {
   if (input.pressedHere || standing.kind === "going") return view("running");
   switch (standing.kind) {
     case "review":
-      // The review is its maker's alone (HQ's put_live names its maker): anyone else reads whose.
-      return standing.by === input.readerId
+      return standing.may
         ? view("review", {
             press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
+            hold: standing.line,
           })
-        : view("review", {
-            title: waitsForReview(
-              standing.by === undefined ? undefined : input.nameOf(standing.by),
-            ),
-          });
+        : view("review", { title: standing.label, hold: standing.line });
     case "waiting":
       // Its Continue is its maker's alone (HQ's `continueBy`): anyone else reads whose, as a review.
       return standing.yours
@@ -889,10 +929,6 @@ export const waitsForMaker = (maker: string | undefined) =>
 export const waitsToContinue = (maker: string | undefined) =>
   maker === undefined ? "Waits for its maker to continue" : `Waits for ${maker} to continue`;
 
-/** "Waits for Ada's review": whose review a run stopped at, as anyone else reads it. */
-export const waitsForReview = (maker: string | undefined) =>
-  maker === undefined ? "Waits for its maker's review" : `Waits for ${maker}'s review`;
-
 /** A maker HQ names whose name the organization's people do not give. */
 const UNNAMED_MAKER = "Someone";
 
@@ -934,8 +970,11 @@ function releaseReached(steps: ReadonlyArray<RolloutStep>): "live" | "going" | "
 }
 
 /** What stopped a run, on the step it stopped at: HQ's failure in plain words. */
-export const putLiveCause = (failure: HqOperationFailure): string =>
-  operationFailureWords(failure, "put_live");
+export const putLiveCause = (stopped: {
+  readonly line: string;
+  readonly failure?: HqOperationFailure | undefined;
+}): string =>
+  stopped.failure === undefined ? stopped.line : operationFailureWords(stopped.failure, "put_live");
 
 // ---------------------------------------------------------------------------
 // Who it is for, and what the press approves

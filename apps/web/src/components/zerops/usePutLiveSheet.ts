@@ -258,7 +258,7 @@ export function usePutLiveSheet(groupId: string) {
     press.kind === "sending" ||
     (press.kind === "taken" &&
       (standing.kind === "failed"
-        ? standing.failure.at === press.after
+        ? standing.failure?.at === press.after
         : standing.kind === "none" && !placed));
   const quote = {
     creates,
@@ -296,14 +296,13 @@ export function usePutLiveSheet(groupId: string) {
     placed,
     version,
     offered,
-    // HQ's sentence where its Put live verdict refuses the reader: who can, or nothing merged.
-    refusal: offers?.productionRefusal?.reason,
+    // HQ's sentence where it refuses the reader Put live: who can, or nothing merged.
+    refusal: offers?.productionRefusal?.reason ?? reads.refusal,
     shapes: shapes?.length,
     shape,
     hold,
     reading,
     elsewhereOffered: outside.editable === true || gitOffered,
-    readerId: viewer,
     nameOf,
     asker: asker?.name,
     // Never a press over an answer still on its way.
@@ -364,7 +363,7 @@ export function usePutLiveSheet(groupId: string) {
       const trouble = writeTrouble(progress, evidence);
       setPress(
         trouble === null
-          ? { kind: "taken", after: standing.kind === "failed" ? standing.failure.at : undefined }
+          ? { kind: "taken", after: standing.kind === "failed" ? standing.failure?.at : undefined }
           : progress.stage === "uncertain"
             ? { kind: "uncertain", intent, under: standing.kind }
             : {
@@ -386,7 +385,6 @@ export function usePutLiveSheet(groupId: string) {
       setPress({ kind: "uncertain", intent, under: standing.kind });
     }
   };
-  const failure = standing.kind === "failed" ? standing.failure : undefined;
   // HQ's put_live phases before its release are production's own set-up.
   const releasing = (standing.kind === "going" && standing.releasing) || standing.kind === "review";
   const steps = releasing || view.at === "live" ? (production?.release?.steps ?? []) : [];
@@ -437,8 +435,8 @@ export function usePutLiveSheet(groupId: string) {
     mayPress: view.press !== undefined,
     waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
     setup:
-      failure !== undefined
-        ? { state: "failed", cause: putLiveCause(failure) }
+      standing.kind === "failed"
+        ? { state: "failed", cause: putLiveCause(standing) }
         : standing.kind === "going" && !standing.releasing
           ? { state: "now", since: standing.startedAt }
           : view.at === "running" && standing.kind !== "going"

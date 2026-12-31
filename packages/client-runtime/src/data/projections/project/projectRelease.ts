@@ -58,11 +58,6 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
-  /**
-   * HQ holds a release's rollout in Production, whatever its state: a
-   * release reached it, so its first review is past.
-   */
-  readonly rolledOut: boolean;
   readonly says: string | null;
   readonly halves: string | null;
   /**
@@ -97,7 +92,6 @@ const UNREAD: ProjectReleaseRead = {
   inFlight: null,
   suggestion: null,
   failed: null,
-  rolledOut: false,
   says: null,
   halves: null,
   putLiveBy: null,
@@ -166,10 +160,6 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   // offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
   const releases = releasesNow(read, appId);
-  const rolledOut =
-    knownAppDeploys(read, appId)?.environments?.some(
-      (entry) => entry.tier === "production" && "release" in entry && entry.release != null,
-    ) ?? false;
   const structure = knownStructure(read, appId);
   // Production's own creation (`application.places`); a Put live that runs: not stopped,
   // waiting on its maker, or ended at a review.
@@ -181,13 +171,12 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
       ? (operation.madeBy ?? null)
       : null;
   const offer = releases?.releaseOffer;
-  if (offer == null) return { ...UNREAD, rolledOut, putLiveBy };
+  if (offer == null) return { ...UNREAD, putLiveBy };
   const next = releases?.next;
   if (next == null)
     return {
       ...UNREAD,
       known: true,
-      rolledOut,
       putLiveBy,
       refused: true,
       reading: true,
@@ -217,7 +206,6 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     inFlight: next.inFlight,
     suggestion: offer.suggestion,
     failed: failed ? (next.tag ?? null) : null,
-    rolledOut,
     says: offered
       ? [fromRoot ? RELEASE_FROM_ROOT : null, halves].filter(Boolean).join(" · ") || null
       : next.line,
