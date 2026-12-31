@@ -197,7 +197,14 @@ const juno = Effect.gen(function* () {
       if (home !== undefined && holds(home)) resume(Effect.void);
       else waiting.push({ holds, done: () => resume(Effect.void) });
     });
-  return { say, call, words, act, actOn, at, ws, toldHome, told };
+  /** Until the project's list holds a design at `path`; none in ten seconds is none. */
+  const listed = (path: string) =>
+    designs.list.pipe(
+      Stream.filter(({ designs: all }) => all.some((one) => one.path === path)),
+      Stream.runHead,
+      Effect.timeoutOption("10 seconds"),
+    );
+  return { say, call, words, act, actOn, at, ws, toldHome, told, listed };
 });
 
 const layer = Layer.mergeAll(
@@ -249,7 +256,8 @@ it.live(
         { command: `cp -r x ${made}` },
         true,
       );
-      yield* Effect.sleep("1500 millis");
+      // Taken at its call's end, whenever that end is handled.
+      yield* mate.listed("app-designs/design/bench-dawn");
       const there = `${mate.ws}/app-designs/design/bench-dawn/home.html`;
       const atEnd =
         (yield* fs.exists(there)) && (yield* fs.readFileString(there)).includes(">Dawn<");

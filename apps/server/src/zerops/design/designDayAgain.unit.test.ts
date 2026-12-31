@@ -81,11 +81,12 @@ const juno = Effect.gen(function* () {
   const inDesign = `${ws}/app-designs/design/summit/home.html`;
   const inCopy = `${ws}/app-designs/.drawing/c1/design/summit/home.html`;
   /** A turn of c1: its words, then what its commands write, then its end. */
-  const turn = (write: Effect.Effect<void, PlatformError.PlatformError>) =>
+  /** A turn of c1's that writes; `watch`: the watch sees the write before the turn ends, else after. */
+  const turn = (write: Effect.Effect<void, PlatformError.PlatformError>, watch = true) =>
     Effect.gen(function* () {
       yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* write;
-      yield* Effect.sleep("1500 millis");
+      yield* Effect.sleep(watch ? "1500 millis" : "0 millis");
       yield* project.turnEnded("c1");
       yield* Effect.sleep("1000 millis");
     });
@@ -214,54 +215,66 @@ it.live(
   40_000,
 );
 
+/**
+ * DG-KEPTUNTILSAID's play: c1's words and writes while c2 recolours. `watch`: the watch sees each
+ * of c1's writes before its turn ends (as on Linux), else after.
+ */
+const keptUntilSaid = (watch: boolean) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const other = mate.inCopy.replace("/c1/", "/c2/");
+    const read = new Map([
+      ["summit", { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false }],
+    ]);
+    /** c2 colours the mountains in a turn of its own. */
+    const recolours = (hex: string) =>
+      Effect.gen(function* () {
+        yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+        yield* fs.writeFileString(other, DAY.replace("88aacc", hex));
+        yield* Effect.sleep("1500 millis");
+        yield* mate.project.turnEnded("c2");
+        yield* Effect.sleep("1000 millis");
+      });
+    yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+    yield* mate.project.callEnded("c1", read);
+    yield* recolours("aa5533");
+    yield* mate.turn(
+      fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")),
+      watch,
+    );
+    // Words made for a send that is refused: never said.
+    const refused = yield* mate.project.copyFor("c1", ["summit"], false);
+    const next = yield* mate.project.copyFor("c1", ["summit"], false);
+    // While those go, the other colours again and its copy's page is written once more.
+    yield* recolours("2266aa");
+    yield* fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks, high<"));
+    yield* Effect.sleep(watch ? "1500 millis" : "0 millis");
+    yield* mate.project.turnEnded("c1");
+    yield* Effect.sleep("1000 millis");
+    yield* next.said;
+    const after = yield* mate.project
+      .copyFor("c1", ["summit"], false)
+      .pipe(Effect.tap(({ said }) => said));
+    const last = yield* mate.project
+      .copyFor("c1", ["summit"], false)
+      .pipe(Effect.tap(({ said }) => said));
+    return [refused.kept, next.kept, after.kept, last.kept];
+  }).pipe(Effect.scoped);
+
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 ([key, word]) => wasSaid[key] !== word, →                 () => false,
 it.live(
-  "DG-KEPTUNTILSAID: What an agent is to be told of its write stays kept until words carrying it went: words made for a send that never went are made with it again, and what its write lost while the words carrying the first loss were on their way is told at the words after; breaks: an agent whose words were refused, or whose second write set another's colour back while its words went, is never told",
+  "DG-KEPTUNTILSAID: What an agent is to be told of its write stays kept until words carrying it went: words made for a send that never went are made with it again, and what its write lost while the words carrying the first loss were on their way is told at the words after; breaks: an agent whose words were refused, or whose second write set another's colour back while its words went, is never told; with the watch before its turn ends and after, the other's change since its write told as well",
   () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const mate = yield* juno;
-      const other = mate.inCopy.replace("/c1/", "/c2/");
-      const read = new Map([
-        ["summit", { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false }],
-      ]);
-      /** c2 colours the mountains in a turn of its own. */
-      const recolours = (hex: string) =>
-        Effect.gen(function* () {
-          yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
-          yield* fs.writeFileString(other, DAY.replace("88aacc", hex));
-          yield* Effect.sleep("1500 millis");
-          yield* mate.project.turnEnded("c2");
-          yield* Effect.sleep("1000 millis");
-        });
-      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
-      yield* mate.project.callEnded("c1", read);
-      yield* recolours("aa5533");
-      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
-      // Words made for a send that is refused: never said.
-      const refused = yield* mate.project.copyFor("c1", ["summit"], false);
-      const next = yield* mate.project.copyFor("c1", ["summit"], false);
-      // While those go, the other colours again and its copy's page is written once more.
-      yield* recolours("2266aa");
-      yield* fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks, high<"));
-      yield* Effect.sleep("1500 millis");
-      yield* mate.project.turnEnded("c1");
-      yield* Effect.sleep("1000 millis");
-      yield* next.said;
-      const after = yield* mate.project
-        .copyFor("c1", ["summit"], false)
-        .pipe(Effect.tap(({ said }) => said));
-      const last = yield* mate.project
-        .copyFor("c1", ["summit"], false)
-        .pipe(Effect.tap(({ said }) => said));
       const over =
         "On home.html your write changed what another conversation of yours changed there, and yours stands. If you meant to keep theirs, put it back.";
-      assert.deepStrictEqual(
-        [refused.kept, next.kept, after.kept, last.kept],
-        [[over], [over], [over], []],
-      );
-    }).pipe(Effect.scoped, Effect.provide(layer)),
-  60_000,
+      const since =
+        "Another conversation of yours changed home.html since you wrote it. Read it before you write it again.";
+      const wanted = [[over], [over], [since, over], []];
+      assert.deepStrictEqual(yield* Effect.forEach([true, false], keptUntilSaid), [wanted, wanted]);
+    }).pipe(Effect.provide(layer)),
+  90_000,
 );
 
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   (madeThere(step) || →                   (false ||
