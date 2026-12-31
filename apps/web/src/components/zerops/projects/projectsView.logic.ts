@@ -96,6 +96,14 @@ export function overviewKeeps(input: {
 }
 
 /**
+ * Whether a project stands on a card of its own rather than a line under the cards: a Mate is in it,
+ * or something in it waits on the viewer, which only a card says and offers a press for.
+ */
+export function standsOnCard(mates: number, waits: number): boolean {
+  return mates > 0 || waits > 0;
+}
+
+/**
  * Whether a project runs now, as *Working* lists it: a Mate of it whose own conversation moves (its
  * menu row's answer, `GroupFlowMate.working`), or one of whose crews moves by its pulse (its row's
  * `crewWorks`). A crew's pulse spans the moments between its crewmates' turns, so its project stays

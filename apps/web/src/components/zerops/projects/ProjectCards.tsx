@@ -1,5 +1,5 @@
 /**
- * The overview's cards: a card per project with Mates, side by side in a row that scrolls sideways;
+ * The overview's cards: a card per project with Mates or with something that waits, side by side in a row that scrolls sideways;
  * the row fits the window, and a card taller than it scrolls inside.
  *
  * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
@@ -649,7 +649,11 @@ function CardMates<T>({
     // label hugs the first row, whose own padding is its hover's, not air.
     <section
       aria-label="Project Mates"
-      className="mt-4 grid gap-0.5 [&>[data-slot=section-header]]:-mb-0.5 [&>[data-slot=section-header]]:px-1.5"
+      // With no row under it the label hugs nothing: pulled in, it would read as more below (`CardBody`).
+      className={cn(
+        "mt-4 grid gap-0.5 [&>[data-slot=section-header]]:px-1.5",
+        mates.length > 0 ? "[&>[data-slot=section-header]]:-mb-0.5" : "pointer-coarse:pb-2",
+      )}
       data-zerops-step="mates"
     >
       <SectionHeader

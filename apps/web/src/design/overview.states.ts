@@ -27,6 +27,11 @@ export default {
       shows: "known",
     },
     {
+      id: "day-read-ask-no-mate",
+      label: "A colleague asks to read the Production of a project with no Mate",
+      shows: "known",
+    },
+    {
       id: "day-asked",
       label:
         "Everything people and Mates want of you: your failed release, a crewmate's question, a task for your stopped Mate, a release and a merge asked by name",

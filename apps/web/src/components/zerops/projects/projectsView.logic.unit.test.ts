@@ -10,6 +10,7 @@ import {
   overviewDoor,
   overviewFilterTabs,
   parseProjectsSearch,
+  standsOnCard,
 } from "./projectsView.logic";
 
 type Input = Parameters<typeof groupFlowInputOf>[0];
@@ -65,4 +66,11 @@ it("ARR-COUNTWAITS: The menu and Overview count zero only after HQ lists everyth
     store.close();
     registry.dispose();
   }
+});
+
+// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts | return mates > 0 || waits > 0; → return mates > 0;
+it("ARR-WAITINGPROJECT: a project without a Mate stands on a card while something in it waits on the viewer, and as a line otherwise; breaks: a colleague asks for access to the Stage of a project with no Mate, Needs you counts it, and no row says what waits", () => {
+  expect(standsOnCard(0, 1)).toBe(true);
+  expect(standsOnCard(0, 0)).toBe(false);
+  expect(standsOnCard(1, 0)).toBe(true);
 });

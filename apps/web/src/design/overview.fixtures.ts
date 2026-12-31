@@ -770,6 +770,11 @@ export const overviewFixtures = {
   "day-colleagues": overviewDay(COLLEAGUES_ONLY),
   "day-github": overviewDay(GITHUB_OFF),
   "day-read-ask": overviewDay(ONE_PROJECT, "", [READ_ASK]),
+  "day-read-ask-no-mate": overviewDay(
+    ONE_PROJECT.map((project) => ({ ...project, mates: [], changes: [] })),
+    "",
+    [READ_ASK],
+  ),
   "day-asked": overviewDay(ASKED_DAY),
   "day-hq-silent": hqSilent(overviewDay(BUSY_DAY)),
   "day-answered": answeredLater(BUSY_DAY, BUSY_MERGED, 4_000),

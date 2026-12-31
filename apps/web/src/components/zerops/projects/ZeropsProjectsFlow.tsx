@@ -1,7 +1,8 @@
 /**
  * The overview (round 5, "Mate Clean Overview"): a card per project with Mates, in a grid —
  * its name and address, its Mates, a release ready to go and production's one line
- * (`ProjectCards`); then the projects without a Mate as lines, each its name and production's
+ * (`ProjectCards`), as is one without a Mate while something in it waits on the viewer; then the
+ * other projects without a Mate as lines, each its name and production's
  * line; the containers no project holds as one folded group; and the organization's HQ as the
  * quiet line at the end.
  *
@@ -28,7 +29,7 @@ import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
 import type { NeedsYouEntry } from "~/zerops/waiting.logic";
 import type { HandOverMate, OpenMateIn } from "./NeedsYouWait";
-import type { UngroupedRow } from "./projectsView.logic";
+import { standsOnCard, type UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
 /** One group as the page lays it out: its flow and the carriers the slots draw. */
@@ -262,6 +263,8 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
   // With nothing drawn, why: placement still on its way says so once it takes a beat — never on a
   // quick reload — and HQ's trouble says so at once, with HQ's card.
   const empty = groups.length === 0 && containers.length === 0;
+  const onCard = (entry: ProjectsFlowGroup<T>) =>
+    standsOnCard(entry.flow.mates.length, props.cardWaits?.(entry).length ?? 0);
 
   return (
     <div
@@ -282,15 +285,8 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
           {props.hqCard}
         </>
       )}
-      <ProjectCards
-        focusGroup={focusGroup}
-        groups={groups.filter((entry) => entry.flow.mates.length > 0)}
-        props={props}
-      />
-      <OtherProjects
-        groups={groups.filter((entry) => entry.flow.mates.length === 0)}
-        props={props}
-      />
+      <ProjectCards focusGroup={focusGroup} groups={groups.filter(onCard)} props={props} />
+      <OtherProjects groups={groups.filter((entry) => !onCard(entry))} props={props} />
       <OtherContainers props={props} rows={containers} />
     </div>
   );
