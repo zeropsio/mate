@@ -155,7 +155,7 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
 });
 
 // witness: packages/client-runtime/src/zerops/designHands.ts | item.step === "edit" || (item.step === "command" && WRITES.test(callWords(item))); → item.step === "edit";
-it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen yet is its Mate's hand with no screen where its message pointed at the design", () => {
+it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn whose message pointed at the design but whose calls named nothing of it is no hand there", () => {
   const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
     itemRow(
       callItem(runId, ordinal, {
@@ -188,7 +188,6 @@ it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's han
   ).toEqual([
     { name: "Your Mate", screen: "cart.html", writing: true, looking: false },
     { name: "Home · V2", screen: "home.html", writing: false, looking: true },
-    { name: "Ana", screen: null, writing: false, looking: false },
   ]);
 });
 
@@ -258,7 +257,7 @@ it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work s
 });
 
 // witness: packages/client-runtime/src/zerops/designHands.ts | if (!here) continue; → if (here === undefined) continue;
-it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own writes; before its first, the design its task names, else the one its turn wrote in, else the one its message pointed at; where none says, on no design; a task that only says Draw <design> <page> is named by its page; breaks: three subagents drawing Night market wait on Kiln days", () => {
+it("PJ-DESIGNWHERE: A hand stands only on the design its calls work in: by its own writes; before its first, the design its own calls read or looked at, else the one its turn wrote in; a turn none of whose calls touched the design is on none, though its message was sent beside it; a task that only says Draw <design> <page> is named by its page; breaks: three subagents drawing Night market wait on Kiln days, or a Mate asked something else beside the canvas stands in its bar while it searches the web", () => {
   const kiln = { ...key, path: "app/design/kiln-days" };
   const night = { ...key, path: "app/design/night-market" };
   const state = held([
@@ -285,17 +284,37 @@ it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own wri
     { name: "Stalls", screen: "stalls.html" },
     { name: "Find us", screen: null },
   ]);
-  // Before any write, the turn stands where its message pointed; with no pointer, nowhere.
-  const asked = held([
+  // Asked beside Kiln days about something else: the turn searches the web and runs a command,
+  // and is on no design; once a call of it reads a page of Kiln days, it is there.
+  const rows = [
     rowOf("mine", "mine/r/1"),
-    itemRow(personItem("mine/r/1", 1, "Warmer, please\n\nDesign: app/design/kiln-days")),
-    rowOf("crew", "crew/r/1"),
-    itemRow(workItem("crew/r/1", 1, { work: "w-x", title: "Look around" })),
+    itemRow(
+      personItem("mine/r/1", 1, "What do other lodges charge?\n\nDesign: app/design/kiln-days"),
+    ),
+    itemRow(
+      callItem("mine/r/1", 2, { step: "web", tool: { name: "WebSearch" }, input: "lodge prices" }),
+    ),
+    itemRow(
+      callItem("mine/r/1", 3, {
+        state: "running",
+        shows: { command: "curl -s https://example.com" },
+      }),
+    ),
+  ];
+  const names = (more: ReadonlyArray<Row>, at: typeof key) =>
+    mateDesignHands.derive(readsOfState(held([...rows, ...more])), at).map(({ name }) => name);
+  const read = itemRow(
+    callItem("mine/r/1", 4, {
+      step: "read",
+      tool: { name: "Read" },
+      input: "/var/www/app/design/kiln-days/home.html",
+    }),
+  );
+  expect([names([], kiln), names([read], kiln), names([read], night)]).toEqual([
+    [],
+    ["Your Mate"],
+    [],
   ]);
-  const names = (at: typeof key) =>
-    mateDesignHands.derive(readsOfState(asked), at).map(({ name }) => name);
-  expect(names(kiln)).toEqual(["Your Mate"]);
-  expect(names(night)).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/designHands.ts | helper === null && ((row.state.kind === "working" && row.state.waitsOnHelpers) || helping), → helper === null && row.state.kind === "working" && row.state.waitsOnHelpers,
@@ -339,6 +358,15 @@ it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wher
   const turn = [
     rowOf("mine", "mine/r/1"),
     itemRow(workItem("mine/r/1", 1, { work: "w-home", title: "Draw checkout Home" })),
+    // It read its page first: it works in the design.
+    itemRow(
+      callItem("mine/r/1", 3, {
+        step: "read",
+        tool: { name: "Read" },
+        input: "/var/www/app/design/checkout/home.html",
+        by: { kind: "helper" as const, helperId: "w-home" },
+      }),
+    ),
   ];
   expect(steps([...turn, read("running")])).toEqual([{ by: "subagent", step: "read" }]);
   expect(steps([...turn, read("done")])).toEqual([{ by: "subagent", step: null }]);

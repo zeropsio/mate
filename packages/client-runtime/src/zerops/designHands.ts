@@ -68,13 +68,6 @@ const folderWords = (folder: string): string =>
     .trim()
     .toLowerCase();
 
-/** Words as a match reads them: lower case, every run of other characters one space. */
-const plainWords = (words: string): string =>
-  ` ${words
-    .toLowerCase()
-    .replace(/[^\p{L}\d]+/gu, " ")
-    .trim()} `;
-
 /** The designs a call names, in the order its paths and screen addresses stand: `design/<name>`. */
 export function designFoldersNamed(words: string): ReadonlyArray<string> {
   const named: Array<{ at: number; folder: string }> = [];
@@ -97,29 +90,26 @@ export function designFoldersNamed(words: string): ReadonlyArray<string> {
 export interface HandClues {
   /** The designs its own calls wrote in so far: only growing while it works. */
   readonly wrote: ReadonlySet<string>;
-  /** A subagent's task, in its words ("Draw Night market Home"); null for a turn's own writer. */
-  readonly task: string | null;
+  /** The designs its own calls named so far, a read or a look too. */
+  readonly touched: ReadonlySet<string>;
   /** The designs its turn's calls wrote in, whoever of the turn made them. */
   readonly turnWrote: ReadonlySet<string>;
-  /** The design the message its turn answers pointed at (its `Design:` line). */
-  readonly pointed: string | null;
 }
 
 /**
  * Whether a hand works in this design: the one answer every mark of it reads (pointer, plate, the
- * corner's face and its Stop). Its own writes say, every design it wrote in until it ends (a read
- * elsewhere, a look at other designs, takes it out of none); before its first, the task it was
- * started for where that names the design, else the designs its turn wrote in, else the one its
- * message pointed at. Where none says, it works in no design a canvas shows.
+ * corner's face and its Stop), and only by its calls. Its own writes say, every design it wrote in
+ * until it ends (a read elsewhere, a look at other designs, takes it out of none); before its first,
+ * the one its own calls read or looked at, else the designs its turn wrote in. A turn none of whose
+ * calls touched the design (a question asked beside it about something else, a task whose words
+ * name it) works in no design a canvas shows.
  */
 export function handIsIn(path: string, clues: HandClues): boolean {
   const folder = designFolderOf(path);
   if (folder === null) return false;
   if (clues.wrote.size > 0) return clues.wrote.has(folder);
-  if (clues.task !== null && plainWords(clues.task).includes(` ${folderWords(folder)} `))
-    return true;
-  if (clues.turnWrote.size > 0) return clues.turnWrote.has(folder);
-  return clues.pointed === folder;
+  if (clues.touched.has(folder)) return true;
+  return clues.turnWrote.has(folder);
 }
 
 /** A shell command that writes: a redirect, a copy, a move, an edit in place, a script it runs. */
@@ -328,17 +318,11 @@ export function designWriters({
   };
   // A subagent that ended is no hand any more, though its turn runs on.
   const ended = new Set<string>();
-  // Which run each subagent serves, the design each run's message pointed at.
+  // Which run each subagent serves.
   const helperRun = new Map<string, string>();
-  const pointed = new Map<string, string>();
   for (const item of items) {
     if (item.kind === "work" && item.workKind === "helper" && item.runId !== null)
       helperRun.set(item.work, item.runId);
-    if (item.kind === "person" && item.runId !== null) {
-      const design = /^Design: (.+)$/mu.exec(item.text)?.[1];
-      const folder = design === undefined ? null : designFolderOf(design.trim());
-      if (folder !== null) pointed.set(item.runId, folder);
-    }
   }
   // The ones their agent can stop alone, by the item that says so.
   const alone = new Map<string, string>();
@@ -367,6 +351,7 @@ export function designWriters({
   }
   // The designs each writer's calls wrote in, and each run's (whoever of it wrote): only growing.
   const wrote = new Map<string, Set<string>>();
+  const namedBy = new Map<string, Set<string>>();
   const runWrote = new Map<string, Set<string>>();
   const add = (sets: Map<string, Set<string>>, key: string, folder: string) =>
     sets.set(key, (sets.get(key) ?? new Set()).add(folder));
@@ -386,6 +371,8 @@ export function designWriters({
         add(runWrote, item.runId, folder);
         if (writer !== "" || item.runId === row.activeRunId) add(wrote, writer, folder);
       }
+    if (writer !== "" || item.runId === row.activeRunId)
+      for (const folder of designFoldersNamed(callWords(item))) add(namedBy, writer, folder);
     if (writer !== "" && ended.has(writer)) continue;
     // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
     if (writer === "" && item.runId !== row.activeRunId) continue;
@@ -425,9 +412,8 @@ export function designWriters({
       (drewHere && writer === "") ||
       handIsIn(path, {
         wrote: wrote.get(writer) ?? NONE,
-        task: helper?.words ?? null,
+        touched: namedBy.get(writer) ?? NONE,
         turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
-        pointed: run === null ? null : (pointed.get(run) ?? null),
       });
     if (!here) continue;
     writers.push({
