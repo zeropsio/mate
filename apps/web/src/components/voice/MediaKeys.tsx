@@ -4,6 +4,7 @@
  * calls go to OpenAI only, videos to OpenRouter only. Only who gave a key widens what it pays for;
  * anybody who may remove it may narrow it. Its press asks HQ, which tries a key before it keeps it.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { type ReactNode, useState } from "react";
 
 import { SettingsGroup, SettingsRow } from "~/components/settings/settingsLayout";
@@ -94,7 +95,7 @@ function ProviderKey({
         }
         description={
           key === undefined ? (
-            "None"
+            `For ${listWords(uses.map((use) => USE_WORDS[use].toLowerCase()))}`
           ) : key.trouble !== undefined ? (
             <Failure cause={key.trouble} size="line" />
           ) : key.giver.me ? (
