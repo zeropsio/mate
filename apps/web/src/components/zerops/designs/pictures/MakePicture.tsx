@@ -6,7 +6,9 @@
  *
  * Where the Mate makes pictures and videos on a key itself (`made`), those rows stand in a group of
  * their own, under the key that pays, and open the make card under this press: the key does what
- * this conversation's agent would be asked for, with no turn, so its rows give way to them.
+ * this conversation's agent would be asked for, with no turn, so its rows give way to them. Where
+ * another of the Mate's agents makes them too, for one ask, one of the two lists stands, said once
+ * by who makes it, and the other is one press away, as a call's key is.
  */
 import { ImagePlusIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -106,6 +108,8 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const [card, setCard] = useState<{ kind: CardKind; act: CardAct } | null>(
     made?.shown === undefined ? null : { kind: made.shown.kind, act: made.shown.act },
   );
+  // Where both a key and another agent make the Mate's pictures, the one the person turned to.
+  const [chosen, setChosen] = useState<"key" | "agent" | null>(null);
   // A failed box's Try again chose the box: its card opens here, asked before or after this came.
   useEffect(() => {
     const open = () => {
@@ -155,6 +159,30 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
     groups.set(key, { route, acts: [...group.acts, act] });
   }
   const signIn = host.agent?.signIn;
+  const keyPays = pictureOffer !== null && pictureOffer.payer !== null;
+  const keyWords = !keyPays
+    ? "a key"
+    : pictureOffer.payer === "own"
+      ? "your key"
+      : `${pictureOffer.organization}’s key`;
+  const keyRows = made !== undefined && madeRows.length > 0;
+  // Another of the Mate's agents, for one ask, that makes what the key makes too.
+  const drawer = keyRows
+    ? ([...groups.values()].flatMap(({ route, acts: rows }) =>
+        (route.kind === "with" || route.kind === "blocked") &&
+        rows.some((act) => KEY_MAKES.has(act.id))
+          ? [route.drawer]
+          : [],
+      )[0] ?? null)
+    : null;
+  // Two make the same pictures: one list, said once by who makes it, the other a press away. The
+  // key first where it pays, as it is with no turn; else the agent that can now.
+  const source = drawer === null ? null : (chosen ?? (keyPays ? "key" : "agent"));
+  const shownGroups = [...groups.entries()]
+    .filter(
+      ([, { route }]) => source !== "key" || (route.kind !== "with" && route.kind !== "blocked"),
+    )
+    .toSorted(([a], [b]) => Number(a !== "") - Number(b !== ""));
   return (
     <Menu>
       <Tooltip>
@@ -171,52 +199,56 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       </Tooltip>
       <MenuPopup align="end" side="bottom">
         {/* What this conversation's agent does stands first; others' and the sign-in after. */}
-        {[...groups.entries()]
-          .toSorted(([a], [b]) => Number(a !== "") - Number(b !== ""))
-          .map(([key, { route, acts: rows }], index) => (
-            <MenuGroup key={key}>
-              {index === 0 ? null : <MenuSeparator />}
-              {route.kind === "here" ? null : (
-                <MenuGroupLabel>
-                  {route.kind === "with"
-                    ? `${route.drawer.name} draws these, for this one ask`
-                    : route.kind === "blocked"
-                      ? `${route.drawer.name} draws these, in a conversation of its own`
-                      : "No agent of this Mate makes pictures"}
-                </MenuGroupLabel>
-              )}
-              {route.kind === "sign-in"
-                ? PICTURE_SIGN_INS.map((agent) => (
-                    <MenuItem
-                      disabled={signIn === undefined}
-                      key={agent}
-                      onClick={() => signIn?.(agent)}
-                    >
-                      {`Sign in ${SIGN_IN_NAMES[agent]}`}
-                    </MenuItem>
-                  ))
-                : rows.map((act) => (
-                    <MenuItem key={act.id} onClick={() => act.run(store, host)}>
-                      {act.name}
-                    </MenuItem>
-                  ))}
-            </MenuGroup>
-          ))}
-        {made === undefined || madeRows.length === 0 ? null : (
+        {shownGroups.map(([key, { route, acts: rows }], index) => (
+          <MenuGroup key={key}>
+            {index === 0 ? null : <MenuSeparator />}
+            {route.kind === "here" ? null : (
+              <MenuGroupLabel>
+                {route.kind === "with"
+                  ? `${route.drawer.name} draws these, for this one ask`
+                  : route.kind === "blocked"
+                    ? `${route.drawer.name} draws these, in a conversation of its own`
+                    : "No agent of this Mate makes pictures"}
+              </MenuGroupLabel>
+            )}
+            {route.kind === "sign-in"
+              ? PICTURE_SIGN_INS.map((agent) => (
+                  <MenuItem
+                    disabled={signIn === undefined}
+                    key={agent}
+                    onClick={() => signIn?.(agent)}
+                  >
+                    {`Sign in ${SIGN_IN_NAMES[agent]}`}
+                  </MenuItem>
+                ))
+              : rows.map((act) => (
+                  <MenuItem key={act.id} onClick={() => act.run(store, host)}>
+                    {act.name}
+                  </MenuItem>
+                ))}
+          </MenuGroup>
+        ))}
+        {!keyRows || source === "agent" ? null : (
           <MenuGroup>
-            {groups.size === 0 ? null : <MenuSeparator />}
-            <MenuGroupLabel>
-              {pictureOffer === null || pictureOffer.payer === null
-                ? "On a key"
-                : pictureOffer.payer === "own"
-                  ? "On your key"
-                  : `On ${pictureOffer.organization}’s key`}
-            </MenuGroupLabel>
+            {shownGroups.length === 0 ? null : <MenuSeparator />}
+            <MenuGroupLabel>{`On ${keyWords}`}</MenuGroupLabel>
             {madeRows.map((row) => (
               <MenuItem key={`${row.kind}-${row.act}`} onClick={() => setCard(row)}>
                 {`${madeTitle(row.kind, row.act)}…`}
               </MenuItem>
             ))}
+          </MenuGroup>
+        )}
+        {drawer === null ? null : (
+          <MenuGroup>
+            <MenuSeparator />
+            {/* The list changes in place: the menu stays open on the other's rows. */}
+            <MenuItem
+              closeOnClick={false}
+              onClick={() => setChosen(source === "key" ? "agent" : "key")}
+            >
+              {source === "key" ? `Ask ${drawer.name} instead` : `Use ${keyWords} instead`}
+            </MenuItem>
           </MenuGroup>
         )}
       </MenuPopup>
