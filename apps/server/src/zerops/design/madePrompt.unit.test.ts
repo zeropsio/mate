@@ -1,5 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
+import { wordsOfPicture } from "@t3tools/shared/design/pictures";
+
+import { madeName } from "./designMakes.ts";
 import { MADE_WORDS_MOST, madePrompt, madeSaid, promptTooLong, wordsNeeded } from "./madePrompt.ts";
 
 // witness: apps/server/src/zerops/design/madePrompt.ts |   if (words.trim() === "") return act === "change" ? "" : instruction; →   if (words.trim() === "") return "";
@@ -34,4 +37,7 @@ it("DG-MADE-ASKS: A picture's act is asked of the provider by its own instructio
   expect(madeSaid("cutout", "", "assets/egret.jpg")).toBe("egret cutout");
   expect(madeSaid("wider", "", "assets/a-fern-1a2b3c4d.webp")).toBe("a fern wider");
   expect(madeSaid("another", words, "assets/egret.jpg")).toBe(words);
+  // Read without the file's own letters, an id of digits alone too (one in forty).
+  for (const id of ["1a2b3c4d-0000-4000-8000-000000000000", "12345678-9012-4345-8678-901234567890"])
+    expect(wordsOfPicture(`${madeName("A fern", "picture", id)}.webp`), id).toBe("a fern");
 });

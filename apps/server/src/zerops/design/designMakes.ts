@@ -120,9 +120,12 @@ const EARLY_ENDS = 32;
 
 /**
  * A file's name from what its make is called (`madeSaid`): `assets/a-fern-on-a-windowsill-1a2b3c4d`.
- * The id's eight letters are the file's alone: a person reads it without them (`wordsOfPicture`).
+ * The id's eight letters are the file's alone: a person reads it without them (`wordsOfPicture`),
+ * which knows them by a letter among them, so eight digits (one id in forty) end in an `f`.
  */
 export const madeName = (said: string, kind: MadeKind, id: string): string => {
+  const short = id.slice(0, 8);
+  const tail = /[a-f]/u.test(short) ? short : `${short.slice(0, 7)}f`;
   const slug = said
     .toLowerCase()
     .normalize("NFKD")
@@ -131,7 +134,7 @@ export const madeName = (said: string, kind: MadeKind, id: string): string => {
     .split("-")
     .slice(0, 6)
     .join("-");
-  return `assets/${slug === "" ? kind : slug}-${id.slice(0, 8)}`;
+  return `assets/${slug === "" ? kind : slug}-${tail}`;
 };
 
 const PlaceJson = Schema.fromJsonString(

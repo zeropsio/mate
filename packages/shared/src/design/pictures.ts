@@ -44,14 +44,15 @@ export function pictureTargetOf(node: ScreenNode): PictureTarget | null {
 
 /**
  * A picture's file in a person's words: `assets/my-cake.jpg` → `my cake`. A made picture's file
- * ends in its make's eight letters (`a-fern-1a2b3c4d.webp`, `madeName`): they are the file's, not
- * words, and are left out.
+ * ends in its make's eight letters, one of them at least a to f (`a-fern-1a2b3c4d.webp`,
+ * `madeName`): they are the file's, not words, and are left out. Eight digits are a person's own
+ * (a date) and stay.
  */
 export const wordsOfPicture = (file: string): string =>
   file
     .replace(/^.*\//u, "")
     .replace(/\.[^.]+$/u, "")
-    .replace(/-[0-9a-f]{8}$/u, "")
+    .replace(/-(?=\d*[a-f])[0-9a-f]{8}$/u, "")
     .replace(/[-_\s]+/gu, " ")
     .trim();
 

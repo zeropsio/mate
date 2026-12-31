@@ -111,7 +111,7 @@ const delivery = (made: Partial<MadeDelivery> = {}): MadeDelivery => ({
   state: "made",
   kind: "picture",
   design: DESIGN,
-  file: "assets/a-fern-on-a-sunlit-windowsill-00000000",
+  file: "assets/a-fern-on-a-sunlit-windowsill-0000000f",
   place: JSON.stringify({ screen: "home.html", element: "d_box", by: ANA }),
   ...made,
 });
@@ -202,7 +202,7 @@ it.effect(
       yield* TestClock.adjust("21 seconds");
       yield* Effect.yieldNow;
       assert.deepStrictEqual(designs.placed, [
-        { element: "d_box", file: "assets/a-fern-on-a-sunlit-windowsill-00000000.webp" },
+        { element: "d_box", file: "assets/a-fern-on-a-sunlit-windowsill-0000000f.webp" },
       ]);
       yield* Fiber.interrupt(open);
       yield* Fiber.interrupt(taken);
@@ -224,7 +224,7 @@ it.effect(
               act: "new",
               state: "making",
               design: DESIGN,
-              file: "assets/a-fern-on-a-sunlit-windowsill-00000000",
+              file: "assets/a-fern-on-a-sunlit-windowsill-0000000f",
               place: JSON.stringify({ screen: "home.html", element: "d_box", by: ANA }),
               price: 0.04,
               askedAt: "2026-12-30T18:00:00Z",
