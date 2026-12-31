@@ -22,6 +22,7 @@ import {
   type ModelSelection,
   ProviderDriverKind,
   type ProviderInstanceId,
+  recordedPersonId,
   type ServerProvider,
   type ScopedProjectRef,
   type ScopedThreadRef,
@@ -1295,7 +1296,7 @@ export function wordsBackOffer(input: {
   const items = input.back.filter(
     ({ kept, taken, saidAgain, messageId }) =>
       kept !== undefined &&
-      kept.author === input.viewer &&
+      recordedPersonId(kept.author) === input.viewer &&
       taken !== true &&
       saidAgain !== true &&
       !input.inBox.includes(messageId),

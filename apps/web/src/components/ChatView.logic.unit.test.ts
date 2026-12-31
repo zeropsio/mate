@@ -326,11 +326,12 @@ const cameBack = (
   attachments: [],
   runId: `run-${messageId}`,
   itemId: `item-${messageId}`,
-  kept: { author: "ana", ...kept },
+  // As the Mate records it: her session's subject, never the bare id the page knows her by.
+  kept: { author: "zerops-user:ana", ...kept },
   ...more,
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |       kept.author === input.viewer && → true &&
+// witness: apps/web/src/components/ChatView.logic.ts |       recordedPersonId(kept.author) === input.viewer && → true &&
 it("E4.1: A message a Mate keeps for its author fills only the empty box of the page that itself stopped or sent it; everywhere else, after a reload and where another person stopped it, its author alone is offered it with what brought it back; breaks: Ben stops Ana's words and her phone never learns of them, or they appear in her box unasked", () => {
   const marks = (
     ids: ReadonlyArray<string>,
