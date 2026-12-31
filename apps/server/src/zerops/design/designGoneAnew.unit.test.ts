@@ -240,13 +240,14 @@ it.live(
 );
 
 /** B: c1 adds a line to plans.html, c2 takes the page away; C: c1 moves home.html on, c3 writes it from memory. */
-/** Until `holds` says so, however busy it is here; twenty seconds at most. */
+/** Until `holds` says so, however busy it is here; twenty seconds at most, then the case fails. */
 const until = (holds: Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem>) =>
   Effect.gen(function* () {
     for (let look = 0; look < 400; look += 1) {
       if (yield* holds.pipe(Effect.orElseSucceed(() => false))) return;
       yield* Effect.sleep("50 millis");
     }
+    return yield* Effect.die(new Error("what the case waits for never held"));
   });
 
 /** Whether Shop's record holds `file` as a page now: what was taken in, not the disk. */
@@ -276,6 +277,13 @@ const playOther = (kind: "B" | "C", first: "move" | "write" = "move") =>
         yield* Effect.sleep("600 millis");
       });
     const inDesign = (file: string) => recordHolds(mate.design, file);
+    // Its call ends, as an agent's `mv` or write ends on a Mate: what it did in its copy is taken
+    // then, whether a watch saw it before or not (one armed late misses it).
+    const callEnded = (c: string, named: ReadonlyArray<string>) =>
+      mate.project.callEnded(
+        c,
+        new Map([["shop", { named, whole: [], wholeAny: false, part: [], partAny: false }]]),
+      );
     if (kind === "B") {
       yield* words("c1");
       const text = yield* fs.readFileString(`${mate.copyOf("c1")}/plans.html`);
@@ -297,11 +305,9 @@ const playOther = (kind: "B" | "C", first: "move" | "write" = "move") =>
       const memory = yield* fs.readFileString(`${mate.copyOf("c3")}/home.html`);
       yield* words("c1");
       yield* put("c3", "home.html", memory.replace("</h1>", "</h1>\n<p>Memory</p>"));
-      yield* until(
-        Effect.map(fs.readFileString(`${mate.design}/home.html`), (now) => now.includes("Memory")),
-      );
+      yield* callEnded("c3", ["home.html"]);
       yield* fs.rename(`${mate.copyOf("c1")}/home.html`, `${mate.copyOf("c1")}/pJuno7.html`);
-      yield* until(inDesign("pJuno7.html"));
+      yield* callEnded("c1", ["home.html", "pJuno7.html"]);
       yield* mate.project.turnEnded("c3");
       yield* mate.project.turnEnded("c1");
     } else {
@@ -309,14 +315,10 @@ const playOther = (kind: "B" | "C", first: "move" | "write" = "move") =>
       const memory = yield* fs.readFileString(`${mate.copyOf("c3")}/home.html`);
       yield* words("c1");
       yield* fs.rename(`${mate.copyOf("c1")}/home.html`, `${mate.copyOf("c1")}/pJuno7.html`);
-      yield* until(
-        Effect.all([inDesign("pJuno7.html"), inDesign("home.html")]).pipe(
-          Effect.map(([moved, left]) => moved && !left),
-        ),
-      );
+      yield* callEnded("c1", ["home.html", "pJuno7.html"]);
       yield* put("c3", "home.html", memory.replace("</h1>", "</h1>\n<p>Memory</p>"));
+      yield* callEnded("c3", ["home.html"]);
       yield* mate.project.turnEnded("c3");
-      yield* until(inDesign("home.html"));
       yield* mate.project.turnEnded("c1");
     }
     yield* Effect.sleep("1200 millis");
