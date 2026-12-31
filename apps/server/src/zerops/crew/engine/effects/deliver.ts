@@ -30,11 +30,14 @@ export interface DeliverPayload {
   /** The person, or the run's starter, the command acts for. */
   readonly principal: Principal;
   readonly command: Command;
+  /** A `Send`'s words for the turn the conversation is at, where that takes them (`askJoins`). */
+  readonly into?: CrewAskInto;
 }
 
 export type DeliverValue = Omit<Extract<CommandResult, { readonly _tag: "Accepted" }>, "_tag">;
 
-import { deliveryCommandId } from "../command.ts";
+import { askJoins, type ConversationState } from "../askJoins.ts";
+import { type CrewAskInto, deliveryCommandId } from "../command.ts";
 
 export { deliveryCommandId } from "../command.ts";
 
@@ -42,6 +45,25 @@ export { deliveryCommandId } from "../command.ts";
 const NO_CONVERSATION = "the delivery names no conversation";
 
 const isConversationId = Schema.is(ConversationId);
+
+/** The question as words into the running turn; none where that takes none. */
+const joining = (
+  { command, principal }: DeliverPayload,
+  into: CrewAskInto,
+  state: ConversationState,
+): Command | undefined => {
+  const attachments = command._tag === "Send" ? (command.attachments ?? []) : [];
+  const runId = askJoins(state, principal, attachments.length);
+  return runId === undefined
+    ? undefined
+    : {
+        _tag: "Steer",
+        runId,
+        text: into.text,
+        context: [into.context],
+        ...(attachments.length === 0 ? {} : { attachments }),
+      };
+};
 
 export const makeDeliver = Effect.gen(function* () {
   const conversations = yield* Conversations;
@@ -56,12 +78,24 @@ export const makeDeliver = Effect.gen(function* () {
             outcome: { kind: "failed", reason: NO_CONVERSATION, refused: true },
           } satisfies HandlerResult;
         }
-        const result = yield* conversations.tell({
-          commandId: CommandId.make(deliveryCommandId(row.effectId)),
-          conversationId: payload.conversationId,
-          principal: payload.principal,
-          command: payload.command,
-        });
+        const tell = (commandId: CommandId, command: Command) =>
+          conversations.tell({
+            commandId,
+            conversationId: payload.conversationId,
+            principal: payload.principal,
+            command,
+          });
+        const commandId = deliveryCommandId(row.effectId);
+        const joins =
+          payload.into === undefined
+            ? undefined
+            : joining(payload, payload.into, yield* conversations.state(payload.conversationId));
+        const first = yield* tell(commandId, joins ?? payload.command);
+        // The turn ended meanwhile: the question starts one of its own.
+        const result =
+          joins !== undefined && first._tag === "Rejected"
+            ? yield* tell(CommandId.make(`${commandId}:own-turn`), payload.command)
+            : first;
         if (result._tag === "Rejected") {
           return {
             _tag: "Done",

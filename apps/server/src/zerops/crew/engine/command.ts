@@ -302,6 +302,12 @@ export interface CrewEffectDraft {
   readonly payload: CrewEffectPayload;
 }
 
+/** A question of the crew's in the words of a turn already going: what is drawn, and what else the agent hears. */
+export interface CrewAskInto {
+  readonly text: string;
+  readonly context: string;
+}
+
 /** What a delivery tells a conversation, as the engine's internal API takes it. */
 export type DeliverCommand =
   | {
@@ -324,6 +330,11 @@ export type DeliverCommand =
        * works on that Draft, which the delivery names in the Mate's application.
        */
       readonly about?: number;
+      /**
+       * A question a crewmate waits on its Mate with: the words that join the turn the Mate is at,
+       * where it takes them (`askJoins`). Otherwise the card starts a turn of its own.
+       */
+      readonly into?: CrewAskInto;
     }
   | { readonly _tag: "Stop"; readonly runId: RunId | null }
   | (RotateSession & {

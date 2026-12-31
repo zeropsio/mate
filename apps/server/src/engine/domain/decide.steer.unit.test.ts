@@ -90,6 +90,23 @@ it("ED100: A message sent while the Mate works asks its agent to answer it in wo
   });
 });
 
+// witness: apps/server/src/engine/domain/decide.steer.ts | crew: b.envelope.principal.kind === "crew", → crew: false,
+it("ED-CREWSTEER: What a crew sends into a running turn is told to its agent as the crew's, never as the person's to answer in the chat; breaks: a crewmate or a Mate writes its answer to a person who asked nothing", () => {
+  const scene = play([
+    ...runningWithSteer,
+    {
+      command: { _tag: "Steer", runId: r(1), text: "Copy the logs." },
+      by: { kind: "crew", startedBy: "ana" },
+    },
+  ]);
+  const { text } = scene.effects[0]!.payload as { readonly text: string };
+  expect([
+    text.startsWith("Copy the logs."),
+    text.includes("Your crew sent this"),
+    text.includes("The person sent this"),
+  ]).toEqual([true, true, false]);
+});
+
 // witness: apps/server/src/engine/domain/decide.steer.ts | (attachments.length > 0 && session.capabilities.steerAttachments !== true) → (attachments.length > 0 && session.capabilities.steerAttachments === false)
 it("ED101: Steer is refused where the driver cannot steer, with pictures where the driver takes words only, into a queued or unknown run, in an archived conversation, and from the engine itself", () => {
   const refused = (scene: ReturnType<typeof play>, reason: string) =>

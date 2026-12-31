@@ -63,6 +63,7 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   const told = (item: ItemId) =>
     steeredWith(calledWith(toldWith(command.text, command.context), from), {
       item,
+      crew: b.envelope.principal.kind === "crew",
       ...(mate === undefined ? {} : { mate }),
     });
   steerInto(b, run, session.id, command.text, attachments, told, from);

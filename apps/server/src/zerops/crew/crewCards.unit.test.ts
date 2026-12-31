@@ -372,6 +372,9 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
   };
   expect(crewMateAsk({ ...ask, crewName }).text).toContain('crew_answer crew="Build crew" piece=2');
   expect(crewMateAsk(ask).text).toContain("crew_answer piece=2");
+  expect(crewMateAsk({ ...ask, crewName }).into.context).toContain(
+    'crew_answer crew="Build crew" piece=2',
+  );
   expect(
     crewLeadMateAsk({
       handle: "nell",

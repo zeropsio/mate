@@ -110,15 +110,20 @@ export const steeredNote = (item?: string): string =>
     : `If it is another task, say in a line that you will do it after the current work, naming both, then call queue_after_this with message "${item}" and go on with the current work: it runs as a turn of its own when this one ends. `) +
   "Don't end your turn to answer; end it only when the work is done, or when they ask you to stop or to wait for them.</zerops-note>";
 
+/** What the agent hears after its crew's words in its running turn: nobody waits in the chat for it. */
+const CREW_STEERED_NOTE =
+  "<zerops-note>Your crew sent this while you work, not the person. Do what it asks, then go on with what you were at; don't end your turn for it.</zerops-note>";
+
 /**
  * The words a running turn takes from the person: the note after them, so the agent answers
  * where the person reads. A slash command goes alone, as `toldWith` keeps it.
  */
 export function steeredWith(
   told: string,
-  on: { readonly mate?: string; readonly item?: string } = {},
+  on: { readonly mate?: string; readonly item?: string; readonly crew?: boolean } = {},
 ): string {
   if (isSlashCommand(told)) return told;
+  if (on.crew === true) return `${told}\n\n${CREW_STEERED_NOTE}`;
   const base = steeredNote(on.item);
   const note = on.mate === undefined ? base : `${base}\n${mateRunNote(on.mate)}`;
   return told.trim().length === 0 ? note : `${told}\n\n${note}`;

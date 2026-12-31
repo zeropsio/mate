@@ -67,6 +67,7 @@ import {
   type SentCard,
 } from "./cards.ts";
 import type {
+  CrewAskInto,
   CrewEffectPayload,
   CrewEffectValues,
   CrewPieceHead,
@@ -2788,13 +2789,18 @@ const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined
 };
 
 /**
- * The crew's own message to its Mate: a turn in that conversation, drawn as the crew's card. One
+ * The crew's own message to its Mate: a turn in that conversation, drawn as the crew's card; a
+ * question joins the turn the Mate is at where that takes it (`into`, `askJoins`). One
  * about the run's Draft names it (`about`, its number): the Mate's turn on it works on that Draft.
  */
 const tellMate = (
   b: Builder,
   to: ConversationId,
-  { text, card }: { readonly text: string; readonly card: CrewCard },
+  {
+    text,
+    card,
+    into,
+  }: { readonly text: string; readonly card: CrewCard; readonly into?: CrewAskInto },
   principal: Principal,
   about?: number,
   shown: ReadonlyArray<ChatAttachment> = [],
@@ -2811,6 +2817,7 @@ const tellMate = (
         principal,
         ...(about === undefined ? {} : { about }),
         ...(shown.length === 0 ? {} : { attachments: shown }),
+        ...(into === undefined ? {} : { into }),
       },
       principal,
     },
@@ -2835,7 +2842,7 @@ export const mateAskable = (state: CrewState, task: TaskRecord): boolean =>
 
 /**
  * A crewmate's question only its Mate can answer (a file or a tool closed to it, or what its copy
- * lacks of the platform) is told once to the Mate's conversation as a turn there, for whom the
+ * lacks of the platform) is told once to the Mate's conversation, in its turn there, for whom the
  * crewmate works: the Mate gives it and answers with `crew_answer`; neither the lead nor the person
  * is asked. Nothing goes where no conversation of the Mate's is known
  * (`mateAskable`).

@@ -862,6 +862,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 },
                 crewCommand.principal,
               );
+              if (crewCommand.into !== undefined) return { ...send, into: crewCommand.into };
               // Joins the running run (V1's steer). A run that no longer takes it refuses it, and
               // the crew decides what its words do then (`steerRefused`).
               return crewCommand.steer === undefined || pictures.length > 0

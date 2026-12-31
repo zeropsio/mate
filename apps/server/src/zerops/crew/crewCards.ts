@@ -17,10 +17,10 @@
  * @module crewCards
  */
 import type { CrewApplyChoice, CrewCard, CrewRunEnd, CrewRunEndReceipt } from "@t3tools/contracts";
-import { CREW_REPORT_OPENER, crewLandedGroups } from "@t3tools/shared/userAsk";
+import { CREW_CARD_OPENER, CREW_REPORT_OPENER, crewLandedGroups } from "@t3tools/shared/userAsk";
 
 import type { PromptVersions } from "./crewVersions.ts";
-import type { DeliverCommand } from "./engine/command.ts";
+import type { CrewAskInto, DeliverCommand } from "./engine/command.ts";
 import type { RotationReason } from "./rotationDecision.ts";
 
 /** What changed under a crewmate: its prompt's brief or job, at the new version. */
@@ -444,6 +444,13 @@ const MATE_GIVES =
   "A picture it has to see goes with your answer, named in its pictures: it then sees it itself, and no words of yours stand in for it. Any other file it only has to read never copy for it: open it yourself and say in your answer all its question needs. " +
   "Put nothing for the crew into a copy you hold: a changed file there is offered to the person as their own work without a Draft. What must run for the crew goes into a folder outside every checkout. ";
 
+/** A question of the crew's to its Mate: a turn's words and its card, and how it joins one going. */
+interface CrewMateAsk {
+  readonly text: string;
+  readonly card: CrewCard;
+  readonly into: CrewAskInto;
+}
+
 /**
  * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,
  * never the person's. The Mate gives it, then answers with `crew_answer`, which lets its piece go
@@ -460,7 +467,7 @@ export const crewMateAsk = (piece: {
   /** The service its copy is on (a lease's alias, or a dev service); `null` while it has none. */
   readonly host: string | null;
   readonly question: string;
-}): { readonly text: string; readonly card: CrewCard } => {
+}): CrewMateAsk => {
   const why = piece.question.trim();
   const itsCopy =
     piece.host === null
@@ -468,13 +475,17 @@ export const crewMateAsk = (piece: {
       : `Its copy on ${piece.host} moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when asked, since a copy that loses work the crew saved in it stops its piece. ` +
         `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed, a tool of its own that you don't have: tell it that. ` +
         `A file its app needs you may write into its copy and leave uncommitted, since the crew saves it with its work, except a .env or key file the repository does not ignore, which stops the piece. `;
+  const duty =
+    MATE_GIVES +
+    itsCopy +
+    `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
+    `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`;
   return {
-    text:
-      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n` +
-      MATE_GIVES +
-      itsCopy +
-      `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
-      `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
+    text: `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n${duty}`,
+    into: {
+      text: `${CREW_CARD_OPENER}\n${piece.builder} asks you, at work on “${piece.title}” (piece ${piece.number})\n${why}`,
+      context: `${duty} Do this before you go on: ${piece.builder} stands still until then.`,
+    },
     card: {
       kind: "question",
       taskId: piece.taskId,
@@ -496,14 +507,16 @@ export const crewLeadMateAsk = (ask: {
   readonly handle: string;
   readonly lead: string;
   readonly question: string;
-}): { readonly text: string; readonly card: CrewCard } => {
+}): CrewMateAsk => {
   const why = ask.question.trim();
+  const duty =
+    MATE_GIVES +
+    `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
+    `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`;
+  const asks = `${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you`;
   return {
-    text:
-      `${CREW_REPORT_OPENER}\n${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you: ${why}\n` +
-      MATE_GIVES +
-      `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
-      `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`,
+    text: `${CREW_REPORT_OPENER}\n${asks}: ${why}\n${duty}`,
+    into: { text: `${CREW_CARD_OPENER}\n${asks}\n${why}`, context: duty },
     card: {
       kind: "question",
       taskId: null,
