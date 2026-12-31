@@ -172,7 +172,7 @@ export function SharePress({
           <span className="@max-md:hidden">{SHARE}</span>
         </PopoverTrigger>
       </Tip>
-      <PopoverPopup align="end" side="bottom" width="md">
+      <PopoverPopup align="end" side="bottom" width="lg">
         <div className="grid min-w-0 gap-3">
           <PopoverTitle>Public link</PopoverTitle>
           {open ? <PhonePages mate={mate} onAsk={mayMake ? onAsk : undefined} /> : null}
