@@ -1050,3 +1050,77 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+/**
+ * When a write's call ends against when the watch sees it: `watch` waits past the watch first, as
+ * Linux sees a write within milliseconds; `end` ends the call at once, before it, as a slow watch
+ * does. A take's case runs in both.
+ */
+type Order = "watch" | "end";
+const ORDERS: ReadonlyArray<Order> = ["watch", "end"];
+const untilCallEnds = (order: Order) =>
+  Effect.sleep(order === "watch" ? "1500 millis" : "0 millis");
+
+/**
+ * One conversation puts a line into q0.html in its copy; a moment later another, never shown the
+ * page, writes it whole straight into the design's folder from its head. `order`: of the second
+ * write's call end and its watch.
+ */
+const othersLineGone = (order: Order) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    yield* mate.words("c3", "Add a line to app-designs/design/shop q0", AS_BEN);
+    const copy = `${mate.ws}/app-designs/.drawing/c3/design/shop/q0.html`;
+    const own = yield* fs.readFileString(copy);
+    yield* fs.writeFileString(copy, own.replace("</body>", "<p>Its own line</p>\n</body>"));
+    yield* untilCallEnds(order);
+    yield* mate.project.callEnded(
+      "c3",
+      designLooksIn({ read: [], edited: [copy], written: [] } as never, undefined, undefined).looks,
+    );
+    yield* mate.project.turnEnded("c3");
+    yield* Effect.sleep("800 millis");
+    const there = yield* fs.readFileString(`${folder}/q0.html`);
+    yield* mate.words("c2", "Redo app-designs/design/shop q0", AS_BEN);
+    yield* fs.writeFileString(`${folder}/q0.html`, page('<div class="card">Her card</div>\n'));
+    yield* untilCallEnds(order);
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        {
+          shell: `cat > ${folder}/q0.html <<'E'\nx\nE`,
+          cwd: folder,
+          read: [],
+          edited: [],
+          written: [],
+        } as never,
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("5000 millis");
+    const next = yield* mate.words("c3", "Go on with app-designs/design/shop", AS_BEN);
+    return [
+      there.includes("Its own line"),
+      (yield* fs.readFileString(`${folder}/q0.html`)).includes("Its own line"),
+      next.includes(
+        "Another conversation of yours wrote q0.html whole since you wrote it, and that page stands in place of yours.",
+      ),
+    ];
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       (one.by?.kind === "mate" || one.conversation !== undefined) && →       one.by?.kind === "mate" &&
+it.live(
+  "DG-OTHERSLINEGONE: One conversation puts a line into q0.html in its copy; a moment later another, never shown the page, writes it whole straight into the design's folder from its head, without that line: the line goes and the first conversation hears at its next words, by whom, that its line no longer stands; with the watch before each call's end, as on Linux, and after it; breaks: two agents write one page within a second and the one whose lines went is told nothing",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* Effect.forEach(ORDERS, othersLineGone),
+        ORDERS.map(() => [true, false, true]),
+      );
+    }).pipe(Effect.provide(layer)),
+  90_000,
+);

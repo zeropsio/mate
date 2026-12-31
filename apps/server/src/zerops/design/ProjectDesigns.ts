@@ -207,6 +207,7 @@ import {
   copyFileEnd,
   keptJoin,
   agentLost,
+  overAgents,
   askersOf,
   agentCalled,
   keptName,
@@ -279,6 +280,8 @@ type Taken = {
   readonly unread?: DesignUnread;
   /** A copy's write that changed what other agents changed after its reading: who, to be told. */
   readonly over?: ReadonlyArray<string>;
+  /** An agent's write over another agent's thing: what its page held, for telling only. */
+  readonly heard?: HoldsSaid;
 };
 /**
  * How the take of one file that reads ends: exactly one of three (now/three-ends). `same`: the
@@ -2414,6 +2417,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   ),
                 }
               : undefined;
+          // An agent's write, in its copy or in the folder, over another agent's thing: what the
+          // page it was written on held as its writer heard it (`heard`), its own steps too, so the
+          // agent whose step that lacks is told (`agentLost`). In place, the page as it stood; a
+          // copy's write from its head, its last whole look; a folder's, the steps its look came
+          // after.
+          const writing = copy ?? writer?.conversation;
+          const heard =
+            person === undefined &&
+            (copy !== undefined || writer !== undefined) &&
+            overAgents(there, ops, steps, writing)
+              ? holdsSaid(
+                  steps
+                    .filter(
+                      ({ step, ...one }) =>
+                        step.file === there &&
+                        "conversation" in one &&
+                        one.conversation === writing,
+                    )
+                    .map(({ step }) => step),
+                  new Map(),
+                  (copy !== undefined
+                    ? (inPlace.has(file) ? was?.files[file] : reading)?.holds
+                    : inPlace.has(there)
+                      ? page.holds
+                      : holdsSaid(
+                          steps
+                            .filter(({ step }) => step.file === there && step.clock <= saw)
+                            .map(({ step }) => step),
+                        )) ?? [],
+                )
+              : undefined;
           const take: Taken = {
             there,
             ops,
@@ -2424,6 +2458,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ...(anew ? { saw: page.holds } : {}),
             ...(unread === undefined ? {} : { unread }),
             ...(overBy.length === 0 ? {} : { over: overBy }),
+            ...(heard === undefined ? {} : { heard }),
           };
           // Its taking a page away goes only where nobody else changed the page after the last
           // put-in brought it to its copy: else the page stands, said once. Moved to another name
@@ -2560,7 +2595,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
       const stepOf = (
         now: { readonly text: string | null },
-        { there: file, ops, judged, standing, page, saw, unread }: Taken,
+        { there: file, ops, judged, standing, page, saw, unread, heard }: Taken,
         person: DesignBy | undefined,
       ) =>
         Effect.gen(function* () {
@@ -2571,6 +2606,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ops,
             ...(saw === undefined ? {} : { saw }),
             ...(unread === undefined ? {} : { unread }),
+            ...(heard === undefined ? {} : { heard }),
           };
           // A step it could not keep is not taken: its agent is told, the design's page stands.
           if (!(yield* admits(name, step))) {
@@ -4051,6 +4087,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     ?.ops.some((op) => op.op === "delete")
                 ? "deleted"
                 : "changed",
+        (one) =>
+          steps.find((step) => step.seat === one.by?.seat && step.clock === one.by.clock)?.heard,
       );
       let words = kept;
       const rewritten = anew.flatMap(({ file, who, whole, conversation }) =>
