@@ -189,7 +189,10 @@ export const ScreenFrame = memo(function ScreenFrame({
         if (sameNames(versions.current.get(answer.version), nowText())) return answer.chain;
       }
     };
-    const looks = async (nodes: ReadonlyArray<NodeId>, options?: { readonly laid?: boolean }) => {
+    const looks = async (
+      nodes: ReadonlyArray<NodeId>,
+      options?: { readonly laid?: boolean; readonly brief?: boolean },
+    ) => {
       await new Promise<void>((resolve) => whenCurrent(resolve));
       const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
         (id) => ({
@@ -197,6 +200,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           id,
           nodes: toFrame(nodes),
           ...(options?.laid === true ? { laid: true as const } : {}),
+          ...(options?.brief === true ? { brief: true as const } : {}),
         }),
         { looks: [], version: posted.current },
       );

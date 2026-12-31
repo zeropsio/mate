@@ -329,10 +329,14 @@ export function pageLandings(store: DesignSessionStore) {
     const tree = treeOf(screen);
     if (!port || !tree) return null;
     const childIds = tree.nodes.get(parent)?.children ?? [];
-    const looks = await port.looks([parent, ...childIds]);
+    // The parent's whole look; of its children only where they stand and whether in its flow:
+    // a box may hold thousands, each read whole a long wait.
+    const [[own], looks] = await Promise.all([
+      port.looks([parent]),
+      childIds.length === 0 ? [] : port.looks(childIds, { brief: true }),
+    ]);
     const byNode = new Map(looks.map((look) => [look.node, look]));
-    const own = byNode.get(parent);
-    if (!own) return null;
+    if (own?.node !== parent) return null;
     const display = own.style.display ?? "";
     const direction = own.style["flex-direction"] ?? "";
     return {

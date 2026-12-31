@@ -607,7 +607,8 @@ export interface FramePort {
   /** `laid`: boxes as the page lays them out, what only moves them to be seen left out. */
   readonly looks: (
     nodes: ReadonlyArray<NodeId>,
-    options?: { readonly laid?: boolean },
+    /** `brief`: each one's box, its parent's layout and its `position` alone (`ToFrame.styles`). */
+    options?: { readonly laid?: boolean; readonly brief?: boolean },
   ) => Promise<ReadonlyArray<NodeLook>>;
   /**
    * The screen's page as it stands, still (`FromFrame.page`): answered once its rules are built,

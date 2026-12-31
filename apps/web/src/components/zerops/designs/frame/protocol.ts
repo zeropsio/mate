@@ -58,13 +58,16 @@ export type ToFrame =
   /**
    * Their computed look, for the inspector and the text editor. `laid`: their boxes as the page
    * lays them out, what moves them only to be seen (a drag's room among siblings, a held
-   * element's travel, a transform) left out: where a drop among them is judged.
+   * element's travel, a transform) left out: where a drop among them is judged. `brief`: only
+   * their boxes, their parent's layout and their `position` (where a drop among a box's children
+   * goes), the rest left empty: a box may hold thousands.
    */
   | {
       readonly kind: "styles";
       readonly id: number;
       readonly nodes: ReadonlyArray<NodeId>;
       readonly laid?: true;
+      readonly brief?: true;
     }
   /**
    * The values a press just set (an arrow), each element's, shown at once while the page that

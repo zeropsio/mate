@@ -375,17 +375,39 @@ function frameRuntime(
   };
   // What stands only for the field written in (`orphans`) is named as an older page named it:
   // no element of the page now.
-  const elementsOf = (node: string) => {
-    const found = Array.from(document.querySelectorAll(selectorOf(node)));
+  const elementsOf = (node: string, named?: ReadonlyMap<string, ReadonlyArray<Element>>) => {
+    const found = named
+      ? [...(named.get(node) ?? [])]
+      : Array.from(document.querySelectorAll(selectorOf(node)));
     return orphans.size === 0
       ? found
       : found.filter((element) => ![...orphans].some((orphan) => orphan.contains(element)));
   };
+  /**
+   * Every element by each name `selectorOf` finds it by, in one walk of the page, in its order: a
+   * question naming many elements (each child of a box a drop is judged in) finds each at once,
+   * never by a search of the whole page per element.
+   */
+  const elementsByName = (): ReadonlyMap<string, ReadonlyArray<Element>> => {
+    const named = new Map<string, Element[]>();
+    const add = (name: string, element: Element) => {
+      const known = named.get(name);
+      if (known) known.push(element);
+      else named.set(name, [element]);
+    };
+    for (const element of Array.from(document.querySelectorAll("[data-node]"))) {
+      const node = element.getAttribute("data-node")!;
+      add(node, element);
+      const inner = element.getAttribute("data-part-node");
+      if (inner !== null) add(`${node}/${inner}`, element);
+    }
+    return named;
+  };
   // Every element a component draws answers for its use: the use stands where the outermost
   // stand, never where something inside reaches out (a joined shape's unseen parts, 1.23).
-  const outerElementsOf = (node: string) => {
+  const outerElementsOf = (node: string, named?: ReadonlyMap<string, ReadonlyArray<Element>>) => {
     const selector = selectorOf(node);
-    return elementsOf(node).filter((element) => !element.parentElement?.closest(selector));
+    return elementsOf(node, named).filter((element) => !element.parentElement?.closest(selector));
   };
 
   // A picture cropped in place is scaled round a point and clipped back to its own box: it is
@@ -3403,12 +3425,28 @@ function frameRuntime(
     }
     return { x, y, width: element.offsetWidth, height: element.offsetHeight };
   };
-  const looks = (nodes: string[], laid = false) =>
-    nodes.flatMap((node) => {
-      const elements = outerElementsOf(node);
+  const looks = (nodes: string[], laid = false, brief = false) => {
+    const named = nodes.length > 1 ? elementsByName() : undefined;
+    return nodes.flatMap((node) => {
+      const elements = outerElementsOf(node, named);
       const element = elements[0];
       const shown = laid && element ? laidBoxOf(element) : boxOf(elements);
       if (!element || !shown) return [];
+      if (brief) {
+        const off = carriedBy(element);
+        return [
+          {
+            node,
+            box: off ? { ...shown, x: shown.x - off[0], y: shown.y - off[1] } : shown,
+            parentLayout: layoutOf(element === document.body ? null : element.parentElement),
+            position: getComputedStyle(element).position,
+            style: {},
+            declared: {},
+            ground: null,
+            parent: null,
+          },
+        ];
+      }
       // Where it stands as written: somebody else's drag only shows it elsewhere.
       const off = carriedBy(element);
       const box = off ? { ...shown, x: shown.x - off[0], y: shown.y - off[1] } : shown;
@@ -3441,6 +3479,7 @@ function frameRuntime(
         },
       ];
     });
+  };
 
   // ── Stills ─────────────────────────────────────────────────────────────────────────────────
   // The page draws a picture of itself for the canvas, which shows every page not alive as one.
@@ -4079,14 +4118,24 @@ function frameRuntime(
         const nodes = message.nodes as string[];
         // Laid out, nothing that eases changes the answer: it is given at once.
         if (message.laid === true) {
-          post({ kind: "styles", id: message.id, looks: looks(nodes, true) });
+          post({
+            kind: "styles",
+            id: message.id,
+            looks: looks(nodes, true, message.brief === true),
+          });
           break;
         }
+        const named = nodes.length > 1 ? elementsByName() : undefined;
         const easing = nodes
-          .flatMap((node) => Array.from(elementsOf(node)))
+          .flatMap((node) => elementsOf(node, named))
           .flatMap((element) => element.getAnimations())
           .map((animation) => animation.finished);
-        const answer = () => post({ kind: "styles", id: message.id, looks: looks(nodes) });
+        const answer = () =>
+          post({
+            kind: "styles",
+            id: message.id,
+            looks: looks(nodes, false, message.brief === true),
+          });
         if (easing.length === 0) answer();
         else
           void Promise.race([
