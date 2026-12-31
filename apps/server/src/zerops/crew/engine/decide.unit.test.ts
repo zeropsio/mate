@@ -73,6 +73,7 @@ import { evolveCrew } from "./evolve.ts";
 import { crewNeedsYou, crewSnapshotOf } from "./project.ts";
 import { crewSaidOf } from "./pulse.ts";
 import { reviewCard } from "./cards.ts";
+import { landingsToRead } from "./shipReads.ts";
 import {
   upNextKey,
   appAddressOf,
@@ -8627,6 +8628,30 @@ it("CD-COPYDRAFT: A builder keeps its pool copy until the landing from a direct 
     w.tell({ _tag: "ShippedRead", read: [{ taskId: w.task(1).id, commit, shipped }] });
     expect(releasing()).toBe(release);
   }
+});
+
+// witness: apps/server/src/zerops/crew/engine/shipReads.ts | if (task.landedAt < (member.lane?.startedAt ?? 0)) continue; → void 0;
+it("CD-COPYDRAFT-OLD: A landing from a copy given back before does not hold the builder's new copy of the same name; breaks: a new pool copy stays taken for work that never was in it", () => {
+  const w = new CrewWorld().apply(home(writer("backend", { pool: "apppool", host: "apppool-1" })));
+  toBuilder(w, "backend", "Show the pot size.", "main");
+  w.start("backend");
+  finish(w, "backend");
+  w.settle("crew.land", "backend", LANDED);
+  const member = w.state.members["backend"]!;
+  const landedAt = w.task(1).landedAt!;
+  const holds = (startedAt: number) =>
+    landingsToRead(
+      {
+        ...w.state,
+        members: {
+          ...w.state.members,
+          backend: { ...member, lane: { ...member.lane!, startedAt } },
+        },
+      },
+      w.now,
+      "handover",
+    ).has("apppool-1");
+  expect([holds(landedAt - 1), holds(landedAt + 1)]).toEqual([true, false]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | const createdAt = state.applied === null ? event.at : state.applied.createdAt; → const createdAt = event.at;

@@ -32,6 +32,8 @@ export const landingsToRead = (
       if (task.handTo === undefined || task.runId !== null) continue;
       const member = state.members[task.owner];
       if (member?.host !== host || member.pool === null) continue;
+      // Landed in an earlier copy of this name, given back since: this copy never held it.
+      if (task.landedAt < (member.lane?.startedAt ?? 0)) continue;
     }
     byHost.set(host, [...(byHost.get(host) ?? []), task]);
   }
