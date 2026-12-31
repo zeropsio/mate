@@ -12,6 +12,7 @@ import {
   withStagesRemoving,
   type PlaceLine,
 } from "./projectCard.logic.ts";
+import { placeVaults } from "../vault/placeVault.logic.ts";
 
 const line = (
   kind: PlaceLine["kind"],
@@ -171,4 +172,19 @@ it("ARR-PLACE-LACKS: The Board's and a card's line for a Stage missing a value s
   };
   expect(lineOf(false)).toEqual(["lacking", ["Missing a value", "SMTP_KEY, read by web"]]);
   expect(lineOf(true)).toEqual(["releasing", ["Restarting…"]]);
+});
+
+// witness: apps/web/src/components/zerops/vault/placeVault.logic.ts | line.movedAway === true → false
+it("ARR-PLACE-MOVED-VAULT: A place another organization has now offers no Vault on its card, its row or the project's menu; breaks: its key opens a Vault that Zerops refuses", () => {
+  const stop = (id: string, movedAway?: true) => ({
+    id,
+    name: "Stage",
+    state: "checking",
+    movedAway,
+  });
+  const flow = {
+    stages: [stop("here"), stop("moved", true)],
+    production: { kind: "checking", stop: stop("prod", true), line: "" },
+  } as never;
+  expect(placeVaults(flow).map(({ projectId }) => projectId)).toEqual(["here"]);
 });

@@ -23,9 +23,9 @@ export interface PlaceVault {
 
 /** A place line's vault, where it has one. */
 export function placeVaultOf(
-  line: Pick<PlaceLine, "projectId" | "git" | "kind" | "name">,
+  line: Pick<PlaceLine, "projectId" | "git" | "kind" | "name" | "movedAway">,
 ): PlaceVault | undefined {
-  return line.projectId === undefined || line.git !== undefined
+  return line.projectId === undefined || line.git !== undefined || line.movedAway === true
     ? undefined
     : { projectId: line.projectId, name: placeLabel(line) };
 }

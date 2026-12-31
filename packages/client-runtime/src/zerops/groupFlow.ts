@@ -213,6 +213,8 @@ export interface GroupFlowStop {
   readonly readLine?: string;
   /** A runtime attempt ended without an answer, even if serving metadata is still unread. */
   readonly readFailed?: true;
+  /** Another organization has its project now, so nothing here reads it. */
+  readonly movedAway?: true;
   /**
    * A stage that runs nothing: its first deploy on its way, or failed (`stageFirstDeploy`).
    * `undefined` while HQ has none under way.
@@ -348,6 +350,9 @@ function stopRead(input: GroupFlowStopInput): Omit<GroupFlowStop, "served"> {
     addresses: input.addresses,
     ...(row?.birth === undefined ? {} : { birth: row.birth }),
   };
+  // Zerops refuses its reads for good, which is no failure to say.
+  if (row?.elsewhereSince !== undefined)
+    return { ...base, addresses: [], state: "checking", version: undefined, movedAway: true };
   if (deployment?.state === "known" && !deploymentReadFailed(deployment)) {
     if (deployment.value.kind === "none") return { ...base, state: "empty", version: undefined };
     // A build runs now: what it builds is the stop's answer, whatever the row read before it.

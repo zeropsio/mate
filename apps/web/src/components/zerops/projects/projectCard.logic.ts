@@ -58,6 +58,8 @@ export interface PlaceLine {
   readonly git?: import("@t3tools/client-runtime/zerops").GitDelivery;
   /** Its Zerops project, where it has one. */
   readonly projectId: string | undefined;
+  /** Another organization has its project now: no Vault or address of it opens here. */
+  readonly movedAway?: true | undefined;
   readonly kind: "production" | "stage";
   /** The Stage words and their offered check, from the shared place line. */
   readonly stageStanding?: ReturnType<typeof placeStandingLine> | undefined;
@@ -250,6 +252,7 @@ export function placeLines(input: {
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
       ...stagePlaceLine(stop, addressesOf("stage", stop.id), input.lines, input.read),
+      movedAway: stop.movedAway,
       addressVersion: versionOf("stage", stop.id),
     })),
     ...(input.flow.unreadStages ?? []).map((name): PlaceLine => ({
@@ -292,6 +295,7 @@ export function placeLines(input: {
       kind: "production",
       name: "prod",
       projectId: stop?.id,
+      movedAway: stop?.movedAway,
       ...(git === undefined ? {} : { git }),
       addresses,
       addressVersion: versionOf("production", stop?.id),

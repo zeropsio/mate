@@ -169,3 +169,25 @@ it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, while Zero
     gone: [{ deletable: false, deleting: true }],
   });
 });
+
+// witness: packages/client-runtime/src/zerops/groupFlow.ts | if (row?.elsewhereSince !== undefined) → if (false)
+it("GF-STOP-MOVED: A place another organization has now says no failed read and no address; breaks: its card reads Moved away and under it Your access to this project changed", () => {
+  const refused = {
+    state: "withheld",
+    reason: "access-denied",
+  } as unknown as Shown<Deployment>;
+  const stopOf = (row: object | undefined) => {
+    const { production: at } = groupFlow({
+      ...base,
+      stops: [{ ...production(refused), row: row as never }],
+    });
+    return "stop" in at ? at.stop : undefined;
+  };
+  expect(stopOf(undefined)?.readFailed).toBe(true);
+  const moved = stopOf({ elsewhereSince: "2026-12-31T14:01:04.000Z" });
+  expect([moved?.movedAway, moved?.readFailed, moved?.readLine]).toEqual([
+    true,
+    undefined,
+    undefined,
+  ]);
+});

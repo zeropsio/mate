@@ -23,6 +23,7 @@ import { randomUUID } from "~/lib/utils";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
 import {
+  isRemovableStage,
   STAGE_BEING_REMOVED,
   stageRemovalSaid,
   stageRemovalStands,
@@ -91,8 +92,7 @@ export function useStageRemoval(
       : { orgId, appId, press: { act: "remove-stage", environmentId: input.id } },
     NOT_HELD,
   );
-  if (orgId === null || input === undefined || input.tier !== "stage" || input.stage === undefined)
-    return undefined;
+  if (orgId === null || input === undefined || !isRemovableStage(input)) return undefined;
   const environmentId = input.environmentId;
   // Who may add a Stage may remove one (S17c); a Stage HQ names no row of is not removed from here.
   const may = offers?.stage === true;

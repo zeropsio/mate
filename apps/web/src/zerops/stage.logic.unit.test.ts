@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 
 import {
   branchProblem,
+  isRemovableStage,
   NEW_STAGE_DRAFT,
   stageDraftProblem,
   stageDraftSaid,
@@ -359,4 +360,14 @@ it("CDS-STAGE-REMOVAL-MOVED: Removing a Stage another organization has says noth
   expect(said.words.body).toBe(
     "Demo holds its own Mate Rhea, which goes with it. This removes it from this organization. Nothing is deleted in the organization that has the project now. Production, the merged code and every change stay as they are.",
   );
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | (environment.stage !== undefined || environment.elsewhereSince !== undefined) → environment.stage !== undefined
+it("STAGE-MOVED-REMOVABLE: A Stage another organization has now is removed from its page though HQ sends no Stage record for it; breaks: its settings page is empty and its row stays on the project for good", () => {
+  expect(isRemovableStage({ tier: "stage", elsewhereSince: "2026-12-31T14:01:04.000Z" })).toBe(
+    true,
+  );
+  expect(isRemovableStage({ tier: "stage", stage: demo })).toBe(true);
+  expect(isRemovableStage({ tier: "stage" })).toBe(false);
+  expect(isRemovableStage({ tier: "production", elsewhereSince: "2026-12-31" })).toBe(false);
 });

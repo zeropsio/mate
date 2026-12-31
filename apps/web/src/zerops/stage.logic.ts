@@ -309,6 +309,18 @@ export function stageSaid(name: string): { readonly title: string; readonly it: 
 }
 
 /**
+ * Whether a read environment is a Stage whose removal starts here. HQ sends no Stage record for one
+ * that moved, since nobody here reaches its project.
+ */
+export const isRemovableStage = (environment: {
+  readonly tier: string;
+  readonly stage?: unknown;
+  readonly elsewhereSince?: string | undefined;
+}): boolean =>
+  environment.tier === "stage" &&
+  (environment.stage !== undefined || environment.elsewhereSince !== undefined);
+
+/**
  * What removing one Stage does, in its row's and its delete dialog's words (`ZeropsDeleteDialog`):
  * what goes with it (its Zerops project with its services and data where HQ created that project,
  * else only Mate's hold on it), what stays, and its row while HQ removes it. Every Stage's dialog
