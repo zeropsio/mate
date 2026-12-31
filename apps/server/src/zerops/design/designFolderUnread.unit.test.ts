@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -476,7 +477,7 @@ const BEN = { kind: "person", id: "u-ben", name: "Ben" } as const;
  * then wraps the card's last word in a mark in its copy: `how` an edit in place (A83's act), or a
  * whole write from its head.
  */
-const wrapped = (how: "edit" | "whole") =>
+const wrapped = (how: "edit" | "whole", stamped = false) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
@@ -502,6 +503,8 @@ const wrapped = (how: "edit" | "whole") =>
     yield* typed(ANA, "Her card", "Plants to swap near you");
     yield* typed(BEN, "Plants to swap near you", "Swap your plants here");
     yield* mate.words("c2", "Wrap the last word of the card in app-designs/design/shop q0", AS_ANA);
+    // In seconds, as file times are set.
+    const lookEnded = ((yield* Clock.currentTimeMillis) - 5) / 1000;
     yield* mate.project.callEnded(
       "c2",
       new Map([
@@ -519,8 +522,12 @@ const wrapped = (how: "edit" | "whole") =>
     );
     // An edit writes the file where it stands (on some systems no watch sees it before the call's
     // end); a whole write puts a new file in its place.
-    if (how === "edit") yield* fs.writeFileString(copy, marked);
-    else {
+    if (how === "edit") {
+      yield* fs.writeFileString(copy, marked);
+      // A disk whose clock for file times runs behind (Linux's coarse one): the edit's time is
+      // before the look's call ended.
+      if (stamped) yield* fs.utimes(copy, lookEnded, lookEnded);
+    } else {
       yield* fs.writeFileString(`${copy}.new`, marked);
       yield* fs.rename(`${copy}.new`, copy);
     }
@@ -552,14 +559,19 @@ const wrapped = (how: "edit" | "whole") =>
 
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 ? Math.max(knownAt[file] ?? -1, was.at) →                 ? (knownAt[file] ?? -1)
 it.live(
-  "DG-WRAPAFTERTYPING: Ana and Ben typed the card's words in turn; an agent shown that line only wraps its last word in a mark with an edit in its copy: the edit was made on the page as its copy held it, Ben's words in it, and goes in whole: his words with the agent's mark, the word once; breaks: the line's words are kept out for Ben's typing while the mark goes in beside them, and the word stands twice",
+  "DG-WRAPAFTERTYPING: Ana and Ben typed the card's words in turn; an agent shown that line only wraps its last word in a mark with an edit in its copy, its file's time before the look's call ended or after: the edit was made on the page as its copy held it, Ben's words in it, and goes in whole: his words with the agent's mark, the word once; breaks: the line's words are kept out for Ben's typing while the mark goes in beside them, and the word stands twice",
   () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* wrapped("edit"), {
+      const wanted = {
         card: 'Swap your plants <span class="text-brand">here</span>',
         copyAlike: true,
         agent: false,
-      });
+      };
+      // Also on a disk whose file times run behind the clock (Linux's coarse one).
+      assert.deepStrictEqual(
+        [yield* wrapped("edit"), yield* wrapped("edit", true)],
+        [wanted, wanted],
+      );
     }).pipe(Effect.provide(layer)),
   60_000,
 );
@@ -574,6 +586,86 @@ it.live(
         copyAlike: true,
         agent: true,
       });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+/**
+ * Ana typed her card before c2 (asked by Ben) was given the design; c2 never read the page whole.
+ * Call A changes the page in place (a note at its end); call B writes it whole from its head, her
+ * typing not in it, the watch seeing it before B's end. `where`: in its copy, or in the design's
+ * folder.
+ */
+const inPlaceThenWhole = (where: "copy" | "folder") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const text = yield* fs.readFileString(`${folder}/q0.html`);
+    yield* mate.designs.write(
+      {
+        path: PATH,
+        edits: [
+          {
+            file: "q0.html",
+            base: revisionOf(new TextEncoder().encode(text)),
+            text: text.replace("Her card", "Her card, typed"),
+          },
+        ],
+      } as never,
+      ANA as never,
+    );
+    yield* Effect.sleep("800 millis");
+    yield* mate.words("c2", "Add a note to app-designs/design/shop q0", AS_BEN);
+    const dir = where === "copy" ? `${mate.ws}/app-designs/.drawing/c2/design/shop` : folder;
+    const file = `${dir}/q0.html`;
+    const poke = Effect.andThen(
+      fs.writeFileString(`${dir}/poke.txt`, "x"),
+      fs.remove(`${dir}/poke.txt`),
+    );
+    // Call A: a note put in where the page stands.
+    const own = yield* fs.readFileString(file);
+    yield* fs.writeFileString(file, own.replace("</body>", "<p>A note</p>\n</body>"));
+    yield* poke;
+    yield* Effect.sleep("1200 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn({ read: [], edited: [file], written: [] }, undefined, undefined).looks,
+    );
+    // Call B: the page whole from its head, seen before its end.
+    yield* fs.writeFileString(
+      `${file}.new`,
+      page('<div class="card">Her card</div>\n<p>A note</p>\n'),
+    );
+    yield* fs.rename(`${file}.new`, file);
+    yield* poke;
+    yield* Effect.sleep("1200 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn({ read: [], edited: [], written: [file] }, undefined, undefined).looks,
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1200 millis");
+    const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    const now = yield* fs.readFileString(`${folder}/q0.html`);
+    return {
+      hers: now.includes("Her card, typed"),
+      note: now.includes("A note"),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               ? inPlace.has(file) →               ? true
+it.live(
+  "DG-INPLACETHENWHOLE: Ana typed her card before an agent never shown the page whole was given it; one call changes the page in place, the next writes it whole from its head without her words, the watch seeing that write before its call ends: in its copy and in the design's folder her words stand, the first call's note stays and the agent hears its write did not all go in; breaks: the first call's change in place, kept past its end, makes the whole write one on the page as it stood, and her words go",
+  () =>
+    Effect.gen(function* () {
+      const wanted = { hers: true, note: true, agent: true };
+      assert.deepStrictEqual(
+        [yield* inPlaceThenWhole("copy"), yield* inPlaceThenWhole("folder")],
+        [wanted, wanted],
+      );
     }).pipe(Effect.provide(layer)),
   60_000,
 );
