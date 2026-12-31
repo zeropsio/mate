@@ -5,7 +5,11 @@
  *
  * Pure.
  */
-import { CREW_NO_CODE_TASK_STATES, type CrewTaskState } from "@t3tools/contracts";
+import {
+  CREW_NO_CODE_TASK_STATES,
+  type CrewSnapshot,
+  type CrewTaskState,
+} from "@t3tools/contracts";
 
 /** A piece of work the person counts; never a review of one. */
 export const crewCountsAsPiece = (task: { readonly reviews?: string | undefined }): boolean =>
@@ -14,6 +18,18 @@ export const crewCountsAsPiece = (task: { readonly reviews?: string | undefined 
 /** A piece no longer on a run's plan: dropped, or closed with no code to put in. */
 export const crewOffPlan = (task: { readonly state: CrewTaskState }): boolean =>
   task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
+
+/** The run a frame's phase says is under way; an older Mate's frame says it by the run's state. */
+export const crewFrameRun = ({ phase, run }: Pick<CrewSnapshot, "phase" | "run">) => {
+  const word = phase === undefined || phase === "unknown" ? run?.state : phase;
+  return word === "running" ||
+    word === "paused" ||
+    word === "finishing" ||
+    word === "wrapping-up" ||
+    word === "paused-wrapping-up"
+    ? run
+    : null;
+};
 
 /**
  * What a crewmate at work is told of another's piece that went into the code its own goes into. The

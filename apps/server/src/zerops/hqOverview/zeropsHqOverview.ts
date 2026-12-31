@@ -27,6 +27,7 @@ import {
   type ZeropsUserId,
 } from "@t3tools/contracts";
 import { rowKind } from "@t3tools/shared/conversationKind";
+import { crewFrameRun } from "@t3tools/shared/crewPieces";
 import {
   type CrewDigestWait,
   MATE_CONNECTIONS_ROWS_MAX,
@@ -59,7 +60,6 @@ import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 
-import { frameRun } from "../crew/engine/runPhase.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import { extraLoginAgent } from "../zeropsLoginIds.ts";
 import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
@@ -473,14 +473,14 @@ const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
   crews.flatMap((frame) => {
     const { crewId, crew, starting, upNext } = frame;
     const draft =
-      starting?.draft?.number ?? upNext?.draft?.number ?? frameRun(frame)?.draft?.number;
+      starting?.draft?.number ?? upNext?.draft?.number ?? crewFrameRun(frame)?.draft?.number;
     if (crew === null || draft === undefined) return [];
     return [{ crew: crewId, name: titleOf(crew.name), draft }];
   });
 
 /** A crew holds the Mate's turn: its run is on or finishing, or its start is under way. */
 const atWork = (frame: CrewSnapshot): boolean =>
-  frame.open ?? (frame.starting !== undefined || frameRun(frame) !== null);
+  frame.open ?? (frame.starting !== undefined || crewFrameRun(frame) !== null);
 
 /**
  * Each crew with a pulse (its run on, starting or up next), the one at work first, then in the
@@ -673,7 +673,7 @@ function crewOf(
       )
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
     waits,
-    personLands: personLands(frameRun(crew)),
+    personLands: personLands(crewFrameRun(crew)),
     ...(runs.length === 0 ? {} : { runs }),
     ...(pulses.length === 0 ? {} : { crews: pulses }),
     ...newestSaid(made),

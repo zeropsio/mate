@@ -1,4 +1,4 @@
-import type { CrewRunPhase, CrewRunReason, CrewSnapshot } from "@t3tools/contracts";
+import type { CrewRunPhase, CrewRunReason } from "@t3tools/contracts";
 import type { CrewState, RunRecord, StartingRun, UpNext } from "./state.ts";
 
 export const runPhase = ({
@@ -18,11 +18,6 @@ export const runPhase = ({
 export const openPhase = (phase: CrewRunPhase) => phase !== "none" && phase !== "up-next";
 
 export const livePhase = (phase: CrewRunPhase) => openPhase(phase) && phase !== "starting";
-
-export const frameRun = ({ phase, run }: CrewSnapshot) => {
-  const current = phase === undefined || phase === "unknown" ? runPhase({ run }) : phase;
-  return livePhase(current) ? run : null;
-};
 
 type HandBack = NonNullable<RunRecord["handBack"]>;
 

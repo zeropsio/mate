@@ -32,8 +32,8 @@ import {
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 
-import { frameRun } from "./crew/engine/runPhase.ts";
 import { conversationAtWork } from "@t3tools/client-runtime/zerops/work/turnSubject";
+import { crewFrameRun } from "@t3tools/shared/crewPieces";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -102,7 +102,7 @@ export function inventoryWritersOf(
         return [{ conversationId: view.conversationId, running: live, helpersOnDraft }];
       }),
       crew: snapshots.flatMap((snapshot) => {
-        const pieceBranch = frameRun(snapshot)?.draft?.branch;
+        const pieceBranch = crewFrameRun(snapshot)?.draft?.branch;
         return snapshot.crewmates.flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
           if (member.host === null || member.lane === null) return [];
           const conversation = member.conversationId ?? member.currentThreadId;
