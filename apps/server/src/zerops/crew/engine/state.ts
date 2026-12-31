@@ -901,7 +901,13 @@ export type LoginHold =
     };
 
 export const loginHold = (
-  state: Pick<CrewState, "attention" | "run" | "usage">,
+  state: Pick<CrewState, "attention" | "usage"> & {
+    readonly run:
+      | (Pick<RunRecord, "state" | "pastStop"> & {
+          readonly options: Pick<CrewRunOptions, "stopAtUsagePercent">;
+        })
+      | null;
+  },
   login: string,
 ): LoginHold | null => {
   const refused = state.attention.flatMap((row) =>

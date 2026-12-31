@@ -110,7 +110,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, homeWritten, nextCrewId, refusalOf } from "../CrewHome.ts";
-import { onChatAccount } from "./chatAccount.ts";
+import { onChatAccount, plansHeldAsRunBegins } from "./chatAccount.ts";
 import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
@@ -1933,6 +1933,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               parsed.definition,
               yield* instances.providers,
               chat?.modelSelection.instanceId,
+              plansHeldAsRunBegins(current, press, yield* Clock.currentTimeMillis),
             );
             if (moved === null || (yield* admitAt(moved.logins, principal)) !== null) return;
             const files = yield* home.read(crewId);
