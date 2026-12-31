@@ -30,7 +30,10 @@ export function YourVoice({
 }: YourVoiceProps) {
   return (
     <div className="grid gap-3">
-      <SettingsGroup title={`Your calls in ${organization}`}>
+      <SettingsGroup
+        line="Talk with your Mate out loud: press its face beside Send."
+        title={`Your calls in ${organization}`}
+      >
         <SettingsRow
           control={
             <VoicePick

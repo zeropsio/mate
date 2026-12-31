@@ -32,8 +32,8 @@ import { useVoiceKeyDraft, type VoiceKeyDraft, VoiceKeyField } from "./voiceFiel
 export type { KeyUse, MediaKey };
 
 export interface MediaKeysProps extends MediaKeysRead {
-  /** What stands under the heading: who asks for a key, or whose key is used first. */
-  readonly line?: ReactNode;
+  /** What stands after what the keys are for: who asks for one, or whose key is used first. */
+  readonly line?: string | undefined;
   /** A design state's open form, and what is typed in it. */
   readonly formOpen?: { readonly provider: KeyProvider; readonly draft?: VoiceKeyDraft };
   /** A design state's opened key. */
@@ -68,15 +68,27 @@ const usesWords = (uses: ReadonlyArray<KeyUse>): string => {
 /** Whether the limits hold anything the key pays for: OpenAI itself limits calls. */
 const limited = (key: MediaKey): boolean => key.pays.some((use) => use !== "calls");
 
+/** What a key gives, in the acts that spend it: the rows name the uses alone. */
+const FOR_WORDS: Readonly<Record<MediaKeysRead["whose"], string>> = {
+  own: "A key pays for your calls, and for the pictures and videos in your designs.",
+  organization:
+    "A key lets everyone talk with their Mates out loud, and make pictures and videos for designs.",
+};
+
 /** Whose key is used, where the organization has keys too. */
 export const ownKeyFirstWords = (organization: string): string =>
-  `Used instead of ${organization}’s.`;
+  `It is used instead of ${organization}’s.`;
 
 export function MediaKeys(props: MediaKeysProps) {
   const { whose, organization, line, formOpen, managing } = props;
   return (
     <SettingsGroup
-      line={line}
+      line={
+        <>
+          {FOR_WORDS[whose]}
+          {line === undefined ? null : <span className="block">{line}</span>}
+        </>
+      }
       title={whose === "own" ? "Your own keys" : `Keys for everyone in ${organization}`}
     >
       {PROVIDERS.map((provider) => (
