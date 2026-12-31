@@ -136,9 +136,13 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
     // The conversations whose copies' writes the Mate told as its texts: theirs, said, not guessed.
     const design = read.fact("mateDesign", mateDesignId({ environmentId, path }));
     const wroteHere = new Set<string>();
+    // Its pages, for a call that names one by its bare name.
+    const pages = new Set<string>();
     if (design.kind === "known" && design.value.kind === "files")
-      for (const file of design.value.files.values())
+      for (const [name, file] of design.value.files) {
         if (file.conversation !== undefined) wroteHere.add(file.conversation);
+        if (/\.html?$/iu.test(name) && !name.includes("/")) pages.add(name);
+      }
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
       if (row.kind !== "known") continue;
@@ -158,6 +162,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         root,
         writesNow: writingNow.includes(row.value.conversationId),
         drewHere: drew.length > 0 || wroteHere.has(row.value.conversationId),
+        pages,
       });
       if (writers.length === 0) continue;
       const profile = row.value.agent?.profile;

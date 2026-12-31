@@ -256,6 +256,12 @@ export interface DesignWritersInput {
    * command or a script whose words name no file of it: its turn's writer is here.
    */
   readonly drewHere?: boolean;
+  /**
+   * The design's pages as it stands (`home.html`): a page a call names by its bare name, its shell
+   * standing in the design's folder, where its turn touched this design and no other. Absent: a
+   * page counts only where the design's folder is named with it.
+   */
+  readonly pages?: ReadonlySet<string>;
 }
 
 /** One writer of a conversation at work in the design, not named yet. */
@@ -313,8 +319,10 @@ export function designWriters({
   root,
   writesNow = false,
   drewHere = false,
+  pages,
 }: DesignWritersInput): ReadonlyArray<DesignWriter> {
   const live = row.activeRunId !== null;
+  const folder = designFolderOf(path);
   const runs = runsAtWork(row.activeRunId, all);
   if (runs.size === 0) return NO_WRITERS;
   const items = all.filter((item) => item.runId !== null && runs.has(item.runId));
@@ -374,8 +382,25 @@ export function designWriters({
   for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
     if (item.kind !== "call") continue;
     const writer = item.by.kind === "helper" ? item.by.helperId : "";
+    const words = callWords(item);
+    // The design's files its words name; a page by a bare name (`p = "home.html"`, the shell
+    // standing in the design's folder) where its turn touched this design and no other.
+    const runFolders = item.runId === null ? NONE : (runNamed.get(item.runId) ?? NONE);
+    const named = designScreensNamed(words, path, root);
+    const screens =
+      named.length > 0 ||
+      pages === undefined ||
+      runFolders.size !== 1 ||
+      !runFolders.has(folder ?? "") ||
+      designFoldersNamed(words).length > 0
+        ? named
+        : [...words.matchAll(/(?<![\w./-])([\w-]+\.html?)\b/giu)]
+            .filter((match) => pages.has(match[1]!))
+            .map((match) => ({ screen: match[1]!, look: false, own: true }));
     if (item.state === "running" && (writer !== "" || item.runId === row.activeRunId)) {
-      running.set(writer, item.step);
+      // A shell command that only reads a page of the design reads, or looks at it.
+      const reads = item.step === "command" && !writesDesign(item) && screens.length > 0;
+      running.set(writer, reads ? (screens.at(-1)!.look ? "look" : "read") : item.step);
       if (writesDesign(item)) writesNowBy = writer;
     }
     if (item.runId !== null)
@@ -383,9 +408,12 @@ export function designWriters({
         add(runWrote, item.runId, folder);
         if (writer !== "" || item.runId === row.activeRunId) add(wrote, writer, folder);
       }
-    for (const folder of designFoldersNamed(callWords(item))) {
-      if (item.runId !== null) add(runNamed, item.runId, folder);
-      if (writer !== "" || item.runId === row.activeRunId) add(namedBy, writer, folder);
+    for (const one of [
+      ...designFoldersNamed(words),
+      ...(named.length === 0 && screens.length > 0 && folder !== null ? [folder] : []),
+    ]) {
+      if (item.runId !== null) add(runNamed, item.runId, one);
+      if (writer !== "" || item.runId === row.activeRunId) add(namedBy, writer, one);
     }
     if (writer !== "" && ended.has(writer)) continue;
     // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
@@ -404,7 +432,7 @@ export function designWriters({
         });
     }
     // A shell write or a patch names its file only in its words; a look, the screen's address.
-    const touched = designScreensNamed(callWords(item), path, root).at(-1);
+    const touched = screens.at(-1);
     if (touched !== undefined && last.get(writer)?.item !== item) {
       const reading = readPlaceOf(item, touched.screen) ?? placeWhileWrites(item);
       const part = /^parts\/([\w.-]+)\.html?$/u.exec(touched.screen)?.[1];

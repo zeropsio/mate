@@ -339,7 +339,7 @@ it("PJ-DESIGNWAITS: A turn's own hand waits while a subagent it started works, t
   ).toEqual([false]);
 });
 
-// witness: packages/client-runtime/src/zerops/designHands.ts | running.set(writer, item.step); → running.set("", item.step);
+// witness: packages/client-runtime/src/zerops/designHands.ts | running.set(writer, reads ? → running.set("", reads ?
 it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wherever that call reads or writes, and nothing once it ends; breaks: a helper that reads the guide before its first write stands with a plate that says nothing, or says the Mate's own step", () => {
   const steps = (rows: ReadonlyArray<Row>) =>
     mateDesignHands
@@ -655,4 +655,71 @@ it("PJ-DESIGNWRITEPLACE: While a write runs its hand says where it will land by 
     null,
     null,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | runFolders.size !== 1 || → runFolders.size < 1 ||
+it("PJ-DESIGNBARENAME: A call naming a page of the design by its bare name, its shell standing in the design's folder, is a hand on that page, writing while its script writes, where its turn touched this design and no other; where the turn touched another design too, a bare name is no page of either; breaks: a subagent's python script writes its section by `p = \"home.html\"`, says working, and its section is walked by the Mate's pointer", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const script = callItem("mine/r/1", 3, {
+    state: "running",
+    shows: {
+      command: `flock /tmp/pages.lock python3 -I - <<'EOF'\np = "home.html"\ns = open(p, encoding="utf-8").read()\nanchor = '<section data-name="Getting there"'\nopen(p, "w").write(s.replace(anchor, anchor + ' id="there"'))\nEOF`,
+    },
+    by: { kind: "helper", helperId: "w-bring" },
+  });
+  const helper = (more: ReadonlyArray<Item>) =>
+    designWriters({
+      row,
+      items: [
+        callItem("mine/r/1", 1, {
+          shows: { command: "cat /var/www/app/design/checkout/home.html" },
+        }),
+        workItem("mine/r/1", 2, { work: "w-bring", title: "What to bring" }),
+        ...more,
+        script,
+      ],
+      path: key.path,
+      root: key.root,
+      pages: new Set(["home.html", "rooms.html"]),
+    })
+      .filter(({ writer }) => writer === "w-bring")
+      .map(({ screen, writing }) => ({ screen, writing }));
+  const elsewhere = callItem("mine/r/1", 2, {
+    shows: { command: "cat /var/www/app/design/onboarding/home.html" },
+  });
+  expect([helper([]), helper([elsewhere])]).toEqual([
+    [{ screen: "home.html", writing: true }],
+    [{ screen: null, writing: false }],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | running.set(writer, reads ? (screens.at(-1)!.look ? "look" : "read") : item.step); → running.set(writer, item.step);
+it("PJ-DESIGNSHELLREAD: A shell command that only reads a page of the design (a cat, a grep, a sed -n) runs as a read of it, and a look at its screen's address as a look; one that writes it, or names nothing of the design, keeps its kind; breaks: a subagent reading the page with cat says working", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const page = "/var/www/app/design/checkout/home.html";
+  const stepOf = (command: string) =>
+    designWriters({
+      row,
+      items: [
+        callItem("mine/r/1", 1, { shows: { command: `sed -i 's/a/b/' ${page}` } }),
+        callItem("mine/r/1", 2, { state: "running", shows: { command } }),
+      ],
+      path: key.path,
+      root: key.root,
+    })[0]?.step;
+  expect([
+    stepOf(`cat ${page}`),
+    stepOf(`grep -n 'Reviews' ${page}`),
+    stepOf(
+      "curl -s 'http://127.0.0.1:3773/api/mate/design/screen?design=app%2Fdesign%2Fcheckout&screen=home.html'",
+    ),
+    stepOf(`sed -i 's/Sleep/Wake/' ${page}`),
+    stepOf("curl -s https://example.com/lodges"),
+  ]).toEqual(["read", "read", "look", "command", "command"]);
 });
