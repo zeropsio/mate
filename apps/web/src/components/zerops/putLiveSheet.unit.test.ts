@@ -970,6 +970,7 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | production?.onItsWay === true && production.first && → production?.onItsWay === true &&
+// witness: apps/web/src/zerops/putLive.logic.ts |       !input.wentLive && →
 // witness: apps/web/src/zerops/putLive.logic.ts |     since: instantOf(input.since), →     since: undefined,
 it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production is still being created on the run's line until it is live; a later or failed release is production's own line; breaks: the run's row turns into a place mid-run, or a live application reads as being created", () => {
   const stop = (served: string | undefined) =>
@@ -978,7 +979,7 @@ it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production 
     readonly [
       string,
       GroupFlowProduction,
-      { readonly inFlight?: string; readonly failed?: string },
+      { readonly inFlight?: string; readonly failed?: string; readonly wentLive?: true },
       "place" | "run",
     ]
   > = [
@@ -994,6 +995,13 @@ it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production 
       "a later release",
       { kind: "releasing", stop: stop("v0.1.0"), line: "", tag: "v0.1.1" },
       {},
+      "place",
+    ],
+    // A live application's release that adds a service: the service it deploys first ran nothing.
+    [
+      "a later release's new service",
+      { kind: "releasing", stop: stop(undefined), line: "", tag: "v0.1.1" },
+      { wentLive: true },
       "place",
     ],
     // A first release's services being created: production reads unknown, HQ's release is in flight.
@@ -1029,6 +1037,7 @@ it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production 
           inFlight: release.inFlight ?? null,
           failed: release.failed ?? null,
           since: "2026-11-24T10:00:00Z",
+          wentLive: release.wentLive === true,
         }),
       }),
     ]).toEqual([

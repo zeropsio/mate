@@ -85,6 +85,7 @@ export function useProductionSlot(
     inFlight: release.inFlight,
     failed: release.failed,
     since: release.next?.since,
+    wentLive: release.next?.wentLive !== undefined,
   });
   // Production's first release's steps, for the run's meter while it releases.
   const production = useProductionPlace(

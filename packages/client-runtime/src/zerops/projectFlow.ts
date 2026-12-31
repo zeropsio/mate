@@ -656,7 +656,7 @@ export function productionTurnNotes(
         failed.runsOfIt === undefined
           ? undefined
           : failed.runsOfIt.length > 0
-            ? `Of it, production runs ${listWords(failed.runsOfIt)}.`
+            ? `Of ${failed.tag}, production runs ${listWords(failed.runsOfIt)}.`
             : failed.stillRuns === undefined
               ? "Nothing of it runs there."
               : undefined,

@@ -369,7 +369,8 @@ export interface PanelRelease {
 }
 
 /** Nothing merged yet, or Production not the reader's to see: its words are all there is. */
-const releaseHolds = ({ waits, look }: MateBarRelease) => waits !== null || look !== "rest";
+const releaseHolds = ({ waits, look, opens }: MateBarRelease) =>
+  waits !== null || look !== "rest" || opens.kind !== "card";
 
 /** The tray's one press takes its whole head: a press anywhere on it opens or folds the release. */
 const HEAD_PRESS = "static after:absolute after:inset-0";

@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { releaseEndedEvents, releaseLiveAt, landedReleases } from "./releaseEnded.ts";
 import { productionRelease, productionTurnNotes, releaseEndedWords } from "./projectFlow.ts";
-import type { FlowReleaseRow } from "./release.ts";
+import { releaseRow, type FlowReleaseRow } from "./release.ts";
 
 const release = (tag: string, over: Partial<FlowReleaseRow>): FlowReleaseRow => ({
   effects: [],
@@ -78,14 +78,16 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: release.running.map(({ service }) => service) } → : { runsOfIt: [] }
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: (release.running ?? []).map(({ service }) => service) } → : { runsOfIt: [] }
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | ...(release.parts.length === 0 → ...(release.running === undefined
 it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release production runs, that none does only where HQ says so, and neither where HQ says nothing; breaks: it is told nothing runs there while its api does", () => {
+  const ended = (over: Partial<FlowReleaseRow>) => releaseRow(release("v0.1.0", over), undefined);
   const told = (over: Partial<FlowReleaseRow>) =>
     productionTurnNotes(
       undefined,
       "2026-11-30T07:00:00Z",
       releaseEndedEvents([
-        release("v0.1.0", {
+        ended({
           standing: "failed",
           failure: {
             word: "failed",
@@ -101,10 +103,14 @@ it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release pro
         }),
       ]),
     ).join(" ");
-  expect(told({ running: [{ service: "api", commit: "a".repeat(40) }] })).toContain(
-    "Of it, production runs api.",
-  );
-  expect(told({ running: [] })).toContain("Nothing of it runs there.");
+  const part = (service: string, word: string) => ({ service, word, why: null, job: null });
+  expect(
+    told({
+      entries: ["api", "web"].map((service) => ({ service, commit: "a".repeat(40) })),
+      parts: [part("api", "live"), part("web", "failed")],
+    }),
+  ).toContain("Of v0.1.0, production runs api.");
+  expect(told({ parts: [part("app", "failed")] })).toContain("Nothing of it runs there.");
   expect(told({})).not.toMatch(/runs/u);
 });
 

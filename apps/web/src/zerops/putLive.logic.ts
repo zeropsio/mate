@@ -39,8 +39,7 @@ export const PUT_LIVE_AFTER_CREATION = "Production is already being created.";
  * (`next`, `first_*`) decides it on every device, and its `put_live` operation only fills in what
  * that word leaves out. Nothing of it runs or is remembered in a tab.
  *
- * - `none` — no first release stands in HQ's word; `unread` while HQ has not said it, `startedAt`
- *   where a run ended at its release's review, which its first release still answers.
+ * - `none` — no first release stands in HQ's word; `unread` while HQ has not said it.
  * - `going` — HQ makes production, or, `releasing`, releases to it; started at `startedAt` by `by`.
  * - `review` — its release waits for a person's review: `may` where the reader decides it.
  * - `waiting` — it waits for its maker: their Continue (`id`) carries it on.
@@ -365,6 +364,8 @@ export function productionReleaseOf(input: {
   readonly failed: string | null | undefined;
   /** When what HQ says of the release now began. */
   readonly since: string | null | undefined;
+  /** A release went live before, as HQ says it: a service this one creates is not its first run. */
+  readonly wentLive: boolean;
 }): ProductionRelease {
   const { production } = input;
   return {
@@ -372,6 +373,7 @@ export function productionReleaseOf(input: {
     failed: production.kind === "deploy-failed" || input.failed != null,
     since: instantOf(input.since),
     first:
+      !input.wentLive &&
       (production.kind === "releasing" || production.kind === "deploying") &&
       production.stop.state !== "checking" &&
       production.stop.served === undefined,
