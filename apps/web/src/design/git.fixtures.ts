@@ -327,6 +327,8 @@ const question = {
   projectName: "Old site",
   askedAt: at,
   repos: ["site"],
+  setup: false,
+  environments: [],
 } satisfies KeptQuestion;
 export const unlistedQuestion = {
   ...question,
@@ -466,10 +468,6 @@ export const gitFixtures = {
   "kept-tab": fixture("/git?tab=kept", apps, projects, [list]),
   "kept-tab-empty": fixture("/git?tab=kept", [store], [storeMate], [listed([storeDetail])]),
   asked: fixture("/git", askedApps, projects, askedDetails),
-  "asked-legacy": fixture("/git", askedApps, projects, [
-    listed([...details, oldDetail]),
-    keptQuestion(question),
-  ]),
   "asked-setup": fixture(
     "/git?appId=dmx",
     [setup],

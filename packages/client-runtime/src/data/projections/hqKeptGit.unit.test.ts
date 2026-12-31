@@ -14,6 +14,9 @@ it("PJ169: A kept-code answer waits once recorded, offers another answer with th
     projectId: "docs-stage",
     projectName: "Docs Stage",
     askedAt: "2026-11-28T12:00:00Z",
+    repos: ["site"],
+    setup: false,
+    environments: [],
   };
   const store = accountOf([
     {

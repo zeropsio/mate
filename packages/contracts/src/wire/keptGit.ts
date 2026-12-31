@@ -22,10 +22,10 @@ export const KeptGitQuestion = Schema.Struct({
   askedAt: Schema.String,
   /**
    * What `delete` takes: the repositories by name, whether the setup files' own repository goes with
-   * them, and the environments. Each is absent from an HQ older than the field.
+   * them, and the environments.
    */
-  repos: Schema.optionalKey(Schema.Array(Schema.String)),
-  setup: Schema.optionalKey(Schema.Boolean),
-  environments: Schema.optionalKey(Schema.Array(KeptGitEnvironment)),
+  repos: Schema.Array(Schema.String),
+  setup: Schema.Boolean,
+  environments: Schema.Array(KeptGitEnvironment),
 });
 export type KeptGitQuestion = typeof KeptGitQuestion.Type;

@@ -13,7 +13,7 @@ export function keptCodeLine(count: number): string | undefined {
 
 /** A Stage or Production Mate delivers to outside Zerops is still there when the last project goes. */
 const outsideZerops = ({ environments }: Pick<KeptGitQuestion, "environments">) =>
-  environments?.some(({ target }) => target !== "zerops") === true;
+  environments.some(({ target }) => target !== "zerops");
 
 /** The question itself, true of what is left. */
 export function keptCodeAsk(question: Pick<KeptGitQuestion, "appName" | "environments">): string {
@@ -27,15 +27,13 @@ export function keptCodeAsk(question: Pick<KeptGitQuestion, "appName" | "environ
 export function keptCodeConfirm(question: Pick<KeptGitQuestion, "repos" | "environments">): string {
   const { repos } = question;
   const code =
-    repos === undefined
-      ? "any repository the project has with its history, and "
-      : repos.length === 0
-        ? ""
-        : oneOrMany(
-            repos.length,
-            `the repository ${listWords(repos)} with its history, and `,
-            `the repositories ${listWords(repos)} with their history, and `,
-          );
+    repos.length === 0
+      ? ""
+      : oneOrMany(
+          repos.length,
+          `the repository ${listWords(repos)} with its history, and `,
+          `the repositories ${listWords(repos)} with their history, and `,
+        );
   const rest = outsideZerops(question)
     ? "tasks, changes, releases and environments"
     : "tasks, changes and releases";

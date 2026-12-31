@@ -1758,7 +1758,17 @@ it.effect(
   "AD13: Each application, project and Mate summary of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
   () =>
     Effect.gen(function* () {
-      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      const made = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      // Recorded before HQ sent what a kept-code question deletes; goes with the next recording.
+      const deletes = { repos: [], setup: false, environments: [] };
+      const frame = {
+        ...made,
+        values: made.values.map((each) =>
+          each.key.startsWith("keptGit:")
+            ? { ...each, value: { ...deletes, ...(each.value as object) } }
+            : each,
+        ),
+      };
       const { store, fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(frame);
       // The applications carry their changes, so they are read once HQ has declared its Core.

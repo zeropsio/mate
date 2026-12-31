@@ -8,19 +8,17 @@ it("MN80: The menu says how many kept-code questions are open in one line and no
   expect(keptCodeLine(3)).toBe("3 questions about kept code");
 });
 
-// witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | "any repository the project has with its history, and " → ""
 // witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | repos.length === 0 → false
-it("MN-KEPT-NAMES: Delete code names every repository it deletes and what of the project goes with them and what stays, and says there may be some where HQ names none; breaks: a person deletes code without knowing it", () => {
+it("MN-KEPT-NAMES: Delete code names every repository it deletes and what of the project goes with them and what stays; breaks: a person deletes code without knowing it", () => {
   const says = (what: string) =>
     `Delete code permanently deletes ${what}the project's tasks, changes and releases in Mate. Repositories on GitHub and sites outside Zerops stay.`;
-  expect(keptCodeConfirm({ repos: ["site"] })).toBe(
+  expect(keptCodeConfirm({ repos: ["site"], environments: [] })).toBe(
     says("the repository site with its history, and "),
   );
-  expect(keptCodeConfirm({ repos: ["admin", "api", "web"] })).toBe(
+  expect(keptCodeConfirm({ repos: ["admin", "api", "web"], environments: [] })).toBe(
     says("the repositories admin, api and web with their history, and "),
   );
-  expect(keptCodeConfirm({ repos: [] })).toBe(says(""));
-  expect(keptCodeConfirm({})).toBe(says("any repository the project has with its history, and "));
+  expect(keptCodeConfirm({ repos: [], environments: [] })).toBe(says(""));
 });
 
 // witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | target !== "zerops" → target === "git"
@@ -40,7 +38,7 @@ it("MN-KEPT-OUTSIDE: Where a Stage or Production outside Zerops is still there, 
       "Delete code permanently deletes the repository site with its history, and the project's tasks, changes, releases and environments in Mate. Repositories on GitHub and sites outside Zerops stay.",
     );
   }
-  for (const none of [asked(), asked("zerops"), { appName: "Shop", repos: ["site"] }]) {
+  for (const none of [asked(), asked("zerops")]) {
     expect(keptCodeAsk(none)).toBe("Shop has no Mate, Stage or Production left. Keep its code?");
     expect(keptCodeConfirm(none)).toContain("tasks, changes and releases in Mate.");
   }

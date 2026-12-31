@@ -19,6 +19,9 @@ function keptCodeQuestionFixture() {
     projectId: "shop-project",
     projectName: null,
     askedAt: "2026-11-28T12:00:00Z",
+    repos: ["site"],
+    setup: false,
+    environments: [],
   };
   store.dispatch({
     kind: "baseline-commit",
