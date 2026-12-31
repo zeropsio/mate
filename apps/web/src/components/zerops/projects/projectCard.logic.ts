@@ -50,6 +50,11 @@ import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
 const CARD_MATES_SHOWN = 4;
 
+/** The stops Zerops can still be asked about here: a moved one has no read to run again. */
+export const readableStops = <S extends { readonly movedAway?: true | undefined }>(
+  stops: ReadonlyArray<S>,
+): ReadonlyArray<S> => stops.filter((stop) => stop.movedAway !== true);
+
 /** A place's dot: green running, amber failed or missing a value, red down, blue releasing, hollow when none. */
 export type PlaceDot = "running" | "failed" | "lacking" | "down" | "releasing" | "none" | "unknown";
 

@@ -17,7 +17,7 @@ import { record, servicesRead, work } from "@t3tools/client-runtime/zerops/flow/
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { expect, it } from "vite-plus/test";
 
-import { placeLines } from "./projects/projectCard.logic.ts";
+import { placeLines, readableStops } from "./projects/projectCard.logic.ts";
 import { placeLineView } from "./system/PlaceLine.logic.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -140,4 +140,10 @@ it("MN-STAGE-RUNTIME: If a new Stage runtime awaits its first deploy, the Overvi
   const blocked = ["unknown", "neutral", ["Unknown · web Ready to deploy"]];
   const running = ["ok", "success", ["runs v1"]];
   expect([read(true), read(false), read(true)]).toEqual([running, blocked, running]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | stops.filter((stop) => stop.movedAway !== true) → stops
+it("GF-MOVEDNOAGAIN: A card asks Zerops again only for the places this organization still has; breaks: under a Production that moved stands Again, which no press can make answer", () => {
+  const moved: GroupFlowStop = { ...stop, id: HqEnvironmentId.make("env-moved"), movedAway: true };
+  expect(readableStops<GroupFlowStop>([moved, stop]).map(({ id }) => id)).toEqual([stageId]);
 });

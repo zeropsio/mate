@@ -58,6 +58,7 @@ import {
   placeFixWords,
   placeLabel,
   type PlaceLine as PlaceLineData,
+  readableStops,
   stageRemovingLine,
 } from "./projectCard.logic";
 import { NeedsYouWait, type OpenMateIn } from "./NeedsYouWait";
@@ -930,10 +931,10 @@ export function WaitsCard({
 function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
   const { production, stages } = entry.flow;
   const stops = [...("stop" in production ? [production.stop] : []), ...stages];
-  // Every stop is held here, so each keeps the demand that reads what it runs.
+  // Every stop Zerops can answer is held here, so each keeps the demand that reads what it runs.
   return (
     <div className="contents">
-      {stops.map((stop) => (
+      {readableStops(stops).map((stop) => (
         <Text
           className="flex items-center gap-2 px-2 empty:hidden"
           variant="note"
