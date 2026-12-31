@@ -6382,6 +6382,29 @@ it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at wor
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (open?.state === "checking" && accepted(open)) { → if (open?.state === "landing" && accepted(open)) {
+it("CD-WORDONLANDING: The lead's message on a piece it accepted, while that piece is checked once more because other code landed first, is refused, and the piece lands; breaks: a word about the next piece takes the accepted one back to work, and it needs another report, check and verdict", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "Buttons");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.start("backend");
+  finish(w, "backend");
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "backend", { _tag: "head-moved" });
+  w.merge("backend");
+  const before = w.turns("backend").length;
+  const checking = w.task(1).state;
+  w.tool("lead", { tool: "message", input: { handle: "backend", text: "Now the menu." } });
+  const said = [w.reply()?.isError, w.turns("backend").length - before, w.task(1).state];
+  expect([checking, said]).toEqual(["checking", [true, 0, "checking"]]);
+  w.settle("crew.check", "backend", { _tag: "passed", tail: "ok" });
+  w.settle("crew.land", "backend", LANDED);
+  expect(w.task(1).state).toBe("landed");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (builder?.kind === "writer" && builder.active !== null) { → if (builder?.kind === "writer" && builder.active === null) {
 it("CD-ACCEPTEDATWORK: A builder still at work on a piece its lead accepts hears of it in that turn, and the piece lands as the turn ends; breaks: the builder goes on editing the accepted piece, which waits behind it and then stops over the edits", () => {
   const w = new CrewWorld();

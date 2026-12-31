@@ -21,6 +21,7 @@ import type {
 import { acceptedCard, messageCard } from "./cards.ts";
 import type { CrewToolCall } from "./command.ts";
 import {
+  accepted,
   appAddressOf,
   copyWriting,
   earlierRunsOpenPiece,
@@ -939,6 +940,14 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   const piece = open ?? starting;
   if (piece === undefined) {
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
+  }
+  // Checked once more because other code landed first: words now would send the accepted piece back to
+  // work, and to a report, a check and a verdict of its own.
+  if (open?.state === "checking" && accepted(open)) {
+    return replyError(
+      b,
+      `Piece ${open.number} is accepted and on its way in, so @${handle} changes nothing on it any more. Write what comes next into the brief of @${handle}'s next piece with crew_edit, or plan it with crew_propose.`,
+    );
   }
   const sent = messageCard(piece, lead.handle, input.text);
   mixAsker(b, piece, leadAsker(b));
