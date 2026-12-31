@@ -327,7 +327,7 @@ export function GitEnvironmentForm({
                     repository.url,
                     candidate,
                     repository.sameRemote,
-                    repository.existing?.remote?.url ?? null,
+                    repository.existing?.remote ?? null,
                   );
                   if (!mounted.current) return;
                   setTested(result.ok);

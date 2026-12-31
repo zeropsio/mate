@@ -9,6 +9,7 @@ import {
   HqRemoteProbe,
   RepoName,
   HqRemoteUrl,
+  type HqRepoRemote,
 } from "./hqChanges.ts";
 import { HqGitBranch } from "./hqEnvironment.ts";
 import { HqDeliveryAnswer } from "./hqDeploys.ts";
@@ -185,8 +186,20 @@ export function remoteRefusalWords(
 const app = { orgId: Schema.String, appId: Schema.String };
 const repo = { ...app, repo: RepoName };
 const branch = { branch: Schema.optionalKey(HqGitBranch) };
-/** The address its page showed it connected to, `null` for none: another one is left as it stands. */
-const seen = { seen: Schema.NullOr(HqRemoteUrl) };
+/**
+ * The connection its page showed, by its address and when HQ kept it, `null` for none: another one,
+ * or a later one at the same address, is left as it stands.
+ */
+const seen = {
+  seen: Schema.NullOr(HqRemoteUrl),
+  seenKeptAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+};
+/** The connection a page showed, as a press on it says it. */
+export type ShownRemote = Pick<HqRepoRemote, "url" | "keptAt">;
+export const seenRemote = (shown: ShownRemote | null | undefined) => ({
+  seen: shown?.url ?? null,
+  seenKeptAt: shown?.keptAt ?? null,
+});
 export const HqGitTargetIntent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("probe-git-remote"), ...repo, ...branch, url: HqRemoteUrl }),
   Schema.Struct({

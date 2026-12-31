@@ -13,6 +13,7 @@ import {
   type HqOfferState,
   hqOffer,
 } from "@t3tools/shared/hqOffers";
+import { seenRemote, type ShownRemote } from "@t3tools/shared/hqGitTargets";
 import type { ShownRepo } from "@t3tools/client-runtime/zerops/repoState";
 import { Atom } from "effect/reactivity";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "./ZeropsAccountData";
@@ -92,7 +93,7 @@ export function useGitTargetOperations(appId: string) {
                 kind: "disconnect-git-remote",
                 ...scope,
                 repo: shown.name,
-                seen: shown.remote?.url ?? null,
+                ...seenRemote(shown.remote),
               }),
             viaApp: (repo: string, repository: string, githubAppId: number) =>
               pressed(operations, (id) => ({
@@ -124,10 +125,10 @@ export function useGitTargetOperations(appId: string) {
             ...(operations.runGitCandidate === undefined
               ? {}
               : {
-                  /** `seen`: the address the page showed it connected to, `null` for none. */
-                  connect: (repo: string, url: string, token: string, seen: string | null) =>
+                  /** `shown`: the connection the page showed, `null` for none. */
+                  connect: (repo: string, url: string, token: string, shown: ShownRemote | null) =>
                     operations.runGitCandidate!(
-                      { kind: "connect-git-remote", ...scope, repo, url, seen },
+                      { kind: "connect-git-remote", ...scope, repo, url, ...seenRemote(shown) },
                       token,
                     ),
                   replaceToken: (shown: ShownRepo, token: string) =>
@@ -136,7 +137,7 @@ export function useGitTargetOperations(appId: string) {
                         kind: "replace-git-remote-token",
                         ...scope,
                         repo: shown.name,
-                        seen: shown.remote?.url ?? null,
+                        ...seenRemote(shown.remote),
                       },
                       token,
                     ),
