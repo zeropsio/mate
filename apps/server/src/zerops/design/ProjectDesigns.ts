@@ -6622,6 +6622,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const named = names.filter(isDesignName).filter((name) => !held.includes(name));
         const known = yield* Effect.filter(named, knownOrSaid);
         const wanted = [...new Set([...known, ...(steer ? [] : held)])];
+        // Words that reach its running turn give each other copy the design as it stands now,
+        // as words at a turn's start do, but only one that holds no write of its own not taken yet
+        // (a call writing it now, or a write that waits for its call's end): that stays as it is.
+        const steered = steer
+          ? held.filter(
+              (name) => !wanted.includes(name) && running.get(conversation)?.has(name) !== true,
+            )
+          : [];
         // One the words name that is not here: where it comes, if another Mate saved it, and where
         // it is made, if not; its turn holds the designs open, so it comes while the agent works.
         const notHere = named
@@ -6634,6 +6642,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* Effect.forEach(wanted, (name) => givenNow(conversation, name, until), {
           discard: true,
         });
+        yield* Effect.forEach(
+          steered,
+          (name) =>
+            disk.lockOf(folderOf(name)).withPermits(1)(
+              Effect.gen(function* () {
+                yield* takeCopy(conversation, name);
+                if (!(yield* putIn(name, conversation))) return;
+                const held = yield* readFolder(copyFolderOf(conversation, name));
+                if (held !== null) copyWatches.add(held.folders);
+              }),
+            ),
+          { discard: true },
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A copy was not given the design at words in its turn", { cause }),
+          ),
+        );
         const copied = [...recorded].flatMap(([name, record]) =>
           record.copies?.[conversation] === undefined ? [] : [[name, record] as const],
         );

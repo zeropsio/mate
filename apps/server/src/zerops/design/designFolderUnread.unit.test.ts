@@ -123,11 +123,11 @@ const juno = Effect.gen(function* () {
       };
       look();
     });
-  /** A conversation's words, by whom; its copies are made before them. */
-  const words = (conversation: string, text: string, whose: Principal | undefined) =>
+  /** A conversation's words, by whom; its copies are made before them. `steer`: into its turn. */
+  const words = (conversation: string, text: string, whose: Principal | undefined, steer = false) =>
     Effect.flatMap(copies.answer, (answer) =>
       answer!
-        .beforeWords(conversation, text, false, whose)
+        .beforeWords(conversation, text, steer, whose)
         .pipe(Effect.flatMap(({ text, said }) => Effect.as(said, text))),
     );
   /** A conversation's agent writes `file` whole in its copy, then its turn ends. */
@@ -686,6 +686,47 @@ it.live(
         copyAlike: true,
         agent: false,
       });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+/**
+ * c2 (asked by Ben) is given Shop and works; Ana then types into her card; Ben's second words reach
+ * c2's running turn. `running`: a call of c2 that changes q0.html in place runs as they come.
+ */
+const steered = (running: boolean) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    yield* mate.words("c2", "Make app-designs/design/shop q0 warmer", AS_BEN);
+    const text = yield* fs.readFileString(`${folder}/q0.html`);
+    yield* mate.designs.write(
+      {
+        path: PATH,
+        edits: [
+          {
+            file: "q0.html",
+            base: revisionOf(new TextEncoder().encode(text)),
+            text: text.replace("Her card", "Her card, typed"),
+          },
+        ],
+      } as never,
+      ANA as never,
+    );
+    yield* Effect.sleep("800 millis");
+    if (running) yield* mate.project.callRuns("c2", new Map([["shop", ["q0.html"]]]));
+    yield* mate.words("c2", "And the card a little bolder", AS_BEN, true);
+    const copy = yield* fs.readFileString(`${mate.ws}/app-designs/.drawing/c2/design/shop/q0.html`);
+    return copy.includes("Her card, typed");
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         const steered = steer →         const steered = false
+it.live(
+  "DG-STEERGIVES: Words that reach an agent's running turn give its copy the design as it stands, Ana's typing since its turn began in it, as words at a turn's start do; a copy a call of its writes in now stays as it is; breaks: a second ask in the middle of a turn finds the copy as it was before Ana typed, the agent's repeated edit changes nothing there and never goes in",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual([yield* steered(false), yield* steered(true)], [true, false]);
     }).pipe(Effect.provide(layer)),
   60_000,
 );
