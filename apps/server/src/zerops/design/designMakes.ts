@@ -32,6 +32,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import type { DesignsShape } from "./Designs.ts";
 import type { MadeAnswer, MadeAsk, MadeHq } from "./madeHq.ts";
+import { madePrompt, madeSaid, promptTooLong } from "./madePrompt.ts";
 
 /** HQ's `made` delivery, without its frame's type. */
 export type MadeDelivery = Omit<Extract<KeyLinkDown, { readonly type: "made" }>, "type">;
@@ -117,9 +118,12 @@ const NOT_KNOWN = new DesignError({
 /** How many ends of agents' makes are kept for a wait that has not come yet. */
 const EARLY_ENDS = 32;
 
-/** A file's name from the words of its make: `assets/a-fern-on-a-windowsill-1a2b3c4d`. */
-export const madeName = (words: string, kind: MadeKind, id: string): string => {
-  const slug = words
+/**
+ * A file's name from what its make is called (`madeSaid`): `assets/a-fern-on-a-windowsill-1a2b3c4d`.
+ * The id's eight letters are the file's alone: a person reads it without them (`wordsOfPicture`).
+ */
+export const madeName = (said: string, kind: MadeKind, id: string): string => {
+  const slug = said
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
@@ -192,12 +196,15 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
         });
 
   /**
-   * A make asked of HQ. Its answer lost, HQ's list says whether it took it, by the make's own
+   * A make asked of HQ, its act's instruction before the person's words (`madePrompt`): one longer
+   * than HQ takes is refused here, in our words, before HQ is asked. Its answer lost, HQ's list says whether it took it, by the make's own
    * file name; that silent too, it is not known, and nothing is asked again.
    */
   const askOnce = (ask: MadeAsk) =>
     Effect.gen(function* () {
-      const answer = yield* hq.ask(ask);
+      const tooLong = promptTooLong(ask.kind, ask.act, ask.words);
+      if (tooLong !== null) return yield* Effect.fail(refused(tooLong));
+      const answer = yield* hq.ask({ ...ask, words: madePrompt(ask.kind, ask.act, ask.words) });
       if (answer._tag !== "silent") return yield* answerOr(answer, ask.kind);
       const listed = yield* hq.list;
       if (listed._tag !== "answered") return yield* Effect.fail(NOT_KNOWN);
@@ -221,7 +228,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
     if (input.act !== "new" && input.act !== "video" && from === undefined)
       return yield* refused("This box holds no picture to start from.");
     const inputs = yield* inputOf(input.path, input.act === "new" ? undefined : from, input.kind);
-    const name = madeName(input.words, input.kind, yield* options.newId);
+    const name = madeName(madeSaid(input.act, input.words, from), input.kind, yield* options.newId);
     const place: Place = { screen: input.screen, element: input.element, by: asker };
     const accepted = yield* askOnce({
       kind: input.kind,
