@@ -35,6 +35,25 @@ export function canvasCardStanding(
   return width >= CARD_STANDS_FROM ? "card" : "sheet";
 }
 
+/**
+ * What stands as the sheet at the foot of a canvas too narrow for a card (`roomForOne` false): the
+ * layers' column while it is open and in front or nothing is chosen, else the properties of what
+ * is chosen. A history open over the canvas, or a design that cannot open, stands none.
+ */
+export function canvasSheet(state: {
+  readonly roomForOne: boolean;
+  readonly open: boolean;
+  readonly historyShown: boolean;
+  readonly layersOpen: boolean;
+  readonly front: CanvasCardSide;
+  readonly selected: boolean;
+  readonly inspector: boolean;
+}): "list" | "inspector" | null {
+  if (state.roomForOne || !state.open || state.historyShown) return null;
+  if (state.layersOpen && (state.front === "left" || !state.selected)) return "list";
+  return state.selected && state.inspector ? "inspector" : null;
+}
+
 /** What the cards leave the tools at either side: nothing on a wide canvas, whose middle is theirs. */
 export const toolsBetween = (width: number, left: number, right: number) =>
   width >= TOOLS_STAY_FROM ? { left: 0, right: 0 } : { left, right };

@@ -1,11 +1,13 @@
 /**
  * What is selected, by the name the layers and the composer's chip give it: the element's own
- * name, the screen's title, or how many. It heads the inspector.
+ * name, the screen's title, or how many. It heads the inspector; beside another page's name
+ * (Layers in the sheet) it is the press that opens its properties (`onOpen`).
  */
 import { ownVersionName, versionOfFile } from "@t3tools/shared/design/format";
 import type { DrawnMark } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
 
+import { InlineButton } from "~/components/ui/button";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { innerElement } from "../canvas/instanceSets";
@@ -13,7 +15,7 @@ import { useDesignSession } from "../designSession";
 import { KindMark, type MarkKind } from "./KindMark";
 import { wordsShown } from "./wordsShown";
 
-export function SelectionName() {
+export function SelectionName({ onOpen }: { readonly onOpen?: () => void }) {
   const named = useDesignSession((s): string | null => {
     const selection = s.selection;
     if (selection.kind === "screens") {
@@ -52,7 +54,7 @@ export function SelectionName() {
     string,
     DrawnMark | "" | undefined,
   ];
-  return (
+  const shown = (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       {kind === "several" ? null : <KindMark drawn={drawn === "" ? null : drawn} kind={kind} />}
       <TooltipWhole
@@ -65,6 +67,14 @@ export function SelectionName() {
       >
         {name}
       </TooltipWhole>
+    </span>
+  );
+  if (onOpen === undefined) return shown;
+  return (
+    <span className="flex min-w-0 flex-1 items-center">
+      <InlineButton className="min-w-0 shrink" onClick={onOpen} tone="plain">
+        {shown}
+      </InlineButton>
     </span>
   );
 }

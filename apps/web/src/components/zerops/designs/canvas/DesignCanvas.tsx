@@ -98,6 +98,7 @@ import {
   CARD_TOP,
   TOOLS_STAY_FROM,
   canvasCardStanding,
+  canvasSheet,
   cardMost,
   toolsBetween,
 } from "./cards";
@@ -626,7 +627,6 @@ function CanvasStage({
   );
   const insetLeft = useDesignSession((s) => s.insetLeft);
   const insetRight = useDesignSession((s) => s.insetRight);
-  const front = useDesignSession((s) => (s.cardFront === "left" ? "list" : "inspector"));
   const setFront = (side: "list" | "inspector") =>
     store.getState().setCardFront(side === "list" ? "left" : "right");
   // A press in the list pulled up in the sheet selects with the list still in hand.
@@ -674,14 +674,15 @@ function CanvasStage({
   // once it is read too, whole, never growing a section as it arrives.
   const libraryReading = useDesignSession((s) => s.library?.state === "reading");
   const propertiesShown = propertiesRoom && sourceState !== "reading" && !coming && !libraryReading;
-  const sheet =
-    roomForOne || !open || historyShown
-      ? null
-      : layersOpen && (front === "list" || !selected)
-        ? "list"
-        : selected && inspector
-          ? "inspector"
-          : null;
+  const sheet = canvasSheet({
+    roomForOne,
+    open,
+    historyShown,
+    layersOpen,
+    front: cardFront,
+    selected,
+    inspector: Boolean(inspector),
+  });
   // The sheet comes pulled up as it is asked for, and again with each new choice: never a bare
   // folded strip where the person chose something to see it. The inspector's folded by the person
   // stays folded through the next choices, and the tools riding on it stay down, until they pull it
@@ -1283,7 +1284,9 @@ function CanvasStage({
                 <Text variant="heading">
                   {COLUMN_PAGES.find((each) => each.page === columnPage)?.name}
                 </Text>
-                {selected ? <hand.SelectionName /> : null}
+                {/* The chosen thing's name turns the sheet to its properties; Layers stays open
+                  behind its press in the bar. */}
+                {selected ? <hand.SelectionName onOpen={() => setFront("inspector")} /> : null}
               </>
             }
             onClose={() => setLayersOpen(false)}
