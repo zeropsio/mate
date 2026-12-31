@@ -16,7 +16,24 @@ import {
 
 import { crewOffPlan } from "@t3tools/shared/crewPieces";
 
-import { CREW_BROKE_WORDS } from "./phrases.ts";
+/**
+ * What stopped a piece, by the crew's row that says so: the one word its row ends in. A check
+ * failed only where a check ran; a builder whose turn ended without a report stopped mid-way. Its
+ * keys are every standing that stops a piece (`crewRunStanding` places a piece with one as broke).
+ */
+export const CREW_BROKE_WORDS = {
+  "check-failed": "Check failed",
+  stalled: "Stopped mid-way",
+  interrupted: "Interrupted",
+  parked: "Stopped",
+  "cant-start": "Couldn't start",
+  conflict: "Clashes",
+  "dependency-gone": "Held up",
+  "dependency-elsewhere": "Held up",
+} as const satisfies Partial<Record<CrewAttention["kind"], string>>;
+
+/** A standing that stops a piece. */
+export type CrewBrokeKind = keyof typeof CREW_BROKE_WORDS;
 
 /** What a piece's state says: the one reading of `CrewTask.state` for clients and the Mate's words. */
 export interface CrewPieceRead {

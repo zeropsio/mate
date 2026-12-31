@@ -18,7 +18,7 @@ import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/d
 import { AGENT_OWNERSHIP_RECOVERY_LABEL, ZEROPS_AGENT_NAMES } from "../agentSignIn.ts";
 import { statusLabel } from "../statusWords.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
-import { crewPieceRead } from "./crewPieceStands.ts";
+import { CREW_BROKE_WORDS, crewPieceRead, type CrewBrokeKind } from "./crewPieceStands.ts";
 import type {
   CrewAttention,
   CrewLaneSummary,
@@ -614,25 +614,6 @@ export const crewGoneDependency = (
   task.dependsOn
     .map((id) => tasks.find((entry) => entry.id === id))
     .find((entry) => entry !== undefined && crewPieceRead(entry).discarded);
-
-/**
- * What stopped a piece, by the crew's row that says so: the one word its row ends in. A check
- * failed only where a check ran; a builder whose turn ended without a report stopped mid-way. Its
- * keys are every standing that stops a piece (`crewRunStanding` places a piece with one as broke).
- */
-export const CREW_BROKE_WORDS = {
-  "check-failed": "Check failed",
-  stalled: "Stopped mid-way",
-  interrupted: "Interrupted",
-  parked: "Stopped",
-  "cant-start": "Couldn't start",
-  conflict: "Clashes",
-  "dependency-gone": "Held up",
-  "dependency-elsewhere": "Held up",
-} as const satisfies Partial<Record<CrewAttention["kind"], string>>;
-
-/** A standing that stops a piece. */
-export type CrewBrokeKind = keyof typeof CREW_BROKE_WORDS;
 
 /**
  * A stopped piece as its row says it once: the word for what happened (`CREW_BROKE_WORDS`), and

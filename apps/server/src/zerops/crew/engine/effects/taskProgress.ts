@@ -48,7 +48,7 @@ export const makeTaskProgress = Effect.map(
                 if (
                   word.take !== undefined &&
                   ![400, 401, 403, 404, 422].includes(status) &&
-                  !(status === 409 && (reason === "take_over" || reason === "not_taken_here"))
+                  !(status === 409 && reason === "not_taken_here")
                 ) {
                   return unanswered(`status ${status}`);
                 }

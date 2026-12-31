@@ -24,6 +24,7 @@ import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   type CrewStandsBy,
+  CREW_BROKE_WORDS,
   crewPieceAfter,
   crewPieceRead,
   crewPieceStands,
@@ -31,7 +32,6 @@ import {
   crewWordFrom,
 } from "./crewPieceStands.ts";
 import {
-  CREW_BROKE_WORDS,
   CREW_CHECKING_ITS_WORK,
   CREW_COPIES_READYING,
   CREW_PIECE_HISTORY_WORDS,
