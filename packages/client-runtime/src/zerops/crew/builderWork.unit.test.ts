@@ -8,6 +8,7 @@ import {
   builderPieceProcess,
   builderPieces,
   crewAcceptWaits,
+  handedAcceptWaits,
   handedPieceProcess,
   handedPieces,
   pieceDraft,
@@ -366,6 +367,28 @@ it("CA-PIECETURN: A handed piece under way reads as built by its builder only wh
         }).at,
     ),
   ).toEqual(["building", "next-turn", "building"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | process.reviewer !== undefined && (task.reviewing ?? []).length === 0 ? null : waits; → waits;
+it("CA-LEADHOLDS: A piece its lead judges offers no Accept while the Mate works, as it offers none before and after; one its reviewers judge, or nobody, says why Accept waits; breaks: the person is promised an Accept that is gone when the Mate's turn ends", () => {
+  const built = piece("task-1", "review", false);
+  const waits = (task: CrewTask, landing: "lead" | "person") => {
+    const crew = crewAt("running", landing);
+    const process = handedPieceProcess({
+      task,
+      builder: lark,
+      owner: dana,
+      nowMs: 0,
+      crew,
+      mate: "Wren",
+      heldForUpdate: false,
+      working: null,
+    });
+    return handedAcceptWaits(task, process, "waits");
+  };
+  expect(waits({ ...built, standing: "lead-reviews", leadAtIt: true }, "lead")).toBeNull();
+  expect(waits({ ...built, reviewing: [builder.handle] }, "lead")).toBe("waits");
+  expect(waits(built, "person")).toBe("waits");
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | case "mate-works": → case "mate-works": if (working.size === 0) return null;

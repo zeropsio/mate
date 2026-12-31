@@ -323,6 +323,17 @@ export function handedPieceProcess(input: {
   };
 }
 
+/**
+ * Why Accept waits on a handed piece's card, `null` while the lead judges it: then the next step is
+ * the lead's, whatever else would hold a press. Reviewers at it hold the person's own Accept.
+ */
+export const handedAcceptWaits = <Waits>(
+  task: CrewTask,
+  process: PieceProcess,
+  waits: Waits | null,
+): Waits | null =>
+  process.reviewer !== undefined && (task.reviewing ?? []).length === 0 ? null : waits;
+
 export function crewAcceptWaits(
   task: CrewTask,
   snapshot: CrewReviewSnapshot,

@@ -18,6 +18,7 @@ import {
   builderPieceBuilds,
   builderPiecePart,
   crewAcceptWaits,
+  handedAcceptWaits,
   builderPieceProcess,
   handedPieceProcess,
   pieceDraft,
@@ -211,7 +212,7 @@ export function BuilderPieceRow({
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
         acts={acts}
-        acceptWaits={acceptWaits}
+        acceptWaits={handedAcceptWaits(task, process, acceptWaits)}
         onAccept={() => void commands.send(land)}
         // The piece's builder is this conversation's: the ask is written into its composer.
         onChange={() => {
