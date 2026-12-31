@@ -54,8 +54,8 @@ import {
 } from "../place/placeLine.ts";
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
-import { placedServicesGone } from "../placedServices.ts";
-import { placeCreations } from "../placeOperations.ts";
+import { stageServicesGone } from "../placedServices.ts";
+import { releaseOfProject } from "./projectRelease.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";
 import { appEnvironments } from "../appEnvironments.ts";
@@ -569,9 +569,7 @@ export function sitesOfApplication(
     jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
     goneOf: (stopId) => gone[stopId],
     setup: read.derived(setupOfProject, { orgId, appId }),
-    releasing:
-      hqOperationOf(placeCreations(app, "production").at(-1)?.operation, "put_live").kind ===
-      "going",
+    releasing: read.derived(releaseOfProject, { orgId, appId }).next?.word === "first_making",
     removing: (read.derived(appEnvironments, { orgId, appId }).environments ?? []).flatMap(
       (entry) =>
         placeBeingRemoved(read, entry)

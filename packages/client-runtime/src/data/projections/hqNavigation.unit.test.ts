@@ -911,61 +911,7 @@ it("PJ171: An application whose navigation record carries no change list this bu
   expect(told.cafe?.map(({ number }) => number)).toEqual([7]);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     operation?.kind === "put_live" && →     operation?.kind === "environment" &&
-it("PJ370: A Put live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
-  const putLive = (extra: Record<string, unknown>) =>
-    hqStructureFamily.hq!.decode(
-      {
-        id: "shop",
-        places: [
-          {
-            name: "production",
-            tier: "production",
-            operation: {
-              id: "op",
-              kind: "put_live",
-              phase: "project_created",
-              at: "2026-12-09T23:34:36.923Z",
-              acceptedAt: "2026-12-09T23:34:36.400Z",
-              madeBy: "pavel",
-              ...extra,
-            },
-          },
-        ],
-      },
-      "structure:shop",
-    )!;
-  const of = (value: NonNullable<ReturnType<typeof putLive>>) =>
-    projectRelease.derive(
-      readsOfState(
-        apply(read, [
-          ...membershipInputs("BASIC_USER"),
-          {
-            kind: "delivery",
-            via: "hq-stream",
-            scopes: generations,
-            reset: false,
-            rows: [
-              { family: "hqStructure", id: "shop", value, revision: { ...revision, revision: 2 } },
-            ],
-            removals: [],
-          },
-        ]),
-      ),
-      { orgId: ORG, appId: "shop" },
-    ).putLiveBy;
-  expect(of(putLive({}))).toBe("pavel");
-  expect(of(putLive({ needs: "release_review" }))).toBeNull();
-  expect(
-    of(
-      putLive({
-        failure: { code: "token_expired", step: "key", origin: "hq", at: "2026-12-09T23:35:00Z" },
-      }),
-    ),
-  ).toBeNull();
-});
-
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged →   return release.firstProduction && release.putLive && release.putLiveBy === null
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.merged →   return release.firstProduction && release.putLive
 it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,

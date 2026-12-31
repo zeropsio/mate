@@ -54,8 +54,6 @@ import type { ProjectionReads } from "../../store.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
 import { placedInApplication } from "../hqNavigation.ts";
-import { hqOperationOf } from "../hqOperation.ts";
-import { placeCreations } from "../placeOperations.ts";
 import { releaseOfProject } from "../project/projectRelease.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { projectServices } from "../services.ts";
@@ -826,7 +824,6 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     return projectId === undefined ? undefined : platformItemOf(read, orgId, projectId);
   };
   const flow = groupFlow({ ...input, groupId: appId, mates: [], pending: [] });
-  const putLive = placeCreations(knownStructure(read, appId), "production").at(-1)?.operation;
   const release = read.derived(releaseOfProject, { orgId, appId });
   const line = applicationPlaceFacts({
     flow,
@@ -842,9 +839,8 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     },
     deploymentOf: (stopId) => stops.get(stopId)?.deployment,
     releases: read.derived(projectFlow, { orgId, appId, hqAddress, viewer }),
-    releaseFailed: release.failedUnknown ? "not-known" : release.failed !== null,
-    removing: stagesBeingRemovedOf(read, { orgId, appId }),
-    productionBeingMade: hqOperationOf(putLive, "put_live").kind === "going",
+    releaseFailed: release.failed !== null,
+    productionBeingMade: release.next?.word === "first_making",
     untold: input.release.untold,
     ended: read.derived(releasesEnded, { orgId, appId, viewer }),
   });

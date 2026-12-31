@@ -812,6 +812,18 @@ it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads 
   expect(said({ step: "stopped", end: "no_production" }, DESIGN)[0]).toBe("S5");
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | goal.refusal === "vault_unknown" → goal.refusal === "vault"
+it("PL-OLD-GOAL: A Merge and put live that stopped at values nobody read says so; breaks: a merged change says only that a review waits", () => {
+  const said = (refusal: string) => {
+    const goal = { step: "stopped", tag: null, end: "needs_review", refusal };
+    const work = mergedVerdict({ ask: null, busy: [], failed: [], goal });
+    return changeWorkStep({ number: ref, state: "merged", work }, reader).explain;
+  };
+  const review = "It didn’t go live by itself: its release waits for a person’s review.";
+  expect(said("vault_unknown")).toBe(`${review} Mate couldn’t read Production’s values.`);
+  expect(said("a_new_refusal")).toBe(review);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M6", → return cell("M15",
 it("WSA46: M6 keeps the release press out while membership is pending", () => {
   check(

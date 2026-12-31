@@ -272,6 +272,8 @@ export function mateBarRelease(
       // Nobody can tell which merged changes Production has: a number would claim it.
       return { look: "offered", ...says, opens: card, waits: { can: true, count: null } };
     case "noProduction":
+      if (gate.first.kind === "waits" && gate.first.making)
+        return { look: "releasing", ...says, opens: { kind: "put-live" }, waits: null };
       // HQ's Put live verdict says the first release is the reader's, whatever the count; with
       // only the application's own setup merged it is an offer nobody's work waits on.
       if (gate.first.kind === "yours" && !gate.first.empty)

@@ -22,6 +22,7 @@ import {
   WORK_PRESS_WORDS,
   type WorkCellId,
   type GithubTurn,
+  VALUES_UNREAD,
 } from "../phaseWords.ts";
 import {
   acceptanceMode,
@@ -1395,9 +1396,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         {
           end: goal.end,
           reason:
-            goal.end !== "refused" || goal.refusal === undefined
-              ? undefined
-              : knownRefusalWords({ code: goal.refusal, reason: goal.refusal }),
+            goal.refusal === "vault_unknown"
+              ? VALUES_UNREAD
+              : goal.end !== "refused" || goal.refusal === undefined
+                ? undefined
+                : knownRefusalWords({ code: goal.refusal, reason: goal.refusal }),
         },
         { ...opts, composer: "receipt" },
       );

@@ -198,8 +198,9 @@ export type FirstReleaser =
       readonly empty: boolean;
       readonly says?: string;
       readonly releasers?: ReadonlyArray<GatePerson> | null;
+      /** The first release runs: its own sheet says how far it is. */
+      readonly making?: true;
     };
-
 export function workForRelease(
   release: HqWork["release"] | undefined,
   suggestion: string | null | undefined,
@@ -281,8 +282,8 @@ export function mergedGateOf(
             empty: false,
             says: next.line,
             ...(next.word === "first_waits" ? { releasers: people } : {}),
-          }
-        : next.people?.length === 0
+            ...(next.word === "first_making" ? { making: true as const } : {}),
+          }        : next.people?.length === 0
           ? { kind: "nobody" }
           : { kind: "theirs", releasers: people };
     return { ...base, g: "noProduction", first };

@@ -169,7 +169,7 @@ it("WSA-HELD: What is merged still waits, with HQ's reason, while nobody can rel
   ]).toEqual([
     ["held", waits],
     ["held", waits],
-    ["noProduction", waits],
+    ["noProduction", null],
   ]);
 });
 

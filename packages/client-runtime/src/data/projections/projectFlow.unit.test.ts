@@ -17,6 +17,11 @@ import type { OperationReceipt } from "../model.ts";
 import { readsOfState } from "../store.ts";
 import { environmentById } from "./appEnvironments.ts";
 import { projectFlow } from "./projectFlow.ts";
+import { placeLineOf } from "./place/placeLine.ts";
+import { releaseOfProject } from "./project/projectRelease.ts";
+import { sitesOfApplication } from "./project/projectSites.ts";
+import { mateBarRelease } from "../../zerops/mateBar.ts";
+import { mergedGateOf, mergedGateView } from "../../zerops/work/mergedGate.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 
 const key = {
@@ -31,6 +36,7 @@ function fixture(
   productionTag = "v1.2.3",
   releaseOffers?: Parameters<typeof seedHqNavigation>[2]["releaseOffers"],
   standing: "standing" | "removing" | "absent" = "standing",
+  first?: { readonly places: ReadonlyArray<object>; readonly next: object },
 ) {
   const registry = AtomRegistry.make();
   const store = mountRoster(
@@ -41,7 +47,8 @@ function fixture(
       services: [
         {
           id: "web",
-          activeAppVersion: { id: "v1", name: productionTag, source: "GIT" },
+          activeAppVersion:
+            first === undefined ? { id: "v1", name: productionTag, source: "GIT" } : null,
           projectId: "prod",
           name: "web",
           status: "ACTIVE",
@@ -57,6 +64,7 @@ function fixture(
   );
   seedHqNavigation(store, "org", {
     ...(releaseOffers === undefined ? {} : { releaseOffers }),
+    ...(first === undefined ? {} : { nextReleases: { shop: first.next as never } }),
     structure: {
       ungrouped: [],
       apps: [
@@ -90,6 +98,7 @@ function fixture(
                 : {}),
             },
           ].filter(() => standing !== "absent"),
+          ...(first === undefined ? {} : { places: first.places as never }),
         },
         { id: "other", name: "Other", projects: [] },
       ],
@@ -610,4 +619,55 @@ it("PJ-ROLLBACKLESS: No earlier release is offered to roll back to, and the roll
     offered: [],
     permission: { allowed: false, reason: "The app has no Production to roll back." },
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | productionBeingMade: release.next?.word === "first_making", → productionBeingMade: false,
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | read.derived(releaseOfProject, { orgId, appId }).next?.word === "first_making", → true,
+// witness: packages/client-runtime/src/zerops/mateBar.ts | gate.first.kind === "waits" && gate.first.making → gate.first.kind === "waits"
+it("PL-ONE-WAIT: A first release that waits for its maker moves nowhere and one that runs moves everywhere, whichever of HQ's answers came first; breaks: the head says production is being made while the project's page waits for a person", () => {
+  const surfaces = (word: string, waits: boolean) => {
+    const operation = {
+      id: "op",
+      kind: "put_live",
+      phase: "project_created",
+      at: "2026-12-09T23:34:36.923Z",
+      acceptedAt: "2026-12-09T23:34:36.400Z",
+      madeBy: "ana",
+      ...(waits ? { continueBy: "ana" } : {}),
+    };
+    const places = [{ name: "production", tier: "production" as const, operation }];
+    const next = { ...readyNext, word, moving: word === "first_making", may: [] };
+    const offer = {
+      gate: { allow: true as const },
+      releaser: { allow: true as const },
+      head: SHA,
+      suggestion: "v0.1.0",
+      summary: { total: 1, changeCount: 1, atLeast: false },
+      inFlight: null,
+      fromRoot: false,
+      repos: [],
+    };
+    const { store } = fixture("v1.2.3", { shop: offer }, "standing", { places, next });
+    const read = readsOfState(store.state());
+    const application = {
+      organization: { organizationId: "org" } as never,
+      appId: "shop",
+      hqAddress: key.hqAddress,
+      viewer: key.viewer,
+    };
+    const gate = mergedGateOf(
+      releaseOfProject.derive(read, { orgId: "org", appId: "shop" }),
+      undefined,
+    );
+    const view = mergedGateView(gate, 0, "24-hour");
+    return [
+      mateBarRelease(gate, view, {})?.look,
+      placeLineOf(read, application).production?.state,
+      sitesOfApplication(read, application).tag?.word,
+    ];
+  };
+  expect(surfaces("first_stopped", false)).toEqual(surfaces("first_stopped", true));
+  expect(surfaces("first_making", true)).toEqual(surfaces("first_making", false));
+  expect(surfaces("first_stopped", true)).toEqual(["rest", "unverified", undefined]);
+  expect(surfaces("first_making", false)).toEqual(["releasing", "creating", "Being created"]);
 });

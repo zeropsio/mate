@@ -1067,6 +1067,9 @@ const PUT_LIVE_STOPPED: Readonly<Record<string, string>> = {
   rides_along: "It changes nothing Production runs, so the next release takes it along",
 };
 
+/** Why a Merge and put live waits for a review at `vault_unknown`. */
+export const VALUES_UNREAD = "Mate couldn’t read Production’s values";
+
 interface CellEvidence {
   readonly mate: string;
   readonly owner?: string | undefined;

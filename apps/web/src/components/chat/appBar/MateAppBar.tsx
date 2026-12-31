@@ -94,8 +94,6 @@ import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenPutLive } from "~/zerops/placeSheet";
-import { usePutLiveStanding } from "~/zerops/putLive";
-import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 
@@ -180,13 +178,6 @@ const AT_WORK = new Set([
   "finishing",
 ]);
 
-/** A first Put live that runs: its own sheet says how far it is. */
-const PUT_LIVE_RUNS: MateBarRelease = {
-  look: "releasing",
-  said: PRODUCTION_SLOT_WORDS.releasing,
-  opens: { kind: "put-live" },
-  waits: null,
-};
 const NO_DRAFTS: never[] = [];
 const NO_ROLLBACKS: Readonly<Record<string, string>> = {};
 
@@ -384,9 +375,6 @@ function useProjectParts(groupId: string | null) {
   const clock = useHourClock();
   const gateView = mergedGateView(gate, nowMs, clock);
   const openReview = useOpenReview();
-  // A first Put live that runs is the project's mark, as a release on its way is: its steps,
-  // and its sheet one press away.
-  const putLive = usePutLiveStanding(groupId ?? "");
   const openPutLive = useOpenPutLive();
   // A roll back says its own act, and on its way opens its own sheet: HQ's roll backs name where
   // each goes back to.
@@ -402,12 +390,7 @@ function useProjectParts(groupId: string | null) {
     // What production runs is the gate's, as its Release button is: the two turn in one step.
     live: mergedGateRuns(gate),
     // No application, nothing to release; otherwise none until its Merged gate is read.
-    release:
-      groupId === null
-        ? NOTHING_TO_RELEASE
-        : putLive.kind === "going"
-          ? PUT_LIVE_RUNS
-          : mateBarRelease(gate, gateView, rollbacks),
+    release: groupId === null ? NOTHING_TO_RELEASE : mateBarRelease(gate, gateView, rollbacks),
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });

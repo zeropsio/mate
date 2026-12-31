@@ -61,11 +61,6 @@ export interface ProjectReleaseRead {
   readonly says: string | null;
   readonly halves: string | null;
   /**
-   * The maker of the Put live under way (HQ's `madeBy`), whose release it makes while it
-   * makes production; `null` while none runs.
-   */
-  readonly putLiveBy: string | null;
-  /**
    * HQ records no deploy of some Production part (its `fromRoot`) and Production runs a version HQ
    * did not put there, so nobody can tell what it already has. A Production that runs nothing yet
    * has nothing (`productionUntold`).
@@ -94,7 +89,6 @@ const UNREAD: ProjectReleaseRead = {
   failed: null,
   says: null,
   halves: null,
-  putLiveBy: null,
   fromRoot: false,
 };
 
@@ -161,23 +155,14 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   if (app.kind !== "known") return UNREAD;
   const releases = releasesNow(read, appId);
   const structure = knownStructure(read, appId);
-  // Production's own creation (`application.places`); a Put live that runs: not stopped,
-  // waiting on its maker, or ended at a review.
   const operation = placeCreations(structure, "production").at(-1)?.operation;
-  const putLiveBy =
-    operation?.kind === "put_live" &&
-    operation.failure === undefined &&
-    operation.needs === undefined
-      ? (operation.madeBy ?? null)
-      : null;
   const offer = releases?.releaseOffer;
-  if (offer == null) return { ...UNREAD, putLiveBy };
+  if (offer == null) return UNREAD;
   const next = releases?.next;
   if (next == null)
     return {
       ...UNREAD,
       known: true,
-      putLiveBy,
       refused: true,
       reading: true,
       says: RELEASE_CHECKING,
@@ -210,7 +195,6 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
       ? [fromRoot ? RELEASE_FROM_ROOT : null, halves].filter(Boolean).join(" · ") || null
       : next.line,
     halves,
-    putLiveBy,
     fromRoot,
     ...(productionMoved(read, appId) ? { moved: true as const } : {}),
     ...(offer.requests?.length ? { requests: offer.requests } : {}),
@@ -278,7 +262,7 @@ export interface ReleaseWaits extends ReleaseCarried {
 function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.reading) return undefined;
   if (release.offered) return carriedOf(release);
-  return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged
+  return release.firstProduction && release.putLive && release.merged
     ? { count: release.count, first: true }
     : undefined;
 }
