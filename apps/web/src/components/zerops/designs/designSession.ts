@@ -955,6 +955,12 @@ export interface EditingText {
   readonly screen: string;
   readonly node: NodeId;
   /**
+   * The design id of the element written in, where its page named its elements as the field
+   * opened: it is followed by that id alone, never by what reads like it (two new texts side by
+   * side read alike until typed in).
+   */
+  readonly element?: string;
+  /**
    * Taken away meanwhile, by somebody else or by the person's own step (an undo): `node` names it
    * in the last text it stood in.
    */
@@ -1426,6 +1432,15 @@ const sameSteps = (a: ReadonlyArray<OpStep>, b: ReadonlyArray<OpStep>) =>
 /** A file's ids by their place, read once per text object. */
 const idMaps = new WeakMap<DesignText, IdMap>();
 /** A file as ops name it: its text and its elements' ids (those its Mate named). */
+const idText = (file: DesignText): IdText => {
+  let ids = idMaps.get(file);
+  if (ids === undefined) {
+    ids = new Map((file.ids ?? []).map((id, at) => [at, id] as const));
+    idMaps.set(file, ids);
+  }
+  return { text: file.text, ids };
+};
+
 /**
  * What an edit chose, in a file as it stands now: by the ids of what it chose; by its names only on
  * the very text it was named in. One the file does not hold is not chosen.
@@ -1445,13 +1460,35 @@ export function chosenIn(
   });
 }
 
-const idText = (file: DesignText): IdText => {
-  let ids = idMaps.get(file);
-  if (ids === undefined) {
-    ids = new Map((file.ids ?? []).map((id, at) => [at, id] as const));
-    idMaps.set(file, ids);
-  }
-  return { text: file.text, ids };
+/** The design id of an element, where its file's ids name every element of its text. */
+const idOfNode = (
+  ids: ReadonlyArray<string> | undefined,
+  tree: ScreenTree,
+  node: NodeId,
+): string | undefined => {
+  const order = elementOrder(tree);
+  if (ids?.length !== order.length) return undefined;
+  const at = order.indexOf(node);
+  return at < 0 ? undefined : ids[at];
+};
+
+/**
+ * The ids an edit's own ops give what it chose: what it put in, or what it moved or changed. A
+ * copy and its original, or a new text and an untouched one, read alike: only the op says which
+ * is new.
+ */
+const idsChosenBy = (edit: ScreenEdit, ops: ReadonlyArray<Op>): ReadonlyArray<string> => {
+  const kind =
+    edit.kind === "insert" || edit.kind === "duplicate" || edit.kind === "wrap"
+      ? "insert"
+      : edit.kind === "move"
+        ? "move"
+        : null;
+  return [
+    ...new Set(
+      ops.flatMap((op) => ("id" in op && (kind === null || op.op === kind) ? [op.id] : [])),
+    ),
+  ];
 };
 
 /** How long the view takes to glide to a place it is asked to show. */
@@ -3262,15 +3299,20 @@ export function createDesignSession(
           boxes,
         };
       }
-      // By the element's ids: a line deleted is gone, never the next one alike (`followAcross`).
+      // By the element's id: a line deleted is gone, never the next one alike; by both pages' ids
+      // where it has none (`followAcross`).
+      const nowIds = nowFile?.ids;
+      const nowOrder = now === undefined ? [] : elementOrder(treeOf(now));
       const followed =
         now === undefined
           ? undefined
-          : followAcross(
-              { tree: treeOf(was), ids: before.get(editingText.screen)?.ids },
-              { tree: treeOf(now), ids: files.get(editingText.screen)?.ids },
-              [own!],
-            ).get(own!);
+          : editingText.element !== undefined && nowIds?.length === nowOrder.length
+            ? nowOrder[nowIds.indexOf(editingText.element)]
+            : followAcross(
+                { tree: treeOf(was), ids: before.get(editingText.screen)?.ids },
+                { tree: treeOf(now), ids: files.get(editingText.screen)?.ids },
+                [own!],
+              ).get(own!);
       if (followed === undefined) {
         const ids = before.get(editingText.screen)?.ids;
         const order = elementOrder(treeOf(was));
@@ -4948,10 +4990,16 @@ export function createDesignSession(
         // Words drawn twice for effect are written in their first copy, the one a reader hears.
         const text = given === null ? undefined : get().files.get(given.screen)?.text;
         const tree = given === null ? null : get().tree(given.screen);
-        const editing =
+        const named =
           given === null || text === undefined || tree === null || given.node.includes("/")
             ? given
             : { ...given, node: twinsOf(text, tree, given.node).node };
+        const element =
+          named === null || tree === null
+            ? undefined
+            : idOfNode(get().files.get(named.screen)?.ids, tree, named.node.split("/")[0]!);
+        const editing =
+          named === null ? null : { ...named, ...(element === undefined ? {} : { element }) };
         const { undo } = get();
         const last = undo.at(-1);
         const joins = editing !== null && options?.joinsLast === true && last?.by === "You";
@@ -5564,6 +5612,8 @@ export function createDesignSession(
             let apart: IdsApart | null = null;
             /** An edit that changed the page and whose ops say nothing of it: a defect. */
             let unsaid: ScreenEdit | null = null;
+            /** What the last of the person's edits chose, by the ids its ops gave it. */
+            let chosenIds: ReadonlyArray<string> | null = null;
             for (const [at, { edit, on }] of done.entries()) {
               const stamp = stampNow();
               const ops = editOps(
@@ -5587,6 +5637,7 @@ export function createDesignSession(
                 break;
               }
               made.push({ ...stamp, file: screen.file, ops });
+              if (at === given.length - 1) chosenIds = idsChosenBy(edit, ops);
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
@@ -5630,12 +5681,22 @@ export function createDesignSession(
                 after: text,
               };
             }
-            // What the edit chose, by the ids its ops give it: handed on by them, never by its place.
+            // What the edit chose, by the ids its ops gave it: handed on by them, and chosen on the
+            // page by them, never by a place or a likeness (a copy reads as its original does).
             if (page.text === text) {
               const order = elementOrder(treeOf(text));
-              const ids = selection.map((node) => page.ids.get(order.indexOf(node)));
-              if (ids.every((id): id is string => id !== undefined))
-                applied = { text, selection, ids };
+              const byOps =
+                chosenIds !== null && chosenIds.length === selection.length ? chosenIds : null;
+              const places = new Map([...page.ids].map(([at, id]) => [id, at] as const));
+              const nodes = (byOps ?? []).map((id) => order[places.get(id) ?? -1]);
+              if (byOps !== null && nodes.every((node): node is NodeId => node !== undefined)) {
+                selection = nodes;
+                applied = { text, selection, ids: byOps };
+              } else {
+                const ids = selection.map((node) => page.ids.get(order.indexOf(node)));
+                if (ids.every((id): id is string => id !== undefined))
+                  applied = { text, selection, ids };
+              }
             }
           }
         }

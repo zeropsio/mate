@@ -5,7 +5,7 @@
  * place: an answer of the Mate that renumbers the page moves nothing a message names.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
-import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import { followAcross } from "../ownSteps";
 import type { ToFrame } from "./protocol";
@@ -21,18 +21,6 @@ export interface NamedText {
   readonly text: string;
   readonly ids: ReadonlyArray<string> | undefined;
 }
-
-/**
- * The design id of an element of a text; none where the text's ids do not name each of its
- * elements, or the element is inside an instance.
- */
-export const idIn = (text: NamedText, node: NodeId): string | undefined => {
-  if (text.ids === undefined || node.includes("/")) return undefined;
-  const order = elementOrder(readScreen(text.text));
-  if (order.length !== text.ids.length) return undefined;
-  const at = order.indexOf(node);
-  return at < 0 ? undefined : text.ids[at];
-};
 
 /** Whether two texts name their elements alike: the same bytes with the same ids. */
 export const sameNames = (a: NamedText | undefined, b: NamedText | undefined): boolean =>

@@ -359,6 +359,12 @@ function frameRuntime(
   const orphans = new Set<Node>();
   /** While a page is morphed: the element written in, as it names it (`MorphMessage.editing`). */
   let fieldAs: string | null | undefined;
+  /**
+   * While a page is morphed: the design id of the element written in, where both it and the page
+   * coming in carry ids. It goes on as the element of that id alone, never as one that reads like
+   * it or stands at its place (two new texts side by side read alike until typed in).
+   */
+  let fieldById: string | null = null;
   let fieldSelector = ":not(*)";
   // An element inside an instance is named by both: the instance, and its node in the component.
   const selectorOf = (node: string) => {
@@ -765,7 +771,10 @@ function frameRuntime(
     // another that reads like it; named as none, it is gone (an orphan, where it stood).
     const field = fieldAs === undefined ? null : (editing?.element ?? null);
     const named = (next: Node) =>
-      next instanceof Element && next.getAttribute("data-node") === fieldAs;
+      next instanceof Element &&
+      (fieldById !== null
+        ? next.getAttribute("data-node-id") === fieldById
+        : next.getAttribute("data-node") === fieldAs);
     const ownField = (node: Node, next: Node) => {
       if (field === null || (node !== field && !node.contains(field))) return true;
       if (node === field) return fieldAs !== null && named(next);
@@ -1296,9 +1305,6 @@ function frameRuntime(
   const morph = (message: MorphMessage) => {
     version = message.version;
     lastMorph = message;
-    fieldAs = editing ? message.editing : undefined;
-    fieldSelector =
-      typeof fieldAs === "string" ? `[data-node="${CSS.escape(fieldAs)}"]` : ":not(*)";
     const body = document.body;
     const animate = message.animate;
     // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
@@ -1383,10 +1389,28 @@ function frameRuntime(
         element.getAttribute("data-node-id")!,
       ),
     );
+    // The element written in, by its design id where the page coming in names its elements so:
+    // there or gone by it; by the name the canvas gives it only where the page has no ids.
+    const fieldId = editing?.element.getAttribute("data-node-id") ?? null;
+    fieldById = editing && fieldId !== null && idsWanted.size > 0 ? fieldId : null;
+    fieldAs = !editing
+      ? undefined
+      : fieldById === null
+        ? message.editing
+        : idsWanted.has(fieldById)
+          ? fieldById
+          : null;
+    fieldSelector =
+      fieldById !== null && fieldAs !== null
+        ? `[data-node-id="${CSS.escape(fieldById)}"]`
+        : typeof fieldAs === "string"
+          ? `[data-node="${CSS.escape(fieldAs)}"]`
+          : ":not(*)";
     morphChildren(body, template.content, log);
     byId = new Map();
     idsWanted = new Set();
     fieldAs = undefined;
+    fieldById = null;
     for (const { element, words } of stillHeard)
       if (element.isConnected) overHeard.lay(element, words);
     // What stands under heard words is not typed in by the walk: the words over it stand.
