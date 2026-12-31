@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewTaskReview, releaseReview } from "./reviewVerdict.ts";
+import { crewTaskReview, releaseReview, rollbackReview } from "./reviewVerdict.ts";
 
 // witness: packages/client-runtime/src/zerops/reviewVerdict.ts | (input.outcome.kind === "failed" && input.productionMoved !== true); → (input.outcome.kind === "failed" && input.productionMoved === true);
 it("ZV147: A failed release that moved nothing offers no roll back; one that moved some does", () => {
@@ -19,6 +19,22 @@ it("ZV147: A failed release that moved nothing offers no roll back; one that mov
     });
   expect(review(false).ifWrong).toBeUndefined();
   expect(review(true).ifWrong).toContain("v0.1.0");
+});
+
+// witness: packages/client-runtime/src/zerops/reviewVerdict.ts | why: outcome.error ?? outcome.detail ?? "Its deploy failed", → why: outcome.detail ?? "Its deploy failed",
+it("ZV-BACKWHY: A failed roll back says why its deploy failed; breaks: it says only that a deploy failed, which its title already says", () => {
+  const { verdict } = rollbackReview({
+    comparisons: { leaving: "known", comingBack: "known" },
+    tag: "v0.1.0",
+    nextTag: "v0.1.2",
+    live: "v0.1.1",
+    services: ["app"],
+    permission: { allowed: true },
+    press: { kind: "done" },
+    outcome: { kind: "failed", detail: "The deploy of app failed", error: "npm ci exited 1" },
+    now: 0,
+  });
+  expect(verdict.why).toBe("npm ci exited 1");
 });
 
 // witness: packages/client-runtime/src/zerops/reviewVerdict.ts |             : review.verdict === "reject" && note !== "" →             : review.verdict === "accept" && note !== ""

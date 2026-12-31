@@ -79,7 +79,9 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
 });
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: (release.running ?? []).map(({ service }) => service) } → : { runsOfIt: [] }
-// witness: packages/client-runtime/src/zerops/releaseEnded.ts | ...(release.parts.length === 0 → ...(release.running === undefined
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | ...(release.parts.length === 0 || → ...(release.running === undefined ||
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.pushed === true || → false ||
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.parts.some(({ word }) => word === "not_known") → false
 it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release production runs, that none does only where HQ says so, and neither where HQ says nothing; breaks: it is told nothing runs there while its api does", () => {
   const ended = (over: Partial<FlowReleaseRow>) => releaseRow(release("v0.1.0", over), undefined);
   const told = (over: Partial<FlowReleaseRow>) =>
@@ -111,7 +113,12 @@ it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release pro
     }),
   ).toContain("Of v0.1.0, production runs api.");
   expect(told({ parts: [part("app", "failed")] })).toContain("Nothing of it runs there.");
-  expect(told({})).not.toMatch(/runs/u);
+  const silent: ReadonlyArray<Partial<FlowReleaseRow>> = [
+    {},
+    { parts: [part("api", "not_known"), part("web", "failed")] },
+    { pushed: true, parts: [part("app", "failed")] },
+  ];
+  for (const over of silent) expect(told(over)).not.toMatch(/runs/u);
 });
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | releases.find(recordedLive) → releases.find((row) => row.standing === "live")

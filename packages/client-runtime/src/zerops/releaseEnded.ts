@@ -63,7 +63,9 @@ export function releaseEndedEvents(
       cause: missing.length > 0 ? `${listWords(missing)} could not be created` : causeOf(failure),
       // What ran when it failed is known only while production has not moved since.
       stillRuns: liveIndex > index && live?.pushed !== true ? live?.tag : undefined,
-      ...(release.parts.length === 0
+      ...(release.parts.length === 0 ||
+      release.pushed === true ||
+      (release.running === undefined && release.parts.some(({ word }) => word === "not_known"))
         ? {}
         : { runsOfIt: (release.running ?? []).map(({ service }) => service) }),
     });

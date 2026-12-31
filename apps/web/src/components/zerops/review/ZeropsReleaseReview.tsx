@@ -1387,7 +1387,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const answer = useReleaseDeployAnswer(press);
   const answerNote = releaseNoteSaid({
     note: answer.note,
-    stopped: stopReason,
+    stopped: stop?.reason,
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });

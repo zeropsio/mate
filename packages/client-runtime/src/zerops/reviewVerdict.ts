@@ -844,7 +844,7 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
           state: "rollback-failed",
           tone: "failed",
           title: `${nextTag} didn't go out`,
-          why: outcome.detail ?? "Its deploy failed",
+          why: outcome.error ?? outcome.detail ?? "Its deploy failed",
           fix: undefined,
         },
         consequence: stillRuns(
