@@ -36,18 +36,30 @@ const openWindows = (
     .filter((window) => window.resetsAt === null || window.resetsAt > nowMs)
     .toSorted((a, b) => b.percent - a.percent || (a.resetsAt ?? 0) - (b.resetsAt ?? 0));
 
+/** Codex's answers put one window's renewal a second apart, so readings this close say the same. */
+const SAME_RENEWAL_MS = 60_000;
+
+const sameReading = (a: ReadonlyArray<UsageWindow>, b: ReadonlyArray<UsageWindow>): boolean =>
+  a.length === b.length &&
+  a.every(({ percent, resetsAt }, index) => {
+    const other = b[index]!;
+    return percent !== other.percent || resetsAt === null || other.resetsAt === null
+      ? percent === other.percent && resetsAt === other.resetsAt
+      : Math.abs(resetsAt - other.resetsAt) < SAME_RENEWAL_MS;
+  });
+
 /** Each instance's reading that moved since `told`, which it then holds. */
 export const movedPlanUsage = (
   providers: ReadonlyArray<ProviderUsage>,
   nowMs: number,
-  told: Map<string, string>,
+  told: Map<string, ReadonlyArray<UsageWindow>>,
 ): ReadonlyArray<PlanReading> =>
   providers.flatMap((provider) => {
     const login = provider.instanceId as string;
     const windows = openWindows(provider.usageLimits, nowMs);
-    const key = JSON.stringify(windows);
-    if (told.get(login) === key) return [];
-    told.set(login, key);
+    const last = told.get(login);
+    if (last !== undefined && sameReading(last, windows)) return [];
+    told.set(login, windows);
     return [{ login, windows }];
   });
 
@@ -60,7 +72,7 @@ export const planUsageReadings = <R, R2>(
   changes: Stream.Stream<ReadonlyArray<ProviderUsage>, never, R2>,
 ): Stream.Stream<PlanReading, never, R | R2> =>
   Stream.suspend(() => {
-    const told = new Map<string, string>();
+    const told = new Map<string, ReadonlyArray<UsageWindow>>();
     return Stream.concat(Stream.fromEffect(now), changes).pipe(
       Stream.mapEffect((providers) =>
         Effect.map(Clock.currentTimeMillis, (at) => movedPlanUsage(providers, at, told)),

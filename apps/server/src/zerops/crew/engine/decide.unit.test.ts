@@ -1685,6 +1685,18 @@ it("CD-USAGELOGIN: A run's usage figure is that of its fullest login and says wh
   expect([run?.usagePercent, run?.usageLogin]).toEqual([71, "codex"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts |     if (kind === "writer" && owners.size > 0 && !owners.has(handle)) return []; →
+it("CD-USAGEINRUN: A run's usage figure leaves out the plan of a crewmate it has no piece for; breaks: a crew working on one plan shows another, nearly used up, as what it has left", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), { ...writer("frontend"), login: "codex" }));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 61, resetsAt: null }] });
+  w.tell({ _tag: "Gauge", login: "codex", windows: [{ percent: 71, resetsAt: null }] });
+  newTask(w, "backend", "Count the entries");
+  const { run } = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([run?.usagePercent, run?.usageLogin]).toEqual([61, "claudeAgent"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts |       if (stopWithLead(state, task)) return undefined; →       if (!stopWithLead(state, task)) return undefined;
 it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with why and the last lines its check printed, and is not on the person's Needs you while the lead has it; once the lead's turn for it ends with the piece still stopped, the person is asked; breaks: every stopped piece waits on the person while its lead could have tried it again", () => {
   const w = personAccepts("HUD");

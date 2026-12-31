@@ -681,8 +681,8 @@ export const CrewRun = Schema.Struct({
   pausedAt: Schema.optionalKey(IsoDateTime),
   spentUsd: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   /**
-   * The fullest usage window of the crewmates' logins the run's stop still holds (not let past
-   * it); `null` when none reports any.
+   * The fullest usage window of the logins the run uses, of those its stop still holds (not let
+   * past it); `null` when none reports any.
    */
   usagePercent: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
   /** The login whose window that is; absent where none reports any, and from a Mate that does not say. */

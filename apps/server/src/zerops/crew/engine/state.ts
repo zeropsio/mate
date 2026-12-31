@@ -1738,14 +1738,19 @@ export const usageOf = (state: Pick<CrewState, "usage">, login: string): number 
   state.usage[login]?.windows[0]?.percent ?? null;
 
 /**
- * The fullest usage window of the crewmates' logins the run's stop still holds (not let past it,
- * `RunRecord.pastStop`), and whose it is; `null` before any reading.
+ * The fullest usage window of the logins this run uses, of those its stop still holds (not let past
+ * it, `RunRecord.pastStop`), and whose it is; `null` before any reading. A writer the run's plan has
+ * no piece for uses none of its own.
  */
 export const fullestUsage = (
   state: CrewState,
 ): { readonly login: string; readonly percent: number } | null => {
   const past = new Set(state.run?.pastStop ?? []);
-  const readings = membersInOrder(state).flatMap(({ login }) => {
+  const owners = new Set(
+    tasksInOrder(state).flatMap((task) => (task.runId === state.run?.id ? [task.owner] : [])),
+  );
+  const readings = membersInOrder(state).flatMap(({ handle, kind, login }) => {
+    if (kind === "writer" && owners.size > 0 && !owners.has(handle)) return [];
     const percent = past.has(login) ? null : usageOf(state, login);
     return percent === null ? [] : [{ login, percent }];
   });

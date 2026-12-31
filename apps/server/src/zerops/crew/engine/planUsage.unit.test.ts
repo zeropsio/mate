@@ -114,7 +114,7 @@ it("CD27: A login holds its crewmates at the run's usage stop only when the full
   }
 });
 
-// witness: apps/server/src/zerops/crew/engine/planUsage.ts | const told = new Map<string, string>(); → const told = ((globalThis as any).told ??= new Map<string, string>());
+// witness: apps/server/src/zerops/crew/engine/planUsage.ts | const told = new Map<string, ReadonlyArray<UsageWindow>>(); → const told = ((globalThis as any).told ??= new Map<string, ReadonlyArray<UsageWindow>>());
 it.effect(
   "CD-TWOCREWS: Two crews on one login both hear the reading that reaches the usage stop, and both hold their crewmates; breaks: the crew that started second spends past the stop its person set",
   () =>
@@ -140,3 +140,30 @@ it.effect(
       }
     }),
 );
+
+// witness: apps/server/src/zerops/crew/engine/planUsage.ts | Math.abs(resetsAt - other.resetsAt) < SAME_RENEWAL_MS → resetsAt === other.resetsAt
+it("CD-USAGESTILL: A plan's reading is told again only once its figure or its renewal really moves; breaks: an agent whose answers put one renewal a second apart has the crew record a reading with each", () => {
+  const told = new Map();
+  const readings = (
+    [
+      [54, "2026-10-14T15:00:03.000Z"],
+      [54, "2026-10-14T15:00:04.000Z"],
+      [54, "2026-10-14T15:00:03.000Z"],
+      [55, "2026-10-14T15:00:04.000Z"],
+      [55, "2026-10-14T20:00:04.000Z"],
+    ] as const
+  ).map(
+    ([percent, resetsAt]) =>
+      movedPlanUsage(
+        [
+          {
+            instanceId: ProviderInstanceId.make("codex"),
+            usageLimits: usage([window("primary", percent, resetsAt)]),
+          },
+        ],
+        NOW,
+        told,
+      ).length,
+  );
+  expect(readings).toEqual([1, 0, 0, 1, 1]);
+});
