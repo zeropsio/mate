@@ -131,6 +131,16 @@ const RING_ROOM = 1;
 const tintOf = (hand: PlacedHand) => readMateFace(hand.face)?.tint ?? "sky";
 
 /**
+ * A hand's face wherever it stands (its plate, the corner bar, the list of more): its Mate's shape,
+ * in its own tint, the one its pointer and its page's ring wear; a subagent so stands apart from
+ * its Mate and from the others, as each crewmate wears its own.
+ */
+function handFace(hand: DesignHand) {
+  const face = readMateFace(hand.face);
+  return { shape: readMateFace(hand.ofFace ?? hand.face)?.shape, tint: face?.tint ?? "sky" };
+}
+
+/**
  * A hand's name on its plate: a subagent is its Mate's hand, so the Mate's name comes first, then
  * what it draws ("Juno · Weekend chalkboard"); never a stranger's name of its own.
  */
@@ -759,7 +769,7 @@ function HandPointer({
     };
   }, [hand.id, hand.screen, onRest, readingKey, store]);
 
-  const plateFace = readMateFace(hand.ofFace ?? hand.face);
+  const plateFace = handFace(hand);
   // The turn's own hand says what its working card says it does, a word held long enough to read.
   const doing = useHeldDoing(useHandDoing(hand));
   const far = useDesignSession((s) => handsFarOut(s.view.zoom));
@@ -798,12 +808,7 @@ function HandPointer({
                 />
               }
             >
-              <MateFace
-                shape={plateFace?.shape}
-                size={16}
-                state="working"
-                tint={plateFace?.tint ?? "sky"}
-              />
+              <MateFace shape={plateFace.shape} size={16} state="working" tint={plateFace.tint} />
               {/* Far out it says who in the fewest words, the piece a subagent draws; pointed at
                   or focused, its whole words. */}
               {far ? (
@@ -926,7 +931,7 @@ export function FollowingLabel() {
   const person = personId === null ? null : (people.find((one) => one.id === personId) ?? null);
   if (hand === null && person === null) return null;
   const name = hand ? handWho(hand) : person!.name;
-  const face = hand ? readMateFace(hand.face) : null;
+  const face = hand ? handFace(hand) : null;
   return (
     <Toolbar aria-label={`Following ${name}`}>
       <Button
@@ -1181,15 +1186,10 @@ function DrawingNow({
                 );
               })}
               {moreWorkers.map((worker) => {
-                const face = readMateFace(worker.hand.ofFace ?? worker.hand.face);
+                const face = handFace(worker.hand);
                 return (
                   <MenuItem key={worker.key} onClick={() => follow(worker.hand.id)}>
-                    <MateFace
-                      shape={face?.shape}
-                      size={16}
-                      state="working"
-                      tint={face?.tint ?? "sky"}
-                    />
+                    <MateFace shape={face.shape} size={16} state="working" tint={face.tint} />
                     {handWho(worker.hand)}
                   </MenuItem>
                 );
@@ -1227,7 +1227,7 @@ function WorkerFace({
   readonly worker: Worker;
 }) {
   const { hand, screen } = worker;
-  const face = readMateFace(hand.ofFace ?? hand.face);
+  const face = handFace(hand);
   const doing = useHeldDoing(useHandDoing(hand));
   const page = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
   const who = handWho(hand);
@@ -1254,7 +1254,7 @@ function WorkerFace({
             };
           }}
         >
-          <MateFace shape={face?.shape} size={20} state="working" tint={face?.tint ?? "sky"} />
+          <MateFace shape={face.shape} size={20} state="working" tint={face.tint} />
         </span>
       </TooltipTrigger>
       <TooltipPopup side="bottom">
