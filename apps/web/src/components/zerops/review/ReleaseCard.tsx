@@ -417,6 +417,8 @@ export function ReleaseCardReading() {
 export type ReleaseConfirmation =
   | {
       readonly owner: string | null | undefined;
+      /** HQ's name of the review shown, which the press sends; none from an HQ that names none. */
+      readonly basis: string | undefined;
       readonly hash: string;
       readonly gaps: ReleaseSheetServicePlan["vault"]["gaps"];
       readonly byHand: ReleaseSheetServicePlan["byHand"];

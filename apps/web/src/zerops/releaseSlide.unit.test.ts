@@ -26,7 +26,15 @@ it("CDS-RELEASE-SLIDE: Replacing the shown plan during a slide returns the handl
     createElement(ReleaseSlide, {
       tag: "v1.0.0",
       held,
-      confirmation: { owner, hash, gaps, tag: "v1.0.0", byHand: [], selection: undefined },
+      confirmation: {
+        owner,
+        basis: undefined,
+        hash,
+        gaps,
+        tag: "v1.0.0",
+        byHand: [],
+        selection: undefined,
+      },
       run: undefined,
       onRelease: () => sent++,
     });
@@ -58,38 +66,51 @@ it("CDS-RELEASE-SLIDE: Replacing the shown plan during a slide returns the handl
   act(() => drawn.unmount());
 });
 
+function reviewOf({
+  activeVersionId,
+  basis,
+  onRelease,
+}: {
+  activeVersionId: string;
+  basis?: string;
+  onRelease: () => void;
+}) {
+  return createElement(ReleaseReviewView, {
+    project: { name: "test", board: 0, onProject() {}, onBoard() {}, onAccess() {} },
+    reader: { person: { id: "reader", name: "reader" }, now: 0, clock: () => "" },
+    tag: "v1.0.0",
+    gate: { allowed: true },
+    permission: { allowed: true },
+    rows: [],
+    untold: [],
+    hasStage: false,
+    services: ["api"],
+    replaces: { kind: "unnamed" },
+    outcome: { kind: "offered" },
+    press: { kind: "idle" },
+    fixer: undefined,
+    now: 0,
+    releasePress: { kind: "ready" },
+    reviewOwner: "one",
+    servicePlan: {
+      ...(basis === undefined ? {} : { basis }),
+      hash: "a".repeat(64),
+      vault: { state: "known", gaps: [] },
+      operations: [{ kind: "deploy", service: "api", sha: "b".repeat(40) }],
+      tags: [],
+      byHand: [{ service: "api", serviceId: "a", activeVersionId }],
+    },
+    onRelease,
+    onFix() {},
+    onClose() {},
+  });
+}
+
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | byHand: plan.byHand, → byHand: undefined,
 it("CDS-HAND-TURN: A different version put there by hand during a slide needs a fresh slide even under the same review owner", () => {
   let sent = 0;
   const review = (activeVersionId: string) =>
-    createElement(ReleaseReviewView, {
-      project: { name: "test", board: 0, onProject() {}, onBoard() {}, onAccess() {} },
-      reader: { person: { id: "reader", name: "reader" }, now: 0, clock: () => "" },
-      tag: "v1.0.0",
-      gate: { allowed: true },
-      permission: { allowed: true },
-      rows: [],
-      untold: [],
-      hasStage: false,
-      services: ["api"],
-      replaces: { kind: "unnamed" },
-      outcome: { kind: "offered" },
-      press: { kind: "idle" },
-      fixer: undefined,
-      now: 0,
-      releasePress: { kind: "ready" },
-      reviewOwner: "one",
-      servicePlan: {
-        hash: "a".repeat(64),
-        vault: { state: "known", gaps: [] },
-        operations: [{ kind: "deploy", service: "api", sha: "b".repeat(40) }],
-        tags: [],
-        byHand: [{ service: "api", serviceId: "a", activeVersionId }],
-      },
-      onRelease: () => sent++,
-      onFix() {},
-      onClose() {},
-    });
+    reviewOf({ activeVersionId, onRelease: () => sent++ });
   let drawn!: ReactTestRenderer;
   act(() => {
     drawn = create(review("first"));
@@ -104,5 +125,27 @@ it("CDS-HAND-TURN: A different version put there by hand during a slide needs a 
   drag();
   release();
   expect(sent).toBe(1);
+  act(() => drawn.unmount());
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | basis: plan.basis, → basis: undefined,
+it("R-HAND-TURN: A slide confirms only the review it began on, even where the next one reads the same; breaks: a slide begun on one review sends the approval of another", () => {
+  const sent: string[] = [];
+  const review = (basis: string) =>
+    reviewOf({ activeVersionId: "first", basis, onRelease: () => sent.push(basis) });
+  let drawn!: ReactTestRenderer;
+  act(() => {
+    drawn = create(review("r1.one"));
+  });
+  const control = () => drawn.root.findByType(Slider.Root).props;
+  const drag = () => act(() => control().onValueChange(100, { reason: "drag" }));
+  const release = () => act(() => control().onValueCommitted(100, { reason: "drag" }));
+  drag();
+  act(() => drawn.update(review("r1.two")));
+  release();
+  expect(sent).toEqual([]);
+  drag();
+  release();
+  expect(sent).toEqual(["r1.two"]);
   act(() => drawn.unmount());
 });

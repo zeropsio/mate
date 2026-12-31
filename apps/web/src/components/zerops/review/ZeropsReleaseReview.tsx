@@ -1557,6 +1557,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               owner: props.reviewOwner,
               tag,
               selection: props.reviewSelection,
+              basis: plan.basis,
               hash: plan.hash,
               gaps: plan.vault.gaps,
               byHand: plan.byHand,
