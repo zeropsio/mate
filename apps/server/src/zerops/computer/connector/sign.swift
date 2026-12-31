@@ -17,9 +17,42 @@ struct Mate: Decodable {
   let closed: Bool?
   let presses: [Press]
 }
+struct Shape: Decodable {
+  let outlines: [[Double]]
+}
+struct Picture: Decodable {
+  let width: Double
+  let height: Double
+  let shapes: [Shape]
+
+  /// The bar gives it its colour, light, dark or pressed.
+  func image(_ says: String) -> NSImage {
+    let image = NSImage(size: NSSize(width: width, height: height), flipped: true) { _ in
+      for shape in shapes {
+        let path = NSBezierPath()
+        path.windingRule = .evenOdd
+        for outline in shape.outlines {
+          let points = stride(from: 0, to: outline.count - 1, by: 2).map {
+            NSPoint(x: outline[$0], y: outline[$0 + 1])
+          }
+          guard let first = points.first else { continue }
+          path.move(to: first)
+          for point in points.dropFirst() { path.line(to: point) }
+          path.close()
+        }
+        path.fill()
+      }
+      return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = says
+    return image
+  }
+}
 struct Words: Decodable {
   let mates: [Mate]
   let opens: String
+  let picture: Picture
 }
 
 final class Sign: NSObject, NSMenuDelegate {
@@ -60,15 +93,13 @@ final class Sign: NSObject, NSMenuDelegate {
       if let item { NSStatusBar.system.removeStatusItem(item) }
       item = nil
     } else if item == nil {
-      let made = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+      let made = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
       made.menu = menu
       item = made
     }
     let closed = words.mates.first { $0.closed == true }?.title
     let says = closed ?? "Zerops Mate Connector"
-    item?.button?.image = NSImage(
-      systemSymbolName: closed == nil ? "display" : "display.trianglebadge.exclamationmark",
-      accessibilityDescription: says)
+    item?.button?.image = words.picture.image(says)
     item?.button?.toolTip = says
   }
 

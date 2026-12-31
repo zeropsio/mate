@@ -27,6 +27,7 @@ import { whenOf } from "./loan.ts";
 import { toolsIn } from "./macTools.ts";
 import { connectedIn, markIn, programRuns, runningPid } from "./service.ts";
 import { addressOf } from "./update.ts";
+import { macPicture } from "./signIcon.ts";
 import { WINDOWS_SIGN } from "./signWindows.ts";
 
 /**
@@ -500,7 +501,9 @@ export const keepSign = (input: {
       mine ||= takeSign(folder);
       if (!mine) return;
       if (!lives && Date.now() >= startAt) start();
-      const now = JSON.stringify({ mates: partsIn(folder, root).map(drawn), opens });
+      const mates = partsIn(folder, root).map(drawn);
+      const picture = macPicture(mates.some((one) => one.closed));
+      const now = JSON.stringify({ mates, opens, ...(system === "mac" ? { picture } : {}) });
       if (!lives || now === shown) return;
       shown = now;
       sign.stdin.write(`${now}\n`);

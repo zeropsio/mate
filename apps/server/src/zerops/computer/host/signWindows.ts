@@ -5,6 +5,8 @@
  *
  * @module computer/host/signWindows
  */
+import { WINDOWS_PICTURES } from "./signIcon.ts";
+
 export const WINDOWS_SIGN = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -12,24 +14,33 @@ $words = New-Object IO.StreamReader([Console]::OpenStandardInput(), (New-Object 
 $said = New-Object IO.StreamWriter([Console]::OpenStandardOutput())
 $said.AutoFlush = $true
 
-function New-Picture($closed) {
-  $picture = New-Object Drawing.Bitmap 32, 32
+$pictures = ('${JSON.stringify({ sizes: WINDOWS_PICTURES })}' | ConvertFrom-Json).sizes
+# This program is not told the real scale of the screen; the person's own settings say it.
+$scale = (Get-ItemProperty 'HKCU:\Control Panel\Desktop\WindowMetrics' -ErrorAction SilentlyContinue).AppliedDPI
+if (-not $scale) { $scale = 96 }
+$fits = @($pictures | Where-Object { $_.size -ge 16 * $scale / 96 }) + $pictures[-1]
+
+function New-Picture($from) {
+  $picture = New-Object Drawing.Bitmap $from.width, $from.height
   $draw = [Drawing.Graphics]::FromImage($picture)
   $draw.SmoothingMode = 'AntiAlias'
-  $pen = New-Object Drawing.Pen ([Drawing.Color]::FromArgb(0, 204, 187)), 3
-  $draw.DrawRectangle($pen, 3, 5, 26, 17)
-  $draw.DrawLine($pen, 16, 22, 16, 28)
-  $draw.DrawLine($pen, 9, 28, 23, 28)
-  if ($closed) {
-    $draw.FillEllipse([Drawing.Brushes]::Orange, 14, 14, 18, 18)
-    $mark = New-Object Drawing.Pen ([Drawing.Color]::Black), 3
-    $draw.DrawLine($mark, 23, 17, 23, 24)
-    $draw.DrawLine($mark, 23, 26, 23, 29)
+  # Without it every edge falls between two pixels.
+  $draw.PixelOffsetMode = 'Half'
+  foreach ($shape in $from.shapes) {
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    foreach ($outline in $shape.outlines) {
+      $points = for ($at = 0; $at -lt $outline.Count; $at += 2) {
+        New-Object Drawing.PointF ([single]$outline[$at]), ([single]$outline[$at + 1])
+      }
+      $path.AddPolygon([Drawing.PointF[]]$points)
+    }
+    $brush = New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($shape.color))
+    $draw.FillPath($brush, $path)
   }
   [Drawing.Icon]::FromHandle($picture.GetHicon())
 }
-$usual = New-Picture $false
-$waits = New-Picture $true
+$usual = New-Picture $fits[0].usual
+$waits = New-Picture $fits[0].waits
 
 $sign = New-Object Windows.Forms.NotifyIcon
 $sign.Icon = $usual

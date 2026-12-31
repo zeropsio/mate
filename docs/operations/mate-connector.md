@@ -124,7 +124,7 @@ because a Mate's container cannot build it.
   get.zerops.io does not answer, the connector goes on with what it has; only a first setup says so. A connector from
   before the choice takes one program from its Mate, which then fetches the published one. One that still looks at
   `/computer/program.mjs` on the web finds a published one there (`scripts/connector-old-address.ts`).
-- **The sign** (`host/sign.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
+- **The sign** (`host/sign.ts`, its picture `host/signIcon.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
   may do and until when, what runs, Stop, "Let … go on" and lending again. Windows may keep it under the arrow. Linux has no such place, so
   `mate-connector` in a terminal says and does the same.
 - **An opened app is the person's own**, with their files and accounts. A run without a window goes on beside
