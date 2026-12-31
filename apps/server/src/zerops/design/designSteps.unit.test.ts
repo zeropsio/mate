@@ -65,6 +65,7 @@ import {
   anewHeard,
   anewOver,
   OWN_CONVERSATION,
+  folderWriterOf,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -5903,4 +5904,23 @@ it("DG-UNDONESTAYS: What a person took back stays taken back when an agent write
     rows.map(([name, , want]) => [name, want]),
   );
   void h1;
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     namedBy: named.length === 1 ? named[0]!.conversation : undefined, →     namedBy: at.length === 1 ? at[0]!.conversation : undefined,
+it("DG-FOLDERCREDIT: A write in a design's folder is credited (drawn here, its steps' conversation) only to the one conversation at work that named the design; one alone at work that never named it is still told and protected as its writer, so a person's words kept out of its write are still said to it, but is credited nothing; of two that named it, or none named and two at work, nobody; breaks: a docs agent alone at work is taken for the drawer of a hand's change to Shop's home page", () => {
+  const writer = (...atWork: ReadonlyArray<[string, boolean]>) => {
+    const who = folderWriterOf(atWork.map(([conversation, named]) => ({ conversation, named })));
+    return who === undefined ? null : [who.conversation ?? null, who.namedBy ?? null];
+  };
+  assert.deepStrictEqual(
+    [
+      writer(["docs", false]),
+      writer(["juno", true]),
+      writer(["docs", false], ["juno", true]),
+      writer(["juno", true], ["mira", true]),
+      writer(["docs", false], ["mira", false]),
+      writer(),
+    ],
+    [["docs", null], ["juno", "juno"], ["juno", "juno"], [null, null], [null, null], null],
+  );
 });

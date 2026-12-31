@@ -208,6 +208,7 @@ import {
   copyFileEnd,
   keptJoin,
   agentLost,
+  folderWriterOf,
   overAgents,
   askersOf,
   agentCalled,
@@ -846,19 +847,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * whole at, there or in its copy, else nothing (its words, its turn's start, are no look); of
    * several, the earliest, so a person's change stands too often rather than too seldom. Undefined while no turn runs here: an outside write (a hand in
    * the shell).
+   * Whose it is told, protected and credited as: `folderWriterOf`.
    */
   const writerOf = (name: string) => {
-    const named = [...atWork].filter(([, one]) => one.named.has(name));
-    const at = named.length > 0 ? named : [...atWork];
-    if (at.length === 0) return undefined;
+    const who = folderWriterOf(
+      [...atWork].map(([conversation, one]) => ({ conversation, named: one.named.has(name) })),
+    );
+    if (who === undefined) return undefined;
     return {
-      conversation: at.length === 1 ? at[0]![0] : undefined,
-      conversations: new Set(at.map(([conversation]) => conversation)),
+      ...who,
+      conversations: new Set(who.conversations),
       saw: (file: string) =>
         Math.min(
-          ...at.map(([conversation, one]) =>
+          ...who.conversations.map((conversation) =>
             Math.max(
-              one.shown.get(name)?.get(file) ?? -1,
+              atWork.get(conversation)?.shown.get(name)?.get(file) ?? -1,
               // Shown it whole in its copy: the put-in that page came with.
               recorded.get(name)?.copies?.[conversation]?.readAt[file] ?? -1,
             ),
@@ -2679,15 +2682,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 .filter((one) => !waiting.has(overKey(one))),
             ]);
           }
-          // A conversation's step taken here: the design goes in with its Draft.
-          const drew = copy ?? writer?.conversation;
+          // A conversation's step taken here: the design goes in with its Draft. Credited only to
+          // a conversation that named the design (`namedBy`).
+          const drew = copy ?? writer?.namedBy;
           if (drew !== undefined && person === undefined) drawnIn.set(name, drew);
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
-            ...((copy ?? writer?.conversation) === undefined
-              ? {}
-              : { conversation: copy ?? writer!.conversation! }),
+            ...(drew === undefined ? {} : { conversation: drew }),
             at: yield* Clock.currentTimeMillis,
           });
         });

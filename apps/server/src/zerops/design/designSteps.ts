@@ -1957,6 +1957,32 @@ const wroteOver = (
 };
 
 /**
+ * Who wrote in a design's folder as far as this Mate can say, from the conversations at work and
+ * whether each named the design: those that named it, else every one at work (a script that writes
+ * it by a path its command does not hold). `conversation`, the one alone, is told and protected as
+ * its writer; `namedBy`, the one alone that named it, is the only one the write is credited to (drawn
+ * here, its steps' conversation). Undefined while nobody is at work: an outside write. Pure.
+ */
+export const folderWriterOf = (
+  atWork: ReadonlyArray<{ readonly conversation: string; readonly named: boolean }>,
+):
+  | {
+      readonly conversation: string | undefined;
+      readonly namedBy: string | undefined;
+      readonly conversations: ReadonlyArray<string>;
+    }
+  | undefined => {
+  const named = atWork.filter((one) => one.named);
+  const at = named.length > 0 ? named : atWork;
+  if (at.length === 0) return undefined;
+  return {
+    conversation: at.length === 1 ? at[0]!.conversation : undefined,
+    namedBy: named.length === 1 ? named[0]!.conversation : undefined,
+    conversations: at.map((one) => one.conversation),
+  };
+};
+
+/**
  * Whether a write of `file` takes or sets otherwise a thing another agent made or set (another
  * conversation's, or another Mate's agent's): such a write says what its page held (`heard`).
  */

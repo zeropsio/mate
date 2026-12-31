@@ -261,7 +261,7 @@ const ownPage = Effect.gen(function* () {
   ];
 }).pipe(Effect.scoped);
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               one.shown.get(name)?.get(file) ?? -1, →               one.shown.get(name)?.get(file) ?? Infinity,
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts | atWork.get(conversation)?.shown.get(name)?.get(file) ?? -1, → atWork.get(conversation)?.shown.get(name)?.get(file) ?? Infinity,
 it.live(
   "DG-FOLDERUNREAD: Ana types into her card; an agent whose turn began after that writes the page whole straight into the design's folder without having shown it whole: her words stand, what it wrote is kept beside them on her canvas, and it hears at its next words that part of its write did not go in; having shown it whole in its copy after her typing, its write stands and she is told her card went; having shown it whole before her typing, her words stand; its own page, made in its copy and touched by nobody since, is taken as written, nothing kept out or told; breaks: an agent's whole write from its own head takes away words a person typed before its turn began, as if its words had been a look at them",
   () =>
