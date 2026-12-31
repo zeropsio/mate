@@ -66,3 +66,25 @@ it.effect(
       assert.deepStrictEqual(yield* by("oribe.html", 33), [["asked", undefined]]);
     }).pipe(Effect.provide(engineDatabase())),
 );
+
+// witness: apps/server/src/engine/read/whoDrew.ts |     const named = `design/${written.design}`; →     const named = "";
+it.effect(
+  "RS-WHODREWNAMED: A write found in a design's folder is a draw only of a conversation whose run at work named the design in a call of it, at any time of the run (a cd into it, an ls of it); one at work that never named it, a docs agent among them, is credited nothing; a write in a conversation's copy is its owner's whether or not it named the design; breaks: a crewmate twenty minutes into the docs gets a drawn-pages card and its face in a design for a hand's write in the folder",
+  () =>
+    Effect.gen(function* () {
+      yield* run("docs", 0, 100);
+      yield* run("juno", 0, 100);
+      yield* item("docs", 5, MATE, "call", {
+        step: "command",
+        input: "zcp run docspool-6 -- npm run check",
+      });
+      yield* item("juno", 6, MATE, "call", { step: "command", input: `cd ${FOLDER} && ls` });
+      yield* item("juno", 7, MATE, "call", { step: "command", input: "zcp run docspool-6 -- ls" });
+      const by = (conversation?: string) =>
+        Effect.map(
+          whoDrew({ design: "kiln-days", file: "home.html", at: s(50), conversation }),
+          (found) => found.map((one) => one.conversationId as string),
+        );
+      assert.deepStrictEqual([yield* by(), yield* by("docs")], [["juno"], ["docs"]]);
+    }).pipe(Effect.provide(engineDatabase())),
+);

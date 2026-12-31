@@ -1,6 +1,9 @@
 /**
- * Whose a design's file is that the Mate's agent wrote at a moment: each conversation with a run or
- * a helper at work then, and the helper of its agent whose call names the file.
+ * Whose a design's file is that the Mate's agent wrote at a moment: the conversation whose copy it
+ * was written in, where the designs know it; else each conversation with a run or a helper at work
+ * then that a call of that run named the design in (a write in the design's folder by a hand, or by
+ * an agent that never named it, is nobody's draw); with the helper of its agent whose call names
+ * the file. Asked once a draw: the test of the run's calls grows with the run.
  *
  * @module engine/read/whoDrew
  */
@@ -21,6 +24,8 @@ interface Written {
   readonly file: string;
   /** When the file was last written, epoch ms. */
   readonly at: number;
+  /** The conversation whose copy it was written in: its owner, by the copy's folder. */
+  readonly conversation?: string | undefined;
 }
 
 /**
@@ -58,15 +63,33 @@ export const whoDrew = (written: Written) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const { at } = written;
+    if (written.conversation !== undefined)
+      return [
+        {
+          conversationId: ConversationId.make(written.conversation),
+          helper: yield* helperOf(written.conversation, written),
+        },
+      ];
+    // A call of the run named the design: its folder in a path, a `cd`, an `ls`, at any time of it.
+    const named = `design/${written.design}`;
     const working = yield* sql<{ readonly conversation_id: string }>`
-      SELECT DISTINCT conversation_id FROM engine_run
-      WHERE started_at IS NOT NULL AND started_at <= ${at} AND (ended_at IS NULL OR ended_at >= ${at})
+      SELECT DISTINCT run.conversation_id FROM engine_run AS run
+      WHERE run.started_at IS NOT NULL AND run.started_at <= ${at}
+        AND (run.ended_at IS NULL OR run.ended_at >= ${at})
+        AND EXISTS (
+          SELECT 1 FROM engine_item AS call
+          WHERE call.run_id = run.run_id AND call.kind = 'call' AND instr(call.body_json, ${named}) > 0
+        )
       UNION
       SELECT DISTINCT run.conversation_id FROM engine_run AS run
       JOIN engine_item AS work ON work.run_id = run.run_id AND work.kind = 'work'
       WHERE run.ended_at BETWEEN ${at - HELPER_OUTLIVES_MS} AND ${at} AND work.at <= ${at}
         AND json_extract(work.body_json, '$.workKind') = 'helper'
         AND COALESCE(json_extract(work.body_json, '$.endedAt'), ${at}) >= ${at}
+        AND EXISTS (
+          SELECT 1 FROM engine_item AS call
+          WHERE call.run_id = run.run_id AND call.kind = 'call' AND instr(call.body_json, ${named}) > 0
+        )
     `;
     return yield* Effect.forEach(working, ({ conversation_id }) =>
       Effect.map(helperOf(conversation_id, written), (helper) => ({

@@ -253,6 +253,8 @@ export class AgentDesignWrites extends Context.Service<
       /** What became of the file since the change of it offered before. */
       readonly how: DrewHow;
       readonly at: number;
+      /** The conversation whose copy it was written in: its owner, by the copy's folder. */
+      readonly conversation?: string | undefined;
     }>;
   }
 >()("t3/engine/ports/AgentDesignWrites") {}

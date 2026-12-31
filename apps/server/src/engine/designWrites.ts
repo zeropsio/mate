@@ -21,18 +21,19 @@ export const watchAgentDesignWrites = (writes: AgentDesignWrites["Service"]) =>
     yield* writes.changes.pipe(
       Stream.runForEach((change) =>
         Effect.gen(function* () {
+          const { conversation: _owner, ...drawn } = change;
           for (const { conversationId, helper } of yield* whoDrew(change)) {
             yield* conversations
               .tell({
                 // The same offer again (a restart) is the same command, told once.
                 commandId: CommandId.make(
-                  `drew:${conversationId}:${change.design}/${change.file}@${String(change.at)}`,
+                  `drew:${conversationId}:${drawn.design}/${drawn.file}@${String(drawn.at)}`,
                 ),
                 conversationId,
                 principal: ENGINE,
                 command: {
                   _tag: "AgentDrew",
-                  ...change,
+                  ...drawn,
                   ...(helper === undefined ? {} : { helper }),
                 },
               })

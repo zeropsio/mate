@@ -2658,6 +2658,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               file,
               how: now.text === null ? "removed" : page.id === null ? "added" : "changed",
               at: yield* Clock.currentTimeMillis,
+              conversation: copy,
             });
           if (
             judged !== null &&

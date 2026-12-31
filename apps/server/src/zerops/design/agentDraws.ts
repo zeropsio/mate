@@ -23,6 +23,11 @@ export interface AgentDraw {
    * again after a restart that left it unsaved.
    */
   readonly at: number;
+  /**
+   * The conversation whose copy it was written in: its owner, by the copy's folder. Absent for a
+   * write found in the design's own folder, whose owner only the runs' calls can say (`whoDrew`).
+   */
+  readonly conversation?: string | undefined;
 }
 
 export class AgentDraws extends Context.Service<
