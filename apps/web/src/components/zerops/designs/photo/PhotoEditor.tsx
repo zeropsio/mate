@@ -190,8 +190,13 @@ const KEEP = 80;
 
 type Tool = "hand" | "move" | "wand" | "lasso" | "brush" | "clone" | "heal" | "tone";
 
-/** Undo keeps at most this much of what strokes covered, the oldest going first. */
-const KEPT_BYTES = 1024 * 1024 * 1024;
+/**
+ * Undo keeps at most this much of what strokes covered, the oldest going first: a quarter of the
+ * memory the browser says the device has (it says at most 8 GB, so 1 GB at 4 GB and 2 GB from 8 GB
+ * up), 1 GB where it says nothing. Past it ⌘Z only ends sooner.
+ */
+const KEPT_BYTES =
+  ((navigator as Navigator & { readonly deviceMemory?: number }).deviceMemory ?? 4) * 2 ** 28;
 
 /** The pixels a step keeps on the graphics card. */
 const regionsOf = (s: Step): ReadonlyArray<Region> =>
