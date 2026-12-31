@@ -947,7 +947,13 @@ function CanvasStage({
     };
   }, [hadView, stage, stills, store, waitsLong, whole]);
 
-  const picture = onAsk ? <hand.MakePicture host={{ ask: onAsk, agent }} /> : null;
+  // A photo's editor stands in words beside the picture press, wherever that press stands.
+  const picture = (
+    <>
+      <hand.EditPhoto />
+      {onAsk ? <hand.MakePicture host={{ ask: onAsk, agent }} /> : null}
+    </>
+  );
   const phone = hand.usePhonePage(onAsk && ((ask) => onAsk(ask)));
 
   // A screen's versions are chosen first: in hand, their bar is Keep this one, no page controls.
@@ -1248,8 +1254,9 @@ function CanvasStage({
           <SheetReading>
             <PropertiesColumn
               acts={<hand.HeadActs />}
-              // A picture's one press is a sign: it stands on the name's line, so an element's head
-              // is as tall as any other's and nothing under it moves from one selection to the next.
+              // A picture's presses (Edit photo, as a page's Build, and its sign) stand on the name's
+              // line, so an element's head is as tall as any other's and nothing under it moves
+              // from one selection to the next.
               more={
                 <>
                   {picture}

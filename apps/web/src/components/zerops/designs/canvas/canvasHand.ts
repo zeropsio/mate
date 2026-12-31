@@ -73,6 +73,8 @@ export interface CanvasHand {
   readonly FieldPress: ComponentType;
   readonly AskPress: Part<Of<typeof import("./AskPress"), "AskPress">>;
   readonly MakePicture: Part<Of<Pictures, "MakePicture">>;
+  /** Edit photo in words, beside the picture press. */
+  readonly EditPhoto: ComponentType;
   readonly HeadActs: Part<Of<Heads, "HeadActs">>;
   readonly HeadBuild: Part<Of<Heads, "HeadBuild">>;
   readonly HeadMore: Part<Of<Heads, "HeadMore">>;
@@ -115,6 +117,7 @@ export const NO_HAND: CanvasHand = {
   FieldPress: nothing,
   AskPress: nothing,
   MakePicture: nothing,
+  EditPhoto: nothing,
   HeadActs: nothing,
   HeadBuild: nothing,
   HeadMore: nothing,

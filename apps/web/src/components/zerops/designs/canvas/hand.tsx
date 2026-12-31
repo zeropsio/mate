@@ -19,6 +19,7 @@ import { LayersFloat } from "../layers/LayersFloat";
 import { SelectionName } from "../layers/SelectionName";
 import { WhereIAm } from "../layers/WhereIAm";
 import { BringBackOffers } from "../people/BringBackOffers";
+import { EditPhoto } from "../pictures/EditPhoto";
 import { MakePicture } from "../pictures/MakePicture";
 import { MakingBoxes } from "../pictures/MakingBoxes";
 import { PhotoEdit } from "../pictures/PhotoEdit";
@@ -103,6 +104,7 @@ export const canvasHand: CanvasHand = {
   FieldPress,
   AskPress,
   MakePicture,
+  EditPhoto,
   HeadActs,
   HeadBuild,
   HeadMore,
