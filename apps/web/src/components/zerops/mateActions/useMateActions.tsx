@@ -13,7 +13,6 @@ import {
 import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { matePageOffers } from "~/components/settingsNext/mates/mates.logic";
-import { useHeldCandidate } from "~/components/settingsNext/mates/useMateConfigurationReading";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
  *
@@ -142,6 +141,7 @@ import {
   useZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
+import { mateMovedAwaySince } from "@t3tools/client-runtime/zerops/candidates";
 import { useRestartMate } from "~/zerops/mateRestart";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";
@@ -397,8 +397,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     Extract<MateMenuIntent, { kind: "end-birth" }>["birth"] | null
   >(null);
   // A dialog holds its Mate's project as it opened: it closes once the grant withholds it.
-  const [dialog, setDialog, captureDialogReply] = useProjectDialog(
-    (open: MateDialog) => open.candidate.project.id,
+  // Another organization's is lost to Zerops here for good, and its deletion is HQ's alone.
+  const [dialog, setDialog, captureDialogReply] = useProjectDialog((open: MateDialog) =>
+    mateMovedAwaySince(open.candidate) === undefined ? open.candidate.project.id : undefined,
   );
   const deleteAppId =
     dialog?.kind === "delete" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
@@ -1585,8 +1586,9 @@ export function useOwnMateDelete(projectId: string):
       readonly refused: string | undefined;
     }
   | undefined {
-  const candidate = useHeldCandidate(projectId);
-  const actions = useMateActions();
+  // HQ's own word of it where Zerops no longer lists its project to this organization.
+  const { mate: candidate } = usePageMate(projectId);
+  const actions = useMateActions({ page: projectId });
   const { activeOrganization } = useZeropsSession();
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   // A Stage's project is a held Zerops project too: only HQ's Mate record makes it a Mate.

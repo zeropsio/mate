@@ -816,3 +816,23 @@ it("PJ252: A project's Mates are HQ's list in HQ's order, a Mate still being mad
     ["auto", true],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | placement.value.mate?.elsewhereSince !== undefined → false
+it("PJ-MOVEDOPENS: A Mate whose project another organization has opens its page for who HQ still lists it to, though HQ gives nobody an entry; breaks: its owner reads that they have only Read access to it and cannot delete it", () => {
+  const at = "2026-11-01T10:02:00.000Z";
+  const row = placed("quinn", null, at);
+  const value = row.value as { readonly mate: object };
+  const tree = treeOf([
+    {
+      ...row,
+      value: {
+        ...value,
+        mate: { ...value.mate, elsewhereSince: at },
+        person: { ...unentered, entry: "none" },
+      },
+    } as Row,
+    org([listing("quinn", "quinn", at)]),
+  ]);
+  expect(tree.ungrouped.map(({ visibility }) => visibility)).toEqual(["open"]);
+  expect(menuMateVisibilities(tree).get("quinn")).toBe("open");
+});

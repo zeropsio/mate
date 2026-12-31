@@ -50,8 +50,8 @@ import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
 import { settingsMateRowReading } from "./mates.logic";
 
-/** A project's held row (`useHeldCandidate`); undefined where none is held. */
-type HeldCandidate = ReturnType<typeof useHeldCandidate>;
+/** A project's held row, as every Mate surface reads it; undefined where none is held. */
+type HeldCandidate = ReturnType<typeof useHeldZeropsDetailCandidates>[number] | undefined;
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
@@ -251,11 +251,6 @@ function useSettingsMateRowReading(
       name,
     }),
   };
-}
-
-/** The project's held row, as every Mate surface reads it. */
-export function useHeldCandidate(projectId: string) {
-  return useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
 }
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);

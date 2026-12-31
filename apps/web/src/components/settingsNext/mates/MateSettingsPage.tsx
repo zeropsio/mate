@@ -667,30 +667,32 @@ function ExistingMatePage({
                   : owner.name
             }
           />
-          <PageRow
-            badges={
-              version === undefined ? undefined : (
-                <Text render={<span />} variant="meta">
-                  {version}
-                </Text>
-              )
-            }
-            fix={
-              <PressGroup
-                presses={[
-                  offers.restart === undefined
-                    ? undefined
-                    : { ...offers.restart, label: "Restart" },
-                  offers.stop === undefined ? undefined : { ...offers.stop, label: "Stop" },
-                  offers.move === undefined
-                    ? undefined
-                    : { ...offers.move, label: "Change project…" },
-                ]}
-              />
-            }
-            lead={<ServiceMarkTile mark="computer" size="md" />}
-            title={`${name}’s computer`}
-          />
+          {moved ? null : (
+            <PageRow
+              badges={
+                version === undefined ? undefined : (
+                  <Text render={<span />} variant="meta">
+                    {version}
+                  </Text>
+                )
+              }
+              fix={
+                <PressGroup
+                  presses={[
+                    offers.restart === undefined
+                      ? undefined
+                      : { ...offers.restart, label: "Restart" },
+                    offers.stop === undefined ? undefined : { ...offers.stop, label: "Stop" },
+                    offers.move === undefined
+                      ? undefined
+                      : { ...offers.move, label: "Change project…" },
+                  ]}
+                />
+              }
+              lead={<ServiceMarkTile mark="computer" size="md" />}
+              title={`${name}’s computer`}
+            />
+          )}
           {/* Its version stands beside its name: a row of its own only for a newer one or an update that failed. */}
           {versionNeedsYou(lead.version) || lead.version.busy === true
             ? versionRow(<RowSeat />)

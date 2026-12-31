@@ -147,14 +147,16 @@ export function useZeropsInventory(): Inventory {
 /**
  * A dialog's state that holds one project's content — what it captured when it opened — closed the
  * moment its source withholds it or proves it lost. A captured copy outlives a withheld read.
+ * `undefined` where the dialog holds HQ's own word alone, which no source of the project withholds.
  */
-export function useProjectDialog<T>(projectOf: (dialog: T) => string) {
+export function useProjectDialog<T>(projectOf: (dialog: T) => string | undefined) {
   const inventory = useInventoryRead();
   const state = useDialogState<T>();
   const [dialog, setDialog, captureReply] = state;
   if (dialog === null) return [null, setDialog, captureReply] as const;
   const projectId = projectOf(dialog);
   if (
+    projectId !== undefined &&
     inventory !== null &&
     (inventory.lost.has(projectId) || projectAuthority(inventory, projectId).kind === "withheld")
   ) {

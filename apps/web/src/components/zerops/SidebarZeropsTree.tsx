@@ -2556,7 +2556,7 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
     <MateRowView
       {...props}
       activity={activity}
-      noAccess={person?.entry === "none"}
+      noAccess={person?.entry === "none" && person.elsewhereSince === undefined}
       owner={zeropsMateOwnerOf(person?.owner, viewer)}
     />
   );

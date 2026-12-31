@@ -58,7 +58,11 @@ import { isSignInAgain } from "~/zerops/waitingKinds";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
-import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import {
+  mateMovedAwaySince,
+  normalizeOrigin,
+  type ZeropsCandidate,
+} from "@t3tools/client-runtime/zerops/candidates";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { NOTHING_DEPLOYED, stopTone } from "@t3tools/client-runtime/zerops/flow";
@@ -1783,7 +1787,10 @@ export function ZeropsProjectsContent({
           onOpen={layout === "page-row" ? mateCardPress(action, openDetail) : select}
           // Its row's Vault, on its project's page: the Mate's vault page.
           vault={
-            layout === "page-row" && groupId !== undefined && detail !== null ? (
+            layout === "page-row" &&
+            groupId !== undefined &&
+            detail !== null &&
+            mateMovedAwaySince(candidate) === undefined ? (
               <MatePageLink groupId={groupId} mate={detail.search.mate} sub="vault" />
             ) : undefined
           }

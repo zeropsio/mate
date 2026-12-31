@@ -861,7 +861,7 @@ function ExistingMateComingPage({
     ...(made === undefined ? {} : { press: creationSubsteps(made) }),
   };
 
-  const mateActions = useMateActions({ levels: NO_LEVELS });
+  const mateActions = useMateActions({ levels: NO_LEVELS, page: projectId });
 
   const deleteEntry =
     candidate === undefined || !mayRemoveMate(mateOffersOf(projectId))
@@ -873,10 +873,12 @@ function ExistingMateComingPage({
       : openBirth === undefined
         ? undefined
         : mateActions.birthActionsFor(openBirth.id).find((entry) => entry.id === "delete");
+  // Another organization has it: Zerops lists it no more, so HQ's own word of it is what its menu is.
+  const movedEntry = mateActions.page.menu.entries.find((entry) => entry.id === "delete");
   const deleteMoved =
-    deleteEntry === undefined || "separator" in deleteEntry || deleteEntry.disabled === true
+    movedEntry === undefined || "separator" in movedEntry || movedEntry.disabled === true
       ? undefined
-      : deleteEntry.onSelect;
+      : movedEntry.onSelect;
   const removeEntry = exitEntry === undefined || "separator" in exitEntry ? undefined : exitEntry;
 
   const restartSetup = useRestartMate();

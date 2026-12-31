@@ -249,8 +249,14 @@ export const menuTree: Projection<string, MenuTree> = {
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const people = read.derived(hqPersonFacts, orgId);
-    const visibilityOf = (projectId: string | null): MenuMate["visibility"] =>
-      projectId === null ? "unknown" : mateEntryVisibility(people[projectId]?.entry);
+    const visibilityOf = (projectId: string | null): MenuMate["visibility"] => {
+      if (projectId === null) return "unknown";
+      const placement = read.fact("placement", projectId);
+      // Nobody here has a role on a project another organization has; its page says that it moved.
+      if (placement.kind === "known" && placement.value.mate?.elsewhereSince !== undefined)
+        return "open";
+      return mateEntryVisibility(people[projectId]?.entry);
+    };
     const projectVisibilities = Object.fromEntries(
       Object.keys(people).flatMap((id) => {
         const visibility = visibilityOf(id);
