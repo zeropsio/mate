@@ -41,4 +41,9 @@ it("CNV-TEXTKEYS: From the press of the Text tool until its field stands every k
     other.press({ ...press("a"), composing: true }),
     other.press(press("Enter", true)),
   ]).toEqual(["not", "not", "not"]);
+  // A press in the chat box while it is placed: what she types there is the chat's.
+  const left = textKeys();
+  left.press(press("f"));
+  left.elsewhere();
+  expect(left.press(press("o"))).toBe("not");
 });

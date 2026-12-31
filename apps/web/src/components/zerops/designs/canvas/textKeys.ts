@@ -26,6 +26,11 @@ export interface TextKeys {
   readonly press: (key: PlacingKey) => "taken" | "left" | "done" | "not";
   /** Its field is asked for: what was kept goes to `post`, and so does what comes. */
   readonly aim: (post: (message: ToFrame) => void, id: string | undefined) => void;
+  /**
+   * A press outside the canvas (the chat box, a field of the panel): the keys after it are
+   * wherever she pressed; what was typed before stays the text's.
+   */
+  readonly elsewhere: () => void;
 }
 
 export function textKeys(): TextKeys {
@@ -42,9 +47,10 @@ export function textKeys(): TextKeys {
     else kept.push(key);
   };
   let any = false;
+  let gone = false;
   return {
     press: ({ key, modified, shift, composing }) => {
-      if (composing || modified) return "not";
+      if (gone || composing || modified) return "not";
       if (key === "Escape" || key === "Tab" || (key === "Enter" && !shift)) {
         if (!any) return "left";
         send({ end: true });
@@ -67,6 +73,9 @@ export function textKeys(): TextKeys {
               : { kind: "text-insert", words: "", ends: true, ...own },
         );
       for (const key of kept.splice(0)) say(key);
+    },
+    elsewhere: () => {
+      gone = true;
     },
   };
 }

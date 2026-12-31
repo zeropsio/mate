@@ -3906,8 +3906,21 @@ export function useCanvasHands(
       let giveUp: ReturnType<typeof setTimeout> | undefined;
       const stopTaking = () => {
         window.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("pointerdown", onPress, true);
         document.removeEventListener("focusin", onFocus, true);
         if (giveUp !== undefined) clearTimeout(giveUp);
+      };
+      // A press outside the canvas (the chat box, a field of the panel) ends the taking at once.
+      const onPress = (event: PointerEvent) => {
+        const target = event.target;
+        if (
+          target instanceof Element &&
+          stage.contains(target) &&
+          target.closest("[data-canvas-chrome]") === null
+        )
+          return;
+        keys.elsewhere();
+        stopTaking();
       };
       // The text's own frame takes the keys itself from then on.
       const onFocus = (event: FocusEvent) => {
@@ -3916,6 +3929,7 @@ export function useCanvasHands(
           stopTaking();
       };
       window.addEventListener("keydown", onKey, true);
+      window.addEventListener("pointerdown", onPress, true);
       document.addEventListener("focusin", onFocus, true);
       /** Its field asked for: what was typed goes to its frame, and so does what comes. */
       const aimAt = (screen: string) => {
