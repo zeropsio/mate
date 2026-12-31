@@ -301,10 +301,15 @@ it("AB-WAYRELEASE: The work's drawing hangs Production from main by a release st
   expect([productionAlone?.first, productionAlone?.awaitsRelease]).toEqual([true, true]);
 });
 
-// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts | const NAME_AIR = 16; → const NAME_AIR = 8;
-it("AB-WAYWIDE: A place's short word of wide letters stands whole in a wide drawing; breaks: Moved away loses its last letter", () => {
-  const { words, extent } = wayPlan(720, "Moved away".length);
-  expect(extent - words).toBeGreaterThanOrEqual(68);
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts | const NAME_LEAST = 68; → const NAME_LEAST = 56;
+it("AB-WAYWIDE: A place's short word of wide letters stands whole at every width; breaks: Moved away loses its last letter", () => {
+  const drawn = (width: number, type: number) => {
+    const { words, extent } = wayPlan(width, "Moved away".length, type);
+    return extent - words;
+  };
+  expect(drawn(720, 1)).toBeGreaterThanOrEqual(68);
+  // A phone's words are drawn larger.
+  expect(drawn(334, 1.08)).toBeGreaterThanOrEqual(73);
 });
 
 // witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |     Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), →     60,
@@ -317,6 +322,6 @@ it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at eve
   // it draws, it stands at what it draws (`extent`), centred.
   expect(plan(456, 14)).toEqual([456, 150, 294, 370, 14, 456]);
   expect(plan(342, 14)).toEqual([342, 114, 186, 255, 14, 342]);
-  expect(plan(720, 14)).toEqual([720, 206, 430, 514, 35, 609]);
+  expect(plan(720, 14)).toEqual([720, 206, 430, 514, 35, 601]);
   expect([wayPlan(1200, 14).width, wayPlan(120, 14).width]).toEqual([WAY.widest, WAY.narrowest]);
 });

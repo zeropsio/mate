@@ -253,8 +253,8 @@ const clamp = (min: number, value: number, max: number) => Math.min(max, Math.ma
  * release" measures 78 px over its 14.
  */
 const NAME_LETTER = 5.6;
-/** The air after the longest line, which a short word of wide letters takes: "Moved away" measures 67 px over its 10. */
-const NAME_AIR = 16;
+/** The least a place's longest line takes, however few its letters: "Moved away" measures 67 px over its 10. */
+const NAME_LEAST = 68;
 
 /**
  * The plan at a width (`WAY.narrowest`..`WAY.widest`) for places whose longest line (a name, or the
@@ -273,7 +273,8 @@ export function wayPlan(width: number, nameChars: number, type = 1): WayPlan {
   // from Stage and Production so the places' column reads apart from the work's steps.
   const trunkGap = clamp(Math.round(44 / type), Math.floor((room * 0.09) / type), 52);
   const toWords = narrow ? 25 : 32;
-  const names = Math.ceil(clamp(8, nameChars, 24) * letter);
+  const nameWidth = (chars: number) => Math.ceil(Math.max(NAME_LEAST * type, chars * letter));
+  const names = nameWidth(Math.min(nameChars, 24));
   // Larger words take their room from every gap alike.
   const step = clamp(
     Math.round(36 / type),
@@ -298,7 +299,7 @@ export function wayPlan(width: number, nameChars: number, type = 1): WayPlan {
     place,
     words,
     nameRoom,
-    extent: Math.min(room, words + Math.ceil(Math.min(nameChars, nameRoom) * letter) + NAME_AIR),
+    extent: Math.min(room, words + nameWidth(Math.min(nameChars, nameRoom)) + 8),
   };
 }
 
