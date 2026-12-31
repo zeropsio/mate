@@ -1,7 +1,10 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
-import { EMPTY_RECORD, type DesignRecord } from "./designRecord.ts";
+import { EMPTY_RECORD, type DesignRecord, makeDesignRecords } from "./designRecord.ts";
 import { keptName, metRemoval } from "./designSteps.ts";
 
 const PAGE = "<!doctype html>\n<html><body><p>Our plans</p></body></html>\n";
@@ -99,3 +102,19 @@ it("DG-KEPTNAME: A word kept for an agent is said by the name its page has now, 
     ["home.html", "assets/logo.png", null, null],
   );
 });
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (one.id === null || held.get(file) !== one.id || copy.read[file]?.id !== one.id) return []; →       return [];
+it.effect(
+  "DG-METREMOVALRESTART: Juno's Mate stops after it heard Mira's agent's removal that its agent's whole write of plans.html met, and before the put-in that takes the write again; started again, its record as kept on disk still says that write met the removal, and nothing at the start gives the copy the design before it is asked; breaks: a release's restart in the middle of an agent's turn leaves its page in no save and in no copy, said to nobody",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const state = yield* fs.makeTempDirectoryScoped();
+      const kept = { ...EMPTY_RECORD, ...world({ clock: 25, heard: 200 }) } as DesignRecord;
+      yield* (yield* makeDesignRecords(state)).write("shop", kept);
+      const read = yield* (yield* makeDesignRecords(state)).read("shop");
+      assert.strictEqual(read._tag, "record");
+      if (read._tag !== "record") return;
+      assert.deepStrictEqual([...metRemoval(read.record, "c1", held)], ["plans.html"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
