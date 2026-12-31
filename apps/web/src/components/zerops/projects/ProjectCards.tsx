@@ -248,6 +248,7 @@ export function CardRow({
     const below = Math.min(BELOW_KEPT_PX, Math.max(0, content - (top + element.offsetHeight)));
     const height = Math.max(ROW_MIN_PX, Math.floor(visible - top - Math.max(below, ROW_FOOT_PX)));
     element.style.setProperty("--card-row-height", `${String(height)}px`);
+    return height;
   }, []);
   useLayoutEffect(() => {
     const element = row.current;
@@ -257,6 +258,27 @@ export function CardRow({
     // forced a layout of its own, one per answer while a page's reads arrive.
     let observer: ResizeObserver | null = null;
     let first = true;
+    let stood: number | undefined;
+    let frame: number | undefined;
+    // The row and every box around it up to the page's scroll: whatever comes in above the row (the
+    // filters, a notice) moves its top without a change to the row's own size.
+    const watch = () => {
+      observer?.observe(element);
+      const scroller = scrollingParent(element);
+      for (let at = element.parentElement; at !== null; at = at.parentElement) {
+        observer?.observe(at);
+        if (at === scroller) break;
+      }
+    };
+    // A height set in the notice changes the very boxes it is about, which the browser reports as an
+    // error of the page (a ResizeObserver loop). They are watched again from the next frame, whose
+    // first notice reads them all, so no change in between is missed.
+    const watchFromNextFrame = () => {
+      if (observer === null) return;
+      observer.disconnect(); // until the next frame
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(watch);
+    };
     // A different set starts at its first card, or at the one its address names; scroll snap must
     // not retain a filtered card.
     const place = () => {
@@ -280,16 +302,12 @@ export function CardRow({
         first = false;
         heldUntil = performance.now() + START_HELD_MS;
         place();
-        // Every box around it up to the page's scroll: whatever comes in above the row (the
-        // filters, a notice) moves its top without a change to the row's own size.
-        const scroller = scrollingParent(element);
-        for (let at = element.parentElement; at !== null; at = at.parentElement) {
-          observer?.observe(at);
-          if (at === scroller) break;
-        }
       }
       measure();
-      fit();
+      const height = fit();
+      if (height === stood) return;
+      stood = height;
+      watchFromNextFrame();
     };
     if (typeof ResizeObserver === "undefined") settle();
     else observer = new ResizeObserver(settle);
@@ -300,6 +318,7 @@ export function CardRow({
       window.addEventListener(intent, release, { passive: true, capture: true });
     return () => {
       observer?.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       window.removeEventListener("resize", fit);
       element.removeEventListener("scroll", scrolled);
       for (const intent of SCROLL_INTENTS)

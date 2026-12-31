@@ -7,16 +7,22 @@ import { CardBody, CardRow } from "./projects/ProjectCards";
 /** Every geometry read and scroll write a card's element took, in order. */
 let touched: Array<string> = [];
 let notices: Array<() => void> = [];
+/** What the observers watch now, and what waits for the next frame. */
+let watched: Array<unknown> = [];
+let frames: Array<() => void> = [];
 
 class NoticedResizeObserver {
   readonly #notice: () => void;
   constructor(notice: () => void) {
     this.#notice = notice;
   }
-  observe() {
+  observe(element: unknown) {
     notices.push(this.#notice);
+    watched.push(element);
   }
-  disconnect() {}
+  disconnect() {
+    watched = [];
+  }
 }
 
 function measuredElement(size: { scrollHeight: number; clientHeight: number }) {
@@ -69,11 +75,17 @@ const kept = {
   ResizeObserver: globals.ResizeObserver,
   window: globals.window,
   document: globals.document,
+  requestAnimationFrame: globals.requestAnimationFrame,
+  cancelAnimationFrame: globals.cancelAnimationFrame,
 };
 
 beforeEach(() => {
   touched = [];
   notices = [];
+  watched = [];
+  frames = [];
+  globals.requestAnimationFrame = (frame: () => void) => frames.push(frame);
+  globals.cancelAnimationFrame = () => {};
   globals.ResizeObserver = NoticedResizeObserver;
   globals.window = {
     addEventListener: () => {},
@@ -114,6 +126,24 @@ it("MN-CARDROWNOTICE: A row of cards is measured and set back to its first card 
   expect(touched[0]).toBe("scrollLeft=");
   expect(touched).toContain("scrollWidth");
   expect(touched).toContain("style");
+});
+
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | observer.disconnect(); // until the next frame → void 0;
+it("MN-CARDROWQUIET: A row that sets its own height is watched again from the next frame, with the boxes around it; breaks: every load of the overview reports a ResizeObserver loop error.", () => {
+  const page = { parentElement: null };
+  const element = { ...measuredElement({ scrollHeight: 300, clientHeight: 300 }) };
+  Object.assign(element, { parentElement: page });
+  Object.assign(globals, { getComputedStyle: () => ({ overflowY: "visible" }) });
+  mount(createElement(CardRow, { contentsKey: "a,b", children: null }), element);
+  const notice = notices[0];
+  act(() => notice?.());
+  expect(watched).toEqual([]);
+  for (const frame of frames.splice(0)) frame();
+  expect(watched).toEqual([element, page]);
+  // The same height again: nothing to wait for.
+  act(() => notice?.());
+  expect(watched).toEqual([element, page]);
+  expect(frames).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | const start = startsAt(); → const start = undefined;
