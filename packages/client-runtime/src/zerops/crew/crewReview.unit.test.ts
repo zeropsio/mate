@@ -78,8 +78,8 @@ it("CA-REVIEWNOW: A built piece says its reviewer reviews it only while the revi
     builder: [false, "Erik waits for Frontend"],
     word: [false, "Erik waits for Lead"],
     betweenTurns: [false, "Waits for Erik"],
-    queued: [false, "Waits for Erik to start"],
-    earlierVersion: [false, "Waits for Erik to start"],
+    queued: [false, "Waits for Erik"],
+    earlierVersion: [false, "Waits for Erik"],
   });
 });
 
@@ -91,7 +91,7 @@ it("CA-REVIEWTWO: A piece two crewmates review names only the one at it, and bot
   expect([by("next", "building"), by("building", "building"), by("next", "next")]).toEqual([
     [true, "Frontend reviews"],
     [true, "Erik and Frontend review"],
-    [false, "Waits for Erik and Frontend to start"],
+    [false, "Waits for Erik and Frontend"],
   ]);
   // One crewmate with two reviews of the piece is at it with the first, the second queued.
   expect(said(crew([built, review("building"), { ...review("next"), id: "again" }]))).toEqual([

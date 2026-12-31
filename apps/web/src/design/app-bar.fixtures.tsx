@@ -1130,12 +1130,14 @@ const CODEX_HIGH = {
   words: "Codex · GPT-6.3-Astra · High",
   name: "GPT-6.3-Astra",
   model: "GPT-6.3-Astra High",
+  note: "GPT-6.3-Astra High",
   effort: "High",
 };
 const CODEX_EXTRA = {
   ...CODEX_HIGH,
   words: "Codex · GPT-6.3-Astra · Extra High",
   model: "GPT-6.3-Astra Extra High",
+  note: "GPT-6.3-Astra Extra High",
   effort: "Extra High",
 };
 const CLAUDE_OPUS = {
@@ -1143,6 +1145,7 @@ const CLAUDE_OPUS = {
   words: "Claude Code · Opus 5.6",
   name: "Opus 5.6",
   model: "Opus 5.6",
+  note: "Opus 5.6",
   effort: null,
 };
 /** The same crew with no task: only what each of them runs on. */
@@ -1176,6 +1179,7 @@ const larkTwoModels = (lead: string): Readonly<Record<string, CrewCardRun>> => (
             words: `Claude Code · ${name} · ${effort}`,
             name,
             model: `${name} ${effort}`,
+            note: `${name} ${effort}`,
             effort,
           },
         ];

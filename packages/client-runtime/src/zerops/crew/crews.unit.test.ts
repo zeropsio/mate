@@ -10,6 +10,7 @@ import {
   crewAskCrewOf,
   crewRunCrewOf,
   crewSeatCandidates,
+  crewTaskCardHeld,
   crewTaskCardHold,
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
@@ -529,4 +530,19 @@ it("CA-HOLDUNREAD: A task's card no crew read so far holds offers nothing while 
     ),
     crewTaskCardHold([docs, catalogue], "card", null, false),
   ]).toEqual([{ kind: "unread" }, { kind: "taken", crewId: "catalogue" }]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | ): CrewTaskCardHold => (now.kind === "unread" && stood !== null ? stood : now); → ): CrewTaskCardHold => (now.kind === "unread" && stood === null ? now : now);
+it("CA-NEWCREW: While a crew the Mate only just made is on its list and its own feed has not answered, a task's card stands as it stood and offers the crew it offered, never the unread one as a home to write; with nothing read before it offers nothing, and what the new crew holds is taken as soon as it is read; breaks: the card a person pressed Create on vanishes for the moment its crew's feed takes to answer, and comes back", () => {
+  const offer = { kind: "offer" } as const;
+  const unread = { kind: "unread" } as const;
+  const taken = { kind: "taken", crewId: "crew7" } as const;
+  const asked = { key: "card", name: "Notes crew", seats: [] };
+  expect([
+    crewTaskCardHeld(offer, unread),
+    crewTaskCardHeld(null, unread),
+    crewTaskCardHeld(offer, taken),
+    crewAskCrewOf([{ crewId: "crew7", standing: null, unread: true }], asked),
+    crewAskCrewOf([{ crewId: "crew7", standing: null }], asked),
+  ]).toEqual([offer, unread, taken, { kind: "new", home: null }, { kind: "new", home: "crew7" }]);
 });

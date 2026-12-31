@@ -53,7 +53,7 @@ import {
   crewCardCrews,
   crewCardKeyOf,
   crewCardProposedAgain,
-  crewCardsNewest,
+  crewCardAnswers,
 } from "./crewRunAsk.logic";
 import type { MessagesTimelineRow } from "../chat/timelineRows/row";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
@@ -133,6 +133,8 @@ export function CrewRunChangeCard({
   upNext = null,
   missed = false,
   held = null,
+  asked = false,
+  where = null,
   putOff = null,
   pick,
   refused = null,
@@ -155,7 +157,7 @@ export function CrewRunChangeCard({
   readonly taskWays?: TaskWaysRead | undefined;
   readonly card: CrewRunCard | null;
   readonly proposal?: CrewProposal | null | undefined;
-  /** The proposal's press was taken and the crew has not answered yet. */
+  /** The proposal's press is under way (`useCrewCardStart`). */
   readonly pressed?: boolean | undefined;
   readonly copies?: { readonly rows: ReadonlyArray<CrewCopy>; readonly since?: string } | null;
   /** The crew was removed, while the task was its or since. */
@@ -166,6 +168,10 @@ export function CrewRunChangeCard({
   readonly missed?: boolean | undefined;
   /** Why its start waits on the Mate, in the crew's words (`crewStartHeld`). */
   readonly held?: CrewStartHeld | null | undefined;
+  /** The Mate was asked from the card to clear it, and is at it. */
+  readonly asked?: boolean | undefined;
+  /** Where the task's work goes, where that needs saying (`crewDraftLine`). */
+  readonly where?: string | null | undefined;
   /** The reader put the proposal off, in the words of how. */
   readonly putOff?: string | null | undefined;
   /** The Mate's crews the person picks among, while the card cannot tell which is meant. */
@@ -192,6 +198,8 @@ export function CrewRunChangeCard({
         upNext,
         missed,
         held,
+        asked,
+        where,
         putOff,
         pick,
         endedWhen: endedWhen(endedAt, nowMs, clock),
@@ -199,6 +207,7 @@ export function CrewRunChangeCard({
         task: taskWays === undefined ? undefined : { done: taskWays.done, ways: taskWays.ways },
       }),
     [
+      asked,
       card,
       copies,
       endedAt,
@@ -214,6 +223,7 @@ export function CrewRunChangeCard({
       upNext,
       missed,
       held,
+      where,
     ],
   );
   const crew = standing === null ? null : withCrewPress(standing, pressing, crewCommandKey);
@@ -691,7 +701,7 @@ export function PlacedCrewCard<Ask extends { readonly key: string }>({
 /**
  * What holds a task's card in its conversation (`useCrewTaskHold`), by the card's key, the end
  * report there that names it, and whether a later answer there proposed its crew again
- * (`useCrewCardsNewest`): every host of a task's card reads it before it reads its crew.
+ * (`useCrewCardAnswers`): every host of a task's card reads it before it reads its crew.
  */
 export function useCrewTaskCardHold(
   environmentId: EnvironmentId,
@@ -714,19 +724,19 @@ export function useCrewTaskCardHold(
 /** Each answer's crews, read once per answer: an answer's words are a new object when they change. */
 const crewsOfAnswer = new WeakMap<object, ReadonlyArray<string>>();
 
-const NO_CARDS: ReadonlyMap<string, string> = new Map();
+const NO_CARDS: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 /**
- * The Mate's answer holding the newest task's card for each crew in the conversation, by crew
- * (`crewCardCrews`): the same map while no answer draws a card for a crew again, so the cards
- * reading it redraw only when one does.
+ * The Mate's answers holding a task's card for each crew in the conversation, by crew
+ * (`crewCardCrews`), the newest last: the same map while no answer draws a card for a crew again,
+ * so the cards reading it redraw only when one does.
  */
-export function useCrewCardsNewest(
+export function useCrewCardAnswers(
   stableRows: ReadonlyArray<MessagesTimelineRow>,
-): ReadonlyMap<string, string> {
+): ReadonlyMap<string, ReadonlyArray<string>> {
   const previous = useRef(NO_CARDS);
   return useMemo(() => {
-    const next = crewCardsNewest(
+    const next = crewCardAnswers(
       stableRows.flatMap((row) => {
         // A settled run's words are a row of their own; what it wrote mid-run stands in its record.
         const words =
@@ -747,7 +757,10 @@ export function useCrewCardsNewest(
       }),
     );
     const kept = previous.current;
-    if (next.size !== kept.size || [...next].some(([crew, id]) => kept.get(crew) !== id)) {
+    if (
+      next.size !== kept.size ||
+      [...next].some(([crew, ids]) => kept.get(crew)?.join("\n") !== ids.join("\n"))
+    ) {
       previous.current = next;
     }
     return previous.current;

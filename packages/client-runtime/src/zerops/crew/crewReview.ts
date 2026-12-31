@@ -22,7 +22,7 @@ export interface CrewPieceReview {
   readonly handle: string;
   /** Its judge has a turn on it now: only then does the face's ring turn. */
   readonly now: boolean;
-  /** Beside the piece's title: "Theo reviews", "Theo waits for Fen", "Waits for Theo to start". */
+  /** Beside the piece's title: "Theo reviews", "Theo waits for Fen", "Waits for Theo". */
   readonly place: string;
   /** The same as a sentence, where the piece itself is on screen. */
   readonly words: string;
@@ -142,7 +142,7 @@ function wordsOf(
       return same(CREW_REVIEW_WORDS.nextTurn(names));
     case "unbegun":
       return {
-        place: CREW_REVIEW_WORDS.unbegun(names),
+        place: CREW_REVIEW_WORDS.nextTurn(names),
         words: CREW_REVIEW_WORDS.notStarted(names),
       };
   }

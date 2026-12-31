@@ -3,6 +3,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { AtomRegistry } from "effect/reactivity";
 import { settle } from "./__fixtures__/zeropsWire.ts";
@@ -201,5 +202,65 @@ it.effect(
         [["{}"], "main"],
         [["{}", '{"crewId":"crew2"}'], "crew2"],
       ]);
+    }),
+);
+
+/** A Mate whose crew feeds say what a case tells them, each on the wire it last opened. */
+const mateTelling = () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const wires = new Map<string, Queue.Queue<MateFeedEvent>>();
+  const feeds = makeMateFeeds({
+    store,
+    wire: {
+      open: (key) =>
+        Stream.unwrap(
+          Effect.map(Queue.unbounded<MateFeedEvent>(), (wire) => {
+            wires.set(typeof key.input?.crewId === "string" ? key.input.crewId : "", wire);
+            return Stream.concat(
+              Stream.make<readonly MateFeedEvent[]>({ kind: "session" }),
+              Stream.fromQueue(wire),
+            );
+          }),
+        ),
+    },
+  });
+  registry.set(mateFeedReadsAtom, { data: store.data, ...feeds });
+  const tell = (feed: string, crewId: string, seq: number) =>
+    Effect.gen(function* () {
+      const value = crewSnapshotFixture({ crewId, crews: ["main", "crew2"], seq });
+      yield* Queue.offer(wires.get(feed)!, { kind: "value", value });
+      yield* settle;
+    });
+  return { registry, tell };
+};
+
+// witness: packages/client-runtime/src/data/mateFeedReads.ts |           return own.state !== "known" || isNewerCrewFrame(crewFrameMark(own.value), before.value) →           return own.state !== "known"
+it.effect(
+  "ST-CREWNEVERBACK: A reader of a named crew keeps that crew's newest frame when the Mate's shown feed moves on to another crew, through the crew's own feed opening again, and takes its own feed once that says something as new; breaks: a crew that just finished is drawn as it stood in its first seconds, its copies being made, for as long as its feed takes to answer",
+  () =>
+    Effect.gen(function* () {
+      const { registry, tell } = mateTelling();
+      const card = registry.mount(crewFeedAtom("mate")("crew2"));
+      yield* settle;
+      const seen = () => {
+        const read = registry.get(crewFeedAtom("mate")("crew2"));
+        return read.state === "known" ? read.value.seq : read.state;
+      };
+      const steps: Array<number | string> = [];
+      const step = (told: Effect.Effect<void>) =>
+        Effect.andThen(
+          told,
+          Effect.sync(() => steps.push(seen())),
+        );
+      // The Mate shows another crew: this one's own feed says its first seconds.
+      yield* tell("", "main", 1);
+      yield* step(tell("crew2", "crew2", 1));
+      // It is at work, so the shown feed is its; then it is done, and the shown feed moves on.
+      yield* step(tell("", "crew2", 9));
+      yield* step(tell("", "main", 2));
+      yield* step(tell("crew2", "crew2", 10));
+      card();
+      expect(steps).toEqual([1, 9, 9, 10]);
     }),
 );

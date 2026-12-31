@@ -1258,6 +1258,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${PROJECTIONS}/act.ts`,
       `${WEB}/zerops/act.ts`,
       `${WEB}/zerops/crew/crewAct.ts`,
+      `${WEB}/zerops/crew/crewCardStart.ts`,
       `${WEB}/zerops/useOperationPresses.ts`,
     ],
     answer: [
@@ -1268,6 +1269,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ActView",
       "ActWords",
       "useCrewAct",
+      "useCrewCardStart",
       "CrewAct",
       "CrewPressing",
       "crewCommandKey",
@@ -2939,10 +2941,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewTaskCardHold",
       "useCrewTaskHold",
       "useCrewTaskCardHold",
-      "useCrewCardsNewest",
+      "useCrewCardAnswers",
     ],
     derive: [],
-    read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, settle once a later answer proposes their crew again (`useCrewCardsNewest`), offer the crew they made, or offer",
+    read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, settle once a later answer proposes their crew again (`useCrewCardAnswers`), offer the crew they made, or offer",
   },
   {
     concept: "the Draft a crew's task's work is in",

@@ -368,6 +368,10 @@ export interface CrewRunCard {
   readonly usage: ReadonlyArray<CrewRunLimitPart>;
   /** How a run that no longer works stands, in a word: "Finished", "Stopped"; `null` before. */
   readonly standing: string | null;
+  /** Every piece is in and the run ends by itself: its lead finishes it, then its work goes in. */
+  readonly wraps: boolean;
+  /** When its run began; `null` before one. */
+  readonly startedAt: string | null;
   /** How the run ended, as its report says it; `null` before the report. */
   readonly end: CrewReportEnd | null;
   /** Why this reader may not act, and who may; `null` for one who may. */
@@ -648,6 +652,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     fixes: {},
     usage: [],
     standing: null,
+    wraps: standing.wraps,
+    startedAt: ownRun?.startedAt ?? null,
     end: null,
     watch,
     // The Draft its run works in, or once its report came, the one its work went into.

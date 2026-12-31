@@ -59,6 +59,13 @@ export const FRAME: CrewTaskFrame = {
     working: false,
     chat: ThreadId.make(`chat-${crewmate.handle}`),
   })),
+  notes: {
+    lead: "Opus 5.5 High",
+    backend: "Opus 5.5 High",
+    frontend: "GPT-6 Sol Extra High",
+    erik: "GPT-6 Sol Extra High",
+    vale: "Sonnet 5.5",
+  },
 };
 
 const seat = (
@@ -81,11 +88,11 @@ const seat = (
  * longest of the catalog's names the fixtures have among them.
  */
 const SEATS: ReadonlyArray<CrewLineUpSeat> = [
-  seat("lead", "Nell", "violet", "lead", "Opus 5.5 High"),
-  seat("backend", "Theo", "sky", "writer", "Opus 5.5 High"),
-  seat("frontend", "Pax", "coral", "writer", "GPT-6 Sol Extra High"),
-  seat("erik", "Edda", "amber", "writer", "GPT-6 Sol Extra High"),
-  seat("vale", "Vale", "rose", "reader", "Sonnet 5.5"),
+  seat("lead", "Nell", "violet", "lead", FRAME.notes["lead"]),
+  seat("backend", "Theo", "sky", "writer", FRAME.notes["backend"]),
+  seat("frontend", "Pax", "coral", "writer", FRAME.notes["frontend"]),
+  seat("erik", "Edda", "amber", "writer", FRAME.notes["erik"]),
+  seat("vale", "Vale", "rose", "reader", FRAME.notes["vale"]),
 ];
 
 const job = (text: string, runsOn: string): CrewCardJob => ({ text, driver: undefined, runsOn });
@@ -171,7 +178,7 @@ export const PROPOSALS = {
     where: "Builds in Draft · First page",
   }),
   /** While the Crew tab holds the crew, the card offers nothing the tab offers. */
-  edited: proposal({ acts: false, jobs: null }),
+  edited: proposal({ acts: false, inCrewTab: true, jobs: null }),
 } as const;
 
 const copy = (

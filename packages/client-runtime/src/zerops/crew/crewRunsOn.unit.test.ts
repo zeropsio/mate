@@ -66,6 +66,7 @@ it("CA-RUNSSAID: A crew's line names each of its agents once with every model it
     words: name,
     name,
     model: name,
+    note: name,
     effort,
   });
   const said = (underNames: boolean, ...marks: ReadonlyArray<CrewRunsOnMark | undefined>) =>

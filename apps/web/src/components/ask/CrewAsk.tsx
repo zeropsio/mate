@@ -47,6 +47,7 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useCrewCardTask } from "~/zerops/crew/crewCardTask";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewTab } from "~/zerops/crew/crewTab";
+import { useCrewCardStart } from "~/zerops/crew/crewCardStart";
 import { useCrew, useCrewAheadOf, useCrewOfAsk, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -68,7 +69,6 @@ import {
 import {
   crewCardHome,
   crewCardJobs,
-  crewCardLine,
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
@@ -94,6 +94,7 @@ import {
   useCrewCardAsk,
   useCrewCardNotNow,
   useCrewTaskFrame,
+  useCrewWorkGoes,
 } from "./useCrewTaskCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
@@ -206,7 +207,9 @@ function CrewAskCard({
   // Where its run builds: the Draft it names, main where it says so, else the conversation's own.
   const openDrafts = useMateOpenDrafts(mate);
   const runsIn = crewRunBase(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
-  const draft = crewDraftLine(runsIn.draft, openDrafts);
+  // Taken by a crew, its work goes in the Draft its run or its start names, whatever opened since.
+  const takenBy = [snapshot?.run, snapshot?.starting].find((taken) => taken?.ask === ask.key);
+  const draft = crewDraftLine(takenBy == null ? runsIn.draft : takenBy.draft, openDrafts);
   // The crew's run this card started has its own card once the crew stands.
   const {
     card: run,
@@ -232,15 +235,19 @@ function CrewAskCard({
   const access = useCrewAccess(environmentId, snapshot);
   const frame = useCrewTaskFrame(environmentId);
   const reviewer = frame.you;
+  // A crew still to be made whose start the crew refused for where it lands: held as a standing
+  // crew's start is, until the Mate it asks to move the dev service is done.
+  const [createHeld, setCreateHeld] = useState<CrewStartHeld | null>(null);
   // What the card asks of its Mate here: a builder's copy fixed, the crew's last work shipped.
-  const mateAsk = useCrewCardAsk(threadRef, mateName);
+  const mateAsk = useCrewCardAsk(threadRef, mateName, () => setCreateHeld(null));
+  // The press that gives the task to a crew, under way until the crew's record shows it.
+  const start = useCrewCardStart(environmentId, ask.key, hold.kind, snapshot);
+  // Edit crew's press, while the proposed crew is written for the Crew tab.
+  const [opening, setOpening] = useState(false);
   const notNowKey = `${environmentId}:${ask.key}`;
   const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
   // Why the last press was refused: kept until it is pressed again, never on a timer.
   const [refused, setRefused] = useState<string | null>(null);
-  // A crew still to be made whose start the crew refused for where it lands: held as a standing
-  // crew's start is, until its press asks the Mate to move the dev service.
-  const [createHeld, setCreateHeld] = useState<CrewStartHeld | null>(null);
 
   // The crew it proposes: the crew home once Edit wrote this card's crew there, else the card's.
   const follows = home.definition?.ask === ask.key ? home.definition : null;
@@ -292,6 +299,8 @@ function CrewAskCard({
   const made = (hold.kind === "made" || hold.kind === "missed") && step.kind !== "setup";
   const offers =
     made ||
+    // Its start waits its turn: the crew it is for stands on the card until then.
+    hold.kind === "upNext" ||
     (hold.kind === "offer" &&
       (step.kind === "propose" || step.kind === "use" || step.kind === "edited"));
   // A crew that stands is what the card offers: its Start with, and Edit opens it as it stands.
@@ -341,10 +350,11 @@ function CrewAskCard({
     const files = { files: renderCrewHome(plan.definition) };
     // A crew that stands is written under its id; any other is new, and the Mate names it: the id
     // the card holds then is only a placeholder, which may be a removed crew's.
-    const created =
+    const created = await start.press(async () =>
       crewCardWrite(crew.status) === "named"
         ? await commands.writeFiles(files, [plan.apply])
-        : (await commands.createCrew(files, undefined, plan.apply)) !== null;
+        : (await commands.createCrew(files, undefined, plan.apply)) !== null,
+    );
     if (created) return;
     const failure = commands.lastFailure();
     const held = crewCreateHeld(failure);
@@ -367,10 +377,12 @@ function CrewAskCard({
       // the places its Mate named.
       if (places === null) return;
       const files = { files: renderCrewHome(definition) };
+      setOpening(true);
       const written =
         crewCardWrite(crew.status) === "named"
           ? await commands.writeFiles(files)
           : (await commands.writeNewCrew(files)) !== null;
+      setOpening(false);
       if (!written) {
         setRefused(crewPressFailedWords(commands.lastFailure()));
         return;
@@ -383,29 +395,32 @@ function CrewAskCard({
   const takeStanding = async () => {
     if (snapshot === null) return;
     setRefused(null);
-    const files = await commands.readFiles();
-    const current = files === null ? undefined : parseCrewHome("crew", files.files).definition;
-    // The brief written, saved and the run started as one job of the Mate's.
-    const started =
-      current !== undefined &&
-      (await commands.writeFiles(
-        {
-          files: renderCrewHome(withBrief(current, goal.title, goal.text)).filter(
-            (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
-          ),
-        },
-        [
-          { _tag: "briefSave", apply: "nextTurn" },
+    const started = await start.press(async () => {
+      const files = await commands.readFiles();
+      const current = files === null ? undefined : parseCrewHome("crew", files.files).definition;
+      // The brief written, saved and the run started as one job of the Mate's.
+      return (
+        current !== undefined &&
+        (await commands.writeFiles(
           {
-            ...startOf(),
-            ask: ask.key,
-            from: crewRunFrom(threadRef.threadId, task, item),
-            ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
-            // The lead is told to plan it as the run begins: now, or once the crew at work is done.
-            goal: goal.title,
+            files: renderCrewHome(withBrief(current, goal.title, goal.text)).filter(
+              (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
+            ),
           },
-        ],
-      ));
+          [
+            { _tag: "briefSave", apply: "nextTurn" },
+            {
+              ...startOf(),
+              ask: ask.key,
+              from: crewRunFrom(threadRef.threadId, task, item),
+              ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
+              // The lead is told to plan it as the run begins: now, or once the crew at work is done.
+              goal: goal.title,
+            },
+          ],
+        ))
+      );
+    });
     if (!started) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
@@ -415,6 +430,7 @@ function CrewAskCard({
     if (row !== undefined) mateAsk.ask(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null));
   };
 
+  const where = useCrewWorkGoes(unheld && !start.starting, draft);
   const proposal: CrewProposal | null = !offers
     ? null
     : {
@@ -441,10 +457,7 @@ function CrewAskCard({
                       edit: true,
                     }
                   : null,
-        where:
-          step.kind === "propose" && draft?.held !== true
-            ? (crewCardLine({ kind: "waiting" }, draft) ?? null)
-            : null,
+        where,
         missing:
           step.kind === "propose"
             ? [
@@ -464,6 +477,8 @@ function CrewAskCard({
         mateName,
         // While the Crew tab holds the crew, the card offers nothing the tab offers.
         acts: step.kind !== "edited" && access.reach({ kind: "crew" }) === null,
+        inCrewTab: step.kind === "edited",
+        opening,
         placesUnread: places === null,
       };
   // What a start with the crew that stands waits on the Mate for, as the crew says it before
@@ -517,14 +532,13 @@ function CrewAskCard({
           case "ship":
             return mateAsk.ask(crewShipAsk(act.refusal));
           case "move":
-            // Asked, the card offers its Create again: a start before the Mate moved it is held anew.
-            setCreateHeld(null);
             return mateAsk.ask(crewLandingAsk(act.refusal));
           case "signIn":
             return signIn?.(act.agentId);
         }
       }}
-      pressed={commands.pending}
+      pressed={start.starting}
+      where={where}
       proposal={proposal}
       // A press refused, or a start its Draft refused after it answered: said in place. What the
       // crew holds the start on is said with its press, and a press it refused adds nothing.
@@ -534,6 +548,7 @@ function CrewAskCard({
           : mateAsk.refused
       }
       held={startHeld}
+      asked={mateAsk.asked}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
       upNext={

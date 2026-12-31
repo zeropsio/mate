@@ -129,11 +129,11 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
     return { phase: card?.phase, end: card?.end?.tone ?? null };
   };
   expect({
-    ended: told({ ...RUN, state: "finished" }),
+    ended: told({ ...RUN, state: "stopped" }),
     anotherCardsRun: told({ ...RUN, id: "run-4", ask: "card-b" }),
     startedAgain: told({ ...RUN, id: "run-4" }),
   }).toEqual({
-    ended: { phase: "ended", end: "stopped" },
+    ended: { phase: "stopped", end: "stopped" },
     anotherCardsRun: { phase: "ended", end: "stopped" },
     startedAgain: { phase: "running", end: null },
   });
@@ -394,7 +394,7 @@ it("AK-STOPMENU: A crew run card offers Stop wherever its run can be stopped: be
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
-it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or without a meter. Only Stop stays in the menu; breaks: a person sees no handover and cannot find Stop during a slow push", () => {
+it("AK-FINISHSTOP: The card says Wrapping up once, at the end of the crew's line where its pieces stand and in the presses' seat where it has none, and adds no line of its own. Only Stop stays in the menu; breaks: a person sees no handover and cannot find Stop during a slow push", () => {
   const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));
   for (const tasks of [landed, []]) {
     const run = crewRunCard(
@@ -413,15 +413,15 @@ it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or wi
       mateName: "Mate",
     });
     expect({
-      meter: card?.end?.kind === "meter",
+      said: card?.end?.kind === "meter" ? card.end.last?.word : card?.progress?.steps[0],
       say: card?.notice?.words,
       notes: card?.notes,
       menu: card?.menu.map((item) => item.label),
       presses: card?.presses,
     }).toEqual({
-      meter: tasks.length > 0,
-      say: "Wrapping up.",
-      notes: ["Adding it to Mate's code"],
+      said: "Wrapping up",
+      say: undefined,
+      notes: [],
       menu: ["Stop"],
       presses: [],
     });
@@ -784,8 +784,8 @@ it("AK-REVIEWRING: Of the pieces one reviewer has, only the one the reviewer is 
       input(crewOn({ board: { tasks: [...pieces, ...reviews(first)] }, attention: [] })),
     )?.pieces.map((row) => [row.judge?.handle, row.judge?.now, row.place]);
   const rest = [
-    ["erik", false, "Waits for Erik to start"],
-    ["erik", false, "Waits for Erik to start"],
+    ["erik", false, "Waits for Erik"],
+    ["erik", false, "Waits for Erik"],
   ];
   expect([rows("building"), rows("asks-lead")]).toEqual([
     [["erik", true, "Erik reviews"], ...rest],

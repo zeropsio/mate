@@ -8,6 +8,7 @@
 import type { CrewRunAsk } from "@t3tools/shared/agentCards";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { CrewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
 import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import {
@@ -29,13 +30,14 @@ import {
   parseCrewHome,
   renderCrewHome,
 } from "@t3tools/shared/crewHome";
-import { useMemo, useState } from "react";
+import { use, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { create } from "zustand";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { useServerConfigs } from "~/state/entities";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewView } from "~/zerops/crew/crewTab";
+import { useCrewCardStart } from "~/zerops/crew/crewCardStart";
 import { useCrew, useCrewAheadOf } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import {
@@ -48,6 +50,7 @@ import { useMateAppId } from "~/zerops/useTaskSession";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewProcessReader } from "../zerops/crew/CrewSetupProcess.logic";
+import { TimelineRowActivityCtx } from "../chat/timelineContext";
 import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
 import type { CrewDraftLine } from "./crewAsk.logic";
 import { crewProposalSeats } from "./crewCard.logic";
@@ -106,6 +109,22 @@ export function useCrewTaskFrame(environmentId: EnvironmentId): CrewTaskFrameRea
 }
 
 /**
+ * Where the task's work goes, as its card says it until its lead has a plan: as it was said when the
+ * crew took it. A start's place is settled at the press, so a Draft that opens or merges while the
+ * crew waits its turn or sets up adds no line to the card.
+ */
+export function useCrewWorkGoes(
+  /** Nobody has the task yet: the card still says where it would go now. */
+  offered: boolean,
+  line: CrewDraftLine | null,
+): string | null {
+  const now = line === null || line.held ? null : line.words;
+  const [said, setSaid] = useState(now);
+  if (offered && said !== now) setSaid(now);
+  return offered ? now : said;
+}
+
+/**
  * Start: the goal saved as the crew's brief, which each crewmate reads next, then `then` (the
  * start), one job of the Mate's.
  */
@@ -133,7 +152,7 @@ export const saveCrewGoal =
 export interface CrewRunOffer {
   /** The crew as the card proposes it; `null` until its feed is read. */
   readonly proposal: CrewProposal | null;
-  /** The press was taken and the crew has not named the card's run yet. */
+  /** The press is under way: the crew's record does not show it yet (`useCrewCardStart`). */
   readonly pressed: boolean;
   /** Why the press did not take, until the next one. */
   readonly refused: string | null;
@@ -149,6 +168,7 @@ export function useCrewRunOffer({
   ask,
   from,
   draft,
+  hold,
   where,
 }: {
   readonly environmentId: EnvironmentId;
@@ -159,6 +179,8 @@ export function useCrewRunOffer({
   readonly from: CrewRunFrom;
   /** The open Draft its run works in; none builds on main. */
   readonly draft: CrewRunDraftKey | undefined;
+  /** What holds the card (`useCrewTaskCardHold`), which its press waits to see move on. */
+  readonly hold: CrewTaskCardHold["kind"];
   /** Where its work goes, as the card says it (`crewDraftLine`). */
   readonly where: CrewDraftLine | null;
 }): CrewRunOffer {
@@ -170,8 +192,9 @@ export function useCrewRunOffer({
   const access = useCrewAccess(environmentId, snapshot);
   const reviewer = useCrewReviewer(mate?.projectId);
   const providers = useServerConfigs().get(environmentId)?.providers;
-  // The press taken, until the crew names this card's run; a refusal ends it and is said in place.
-  const [pressed, setPressed] = useState<{ readonly refused: string | null } | null>(null);
+  const act = useCrewCardStart(environmentId, ask.key, hold, snapshot);
+  // Why the last press was refused, until the next one.
+  const [refused, setRefused] = useState<string | null>(null);
   // The crew's logins, once its feed is read: until then its usage stop is set as it would be unread.
   const logins = snapshot === null ? undefined : snapshot.crewmates.map((row) => row.login.id);
   const meter: CrewMeter = logins === undefined ? "unknown" : crewMetered(logins, providers);
@@ -179,19 +202,21 @@ export function useCrewRunOffer({
   const brief = crewRunBrief(ask);
   const mateName = mate?.name ?? MATE_WORD;
   const start = async () => {
-    setPressed({ refused: null });
-    const started = await saveCrewGoal(ask)(commands, [
-      {
-        _tag: "start",
-        ...crewStartOptions(meter, hasLead),
-        ask: ask.key,
-        from,
-        ...(draft === undefined ? {} : { draft }),
-        // The lead is told to plan it as the run begins: now, or once the crew at work is done.
-        goal: brief.title,
-      },
-    ]);
-    if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure()) });
+    setRefused(null);
+    const started = await act.press(() =>
+      saveCrewGoal(ask)(commands, [
+        {
+          _tag: "start",
+          ...crewStartOptions(meter, hasLead),
+          ask: ask.key,
+          from,
+          ...(draft === undefined ? {} : { draft }),
+          // The lead is told to plan it as the run begins: now, or once the crew at work is done.
+          goal: brief.title,
+        },
+      ]),
+    );
+    if (!started) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
   const held = where?.held === true ? where.words : null;
   const proposal: CrewProposal | null =
@@ -227,8 +252,8 @@ export function useCrewRunOffer({
         };
   return {
     proposal,
-    pressed: pressed !== null && pressed.refused === null,
-    refused: pressed?.refused ?? null,
+    pressed: act.starting,
+    refused,
     title: brief.title,
     start: () => void start(),
   };
@@ -254,17 +279,40 @@ export const editStandingCrew = (threadRef: ScopedThreadRef, crewId: string): vo
  * Words a task's card sends its Mate in the card's conversation, as the person's own message: a
  * builder's copy to fix, the crew's last work to ship. One act with every write to that
  * conversation (`useMateWrite`): sending, its wait, and a send that did not go, said on the card
- * until the next.
+ * until the next. What was asked is under way (`asked`) until the Mate's turn on it is over, which
+ * `onAnswered` hears.
  */
 export function useCrewCardAsk(
   threadRef: ScopedThreadRef,
   mateName: string,
-): { readonly ask: (text: string) => void; readonly refused: string | null } {
+  onAnswered?: () => void,
+): {
+  readonly ask: (text: string) => void;
+  readonly refused: string | null;
+  readonly asked: boolean;
+} {
   const write = useMateWrite(threadRef.environmentId, threadRef.threadId, mateName);
   // Pressed before its conversation was read: nothing went.
   const [unread, setUnread] = useState(false);
+  const works = use(TimelineRowActivityCtx)?.isWorking === true;
+  const [asked, setAsked] = useState<"sent" | "works" | null>(null);
+  const { failure } = write.act.view;
+  const over = asked !== null && (failure !== null || (asked === "works" && !works));
+  if (asked === "sent" && works) setAsked("works");
+  const answered = useEffectEvent(() => {
+    setAsked(null);
+    if (failure === null) onAnswered?.();
+  });
+  useEffect(() => {
+    if (over) answered();
+  }, [over]);
   return {
-    refused: unread ? crewAskRefused(mateName) : write.act.view.failure,
-    ask: (text) => setUnread(!write.send(text)),
+    refused: unread ? crewAskRefused(mateName) : failure,
+    asked: asked !== null && !over,
+    ask: (text) => {
+      const sent = write.send(text);
+      setUnread(!sent);
+      setAsked(sent ? "sent" : null);
+    },
   };
 }

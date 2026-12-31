@@ -98,7 +98,7 @@ import { useTimelineNewSince } from "./useTimelineNewSince";
 import { useLastWordsClock } from "./useLastWordsClock";
 import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
-import { useCrewCardsNewest } from "../ask/CrewRunCard";
+import { useCrewCardAnswers } from "../ask/CrewRunCard";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { type OpenedAtEnd, useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
@@ -711,7 +711,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   const newestReleaseAsk = useTimelineProposals(stableRows, mateProjectId);
   const crewEnds = useCrewRunEnds(timelineEntries, turnsLeft);
-  const crewCards = useCrewCardsNewest(stableRows);
+  const crewCards = useCrewCardAnswers(stableRows);
 
   const {
     onLoadEarlier,

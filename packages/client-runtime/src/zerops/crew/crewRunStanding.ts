@@ -59,7 +59,7 @@ import {
   crewLimitWords,
   crewTaskName,
   crewCopyWithMate,
-  crewNamingTheMate,
+  crewStartWithMate,
   crewNeedAct,
   crewNeedSentence,
   crewOnItsOwnWord,
@@ -111,7 +111,7 @@ export interface CrewRunDetail {
   readonly card?: {
     readonly ask: string;
     readonly proposes: boolean;
-    readonly report?: Pick<CrewRunEndReceipt, "run">;
+    readonly report?: Pick<CrewRunEndReceipt, "run" | "end">;
     /** A proposal that cannot tell which of the Mate's crews it is for: the person picks first. */
     readonly picks?: true;
   };
@@ -448,6 +448,13 @@ export function crewStartRefused(
   const note = snapshot?.starting?.ask === ask ? undefined : startNote(snapshot, ask);
   return note?.unshipped === true ? null : (note?.text ?? null);
 }
+
+/** When the crew refused that start, which tells one refusal from the next; `null` for none. */
+export const crewStartRefusedAt = (
+  snapshot: Pick<CrewSnapshot, "attention" | "starting"> | null,
+  ask: string,
+): string | null =>
+  snapshot?.starting?.ask === ask ? null : (startNote(snapshot, ask)?.at ?? null);
 
 /**
  * A start on main a card's press sent that the crew refused because a builder's copy holds the
@@ -882,25 +889,19 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const late = startNote(snapshot, ownStart?.ask);
   const refused = startNote(snapshot, card?.ask);
   const isReadying = ownRun?.state === "running" && !hasPieces && copyInProgress.length > 0;
-  const bringing = (count: number) =>
-    count === 0
-      ? PHASE_WORDS.starting
-      : `Bringing the code to ${count} ${oneOrMany(count, "builder", "builders")}`;
   let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null;
   let say: string | null = null;
   if (reported) {
-    phase = ownRun?.state === "stopped" && hasPieces ? "stopped" : "ended";
+    // Its report comes before the crew's own frame says so: either one stops it.
+    const stopped = ownRun?.state === "stopped" || card?.report?.end.kind === "not-finished";
+    phase = stopped && ownRun !== null && hasPieces ? "stopped" : "ended";
   } else if (ownStart !== undefined) {
     // A copy that holds work no Draft has holds the start on the Mate, never on the reader.
     const withMate = ownStart.held?.[0];
     phase = late?.text != null && withMate === undefined ? "late" : "starting";
-    say =
-      withMate === undefined
-        ? (late?.text ?? bringing(ownStart.waiting))
-        : crewNamingTheMate(withMate.text, mateName);
+    say = withMate === undefined ? (late?.text ?? null) : crewStartWithMate(mateName);
   } else if (ownRun !== null) {
     phase = isReadying ? "starting" : crewRunPhase(ownRun, hasPieces);
-    if (isReadying) say = bringing(copyInProgress.length);
   } else if (card?.proposes === true && card.picks === true) {
     phase = "unavailable";
     say = `Which of ${crewPossessive(mateName)} crews is this for?`;
@@ -1127,6 +1128,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   // says why; a person's own pause needs no saying.
   if (phase === "paused" && ownRun?.reason != null && ownRun.reason !== "person")
     say = stoppedWords;
+  // Every piece is in and the run ends by itself: its lead's finish, then the way into the code.
+  let wraps = phase === "finishing";
   if (
     phase === "finishing" ||
     ((phase === "stopped" || phase === "ended") && !hasPieces && !reported)
@@ -1165,6 +1168,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       // or reports its piece.
       say = crewClaimLapsedWords(nameOf(lapsed.handle), crewmateNextStep(lapsed.handle));
     } else if (allIn && lead !== undefined && !finishIsReaders) {
+      wraps = true;
       say = crewLeadFinishesWords(nameOf(lead.handle), mateName);
     }
   }
@@ -1396,6 +1400,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     progress,
     runProgress,
     allIn,
+    wraps,
     active: crewRunActive(ownRun),
     hasAttention: attention.length > 0,
     ownRun,

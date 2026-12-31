@@ -83,6 +83,7 @@ const RUNS_ON = {
   words: "Claude Code · Opus 5.6",
   name: "Opus 5.6",
   model: "Opus 5.6",
+  note: "Opus 5.6",
   effort: null,
 };
 

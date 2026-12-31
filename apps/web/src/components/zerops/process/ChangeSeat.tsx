@@ -23,6 +23,7 @@ import { ChevronDownIcon, ChevronRightIcon, MessageCircleIcon, XIcon } from "luc
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Dot } from "~/components/ui/dot";
 import { Menu, MenuTrigger } from "~/components/ui/menu";
@@ -135,6 +136,55 @@ function useRunAt(
   const [last, setLast] = useState(at);
   if (run !== undefined && at !== last) setLast(at);
   return run !== undefined ? at : passed ? 1 : last;
+}
+
+/**
+ * What runs, or what is waited for, where the reader's own step stood (`CrewTurn`): the same box
+ * and height on the quiet ground, so nothing under it moves as a press is taken and what it started
+ * steps on. While it runs, its line runs along its foot and its clock stands at its end; what only
+ * waits has neither.
+ */
+export function RunSeat({
+  run,
+  rests,
+  nowMs,
+  children,
+}: {
+  /** A way out of it, at its end. */
+  readonly children?: ReactNode;
+  readonly run: ChangeCardRun | null;
+  /** What it waits for, while nothing runs. */
+  readonly rests: string | null;
+  readonly nowMs: number | undefined;
+}) {
+  const clock = useSecondsNowMs(run?.startedAt !== undefined && nowMs === undefined);
+  const now = nowMs ?? clock;
+  const at = useRunAt(run ?? undefined, undefined, now, false);
+  const words = (run === null ? rests : run.steps[run.at]) ?? run?.label ?? "";
+  return (
+    <Card data-run-seat="" size="sm" tone="quiet" variant="wash">
+      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-card">
+        <RunLine
+          at={run?.meter === true ? at : 0}
+          label={run?.meter === true ? run.label : undefined}
+          parts={undefined}
+          runs={run !== null}
+        />
+      </span>
+      {/* As tall as the presses it stands in for, under a finger too. */}
+      <div className="flex min-h-8 min-w-0 items-center gap-3 text-body pointer-coarse:min-h-11 pointer-coarse:text-prose">
+        <Swap className="flex min-w-0 flex-1" value={words}>
+          <span className="block min-w-0 text-pretty pointer-coarse:leading-5.5">{words}</span>
+        </Swap>
+        {run?.startedAt === undefined ? null : (
+          <Text className="shrink-0 tabular-nums" render={<span />} variant="meta">
+            {formatElapsed(now - Date.parse(run.startedAt))}
+          </Text>
+        )}
+        {children}
+      </div>
+    </Card>
+  );
 }
 
 /** A label on a phone's card: whole on two lines where one is too short for it. */

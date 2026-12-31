@@ -31,8 +31,8 @@ import { crewRunsOn } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { CREW_DEFAULT_LOGIN } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
-import { NOT_NOW, type AskState } from "./ask.logic";
-import { type CrewAskStanding, type CrewDraftLine, crewAskState } from "./crewAsk.logic";
+import { NOT_NOW } from "./ask.logic";
+import { type CrewAskStanding, crewAskState } from "./crewAsk.logic";
 
 /**
  * What the card stands at: the crew it proposes, while no crew stands; that crew held by the Crew
@@ -259,11 +259,3 @@ export function crewCardStart(input: {
  */
 export const crewCardWrite = (status: "off" | "none" | "applied" | null): "named" | "new" =>
   status === "applied" ? "named" : "new";
-
-/**
- * The line under the card's head: where its own Create crew would build (`crewDraftLine`), said
- * only while it can still be pressed. A card whose crew is created has no press, and its crew's
- * runs say where they build themselves, so it has no line.
- */
-export const crewCardLine = (state: AskState, draft: CrewDraftLine | null): string | undefined =>
-  state.kind === "waiting" ? draft?.words : undefined;

@@ -206,10 +206,12 @@ export const TimelineNoticesCtx = createContext<ReadonlyMap<string, Conversation
  */
 export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEnded>>(new Map());
 /**
- * The Mate's answer holding the newest task's card for each crew in the conversation
- * (`useCrewCardsNewest`): a card in an earlier answer was proposed again there.
+ * The Mate's answers holding a task's card for each crew in the conversation, the newest last
+ * (`useCrewCardAnswers`): a card in an earlier answer was proposed again there.
  */
-export const TimelineCrewCardsCtx = createContext<ReadonlyMap<string, string>>(new Map());
+export const TimelineCrewCardsCtx = createContext<ReadonlyMap<string, ReadonlyArray<string>>>(
+  new Map(),
+);
 /**
  * The changes the conversation's runs left, by number in the order they were first left
  * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own

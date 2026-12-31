@@ -128,8 +128,8 @@ it("CA16: A start still waiting for its Draft shows a late copy rather than a re
   expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("late");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       withMate === undefined →       withMate !== undefined
-it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy says what stands in the way in the Mate's name, never a late copy, even beside one, and asks nothing of the reader; breaks: the card says a copy is late, or that the person must land work only the Mate can reach", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     say = withMate === undefined ? →     say = withMate !== undefined ?
+it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy says the Mate clears earlier work first, by its name and with no handle or commit, never a late copy, even beside one, and asks nothing of the reader; breaks: the card says a copy is late, or that the person must land work only the Mate can reach", () => {
   const held = {
     ...starting,
     held: [
@@ -145,7 +145,7 @@ it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy sa
   );
   expect([standing.phase, standing.say, standing.waits]).toEqual([
     "starting",
-    "Waits for Fen to land or discard Ivo's work (edits not committed).",
+    "Fen is clearing earlier work first",
     null,
   ]);
 });
@@ -1043,4 +1043,25 @@ it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its cre
     `15% of Codex's plan is left; the crew stops at 20%. It renews ${until}.`,
     `Codex's plan is used up until ${until}.`,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     const stopped = ownRun?.state === "stopped" || card?.report?.end.kind === "not-finished"; →     const stopped = ownRun?.state === "stopped";
+it("CA-REPORTSTOPS: A run whose end report says it did not finish is stopped from that report on, also while the crew's own frame still says it runs, and one its report says finished has ended; breaks: a run the person stopped reads Finished for the second its crew's frame takes to come", () => {
+  const phase = (
+    state: CrewRun["state"],
+    end: NonNullable<NonNullable<CrewRunDetail["card"]>["report"]>["end"],
+  ) => {
+    const own = run(state, { ask: proposal.ask });
+    return crewRunStanding(
+      detail(crewSnapshotFixture({ ...crew([task(1, "working")]), run: own }), {
+        card: { ...proposal, report: { run: own.id, end } },
+      }),
+      own,
+    ).phase;
+  };
+  expect([
+    phase("running", { kind: "not-finished", holding: [] }),
+    phase("stopped", { kind: "not-finished", holding: [] }),
+    phase("running", { kind: "no-draft" }),
+  ]).toEqual(["stopped", "stopped", "ended"]);
 });

@@ -715,7 +715,6 @@ export const CREW_REVIEW_WORDS = {
     `${listWords(names)} ${oneOrMany(names.length, "waits", "wait")} for ${crewPossessive(mate)} update`,
   broke: (names: ReadonlyArray<string>) => `${crewPossessive(listWords(names))} review stopped`,
   nextTurn: (names: ReadonlyArray<string>) => `Waits for ${listWords(names)}`,
-  unbegun: (names: ReadonlyArray<string>) => `Waits for ${listWords(names)} to start`,
   notStarted: (names: ReadonlyArray<string>) =>
     `${listWords(names)} ${oneOrMany(names.length, "hasn't", "haven't")} started reviewing it yet`,
 } as const;
@@ -1262,9 +1261,6 @@ export const CREW_TASK_WORDS = {
   /** The press taken, before the crew answers. */
   creating: (crew: string) => `Creating ${crew}`,
   starting: (crew: string) => `Starting ${crew}`,
-  /** Its start waits up next for another crew's turn, which the Mate names where it can. */
-  waitsBehind: (crew: string | null, other: string | null) =>
-    `${crew ?? "The crew"} waits its turn behind ${other ?? "the crew at work"}.`,
   /** Takes its start off while it waits its turn. */
   dontStart: "Don't start it",
   dontStartTip: "It no longer waits its turn. You can start it again from here.",
@@ -1274,13 +1270,23 @@ export const CREW_TASK_WORDS = {
   turnCameWord: "Couldn't start at its turn",
   /** A card nobody started, its crew proposed again in a later answer: it settles to its row. */
   proposedAgain: "Proposed again below",
+  /** Its start waits up next for another crew's turn, which the Mate names where it can. */
+  waitsBehindSeat: (other: string | null) => `Waits its turn behind ${other ?? "the crew at work"}`,
+  /** Edit crew pressed: the proposed crew is changed in the Crew tab, in the presses' place. */
+  inCrewTab: "Being edited in the Crew tab",
+  /** A crew proposed on a colleague's Mate, to a reader who can't start it. */
+  notStarted: "Not started yet",
+  /** Edit crew's working word, while the proposed crew is written for the Crew tab. */
+  openingTab: "Opening…",
+  /** The Mate was asked to clear what holds the start back, and is at it: on the press that asked. */
+  mateAtIt: (mateName: string) => `${mateName} is on it`,
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
   copyStep: (builder: string, index: number, total: number) =>
     oneOrMany(
       total,
-      `Making ${crewPossessive(builder)} copy of the code`,
-      `Making ${crewPossessive(builder)} copy of the code · ${String(index + 1)} of ${String(total)}`,
+      `Setting up ${builder}`,
+      `Setting up ${builder} · ${String(index + 1)} of ${String(total)}`,
     ),
   planning: "Planning",
   /** A crew nobody builds in: its lead plans and builds nothing, so it is offered no task. */
@@ -1312,7 +1318,11 @@ export const CREW_TASK_WORDS = {
   leftUnfinished: (count: number) => `${countWords(count, "piece")} unfinished`,
   piecesLater: (count: number) => `Later · ${String(count)}`,
   piecesDone: (count: number) => `Done · ${String(count)}`,
+  /** Under the pieces finished last, those finished before them. */
+  piecesEarlier: (count: number) => `Earlier · ${String(count)}`,
   piecesNotAdded: (count: number) => `Not added · ${String(count)}`,
+  /** The same on a piece's own row, where the pieces stand in the plan's order. */
+  pieceNotAdded: "Not added",
   /** The panel's folds. */
   used: "Used",
 } as const;
@@ -1658,6 +1668,10 @@ const REFUSALS: Readonly<Record<CrewRefusalReason, string>> = {
 /** The engine's words name "your Mate" and "your tree"; a surface that knows the Mate says its name. */
 /** A builder whose copy holds work no Draft has, which its Mate lands or discards before the start. */
 export const crewCopyWithMate = (mateName: string): string => `Its copy waits on ${mateName}`;
+
+/** A start held back by work an earlier task left on a builder's copy, which the Mate clears first. */
+export const crewStartWithMate = (mateName: string): string =>
+  `${mateName} is clearing earlier work first`;
 
 export const crewNamingTheMate = (words: string, mateName: string): string =>
   words

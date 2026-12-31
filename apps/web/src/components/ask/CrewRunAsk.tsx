@@ -40,6 +40,7 @@ import {
   useCrewCardNotNow,
   useCrewRunOffer,
   useCrewTaskFrame,
+  useCrewWorkGoes,
 } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
@@ -107,15 +108,7 @@ function CrewRunAskCard({
   const shown = useCrew(environmentId, crewId).snapshot;
   const run = shown?.run;
   const ours = run?.ask === ask.key ? run : undefined;
-  const draft = crewDraftLine(
-    ours === undefined
-      ? runsIn.draft
-      : ours.draft === undefined
-        ? undefined
-        : { number: ours.draft.number },
-    openDrafts,
-    ours?.lands,
-  );
+  const draft = crewDraftLine(ours === undefined ? runsIn.draft : ours.draft, openDrafts);
   const { card, dialog, refused, ...actions } = useCrewRunCard({
     threadRef,
     crewId,
@@ -137,8 +130,10 @@ function CrewRunAskCard({
     ask,
     from,
     draft: runsIn.draft,
+    hold: held.hold.kind,
     where: draft,
   });
+  const where = useCrewWorkGoes(offers && !offer.pressed, draft);
   const frame = useCrewTaskFrame(environmentId);
   // What the card asks of its Mate here: the crew's last work shipped, so it can start on main.
   const mateAsk = useCrewCardAsk(threadRef, frame.mate.name);
@@ -192,6 +187,8 @@ function CrewRunAskCard({
       refused={startHeld === null ? (offer.refused ?? mateAsk.refused ?? refused) : mateAsk.refused}
       removed={held.removed}
       held={startHeld}
+      asked={mateAsk.asked}
+      where={where}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? offer.title}
       task={{

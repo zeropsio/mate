@@ -36,7 +36,7 @@ import {
 } from "@t3tools/shared/threadStatus";
 import { hqMateOverviewAtom } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { useThreadShells } from "../../state/entities";
@@ -46,6 +46,7 @@ import {
   crewAskCrewOf,
   crewRunCrewOf,
   crewRunsIn,
+  crewTaskCardHeld,
   crewTaskCardHold,
   type CrewAskCrew,
   type CrewRunCrew,
@@ -410,7 +411,7 @@ export function useCrewTaskHold(
   proposedAgain: boolean,
 ): { readonly hold: CrewTaskCardHold; readonly feed: string; readonly removed: boolean } {
   const reads = useAtomValue(crewsOfMateAtom(environmentId));
-  const hold = useMemo(
+  const read = useMemo(
     () =>
       crewTaskCardHold(
         reads.map(({ crewId, crew }) => ({
@@ -424,6 +425,11 @@ export function useCrewTaskHold(
       ),
     [key, reads, report, proposedAgain],
   );
+  // What held the card at its last answer stands while a crew only just made is still to be read.
+  const [stood, setStood] = useState({ key, hold: read });
+  if (read.kind !== "unread" && (stood.key !== key || stood.hold !== read))
+    setStood({ key, hold: read });
+  const hold = crewTaskCardHeld(stood.key === key ? stood.hold : null, read);
   const holder = "crewId" in hold ? hold.crewId : null;
   const feed = useCrewFeedKey(environmentId, holder);
   const gone = useCrewGone(environmentId, hold.kind === "ended" ? hold.crewId : null);
@@ -479,6 +485,7 @@ export function useCrewOfAsk(
               })),
             }
           : null,
+      ...(read.status === null ? { unread: true as const } : {}),
     })),
     ask,
   );

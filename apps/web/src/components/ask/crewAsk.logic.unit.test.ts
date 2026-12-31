@@ -9,10 +9,8 @@ import {
   crewAskState,
   crewDraftLine,
 } from "./crewAsk.logic";
-import type { AskState } from "./ask.logic";
 import {
   crewCardHome,
-  crewCardLine,
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
@@ -60,30 +58,23 @@ it("AK3: A crew card's builder works on the place the card named only where the 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewAsk.logic.ts |     if (only === undefined) return read.length === 0 ? null : { words: on, held: false }; →     return null;
-it("AK16: A crew card that names no Draft says, while its Start can still be pressed, that its crew builds on main whenever the Mate has an open Draft, by that Draft's title or by how many there are, and says nothing where it has none or once its crew is set up; breaks: a crew starts from main while the Mate's work lives on a Draft and nobody sees it, or a set-up crew's card says it builds on main while its run builds in a Draft", () => {
+// witness: apps/web/src/components/ask/crewAsk.logic.ts |     const [only, ...more] = open ?? []; →     const [only, ...more] = (open ?? []).slice(1);
+it("AK16: A crew card that names no Draft says that its crew builds on main whenever the Mate has an open Draft, by that Draft's title or by how many there are, and says nothing where it has none or its Drafts are unread; breaks: a crew starts from main while the Mate's work lives on a Draft and nobody sees it", () => {
   const draft = (number: number, title: string) => ({
     repos: [{ repo: "app", hasHead: true }],
     number,
     title,
   });
-  const waiting: AskState = { kind: "waiting" };
-  const setUp: AskState = { kind: "done", words: "Fen's crew is set up", told: null };
   expect(
     [
-      crewCardLine(waiting, crewDraftLine(undefined, [draft(11, "Checkout setup")])),
-      crewCardLine(
-        waiting,
-        crewDraftLine(undefined, [draft(11, "Checkout setup"), draft(12, "Login")]),
-      ),
-      crewCardLine(waiting, crewDraftLine(undefined, [])),
-      crewCardLine(waiting, crewDraftLine(undefined, null)),
-      crewCardLine(setUp, crewDraftLine(undefined, [draft(11, "Checkout setup")])),
-    ].map((line) => line ?? null),
+      crewDraftLine(undefined, [draft(11, "Checkout setup")]),
+      crewDraftLine(undefined, [draft(11, "Checkout setup"), draft(12, "Login")]),
+      crewDraftLine(undefined, []),
+      crewDraftLine(undefined, null),
+    ].map((line) => line?.words ?? null),
   ).toEqual([
     "Builds on the merged code, not on Draft · Checkout setup",
     "Builds on the merged code, not on your 2 open Drafts",
-    null,
     null,
     null,
   ]);

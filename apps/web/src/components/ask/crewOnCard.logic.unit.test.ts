@@ -236,7 +236,7 @@ it("AK-NOTHINGTOADD: A Board task's card whose crew run finished with nothing to
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits) { →   if (copies !== null && copies.rows.some((copy) => copy.state !== "done")) {
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     unfolds: run.unfolds, →     unfolds: run.unfolds && input.copies === null,
 it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces open, Accept, Ask the lead to change it — whichever way its run started: a crew ask that made its crew, a builder's copy still being made, a crew ask on a standing crew, a crew run, and Give it a task or the Board's Take; breaks: the card says Setting up while the plan waits, and the plan is accepted only in the lead's own conversation", () => {
   const key = "card-a";
   const conversation = "thread-main";
@@ -307,6 +307,132 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
   ]).toEqual([waits, waits, waits, waits, waits]);
 });
 
+/** A builder's copy being made, as its Mate says it while the crew sets up and as it gives one back. */
+const COPY_COMING: CrewOnCardInput["copies"] = {
+  rows: [{ handle: "frontend", name: "Pax", state: "running" }],
+};
+
+/** The card of a run on the fixture's crew, at `state` with `tasks`, a copy of its being made. */
+const withCopyComing = (state: CrewRun["state"] | null, tasks: CrewSnapshot["board"]["tasks"]) => {
+  const base = crewSnapshotFixture();
+  const run =
+    state === null
+      ? null
+      : crewRunCard({
+          key: "card-a",
+          proposal: null,
+          crew: crewSnapshotFixture({
+            attention: [],
+            board: { ...base.board, tasks },
+            crewmates: base.crewmates.map((crewmate) =>
+              crewmate.lane === null
+                ? crewmate
+                : { ...crewmate, lane: { ...crewmate.lane, state: "ready" } },
+            ),
+            run: { ...base.run!, ask: "card-a", state },
+          }),
+          report: null,
+          answered: new Set(),
+          working: new Set(),
+          mateName: "Fen",
+          viewer: { kind: "runs" },
+          ready: true,
+          stops: true,
+          draftHeld: null,
+          meter: "plan",
+          plan: "your Claude plan",
+          nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+          clock: "24-hour",
+          opensChanges: true,
+          openLogins: [],
+        });
+  return crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: COPY_COMING,
+    run,
+    short: null,
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+  });
+};
+const LANDED = crewSnapshotFixture().board.tasks.map((task) => ({
+  ...task,
+  state: "landed" as const,
+}));
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const copies = run !== null && PAST_SET_UP.has(run.phase) ? null : input.copies; →   const copies = input.copies;
+it("AK-SETUPONCE: A crew's card says its builders' copies are being made only until its run is at its pieces: a copy made again while it builds, or given back once it finished, is no set-up; breaks: a copy made again in the middle of a run takes its pieces off the card and says it is being made, as though the task began again", () => {
+  const sets = (state: CrewRun["state"] | null, tasks: CrewSnapshot["board"]["tasks"]) =>
+    withCopyComing(state, tasks)?.progress?.meter === true;
+  expect([
+    sets(null, []),
+    sets("running", LANDED),
+    sets("finishing", LANDED),
+    sets("finished", LANDED),
+    sets("stopped", LANDED),
+  ]).toEqual([true, false, false, false, false]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const lineUp = over || run.pieces.length > 0 ? null : peopled(seats); →   const lineUp = null as CrewOnCard["lineUp"];
+it("AK-KEEPSPEOPLE: From its offer until its lead has a plan a task's card seats its crew in the same line-up and says what runs in the place its press stood, with no line of words added; from its first piece on the crew is one line over its pieces; breaks: the card folds its crew to a line at the press and grows again with the plan, so it jumps at every step of its start", () => {
+  const places = (card: ReturnType<typeof crewOnCard>) => ({
+    people: card?.lineUp?.seats.map((seat) => seat.handle) ?? null,
+    seat: card?.progress !== null || card.presses.length > 0,
+    words: card?.notice?.words ?? null,
+  });
+  const base = crewSnapshotFixture();
+  const offer: CrewProposal = {
+    name: "Catalogue crew",
+    kind: "use",
+    atWork: false,
+    behind: null,
+    seats: (["lead", "writer", "reader"] as const).flatMap((kind) =>
+      base.crewmates
+        .filter((crewmate) => crewmate.kind === kind)
+        .map(({ handle, displayName, tint }) => ({
+          handle,
+          name: displayName,
+          tint,
+          kind,
+          state: "idle" as const,
+        })),
+    ),
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+  };
+  const offered = (pressed: boolean) =>
+    crewOnCard({
+      proposal: offer,
+      pressed,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+  const people = offer.seats.map((seat) => seat.handle);
+  expect([
+    places(offered(false)),
+    places(offered(true)),
+    places(withCopyComing("running", [])),
+    withCopyComing("running", LANDED)?.lineUp ?? null,
+  ]).toEqual([
+    { people, seat: true, words: null },
+    { people, seat: true, words: null },
+    { people, seat: true, words: null },
+    null,
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(stop === undefined ? [] : [stop]), →         ...[],
 it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and start or Start with it, Edit crew beside it for a new and a standing crew alike, and the ways to put it off, Not now or the Mate alone, behind ···; a run whose crew stopped short keeps the field for its lead, with Finish and Stop behind ···; breaks: the card counts several start verbs side by side, or Stop stands beside the field as a press", () => {
   const proposal = (kind: "create" | "use"): CrewProposal => ({
@@ -362,7 +488,7 @@ it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           disabled: unread, →           disabled: false,
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           disabled: unread || proposal.opening === true, →           disabled: proposal.opening === true,
 it("AK-PLACESUNREAD: A crew ask's presses wait while the Mate's places are unread: Create crew and start and Edit crew hold where they stand, and take once the places are read; breaks: Edit writes builders without the places the Mate named, or Create does nothing", () => {
   const offer = (placesUnread: boolean): CrewProposal => ({
     name: "Catalogue crew",
@@ -703,7 +829,7 @@ it("AK-TAKESTURNS: A crew offered while another of the Mate's crews works says b
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (input.upNext != null) { →   if (input.upNext === undefined) {
-it("AK-UPNEXT: A task's card whose start waits up next says its crew, by name, waits its turn behind the crew whose turn it is, by name, with nothing running and no stop of its path lit, though its press was taken; breaks: the card says In progress and Starting with a spinner while its crew only waits behind another", () => {
+it("AK-UPNEXT: A task's card whose start waits up next says it waits its turn behind the crew whose turn it is, by name, with nothing running and no stop of its path lit, though its press was taken; breaks: the card says In progress and Starting with a spinner while its crew only waits behind another", () => {
   const offer: CrewProposal = {
     name: "Search crew",
     kind: "use",
@@ -733,8 +859,8 @@ it("AK-UPNEXT: A task's card whose start waits up next says its crew, by name, w
     endedWhen: null,
     mateName: "Fen",
   });
-  expect([card?.notice?.words, card?.progress, card?.pulse, card?.offered]).toEqual([
-    "Search crew waits its turn behind Catalogue crew.",
+  expect([card?.rests, card?.progress, card?.pulse, card?.offered]).toEqual([
+    "Waits its turn behind Catalogue crew",
     null,
     false,
     true,

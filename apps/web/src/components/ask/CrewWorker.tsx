@@ -1,7 +1,8 @@
 /**
  * The crew on a task's lifecycle card (`ChangeCard`), as `crewOnCard` says it. Proposed, the crew
  * as a crew is drawn everywhere: its name, with Edit crew at the line's end, and its line-up at 44
- * (a face opens that crewmate's job under it). Once the task is the crew's, its one line: its name,
+ * (a face opens that crewmate's job under it), which stays while the crew sets up and its lead
+ * plans. Once it has a plan, its one line: its name,
  * its seats each captioned once before its faces, a ring on whoever works, the reader's mark on
  * their own seat while something waits on them, and at the line's end the meter, how far its
  * pieces are (`crewFarWords`), which opens every piece. While something of it waits on the reader, their part
@@ -124,11 +125,17 @@ export function CrewEnd({
       {end.word}
     </Text>
   ) : (
-    <PiecesMeter
-      barGoes={crowded ? "@max-sm:hidden" : undefined}
-      meter={end.meter}
-      {...(reviewGoes === undefined ? {} : { reviewGoes })}
-    />
+    <Tooltip disabled={end.last === undefined}>
+      <TooltipTrigger render={<span className="flex shrink-0" />}>
+        <PiecesMeter
+          barGoes={crowded ? "@max-sm:hidden" : undefined}
+          last={end.last?.word}
+          meter={end.meter}
+          {...(reviewGoes === undefined ? {} : { reviewGoes })}
+        />
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-xs">{end.last?.why}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -498,7 +505,13 @@ const isPlanned = (piece: CrewRunPiece): boolean =>
  * say, and for a planned one whose piece it waits for; `null` where there is nothing to add.
  */
 const pieceSays = (piece: CrewRunPiece): string | null =>
-  isPlanned(piece) ? piece.words : piece.done || piece.dropped || piece.busy ? null : piece.place;
+  isPlanned(piece)
+    ? piece.words
+    : piece.tone === "off"
+      ? CREW_TASK_WORDS.pieceNotAdded
+      : piece.done || piece.dropped || piece.busy
+        ? null
+        : piece.place;
 
 /**
  * The list's columns. From the crew's side: whose it is, the title with all the room, a word where
@@ -510,8 +523,14 @@ const PIECE_GRID: Readonly<Record<PiecesBy, string>> = {
   crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_var(--title-and-word)_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem] @max-sm:gap-x-2",
   work: "grid w-full min-w-0 grid-cols-[1.25rem_var(--title-and-word)_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem_1rem] @max-sm:gap-x-2",
 };
-/** How the title and the word after it share the row: a word stands whole. */
-const WORD_WHOLE = "[--title-and-word:minmax(0,1fr)_auto]";
+/**
+ * How the title and the word after it share the row: a word stands whole. On the card and the sheet
+ * its room stands before it comes, so no title wraps anew as a piece goes from built to reviewed.
+ */
+const TITLE_AND_WORD: Readonly<Record<PiecesBy, string>> = {
+  crew: "[--title-and-word:minmax(0,1fr)_auto]",
+  work: "[--title-and-word:minmax(0,1fr)_minmax(6.5rem,auto)] @max-lg:[--title-and-word:minmax(0,1fr)_auto]",
+};
 /** All but the title stand on its first line. */
 const PIECE_CELL = "flex h-8 min-w-0 items-center";
 /** A row's lit ground, 8 px past its words on both sides. */
@@ -548,7 +567,8 @@ function PieceLine({
 }) {
   const over = piece.done || piece.dropped;
   const says = pieceSays(piece);
-  const grid = cn(PIECE_GRID[by], WORD_WHOLE);
+  const quiet = piece.tone !== "attention" && piece.tone !== "failed";
+  const grid = cn(PIECE_GRID[by], TITLE_AND_WORD[by]);
   // Being checked, its word says by whom already.
   const judged = piece.built && piece.tone === null;
   const why =
@@ -604,7 +624,9 @@ function PieceLine({
           piece.tone === null ? undefined : PLACE_INK[piece.tone],
         )}
       >
-        {says}
+        {/* Narrow, only a word that asks the reader or says it broke has the title's room: who works
+            on the piece leads its row, and no title wraps anew as its quiet word changes. */}
+        <span className={quiet ? "@max-lg:hidden" : undefined}>{says}</span>
       </span>
       {by === "crew" ? null : (
         <Text className={PIECE_CELL} render={<span />} variant="note">
@@ -687,8 +709,11 @@ const pressesInRows = (crew: CrewOnCard): ReadonlyMap<string, CrewCardPress> =>
 
 /** Up to this many pieces a plan is read whole; past it the list folds what is not now. */
 const LONG_PLAN = 12;
-/** How many planned pieces a long list shows before the rest fold; one more than these never folds. */
-const NEXT_SHOWN = 4;
+/**
+ * How many rows of a long plan stand open while it runs: what is now first, then what comes next,
+ * then what was finished last, so the list keeps its height as its pieces move on.
+ */
+const LONG_ROWS = 8;
 
 /**
  * A named group of the list, under the pieces at work: its name at the list's own edge, where the
@@ -734,11 +759,13 @@ function PieceGroup({
 }
 
 /**
- * The plan's pieces: what is under way or waits on someone first, with no heading and no press;
- * then by name what comes next, what comes later, what is done and what was not added. A short plan
- * stands open; a long one shows what is now and its next few, and folds the rest; one that waits to
- * be accepted is read whole. The work's own sheet, opened to read all of it, never cuts what comes
- * next (`whole`). A row opens its review where it waits for the reader's, else the conversation of
+ * The plan's pieces. A short plan is read whole, in the plan's order, under no headings: a row
+ * keeps its place from planned to done and its marks say where its piece is, so nothing moves under
+ * the reader. A long one is shelved: what is under way or waits on someone first, with no heading
+ * and no press; then by name what comes next, what comes later, what is done and what was not
+ * added, a set number of rows open (`LONG_ROWS`) and the rest folded; one that waits to be accepted
+ * is read whole. The work's own sheet, opened to read all of it, never cuts what comes next
+ * (`whole`). A row opens its review where it waits for the reader's, else the conversation of
  * whom it is about, by the door its face on the crew's line opens (`faceOpens`).
  */
 export function CrewPieceList({
@@ -776,14 +803,25 @@ export function CrewPieceList({
         stop={stops.get(piece.shows)}
       />
     ));
-  const long = crew.pieces.length > LONG_PLAN;
-  const cuts = long && !whole && begun && next.length > NEXT_SHOWN + 1;
-  const shown = cuts ? NEXT_SHOWN : next.length;
+  if (crew.pieces.length <= LONG_PLAN)
+    return (
+      <div className="@container grid min-w-0" data-crew-pieces="" role="list">
+        {rows(crew.pieces)}
+      </div>
+    );
+  // One row past the open ones never folds alone.
+  const room = Math.max(1, LONG_ROWS - now.length);
+  const cuts = !whole && begun && next.length > room + 1;
+  const shown = cuts ? room : next.length;
   const later = next.slice(shown);
   // The meter counts what is done: a dropped piece, and one that closed with nothing to add, put no
   // code in.
   const done = over.filter((piece) => piece.tone !== "off");
   const notAdded = over.filter((piece) => piece.tone === "off");
+  // What was finished last fills the open rows once too little is left to come.
+  const left = Math.max(0, LONG_ROWS - now.length - next.length);
+  const recent = whole || !begun || left === 0 ? [] : done.slice(-left);
+  const earlier = recent.length === 0 ? done : done.slice(0, -recent.length);
   return (
     // Its rows measure the list itself: the card in the chat and the side panel give it other room.
     <div className="@container min-w-0">
@@ -801,8 +839,17 @@ export function CrewPieceList({
         </PieceGroup>
       )}
       {done.length === 0 ? null : (
-        <PieceGroup folds name="done" opens={!long} words={CREW_TASK_WORDS.piecesDone(done.length)}>
-          {rows(done)}
+        <PieceGroup
+          folds={recent.length === 0}
+          name="done"
+          words={CREW_TASK_WORDS.piecesDone(done.length)}
+        >
+          {rows(recent.length === 0 ? done : recent)}
+        </PieceGroup>
+      )}
+      {recent.length === 0 || earlier.length === 0 ? null : (
+        <PieceGroup folds name="earlier" words={CREW_TASK_WORDS.piecesEarlier(earlier.length)}>
+          {rows(earlier)}
         </PieceGroup>
       )}
       {notAdded.length === 0 ? null : (
@@ -866,13 +913,19 @@ export function CrewPieces({
 function CrewPressButton({
   press,
   onPress,
+  tucks = false,
 }: {
   readonly press: CrewCardPress;
   readonly onPress: CrewCardActions["onPress"];
+  /** On a narrow card it stands behind ··· (`CrewCardPress.second`). */
+  readonly tucks?: boolean | undefined;
 }) {
   const button = (
     <Button
-      className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
+      className={cn(
+        press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1",
+        tucks && "pointer-coarse:@max-2xl:hidden",
+      )}
       disabled={press.disabled}
       onClick={(event) => onPress(press, event.currentTarget)}
       size="md"
@@ -1051,9 +1104,12 @@ export function CrewPresses({
   crew,
   actions,
   listed = false,
+  tucks = false,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
+  /** A narrow one keeps its second way behind ··· (`CrewCardPress.second`). */
+  readonly tucks?: boolean | undefined;
   readonly draftState?: ReturnType<typeof useReplyDraft>;
   /** The pieces are open: a stopped piece's reason and press stand in its row, not here. */
   readonly listed?: boolean | undefined;
@@ -1088,7 +1144,12 @@ export function CrewPresses({
       {rest.length === 0 ? null : (
         <div className="flex flex-wrap gap-2">
           {rest.map((press) => (
-            <CrewPressButton key={press.label} onPress={actions.onPress} press={press} />
+            <CrewPressButton
+              key={press.label}
+              onPress={actions.onPress}
+              press={press}
+              tucks={tucks && press.second}
+            />
           ))}
         </div>
       )}
@@ -1109,11 +1170,14 @@ export function CrewTurn({
   crew,
   actions,
   listed = false,
+  tucks = false,
   children,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
   readonly listed?: boolean | undefined;
+  /** A narrow one keeps its second way behind ··· (`CrewCardPress.second`). */
+  readonly tucks?: boolean | undefined;
   readonly children?: ReactNode;
   readonly draftState: ReturnType<typeof useReplyDraft>;
 }) {
@@ -1152,7 +1216,13 @@ export function CrewTurn({
               )}
             </div>
           )}
-          <CrewPresses actions={actions} crew={crew} draftState={draftState} listed={listed} />
+          <CrewPresses
+            actions={actions}
+            crew={crew}
+            draftState={draftState}
+            listed={listed}
+            tucks={tucks}
+          />
           {children}
         </div>
       </Card>

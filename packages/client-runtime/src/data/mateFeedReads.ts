@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { AtomRegistry } from "effect/reactivity";
 import type { AccountStore } from "./store.ts";
 import { mateFeed, type MateFeedReading } from "./projections/mateFeeds.ts";
-import type { makeMateFeeds } from "./adapters/mateFeeds.ts";
+import { crewFrameMark, isNewerCrewFrame, type makeMateFeeds } from "./adapters/mateFeeds.ts";
 import type { MateFeedFamily, MateFeedKey, MateFeedValues } from "./families/mateFeeds.ts";
 import type { FailureReason, StaleReason } from "../zerops/knowledge/index.ts";
 interface MateFeedReads {
@@ -43,7 +43,7 @@ const ownCrewFeed = Atom.family((environmentId: string) =>
  * of a named crew reads the shown feed while that feed's frames are of its crew, and its crew's
  * own feed only while the shown feed shows another; until the shown feed answers it waits on it.
  * When the shown feed moves to another crew, the reader keeps its crew's last frame until its own
- * feed answers.
+ * feed answers: what its own feed said before the shown one took over is older, and never read again.
  */
 export const crewFeedAtom = Atom.family((environmentId: string) =>
   Atom.family((crewId: string) =>
@@ -53,11 +53,13 @@ export const crewFeedAtom = Atom.family((environmentId: string) =>
           const shown = get(shownCrewFeed(environmentId));
           if (shown.state !== "known" || shown.value.crewId === crewId) return shown;
           const own = get(ownCrewFeed(environmentId)(crewId));
-          if (own.state === "known") return own;
           const before = Option.getOrUndefined(
             get.self<MateFeedReading<MateFeedValues["mateCrew"]>>(),
           );
-          return before?.state === "known" && before.value.crewId === crewId ? before : own;
+          if (before?.state !== "known" || before.value.crewId !== crewId) return own;
+          return own.state !== "known" || isNewerCrewFrame(crewFrameMark(own.value), before.value)
+            ? before
+            : own;
         }),
   ),
 );

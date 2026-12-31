@@ -22,7 +22,6 @@ import {
   agentIdForDriverKind,
   type CrewRunDraftKey,
   isZeropsAgentId,
-  type CrewRun,
   type CrewStatus,
   type ProviderInstanceId,
   type ServerProvider,
@@ -39,9 +38,8 @@ import { crewLoginLimitedUntil } from "../zerops/crew/crewLimit.logic";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /**
- * Where a run's work goes, as its card and its header say it: HQ's title now, the number unread;
- * with no Draft named, the branch its run lands on once it started (`CrewRun.lands`), else that it
- * builds on main while the Mate has open Drafts.
+ * Where a run's work goes, as its card says it: the Draft it names by HQ's title now, its number
+ * while that is unread; with no Draft named, that it builds on main while the Mate has open Drafts.
  */
 export interface CrewDraftLine {
   readonly words: string;
@@ -53,23 +51,12 @@ export function crewDraftLine(
   draft: CrewRunDraftKey | undefined,
   /** The Mate's open Drafts; `null` while HQ has not said them. */
   open: ReadonlyArray<MateOpenDraft> | null,
-  /** Where the card's run in no Draft lands, once it started. */
-  lands?: CrewRun["lands"],
 ): CrewDraftLine | null {
   if (draft === undefined) {
-    const read = (lands ?? []).filter((land) => land.branch !== null);
-    // A started run names the branch its dev services had checked out; before it, work with no
-    // Draft starts from main, said whenever the Mate has a Draft its work may live on.
-    const on =
-      read.length === 0
-        ? "Builds on the merged code"
-        : oneOrMany(
-            read.length,
-            `Lands on branch ${read[0]!.branch}`,
-            `Lands on ${read.map((land) => `${land.branch} in ${land.host}`).join(", ")}`,
-          );
+    // Work with no Draft starts from main, said whenever the Mate has a Draft its work may live on.
+    const on = "Builds on the merged code";
     const [only, ...more] = open ?? [];
-    if (only === undefined) return read.length === 0 ? null : { words: on, held: false };
+    if (only === undefined) return null;
     return {
       words:
         more.length === 0

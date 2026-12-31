@@ -126,6 +126,8 @@ export interface CrewRunsOnMark {
   readonly name: string;
   /** The same beside the mark, which names the agent: "GPT-6.3-Astra High"; `null` for its default. */
   readonly model: string | null;
+  /** The same under its name in a line-up, its login's where it keeps the default model. */
+  readonly note: string;
   /** How hard it thinks (`crewRunsAt`), as its model names the level: "High"; `null` where it has none. */
   readonly effort: string | null;
 }
@@ -192,6 +194,7 @@ export const crewRunsOnMarks = (
             words: crewRunsOnLine({ ...runsOn, effort }),
             name: model ?? runsOn.login,
             model: runsOn.model === null ? null : crewRunsOnNote(runsOn),
+            note: crewRunsOnNote(runsOn),
             effort,
           },
         ] as const,

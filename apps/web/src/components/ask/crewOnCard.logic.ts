@@ -5,8 +5,10 @@
  *
  * A crew stands and takes many tasks; the card is the task's. Before anyone has the task the card
  * proposes a crew for it: the crew's name and line-up, what this task may use, and the one press
- * that starts it. From the press on the crew is the card's worker: its one line under the path
- * says who works (a ring) and how many pieces are done (the meter, which opens them). While the
+ * that starts it. From the press on the crew is the card's worker, and until its lead has a plan
+ * the card keeps its places: the same line-up, a ring on whoever works, and in the press's seat what
+ * runs (`progress`) or what it waits for (`rests`). With a plan the crew is one line under the path,
+ * which says who works and how many pieces are done (the meter, which opens them). While the
  * crew's run is alive, or something of it waits on the reader, the crew leads the card: its words
  * and presses stand where the change's would. Once it is over the change leads, and the crew's
  * line stays, at rest.
@@ -27,6 +29,7 @@ import {
   CREW_RUN_PRESS,
   CREW_TASK_WORDS,
   CREW_WORDS,
+  CREW_WRAPPING_UP,
   crewAloneWord,
   crewFarWords,
   crewLandingAskPress,
@@ -94,6 +97,10 @@ export interface CrewProposal {
   readonly mateName: string;
   /** The reader may run crews here. */
   readonly acts: boolean;
+  /** Edit crew opened the proposed crew in the Crew tab, which offers what the card did. */
+  readonly inCrewTab?: boolean | undefined;
+  /** Edit crew was pressed: the proposed crew is being written for the Crew tab. */
+  readonly opening?: boolean | undefined;
   /**
    * Where its builders can work (the Mate's dev services, the project's dev pools) is still being
    * read: a crew to be written waits for it, Create and Edit held in place, never written without
@@ -163,6 +170,10 @@ export interface CrewOnCardInput {
    * yet; absent for none.
    */
   readonly held?: CrewStartHeld | null | undefined;
+  /** The Mate was asked to clear it from the card and is at it: the press that asked says so. */
+  readonly asked?: boolean | undefined;
+  /** Where the task's work goes, where that needs saying, while the crew has no plan yet. */
+  readonly where?: string | null | undefined;
   /**
    * The reader put the proposal off, in the words of how (Not now, the Mate alone): the card
    * settles to its row and offers nothing.
@@ -241,6 +252,12 @@ export interface CrewCardPress {
   readonly about?: string | undefined;
   /** The stopped piece it is for (`CrewRunPiece.shows`): its row holds this press while the pieces are open. */
   readonly piece?: string | undefined;
+  /**
+   * A second way beside what the card is at: Edit crew beside its start, Don't start it beside the
+   * turn it waits. Under a finger a narrow card has room for one press a row, so there it stands
+   * behind ···.
+   */
+  readonly second?: true | undefined;
   /** This press is under way: its working word, and past a second the wait cue (`withCrewPress`). */
   readonly working?: { readonly word: string; readonly cue: boolean } | undefined;
 }
@@ -346,9 +363,16 @@ export interface CrewCardActions {
   readonly faceOpens?: ((handle: string) => (() => void) | null) | undefined;
 }
 
-/** The end of the crew's line: how far its pieces are, or before a plan its state in a word. */
+/**
+ * The end of the crew's line: how far its pieces are, or before a plan its state in a word. With
+ * every piece in the count has nothing left to say, so what comes last stands in its place (`last`).
+ */
 export type CrewLineEnd =
-  | { readonly kind: "meter"; readonly meter: CrewRunMeter }
+  | {
+      readonly kind: "meter";
+      readonly meter: CrewRunMeter;
+      readonly last?: { readonly word: string; readonly why: string } | undefined;
+    }
   | { readonly kind: "word"; readonly word: string };
 
 /** The crew as a task's lifecycle card draws it. */
@@ -357,8 +381,8 @@ export interface CrewOnCard {
   /** Nobody has the task yet: no stop of its path is lit. */
   readonly offered: boolean;
   /**
-   * The proposed crew, drawn as a crew is everywhere (its line-up at 44, names under faces);
-   * `null` once the task is the crew's, whose one line (`seats`) stands in its place.
+   * The crew as a crew is drawn everywhere (its line-up at 44, names under faces), from its proposal
+   * until its lead has a plan; `null` from then on, the crew's one line (`seats`) in its place.
    */
   readonly lineUp: {
     readonly seats: ReadonlyArray<CrewLineUpSeat>;
@@ -387,8 +411,10 @@ export interface CrewOnCard {
   readonly noticeOf: string | null;
   /** A second, quiet line: where its work goes, why this reader only reads, an agent signed out. */
   readonly notes: ReadonlyArray<string>;
-  /** What runs in the card in the presses' place: the press on its way, the copies being made. */
+  /** What runs, in the presses' seat: the press on its way, the copies being made, the lead's plan. */
   readonly progress: ChangeCardRun | null;
+  /** What the card waits for, in the same seat, while nobody presses and nothing runs. */
+  readonly rests: string | null;
   readonly presses: ReadonlyArray<CrewCardPress>;
   readonly reply: CrewCardReply | null;
   /** The quiet ways on, behind ···. */
@@ -434,7 +460,7 @@ const NO_PRESSES: ReadonlyArray<CrewCardPress> = [];
  * else each face of its line at what it is at.
  */
 export function crewLineUpSeats(crew: CrewOnCard): ReadonlyArray<CrewLineUpSeat> {
-  if (crew.lineUp !== null) return crew.lineUp.seats;
+  if (crew.lineUp !== null && crew.offered) return crew.lineUp.seats;
   return crew.seats.flatMap((seat) =>
     seat.faces.map((face) => ({
       handle: face.handle,
@@ -469,6 +495,37 @@ function seatsOfProposal(seats: ReadonlyArray<CrewLineUpSeat>): ReadonlyArray<Cr
     .filter((seat) => seat.faces.length > 0);
 }
 
+/** A run the card's seats draw, at what each is at, as the line-up its proposal stood in. */
+const lineUpOfRun = (
+  seats: ReadonlyArray<CrewRunSeat>,
+  roster: ReadonlyArray<CrewRunFace>,
+): ReadonlyArray<CrewLineUpSeat> =>
+  seats.flatMap((seat) =>
+    seat.faces.map((face) => {
+      const note = roster.find((each) => each.handle === face.handle)?.runsOn?.note;
+      return {
+        handle: face.handle,
+        name: face.name,
+        tint: face.tint,
+        kind: seat.kind,
+        state: face.corner ?? ("idle" as const),
+        ...(note === undefined ? {} : { note }),
+      };
+    }),
+  );
+
+/**
+ * A run at its pieces, held or over: a builder's copy made, made again or given back is then the
+ * run's own, never the card setting up.
+ */
+const PAST_SET_UP: ReadonlySet<CrewRunCard["phase"]> = new Set([
+  "running",
+  "paused",
+  "finishing",
+  "stopped",
+  "ended",
+]);
+
 const base = (name: string): CrewOnCard => ({
   name,
   offered: false,
@@ -484,6 +541,7 @@ const base = (name: string): CrewOnCard => ({
   noticeOf: null,
   notes: [],
   progress: null,
+  rests: null,
   presses: NO_PRESSES,
   reply: null,
   menu: [],
@@ -519,6 +577,15 @@ function copiesProgress(copies: NonNullable<CrewOnCardInput["copies"]>): ChangeC
   };
 }
 
+/** What the crew is at before it has a plan, as the presses' seat says it. */
+const inSeat = (words: string, startedAt?: string | null): ChangeCardRun => ({
+  label: words,
+  steps: [words],
+  at: 0,
+  ...(startedAt == null ? {} : { startedAt }),
+  meter: false,
+});
+
 /** The proposal: the crew at its line-up, what the task may use, and the press that starts it. */
 function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
   const { name, behind } = proposal;
@@ -540,7 +607,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
               ? CREW_TASK_WORDS.createAndStartTip
               : CREW_TASK_WORDS.createAndStartNextTip(behind),
           look: "primary",
-          disabled: unread,
+          disabled: unread || proposal.opening === true,
         }
       : {
           act: { kind: "use" },
@@ -553,13 +620,16 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
           look: "primary",
           disabled: false,
         };
+  const opening = proposal.opening === true;
   const edit: CrewCardPress = {
     act: { kind: "edit" },
     label: CREW_TASK_WORDS.editCrew,
     does: null,
     // A crew that cannot take the task is changed first: Edit is then the card's one way on.
     look: held === null ? "secondary" : "primary",
-    disabled: unread,
+    ...(held === null ? { second: true } : {}),
+    disabled: unread || opening,
+    ...(opening ? { working: { word: CREW_TASK_WORDS.openingTab, cue: false } } : {}),
   };
   const card: CrewOnCard = {
     ...base(name),
@@ -571,17 +641,20 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
       jobs: pressed ? null : proposal.jobs,
     },
     seats: seatsOfProposal(proposal.seats),
+    // Pressed, only where its work goes still holds: that stands until the crew has a plan.
     notes: [
-      ...(proposal.kind === "use" && proposal.atWork
-        ? [CREW_TASK_WORDS.waitsTurn(name)]
-        : behind === null
-          ? []
-          : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]),
+      ...(pressed
+        ? []
+        : proposal.kind === "use" && proposal.atWork
+          ? [CREW_TASK_WORDS.waitsTurn(name)]
+          : behind === null
+            ? []
+            : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]),
       ...(proposal.where === null ? [] : [proposal.where]),
-      ...proposal.missing,
+      ...(pressed ? [] : proposal.missing),
     ],
   };
-  // The press taken: it runs where the presses stood, and nothing else on the card moves.
+  // The press taken: it runs in the presses' seat, and nothing else on the card moves.
   if (pressed)
     return {
       ...card,
@@ -597,7 +670,8 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
       },
       word: CREW_TASK_WORDS.settingUp,
     };
-  if (!proposal.acts) return card;
+  if (proposal.inCrewTab === true) return { ...card, rests: CREW_TASK_WORDS.inCrewTab };
+  if (!proposal.acts) return { ...card, rests: CREW_TASK_WORDS.notStarted };
   return {
     ...card,
     waits: true,
@@ -660,7 +734,15 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
   // The reader's seat: Reviews, while no crewmate sits there.
   const reviewed = card.seats.some((seat) => seat.kind === "reader");
   const you = reviewed ? null : (input.you ?? input.proposal?.you ?? null);
-  const seated = card.gone ? card : { ...card, you: you === null ? null : marked(you, card) };
+  const seat = you === null ? null : marked(you, card);
+  const seated = card.gone
+    ? card
+    : {
+        ...card,
+        you: seat,
+        // Its line-up seats the same reader; a crew only offered leaves them unmarked.
+        lineUp: card.lineUp === null || card.offered ? card.lineUp : { ...card.lineUp, you: seat },
+      };
   const { task } = input;
   if (task === undefined) return seated;
   // Its task's Mark done is a press only where the work is done by hand and the card offers
@@ -710,7 +792,9 @@ const marked = (you: CrewLineUpReader, card: CrewOnCard): CrewLineUpReader => ({
 });
 
 function crewStands(input: CrewOnCardInput): CrewOnCard | null {
-  const { proposal, run, copies } = input;
+  const { proposal, run } = input;
+  const copies = run !== null && PAST_SET_UP.has(run.phase) ? null : input.copies;
+  const where = input.where == null ? [] : [input.where];
   // Its crew is gone. A task's card outlives its crew and never turns back into an offer: what
   // its run left is its report's to tell, on the task's ended row, in the words it ended with.
   if (input.removed) {
@@ -743,11 +827,8 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       offered: true,
       lineUp: proposal === null ? null : { seats, you: proposal.you, jobs: null },
       seats: proposal === null ? (run?.seats ?? []) : seatsOfProposal(seats),
-      notice: {
-        tone: "quiet",
-        words: CREW_TASK_WORDS.waitsBehind(input.upNext.crew, input.upNext.behind),
-        face: null,
-      },
+      notes: where,
+      rests: CREW_TASK_WORDS.waitsBehindSeat(input.upNext.behind),
       word: WORK_CARD_WORDS.upNext,
       presses:
         proposal?.acts !== true || input.upNext.key === undefined
@@ -759,6 +840,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
                 does: CREW_TASK_WORDS.dontStartTip,
                 look: "secondary",
                 disabled: false,
+                second: true,
               },
             ],
     };
@@ -792,21 +874,25 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       presses:
         (proposal?.acts ?? run?.press != null)
           ? [
-              held.kind === "offMain"
-                ? {
-                    act: { kind: "move", refusal: held.refusal },
-                    label: crewLandingAskPress(input.mateName),
-                    does: null,
-                    look: "primary",
-                    disabled: false,
-                  }
-                : {
-                    act: { kind: "ship", refusal: held.refusal },
-                    label: ship.label,
-                    does: ship.line,
-                    look: "primary",
-                    disabled: false,
-                  },
+              {
+                ...(held.kind === "offMain"
+                  ? {
+                      act: { kind: "move", refusal: held.refusal },
+                      label: crewLandingAskPress(input.mateName),
+                      does: null,
+                    }
+                  : {
+                      act: { kind: "ship", refusal: held.refusal },
+                      label: ship.label,
+                      does: ship.line,
+                    }),
+                look: "primary",
+                // Asked, the Mate is at it: the card offers no start until it is done.
+                disabled: input.asked === true,
+                ...(input.asked === true
+                  ? { working: { word: CREW_TASK_WORDS.mateAtIt(input.mateName), cue: true } }
+                  : {}),
+              },
             ]
           : NO_PRESSES,
       // Its folded row's word: that its turn came, else what holds it.
@@ -834,8 +920,25 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     return proposed(proposal, input.pressed);
   }
   const name = run?.crewName ?? proposal?.name ?? "";
-  const seats =
-    run === null || run.seats.length === 0 ? seatsOfProposal(proposal?.seats ?? []) : run.seats;
+  // While the person picks which crew it is for, it is nobody's yet: no crew stands on it.
+  const picks = input.pick !== undefined && run?.phase === "unavailable";
+  const seats = picks
+    ? []
+    : run === null || run.seats.length === 0
+      ? seatsOfProposal(proposal?.seats ?? [])
+      : run.seats;
+  /** The crew as its proposal drew it, for as long as it has no plan to list. */
+  const peopled = (at: ReadonlyArray<CrewRunSeat>): CrewOnCard["lineUp"] =>
+    at.length === 0
+      ? null
+      : {
+          seats:
+            run === null || run.seats.length === 0
+              ? (proposal?.seats ?? [])
+              : lineUpOfRun(at, run.roster),
+          you: input.you ?? proposal?.you ?? null,
+          jobs: null,
+        };
   // A copy that could not be made or set up holds the crew before its run: its cause, in the words
   // that name whose code it held, and Try again, which sets it up again where it stands (a copy made
   // and gone since is made again). A cause Try again cannot clear is the Mate's: behind ···.
@@ -843,14 +946,17 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (failedCopy !== undefined) {
     const fix = PROCESS_PRESS_WORDS.askToFix(input.mateName);
     const again = { _tag: "rebuildCopy", handle: failedCopy.handle } as const;
+    const failed = seats.map((seat) => ({
+      ...seat,
+      faces: seat.faces.map((face) =>
+        face.handle === failedCopy.handle ? { ...face, corner: "failed" as const } : face,
+      ),
+    }));
     return {
       ...base(name),
-      seats: seats.map((seat) => ({
-        ...seat,
-        faces: seat.faces.map((face) =>
-          face.handle === failedCopy.handle ? { ...face, corner: "failed" as const } : face,
-        ),
-      })),
+      lineUp: peopled(failed),
+      seats: failed,
+      notes: where,
       failed: true,
       waits: true,
       notice: {
@@ -890,28 +996,71 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   // of its run waits on the reader (its lead plans while a builder's copy is still made): then
   // the run leads, and the copies come on behind it.
   const runWaits = run !== null && (run.waits !== null || run.reply !== null);
-  if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits) {
+  // Its lead already plans while a copy is still made: that is what the crew is at.
+  const plans =
+    run !== null &&
+    (run.phase === "planning" ||
+      (run.phase === "starting" &&
+        run.seats.some(
+          (seat) => seat.kind === "lead" && seat.faces.some((face) => face.corner === "working"),
+        )));
+  if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits && !plans) {
     return {
       ...base(name),
+      lineUp: peopled(seats),
       seats,
+      notes: where,
       pulse: true,
       progress: copiesProgress(copies),
       menu: run?.menu ?? [],
       word: CREW_TASK_WORDS.settingUp,
     };
   }
-  if (run === null) return { ...base(name), seats, pulse: true, word: CREW_TASK_WORDS.settingUp };
+  if (run === null)
+    return {
+      ...base(name),
+      lineUp: peopled(seats),
+      seats,
+      notes: where,
+      pulse: true,
+      progress: inSeat(CREW_TASK_WORDS.settingUp),
+      word: CREW_TASK_WORDS.settingUp,
+    };
 
   const over = run.phase === "stopped" || run.phase === "ended";
-  const notice = crewRunNotice(run);
+  const waits = run.waits !== null || run.reply !== null;
+  // Until its lead has a plan the crew stands in its line-up, and what it is at in the presses' seat.
+  const lineUp = over || run.pieces.length > 0 ? null : peopled(seats);
+  const starts = run.phase === "starting" && !plans;
+  // Said in the seat, or at the end of the crew's line, it is no line of its own.
+  const wraps = run.wraps && !waits && run.near === null;
+  const notice = wraps || (lineUp !== null && starts) ? null : crewRunNotice(run);
   const end: CrewLineEnd | null =
     run.meter !== null
-      ? { kind: "meter", meter: run.meter }
-      : run.phase === "planning"
-        ? { kind: "word", word: CREW_TASK_WORDS.planning }
-        : run.phase === "starting" || run.phase === "late"
-          ? { kind: "word", word: CREW_TASK_WORDS.settingUp }
-          : null;
+      ? {
+          kind: "meter",
+          meter: run.meter,
+          ...(wraps
+            ? {
+                last: {
+                  word: CREW_WRAPPING_UP,
+                  why:
+                    run.phase === "finishing" || run.say === null
+                      ? CREW_PULSE_WORDS.landing(input.mateName)
+                      : run.say.words,
+                },
+              }
+            : {}),
+        }
+      : lineUp !== null
+        ? null
+        : wraps
+          ? { kind: "word", word: CREW_WRAPPING_UP }
+          : run.phase === "planning"
+            ? { kind: "word", word: CREW_TASK_WORDS.planning }
+            : run.phase === "starting" || run.phase === "late"
+              ? { kind: "word", word: CREW_TASK_WORDS.settingUp }
+              : null;
   // No crew can take it now (none stands, crews are off, the crew is at another task, the person
   // has yet to say which): the card says why, and offers the crews to pick among.
   const idle = run.phase === "unavailable" || run.phase === "elsewhere";
@@ -920,15 +1069,13 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     // A start that was refused, or that no crew can take, left the task with nobody: no stop is
     // lit until it starts.
     offered: run.phase === "refused" || idle,
+    lineUp,
     seats,
     end,
     pieces: run.pieces,
     roster: run.roster,
     report: run.fold === "report" ? run.end : null,
-    notes: [
-      ...(run.phase === "finishing" ? [CREW_PULSE_WORDS.landing(input.mateName)] : []),
-      ...(run.watch === null ? [] : [run.watch]),
-    ],
+    notes: [...(lineUp === null ? [] : where), ...(run.watch === null ? [] : [run.watch])],
   };
   // Nobody works and nothing is asked: its lead's own last words, and the reader's ways on.
   if (input.short !== null && !over) {
@@ -973,7 +1120,6 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       word: CREW_TASK_WORDS.stoppedShortBare(leadName).replace(/\.$/u, ""),
     };
   }
-  const waits = run.waits !== null || run.reply !== null;
   const leads = !over || waits || run.phase === "stopped";
   // Over, it says how it ended and when, whether or not something of it still waits on the reader.
   const how = run.standing ?? run.end?.verdict ?? run.phaseWords ?? "";
@@ -1005,10 +1151,21 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         run.phase === "finishing" ||
         run.phase === "starting" ||
         (run.phase === "running" && !waits)),
-    waits,
+    // A refused start is the reader's move again, said with its reason as every one is.
+    waits: waits || (run.phase === "refused" && presses.length > 0),
     failed: notice?.tone === "failed",
     notice: ended === null ? notice : said,
     noticeOf: run.waits?.taskId ?? null,
+    progress:
+      lineUp === null || waits
+        ? null
+        : plans
+          ? inSeat(CREW_TASK_WORDS.planning, run.startedAt)
+          : starts
+            ? inSeat(run.say?.words ?? CREW_TASK_WORDS.settingUp, input.copies?.since)
+            : wraps
+              ? inSeat(CREW_WRAPPING_UP)
+              : null,
     presses,
     reply:
       run.reply === null
@@ -1021,7 +1178,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
           },
     menu: run.menu,
     unfolds: run.unfolds,
-    word: rowWord(run, notice),
+    word: starts ? CREW_TASK_WORDS.settingUp : rowWord(run, notice),
     over: ended,
     finished: over && run.phase === "ended",
     // Over with nothing left for the reader: the task's ended row, numbered where a Draft holds its

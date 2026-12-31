@@ -59,6 +59,8 @@ export interface CrewTaskFrame {
   /** Who reviews while no crewmate does. */
   readonly you: CrewLineUpReader;
   readonly faces: ReadonlyArray<CrewReportFace>;
+  /** What each crewmate runs on by its handle, as the proposal said it under its name. */
+  readonly notes: Readonly<Record<string, string>>;
 }
 
 /** What a still says of its task's card. */
@@ -128,11 +130,20 @@ function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | nul
             briefExcerpt: "",
           },
         };
-  return crewRunCard({
+  const card = crewRunCard({
     ...input,
     crew,
-    runsOn: crewRunsOnMarks(crew?.crewmates ?? [], []),
+    runsOn: Object.fromEntries(
+      Object.entries(crewRunsOnMarks(crew?.crewmates ?? [], [])).map(([handle, mark]) => [
+        handle,
+        { ...mark, note: frame.notes[handle] ?? mark.note },
+      ]),
+    ),
   });
+  // Its lead still plans: the run began a minute ago, not with the pieces' two hours.
+  return card?.phase !== "planning"
+    ? card
+    : { ...card, startedAt: new Date(frame.reader.now - 72_000).toISOString() };
 }
 
 /** The crew a still draws, as its card reads it. */

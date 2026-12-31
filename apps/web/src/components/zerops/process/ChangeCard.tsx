@@ -83,11 +83,11 @@ import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Dot } from "~/components/ui/dot";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
-import { Progress } from "~/components/ui/progress";
 import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import {
@@ -118,7 +118,14 @@ import {
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
 import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "../review/workSheetDock";
-import { CardWords, ChangeSeat, type PressSaid, seatSaysWork, StopName } from "./ChangeSeat";
+import {
+  CardWords,
+  ChangeSeat,
+  type PressSaid,
+  RunSeat,
+  seatSaysWork,
+  StopName,
+} from "./ChangeSeat";
 import {
   CardPresses,
   type DrawnPress,
@@ -950,7 +957,8 @@ function EndedCrewTask({
   const word = crew.ended ?? "";
   return (
     <Card className="@container" data-change-card="ended" variant="default">
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
+      {/* As tall without its chevron as with it: its Draft's number takes the chevron away. */}
+      <div className="flex min-h-12 min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4 pointer-coarse:min-h-14">
         {/* Its work in a Draft, or a run that finished, is not off the path: this stretch of it is
             passed. Only a run stopped or put off wears the struck glyph. */}
         {crew.draft === null && !crew.finished ? (
@@ -1060,32 +1068,6 @@ export function PressAnswer({
 /** Why the reader's last press was refused, where they made it; `null` while none was. */
 export const pressRefused = (why: string | null): ReactNode =>
   why === null ? null : <PressAnswer said={{ line: why, failed: true }} />;
-
-/** A build or a release as one line, as tall as the presses beside it: the clock runs from its start. */
-function RunLine({
-  run,
-  nowMs,
-}: {
-  readonly run: ChangeCardRun;
-  readonly nowMs: number | undefined;
-}) {
-  return (
-    <Progress
-      at={run.at}
-      className="min-w-0"
-      // The stop above turns while it runs: no second mark says so.
-      glyph={false}
-      identity={run.label}
-      label={run.label}
-      meter={run.meter}
-      nowMs={nowMs}
-      paceMs={run.usualMs ?? null}
-      size="inline"
-      startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
-      steps={run.steps}
-    />
-  );
-}
 
 /** Where a change runs, its links once they are read and hold a part (`changeCardLinks`). */
 type DrawnLinks = Exclude<ChangeCardLinks, { readonly kind: "none" }>;
@@ -1250,6 +1232,7 @@ function OpenCard({
       actions={crewActions}
       crew={crew}
       listed={piecesShown && lined}
+      tucks
     >
       {said === undefined ? null : <PressAnswer said={said} />}
     </CrewTurn>
@@ -1261,9 +1244,10 @@ function OpenCard({
   const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
   const { mergeNow } = model;
+  const crewSeat = leads && (crew.progress !== null || crew.rests !== null);
   const crewNext =
     leads &&
-    (crew.progress !== null ||
+    (crewSeat ||
       (!saysFirst && crewHasWords(crew)) ||
       (!turn &&
         (pressSaid !== undefined ||
@@ -1316,6 +1300,12 @@ function OpenCard({
           onMinimise={() => onMinimised(true)}
           onStop={model.mayStop ? () => onPress({ act: "stop-check" }) : undefined}
           runs={links !== undefined}
+          tucked={(turn || crewSeat ? crew.presses : [])
+            .filter((press) => press.second && !press.disabled)
+            .map((press) => ({
+              label: press.label,
+              onPress: () => crewActions.onMenu(press.act),
+            }))}
           ways={[
             ...(crew?.menu ?? []).map((item) => ({
               label: item.label,
@@ -1386,10 +1376,21 @@ function OpenCard({
       {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
       {turn && !lined ? <div className="mt-5 min-w-0">{yours}</div> : null}
       {!crewNext ? null : (
-        <div className="grid min-w-0 content-start gap-2.5 pt-5">
+        <div
+          className={cn(
+            "grid min-w-0 content-start gap-2.5",
+            // Under the reader's own step its note hugs it, as it does under what the step started.
+            turn && !lined ? "pt-2.5" : "pt-5",
+          )}
+        >
+          {/* Under its line-up the seat stands where the press stood, its words under both. */}
+          {!crewSeat ? null : (
+            <RunSeat nowMs={nowMs} rests={crew.rests} run={crew.progress}>
+              {turn ? null : <CrewPresses actions={crewActions} crew={crew} tucks />}
+            </RunSeat>
+          )}
           {saysFirst ? null : <CrewWords crew={crew} />}
-          {crew.progress === null ? null : <RunLine nowMs={nowMs} run={crew.progress} />}
-          {turn || saysFirst ? null : <CrewPresses actions={crewActions} crew={crew} />}
+          {turn || saysFirst || crewSeat ? null : <CrewPresses actions={crewActions} crew={crew} />}
           {turn || pressSaid === undefined ? null : <PressAnswer said={pressSaid} />}
         </div>
       )}
@@ -1436,12 +1437,15 @@ function OpenCard({
 function HeadEnd({
   onMinimise,
   runs,
+  tucked,
   ways,
   ...menu
 }: {
   readonly onMinimise: () => void;
   /** It runs somewhere, so it may have pages to look at. */
   readonly runs: boolean;
+  /** Ways a narrow card has no room to press beside its first (`CrewCardPress.second`). */
+  readonly tucked: ReadonlyArray<CardWay>;
   readonly ways: ReadonlyArray<CardWay>;
   readonly onStop: (() => void) | undefined;
   readonly onCopyLink: (() => void) | undefined;
@@ -1450,6 +1454,7 @@ function HeadEnd({
   const foldRef = useRef<HTMLSpanElement>(null);
   const onCanvas = useOnCanvas();
   const [narrow, setNarrow] = useState(false);
+  const finger = useMediaQuery({ pointer: "coarse" });
   const canvas =
     runs && onCanvas !== undefined ? [{ label: ON_CANVAS_WORD, onPress: onCanvas }] : [];
   const bare =
@@ -1485,6 +1490,7 @@ function HeadEnd({
             if (open) setNarrow(foldRef.current?.offsetWidth === 0);
           }}
           ways={[
+            ...(narrow && finger ? tucked : []),
             ...ways,
             ...canvas,
             ...(narrow || bare ? [{ label: CHANGE_CARD_WORDS.minimise, onPress: onMinimise }] : []),

@@ -50,10 +50,13 @@ function stretches(
  */
 export function PiecesMeter({
   meter,
+  last,
   barGoes,
   reviewGoes = "max-sm:hidden @max-lg:hidden",
 }: {
   readonly meter: CrewRunMeter;
+  /** With every piece in, what comes last, in the count's place (`CrewLineEnd`). */
+  readonly last?: string | undefined;
   /** The width of its container under which its words stand alone, and say the same. */
   readonly barGoes?: "max-sm:hidden" | "@max-sm:hidden" | "@max-md:hidden" | undefined;
   /** Where the second fact gives way, so what its row is about stays whole. */
@@ -77,8 +80,8 @@ export function PiecesMeter({
         ))}
       </span>
       <span className="text-caption whitespace-nowrap text-foreground tabular-nums">
-        {crewFarWords(meter)}
-        {review === null ? null : (
+        {last ?? crewFarWords(meter)}
+        {review === null || last !== undefined ? null : (
           <span className={cn("text-muted-foreground", reviewGoes)}>{` · ${review}`}</span>
         )}
       </span>

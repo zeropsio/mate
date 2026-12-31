@@ -173,6 +173,8 @@ export interface CrewAskChoice {
     readonly ask: string | undefined;
     readonly seats: ReadonlyArray<CrewAskSeatOf>;
   } | null;
+  /** Its feed has not answered yet: it may stand, so it is no home never made. */
+  readonly unread?: true;
 }
 
 /** The crew a crew ask's card is for (`crewAskCrewOf`). */
@@ -236,7 +238,8 @@ export function crewAskCrewOf(
       sameLineUp(crew.standing.seats, ask.seats),
   );
   if (named !== undefined) return { kind: "standing", crewId: named.crewId };
-  return { kind: "new", home: crews.findLast((crew) => crew.standing === null)?.crewId ?? null };
+  const homes = crews.filter((crew) => crew.standing === null && crew.unread !== true);
+  return { kind: "new", home: homes.at(-1)?.crewId ?? null };
 }
 
 /** A crew of the Mate as a task's card reads it: its feed's snapshot, by its id. */
@@ -316,7 +319,7 @@ export function crewTaskCardHold(
   crews: ReadonlyArray<CrewRunChoice>,
   key: string,
   report: Pick<CrewRunEndReceipt, "run" | "crew"> | null,
-  /** A later card in the card's conversation is for the same crew (`crewCardsNewest`). */
+  /** A later card in the card's conversation is for the same crew (`crewCardAnswers`). */
   proposedAgain: boolean,
 ): CrewTaskCardHold {
   const waits = crews.find(({ snapshot }) => snapshot?.upNext?.ask === key);
@@ -337,6 +340,16 @@ export function crewTaskCardHold(
   );
   return made === undefined ? { kind: "offer" } : { kind: "made", crewId: made.crewId };
 }
+
+/**
+ * What holds a card, from what held it at its last answer and what does now: a crew the Mate only
+ * just made is on its list before its own feed answers, and until it does the card stands as it
+ * stood, since `unread` says nothing against it.
+ */
+export const crewTaskCardHeld = (
+  stood: CrewTaskCardHold | null,
+  now: CrewTaskCardHold,
+): CrewTaskCardHold => (now.kind === "unread" && stood !== null ? stood : now);
 
 /**
  * The crew a crew-run card nobody holds yet (`crewTaskCardHold`) offers: the one the person picked

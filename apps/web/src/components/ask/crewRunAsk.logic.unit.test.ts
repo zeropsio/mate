@@ -9,12 +9,12 @@ import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine } from "./crewAsk.logic";
 import {
+  crewCardAnswers,
   crewCardCrew,
   crewCardCrews,
   crewCardKeyAt,
   crewCardKeyOf,
   crewCardProposedAgain,
-  crewCardsNewest,
   crewReportOf,
   crewRunFrom,
 } from "./crewRunAsk.logic";
@@ -177,8 +177,8 @@ it("AK34: A crew run card's Start builds in the Draft the card chose for it, and
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |   return card.item !== null && answer !== undefined && answer !== card.item; →   return card.item !== null && answer !== undefined && answer === card.item;
-it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in its conversation holds a card for the same crew, its name in any case; the newest answer's card, a card for another crew, words still being written and a card outside a conversation change nothing; breaks: an older card keeps offering Start with a crew already at work on the card drawn again below, or the newest card offers nothing", () => {
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |   return card.item !== null && answers.includes(card.item) && answers.at(-1) !== card.item; →   return card.item !== null && answers.length > 0 && answers.at(-1) !== card.item;
+it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in its conversation holds a card for the same crew, its name in any case; the newest answer's card, a card for another crew, words still being written and a card outside a conversation change nothing, and a card in an answer still being written is the newest; breaks: an older card keeps offering Start with a crew already at work on the card drawn again below, or the newest card opens folded as proposed again until its Mate's answer ends", () => {
   const fence = (kind: string, card: object) =>
     `\`\`\`crew-${kind}\n${JSON.stringify(card)}\n\`\`\``;
   const setUp = (name: string, model: string) =>
@@ -200,17 +200,17 @@ it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in it
     { id: "a3", text: `Here it is again.\n\n${setUp("catalogue crew", "claude-fable-5-2")}` },
     { id: "a4", text: '```crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
   ];
-  const newest = crewCardsNewest(
-    answers.map(({ id, text }) => ({ id, crews: crewCardCrews(text) })),
-  );
+  const held = crewCardAnswers(answers.map(({ id, text }) => ({ id, crews: crewCardCrews(text) })));
   const again = (crew: string, item: string | null) =>
-    crewCardProposedAgain(newest, { crew: crewCardCrew(crew), item });
+    crewCardProposedAgain(held, { crew: crewCardCrew(crew), item });
   expect([
     again("Catalogue crew", "a1"),
     again("catalogue crew", "a3"),
     again("Docs crew", "a2"),
     again("Catalogue crew", null),
-  ]).toEqual([true, false, false, false]);
+    // Its Mate is still writing the answer it stands in.
+    again("Catalogue crew", "a5"),
+  ]).toEqual([true, false, false, false, false]);
 });
 
 /** A crew whose run a card started, its press naming `ask` and, where given, the card's item. */

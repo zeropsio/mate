@@ -96,25 +96,27 @@ export function crewCardCrews(text: string): ReadonlyArray<string> {
   return crews.length === 0 ? NO_CREWS : crews;
 }
 
-/** The answer holding the newest card for each crew, by the conversation's order of answers. */
-export function crewCardsNewest(
+/** The answers holding a card for each crew, by the conversation's order of answers: its newest last. */
+export function crewCardAnswers(
   answers: Iterable<{ readonly id: string; readonly crews: ReadonlyArray<string> }>,
-): ReadonlyMap<string, string> {
-  const newest = new Map<string, string>();
-  for (const { id, crews } of answers) for (const crew of crews) newest.set(crew, id);
-  return newest;
+): ReadonlyMap<string, ReadonlyArray<string>> {
+  const held = new Map<string, string[]>();
+  for (const { id, crews } of answers)
+    for (const crew of new Set(crews)) held.set(crew, [...(held.get(crew) ?? []), id]);
+  return held;
 }
 
 /**
  * A card was proposed again: a later answer in its conversation holds a card for its crew. A card
- * outside a conversation's timeline (`item` `null`) never is.
+ * outside a conversation's timeline (`item` `null`) never is, nor one whose own answer is not among
+ * them yet: its Mate is still writing it, so it is the newest.
  */
 export function crewCardProposedAgain(
-  newest: ReadonlyMap<string, string>,
+  held: ReadonlyMap<string, ReadonlyArray<string>>,
   card: { readonly crew: string; readonly item: string | null },
 ): boolean {
-  const answer = newest.get(card.crew);
-  return card.item !== null && answer !== undefined && answer !== card.item;
+  const answers = held.get(card.crew) ?? NO_CREWS;
+  return card.item !== null && answers.includes(card.item) && answers.at(-1) !== card.item;
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

@@ -16,7 +16,6 @@ import {
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { type ReactNode, useState } from "react";
 
-import { Progress } from "../ui/progress";
 import { Text } from "../ui/text";
 import {
   ChangeCardExpanded,
@@ -25,6 +24,7 @@ import {
   WorkPath,
   pressRefused,
 } from "../zerops/process/ChangeCard";
+import { RunSeat } from "../zerops/process/ChangeSeat";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
 import { WorkSheetAsk, WorkSheetNow } from "../zerops/review/workSheetDock";
@@ -86,6 +86,7 @@ export function CrewChangeSheet({
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
   const run = crew.progress;
+  const seated = run !== null || crew.rests !== null;
   const saysFirst = change === undefined && crew.lineUp === null && crewSaysFirst(crew);
   // Who does it, as the card draws it: the crew's one line and its pieces.
   const who: ReactNode =
@@ -127,29 +128,15 @@ export function CrewChangeSheet({
   const said = asks === null ? pressRefused(refused) : null;
   // What the card says and offers beside that; with nothing of either, no room is held for it.
   const says =
-    run !== null ||
+    seated ||
     said !== null ||
     (!saysFirst &&
       (crewHasWords(crew) || (!crew.waits && (crew.reply !== null || crew.presses.length > 0))));
   const now =
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3">
+        {!seated ? null : <RunSeat nowMs={nowMs} rests={crew.rests} run={run} />}
         {saysFirst ? null : <CrewWords crew={crew} />}
-        {run === null ? null : (
-          <Progress
-            at={run.at}
-            estimateMs={run.usualMs ?? null}
-            // Its stop turns above.
-            glyph={false}
-            identity={run.label}
-            label={run.label}
-            meter={run.meter}
-            nowMs={nowMs}
-            size="inline"
-            startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
-            steps={run.steps}
-          />
-        )}
         {crew.waits || saysFirst ? null : <CrewPresses actions={actions} crew={crew} />}
         {said}
       </div>
