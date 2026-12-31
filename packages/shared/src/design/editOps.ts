@@ -17,7 +17,7 @@ import {
   textHtml,
 } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
-import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
+import { pageNow, type Id, type IdText, type Op, type Place } from "./ops.ts";
 import { elementOrder, readScreen, type ScreenSource } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
@@ -542,7 +542,7 @@ export function editOps(
       }
     }
   })();
-  return withAmong(page, edit, ops.filter(changes));
+  return withAmong(page, edit, step, ops.filter(changes));
 }
 
 /**
@@ -574,13 +574,20 @@ const changes = (op: Op): boolean => {
  * the edit's own page has it: its ops folded give that page's ids in order, so each thing is found
  * there by its id.
  */
-function withAmong(page: IdText, edit: ScreenEdit, ops: ReadonlyArray<Op>): ReadonlyArray<Op> {
+function withAmong(
+  page: IdText,
+  edit: ScreenEdit,
+  step: EditStep,
+  ops: ReadonlyArray<Op>,
+): ReadonlyArray<Op> {
   if (!ops.some((op) => op.op === "insert" || op.op === "move")) return ops;
   const written = applyEdit(page.text, edit, null);
   if (written === null) return ops;
   const tree = readScreen(written.text);
   const order = elementOrder(tree);
-  const folded = applyOps("edit", page.text, page.ids, ops);
+  // Laid by the step's own stamp: a thing put in right before another person's new one, after
+  // the same element, stands first, as every Mate lays it.
+  const folded = pageNow("edit", page, [{ ...step, file: "edit", ops }]);
   if (folded.ids.size !== order.length) return ops;
   const nodeOf = new Map([...folded.ids].map(([at, id]) => [id, order[at]!] as const));
   return ops.map((op) => {

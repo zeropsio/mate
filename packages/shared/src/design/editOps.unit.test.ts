@@ -339,7 +339,7 @@ it("DSG-EDIT-OPS-AMONGWAITS: A thing taken back to its place after a neighbour t
   );
 });
 
-// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, ops.filter(changes)); → return withAmong(page, edit, ops);
+// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, step, ops.filter(changes)); → return withAmong(page, edit, step, ops);
 it("DSG-EDIT-OPS-SAMEVALUE: A look set to the value it has makes no op, so it takes nothing away where an earlier op on the same property stands; breaks: Ana spreads two boxes, takes it back, lines them up where they stand, and both lose their place for everybody", () => {
   const row = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-43 size-10"></div><div class="absolute top-20 left-[355px] size-10"></div></body></html>`;
   const ids = idsOf(row, "c0");
@@ -385,7 +385,7 @@ it("DSG-EDIT-OPS-SAMEVALUE: A look set to the value it has makes no op, so it ta
   ).toEqual(["left-43", "left-43"]);
 });
 
-// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, ops.filter(changes)); → return withAmong(page, edit, ops.filter((op) => changes(op) && !(op.op === "move" && op.parent === op.from.parent && op.after === op.from.after)));
+// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, step, ops.filter(changes)); → return withAmong(page, edit, step, ops.filter((op) => changes(op) && !(op.op === "move" && op.parent === op.from.parent && op.after === op.from.after)));
 it("DSG-EDIT-OPS-MOVETOGETHER: Neighbours moved together keep the order the move gives them, whatever stood where before, plain or among words; breaks: A and B moved after D read BCDA, not CDAB", () => {
   const pages = [
     `<!doctype html><html><head><title>Home</title></head><body><p>A</p><p>B</p><p>C</p><p>D</p></body></html>`,

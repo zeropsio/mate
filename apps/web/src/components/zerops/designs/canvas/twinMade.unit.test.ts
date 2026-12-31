@@ -12,16 +12,19 @@ const TWIN = `<p class="shrink-0 w-fit">Text</p>`;
 const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n`;
 
-/** A canvas on one page, its elements named as a Mate names them. */
-const canvasOn = (text: string) => {
-  const told = mateNamedFiles();
+/**
+ * A canvas on one page, its elements named as a Mate names them; `made`: the ids of those another
+ * person put in earlier, by their place (`s:<seat>:<clock>:<n>`).
+ */
+const canvasOn = (text: string, made: ReadonlyArray<string | undefined> = []) => {
+  const told = mateNamedFiles()(HOME, text);
   const source: DesignSource = {
     path: "app/design/invite",
     state: "live",
-    files: new Map([[HOME, told(HOME, text)]]),
+    files: new Map([[HOME, { ...told, ids: told.ids!.map((id, at) => made[at] ?? id) }]]),
     assets: new Map(),
     mayEdit: true,
-    order: { seat: "juno", clock: 0 },
+    order: { seat: "juno", clock: 5 },
     hands: [],
     write: () => new Promise(() => {}),
     putAsset: () => Promise.reject(new Error("no pictures here")),
@@ -68,10 +71,11 @@ const CARD = [
   "</main>",
 ];
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |                 applied = { text, selection, ids: byOps }; →                 applied = { text, selection };
+// witness: apps/web/src/components/zerops/designs/designSession.ts | : pageNow(screen.file, page, [step]); → : pageNow(screen.file, page, [{ ...step, seat: "", clock: 0 }]);
 it("CNV-TWINMADE: What a person makes beside an identical twin is what stands chosen, typed into, moved and deleted, by the ids its ops gave it, never by a likeness: a text before, after or between twins, a card's copy, a paste of two beside their original; breaks: Ana places a text before an untouched twin, types, and her words go into the twin", () => {
   const cases: ReadonlyArray<{
     lines: ReadonlyArray<string>;
+    made?: ReadonlyArray<string>;
     make: (store: ReturnType<typeof canvasOn>) => ScreenEdit;
     words: boolean;
   }> = [
@@ -89,6 +93,14 @@ it("CNV-TWINMADE: What a person makes beside an identical twin is what stands ch
     {
       lines: [TWIN, TWIN],
       make: (store) => ({ kind: "insert", parent: treeNow(store).body, index: 1, html: TWIN }),
+      words: true,
+    },
+    // Right before a text Ana put in at the same place a moment earlier: both are put in after
+    // the same element, and the order of their steps says which stands first.
+    {
+      lines: [TWIN],
+      made: ["s:ana:1:0"],
+      make: (store) => ({ kind: "insert", parent: treeNow(store).body, index: 0, html: TWIN }),
       words: true,
     },
     // ⌘D on a card: its copy right after it.
@@ -167,8 +179,8 @@ it("CNV-TWINMADE: What a person makes beside an identical twin is what stands ch
       words: true,
     },
   ];
-  for (const { lines, make, words } of cases) {
-    const store = canvasOn(page(...lines));
+  for (const { lines, made, make, words } of cases) {
+    const store = canvasOn(page(...lines), made);
     const before = standing(store);
     const was = new Map(before);
     const applied = store.getState().edit(HOME, make(store))!;
@@ -187,6 +199,8 @@ it("CNV-TWINMADE: What a person makes beside an identical twin is what stands ch
     expect(chosenIds(store)).toEqual(fresh);
     expect(applied.ids).toEqual(fresh);
     expect(chosenIn(store.getState().files.get(HOME), applied)).toEqual(chosen(store));
+    // Its names and its ids say the same elements: one edit, one answer.
+    expect(applied.selection).toEqual(chosen(store));
     /** Every element that stood before stands as it was; what holds them takes what comes in. */
     const untouched = () => {
       const now = new Map(standing(store));

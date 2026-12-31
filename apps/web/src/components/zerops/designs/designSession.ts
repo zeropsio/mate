@@ -57,7 +57,7 @@ import { hugsWords, looseThingOf } from "@t3tools/shared/design/loose";
 import { chosenAround } from "@t3tools/shared/design/tokens";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
-  applyOps,
+  pageNow,
   canvasSeatOf,
   fileOps,
   type Id,
@@ -1450,8 +1450,10 @@ export function chosenIn(
   applied: AppliedEdit,
 ): ReadonlyArray<NodeId> {
   if (file === undefined) return [];
-  if (file.text === applied.text) return applied.selection;
-  if (applied.ids === undefined || file.ids === undefined) return [];
+  // By its ids wherever the edit has them: the same bytes may stand in another order of ids (two
+  // new texts alike); by its names only on the very text it was named in, and only without ids.
+  if (applied.ids === undefined) return file.text === applied.text ? applied.selection : [];
+  if (file.ids === undefined) return [];
   const order = elementOrder(readScreen(file.text));
   if (order.length !== file.ids.length) return [];
   return applied.ids.flatMap((id) => {
@@ -5636,11 +5638,15 @@ export function createDesignSession(
                 unsaid = edit;
                 break;
               }
-              made.push({ ...stamp, file: screen.file, ops });
+              const step = { ...stamp, file: screen.file, ops };
+              made.push(step);
               if (at === given.length - 1) chosenIds = idsChosenBy(edit, ops);
+              // Laid by its own stamp, as every Mate and the page shown lay it: two things put in
+              // after the same element stand in the order of their steps (a text put right before
+              // another person's new one), and a step without its stamp would stand after it.
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
-                : applyOps(screen.file, page.text, page.ids, ops);
+                : pageNow(screen.file, page, [step]);
             }
             // A page changed by an edit that no step says would stand here and never reach any Mate:
             // it must not happen. The press is refused, said to the person, and logged as a defect.
