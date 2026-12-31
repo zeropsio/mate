@@ -2033,9 +2033,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       .readFile(path.join(folder, relative))
       .pipe(Effect.mapError(() => failure("not_found", "The picture is not in the design")));
     const extension = sniffAsset(bytes);
-    if (extension === null || !["png", "jpg", "jpeg", "webp", "gif"].includes(extension))
+    if (extension === null || ![".png", ".jpg", ".webp", ".gif"].includes(extension))
       return yield* failure("not_a_design_file", "Only a picture is made from");
-    return { bytes, mimeType: `image/${extension === "jpg" ? "jpeg" : extension}` };
+    return { bytes, mimeType: extension === ".jpg" ? "image/jpeg" : `image/${extension.slice(1)}` };
   });
 
   const putMade = Effect.fn("Designs.putMade")(function* (
@@ -2055,7 +2055,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     if (project !== undefined && projectName(designPath) === null)
       return yield* failure("unwritable", LOOK_ONLY);
     const { folder } = yield* locate(designPath);
-    const file = name.endsWith(`.${extension}`) ? name : `${name}.${extension}`;
+    const file = name.endsWith(extension) ? name : `${name}${extension}`;
     if (!isDesignAssetFile(file) || !file.startsWith("assets/"))
       return yield* failure(
         "outside_workspace",

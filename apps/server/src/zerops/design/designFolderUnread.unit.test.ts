@@ -909,3 +909,74 @@ it.live(
     }).pipe(Effect.provide(layer)),
   60_000,
 );
+
+/** The first bytes of a picture and of a video, as a maker sends them. */
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+const MP4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), 0, 0, 2, 0]);
+
+// witness: apps/server/src/zerops/design/Designs.ts | const file = name.endsWith(extension) ? name : `${name}${extension}`; → const file = name.endsWith(`.${extension}`) ? name : `${name}.${extension}`;
+it.live(
+  "DG-MADEGOESIN: A picture and a video made for a box go into the design as what they are and stand in their boxes, and the picture is one a next make can start from; breaks: a made picture is called red-shed..png, and no picture of the design can be the start of another",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* juno;
+      const boxOf = (screen: string) => {
+        const { text, ids } = mate.shown.get(screen)!;
+        // The page's elements in order: its title, its body, then the one thing in it.
+        return { screen, element: ids.at(-1)!, text };
+      };
+      yield* mate.designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "q0.html",
+              base: mate.shown.get("q0.html")!.revision,
+              text: page('<div class="size-40"></div>\n'),
+            },
+            {
+              file: "r0.html",
+              base: mate.shown.get("r0.html")!.revision,
+              text: page('<div class="size-40"></div>\n'),
+            },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("300 millis");
+      const picture = yield* mate.designs.putMade(PATH, "assets/red-shed-m1", PNG, ANA as never);
+      const video = yield* mate.designs.putMade(PATH, "assets/slow-pan-m2", MP4, ANA as never);
+      const inPicture = yield* mate.designs.placeMade({
+        ...boxOf("q0.html"),
+        path: PATH,
+        file: picture,
+        kind: "picture",
+      });
+      const inVideo = yield* mate.designs.placeMade({
+        ...boxOf("r0.html"),
+        path: PATH,
+        file: video,
+        kind: "video",
+      });
+      yield* Effect.sleep("300 millis");
+      const from = yield* mate.designs.assetBytes(PATH, picture);
+      assert.deepStrictEqual(
+        {
+          files: [picture, video],
+          placed: [inPicture, inVideo],
+          stands: [
+            mate.shown.get("q0.html")!.text.includes("assets/red-shed-m1.png"),
+            mate.shown.get("r0.html")!.text.includes('src="assets/slow-pan-m2.mp4"'),
+          ],
+          from: from.mimeType,
+        },
+        {
+          files: ["assets/red-shed-m1.png", "assets/slow-pan-m2.mp4"],
+          placed: ["placed", "placed"],
+          stands: [true, true],
+          from: "image/png",
+        },
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
