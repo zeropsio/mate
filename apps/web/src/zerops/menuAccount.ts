@@ -25,7 +25,7 @@ import { hqPeopleAtom } from "~/state/zerops";
 
 import { useProjection } from "./accountData";
 import { useHqAssistants } from "./assistants";
-import { useRingsHere } from "./bellDevice";
+import { useRingHeardHere } from "./bellDevice";
 import { hqCreditUrl } from "./hqCredit";
 import { creditEndsLine, menuCredit, type MenuCredit } from "./menuAccount.logic";
 import { useZeropsSessionOptional } from "./sessionContext";
@@ -141,7 +141,7 @@ export function useMenuAccount(): MenuAccount | null {
   const organization = session?.activeOrganization ?? null;
   const people = useAtomValue(hqPeopleAtom);
   const billing = useMenuBilling();
-  const rings = useRingsHere() !== null;
+  const rings = useRingHeardHere();
   const signIns = useProjection(
     matesWaitingForSignIn,
     organization === null || user === null ? null : { orgId: organization.id, viewer: user.id },

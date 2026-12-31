@@ -23,7 +23,13 @@ import {
 } from "../threadNotifications";
 import { accountHqApi, configuredHq, useOfficialHq } from "./accountHq";
 import { inShell } from "../shell";
-import { ringHere, ringHereAsAllowed, stopRingingHere, useRingsHere } from "./bellDevice";
+import {
+  ringHere,
+  ringHereAsAllowed,
+  stopRingingHere,
+  useRingHeardHere,
+  useRingsHere,
+} from "./bellDevice";
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
 import { bellAbility, handheld, ringer, type BellAbility } from "./bellRingers";
 import { useTabShown } from "./browserSignals";
@@ -241,7 +247,7 @@ export function useRingingMates() {
 
 export type RingingOrganization = ReturnType<typeof useRingingMates>[number];
 
-/** Whether HQ rings this device. */
+/** Whether HQ's ring is heard on this device. */
 export function useBellHere(): boolean {
   const mode = useClientSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateClientSettings();
@@ -257,7 +263,7 @@ export function useBellHere(): boolean {
       () => undefined,
     );
   }, [hq, mode, updateSettings]);
-  return useRingsHere() !== null;
+  return useRingHeardHere();
 }
 
 /** What an open Mate does about a chat the person is not looking at. */

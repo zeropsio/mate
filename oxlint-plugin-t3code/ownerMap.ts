@@ -526,6 +526,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "whether a Mate rings the person, and where",
     owner: [
       `${WEB}/zerops/bellDevice.ts`,
+      `${WEB}/zerops/bellDevice.logic.ts`,
       `${WEB}/zerops/bellMates.ts`,
       `${WEB}/zerops/bellRingers.ts`,
       `${WEB}/zerops/bellSettings.ts`,
@@ -533,6 +534,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "useRingsHere",
+      "useRingHeardHere",
+      "localAlert",
       "useBellHere",
       "useMateBells",
       "useBellMates",

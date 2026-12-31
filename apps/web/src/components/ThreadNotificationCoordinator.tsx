@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
-import { useRingsHere } from "../zerops/bellDevice";
+import { localAlert } from "../zerops/bellDevice.logic";
 import { useMateBells } from "../zerops/bellMates";
 import { useBellHere } from "../zerops/bellSettings";
 import { askInFront } from "../zerops/inFront";
@@ -179,15 +179,19 @@ export function ThreadNotificationCoordinator() {
 
   if (mode === "off" && !inAppNotificationsEnabled && !ringsHere) return null;
 
-  return <MatesNotifications mates={watched} onNotification={onNotification} />;
+  return (
+    <MatesNotifications mates={watched} ringsHere={ringsHere} onNotification={onNotification} />
+  );
 }
 
 function MatesNotifications({
   mates,
+  ringsHere,
   onNotification,
 }: {
   /** Each Mate whose word is of now, as the watch reads it. */
   mates: ReadonlyMap<string, WatchedMate>;
+  ringsHere: boolean;
   onNotification: (environmentId: EnvironmentId, notification: Notification) => void;
 }) {
   const mode = useClientSettings((settings) => settings.notificationMode);
@@ -201,7 +205,6 @@ function MatesNotifications({
   // A Mate that does not ring the person is still watched, so turning it on rings for what happens
   // after and never for what it missed.
   const bells = useMateBells();
-  const ringsHere = useRingsHere() !== null;
   const previous = useRef<MatesBaseline | null>(null);
   const [lookedAt, setLookedAt] = useState(0);
 

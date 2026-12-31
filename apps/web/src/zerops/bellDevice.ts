@@ -24,7 +24,8 @@ import {
   captureAccountLifetime,
   onAccountLifetimeClose,
 } from "./accountLifetime";
-import { bellUpkeep } from "./bellDevice.logic";
+import { inShell } from "../shell";
+import { bellUpkeep, ringHeard } from "./bellDevice.logic";
 import { endRinging, ringer } from "./bellRingers";
 import { endWhenAccountLeft, webLocks } from "./keptSessions";
 
@@ -36,6 +37,13 @@ const rings = storedValue(
 
 /** The id HQ keeps this device under while it rings here, `null` while it does not. */
 export const useRingsHere = (): string | null => rings.useValue()[0]?.id ?? null;
+
+/** Whether HQ's ring is heard here: kept there, and not refused by the browser since. */
+export const useRingHeardHere = (): boolean => {
+  const kept = useRingsHere() !== null;
+  if (inShell()) return ringHeard(kept, null);
+  return ringHeard(kept, typeof Notification === "undefined" ? "denied" : Notification.permission);
+};
 
 /** Without Web Locks no context has push either, so nothing there waits for another change. */
 async function inTurn<Answer>(change: () => Promise<Answer>): Promise<Answer> {
