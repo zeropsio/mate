@@ -171,6 +171,7 @@ import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { retainedCopy, wrongCaller, removedCrew } from "./decide.copies.ts";
+import { crewPressKey, HOME_PRESSES, pressOnce, type CrewPressKey } from "./crewPressOnce.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
   handOver,
@@ -647,7 +648,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return CommandId.make(`crew-${kind}:${now}:${nonce}`);
           });
 
-        const askAs = (input: CrewInput, principal: Principal, id?: string) =>
+        const askAs = (input: CrewInput, principal: Principal, id?: string, requestKey?: string) =>
           Effect.gen(function* () {
             let command = input;
             if (input._tag === "Press" && draftOf(input.press) !== undefined) {
@@ -688,8 +689,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               conversationId: ownerId,
               principal,
               command,
+              ...(requestKey === undefined ? {} : { requestKey }),
             });
-            return accepted as unknown as CrewAccepted;
+            return accepted as unknown as CrewAccepted & { readonly duplicate: boolean };
           }).pipe(
             Effect.catchTags({
               CommandRejected: (rejected) => Effect.fail(crewRefusalOf(rejected.rejection)),
@@ -1377,7 +1379,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
          * A discard keeps the task's work aside before it lets the task go; as V1's press did, it
          * answers once that is done, refused in the copy's own words when it could not be.
          */
-        const discardSettled = (taskId: string) =>
+        const discardSettled = (taskId: string, again = false) =>
           Effect.gen(function* () {
             const keeping = (current: CrewState) =>
               (current.tasks[taskId]?.leaving === true &&
@@ -1392,6 +1394,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               ? after.lastError.text
               : null;
             if (words !== null) return yield* refuse("io", words);
+            // Its words may be gone by the time the press comes again.
+            if (again) return yield* refuse("io", `Piece ${task.number} was not discarded.`);
           });
 
         const removeFromHome = (handle: string) =>
@@ -1699,6 +1703,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           principal: CrewPressPrincipal,
           mate?: MateSays,
           giving?: BoardGiving,
+          key?: CrewPressKey,
         ) =>
           Effect.gen(function* () {
             if (PRESS_READS.has(press._tag)) {
@@ -1833,7 +1838,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               start == null || starts === undefined
                 ? mate?.shown
                 : yield* cardPictures(start, starts);
-            const id = yield* commandId("Press");
+            const id = key?.commandId ?? (yield* commandId("Press"));
+            const release = Effect.forEach([claimed, start == null ? undefined : carried], (files) =>
+              files === undefined
+                ? Effect.void
+                : withFiles(releaseClaimedAttachments(files)).pipe(Effect.ignore),
+            );
             const placed = yield* placedFrom(
               press,
               engine.lastDrawn,
@@ -1843,7 +1853,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   .pipe(Effect.mapError((error) => refuse("io", error.message))),
               giving,
             );
-            yield* askAs(
+            const { duplicate } = yield* askAs(
               {
                 _tag: "Press",
                 press:
@@ -1866,16 +1876,13 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               },
               crewPrincipal(principal),
               id,
+              key?.requestKey,
             ).pipe(
               // A press the crew refused keeps nothing it claimed.
-              Effect.tapError(() =>
-                Effect.forEach([claimed, start == null ? undefined : carried], (files) =>
-                  files === undefined
-                    ? Effect.void
-                    : withFiles(releaseClaimedAttachments(files)).pipe(Effect.ignore),
-                ),
-              ),
+              Effect.tapError(() => release),
             );
+            // Nor does one whose first copy the crew took: that one's claims stand.
+            if (duplicate) yield* release;
             if (press._tag === "finish") yield* finishSettled(press.runId);
             if (press._tag === "discard") yield* discardSettled(press.taskId);
             // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
@@ -1919,8 +1926,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           principal: CrewPressPrincipal,
           mate?: MateSays,
           giving?: BoardGiving,
+          key?: CrewPressKey,
         ) => {
-          const act = runCommand(press, principal, mate, giving);
+          const act = runCommand(press, principal, mate, giving, key);
           if (press._tag === "removeCrew") return access.remove(act);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
@@ -1971,24 +1979,48 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ).pipe(Effect.tapError(() => home.write(crewId, files).pipe(Effect.ignore)));
           });
 
-        const command = (press: CrewCommand, principal: CrewPressPrincipal, mate?: MateSays) => {
-          const run = runWithStartGate(press, principal, mate);
-          if (press._tag === "start" || press._tag === "resume")
-            return Semaphore.withPermits(
+        const answeredOnce = (
+          press: CrewCommand,
+          principal: CrewPressPrincipal,
+          key: CrewPressKey,
+          act: Effect.Effect<CrewCommandResult, CrewCommandError>,
+        ) =>
+          pressOnce({
+            allowed: Effect.gen(function* () {
+              const refusal = yield* admitAt(doorLogins(yield* state, press), principal);
+              if (refusal !== null) return yield* refuse("not-allowed", refusal);
+            }),
+            receipt: door.receipt({ conversationId: ownerId, ...key }).pipe(Effect.mapError(io)),
+            act,
+            answered: (result) =>
+              Effect.gen(function* () {
+                if (result._tag === "Rejected") return yield* crewRefusalOf(result.rejection);
+                if (press._tag === "finish") yield* finishSettled(press.runId);
+                if (press._tag === "discard") yield* discardSettled(press.taskId, true);
+                return { _tag: "done" } satisfies CrewCommandResult;
+              }),
+          });
+
+        const command = (
+          press: CrewCommand,
+          principal: CrewPressPrincipal,
+          mate?: MateSays,
+          pressId?: string,
+        ) => {
+          const key = crewPressKey(press, principal, pressId);
+          const run = runWithStartGate(press, principal, mate, undefined, key);
+          if (press._tag === "start" || press._tag === "resume") {
+            const act = Semaphore.withPermits(
               homeWrites,
               1,
             )(toChatAccount(press, principal)).pipe(Effect.andThen(run));
+            return key === undefined ? act : answeredOnce(press, principal, key, act);
+          }
+          if (key !== undefined) return answeredOnce(press, principal, key, run);
           const act = startsRun(press)
             ? toChatAccount(press, principal).pipe(Effect.andThen(run))
             : run;
-          const homeShared =
-            press._tag === "apply" ||
-            press._tag === "removeCrew" ||
-            press._tag === "removeCrewmate" ||
-            press._tag === "jobSave" ||
-            press._tag === "continueOn" ||
-            press._tag === "briefSave";
-          return homeShared ? access.write(act) : act;
+          return HOME_PRESSES.has(press._tag) ? access.write(act) : act;
         };
 
         /*
@@ -2800,10 +2832,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
       readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
       writeFiles: (files, principal) => putFiles(files, principal),
-      command: (press, principal) =>
-        Effect.flatMap(frontOf(press.crewId), (front) => {
+      command: ({ crewId, pressId, ...press }, principal) =>
+        Effect.flatMap(frontOf(crewId), (front) => {
           const ended = startEnded([press], nameOf(front));
-          return front.service.command(press, principal).pipe(
+          return front.service.command(press, principal, undefined, pressId).pipe(
             Effect.tapError(ended),
             Effect.tap(() => ended(null)),
           );

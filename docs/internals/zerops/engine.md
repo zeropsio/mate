@@ -40,6 +40,10 @@ the receipts of commands that only a sender living in the previous process could
   compact JSON array `[text, attachments, about ?? null]` with SHA-256 and use lowercase hex.
   Keep exact text and attachment order. Each attachment contributes `[type, id, sourceAttachmentId ?? null]`.
   Sort object keys recursively. Settings and notes can change independently.
+- If the Mate advertises `crewPressIds`, a direct crew press that names itself (`pressId`) is taken
+  once: the same one sent again hears the first answer, a changed one is refused, and finish and
+  discard wait for their outcome anew. A press that writes the crews' home, a read, a file job's
+  press and HQ's Give are never kept by name, so nobody sends those again.
 - If the Mate advertises `settle`, a sender can close an uncertain id with `engine.settle`.
   Include the saved `messageKey` when available. The first receipt decides between `done`, `refused`
   and `never_arrived`. The last closes the id even across restart. A late send hears `never-arrived`.

@@ -505,7 +505,7 @@ it("CT11: A Mate's settings that carry no written persona read as a Mate that ke
   );
 });
 
-// witness: packages/contracts/src/zeropsCrew.ts |     Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: CrewId }]), →     Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: Schema.optionalKey(CrewId) }]),
+// witness: packages/contracts/src/zeropsCrew.ts | { ...fields, crewId: CrewId, pressId → { ...fields, crewId: Schema.optionalKey(CrewId), pressId
 it("CT-CREWNAMED: A crew press, a crew's files and a page of its finished work are refused unless they name their crew, since task ids and handles repeat across a Mate's crews; breaks: a press that names no crew reaches the Mate's first crew and lands another crew's #1", () => {
   const named = (schema: Schema.Codec<unknown>, input: object) => [
     Exit.isSuccess(Schema.decodeUnknownExit(schema)({ ...input, crewId: "crew2" })),
@@ -527,6 +527,18 @@ it("CT-CREWNAMED: A crew press, a crew's files and a page of its finished work a
     [true, false],
     [true, false],
   ]);
+});
+
+// witness: packages/contracts/src/zeropsCrew.ts | crewId: CrewId, pressId: Schema.optionalKey(CrewPressId) }, → crewId: CrewId },
+it("CT-CREWPRESS: A direct crew command keeps the name its page gave the press, needs none, and is refused with a name no page makes; breaks: the Mate takes a press sent again as another one, and a message reaches its crewmate twice", () => {
+  const decode = Schema.decodeUnknownExit(CrewCommandInput);
+  const land = { _tag: "land", crewId: "crew2", taskId: "task-1" };
+  const pressId = "3f0c8a52-7f0e-4b51-9d0c-6f1f6f3f8a10";
+  expect(decoded(decode({ ...land, pressId }))).toEqual({ ...land, pressId });
+  expect(decoded(decode(land))).toEqual(land);
+  for (const broken of ["short", "a".repeat(65), "crew-press:0123456789", "0123456789abcdef "]) {
+    expect(Exit.isSuccess(decode({ ...land, pressId: broken }))).toBe(false);
+  }
 });
 
 // witness: packages/contracts/src/engine.ts | export const ItemBody = Schema.Unknown.pipe(Schema.decodeTo(ItemBodyNow, olderMateFrom)); → export const ItemBody = ItemBodyNow;

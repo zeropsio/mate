@@ -61,6 +61,7 @@ import {
   type OwnerEnvelope,
   type OwnerEvent,
 } from "./owners.ts";
+import { receiptsOf } from "./store/receipts.ts";
 import {
   foldsToRun,
   EngineStore,
@@ -78,6 +79,10 @@ export interface OwnerHandle<S, C, E> {
     envelope: OwnerEnvelope<C>,
   ) => Effect.Effect<CommandResult, StepFailure | EngineStoreError>;
   readonly state: (owner: ConversationId) => Effect.Effect<S, EngineStoreError>;
+  /** What a command heard, or null for one that never arrived; other words are refused. */
+  readonly receipt: (
+    envelope: Pick<OwnerEnvelope<C>, "conversationId" | "commandId" | "requestKey">,
+  ) => Effect.Effect<CommandResult | null, EngineStoreError>;
   /** The durable events after a cursor, then each new one as it commits. */
   readonly subscribe: (
     owner: ConversationId,
@@ -163,6 +168,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
 ) {
   const store = yield* EngineStore;
   const sql = yield* SqlClient.SqlClient;
+  const receipts = receiptsOf(sql);
   const signals = yield* EngineSignals;
   const scope = yield* Effect.scope;
   const reader = yield* Effect.cachedWithTTL(
@@ -445,6 +451,14 @@ const makeConversations = Effect.fn("makeConversations")(function* (
         mine(owner)
           ? withActor(owner, (held) => held.state as Effect.Effect<S>)
           : Effect.fail(wrongOwner(owner)),
+      receipt: (envelope) =>
+        mine(envelope.conversationId)
+          ? receipts
+              .read(envelope, envelope.requestKey)
+              .pipe(
+                Effect.mapError((cause) => new EngineStoreError({ operation: "receipt", cause })),
+              )
+          : Effect.fail(wrongOwner(envelope.conversationId)),
       subscribe: (owner, afterSeq) =>
         mine(owner)
           ? (subscribeWith(domain, owner, afterSeq) as Stream.Stream<E, EngineStoreError>)

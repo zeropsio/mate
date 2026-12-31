@@ -78,6 +78,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   wordsBack: Schema.optionalKey(Schema.Boolean),
   sendInto: Schema.optionalKey(Schema.Boolean),
   settle: Schema.optionalKey(Schema.Boolean),
+  /** Server takes a direct crew press that names itself (`pressId`) once, however often it comes.
+      Absent on older servers, which take each copy, so a client never sends one again there. */
+  crewPressIds: Schema.optionalKey(Schema.Boolean),
   /** Server's settings write takes `keybindings` (shortcuts to remove and one to set) and writes
       them in the same request. Absent on older servers, which drop them, so a client writes the
       shortcuts after the settings, as requests of their own. */

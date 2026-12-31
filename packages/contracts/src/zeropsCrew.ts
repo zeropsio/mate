@@ -1407,18 +1407,28 @@ const crewCommandVariants = {
 export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
 
+/** The page's own name for one press, kept while it does not know the press's answer. */
+export const CrewPressId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{16,64}$/u));
+
 /**
  * Each variant as it crosses the wire, naming the crew it is for (`crewId`): task ids and handles
  * repeat across a Mate's crews, so a press that named none would reach whichever crew a default
- * picked.
+ * picked. `pressId` names the press itself, so the same one sent again is taken once; a Mate
+ * without `crewPressIds` drops it and takes each one.
  */
 const crewScoped = <const Fields extends Record<string, Schema.Struct.Fields>>(
   variants: Fields,
 ): {
-  readonly [K in keyof Fields]: Fields[K] & { readonly crewId: typeof CrewId };
+  readonly [K in keyof Fields]: Fields[K] & {
+    readonly crewId: typeof CrewId;
+    readonly pressId: Schema.optionalKey<typeof CrewPressId>;
+  };
 } =>
   Object.fromEntries(
-    Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: CrewId }]),
+    Object.entries(variants).map(([tag, fields]) => [
+      tag,
+      { ...fields, crewId: CrewId, pressId: Schema.optionalKey(CrewPressId) },
+    ]),
   ) as never;
 
 /** `zerops.crew.command`'s input: a {@link CrewCommand} and the crew it is for. */
