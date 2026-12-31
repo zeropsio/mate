@@ -1844,6 +1844,8 @@ export const CREW_TOLD_WORDS = {
   took: (mateName: string) => `Took in ${crewPossessive(mateName)} newest code`,
   tookNothing: (mateName: string) => `Nothing new in ${crewPossessive(mateName)} code`,
   goesOn: "Asked to go on",
+  /** Over what a person wrote that goes with it. */
+  along: "With a message",
   report: "Asked for a report",
   app: (reviewer: string) => `Asked to run the app for ${crewPossessive(reviewer)} review`,
   show: (host: string) => `Asked to show the work on ${host}`,

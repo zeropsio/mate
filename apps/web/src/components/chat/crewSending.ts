@@ -7,6 +7,7 @@
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import { withoutAttachmentLabels } from "@t3tools/shared/composerPictures";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 
@@ -87,7 +88,8 @@ export function beginCrewSending(
   };
 }
 
-const plain = (text: string) => text.replace(/\s+/gu, " ").trim();
+/** Its words alone: a picture's label is numbered again where its message is joined with another. */
+const plain = (text: string) => withoutAttachmentLabels(text).replace(/\s+/gu, " ").trim();
 
 /**
  * Whether the conversation draws it: its own words, after what stood there at the press, alone, in

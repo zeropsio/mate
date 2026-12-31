@@ -1,6 +1,5 @@
 import { expect, it } from "vite-plus/test";
 import type { CrewRunEnd } from "@t3tools/contracts";
-import { crewCarriedWords } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import {
   builderDraftAsk,
@@ -9,7 +8,7 @@ import {
   crewRunReport,
   crewStartHeldAsk,
 } from "./crewCards.ts";
-import { carriedCard, continueCard, taskCard, type SentCard } from "./engine/cards.ts";
+import { carriedCard, taskCard } from "./engine/cards.ts";
 import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
 
@@ -57,19 +56,11 @@ it("CM59: A task's card and a task carried into a new conversation reach the cre
   expect(card).toContain(brief);
   expect(card).toContain(doneWhen);
   const text = "Now also sort them.";
-  const carried = carriedCard(task, "Its job changed", text).text;
+  const carried = carriedCard(task, "Its job changed", text, {
+    ...{ text, pictures: 0, files: 0 },
+  }).text;
   expect(carried.split("\n")[0]).toBe(CREW_CARD_OPENER);
   expect(carried).toContain(text);
-});
-
-// witness: apps/server/src/zerops/crew/engine/cards.ts | [why, "", text.trim()] → [why, text.trim()]
-it("CD-CARRIEDREAD: The conversation reads a person's words back out of the card that carried them into a new session, and none out of the crew's own order to go on; breaks: their message is gone from the screen once the crew has it", () => {
-  const task = taskOf({ brief: "Hours.", doneWhen: "They show.", note: null });
-  const read = ({ text, card }: SentCard) => crewCarriedWords(card.why, text);
-  expect(read(carriedCard(task, "Its job changed", "Sort them.\n\nBy day."))).toBe(
-    "Sort them.\n\nBy day.",
-  );
-  expect(read(continueCard(task, "The run goes on after a pause."))).toBe("");
 });
 
 // witness: apps/server/src/zerops/crew/crewCards.ts | : [`Landed: ${quoted(run.landed)}.`]), → : [`Landed: ${quoted(holding.map((entry) => entry.task))}.`]),

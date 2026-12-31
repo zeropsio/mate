@@ -18,6 +18,7 @@ import {
   forwardCompatibleLiterals,
   ForwardCompatibleOptional,
   IsoDateTime,
+  NonNegativeInt,
   PositiveInt,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -658,6 +659,13 @@ export const CrewCard = Schema.Struct({
   /** The task's *Done when*; `null` when it has none, or the card is not a task's first. */
   doneWhen: Schema.NullOr(Schema.String),
   links: Schema.Array(CrewCardLink),
+  /**
+   * What somebody wrote to the crewmate that goes with a card the crew wrote: their words, and how
+   * many pictures and files came with them. Absent: the card brings no such words.
+   */
+  said: Schema.optionalKey(
+    Schema.Struct({ text: Schema.String, pictures: NonNegativeInt, files: NonNegativeInt }),
+  ),
   /** A run's end report uses the same note as a task card. */
   runEnd: Schema.optionalKey(CrewRunEndReceipt),
 });

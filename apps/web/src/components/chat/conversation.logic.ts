@@ -218,13 +218,7 @@ export interface CrewCard {
  */
 export function crewCardOf(message: Pick<ChatMessage, "text" | "crewCard">): CrewCard | null {
   const typed = message.crewCard;
-  // A card that sends it on can carry somebody's words, which stand only in the message.
-  if (typed !== undefined)
-    return {
-      title: typed.title,
-      text: typed.kind === "continue" ? message.text : typed.why,
-      typed,
-    };
+  if (typed !== undefined) return { title: typed.title, text: typed.why, typed };
   return readCrewCard(message.text);
 }
 

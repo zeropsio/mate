@@ -245,6 +245,8 @@ export interface KeptWords {
    * a new goal ends an order. None: the crew's words.
    */
   readonly said?: "person" | "goal" | "lands";
+  /** Of a card that brought somebody's words: those alone, as the card shows them. */
+  readonly wrote?: CrewCard["said"];
 }
 
 /** Another crewmate's piece that landed under a piece already under way. */

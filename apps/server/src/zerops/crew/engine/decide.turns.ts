@@ -6,6 +6,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type ChatAttachment,
+  type CrewCard,
   type CrewSessionReason,
   type EffectId,
   type Principal,
@@ -13,7 +14,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import { askerOf } from "../../../engine/MateEngine.ts";
-import { joinedMessages } from "@t3tools/shared/composerPictures";
+import { joinedMessages, messageFiles, pictureWords } from "@t3tools/shared/composerPictures";
 import { stintReasonWords } from "../crewCards.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "../../ZeropsRepositorySource.ts";
 import { BUILT_STATES, CHECKED_STATES, taskTransition } from "../crewMachines.ts";
@@ -190,6 +191,39 @@ const inOne = (
   return { text: texts.filter((text) => text.trim() !== "").join("\n\n"), attachments };
 };
 
+/** Somebody's words as a card of the crew's holds them (`CrewCard.said`): without their labels. */
+const saidIn = (
+  written: ReadonlyArray<Pick<KeptWords, "text" | "attachments" | "wrote">>,
+): NonNullable<CrewCard["said"]> => {
+  const each = written.map(({ text, attachments = [], wrote }) => {
+    if (wrote !== undefined) return wrote;
+    const files = messageFiles(text, attachments).length;
+    const pictures = attachments.filter(({ type }) => type === "image").length;
+    return { text: pictureWords(text, pictures, files), pictures, files };
+  });
+  return {
+    text: each.flatMap(({ text }) => (text.trim() === "" ? [] : [text.trim()])).join("\n\n"),
+    pictures: each.reduce((sum, { pictures }) => sum + pictures, 0),
+    files: each.reduce((sum, { files }) => sum + files, 0),
+  };
+};
+
+/** The card with the person's kept words that go with its turn, after those it brings itself. */
+const withSaid = (card: CrewCard | null, along: ReadonlyArray<KeptWords>): CrewCard | null => {
+  const kept = along.filter(({ said }) => said === "person");
+  if (card === null || kept.length === 0) return card;
+  const more = saidIn(kept);
+  const { text, pictures, files } = card.said ?? { text: "", pictures: 0, files: 0 };
+  return {
+    ...card,
+    said: {
+      text: [text, more.text].filter((words) => words !== "").join("\n\n"),
+      pictures: pictures + more.pictures,
+      files: files + more.files,
+    },
+  };
+};
+
 /** Turns that bring somebody's words: a message, an answer, a run's goal. */
 const SAID: ReadonlySet<DeliveryPurpose> = new Set(["message", "answer", "lead-message"]);
 
@@ -278,6 +312,7 @@ const ownWords = (
       text,
       ...(attachments.length === 0 ? {} : { attachments }),
       ...(said === undefined ? {} : { said }),
+      ...(turn.card?.said === undefined ? {} : { wrote: turn.card.said }),
     },
   ];
 };
@@ -536,7 +571,7 @@ export const sendTurn = (
     {
       _tag: "Send",
       text: told.text,
-      card: sent.card,
+      card: withSaid(sent.card, along),
       principal,
       ...(told.attachments.length === 0 ? {} : { attachments: told.attachments }),
       ...(along.length === 0 || sent.card !== null || principal.kind !== "person" ? {} : { own }),
@@ -861,7 +896,7 @@ const carriedTurn = (
   words: Pick<KeptWords, "text" | "attachments">,
 ): { readonly sent: SentCard; readonly attachments: ReadonlyArray<ChatAttachment> } => {
   const { text, attachments } = inOne([{ text: "", attachments: task.attachments ?? [] }, words]);
-  return { sent: carriedCard(task, why, text), attachments };
+  return { sent: carriedCard(task, why, text, saidIn([words])), attachments };
 };
 
 /**

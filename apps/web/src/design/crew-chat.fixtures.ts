@@ -89,8 +89,6 @@ const SLOTS_BRIEF = [
 
 type Did = {
   readonly card?: Partial<CrewCard> & Pick<CrewCard, "kind">;
-  /** Somebody's words its card carries, as it reaches a new session. */
-  readonly carries?: string;
   /** The person's own message opens it. */
   readonly asked?: string;
   readonly on?: number;
@@ -100,9 +98,6 @@ type Did = {
   /** What went into the Mate's code once it ended, by its piece's number. */
   readonly landed?: number;
 };
-
-const opening = ({ card, carries }: Did): string =>
-  carries === undefined ? "Piece" : `Piece\n${card?.why ?? ""}\n\n${carries}`;
 
 const typed = (did: Did): CrewCard => {
   const on = TASKS.find((candidate) => candidate.number === did.on);
@@ -291,8 +286,15 @@ const CHATS: Readonly<
         says: "Both sides are in: Max's lines and the slots.",
       },
       {
-        card: { kind: "continue", why: "Its job changed." },
-        carries: "Show the slots by week as well.\n\nKeep the days first on a phone.",
+        card: {
+          kind: "continue",
+          why: "Its job changed.",
+          said: {
+            text: "Show the slots by week as well.\n\nKeep the days first on a phone.",
+            pictures: 1,
+            files: 0,
+          },
+        },
         on: 12,
         minutes: 4,
         works: ["Read src/cart/delivery.ts"],
@@ -504,7 +506,7 @@ export function crewChat(state: keyof typeof CHATS) {
     items.push(
       at(
         did.asked === undefined
-          ? noteItem(run, next(), opening(did), { card: typed(did), answer: false } as never)
+          ? noteItem(run, next(), "Piece", { card: typed(did), answer: false } as never)
           : personItem(run, next(), did.asked),
         start,
       ),

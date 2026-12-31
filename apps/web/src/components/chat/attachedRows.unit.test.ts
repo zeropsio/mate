@@ -10,8 +10,9 @@ import { turnRunCards } from "./__fixtures__/runCards";
 import { crewCardKeyAt } from "../ask/crewRunAsk.logic";
 import { crewRunEndKey, crewRunEndsOf } from "./useCrewRunEnds";
 import { crewToldOf } from "../../zerops/crew/crewTold";
-import { CREW_GO_ON_ORDER } from "@t3tools/shared/crewPieces";
 import { crewCardOf } from "./conversation.logic";
+import { headCrewPieces } from "./timelineRows/crewRows.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 // Lark works the plant shop's code with a crew; its builder Fen has a conversation of its own.
 const at = (time: string) => `2026-12-10T${time}.000Z`;
@@ -318,27 +319,28 @@ it("CS-CREWERRAND: What a crewmate asks its Mate and the Mate's run and answer f
   expect(drawn(true)).not.toContain("errand-1 folds answer-2");
 });
 
-// witness: packages/shared/src/crewPieces.ts | words === CREW_GO_ON_ORDER ? "" : words → ""
-it("CS-CREWCARRIED: Words that reach a crewmate in a new session's first card stand under it, and the crew's own order to go on does not; breaks: the person's message leaves their screen the moment the crew writes it down", () => {
-  const typed: CrewCard = {
-    kind: "continue",
-    taskId: "task-1" as CrewCard["taskId"],
-    number: 1,
-    title: "Opening hours",
-    why: "Its job changed.",
-    doneWhen: null,
-    links: [],
-  };
-  const told = (words: string) => {
-    const text = `Crew task\nPiece 1 “Opening hours” · continues\n${typed.why}\n\n${words}`;
-    const card = crewCardOf({ text, crewCard: typed });
-    return card === null ? null : crewToldOf(card);
-  };
-  expect(told("Make it blue.\n\nAnd bigger.")).toEqual({
-    kind: "note",
-    note: { is: "goes-on", words: "Make it blue.\n\nAnd bigger." },
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | row.task.typed?.said !== undefined || crewToldHoldsWords → crewToldHoldsWords
+it("CS-CREWCARRIED: A crew's card that brings a person's words has the room of a message, and one that only sends its crewmate on is one line; breaks: the person's words are squeezed in as one line of what happened", () => {
+  const card = (said?: CrewCard["said"]): MessagesTimelineRow => ({
+    ...{ kind: "crew-card", id: "card", createdAt: "2026-01-01T10:00:00.000Z" },
+    task: crewCardOf({
+      text: "Crew task",
+      crewCard: {
+        ...{ kind: "continue", taskId: "task-1" as CrewCard["taskId"], number: 1 },
+        ...{ title: "Opening hours", why: "Its job changed.", doneWhen: null, links: [] },
+        ...(said === undefined ? {} : { said }),
+      },
+    })!,
   });
-  expect(told(CREW_GO_ON_ORDER)).toEqual({ kind: "note", note: { is: "goes-on" } });
+  const line = (row: MessagesTimelineRow) => {
+    const rows = [row];
+    headCrewPieces(rows, true);
+    return rows[0]?.kind === "crew-card" && rows[0].line === true;
+  };
+  expect([line(card()), line(card({ text: "Make it blue.", pictures: 0, files: 0 }))]).toEqual([
+    true,
+    false,
+  ]);
 });
 
 // witness: apps/web/src/zerops/crew/crewTold.ts |   if (crewNoteOf(why) !== null) return crewsNote(why, by); →   if (crewNoteOf(why) === null) return crewsNote(why, by);

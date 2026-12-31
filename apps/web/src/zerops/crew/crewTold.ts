@@ -4,7 +4,7 @@
  * the engine tells the agent to do about it is the agent's alone. Pure.
  */
 import type { CrewCard } from "@t3tools/contracts";
-import { crewCarriedWords, crewLandedTitles, crewNoteOf } from "@t3tools/shared/crewPieces";
+import { crewLandedTitles, crewNoteOf } from "@t3tools/shared/crewPieces";
 
 /** Whose words they are: `null` where the message names nobody. */
 type By = string | null;
@@ -16,8 +16,8 @@ export type CrewToldNote =
   /** Code that went in meanwhile was merged into its copy, or there was none. */
   | { readonly is: "took" }
   | { readonly is: "took-nothing" }
-  /** The same piece goes on: after a pause, a restart, for another look, or on somebody's words. */
-  | { readonly is: "goes-on"; readonly words?: string }
+  /** The same piece goes on: after a pause, a restart, or for another look. */
+  | { readonly is: "goes-on" }
   | { readonly is: "report" }
   | { readonly is: "app"; readonly by: string }
   | { readonly is: "show"; readonly host: string }
@@ -58,9 +58,6 @@ const note = (told: CrewToldNote): CrewTold => ({ kind: "note", note: told });
 /** Words name the conversation they come from only where the crewmate's Mate wrote them. */
 const mateWrote = ({ links }: CrewCard): { readonly byMate?: true } =>
   links.some((link) => link.kind === "conversation") ? { byMate: true } : {};
-
-const goesOn = (words: string): CrewTold =>
-  note(words === "" ? { is: "goes-on" } : { is: "goes-on", words });
 
 export function crewToldOf(
   card: { readonly title: string; readonly text: string; readonly typed?: CrewCard | undefined },
@@ -103,9 +100,7 @@ export function crewToldOf(
     case "message":
       return messageTold(card.text, why, by, typed, leads);
     case "continue":
-      return crewNoteOf(why) === null
-        ? goesOn(crewCarriedWords(typed.why, card.text))
-        : crewsNote(why, by);
+      return crewNoteOf(why) === null ? note({ is: "goes-on" }) : crewsNote(why, by);
     case "nudge":
       return note({ is: "report" });
     case "fix":
@@ -176,7 +171,6 @@ export const crewToldHoldsWords = (told: CrewTold): boolean => {
       return (
         (told.note.is === "check" && told.note.output !== "") ||
         (told.note.is === "clash" && told.note.paths.length > 0) ||
-        (told.note.is === "goes-on" && told.note.words !== undefined) ||
         (told.note.is === "stopped" && told.note.why !== "")
       );
   }

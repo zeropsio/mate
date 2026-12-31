@@ -168,6 +168,17 @@ export function pictureWords(text: string, pictureCount: number, fileCount = 0):
     .join("\n");
 }
 
+/** A text without the lines a composer writes for pictures and files, whatever their numbers are. */
+export function withoutAttachmentLabels(text: string): string {
+  return text
+    .split("\n")
+    .filter(
+      (line) =>
+        !LABEL_PATTERN.test(line) && !HEADING_PATTERN.test(line) && !FILE_LABEL_PATTERN.test(line),
+    )
+    .join("\n");
+}
+
 function withoutFileLabels(text: string, fileCount: number): string {
   if (fileCount === 0) return text;
   return text

@@ -17,7 +17,7 @@ import {
 import { UNATTENDED_MS } from "./decide.land.ts";
 import { LEAD_WAKE_SPACING_MS } from "./decide.run.ts";
 import { crewNeedsYou } from "./project.ts";
-import { waitsSilently } from "./state.ts";
+import { type KeptWords, type MemberRecord, openTaskOf, waitsSilently } from "./state.ts";
 
 /** When the refused plan renews: three days on. */
 const RENEWS = Date.parse("2026-10-11T03:00:00.000Z");
@@ -727,6 +727,64 @@ it("CD-OWNPICTURE: Each message of a turn keeps its own picture under its own wo
       ["Second Second", "Third Third"],
     ],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | card: withSaid(sent.card, along), → card: sent.card,
+it("CD-CARDSAID: A card of the crew's holds a person's words that go with it apart, without the lines that stand for their pictures, and none of the crew's own orders to its agent; breaks: 'carry on with your piece' stands in the conversation as somebody's message, or the person's words are gone from it", () => {
+  const opened = () => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    w.press({ _tag: "message", handle: "backend", text: "First", attachments: [] });
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+    w.run("backend");
+    w.end("backend");
+    w.checkpoint("backend");
+    return w;
+  };
+  const owed = (w: CrewWorld, set: Partial<MemberRecord>) => {
+    const { backend } = w.state.members;
+    const members = { ...w.state.members, backend: { ...backend!, ...set } };
+    w.state = { ...w.state, members };
+  };
+  const said = (w: CrewWorld) => sends(w, "backend").at(-1)!.card?.said;
+  const taskId = (w: CrewWorld) => openTaskOf(w.state, "backend")!.id;
+
+  const changed = opened();
+  const landed = { handle: "max", number: 7, title: "Dates" };
+  owed(changed, { landedMeanwhile: [{ taskId: taskId(changed), ...landed }] });
+  changed.apply(home(writer("backend", { job: "Owns the pages too." })));
+  changed.press({
+    ...{ _tag: "message", handle: "backend", text: "Make it blue:\n[Picture 1]" },
+    attachments: [PICTURE],
+  });
+  expect(sends(changed, "backend").at(-1)!.text).toContain("Meanwhile @max's piece 7");
+  const blue = { text: "Make it blue:", pictures: 1, files: 0 };
+  expect(said(changed)).toEqual(blue);
+  // Its agent never read them: they wait as the person's words, not as the crew's card.
+  changed.run("backend", false);
+  changed.end("backend", { kind: "stopped", by: { kind: "engine" } });
+  const waits = changed.state.members.backend!.kept?.find((each) => each.said === "person");
+  expect(waits?.wrote).toEqual(blue);
+
+  const goesOn = (kept: ReadonlyArray<KeptWords>) => {
+    const w = atWork();
+    w.press({ _tag: "pause", runId: w.state.run!.id }, OTHER);
+    w.end("backend", { kind: "stopped", by: OTHER });
+    if (w.pending("crew.checkpoint", "backend") !== undefined) w.checkpoint("backend");
+    w.quiet();
+    owed(w, { landedMeanwhile: [{ taskId: taskId(w), ...landed }], kept });
+    w.press({ _tag: "resume", runId: w.state.run!.id }, OTHER);
+    expect(sends(w, "backend").at(-1)!.card?.kind).toBe("continue");
+    return said(w);
+  };
+  expect(goesOn([])).toBeUndefined();
+  expect(
+    goesOn([
+      { taskId: null, text: "The crew's own order" },
+      { taskId: null, text: "And bigger", said: "person" },
+      { ...waits!, taskId: null },
+    ]),
+  ).toEqual({ text: "And bigger\n\nMake it blue:", pictures: 1, files: 0 });
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const text = saysWords(turn) || (goal && !stopped) ? turn.text : heard; → const text = saysWords(turn) || goal ? turn.text : heard;

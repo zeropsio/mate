@@ -128,7 +128,9 @@ export function headCrewPieces(rows: MessagesTimelineRow[], inCrewmate: boolean)
       ...row,
       ...(heads ? { heads: true as const } : {}),
       ...(apart ? { apart: true as const } : {}),
-      ...(crewToldHoldsWords(crewToldOf(row.task)) ? {} : { line: true as const }),
+      ...(row.task.typed?.said !== undefined || crewToldHoldsWords(crewToldOf(row.task))
+        ? {}
+        : { line: true as const }),
     };
   }
 }

@@ -1,11 +1,10 @@
 /**
  * The cards the crew sends as turns: the words the agent reads and the typed {@link CrewCard} the
- * record draws in their place, so no client re-parses a card's text; the one thing it reads there is
- * what `crewCarriedWords` finds, a person's words under a new session's first card.
+ * record draws in their place, so no client re-parses a card's text.
  *
  * @module crew/engine/cards
  */
-import { CREW_GO_ON_ORDER, CREW_NOTE_OPENS, crewLandedLine } from "@t3tools/shared/crewPieces";
+import { CREW_NOTE_OPENS, crewLandedLine } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { ConversationId, CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
@@ -185,17 +184,26 @@ export const appForReviewCard = (task: TaskRecord, reader: string): SentCard => 
 
 /** A task carried on: a run going on after a pause, a new session, a restart. */
 export const continueCard = (task: TaskRecord, why: string): SentCard => ({
-  text: lines(`Piece ${task.number} “${task.title}” · continues`, [why, "", CREW_GO_ON_ORDER]),
+  text: lines(`Piece ${task.number} “${task.title}” · continues`, [
+    why,
+    "",
+    "Carry on with your piece from your copy and its history.",
+  ]),
   card: taskCardOf(task, "continue", why),
 });
 
 /**
  * A new session's first turn on a task already open: the task and why the session is new, then
- * the words the turn was sent with.
+ * the words the turn was sent with, which the record holds apart (`said`).
  */
-export const carriedCard = (task: TaskRecord, why: string, text: string): SentCard => ({
+export const carriedCard = (
+  task: TaskRecord,
+  why: string,
+  text: string,
+  said: NonNullable<CrewCard["said"]>,
+): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · continues`, [why, "", text.trim()]),
-  card: taskCardOf(task, "continue", why),
+  card: { ...taskCardOf(task, "continue", why), said },
 });
 
 export const resolveCard = (task: TaskRecord, paths: ReadonlyArray<string>): SentCard => ({

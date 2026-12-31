@@ -54,6 +54,16 @@ it("CD-SENDINGHELD: Words the crew took stand until the crew's own copy of them 
   expect(words([...before, item("m3", "Other"), item("m4", "Fix the footer")])).toEqual([]);
 });
 
+// witness: apps/web/src/components/chat/crewSending.ts | withoutAttachmentLabels(text).replace → text.replace
+it("CD-SENDINGPICTURE: A message with a picture gives way to the crew's copy of it also where its picture has another number there; breaks: the same words stand twice until the page is reloaded", () => {
+  const thread = ref("picture");
+  const send = press(thread, "Like this:\n[Picture 1]\nbut blue", []);
+  send.taken();
+  const drawn = item("m1", "Earlier:\n[Picture 1]\n\nLike this:\n[Picture 2]\nbut blue");
+  expect(crewSendingOf(thread, [])).toHaveLength(1);
+  expect(crewSendingOf(thread, [drawn])).toEqual([]);
+});
+
 // witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text
 it("CD-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
   const thread = ref("once");

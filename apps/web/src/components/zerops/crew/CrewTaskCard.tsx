@@ -27,6 +27,7 @@ import {
   crewWentInOutcome,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
+  CrewCard as ContractCrewCard,
   CrewSeam,
   CrewTask,
   CrewTaskPage,
@@ -158,6 +159,7 @@ export function CrewTaskCard({
       <div className="grid min-w-0 gap-2.5" data-crew-told="">
         {heads ? <PieceHeading card={card} environmentId={environmentId} /> : null}
         <ToldBody card={card} environmentId={environmentId} to={to} />
+        {card.typed?.said === undefined ? null : <SaidAlong said={card.typed.said} />}
       </div>
     </div>
   );
@@ -233,6 +235,21 @@ function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
     case "note":
       return <CrewNote note={told.note} words={noteWords(told.note, mateName, named)} />;
   }
+}
+
+/** What a person wrote that goes with what the crew says: the words, and what they sent beside them. */
+function SaidAlong({ said }: { readonly said: NonNullable<ContractCrewCard["said"]> }) {
+  const sent = [
+    ...(said.pictures === 0 ? [] : [countWords(said.pictures, "picture")]),
+    ...(said.files === 0 ? [] : [countWords(said.files, "file")]),
+  ].join(", ");
+  return (
+    <Voice
+      by={{ name: CREW_TOLD_WORDS.along, face: null }}
+      words={said.text}
+      {...(sent === "" ? {} : { meta: sent })}
+    />
+  );
 }
 
 /** Where nobody by name wrote it. */
@@ -438,7 +455,7 @@ function CrewNote({ note, words }: { readonly note: CrewToldNote; readonly words
   );
 }
 
-/** What a note is about: the check's output, the clashing files, why it stopped, whose words it goes on. */
+/** What a note is about: the check's output, the clashing files, why it stopped. */
 function noteAbout(note: CrewToldNote): ReactNode {
   if (note.is === "check" && note.output !== "")
     return (
@@ -457,12 +474,6 @@ function noteAbout(note: CrewToldNote): ReactNode {
           </li>
         ))}
       </ul>
-    );
-  if (note.is === "goes-on" && note.words !== undefined)
-    return (
-      <FoldedWords folds={foldsLikeAMessage(note.words)}>
-        <ChatMarkdown cwd={undefined} lineBreaks text={note.words} variant="answer" />
-      </FoldedWords>
     );
   if (note.is === "stopped" && note.why !== "")
     return <p className="min-w-0 text-prose text-pretty text-foreground">{sentence(note.why)}</p>;
@@ -498,6 +509,19 @@ export function CrewToldMark({ card }: CrewWritten) {
 }
 
 export function CrewToldLine({ card }: CrewWritten) {
+  const said = card.typed?.said;
+  if (said === undefined) return <ToldLine card={card} />;
+  return (
+    <div className="grid min-w-0 gap-1">
+      <ToldLine card={card} />
+      <p className="min-w-0 whitespace-pre-line text-foreground">
+        <span className="font-medium">{CREW_TOLD_WORDS.along}</span> {said.text}
+      </p>
+    </div>
+  );
+}
+
+function ToldLine({ card }: CrewWritten) {
   const { told, named, mateName, mate } = useTold(card, null);
   const wentIn = crewWentInOutcome(mateName);
   if (told.kind === "note")
