@@ -11,10 +11,10 @@ import { Dot } from "./dot";
 /**
  * The one label: a short word or count beside the thing it describes. A pill on the status
  * surfaces, so it never reads as a press (a press is a Button, a rectangle). Five tones carry
- * meaning, never decoration: `neutral` for a fact, `info` for work under way, `success` for
- * done or running, `warning` for what needs the person, `danger` for what broke and for
- * Production. The neutral pill's ground is a step of the ink, so it shows on the page, a card
- * and a tinted tray alike. A number is the `count` form: a compact pill beside a title, a row or
+ * meaning, never decoration: `neutral` for a fact, `info` for work under way or something ready
+ * that the person starts when they like, `success` for done or running, `warning` for what needs
+ * the person, `danger` for what broke and for Production. The neutral pill's ground is a step of
+ * the ink, so it shows on the page, a card and a tinted tray alike. A number is the `count` form: a compact pill beside a title, a row or
  * a menu's group (how many changes, how many working), or on a control's corner with `corner`,
  * cut out of `--mark-ground` like a corner `Dot`: solid there, except what needs the person,
  * which keeps its one look. The dot form is a `Dot` before its words.
@@ -73,7 +73,7 @@ const badgeVariants = cva(
         className: "bg-status-ok-surface text-status-ok-text",
       },
       // What needs the person has one look wherever it is counted, a corner included: Overview's
-      // Needs you tab, the rocket counts and the grid's corner read as the same thing.
+      // Needs you tab and the grid's corner read as the same thing.
       {
         form: "count",
         tone: "warning",

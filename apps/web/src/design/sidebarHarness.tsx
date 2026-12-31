@@ -154,7 +154,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { AccountFixture, CHIEF } from "./account-panel.fixtures";
-import { harnessAppBar } from "./app-bar.fixtures";
+import { harnessAppBar, readyBar } from "./app-bar.fixtures";
 import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -1250,6 +1250,82 @@ function releaseMarkSet() {
 }
 
 /**
+ * `?state=release-marks`: six projects whose release is ready, some beside an unseen answer, then
+ * one whose release somebody asked the reader for and one whose release failed. HQ seeds the waits.
+ */
+function releaseMarksSet() {
+  const projects = [
+    { id: "harbor", name: "Harbor", mate: "Wren", count: 6, unread: false },
+    { id: "orbit", name: "Orbit", mate: "Ugo", count: 1, unread: true },
+    { id: "beacon", name: "Beacon", mate: "Red", count: 3, unread: false },
+    { id: "kiln", name: "Kiln", mate: "Hal", count: 3, unread: true },
+    { id: "loom", name: "Loom", mate: "Vira", count: 12, unread: true },
+    { id: "atlas", name: "Atlas", mate: "Noor", count: 2, unread: false },
+    { id: "quarry", name: "Quarry", mate: "Ada", count: 2, unread: false },
+    { id: "meadow", name: "Meadow", mate: "Pim", count: 1, unread: false, failed: "v0.4.2" },
+  ];
+  const mateOf = (project: { readonly id: string }) => `${project.id}-mate`;
+  const productionOf = (project: { readonly id: string }) => `${project.id}-prod`;
+  return {
+    candidates: projects.flatMap((project) => {
+      const placed = group(project.id, project.name);
+      return [
+        candidate(mateOf(project), project.mate, placed.mate()),
+        candidate(productionOf(project), "production", placed.stop("production"), {
+          container: false,
+        }),
+      ];
+    }),
+    activity: new Map(
+      projects.map((project, index) => [
+        mateOf(project),
+        activity({
+          id: mateOf(project),
+          subject: "Tidy the opening hours",
+          snippet: "The opening hours now stand under the address.",
+          hours: index + 1,
+          face: project.unread ? "done" : "idle",
+          unread: project.unread,
+        }),
+      ]),
+    ),
+    flows: new Map<string, FlowFixture>(
+      projects.map((project) => [
+        project.id,
+        {
+          pullRequests: [],
+          environments: new Map([
+            [
+              productionOf(project),
+              environment({
+                projectId: productionOf(project),
+                name: "production",
+                tier: "production",
+                source: "release",
+                appVersionName: `${sha("77ab0e1f")} v1.4.0 ada`,
+              }),
+            ],
+          ]),
+          releaseOffered: true,
+          releasesRead: "answered",
+          releaseWaits: { count: project.count },
+          releaseSummary: { total: project.count, changeCount: project.count, atLeast: false },
+          releaseFailed: project.failed !== undefined,
+        },
+      ]),
+    ),
+    owners: new Map<string, ZeropsMateOwner>(),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: false, unseen: null },
+    waits: {
+      quarry: [{ kind: "release-asked", key: "release", since: hoursAgo(1) }],
+      meadow: [{ kind: "release-failed", key: "release:v0.4.2", since: hoursAgo(2) }],
+    },
+    active: "harbor-mate",
+    collapsed: [],
+  };
+}
+
+/**
  * `?state=row-room`: what ends a menu row's title line, each in its own room. Orbit's one Mate
  * offers its settings and its project's page; Harbor's head its page and each of its Mates its
  * settings; Beacon's one Mate has an unseen result beside a failed production's tag; Lighthouse's
@@ -1749,6 +1825,8 @@ const FIXTURES: {
   readonly person?: SeededHq["person"];
   /** The crews its Mates hold, where the set has its own; else `CREWS`. */
   readonly crews?: ReadonlyMap<string, SidebarCrewRead>;
+  /** What waits for the reader, as HQ's rows say it. */
+  readonly waits?: SeededHq["waits"];
   readonly active: string;
   readonly collapsed: ReadonlyArray<string>;
 } = COMING_SET
@@ -1794,18 +1872,20 @@ const FIXTURES: {
             ? crewGlanceSet(MENU_STATE === "crew-glance-colleague")
             : MENU_STATE === "release-mark" || MENU_STATE === "release-mark-stopped"
               ? releaseMarkSet()
-              : MENU_STATE === "release-first"
-                ? releaseFirstSet()
-                : MENU_STATE === "row-room"
-                  ? rowRoomSet()
-                  : {
-                      candidates: CANDIDATES,
-                      activity: ACTIVITY,
-                      flows: FLOWS,
-                      owners: OWNERS,
-                      active: "links-enzo",
-                      collapsed: [],
-                    };
+              : MENU_STATE === "release-marks"
+                ? releaseMarksSet()
+                : MENU_STATE === "release-first"
+                  ? releaseFirstSet()
+                  : MENU_STATE === "row-room"
+                    ? rowRoomSet()
+                    : {
+                        candidates: CANDIDATES,
+                        activity: ACTIVITY,
+                        flows: FLOWS,
+                        owners: OWNERS,
+                        active: "links-enzo",
+                        collapsed: [],
+                      };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -2001,6 +2081,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     seedHqNavigation(store, ORGANIZATION.id, {
       structure: answered,
       ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
+      ...(FIXTURES.waits === undefined ? {} : { waits: FIXTURES.waits }),
       mates: HQ_CREWS,
     });
     const reads = {
@@ -2742,6 +2823,8 @@ function ConversationPane({ open }: { readonly open: string }) {
   const name = candidate?.project.name ?? open;
   const groupId =
     candidate === undefined ? undefined : readZeropsMembership(candidate.project).groupId;
+  const releaseCount =
+    groupId === undefined ? undefined : FIXTURES.flows.get(groupId)?.releaseWaits?.count;
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <WorkspacePageHeader
@@ -2778,6 +2861,9 @@ function ConversationPane({ open }: { readonly open: string }) {
                 shape: mateShapeOf(candidate?.project, tint),
                 state: activity?.face ?? "idle",
               },
+              ...(MENU_STATE === "release-marks" && releaseCount !== undefined
+                ? { bar: readyBar(releaseCount) }
+                : {}),
             })}
           />
           {MENU_SHEET ? null : (

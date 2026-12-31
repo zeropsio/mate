@@ -243,6 +243,8 @@ type Standing = "unread" | "refused" | "kept" | "live";
 export type NeedsYouRead = {
   readonly items: ReadonlyArray<NeedsYouItem>;
   readonly byMate: Readonly<Record<string, NeedsYouMate>>;
+  /** The applications whose release waits on the reader: somebody asked them for it, or it failed. */
+  readonly releases: ReadonlyArray<string>;
 } & {
   [S in Standing]: {
     readonly [counted]: S;
@@ -257,7 +259,10 @@ function viewerRead(
   byMate: NeedsYouRead["byMate"],
 ): NeedsYouRead {
   const count = countStanding === "live" || countStanding === "kept" ? items.length : null;
-  return { items, byMate, countStanding, count } as NeedsYouRead;
+  const releases: NeedsYouRead["releases"] = items.flatMap((item) =>
+    item.kind === "release-asked" || item.kind === "release-failed" ? [item.appId] : [],
+  );
+  return { items, byMate, releases, countStanding, count } as NeedsYouRead;
 }
 
 function countStanding(read: ProjectionReads, orgId: string): Standing {
@@ -673,14 +678,9 @@ export const releaseWaitOfViewer: Projection<
   name: "releaseWait",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    const { items, countStanding } = read.derived(needsOfViewer, orgId);
+    const { releases, countStanding } = read.derived(needsOfViewer, orgId);
     if (countStanding !== "live") return "unread";
-    return items.some(
-      (item) =>
-        (item.kind === "release-asked" || item.kind === "release-failed") && item.appId === appId,
-    )
-      ? "waits"
-      : "none";
+    return releases.includes(appId) ? "waits" : "none";
   },
   equals: Object.is,
 };

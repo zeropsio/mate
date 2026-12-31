@@ -191,6 +191,7 @@ it("PJ204: Needs you lists exactly the work HQ's rows name, each with the title 
     countStanding: "unread",
     count: null,
     byMate: { [projectId]: { items, count: 2, changes: [1, 3] } },
+    releases: [],
   });
 });
 
@@ -328,6 +329,7 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
     countStanding: "live",
     count: 2,
     byMate: { [projectId]: { items, count: 2, changes: [] } },
+    releases: [],
   });
 });
 
@@ -481,7 +483,13 @@ it("PJ208: Needs you lists a Mate's sign-in as HQ's rows ask it, on its applicat
   const item = { kind: "sign-in", projectId, sourceKey: projectId };
   expect(read().items).toEqual([{ ...item, need: "sign-in-again" }]);
   waits(store, []);
-  expect(read()).toEqual({ items: [], countStanding: "unread", count: null, byMate: {} });
+  expect(read()).toEqual({
+    items: [],
+    countStanding: "unread",
+    count: null,
+    byMate: {},
+    releases: [],
+  });
   const alone = account();
   seedHqNavigation(alone.store, orgId, {
     mates: { [projectId]: { presence } },
@@ -498,8 +506,27 @@ it("PJ209: Needs you lists a release that failed, by its tag, once HQ's rows say
     countStanding: "unread",
     count: null,
     byMate: {},
+    releases: [appId],
     items: [{ kind: "release-failed", appId, sourceKey: "release:v1.0.0", tag: "v1.0.0" }],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "release-asked" || item.kind === "release-failed" ? [item.appId] : [], → "appId" in item ? [item.appId] : [],
+it("PJ-RELEASESWAITING: An application's release waits on the reader while Needs you lists that somebody asked for it or that it failed, and for no other ask; breaks: the menu shows a ready release nobody asked for in the orange of what waits for the reader", () => {
+  const { store, read } = account();
+  const releases = (...rows: ReadonlyArray<HqWait>) => {
+    app(store, { asks: { "c:1": { kind: "accept", since: at, title: "Checkout" } } }, rows);
+    return read().releases;
+  };
+  const work = { kind: "work", key: "c:1", need: "accept", since: at };
+  expect([
+    releases(),
+    releases(work),
+    releases(work, { kind: "release-asked", key: "release", since: at }),
+    releases({ kind: "release-failed", key: "release:v1.0.0" }),
+  ]).toEqual([[], [], [appId], [appId]]);
+  releases(work);
+  expect(read().items).toHaveLength(1);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));

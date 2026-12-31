@@ -16,7 +16,12 @@ import { needsYouList, type TaskAnswer, type WaitingItem } from "./waiting.logic
 
 const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];
 const EMPTY = Atom.make(null);
-const NO_ORGANIZATION = { items: NO_WAITS, byMate: {} as NeedsYouRead["byMate"], read: null };
+const NO_ORGANIZATION = {
+  items: NO_WAITS,
+  byMate: {} as NeedsYouRead["byMate"],
+  releases: [] as NeedsYouRead["releases"],
+  read: null,
+};
 
 function useNeedsYouAtom(): Atom.Atom<NeedsYouRead | null> {
   const account = useAccountDataOptional();
@@ -26,7 +31,7 @@ function useNeedsYouAtom(): Atom.Atom<NeedsYouRead | null> {
 export function useNeedsYou() {
   const read = useAtomValue(useNeedsYouAtom());
   if (read === null) return NO_ORGANIZATION;
-  return { items: read.items, byMate: read.byMate, read };
+  return { items: read.items, byMate: read.byMate, releases: read.releases, read };
 }
 
 /** The badge counts presses. Several changes can share one press. */

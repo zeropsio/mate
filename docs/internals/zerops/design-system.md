@@ -511,6 +511,11 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   words is its `dot` form; a number is its `count` form, beside a title or on a control's corner.
   A state mark with no words of its own (a line's mark, something new on an icon's corner) is a
   `Dot` in the same tones.
+- What is ready and what waits differ by tone: `info` where something is ready and the person decides
+  when, `warning` where something waits for the person, the same things Needs you counts, `danger` where
+  something broke and does not run. A project's release ready to go live is `info` in the menu and in
+  the Mate's bar. In the menu it turns `warning` while Needs you counts it: somebody asked the person
+  for it, or their release failed. A failed release is not `danger`, because the last version still runs.
 
 - A quantity is drawn by the kit: one amount against its limit is a `Meter`, a whole split into
   parts a `ShareBar`, and a chart's legend, readout (the same under the pointer and a tap), time

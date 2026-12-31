@@ -526,7 +526,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   });
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
   const person = useHqPersonNames(accountOrgId ?? undefined);
-  const { items: needsItems } = useNeedsYou();
+  const { items: needsItems, releases: releasesWaiting } = useNeedsYou();
   const needsByMate = useNeedsYouByMate();
   // A Mate's changes that wait on the reader's review (`needsYou.byMate`'s `changes`).
   const inReview = (item: { readonly project: { readonly id: string } }) =>
@@ -1323,6 +1323,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             projectName,
             // HQ closes the release while one is on its way, so the mark goes with it.
             release: flow?.releaseWaits,
+            releaseNeedsYou: releasesWaiting.includes(id),
           });
     const sitesRead = group === undefined ? undefined : getProjectSites?.(id);
     const sites: ProjectSitesInput | undefined =

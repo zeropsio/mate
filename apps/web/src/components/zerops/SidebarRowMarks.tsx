@@ -15,7 +15,12 @@ export interface ProjectReviewData {
   readonly projectName: string;
   /** The release that waits in it (`releaseWaits`): for production, or for its first. */
   readonly release: ReleaseWaiting | undefined;
+  /** Needs you counts the release: somebody asked the reader for it, or it failed. */
+  readonly releaseNeedsYou: boolean;
 }
+
+/** A ready release is the reader's to time (`info`), until it waits for them (`warning`). */
+const releaseTone = (needsYou: boolean) => (needsYou ? "warning" : "info");
 
 const RowMarks = createContext<ProjectReviewData | undefined>(undefined);
 
@@ -45,7 +50,11 @@ export function ProjectNameMarks() {
       <ProjectTasksWaiting appId={review.groupId} />
       {review.release === undefined ? null : (
         <span className="flex flex-none pointer-coarse:hidden group-has-[[data-zerops-surface=sidebar-project-release-press]:focus-visible]/sidebar-row:invisible">
-          <ProjectReleaseMark groupId={review.groupId} release={review.release} />
+          <ProjectReleaseMark
+            groupId={review.groupId}
+            release={review.release}
+            needsYou={review.releaseNeedsYou}
+          />
         </span>
       )}
     </>
@@ -60,16 +69,22 @@ export function ProjectNameMarks() {
 export function ProjectReleasePress() {
   const review = useContext(RowMarks);
   return review?.release === undefined ? null : (
-    <ReleasePress groupId={review.groupId} release={review.release} />
+    <ReleasePress
+      groupId={review.groupId}
+      release={review.release}
+      needsYou={review.releaseNeedsYou}
+    />
   );
 }
 
 function ReleasePress({
   groupId,
   release,
+  needsYou,
 }: {
   readonly groupId: string;
   readonly release: ReleaseWaiting;
+  readonly needsYou: boolean;
 }) {
   const openNextRelease = useOpenNextRelease(groupId);
   return (
@@ -82,7 +97,7 @@ function ReleasePress({
         onClick={(event) => openNextRelease(event.currentTarget)}
         variant="bare"
       >
-        <Badge tone="warning">
+        <Badge tone={releaseTone(needsYou)}>
           <ReleaseCount count={release.count} />
         </Badge>
       </Button>
@@ -123,17 +138,19 @@ const MARKS =
   "inline-flex flex-none items-center gap-1.5 in-data-[slot=row-title]:ms-1.75 in-data-[slot=row-title]:me-px in-data-[slot=row-title]:h-5";
 
 /**
- * The release mark: a rocket and how many merged changes wait for production, in the Needs-you tone
- * since it stands only where the reader may release (`releaseWaits`): it waits for them. It opens
- * the release review; the press goes no further than the mark (the owner, 2026-10-18: "it
+ * The release mark: a rocket and how many merged changes wait for production. It is drawn only
+ * where the reader may release (`releaseWaits`), in the tone of `releaseTone`. It opens the
+ * release review; the press goes no further than the mark (the owner, 2026-10-18: "it
  * should be accessible from the left menu").
  */
 function ProjectReleaseMark({
   groupId,
   release,
+  needsYou,
 }: {
   readonly groupId: string;
   readonly release: ReleaseWaiting;
+  readonly needsYou: boolean;
 }) {
   const openNextRelease = useOpenNextRelease(groupId);
   return (
@@ -143,7 +160,7 @@ function ProjectReleaseMark({
         aria-hidden="true"
         data-zerops-surface="sidebar-project-release-mark"
         door
-        tone="warning"
+        tone={releaseTone(needsYou)}
         onClick={(event) => {
           event.stopPropagation();
           openNextRelease(event.currentTarget);

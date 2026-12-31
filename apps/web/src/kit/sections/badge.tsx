@@ -66,8 +66,8 @@ function BadgeSpecimens() {
               Stopped
             </Badge>
           </Specimen>
-          <Specimen label='door tone="warning"' note="Opens what it names; hover it">
-            <Badge door tone="warning">
+          <Specimen label='door tone="info"' note="Opens what it names; hover it">
+            <Badge door tone="info">
               Release · 2
             </Badge>
           </Specimen>

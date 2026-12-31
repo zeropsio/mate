@@ -139,6 +139,11 @@ const currentRelease = (runs: string | null): MateBarRelease => gateRelease(noth
 const NO_RELEASE = currentRelease("v0.4.1");
 const readyRelease = (count: number, next: string): MateBarRelease =>
   gateRelease(readyGate(count, next));
+/** A quiet bar whose project has this many changes ready to release. */
+export const readyBar = (count: number): MateBar => ({
+  ...QUIET_BAR,
+  release: readyRelease(count, "v1.5.0"),
+});
 const releasingRelease = (version: string): MateBarRelease => gateRelease(releasingGate(version));
 const RELEASED_GATE = releasedGate;
 const releasedRelease = (version: string): MateBarRelease => gateRelease(releasedGate(version, 3));
