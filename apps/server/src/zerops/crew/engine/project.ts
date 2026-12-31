@@ -57,6 +57,7 @@ import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
 import { runWorkOf } from "./runWork.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
+  upNextKey,
   agentRefused,
   builtReviewOf,
   hostFrozen,
@@ -944,6 +945,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     state.upNext === null
       ? undefined
       : (state.upNext.press.goal ?? plannedTitle(plannedFor(state, state.upNext.press)));
+  const upNextKeyNow = state.upNext === null ? undefined : upNextKey(state.upNext);
   const upNext =
     state.upNext === null
       ? {}
@@ -957,6 +959,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
               ? {}
               : { draft: { number: state.upNext.press.draft.number } }),
             ...(view.behind === undefined ? {} : { behind: view.behind }),
+            ...(upNextKeyNow === undefined ? {} : { key: upNextKeyNow }),
           },
         };
   const missed = state.missedTurn;

@@ -1204,7 +1204,7 @@ export const CREW_WORDS = {
   namePlaceholder: "Crew's name",
   edit: "Edit",
   removeCrew: "Remove crew",
-  removeCrewOff: "A crew with a task can't be removed",
+  removeCrewOff: "Stop or put back its task first",
   remove: "Remove",
   keepIt: "Keep it",
   /** The press at the Crew tab's head that adds a crew. */
@@ -1265,6 +1265,9 @@ export const CREW_TASK_WORDS = {
   /** Its start waits up next for another crew's turn, which the Mate names where it can. */
   waitsBehind: (crew: string | null, other: string | null) =>
     `${crew ?? "The crew"} waits its turn behind ${other ?? "the crew at work"}.`,
+  /** Takes its start off while it waits its turn. */
+  dontStart: "Don't start it",
+  dontStartTip: "It no longer waits its turn. You can start it again from here.",
   /** Its start waited up next and could not begin when its turn came, for what still holds it. */
   turnCame: (why: string) =>
     `Its turn came, but it couldn't start: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,

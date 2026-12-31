@@ -741,6 +741,27 @@ it("AK-UPNEXT: A task's card whose start waits up next says its crew, by name, w
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts | proposal?.acts !== true || input.upNext.key === undefined → proposal?.acts !== true
+it("AK-DONTSTART: A card whose start waits its turn offers Don't start it to whoever may run the crew, where its Mate can take that start off, and nothing to a reader or on an older Mate; breaks: a start waits with no way to take it back", () => {
+  const presses = (key: string | undefined, acts: boolean) =>
+    crewOnCard({
+      proposal: { ...DOCS_CREW, acts },
+      pressed: false,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      upNext: { crew: "Docs crew", behind: "Catalogue crew", key },
+      endedWhen: null,
+      mateName: "Fen",
+    })?.presses.map(({ label, act }) => [label, act]);
+  expect([presses("17", true), presses("17", false), presses(undefined, true)]).toEqual([
+    [["Don't start it", { kind: "command", command: { _tag: "dropUpNext", key: "17" } }]],
+    [],
+    [],
+  ]);
+});
+
 /** A standing crew offered for a task on main while the Mate has a Draft open. */
 const DOCS_CREW: CrewProposal = {
   name: "Search crew",

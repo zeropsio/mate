@@ -74,6 +74,7 @@ import { crewNeedsYou, crewSnapshotOf } from "./project.ts";
 import { crewSaidOf } from "./pulse.ts";
 import { reviewCard } from "./cards.ts";
 import {
+  upNextKey,
   appAddressOf,
   appsToLookAt,
   appToOpen,
@@ -8120,7 +8121,7 @@ it("CD171: A crew holds the Board task its start up next is for as waiting, then
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.upNext?.press.from?.task !== task) { → if (b.state.upNext === null) {
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | seen.task !== undefined && upNext?.press.from?.task === seen.task → upNext !== null
 it("CD174: Put back on a crew's task up next drops it, so no run starts for it when the crew's turn comes and the crew no longer holds its Board task; a drop naming another task, or with none waiting, is refused; breaks: a task put back on the Board still starts in the crew once the other crew finishes, or a drop takes away a task the person never saw", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
@@ -8144,6 +8145,40 @@ it("CD174: Put back on a crew's task up next drops it, so no run starts for it w
     "Reject",
     null,
     [],
+  ]);
+});
+
+/** A crew whose start from the Mate's own card waits up next behind another crew of the Mate. */
+const startWaits = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Review the wording", from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | upNext !== null && upNextKey(upNext) === seen.key → false
+it("CD-DONTSTART: Don't start it on a crew's start that waits its turn, given from a card and for no Board task, takes that start off, so none begins when the crew's turn comes; one naming another start is refused; breaks: a start pressed by mistake, or given to two Mates, can't be taken back and runs once the crew before it is done", () => {
+  const w = startWaits();
+  const key = upNextKey(w.state.upNext!);
+  const another = w.press({ _tag: "dropUpNext", key: "1" });
+  const unnamed = w.press({ _tag: "dropUpNext" });
+  const dropped = w.press({ _tag: "dropUpNext", key: key! });
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([another._tag, unnamed._tag, dropped._tag, w.state.upNext, w.state.run]).toEqual([
+    "Reject",
+    "Reject",
+    "Accept",
+    null,
+    null,
   ]);
 });
 

@@ -126,16 +126,18 @@ it("CA62: A standing crew's line is its task while it works, its task up next wh
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   !card.atWork && card.upNext === undefined; →   !card.atWork;
-it("CA73: A crew's card offers Remove crew only while the crew holds no task, at work or up next, and Remove crew's question stands only while it may be removed, the card standing as it was otherwise; breaks: a crew whose task waits up next is removed and the task it holds is lost", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | (card.upNext === undefined || card.upNextGoes === true) → (card.upNext === undefined)
+it("CA73: A crew's card offers Remove crew only while the crew is not at work and no Board task waits up next in it, one of a chat going with the crew, and Remove crew's question stands only while it may be removed, the card standing as it was otherwise; breaks: a crew whose task waits up next is removed and the task it holds is lost", () => {
   expect([
     crewRemovable({ atWork: false, upNext: undefined }),
     crewRemovable({ atWork: true, upNext: undefined }),
     crewRemovable({ atWork: false, upNext: null }),
+    crewRemovable({ atWork: false, upNext: null, upNextGoes: true }),
+    crewRemovable({ atWork: true, upNext: null, upNextGoes: true }),
     shown({ mode: "removing" }).kind,
     shown({ mode: "removing", upNext: "Write the README" }).kind,
     shown({ mode: "editing" }).kind,
-  ]).toEqual([true, false, false, "remove", "up-next", "edit"]);
+  ]).toEqual([true, false, false, true, false, "remove", "up-next", "edit"]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     if (input.asks.has(row.handle)) return "asks"; →     if (input.asks.has(row.handle) && row.kind !== "writer") return "asks";

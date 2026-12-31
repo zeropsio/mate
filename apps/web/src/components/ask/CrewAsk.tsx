@@ -538,7 +538,11 @@ function CrewAskCard({
       removed={taken.removed}
       upNext={
         hold.kind === "upNext"
-          ? { crew: snapshot?.crew?.name ?? definition.name, behind: hold.behind }
+          ? {
+              crew: snapshot?.crew?.name ?? definition.name,
+              behind: hold.behind,
+              key: snapshot?.upNext?.key,
+            }
           : null
       }
       missed={hold.kind === "missed"}

@@ -210,7 +210,7 @@ export function CrewHowFarScene({ run: drawn, words, state = "works" }: Far) {
                 onOpen: nothing,
                 onAnswer: nothing,
               },
-              onPutBack: null,
+              takesOff: null,
               onFix: nothing,
               onNeed: nothing,
               onEdit: nothing,

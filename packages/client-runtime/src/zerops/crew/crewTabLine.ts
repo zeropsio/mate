@@ -145,6 +145,8 @@ export interface CrewTabLineInput {
   readonly atWork: boolean;
   /** The task given while another crew worked, `undefined` when none waits (`null`: untitled). */
   readonly upNext?: string | null | undefined;
+  /** That task is no Board task's: it goes with the crew where that is removed. */
+  readonly upNextGoes?: boolean | undefined;
   readonly copies: CrewCopies;
   /** The crew's id: a crewmate's page opens in it. */
   readonly crewId: string;
@@ -318,9 +320,13 @@ export function crewLeftPieces(
   return crew.board.tasks.filter((task) => task.standing === "started" && !asks.has(task.id));
 }
 
-/** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */
-export const crewRemovable = (card: Pick<CrewTabLineInput, "atWork" | "upNext">): boolean =>
-  !card.atWork && card.upNext === undefined;
+/**
+ * Whether a crew may be removed: never at work, its task left half done, nor while a Board task
+ * waits in it, which HQ would hold for a crew that is gone. Any other task that waits goes with it.
+ */
+export const crewRemovable = (
+  card: Pick<CrewTabLineInput, "atWork" | "upNext" | "upNextGoes">,
+): boolean => !card.atWork && (card.upNext === undefined || card.upNextGoes === true);
 
 export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   const sits = (kind: CrewMemberKind) => card.seats.some((seat) => seat.kind === kind);

@@ -59,6 +59,7 @@ import {
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import {
+  CREW_TASK_WORDS,
   CREW_CARRY_ON_MESSAGE,
   CREW_LOCK_ACTION,
   CREW_WORDS,
@@ -102,6 +103,7 @@ import { crewRunOpen } from "@t3tools/client-runtime/zerops/mateBar";
 import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 
 import { askConfirm } from "../../../confirmDialog";
+import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { removeCrewAsking, removeCrewmateAsking } from "../../../zerops/crew/crewRemoval";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
@@ -387,6 +389,7 @@ export function CrewSectionHost({
     seats,
     atWork,
     upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+    upNextGoes: snapshot?.upNext?.key !== undefined,
     copies: crewCopies(created && snapshot !== null ? snapshot.crewmates : []),
     crewId,
     needs: created && snapshot !== null ? snapshot.attention : [],
@@ -490,7 +493,7 @@ export function CrewSectionHost({
 
   /**
    * Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. One
-   * with a task up next is not removed: the line offers its Put back, and the Mate refuses.
+   * with a Board task up next is not removed: the line offers its Put back, and the Mate refuses.
    */
   const removeCrew = async () => {
     const removed = await removeCrewAsking(
@@ -593,6 +596,7 @@ export function CrewSectionHost({
   // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
   // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
   const upNextTask = snapshot?.upNext?.from?.task;
+  const upNextKey = snapshot?.upNext?.key;
   const putUpNextBack = async (taskId: string) => {
     if (putBack === null) return;
     setFailure(null);
@@ -857,10 +861,11 @@ export function CrewSectionHost({
         lock={lockRow}
         runsOn={crewRunsOnMarks(snapshot?.crewmates ?? [], providers ?? [])}
         removable={
-          created && mode === "editing"
+          created
             ? crewRemovable({
                 atWork,
                 upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+                upNextGoes: upNextKey !== undefined,
               })
             : null
         }
@@ -908,7 +913,20 @@ export function CrewSectionHost({
                   onAnswer: taskCard === null ? null : () => showTask(taskCard),
                 }
               : null,
-          onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
+          takesOff:
+            upNextTask !== undefined
+              ? {
+                  label: TAKEN_TASK_PRESSES.release,
+                  name: TAKEN_TASK_PRESSES.releaseName,
+                  press: () => void putUpNextBack(upNextTask),
+                }
+              : upNextKey === undefined
+                ? null
+                : {
+                    label: CREW_TASK_WORDS.dontStart,
+                    name: CREW_TASK_WORDS.dontStart,
+                    press: () => sendLeft({ _tag: "dropUpNext", key: upNextKey }),
+                  },
           onFix: askFix,
           onNeed,
           onEdit: () => onMode("editing"),

@@ -1705,6 +1705,13 @@ export const crewHolds = (state: CrewState, member: MemberRecord): boolean =>
   loginHold(state, member.login) !== null ||
   hostFrozen(state, member.host);
 
+/**
+ * What a person names to take the start up next off (`dropUpNext`): the moment it was given. One of
+ * a Board task has none: HQ holds that task, so *Put back* on it takes the start off.
+ */
+export const upNextKey = (upNext: UpNext): string | undefined =>
+  upNext.press.from?.task === undefined ? String(upNext.at) : undefined;
+
 /** The Mate's own conversations the crew reads: a deploy call in one of them freezes its host. */
 export const mateConversations = (state: CrewState): ReadonlyArray<ConversationId> => {
   const crewmates = new Set<string>(

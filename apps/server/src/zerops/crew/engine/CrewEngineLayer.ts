@@ -189,6 +189,7 @@ import {
 import { landingsToRead } from "./shipReads.ts";
 import { crewEngineUpdateFacts } from "./updateIdle.ts";
 import {
+  upNextKey,
   crewOfConversation,
   DEFAULT_CREW_TIMING,
   holdsAsk,
@@ -2038,6 +2039,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               by === null ? null : { ...by, askedBy },
               isAtWork(current) ? (current.starting?.run.id ?? current.run?.id ?? null) : null,
               mateAsksOf(current),
+              current.upNext === null ? undefined : upNextKey(current.upNext),
             );
             if (decided.kind === "refused") return { text: decided.text, isError: true };
             if (decided.kind === "read") {

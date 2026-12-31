@@ -175,7 +175,11 @@ function CrewRunAskCard({
       pick={pick}
       pressed={offer.pressed}
       proposal={offers || upNext !== null || missed ? offer.proposal : null}
-      upNext={upNext === null ? null : { crew: shown?.crew?.name ?? null, ...upNext }}
+      upNext={
+        upNext === null
+          ? null
+          : { crew: shown?.crew?.name ?? null, key: shown?.upNext?.key, ...upNext }
+      }
       missed={missed}
       putOff={
         proposedAgain

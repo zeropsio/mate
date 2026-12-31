@@ -142,10 +142,14 @@ export interface CrewOnCardInput {
   readonly removed: boolean;
   /**
    * The task's start waits up next for another crew's turn (`behind`, that crew's name where the
-   * Mate says it); `null` while it does not.
+   * Mate says it), and `key` takes it off (`CrewUpNext.key`); `null` while it does not.
    */
   readonly upNext?:
-    | { readonly crew: string | null; readonly behind: string | null }
+    | {
+        readonly crew: string | null;
+        readonly behind: string | null;
+        readonly key?: string | undefined;
+      }
     | null
     | undefined;
   /**
@@ -745,6 +749,18 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         face: null,
       },
       word: WORK_CARD_WORDS.upNext,
+      presses:
+        proposal?.acts !== true || input.upNext.key === undefined
+          ? NO_PRESSES
+          : [
+              {
+                act: { kind: "command", command: { _tag: "dropUpNext", key: input.upNext.key } },
+                label: CREW_TASK_WORDS.dontStart,
+                does: CREW_TASK_WORDS.dontStartTip,
+                look: "secondary",
+                disabled: false,
+              },
+            ],
     };
   }
   // A start the Mate has to clear first (a dev service off main, the crew's last work in no

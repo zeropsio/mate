@@ -604,6 +604,11 @@ export const CrewUpNext = Schema.Struct({
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   draft: Schema.optionalKey(CrewRunDraftKey),
   behind: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * What *Don't start it* names (`dropUpNext`); absent where the start is a Board task's, which
+   * *Put back* gives back, and from an older Mate, which can't take any other off.
+   */
+  key: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewUpNext = typeof CrewUpNext.Type;
 
@@ -1212,10 +1217,14 @@ const crewCommandVariants = {
    */
   passStop: { ...runRef, login: TrimmedNonEmptyString },
   /**
-   * *Put back* on the crew's task up next: it waits no more. It names the Board task the person
-   * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
+   * The crew's start up next taken off: it waits no more. It names what the person saw up next: the
+   * Board task they *Put back* (`from.task`), or on *Don't start it* a start of no Board task
+   * (`CrewUpNext.key`); refused while none waits, or another one does.
    */
-  dropUpNext: { task: TrimmedNonEmptyString },
+  dropUpNext: {
+    task: Schema.optionalKey(TrimmedNonEmptyString),
+    key: Schema.optionalKey(TrimmedNonEmptyString),
+  },
   /**
    * The start waits on builders' copies that held work no Draft has (`CrewRunStarting.held`): the
    * Mate cleared them, and their trees go to the run's code again. Refused while none waits.

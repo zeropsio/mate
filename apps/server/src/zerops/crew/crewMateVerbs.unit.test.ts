@@ -96,6 +96,26 @@ it("CM69: A Mate's verb is the asking person's own press: telling the lead is Te
   expect(crewMatePress({ verb: "finish" }, person, null, []).kind).toBe("refused");
 });
 
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | if (crewRun === null && verb.verb === "stop" && upNext !== undefined) { → if (crewRun !== null && verb.verb === "stop" && upNext !== undefined) {
+it("CM-GETSRID: Asked by the person, a Mate takes off a crew's task that waits its turn and removes a crew that is not at work; a crew at work is refused with what to do first, and nobody's turn removes one; breaks: \"get rid of the crews\" ends in tools that fail, and the task runs anyway", () => {
+  const stop = crewMatePress({ verb: "stop" }, person, null, [], "1798736000000");
+  const remove = { verb: "removeCrew" } as const;
+  const rested = crewMatePress(remove, person, null, []);
+  expect([
+    stop.kind === "press" ? stop.press : stop.kind,
+    rested.kind === "press" ? rested.press : rested.kind,
+    crewMatePress(remove, person, "run-1", []).kind,
+    crewMatePress(remove, { kind: "crew", startedBy: ada }, null, []).kind,
+    crewMatePress(remove, null, null, []).kind,
+  ]).toEqual([
+    { _tag: "dropUpNext", key: "1798736000000" },
+    { _tag: "removeCrew" },
+    "refused",
+    "refused",
+    "refused",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | const asked = asks.find((ask) => ask.number === verb.piece); → const asked = asks.find((ask) => ask.number !== verb.piece);
 it("CM-MATEANSWER: The Mate answers a piece that asked it for its copy in the crew's own turn, as the answer press on that piece for whom the turn runs; a piece that asks it nothing is refused; breaks: the Mate's fix never reaches the builder, or it answers a question only the person may answer", () => {
   const crewTurn: TurnPrincipal = { kind: "crew", startedBy: ada };

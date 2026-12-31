@@ -54,7 +54,7 @@ import {
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewMemberKind, CrewProgress } from "@t3tools/contracts";
-import { PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -75,7 +75,6 @@ import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { MateFace, PersonAvatar } from "../primitives";
 import { FACE_GREY } from "../menuFace";
 import { NobodyRing } from "../primitives/PersonAvatar";
@@ -116,8 +115,15 @@ export interface CrewCardPresses {
     /** Brings the task's card into view in its conversation, where what waits is answered. */
     readonly onAnswer: (() => void) | null;
   } | null;
-  /** Put back on the task up next; `null` where it names no Board task to put back. */
-  readonly onPutBack: (() => void) | null;
+  /**
+   * Takes the task up next off: *Put back* on the Board's, *Don't start it* on any other; `null`
+   * where the Mate says neither.
+   */
+  readonly takesOff: {
+    readonly label: string;
+    readonly name: string;
+    readonly press: () => void;
+  } | null;
   /** *Ask <Mate> to fix it*, for a copy that could not be made. */
   readonly onFix: () => void;
   /** The press for what waits on the reader: where it is answered. */
@@ -485,9 +491,9 @@ export function CrewSection({
    */
   readonly lock: CrewLockRow | null;
   /**
-   * Remove crew beside Done while the crew is edited: whether it may be removed now
-   * (`crewRemovable`); `null` where the card offers no removal (a crew not made yet, whose line
-   * holds Cancel).
+   * Remove crew beside Edit: whether it may be removed now (`crewRemovable`), else it stands off
+   * and says why; `null` where the card offers no removal (a crew not made yet, whose line holds
+   * Cancel).
    */
   readonly removable: boolean | null;
   /** The last refusal at the crew, in its words. */
@@ -507,22 +513,13 @@ export function CrewSection({
   // A viewer who may not run the crew still reads what it does: its work takes the line, and why it
   // offers no press stands under its people.
   const reads = lock !== null && line.kind === "work";
-  // The heading's end: Edit at rest; Done, and Remove crew, while edited; Create crew and Cancel
-  // for a new one; nothing for a viewer who may not change it, or while Remove crew asks.
+  // The heading's end: Remove crew and Edit; Done while edited; Create crew and Cancel for a new
+  // one; nothing for a viewer who may not change it, or while Remove crew asks.
   const action =
     lock !== null || asking ? undefined : line.kind === "edit" ? (
-      <span className="flex items-center gap-2">
-        {/* Remove crew asks first, on the card's line. While the crew holds a task the line says why
-            it cannot go, in the press's place. */}
-        {removable === true ? (
-          <Button disabled={presses.busy} onClick={presses.onRemoveCrew} size="sm" variant="ghost">
-            {CREW_WORDS.removeCrew}
-          </Button>
-        ) : null}
-        <Button onClick={presses.onDone} size="sm">
-          {WORK_ENDED_WORD}
-        </Button>
-      </span>
+      <Button onClick={presses.onDone} size="sm">
+        {WORK_ENDED_WORD}
+      </Button>
     ) : line.kind === "create" ? (
       <CreatePresses
         missing={line.missing}
@@ -531,9 +528,12 @@ export function CrewSection({
         presses={presses}
       />
     ) : (
-      <Button onClick={presses.onEdit} size="sm" variant="ghost">
-        {CREW_WORDS.edit}
-      </Button>
+      <span className="flex items-center gap-1">
+        {removable === null ? null : <RemovePress presses={presses} removable={removable} />}
+        <Button onClick={presses.onEdit} size="sm" variant="ghost">
+          {CREW_WORDS.edit}
+        </Button>
+      </span>
     );
   // What a start waits for, and why a copy failed, stand whole: their line wraps for them. Edited or
   // made, it is the crew's own setting, which stands under the people it is about.
@@ -543,11 +543,6 @@ export function CrewSection({
       data-crew-line={line.kind}
     >
       {lock === null || reads ? <Line line={line} presses={presses} /> : <LockLine lock={lock} />}
-      {line.kind === "edit" && lock === null && removable === false ? (
-        <Text className="basis-full" data-crew-whole="" render={<span />} variant="description">
-          {CREW_WORDS.removeCrewOff}
-        </Text>
-      ) : null}
     </div>
   );
   return (
@@ -688,18 +683,18 @@ function Line({
       return (
         <Row
           control={
-            presses.onPutBack === null && line.need === null ? undefined : (
+            presses.takesOff === null && line.need === null ? undefined : (
               <>
-                {presses.onPutBack === null ? null : (
+                {presses.takesOff === null ? null : (
                   <Button
-                    aria-label={TAKEN_TASK_PRESSES.releaseName}
+                    aria-label={presses.takesOff.name}
                     className={line.need === null ? "-me-2.5" : undefined}
                     disabled={busy}
-                    onClick={presses.onPutBack}
+                    onClick={presses.takesOff.press}
                     size="sm"
                     variant="ghost"
                   >
-                    {TAKEN_TASK_PRESSES.release}
+                    {presses.takesOff.label}
                   </Button>
                 )}
                 <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
@@ -947,7 +942,30 @@ function WorkNeedPress({
   );
 }
 
-/** A press that cannot be pressed, with the tooltip that says why: its holder takes the pointer. */
+/** Remove crew, always there: it asks first, on the card's line, or says why it is off. */
+function RemovePress({
+  presses,
+  removable,
+}: {
+  readonly presses: CrewCardPresses;
+  readonly removable: boolean;
+}) {
+  return (
+    <Off tip={removable ? CREW_WORDS.removeCrew : CREW_WORDS.removeCrewOff}>
+      <Button
+        aria-label={CREW_WORDS.removeCrew}
+        disabled={presses.busy || !removable}
+        onClick={presses.onRemoveCrew}
+        size="icon-sm"
+        variant="ghost"
+      >
+        <Trash2Icon aria-hidden="true" />
+      </Button>
+    </Off>
+  );
+}
+
+/** A press that may be off, with the tooltip that says why: its holder takes the pointer. */
 function Off({ tip, children }: { readonly tip: string; readonly children: ReactNode }) {
   return (
     <Tooltip>

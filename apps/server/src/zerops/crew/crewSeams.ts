@@ -241,6 +241,8 @@ export type CrewMateVerb = (
   | { readonly verb: "stop" }
   | { readonly verb: "finish" }
   | { readonly verb: "startAgain" }
+  /** The crew taken off the Mate; its crewmates stay for the Mate's other crews. */
+  | { readonly verb: "removeCrew" }
   | { readonly verb: "read" }
   | {
       readonly verb: "change";

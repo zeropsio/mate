@@ -103,7 +103,7 @@ export default defineFlow(states, {
       {
         proposal: PROPOSALS.standing,
         pressed: true,
-        upNext: { crew: "Catalogue crew", behind: "Release notes crew" },
+        upNext: { crew: "Catalogue crew", behind: "Release notes crew", key: "1" },
       },
       { said: SAID.standing },
     ),

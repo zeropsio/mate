@@ -411,6 +411,7 @@ it.effect(
           "crew_answer",
           "crew_start_again",
           "crew_change",
+          "crew_remove",
         ]);
         expect(yield* policy.toolsFor({ threadId: CREW_THREAD, instanceId: INSTANCE })).toEqual([]);
         const [tell, stop, finish] = personTools;

@@ -1935,7 +1935,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
         }
         pieces={crew.reads === true ? READ_ALONG_PIECES : []}
         name={snapshot.crew?.name ?? ""}
-        removable={null}
+        removable={line.kind === "create" ? null : line.kind !== "work"}
         onFace={noop}
         onName={noop}
         onRemoveFace={undefined}
@@ -1978,7 +1978,10 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
                 onAnswer: noop,
               }
             : null,
-          onPutBack: snapshot.upNext === undefined ? null : noop,
+          takesOff:
+            snapshot.upNext === undefined
+              ? null
+              : { label: "Put back", name: "Put back on the Board", press: noop },
           onFix: noop,
           onNeed: noop,
           onEdit: noop,

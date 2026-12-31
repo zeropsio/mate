@@ -30,6 +30,7 @@ import {
   type TaskSeen,
 } from "./command.ts";
 import {
+  upNextKey,
   copyBeingRemoved,
   copyBusy,
   copyWaits,
@@ -269,14 +270,20 @@ export const upNextGoes = (b: Builder): void => {
 };
 
 /**
- * *Put back* on the crew's task up next: it waits no more, so no run starts for it when the crew's
- * turn comes, and the crew no longer holds its Board task. Only the task the person saw up next
- * goes: none waiting, or one for another task, is refused.
+ * *Put back* or *Don't start it* on the crew's task up next: it waits no more, so no run starts for
+ * it when the crew's turn comes, and the crew no longer holds its Board task. Only the task the
+ * person saw up next goes: none waiting, or another one, is refused.
  */
-const dropUpNext = (b: Builder, task: string): void => {
-  if (b.state.upNext?.press.from?.task !== task) {
-    throw wrongState("the crew has no such task up next");
-  }
+const dropUpNext = (
+  b: Builder,
+  seen: Extract<CrewCommand, { readonly _tag: "dropUpNext" }>,
+): void => {
+  const { upNext } = b.state;
+  const named =
+    seen.key === undefined
+      ? seen.task !== undefined && upNext?.press.from?.task === seen.task
+      : upNext !== null && upNextKey(upNext) === seen.key;
+  if (!named) throw wrongState("the crew has no such task up next");
   b.emit({ _tag: "UpNextUpdated", upNext: null });
 };
 
@@ -391,7 +398,7 @@ export const pressed = (
     case "stop":
       return stopRun(b, press.runId);
     case "dropUpNext":
-      return dropUpNext(b, press.task);
+      return dropUpNext(b, press);
     case "startAgain":
       return startAgain(b);
     case "finish":

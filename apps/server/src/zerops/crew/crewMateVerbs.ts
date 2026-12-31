@@ -1,8 +1,8 @@
 /**
  * crewMateVerbs — which press a Mate's verb on its own crew is, and whom it acts for.
  *
- * A Mate tells its crew's lead, stops its crew's run, finishes it or changes its crewmates only when the person asks it
- * to in conversation; starting a run stays the person's press on the crew-run card. So a verb acts
+ * A Mate tells its crew's lead, stops its crew's run, finishes it, changes its crewmates or removes a
+ * crew only when the person asks it to in conversation; starting a run stays the person's press on the crew-run card. So a verb acts
  * for the person whose own message runs the calling turn, as that person's press: the same
  * command, judged at the same door and decided the same way as their press on the crew's card. A
  * turn nobody at the keyboard asked for (a crew's report, another Mate's message, a task, a wake)
@@ -96,14 +96,15 @@ const relayed = (words: string): string =>
 
 /**
  * The press `verb` is when `asker` runs the calling turn (`turnPrincipalOf` of its run, `null`
- * when nothing runs there), `crewRun` is the run the crew is on or starting, if any, and `asks`
- * the pieces that wait for the Mate.
+ * when nothing runs there), `crewRun` is the run the crew is on or starting, if any, `asks` the
+ * pieces that wait for the Mate, and `upNext` what takes the crew's waiting start off, if one waits.
  */
 export const crewMatePress = (
   verb: CrewMateVerb,
   asker: CrewPressPrincipal | null,
   crewRun: string | null,
   asks: ReadonlyArray<CrewMateAsk>,
+  upNext?: string,
 ): CrewMatePress => {
   if (verb.verb === "read") return { kind: "read" };
   if (verb.verb === "answer") return mateAnswer(verb, asker, asks);
@@ -125,6 +126,18 @@ export const crewMatePress = (
   switch (verb.verb) {
     case "change":
       return { kind: "change", change: verb, as: asker };
+    case "removeCrew":
+      return crewRun === null
+        ? {
+            kind: "press",
+            press: { _tag: "removeCrew" },
+            as: asker,
+            done: "The crew is gone, and so is a task of its that waited its turn.",
+          }
+        : {
+            kind: "refused",
+            text: "The crew is at work. Stop its run first with crew_stop_run, if the person wants that too, then remove it.",
+          };
     case "tell":
       return {
         kind: "press",
@@ -137,6 +150,14 @@ export const crewMatePress = (
       };
     case "stop":
     case "finish":
+      if (crewRun === null && verb.verb === "stop" && upNext !== undefined) {
+        return {
+          kind: "press",
+          press: { _tag: "dropUpNext", key: upNext },
+          as: asker,
+          done: "The crew's task no longer waits its turn: nothing starts for it. Its card can start it again.",
+        };
+      }
       if (crewRun === null) {
         return {
           kind: "refused",

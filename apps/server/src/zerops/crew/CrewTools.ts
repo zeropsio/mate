@@ -101,7 +101,8 @@ type CrewMateToolName =
   | "crew_read_plan"
   | "crew_answer"
   | "crew_start_again"
-  | "crew_change";
+  | "crew_change"
+  | "crew_remove";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,
@@ -677,7 +678,7 @@ const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
 
 const stopRun: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_stop_run",
-  description: `Stop your crew's run, as the person's Stop on the crew's card does. ${ONLY_WHEN_ASKED} The crew's report comes to the conversation that started the run. ${GOES_ON}`,
+  description: `Stop your crew's run, as the person's Stop on the crew's card does, or take a crew's task off that waits its turn behind another of your crews: name that crew. ${ONLY_WHEN_ASKED} The crew's report comes to the conversation that started the run. ${GOES_ON}`,
   input: CrewNamedInput,
   verb: (input) => ({ verb: "stop", ...crewNamed(input) }),
 };
@@ -775,6 +776,17 @@ const change: CrewMateToolDefinition<typeof ChangeInput.Type> = {
   }),
 };
 
+const removeCrew: CrewMateToolDefinition<{ readonly crew: string }> = {
+  name: "crew_remove",
+  description: `Remove one of your crews, as the person's Remove crew does: the crew and its brief go, crewmates another of your crews has stay, and a task of its that waits its turn never starts. ${ONLY_WHEN_ASKED} One at work is refused: stop it first when the person wants that. One whose copies hold work that is not in yet is refused with whose: tell the person, never land or drop that work for this.`,
+  input: Schema.Struct({
+    crew: TrimmedNonEmptyString.annotate({
+      description: "The crew to remove, by its name as its card and its messages say it.",
+    }),
+  }),
+  verb: ({ crew }) => ({ verb: "removeCrew", crew }),
+};
+
 /** A Mate's tool bound to its host and the thread that calls it. */
 type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
 
@@ -803,6 +815,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(answer),
   prepareMate(startAgain),
   prepareMate(change),
+  prepareMate(removeCrew),
 ];
 
 /** The Mate's own verbs on its crew, for a person's thread. */
