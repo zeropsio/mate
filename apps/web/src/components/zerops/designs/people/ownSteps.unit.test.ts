@@ -1255,7 +1255,7 @@ it("PPL-CHOSENBYIDS: Ana picks two boxes, recolours them and takes it back; Ben 
   expect(picked.kind === "nodes" ? picked.nodes : []).toEqual([boxes(ana.store)[1]]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | { tree: treeOf(was), ids: before.get(editingText.screen)?.ids }, → { tree: treeOf(was), ids: undefined },
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ? nowOrder[nowIds.indexOf(editingText.element)] → ? nowOrder[nowIds.indexOf(editingText.element) + 1]
 it("PPL-TYPINGBYIDS: Ana writes in the second of three equal lines and Ben deletes it: her field is on a line that is gone, and her words go into no other line; breaks: her field, and the save of her words, slide onto the line after it, somebody else's", async () => {
   const LINES = `<title>Home</title>\n<body>\n  <p>Same words</p>\n  <p>Same words</p>\n  <p>Same words</p>\n</body>\n`;
   const mates = designMates({ [HOME]: LINES }, ["juno", "mira"], {
