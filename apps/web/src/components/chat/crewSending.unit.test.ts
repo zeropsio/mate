@@ -54,7 +54,7 @@ it("CD-SENDINGHELD: Words the crew took stand until the crew's own copy of them 
   expect(words([...before, item("m3", "Other"), item("m4", "Fix the footer")])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/crewSending.ts | withoutAttachmentLabels(text).replace → text.replace
+// witness: apps/web/src/components/chat/crewSending.ts | spaced(withoutAttachmentLabels(text)) → spaced(text)
 it("CD-SENDINGPICTURE: A message with a picture gives way to the crew's copy of it also where its picture has another number there; breaks: the same words stand twice until the page is reloaded", () => {
   const thread = ref("picture");
   const send = press(thread, "Like this:\n[Picture 1]\nbut blue", []);
@@ -62,6 +62,14 @@ it("CD-SENDINGPICTURE: A message with a picture gives way to the crew's copy of 
   const drawn = item("m1", "Earlier:\n[Picture 1]\n\nLike this:\n[Picture 2]\nbut blue");
   expect(crewSendingOf(thread, [])).toHaveLength(1);
   expect(crewSendingOf(thread, [drawn])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/crewSending.ts | plain(message.text) === "" ? spaced : plain → plain
+it("CD-SENDINGWORDLESS: A message that is only a picture stands until the crew's copy of it is drawn, not until any other message is; breaks: a colleague's message takes the picture off the screen while it is sent again", () => {
+  const thread = ref("wordless");
+  press(thread, "[Picture 1]", []);
+  expect(crewSendingOf(thread, [item("m1", "Another device's words")])).toHaveLength(1);
+  expect(crewSendingOf(thread, [item("m1", "[Picture 1]")])).toEqual([]);
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text

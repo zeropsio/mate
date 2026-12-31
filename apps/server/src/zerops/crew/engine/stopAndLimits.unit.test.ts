@@ -729,7 +729,7 @@ it("CD-OWNPICTURE: Each message of a turn keeps its own picture under its own wo
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | card: withSaid(sent.card, along), → card: sent.card,
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | card: withSaid(sent.card, older, newer), → card: sent.card,
 it("CD-CARDSAID: A card of the crew's holds a person's words that go with it apart, without the lines that stand for their pictures, and none of the crew's own orders to its agent; breaks: 'carry on with your piece' stands in the conversation as somebody's message, or the person's words are gone from it", () => {
   const opened = () => {
     const w = new CrewWorld();
@@ -765,6 +765,14 @@ it("CD-CARDSAID: A card of the crew's holds a person's words that go with it apa
   changed.end("backend", { kind: "stopped", by: { kind: "engine" } });
   const waits = changed.state.members.backend!.kept?.find((each) => each.said === "person");
   expect(waits?.wrote).toEqual(blue);
+
+  // Words that waited are older than the message: the card has them in the order its agent reads.
+  const waited = opened();
+  owed(waited, { kept: [{ taskId: null, text: "Make it red", said: "person" }] });
+  waited.apply(home(writer("backend", { job: "Owns the pages too." })));
+  waited.press({ _tag: "message", handle: "backend", text: "No, blue", attachments: [] });
+  expect(said(waited)?.text).toBe("Make it red\n\nNo, blue");
+  expect(sends(waited, "backend").at(-1)!.text).toMatch(/Make it red[^]*No, blue/u);
 
   const goesOn = (kept: ReadonlyArray<KeptWords>) => {
     const w = atWork();

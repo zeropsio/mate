@@ -208,20 +208,17 @@ const saidIn = (
   };
 };
 
-/** The card with the person's kept words that go with its turn, after those it brings itself. */
-const withSaid = (card: CrewCard | null, along: ReadonlyArray<KeptWords>): CrewCard | null => {
-  const kept = along.filter(({ said }) => said === "person");
-  if (card === null || kept.length === 0) return card;
-  const more = saidIn(kept);
-  const { text, pictures, files } = card.said ?? { text: "", pictures: 0, files: 0 };
-  return {
-    ...card,
-    said: {
-      text: [text, more.text].filter((words) => words !== "").join("\n\n"),
-      pictures: pictures + more.pictures,
-      files: files + more.files,
-    },
-  };
+/** The card with the person's words that go with its turn, in the order its agent reads them. */
+const withSaid = (
+  card: CrewCard | null,
+  older: ReadonlyArray<KeptWords>,
+  newer: ReadonlyArray<KeptWords>,
+): CrewCard | null => {
+  if (card === null || ![...older, ...newer].some(({ said }) => said === "person")) return card;
+  const own = card.said === undefined ? [] : [{ text: "", wrote: card.said }];
+  const persons = (words: ReadonlyArray<KeptWords>) =>
+    words.filter(({ said }) => said === "person");
+  return { ...card, said: saidIn([...persons(older), ...own, ...persons(newer)]) };
 };
 
 /** Turns that bring somebody's words: a message, an answer, a run's goal. */
@@ -547,7 +544,8 @@ export const sendTurn = (
           (words) => (words.said === "person" || words.said === "goal") && !since.includes(words),
         )
       : [];
-  const told = inOne([...older, own, ...along.filter((words) => !older.includes(words))]);
+  const newer = along.filter((words) => !older.includes(words));
+  const told = inOne([...older, own, ...newer]);
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;
     b.emit({
@@ -571,7 +569,7 @@ export const sendTurn = (
     {
       _tag: "Send",
       text: told.text,
-      card: withSaid(sent.card, along),
+      card: withSaid(sent.card, older, newer),
       principal,
       ...(told.attachments.length === 0 ? {} : { attachments: told.attachments }),
       ...(along.length === 0 || sent.card !== null || principal.kind !== "person" ? {} : { own }),

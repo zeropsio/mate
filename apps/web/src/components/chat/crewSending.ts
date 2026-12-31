@@ -88,8 +88,10 @@ export function beginCrewSending(
   };
 }
 
+const spaced = (text: string) => text.replace(/\s+/gu, " ").trim();
+
 /** Its words alone: a picture's label is numbered again where its message is joined with another. */
-const plain = (text: string) => withoutAttachmentLabels(text).replace(/\s+/gu, " ").trim();
+const plain = (text: string) => spaced(withoutAttachmentLabels(text));
 
 /**
  * Whether the conversation draws it: its own words, after what stood there at the press, alone, in
@@ -97,13 +99,15 @@ const plain = (text: string) => withoutAttachmentLabels(text).replace(/\s+/gu, "
  * it minutes later (a builder's copy is made first) and other messages come meanwhile.
  */
 function isDrawn({ message, before }: CrewSending, drawn: ReadonlyArray<Drawn>): boolean {
-  const words = plain(message.text);
+  // A message of pictures alone has no words: its labels stand for it.
+  const read = plain(message.text) === "" ? spaced : plain;
+  const words = read(message.text);
   const last = drawn.findLastIndex(({ id }) => before.has(id));
   return drawn
     .slice(last + 1)
     .some(
       ({ role, text, crewCard }) =>
-        role === "user" && plain(`${text}\n${crewCard?.why ?? ""}`).includes(words),
+        role === "user" && read(`${text}\n${crewCard?.why ?? ""}`).includes(words),
     );
 }
 
