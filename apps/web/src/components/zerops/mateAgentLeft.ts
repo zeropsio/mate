@@ -12,6 +12,7 @@ import { agentPlanLeft, useAgentLimitClock } from "~/components/chat/agentUsageL
 import { useThreadShell } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 
 /**
@@ -45,6 +46,7 @@ export function useMateAgentLeft(
   const clock = useAgentLimitClock();
   const limitsOf = useAccountLimits();
   const agentAuth = useZeropsAgentAuth(environmentId);
+  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const providers = environment?.serverConfig?.providers ?? [];
   const instance = main?.modelSelection.instanceId;
   const provider =
@@ -52,7 +54,11 @@ export function useMateAgentLeft(
     providers.find(({ auth }) => auth.status === "authenticated" && auth.email !== undefined);
   if (provider === undefined) return undefined;
   const entry = { instanceId: provider.instanceId, driverKind: provider.driver };
-  const signIn = resolveZeropsProviderAvailability({ entries: [entry], agentAuth });
+  const signIn = resolveZeropsProviderAvailability({
+    entries: [entry],
+    agentAuth,
+    viewerSubject,
+  });
   if (signIn?.get(provider.instanceId)?.kind === "needs-sign-in") return SIGN_IN_WORDS.needs;
   const limits = limitsOf(provider);
   return limits === undefined || limits === "unreadable"

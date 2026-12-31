@@ -52,7 +52,7 @@ import {
   NEVER_RESUMED,
   ROTATED_TOO_OFTEN,
   type Builder,
-  crewAs,
+  crewFor,
   userOf,
   withAsker,
   dispatchPrincipal,
@@ -139,7 +139,7 @@ export const deliver = (
 ): EffectId => {
   const principal =
     command._tag === "Stop" && record.principal.kind === "person"
-      ? crewAs(record.principal.subject)
+      ? crewFor(record.principal)
       : record.principal;
   const effectId = b.effect(
     {

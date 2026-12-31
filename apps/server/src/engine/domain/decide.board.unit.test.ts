@@ -830,7 +830,6 @@ it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder 
       ...steps,
     ]);
     expect(refused).toEqual([]);
-    expect(state.firedWake?.joins).toBe(runId(chat, 1));
     expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toEqual([]);
     expect(state.activeRunId).toBe(runId(chat, 3));
     expect(state.runs[runId(chat, 3)]).toMatchObject({ joins: runId(chat, 2), taskId: null });

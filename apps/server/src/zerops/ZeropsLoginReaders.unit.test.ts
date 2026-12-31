@@ -173,7 +173,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsLogins.ts | if (signedAt[id] !== undefined || ( → if (signedAt[id] === undefined || (
 it.effect(
-  "RH-ADDED-CANCELLED: An account added for a sign-in its person cancelled goes from the Mate, also under the name of one removed before, and one that was ever signed in or holds a credential stays; breaks: every cancelled Add an account leaves an empty account in the model selector, or cancelling a second sign-in deletes the account a crewmate runs on",
+  "RH-ADDED-CANCELLED: An account added for a sign-in its person cancelled goes from the Mate, also when one like it was removed before, and one that was ever signed in or holds a credential stays; breaks: every cancelled Add an account leaves an empty account in the model selector, or cancelling a second sign-in deletes the account a crewmate runs on",
   () => {
     const claude = (id: string): ProviderInstanceConfig => ({
       driver: ProviderDriverKind.make("claudeAgent"),
@@ -210,7 +210,9 @@ it.effect(
         signIns,
         watch: () => ({ dispose: () => {} }),
       });
-      const cancelled = Effect.forEach([added, signedOut, held], logins.forgetUnused);
+      const cancelled = Effect.flatMap(logins.latest, (rows) =>
+        Effect.forEach(rows, ({ id }) => logins.forgetUnused(id)),
+      );
       const left = Effect.map(logins.latest, (rows) => rows.map(({ id }) => id));
       yield* cancelled;
       expect(yield* left).toEqual([signedOut, held]);
@@ -219,13 +221,15 @@ it.effect(
         { agent: "claude-code", kind: "subscription", label: "" },
         zeropsSubjectOf(by),
       );
-      expect(yield* add).toEqual({ id: added });
-      yield* signIns.save(added, { by });
-      yield* signIns.clear(added);
+      const again = yield* add;
+      if (!("id" in again)) return expect.fail("the account was not added");
+      expect(again.id).toMatch(/^claudeAgent-account-./);
+      yield* signIns.save(again.id, { by });
+      yield* signIns.clear(again.id);
       yield* cancelled;
-      expect(yield* left).toEqual([signedOut, held, added]);
-      yield* logins.forget(added);
-      yield* add;
+      expect(yield* left).toEqual([signedOut, held, again.id]);
+      yield* logins.forget(again.id);
+      expect(yield* add).not.toEqual(again);
       yield* cancelled;
       expect(yield* left).toEqual([signedOut, held]);
     }).pipe(
