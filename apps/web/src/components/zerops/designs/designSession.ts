@@ -14,7 +14,8 @@ import { createContext, createElement, useContext, useMemo, type ReactNode } fro
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import { twinsOf, withTwinWords } from "./canvas/twins";
-import { assetsNamed, picturesComing } from "./canvas/picturesComing";
+import { picturesComing } from "./canvas/picturesComing";
+import { standInFor } from "./photo/photoFile.logic";
 import { useShallow } from "zustand/react/shallow";
 
 import type {
@@ -721,8 +722,9 @@ export interface DesignSessionState {
   readonly assetsComing: ReadonlySet<string>;
   /**
    * Pictures another's step put in the place of one the page drew, coming with their save: each by
-   * the one it replaced, drawn meanwhile (`picturesComing`), never an empty box. Ends as its file
-   * comes, as a save comes without it, or after `COMING_MS`.
+   * what the one it replaced was drawn as, drawn meanwhile (`picturesComing`), never an empty box.
+   * Ends as its file comes, or after `COMING_MS`. Not on a save of the page: a save that does not
+   * hold the step that named it (the colleague's own, a third person's) comes all the same.
    */
   readonly standIns: ReadonlyMap<string, string>;
   /** Screen files in their order on the canvas. */
@@ -2127,8 +2129,8 @@ export function createDesignSession(
   } | null = null;
   /**
    * Files a page names that another's step brought before their save (`picturesComing`), each until
-   * it comes, a save comes without it, or `COMING_MS`: then a page still naming it says it did not
-   * load, as there is nothing more to wait for.
+   * it comes or `COMING_MS`: then a page still naming it says it did not load, as there is nothing
+   * more to wait for.
    */
   const comingUntil = new Map<string, ReturnType<typeof setTimeout>>();
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
@@ -3559,7 +3561,11 @@ export function createDesignSession(
       after: string,
       assets: DesignSource["assets"],
     ) => {
-      const { coming, standIns } = picturesComing(before, after, (file) => assets.has(file));
+      const held = (file: string) => assets.has(file);
+      // What a picture is drawn as now: itself, the one standing in for it, a photo's older state.
+      const drawnAs = (file: string) =>
+        held(file) ? file : (get().standIns.get(file) ?? standInFor(file, assets.keys()));
+      const { coming, standIns } = picturesComing(before, after, held, drawnAs);
       if (coming.length === 0) return;
       const state = get();
       const nextComing = new Set(state.assetsComing);
@@ -4621,9 +4627,6 @@ export function createDesignSession(
               }
           const made = pageMade.get(file);
           showMake(file, text);
-          // A save came with this page: what it names and did not bring is not coming any more.
-          if (text?.by === "project" && now !== null && comingUntil.size > 0)
-            endComing(assetsNamed(now).filter((one) => !next.assets.has(one)));
           if ((was?.text ?? null) === now) continue;
           // Another make under its name, heard in the same read as the page's going: the page the
           // person worked on is gone, as if seen gone first: its Mate says another make stands.

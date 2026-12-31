@@ -27,13 +27,15 @@ export function assetsNamed(text: string): ReadonlyArray<string> {
 
 /**
  * What a page's change from `before` to `after` brings that `held` does not hold: the files coming,
- * and for each that took the place of one held, at the same place among the page's pictures, that
- * one to draw meanwhile.
+ * and for each that took the place of one drawn, at the same place among the page's pictures, what
+ * that one was drawn as (`drawnAs`: itself where held, else what stood in for it), to draw meanwhile:
+ * a picture replaced twice before the first came carries on as the one drawn.
  */
 export function picturesComing(
   before: string | null,
   after: string,
   held: (file: string) => boolean,
+  drawnAs: (file: string) => string | null = (file) => (held(file) ? file : null),
 ): { readonly coming: ReadonlyArray<string>; readonly standIns: ReadonlyMap<string, string> } {
   const was = before === null ? [] : assetsNamed(before);
   const now = assetsNamed(after);
@@ -42,7 +44,8 @@ export function picturesComing(
   if (was.length === now.length)
     for (const [at, file] of now.entries()) {
       const old = was[at]!;
-      if (old !== file && coming.includes(file) && held(old)) standIns.set(file, old);
+      const drawn = old === file || !coming.includes(file) ? null : drawnAs(old);
+      if (drawn !== null) standIns.set(file, drawn);
     }
   return { coming, standIns };
 }
