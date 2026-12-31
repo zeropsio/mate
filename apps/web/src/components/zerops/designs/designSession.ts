@@ -14,6 +14,7 @@ import { createContext, createElement, useContext, useMemo, type ReactNode } fro
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import { twinsOf, withTwinWords } from "./canvas/twins";
+import { assetsNamed, picturesComing } from "./canvas/picturesComing";
 import { useShallow } from "zustand/react/shallow";
 
 import type {
@@ -718,6 +719,12 @@ export interface DesignSessionState {
    * a page that names one before the list says so waits for it, never "did not load".
    */
   readonly assetsComing: ReadonlySet<string>;
+  /**
+   * Pictures another's step put in the place of one the page drew, coming with their save: each by
+   * the one it replaced, drawn meanwhile (`picturesComing`), never an empty box. Ends as its file
+   * comes, as a save comes without it, or after `COMING_MS`.
+   */
+  readonly standIns: ReadonlyMap<string, string>;
   /** Screen files in their order on the canvas. */
   readonly screens: ReadonlyArray<string>;
   readonly manifest: DesignManifest;
@@ -1542,6 +1549,12 @@ const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
 const NO_MAKING: ReadonlyArray<MakingBox> = [];
 const NO_UNPLACED_HANDS: ReadonlyArray<DesignHand> = [];
+const NO_STAND_INS: ReadonlyMap<string, string> = new Map();
+/**
+ * The longest a page waits for a picture another's step named before its save brought its file: the
+ * save comes a second or two after the step, a retried one within a minute.
+ */
+const COMING_MS = 60_000;
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
@@ -2112,6 +2125,12 @@ export function createDesignSession(
     readonly theme: string | null;
     readonly value: string;
   } | null = null;
+  /**
+   * Files a page names that another's step brought before their save (`picturesComing`), each until
+   * it comes, a save comes without it, or `COMING_MS`: then a page still naming it says it did not
+   * load, as there is nothing more to wait for.
+   */
+  const comingUntil = new Map<string, ReturnType<typeof setTimeout>>();
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
   /** The pages agents are writing, as the source tells them (`DesignSource.writing`). */
@@ -3523,6 +3542,40 @@ export function createDesignSession(
       pending.some(({ step }) => step.file === file) ||
       [...heard.values()].some(({ step }) => step.file === file) ||
       work.holds(file);
+    const endComing = (files: Iterable<string>) => {
+      const state = get();
+      const coming = new Set(state.assetsComing);
+      const standIns = new Map(state.standIns);
+      for (const file of files) {
+        clearTimeout(comingUntil.get(file));
+        comingUntil.delete(file);
+        coming.delete(file);
+        standIns.delete(file);
+      }
+      set({ assetsComing: coming, standIns });
+    };
+    const heardPictures = (
+      before: string | null,
+      after: string,
+      assets: DesignSource["assets"],
+    ) => {
+      const { coming, standIns } = picturesComing(before, after, (file) => assets.has(file));
+      if (coming.length === 0) return;
+      const state = get();
+      const nextComing = new Set(state.assetsComing);
+      const nextStandIns = new Map(state.standIns);
+      for (const file of coming) {
+        nextComing.add(file);
+        const stand = standIns.get(file);
+        if (stand !== undefined) nextStandIns.set(file, stand);
+        clearTimeout(comingUntil.get(file));
+        comingUntil.set(
+          file,
+          setTimeout(() => endComing([file]), COMING_MS),
+        );
+      }
+      set({ assetsComing: nextComing, standIns: nextStandIns });
+    };
     /**
      * The pictures as the pages being written, the files and the person's work stand now; true
      * where what is shown changed. A picture begins with its call's first words of a page the
@@ -4359,6 +4412,7 @@ export function createDesignSession(
       files: new Map(),
       assets: source.assets,
       assetsComing: new Set(),
+      standIns: NO_STAND_INS,
       screens: [],
       manifest: readManifest(null),
       places: new Map(),
@@ -4445,6 +4499,8 @@ export function createDesignSession(
         clearTimeout(pictureTimer);
         for (const held of picturing.values()) held.release();
         picturing.clear();
+        for (const timer of comingUntil.values()) clearTimeout(timer);
+        comingUntil.clear();
       },
       hearMates: (mates) => {
         matesTold = mates;
@@ -4509,9 +4565,18 @@ export function createDesignSession(
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) {
           const coming = [...get().assetsComing].filter((file) => !next.assets.has(file));
+          for (const file of comingUntil.keys())
+            if (next.assets.has(file)) {
+              clearTimeout(comingUntil.get(file));
+              comingUntil.delete(file);
+            }
+          const standIns = [...get().standIns].filter(([file]) => !next.assets.has(file));
           set({
             assets: next.assets,
             ...(coming.length === get().assetsComing.size ? {} : { assetsComing: new Set(coming) }),
+            ...(standIns.length === get().standIns.size
+              ? {}
+              : { standIns: standIns.length === 0 ? NO_STAND_INS : new Map(standIns) }),
           });
         }
         const changes: DesignChange["files"][number][] = [];
@@ -4556,6 +4621,9 @@ export function createDesignSession(
               }
           const made = pageMade.get(file);
           showMake(file, text);
+          // A save came with this page: what it names and did not bring is not coming any more.
+          if (text?.by === "project" && now !== null && comingUntil.size > 0)
+            endComing(assetsNamed(now).filter((one) => !next.assets.has(one)));
           if ((was?.text ?? null) === now) continue;
           // Another make under its name, heard in the same read as the page's going: the page the
           // person worked on is gone, as if seen gone first: its Mate says another make stands.
@@ -4574,6 +4642,8 @@ export function createDesignSession(
           if ((shown.get(file)?.text ?? null) === now || (themself && text?.back === undefined))
             continue;
           changes.push({ file, before: was?.text ?? null, after: now });
+          if (now !== null && text?.by !== "project")
+            heardPictures(was?.text ?? null, now, next.assets);
           // A page a running turn drew that had landed before this canvas read the design (it
           // opened on it): drawn in all the same, once in this window (`drawnHereOnce`). A page
           // only written lately, by a turn that ended, stands as it is.

@@ -59,7 +59,8 @@ export function useComposeInputs(source: DesignSource) {
   // Its pictures and fonts as its session holds them, like its files: one put into the design is
   // drawn once the session knows it, and a page loads each from the address the Mate gave last.
   const assets = useDesignSession((s) => s.assets);
-  const assetUrl = useMemo(() => drawnFrom(assets), [assets]);
+  const standIns = useDesignSession((s) => s.standIns);
+  const assetUrl = useMemo(() => drawnFrom(assets, standIns), [assets, standIns]);
   const ownKey = useMemo(() => revisionsOf(assets), [assets]);
   // Its library's components and variables, read as they stand: a change there redraws here.
   const libraryFiles = source.library?.files;
@@ -93,18 +94,20 @@ export function useComposeInputs(source: DesignSource) {
 }
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
+const NO_STAND_INS: ReadonlyMap<string, string> = new Map();
 
 /**
- * A page's pictures and fonts as it draws them: from the address the Mate gave last; a photo's
- * state not here yet as the one that stood before it (`standInFor`), never a blank.
+ * A page's pictures and fonts as it draws them: from the address the Mate gave last; a picture
+ * not here yet as the one that stood in its place before it, another's put in coming with their
+ * save (`standIns`), a photo's state (`standInFor`), never a blank.
  */
 const drawnFrom =
-  (assets: DesignSource["assets"]) =>
+  (assets: DesignSource["assets"], standIns: ReadonlyMap<string, string> = NO_STAND_INS) =>
   (reference: string): string | null => {
     const file = reference.replace(/^\.\//u, "");
     const own = assets.get(file);
     if (own !== undefined) return own.url;
-    const stand = standInFor(file, assets.keys());
+    const stand = standIns.get(file) ?? standInFor(file, assets.keys());
     return stand === null ? null : (assets.get(stand)?.url ?? null);
   };
 
