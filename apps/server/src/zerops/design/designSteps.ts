@@ -91,7 +91,7 @@ export function idsAfter(
     );
   }
   const count = idsOf(after, "count").size;
-  const put = applyOps(file, before.text, before.ids, ops);
+  const put = applyOps(file, before.text, before.ids, ops, stamp);
   if (put.text === after || put.ids.size === count) return put.ids;
   // Ops that do not give the page as written (their fold lost some of them): its elements are
   // called as the step's diff calls them, by ids it or an earlier step makes, never by ids of

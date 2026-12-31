@@ -4340,21 +4340,27 @@ function foldPage(
   };
 }
 
+/** A step made now: later than every step a page holds. */
+const MADE_NOW = { seat: "", clock: Number.MAX_SAFE_INTEGER };
+
 /**
  * Ops put on a page or component as it stands, with the ids of its elements: what each names
- * found by its id, never by likeness. One step's ops, in their order.
+ * found by its id, never by likeness. One step's ops, in their order, as the step `stamp` (by
+ * default one made now): a thing it puts in after another goes before what later steps put in
+ * there and after what earlier ones did, so a step's own stamp puts it where its maker saw it.
  */
 export function applyOps(
   file: string,
   text: string,
   ids: IdMap,
   ops: ReadonlyArray<Op>,
+  stamp: { readonly seat: string; readonly clock: number } = MADE_NOW,
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<Op>;
 } {
-  return pageNow(file, { text, ids }, [{ seat: "", clock: 0, file, ops }]);
+  return pageNow(file, { text, ids }, [{ seat: stamp.seat, clock: stamp.clock, file, ops }]);
 }
 
 /**
@@ -6703,7 +6709,7 @@ function pageOps(
 ): FileOps {
   const meant = meaningOf(after);
   const first = diffPage(before, after, stamp);
-  const put = applyOps(file, before.text, before.ids, first.ops);
+  const put = applyOps(file, before.text, before.ids, first.ops, stamp);
   if (meaningOf(put.text) === meant) return first.ops;
   const now = readScreen(after);
   const meaningAt = (text: string, tree: ScreenTree, node: NodeId) => {
@@ -6780,7 +6786,7 @@ function pageOps(
   if (anew.size === 0) anew = new Set([now.body]);
   for (let round = 0; ; round++) {
     const tried = diffPage(before, after, stamp, anew);
-    const put = applyOps(file, before.text, before.ids, tried.ops);
+    const put = applyOps(file, before.text, before.ids, tried.ops, stamp);
     if (meaningOf(put.text) === meant) return tried.ops;
     if (anew.has(now.body)) break;
     if (round >= ROUNDS_ANEW) {

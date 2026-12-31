@@ -762,3 +762,93 @@ it.live(
     }).pipe(Effect.provide(layer)),
   180_000,
 );
+
+/** A page of four parts, as an agent makes one. */
+const SITE = page(
+  `<header data-name="Header" class="p-4"><p>Our line</p></header>\n<section data-name="Intro" class="p-8"><p>Welcome aboard</p></section>\n<section data-name="Find us" class="p-8"><h2>Find us</h2><p>By the harbour</p></section>\n<footer data-name="Footer" class="p-4"><p>Open daily</p></footer>\n`,
+);
+
+/**
+ * A conversation makes a page in its first turn; Ana and Ben add lines to it; in its second turn it
+ * reads the page and Edits one section in before the footer. `order`: the watch takes the edit
+ * before the call's end, or the call ends first. The step it is taken as, by its ops' kinds.
+ */
+const smallEdit = (order: "watch" | "end") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const dir = `${mate.ws}/app-designs/.drawing/cA/design/shop`;
+    const ended = (c: string) => mate.say({ type: "turn.completed", threadId: c, payload: {} });
+    yield* mate.words("cA", "Make the page in app-designs/design/shop please");
+    yield* fs.writeFileString(`${dir}/home.html`, SITE);
+    yield* mate.call(
+      "cA",
+      "w1",
+      "Bash",
+      "command_execution",
+      { command: `cat > ${dir}/home.html` },
+      true,
+    );
+    yield* ended("cA");
+    yield* mate.toldHome((text) => text.includes("Welcome aboard"));
+    for (const line of ["Ana's line", "Ben's line"]) {
+      yield* mate.act((text) => text.replace("</body>", `<p class="w-fit">${line}</p>\n</body>`));
+      yield* mate.toldHome((text) => text.includes(line));
+    }
+    yield* Effect.sleep("1500 millis");
+    // What people were told of the first turn's page, written over the one Ana began with.
+    const toldBefore = mate.clashed.length;
+    yield* mate.words("cA", "Add a section Good to know before the footer");
+    yield* mate.call("cA", "r1", "Read", "file_read", { file_path: `${dir}/home.html` }, true);
+    const held = yield* fs.readFileString(`${dir}/home.html`);
+    yield* fs.writeFileString(
+      `${dir}/home.html`,
+      held.replace(
+        "\n<footer",
+        '\n<section data-name="Good to know" class="p-8"><p>Dogs welcome</p></section>\n<footer',
+      ),
+    );
+    if (order === "watch") yield* Effect.sleep("1500 millis");
+    yield* mate.call(
+      "cA",
+      "e1",
+      "Edit",
+      "file_change",
+      {
+        file_path: `${dir}/home.html`,
+        old_string: "\n<footer",
+        new_string: "\n<section>\n<footer",
+      },
+      true,
+    );
+    yield* Effect.sleep("2000 millis");
+    const record = JSON.parse(
+      yield* fs.readFileString(`${mate.ws}/state/design-records/shop.json`),
+    ) as {
+      readonly mine: ReadonlyArray<{
+        readonly step: {
+          readonly seat: string;
+          readonly file: string;
+          readonly ops: ReadonlyArray<{ readonly op: string }>;
+          readonly saw?: unknown;
+        };
+      }>;
+    };
+    const last = record.mine.findLast(({ step }) => step.file === "home.html")!.step;
+    return {
+      ops: last.ops.map(({ op }) => op),
+      anew: last.saw !== undefined,
+      told: mate.clashed.length - toldBefore,
+    };
+  }).pipe(Effect.scoped);
+
+// witness: packages/shared/src/design/ops.ts |   const put = applyOps(file, before.text, before.ids, first.ops, stamp); →   const put = applyOps(file, before.text, before.ids, first.ops, { seat: "", clock: 0 });
+it.live(
+  "DG-SMALLCHANGE: A conversation makes a page in its first turn; Ana and Ben add lines to it; in its second turn it reads the page and Edits one section in before the footer: the step is that one section put in, nothing of the page said anew, every other part keeping its id, nobody told of anything; whether the watch takes the edit before the call's end or not; breaks: every part of the page is deleted and put in anew under new ids, and people are told their lines were deleted though they stand",
+  () =>
+    Effect.gen(function* () {
+      const small = { ops: ["insert"], anew: false, told: 0 };
+      assert.deepStrictEqual([yield* smallEdit("watch"), yield* smallEdit("end")], [small, small]);
+    }).pipe(Effect.provide(layer)),
+  120_000,
+);
