@@ -1,10 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
-import type { ScreenEdit } from "@t3tools/shared/design/edit";
+import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
-
-import type { NodeId } from "@t3tools/shared/design/model";
 
 import { chosenIn, createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
@@ -175,7 +173,7 @@ it("CNV-TWINMADE: What a person makes beside an identical twin is what stands ch
     const was = new Map(before);
     const applied = store.getState().edit(HOME, make(store))!;
     // What is new, by the ids it stands with; what stands inside one of them comes with it.
-    const all = standing(store).flatMap(([id]) => (was.has(id) ? [] : [id]));
+    const all = standing(store).flatMap(([id]) => (id === undefined || was.has(id) ? [] : [id]));
     const idOf = (node: NodeId) =>
       store.getState().files.get(HOME)!.ids![elementOrder(treeNow(store)).indexOf(node)]!;
     const fresh = all.filter((id) => {
