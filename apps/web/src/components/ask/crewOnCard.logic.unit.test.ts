@@ -750,6 +750,40 @@ it("AK-CREWPRESS: The crew's press under way says its working word on its own bu
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     ...(pressed._tag === "stop" ? stopping(crew, pressing.word) : {}), →     ...{},
+it("AK-STOPSAID: A Stop under way is said in the place of the crew's count, or in the presses' seat before a plan, and leaves the rest of the card as it stands; breaks: Stop pressed behind ··· shows nothing until the crew's record comes, and the person presses it again", () => {
+  const card = crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: { rows: [{ handle: "frontend", name: "Pax", state: "running" }] },
+    run: null,
+    short: null,
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+  });
+  if (card === null) throw new Error("no card");
+  const meter = { segments: ["done", "left"] as const, done: 1, total: 2 };
+  const stop = {
+    command: { _tag: "stop" as const, runId: "run-1" },
+    word: "Stopping…",
+    cue: false,
+  };
+  const key = (command: { readonly _tag: string }) => command._tag;
+  const works = withCrewPress(
+    { ...card, progress: null, end: { kind: "meter", meter } },
+    stop,
+    key,
+  );
+  const setsUp = withCrewPress(card, stop, key);
+  expect([
+    works.end?.kind === "meter" ? [works.end.meter, works.end.last?.word] : null,
+    works.progress,
+    setsUp.progress?.steps,
+    { ...setsUp, progress: card.progress },
+  ]).toEqual([[meter, "Stopping…"], null, ["Stopping…"], card]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |       pressed.taskId === reply.taskId) || →       true) ||
 it("AK-CREWANSWER: An answer under way says its working word where the reader gave it, and the reply holds; an answer to another crewmate's question, or another press, only holds it; breaks: Accept plan pressed on the lead's question shows nothing until the feed moves, or says it is answering a question it never answered", () => {
   const card = crewOnCard({
@@ -790,10 +824,10 @@ it("AK-CREWANSWER: An answer under way says its working word where the reader ga
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]), →           : []),
-it("AK-TAKESTURNS: A crew offered while another of the Mate's crews works says before the press that it starts once that one is done, a crew still to be made and a standing one alike; with the others at rest it says nothing; breaks: the person presses Create crew and start and only then learns the task waits", () => {
-  const notes = (kind: CrewProposal["kind"], behind: string | null) =>
-    crewOnCard({
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |             behind === null ? CREW_TASK_WORDS.createAndStart : CREW_TASK_WORDS.createAndStartNext, →             CREW_TASK_WORDS.createAndStart,
+it("AK-TAKESTURNS: A crew offered while another of the Mate's crews works says on its press that the task starts next, a crew still to be made and a standing one alike, and the card holds no line more than with the others at rest; breaks: the person presses Create crew and start and only then learns the task waits, or an offer grows as another crew starts and shrinks at its own press", () => {
+  const offered = (kind: CrewProposal["kind"], behind: string | null) => {
+    const card = crewOnCard({
       proposal: {
         name: "Build crew",
         kind,
@@ -819,12 +853,19 @@ it("AK-TAKESTURNS: A crew offered while another of the Mate's crews works says b
       removed: false,
       endedWhen: null,
       mateName: "Fen",
-    })?.notes;
-  const waits = ["One crew works at a time: Build crew starts once Load crew is done."];
-  expect([notes("create", "Load crew"), notes("use", "Load crew"), notes("create", null)]).toEqual([
-    waits,
-    waits,
-    [],
+    });
+    return { press: card?.presses[0]?.label, notes: card?.notes };
+  };
+  expect([
+    offered("create", "Load crew"),
+    offered("use", "Load crew"),
+    offered("create", null),
+    offered("use", null),
+  ]).toEqual([
+    { press: "Create crew and start next", notes: [] },
+    { press: "Start next with Build crew", notes: [] },
+    { press: "Create crew and start", notes: [] },
+    { press: "Start with Build crew", notes: [] },
   ]);
 });
 

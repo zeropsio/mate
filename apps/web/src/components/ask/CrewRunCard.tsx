@@ -46,11 +46,13 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewCommandKey, useCrewAct, type CrewPressing } from "~/zerops/crew/crewAct";
+import { CrewCardRoom, crewCardRoomKnown, useCardRoomKept } from "../chat/CrewCardRoom";
 import { TimelineCrewCardsCtx, TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { WordsItemContext } from "../chat/chapterTask";
 import {
   crewCardCrews,
+  crewCardInRoom,
   crewCardKeyOf,
   crewCardProposedAgain,
   crewCardAnswers,
@@ -134,6 +136,7 @@ export function CrewRunChangeCard({
   missed = false,
   held = null,
   asked = false,
+  unread,
   where = null,
   putOff = null,
   pick,
@@ -170,6 +173,11 @@ export function CrewRunChangeCard({
   readonly held?: CrewStartHeld | null | undefined;
   /** The Mate was asked from the card to clear it, and is at it. */
   readonly asked?: boolean | undefined;
+  /**
+   * The crew the card is for is still to be read, on a card that keeps its room meanwhile
+   * (`CrewCardRoom`); absent for one whose room its row keeps.
+   */
+  readonly unread?: boolean | undefined;
   /** Where the task's work goes, where that needs saying (`crewDraftLine`). */
   readonly where?: string | null | undefined;
   /** The reader put the proposal off, in the words of how. */
@@ -271,24 +279,33 @@ export function CrewRunChangeCard({
           refused,
         };
   useCrewTaskPanelFeed(task.key, panel);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [stood, setStood] = useState(false);
+  if (!stood && unread !== true && crew !== null) setStood(true);
+  const waits =
+    crewCardInRoom({ unread, stood, end: card?.end ?? null }) && crewCardRoomKnown(task.key);
+  useCardRoomKept(unread === undefined || waits || crew === null ? null : task.key, boxRef);
+  if (waits) return <CrewCardRoom room={task.key} title={title} />;
   if (crew === null) return null;
   return (
-    <CrewChangeCard
-      app={frame.app}
-      crew={crew}
-      mate={frame.mate}
-      reader={frame.reader}
-      faces={faces}
-      onAct={act}
-      faceOpens={faceOpens}
-      onOpen={open}
-      onOpenChat={onOpenChat}
-      onPiece={onPiece}
-      onReply={onReply}
-      picked={picked}
-      refused={refused}
-      title={title}
-    />
+    <div ref={boxRef}>
+      <CrewChangeCard
+        app={frame.app}
+        crew={crew}
+        mate={frame.mate}
+        reader={frame.reader}
+        faces={faces}
+        onAct={act}
+        faceOpens={faceOpens}
+        onOpen={open}
+        onOpenChat={onOpenChat}
+        onPiece={onPiece}
+        onReply={onReply}
+        picked={picked}
+        refused={refused}
+        title={title}
+      />
+    </div>
   );
 }
 

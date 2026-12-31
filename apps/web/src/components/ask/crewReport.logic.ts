@@ -42,6 +42,8 @@ export interface CrewReportEnd {
    * place by its name where it went to several; never a branch.
    */
   readonly verdict: string;
+  /** The same in a word, as the crew's own record says it: "Finished", "Stopped", "Ended". */
+  readonly ended: string;
   /** It finished with nothing to add (`no-draft`): nothing of the crew's carries its task on. */
   readonly noChanges: boolean;
   /** Its lead's own words as it finished: how the brief is met, or why nothing was needed. */
@@ -114,6 +116,7 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
   return {
     tone,
     verdict,
+    ended: ENDED_WORDS[reportProgress(receipt).ended],
     noChanges: end.kind === "no-draft",
     said: receipt.summary ?? null,
     landed: groups.map(({ heading, next, tasks }) => ({

@@ -12,6 +12,7 @@ import {
   crewCardAnswers,
   crewCardCrew,
   crewCardCrews,
+  crewCardInRoom,
   crewCardKeyAt,
   crewCardKeyOf,
   crewCardProposedAgain,
@@ -256,4 +257,16 @@ it("AK-OLDPRESS: A card pressed before cards had their place in their key keeps 
     keyOf(unplaced, "answer-2", true),
     keyOf(unplaced, null),
   ]).toEqual(["same", "same.answer-2", "same", "same.answer-2", "same"]);
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |   card.unread === true && !card.stood && (card.end === null || card.end.tone === "stopped"); →   card.unread === true && (card.end === null || card.end.tone === "stopped");
+it("AK-CARDROOM: On a fresh open a crew card's room stands in its place while its crew is unread, a stopped run's too, whose crew alone says what it left; a finished run's row comes from its report at once, and a card once drawn is never an empty room again; breaks: two offers come a second after the words and push them 760 px, or a card pressed empties while its new crew is read", () => {
+  const card = { unread: true, stood: false, end: null };
+  expect([
+    crewCardInRoom(card),
+    crewCardInRoom({ ...card, end: { tone: "stopped" } }),
+    crewCardInRoom({ ...card, end: { tone: "added" } }),
+    crewCardInRoom({ ...card, stood: true }),
+    crewCardInRoom({ ...card, unread: undefined }),
+  ]).toEqual([true, true, false, false, false]);
 });

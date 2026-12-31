@@ -179,26 +179,24 @@ export function writeOverviewCardHeights(heights: ReadonlyArray<OverviewCardHeig
   overviewCardHeights.write(heights);
 }
 
-/** The most crews' cards remembered: a few Mates' conversations, the newest kept. */
-const CREW_CARD_ROOMS_KEPT = 24;
+/** The most crews' cards remembered: a few Mates' conversations and their tasks' cards, the newest. */
+const CREW_CARD_ROOMS_KEPT = 64;
 
 /**
- * How tall a crew's card stood last at the end of a conversation, by the conversation: what its
- * room is held at on the next load while the crew's feed is read, so the words come
- * with the card's room and nothing moves as the card takes it.
+ * How tall a crew's card stood last, by the conversation it stood at the end of, or by its own key
+ * for a task's card in an answer: what its room is held at on the next load while the crew's feed is
+ * read, so the words come with the card's room and nothing moves as the card takes it.
  */
-export function readCrewCardRoom(conversation: string): number | undefined {
-  return crewCardRooms.read()[conversation];
+export function readCrewCardRoom(room: string): number | undefined {
+  return crewCardRooms.read()[room];
 }
 
-/** Remembers the card's room there, or forgets it (`null`): it no longer stands at the end. */
-export function writeCrewCardRoom(conversation: string, height: number | null): void {
-  const { [conversation]: was, ...others } = crewCardRooms.read();
+/** Remembers the card's room, or forgets it (`null`): it no longer stands at the end. */
+export function writeCrewCardRoom(room: string, height: number | null): void {
+  const { [room]: was, ...others } = crewCardRooms.read();
   if (was === (height ?? undefined)) return;
   const kept = Object.entries(others).slice(-(CREW_CARD_ROOMS_KEPT - 1));
-  crewCardRooms.write(
-    Object.fromEntries(height === null ? kept : [...kept, [conversation, height]]),
-  );
+  crewCardRooms.write(Object.fromEntries(height === null ? kept : [...kept, [room, height]]));
 }
 
 /**

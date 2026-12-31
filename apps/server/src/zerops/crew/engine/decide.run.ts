@@ -53,6 +53,7 @@ import {
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
 import { CREW_PICTURES_MAX } from "@t3tools/shared/agentCards";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
   answerCard,
@@ -2229,8 +2230,19 @@ type PieceTask =
       readonly commit: string;
     }
   | { readonly kind: "read-only" }
-  | { readonly kind: "in-copy"; readonly task: string; readonly copy: string }
-  | { readonly kind: "unfinished"; readonly task: string; readonly copy: string | null };
+  | {
+      readonly kind: "in-copy";
+      readonly task: string;
+      readonly copy: string;
+      readonly review?: true;
+    }
+  | {
+      readonly kind: "unfinished";
+      readonly task: string;
+      readonly copy: string | null;
+      /** It reviews another piece: nobody counts it as a piece of work (`crewCountsAsPiece`). */
+      readonly review?: true;
+    };
 
 export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> =>
   runTasks(state, run).map((task) => pieceOf(state, run, task));
@@ -2256,6 +2268,7 @@ const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask 
       : null;
   const waitsToLand =
     landsAs(task) !== null || state.heldLandings[task.id] !== undefined || runLands(run, task);
+  const review = crewCountsAsPiece(task) ? {} : ({ review: true } as const);
   switch (task.state) {
     case "working":
     case "blocked":
@@ -2264,12 +2277,18 @@ const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask 
     case "review":
     case "ready":
       if (copy !== null && task.counters.reworks === 0 && !waitsToLand) {
-        return { kind: "in-copy", task: task.title, copy };
+        return { kind: "in-copy", task: task.title, copy, ...review };
       }
       break;
   }
-  return { kind: "unfinished", task: task.title, copy };
+  return { kind: "unfinished", task: task.title, copy, ...review };
 };
+
+/** The run's tasks still to finish, a review among them: what its finish waits for. */
+const tasksLeft = (tasks: ReadonlyArray<PieceTask>): ReadonlyArray<string> =>
+  tasks.flatMap((task) =>
+    task.kind === "in-copy" || task.kind === "unfinished" ? [task.task] : [],
+  );
 
 /** What a run's Mate tells HQ of the Board task it is for (`crew.taskProgress`). */
 export interface RunProgress {
@@ -2414,13 +2433,14 @@ export const pieceLandings = (
   return byHost;
 };
 
+/** How the run ended; `holding` counts pieces of work alone, as every surface counts them. */
 export const decidePieceEnd = (
   tasks: ReadonlyArray<PieceTask>,
   integrations: ReadonlyArray<CrewPieceHead>,
   stopped = false,
 ): CrewRunEnd => {
   const holding = tasks.flatMap((task) =>
-    task.kind === "in-copy" || task.kind === "unfinished"
+    (task.kind === "in-copy" || task.kind === "unfinished") && task.review !== true
       ? [{ task: task.task, copy: task.copy }]
       : [],
   );
@@ -2429,7 +2449,7 @@ export const decidePieceEnd = (
   }
   const landed = pieceLandings(tasks);
   if (landed.size === 0) {
-    return holding.length === 0 ? { kind: "no-draft" } : { kind: "not-finished", holding };
+    return tasksLeft(tasks).length === 0 ? { kind: "no-draft" } : { kind: "not-finished", holding };
   }
   const [first, ...rest] = integrations;
   if (first === undefined || integrations.length !== landed.size) {
@@ -2496,8 +2516,9 @@ export const finishUnverifiable = (b: Builder, run: RunRecord): boolean => {
   const input = b.envelope.input;
   const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
   if (run.handBack != null || (read !== undefined && read.runId !== run.id)) return false;
-  const end = decidePieceEnd(pieceTasks(b.state, run), read?.integrations ?? []);
-  return end.kind === "not-finished" && end.holding.length === 0;
+  const tasks = pieceTasks(b.state, run);
+  const end = decidePieceEnd(tasks, read?.integrations ?? []);
+  return end.kind === "not-finished" && tasksLeft(tasks).length === 0;
 };
 
 /**
@@ -2530,9 +2551,10 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
   const tasks = pieceTasks(b.state, run);
   const end = decidePieceEnd(tasks, read?.integrations ?? []);
   if (end.kind === "not-finished") {
+    const left = tasksLeft(tasks);
     throw wrongState(
-      end.holding.length > 0
-        ? `The crew still has work to finish: ${end.holding.map((entry) => entry.task).join(", ")}.`
+      left.length > 0
+        ? `The crew still has work to finish: ${left.join(", ")}.`
         : FINISH_UNVERIFIABLE,
     );
   }

@@ -274,7 +274,8 @@ export interface CrewPressUnderWay {
 /**
  * The card with the crew's press under way drawn on it (design-system §9): the press it is says
  * its working word, and every other command press holds while it is under way, one press of a crew
- * at a time; an answer under way says it on the answer the reader gave, and the reply holds.
+ * at a time; an answer under way says it on the answer the reader gave, and the reply holds. A Stop,
+ * pressed behind ···, says it where the crew says how far it is.
  * `keyOf` tells a command's press apart (`crewCommandKey`).
  */
 export function withCrewPress(
@@ -293,8 +294,20 @@ export function withCrewPress(
         : { ...press, disabled: true };
     }),
     reply: crew.reply === null ? null : replyUnderPress(crew.reply, pressing),
+    ...(pressed._tag === "stop" ? stopping(crew, pressing.word) : {}),
   };
 }
+
+/** The crew's Stop under way, in its count's place at the end of its line, or in the presses' seat. */
+const stopping = (crew: CrewOnCard, word: string): Partial<CrewOnCard> => ({
+  end:
+    crew.end?.kind === "meter"
+      ? { ...crew.end, last: { word, why: CREW_RUN_PRESS.stopLine } }
+      : crew.end === null
+        ? null
+        : { kind: "word", word },
+  progress: crew.progress === null ? null : inSeat(word),
+});
 
 /** The reply with the crew's press under way on it: it holds, and one it is itself says so. */
 export function replyUnderPress(
@@ -601,7 +614,8 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     proposal.kind === "create"
       ? {
           act: { kind: "create" },
-          label: CREW_TASK_WORDS.createAndStart,
+          label:
+            behind === null ? CREW_TASK_WORDS.createAndStart : CREW_TASK_WORDS.createAndStartNext,
           does:
             behind === null
               ? CREW_TASK_WORDS.createAndStartTip
@@ -611,7 +625,10 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
         }
       : {
           act: { kind: "use" },
-          label: CREW_TASK_WORDS.startWith(name),
+          label:
+            proposal.atWork || behind !== null
+              ? CREW_TASK_WORDS.startNextWith(name)
+              : CREW_TASK_WORDS.startWith(name),
           does: proposal.atWork
             ? CREW_TASK_WORDS.startWithNextTip(name)
             : behind === null
@@ -643,13 +660,6 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     seats: seatsOfProposal(proposal.seats),
     // Pressed, only where its work goes still holds: that stands until the crew has a plan.
     notes: [
-      ...(pressed
-        ? []
-        : proposal.kind === "use" && proposal.atWork
-          ? [CREW_TASK_WORDS.waitsTurn(name)]
-          : behind === null
-            ? []
-            : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]),
       ...(proposal.where === null ? [] : [proposal.where]),
       ...(pressed ? [] : proposal.missing),
     ],
@@ -802,7 +812,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     const over = run !== null && (run.phase === "stopped" || run.phase === "ended");
     const ended = dated(
       over
-        ? (run.standing ?? run.end?.verdict ?? CREW_TASK_WORDS.crewRemoved)
+        ? (run.standing ?? run.end?.ended ?? CREW_TASK_WORDS.crewRemoved)
         : CREW_TASK_WORDS.crewRemoved,
       input.endedWhen,
     );
@@ -1122,10 +1132,11 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   }
   const leads = !over || waits || run.phase === "stopped";
   // Over, it says how it ended and when, whether or not something of it still waits on the reader.
-  const how = run.standing ?? run.end?.verdict ?? run.phaseWords ?? "";
+  const how = run.standing ?? run.end?.ended ?? run.phaseWords ?? "";
   const ended = over ? dated(how, input.endedWhen) : null;
   // Said once: a notice that only repeats how it ended is not said again under it.
-  const said = notice !== null && notice.words.replace(/\.$/u, "") === how ? null : notice;
+  const repeats = [how, run.end?.verdict].includes(notice?.words.replace(/\.$/u, ""));
+  const said = repeats ? null : notice;
   const presses = [
     quiet(run.press, "primary"),
     quiet(run.beside, "secondary"),

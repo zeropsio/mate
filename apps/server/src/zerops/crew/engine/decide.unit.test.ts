@@ -3399,6 +3399,21 @@ it("CD96: The run's work names one Draft at the branch head containing every lan
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     (task.kind === "in-copy" || task.kind === "unfinished") && task.review !== true →     task.kind === "in-copy" || task.kind === "unfinished"
+it("CD-REPORTPIECES: A stopped run's report names the pieces of work left and never a review of one, while a review left still keeps the run from finishing; breaks: the line over the Mate's answer says 1 of 6 done where the crew's own card says 1 of 4", () => {
+  const piece = { kind: "unfinished", task: "Add the fork note", copy: null } as const;
+  const review = {
+    kind: "unfinished",
+    task: "Check the fork note",
+    copy: null,
+    review: true,
+  } as const;
+  expect([decidePieceEnd([piece, review], [], true), decidePieceEnd([review], [])]).toEqual([
+    { kind: "not-finished", holding: [{ task: "Add the fork note", copy: null }] },
+    { kind: "not-finished", holding: [] },
+  ]);
+});
+
 const replay = (w: CrewWorld, from: CrewState, decision: CrewDecision) => {
   if (decision._tag !== "Accept") throw new Error("expected recorded events");
   w.state = stampCrewEvents(

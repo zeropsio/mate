@@ -105,7 +105,7 @@ function CrewRunAskCard({
   const missed = held.hold.kind === "missed";
   const crewId = offers ? offered.feed : held.feed;
   const pick = offers && offered.crew.kind === "pick" ? offered.crew.crews : undefined;
-  const shown = useCrew(environmentId, crewId).snapshot;
+  const { snapshot: shown, status } = useCrew(environmentId, crewId);
   const run = shown?.run;
   const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(ours === undefined ? runsIn.draft : ours.draft, openDrafts);
@@ -186,6 +186,7 @@ function CrewRunAskCard({
       // What the crew holds the start on is said with its press: a press it refused adds nothing.
       refused={startHeld === null ? (offer.refused ?? mateAsk.refused ?? refused) : mateAsk.refused}
       removed={held.removed}
+      unread={!held.removed && (held.hold.kind === "unread" || status === null)}
       held={startHeld}
       asked={mateAsk.asked}
       where={where}

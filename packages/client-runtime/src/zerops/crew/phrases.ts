@@ -276,6 +276,7 @@ export const CREW_PRESS_WORKING = {
   rebuildCopy: "Setting up its copy…",
   planAccept: "Accepting…",
   answer: "Answering…",
+  stop: "Stopping…",
   sending: "Sending…",
 } as const;
 
@@ -1238,22 +1239,19 @@ export const CREW_WORDS = {
 export const CREW_TASK_WORDS = {
   /** A crew the Mate proposes for the task: one press makes it and starts the task on it. */
   createAndStart: "Create crew and start",
-  createAndStartTip: "Makes the crew, a working copy for each builder, and starts this task on it",
   /** The same press while another of the Mate's crews works: its crews take turns. */
+  createAndStartNext: "Create crew and start next",
+  createAndStartTip: "Makes the crew, a working copy for each builder, and starts this task on it",
   createAndStartNextTip: (other: string) =>
     `Makes the crew and a working copy for each builder; this task starts once ${other} is done`,
   /** A crew that stands, offered for the task. */
   startWith: (crew: string) => `Start with ${crew}`,
   startWithTip: (crew: string) => `${crew} takes this task now`,
-  /** The same press on a crew that works: the task waits its turn. */
+  /** The same press while it or another of the Mate's crews works: the task waits its turn. */
+  startNextWith: (crew: string) => `Start next with ${crew}`,
   startWithNextTip: (crew: string) => `${crew} takes this task after the one it works on`,
   startWithBehindTip: (crew: string, other: string) =>
     `${crew} takes this task once ${other} is done`,
-  /** Under a task offered while another of the Mate's crews works, before any press. */
-  takesTurnAfter: (crew: string, other: string) =>
-    `One crew works at a time: ${crew} starts once ${other} is done.`,
-  /** Under the limits of a task offered to a crew at work. */
-  waitsTurn: (crew: string) => `${crew} starts it once the task it works on is done.`,
   /** A start on main the crew's last work held back, in a word on its folded row. */
   heldBackWord: "Waits for its last work to ship",
   /** Opens the proposed crew in the Crew tab, where its seats and jobs are changed. */
@@ -1271,7 +1269,8 @@ export const CREW_TASK_WORDS = {
   /** A card nobody started, its crew proposed again in a later answer: it settles to its row. */
   proposedAgain: "Proposed again below",
   /** Its start waits up next for another crew's turn, which the Mate names where it can. */
-  waitsBehindSeat: (other: string | null) => `Waits its turn behind ${other ?? "the crew at work"}`,
+  waitsBehindSeat: (other: string | null) =>
+    other === null ? "Waits its turn" : `Waits its turn behind ${other}`,
   /** Edit crew pressed: the proposed crew is changed in the Crew tab, in the presses' place. */
   inCrewTab: "Being edited in the Crew tab",
   /** A crew proposed on a colleague's Mate, to a reader who can't start it. */

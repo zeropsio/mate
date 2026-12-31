@@ -8,6 +8,9 @@
  * waits for the card, and none is drawn that may not come.
  *
  * Its head is the crew's name, as the digest has it, over a quiet body: nothing a press acts on.
+ *
+ * A task's card in an answer (`CrewRunChangeCard`) holds its room alike, by the card's own key: on
+ * a fresh open two offers came 1.2 s after the words and pushed them 760 px (2026-12-31).
  */
 import type { CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import { createContext, type RefObject, use, useEffect } from "react";
@@ -18,9 +21,12 @@ import { Card } from "../ui/card";
 import { Text } from "../ui/text";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 
-/** Whether a crew's card stood at the conversation's end when it was last seen: its room is known. */
-export function crewCardRoomKnown(conversation: string): boolean {
-  return readCrewCardRoom(conversation) !== undefined;
+/**
+ * Whether a crew's card's room is known: it stood at the end of the conversation `room` when that was
+ * last seen, or `room` is a task's card seen before.
+ */
+export function crewCardRoomKnown(room: string): boolean {
+  return readCrewCardRoom(room) !== undefined;
 }
 
 /**
@@ -44,19 +50,17 @@ export function crewRunsComing(
   }));
 }
 
-/** A coming card's room: the card's ground at its height, the crew's name at its head. */
-export function CrewCardRoom({
-  conversation,
-  run,
-}: {
-  readonly conversation: string;
-  readonly run: CrewRunHere;
-}) {
-  const height = readCrewCardRoom(conversation);
+/** A coming card's room: the card's ground at the height kept by `room`, what it is of at its head. */
+export function CrewCardRoom({ room, title }: { readonly room: string; readonly title: string }) {
   return (
-    <Card aria-hidden data-crew-card-room={run.crewId} style={{ height }} variant="default">
+    <Card
+      aria-hidden
+      data-crew-card-room
+      style={{ height: readCrewCardRoom(room) }}
+      variant="default"
+    >
       <Text className="block px-4 pt-3.5" truncate variant="label">
-        {run.title}
+        {title}
       </Text>
     </Card>
   );
@@ -95,16 +99,20 @@ export function useCrewCardRoomKept(
   /** The card is drawn in `cardRef`. */
   drawn: boolean,
 ): void {
-  const atEnd = use(TimelineEndCardCtx) === rowId && drawn;
+  useCardRoomKept(use(TimelineEndCardCtx) === rowId && drawn ? conversation : null, cardRef);
+}
+
+/** Remembers how tall the card in `cardRef` stands, as `room`; nothing while `room` is `null`. */
+export function useCardRoomKept(room: string | null, cardRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const card = cardRef.current;
-    if (!atEnd || card === null || typeof ResizeObserver === "undefined") return;
+    if (room === null || card === null || typeof ResizeObserver === "undefined") return;
     let rest = 0;
     const sizes = new ResizeObserver(() => {
       // Its height steps a frame at a time as it changes: remembered once it rests.
       clearTimeout(rest);
       rest = window.setTimeout(() => {
-        writeCrewCardRoom(conversation, Math.round(card.getBoundingClientRect().height));
+        writeCrewCardRoom(room, Math.round(card.getBoundingClientRect().height));
       }, REST_MS);
     });
     sizes.observe(card);
@@ -112,7 +120,7 @@ export function useCrewCardRoomKept(
       clearTimeout(rest);
       sizes.disconnect();
     };
-  }, [atEnd, cardRef, conversation]);
+  }, [cardRef, room]);
 }
 
 /** How long a card's size stays the same before it is taken as its rest: past one height step. */

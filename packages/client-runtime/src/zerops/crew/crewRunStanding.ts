@@ -824,10 +824,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       ? starting
       : undefined;
   const ownRun = crewRunOfCard(run, card?.ask ?? null);
+  // A stop's report comes a second or two before the crew's own frame, which alone says what the
+  // stop left for the reader: until then the run stands as it did.
   const reported =
     card?.report !== undefined &&
     ownStart === undefined &&
-    (ownRun === null || ownRun.id === card.report.run);
+    (ownRun === null || ownRun.id === card.report.run) &&
+    !(card.report.end.kind === "not-finished" && crewRunActive(ownRun));
   const rows =
     snapshot === null
       ? []
@@ -892,7 +895,6 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null;
   let say: string | null = null;
   if (reported) {
-    // Its report comes before the crew's own frame says so: either one stops it.
     const stopped = ownRun?.state === "stopped" || card?.report?.end.kind === "not-finished";
     phase = stopped && ownRun !== null && hasPieces ? "stopped" : "ended";
   } else if (ownStart !== undefined) {

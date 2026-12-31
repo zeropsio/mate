@@ -11,6 +11,7 @@ import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewAskGoalLead } from "./crewAsk.logic";
+import type { CrewReportEnd } from "./crewReport.logic";
 
 /**
  * The crew a task's card is for, as the conversation tells its cards apart: the name its fence
@@ -118,6 +119,18 @@ export function crewCardProposedAgain(
   const answers = held.get(card.crew) ?? NO_CREWS;
   return card.item !== null && answers.includes(card.item) && answers.at(-1) !== card.item;
 }
+
+/**
+ * Whether a card's room stands in its place (`CrewCardRoom`): on a fresh open, while its crew is
+ * `unread`. A card once drawn (`stood`) stays drawn, and a run its report says left nothing needs no
+ * crew read; what a stopped one left for the reader, only its crew says.
+ */
+export const crewCardInRoom = (card: {
+  readonly unread: boolean | undefined;
+  readonly stood: boolean;
+  readonly end: Pick<CrewReportEnd, "tone"> | null;
+}): boolean =>
+  card.unread === true && !card.stood && (card.end === null || card.end.tone === "stopped");
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */
 export function crewRunBrief(ask: Pick<CrewRunAsk, "goal">): {

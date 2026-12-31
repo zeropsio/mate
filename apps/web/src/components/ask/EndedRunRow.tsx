@@ -131,7 +131,11 @@ export function EndedRunRow({
         <Text className="min-w-0 flex-1" truncate variant="heading">
           {title}
         </Text>
-        {meter === null ? null : <PiecesMeter meter={meter} />}
+        {meter === null ? null : (
+          <span className="flex shrink-0 max-sm:hidden">
+            <PiecesMeter meter={meter} />
+          </span>
+        )}
         {draft}
         {ended === null ? null : (
           <Text className="shrink-0 whitespace-nowrap" variant="note">

@@ -551,6 +551,7 @@ function CrewAskCard({
       asked={mateAsk.asked}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
+      unread={!taken.removed && (hold.kind === "unread" || read.status === null)}
       upNext={
         hold.kind === "upNext"
           ? {

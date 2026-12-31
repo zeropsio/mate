@@ -43,6 +43,22 @@ it("CW-PLAN-ACCEPT-HELD: A plan's Accept stays under way from the press through 
   ]).toEqual(["working", "working", "ended", "ended"]);
 });
 
+// witness: apps/web/src/zerops/crew/crewAct.ts |       return starting?.run !== command.runId && !(run?.id === command.runId && crewRunActive(run)); →       return true;
+it("CW-STOP-HELD: A Stop stays under way from the press through the crew's answer until the crew's record shows that run stopped, one still starting alike, then ends; breaks: a stopped crew's card says it is at work again for the second between the answer and the feed", () => {
+  const { starting: _none, ...rest } = FIXTURE;
+  const run = FIXTURE.run!;
+  const stop: CrewCommand = { _tag: "stop", runId: run.id };
+  const running: CrewSnapshot = { ...rest, run: { ...run, state: "running" } };
+  const stopped: CrewSnapshot = { ...rest, run: { ...run, state: "stopped" } };
+  const startsYet: CrewSnapshot = { ...rest, run: null, starting: { run: run.id, waiting: 1 } };
+  expect([
+    stageOf(pressOf(stop, false), running),
+    stageOf(pressOf(stop, true), running),
+    stageOf(pressOf(stop, true), startsYet),
+    stageOf(pressOf(stop, true), stopped),
+  ]).toEqual(["working", "working", "working", "ended"]);
+});
+
 /** The lead's own question, as the crew's record says it, asked at `at`. */
 const leadAsks = (at: string): CrewAttention => ({
   id: "question:lead",

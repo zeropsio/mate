@@ -1045,8 +1045,8 @@ it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its cre
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     const stopped = ownRun?.state === "stopped" || card?.report?.end.kind === "not-finished"; →     const stopped = ownRun?.state === "stopped";
-it("CA-REPORTSTOPS: A run whose end report says it did not finish is stopped from that report on, also while the crew's own frame still says it runs, and one its report says finished has ended; breaks: a run the person stopped reads Finished for the second its crew's frame takes to come", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     !(card.report.end.kind === "not-finished" && crewRunActive(ownRun)); →     true;
+it("CA-REPORTSTOPS: A run whose end report says it did not finish stands as it did until the crew's own frame has stopped it, and is stopped from then on; one its report says finished has ended at once; breaks: a stopped run's card folds to its row and a second later opens again, larger, on the piece the stop left to review", () => {
   const phase = (
     state: CrewRun["state"],
     end: NonNullable<NonNullable<CrewRunDetail["card"]>["report"]>["end"],
@@ -1063,5 +1063,5 @@ it("CA-REPORTSTOPS: A run whose end report says it did not finish is stopped fro
     phase("running", { kind: "not-finished", holding: [] }),
     phase("stopped", { kind: "not-finished", holding: [] }),
     phase("running", { kind: "no-draft" }),
-  ]).toEqual(["stopped", "stopped", "ended"]);
+  ]).toEqual(["running", "stopped", "ended"]);
 });

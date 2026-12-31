@@ -31,7 +31,7 @@ export function CrewRunRow({
   if (row.run.coming === true)
     return (
       <div className={TEXT_EDGE_OUT}>
-        <CrewCardRoom conversation={routeThreadKey} run={row.run} />
+        <CrewCardRoom room={routeThreadKey} title={row.run.title} />
       </div>
     );
   return <CrewRunHere conversation={routeThreadKey} row={row} threadRef={threadRef} />;

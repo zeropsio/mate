@@ -2,9 +2,9 @@
  * A person's press of a crew's command (design-system §9): Rebuild its copy, Resume, Drop it, an
  * answer to a crewmate, a plan's Accept. From the press its button says its working word and the
  * crew's other presses hold, one press of a crew at a time, until the press ends: most on the
- * crew's answer; a plan's Accept or Drop, and an answer to a question, on the later fact of the
- * crew's record showing it taken (*Followed*, `crewPressShown`), so no surface draws the plan or
- * the question again in the moment between the answer and the feed. Refused or unanswered, the
+ * crew's answer; a plan's Accept or Drop, an answer to a question and a Stop, on the later fact of
+ * the crew's record showing it taken (*Followed*, `crewPressShown`), so no surface draws the plan,
+ * the question or the run at work again between the answer and the feed. Refused or unanswered, the
  * failure is said in place until the next press.
  * A press the crew can no longer take (a second tab's Rebuild of a copy since set up) its decider
  * refuses. Every surface of the same crew draws the same press; none keeps a flag or words of its
@@ -13,6 +13,7 @@
  * @module zerops/crew/crewAct
  */
 import type { ActState } from "@t3tools/client-runtime/data";
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, CrewSnapshot } from "@t3tools/contracts";
 import { create } from "zustand";
@@ -66,7 +67,8 @@ export const crewCommandKey = (command: CrewCommand): string => JSON.stringify(c
  * Whether the crew's record `snapshot` shows what a taken press did, where the press ends on that
  * fact: a plan's Accept or Drop once none of its rows is still proposed; an answer once the
  * question it answered, as the person saw it (`seen`), no longer stands, whatever the crewmate
- * asks next. Every other press ends on the crew's answer.
+ * asks next; a Stop once the run it names neither starts nor goes on. Every other press ends on the
+ * crew's answer.
  */
 export function crewPressShown(
   command: CrewCommand,
@@ -94,6 +96,11 @@ export function crewPressShown(
       );
       return command.taskIds.every((id) => !proposed.has(id));
     }
+    case "stop": {
+      if (snapshot === null) return false;
+      const { run = null, starting } = snapshot;
+      return starting?.run !== command.runId && !(run?.id === command.runId && crewRunActive(run));
+    }
     default:
       return true;
   }
@@ -115,7 +122,7 @@ export function crewPressState(
 }
 
 const workingWord = (tag: CrewCommand["_tag"]): string =>
-  tag === "rebuildCopy" || tag === "planAccept" || tag === "answer"
+  tag === "rebuildCopy" || tag === "planAccept" || tag === "answer" || tag === "stop"
     ? CREW_PRESS_WORKING[tag]
     : CREW_PRESS_WORKING.sending;
 

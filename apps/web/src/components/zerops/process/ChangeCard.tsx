@@ -971,8 +971,11 @@ function EndedCrewTask({
             {title}
           </Text>
         </HeadPress>
+        {/* On a phone the title has its room: how it ended stands there, its count in the card. */}
         {crew.end?.kind !== "meter" ? null : (
-          <PiecesMeter barGoes="@max-md:hidden" meter={crew.end.meter} />
+          <span className="flex shrink-0 @max-md:hidden">
+            <PiecesMeter meter={crew.end.meter} />
+          </span>
         )}
         <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
           {word}
