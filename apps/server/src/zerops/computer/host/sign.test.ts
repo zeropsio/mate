@@ -229,3 +229,25 @@ it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an
     "go-on",
   );
 });
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | pressed: { ...letIn, device: true } as const, → pressed: letIn,
+it("YS-DEVICE: That it was them from their other computer is a press of its own under the yes, only where it is offered; breaks: the plain yes makes whoever came in known for good, or the person is asked about their laptop every day", () => {
+  const door = {
+    inForce: true,
+    state: "closed",
+    asked: { random: "one", stopped: null, rights: {}, end: {}, numbers: [2], reasons: [] },
+    reasons: [],
+    knows: [],
+  };
+  const labels = (device?: string) =>
+    signPart({
+      ...facts,
+      door: { ...door, asked: { ...door.asked, ...(device ? { device } : {}) } },
+    }).presses.map(({ label, pressed }) => [label, "device" in pressed]);
+  expect(labels()[0]).toEqual(["Let Juno in", false]);
+  expect(labels().flat()).not.toContain(true);
+  expect(labels("laptop").slice(0, 2)).toEqual([
+    ["Let Juno in", false],
+    ["It was me: don't ask about that computer again", true],
+  ]);
+});

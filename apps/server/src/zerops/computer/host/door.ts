@@ -25,7 +25,7 @@ type Word = {
   reasons: Reason[];
   browsers: Browser[];
 };
-type Press = DoorYes | { random: string; here: true };
+type Press = DoorYes | { random: string; here: true; device?: true };
 type Interval = { address: string; from: number; to: number };
 type Kept = {
   since: number | null;
@@ -34,6 +34,8 @@ type Kept = {
   inForce: boolean;
   trusted: string[];
   visits: string[];
+  /** The VPN keys of the person's other computers, each by their own press: such a visit asks nothing. */
+  devices: string[];
   /** This computer's own visits, each with its address and the number of the last connection it made. */
   mine: [visit: string, address: string, number: number][];
   addresses: Interval[];
@@ -159,7 +161,8 @@ const validReasons = (reasons: Reason[], number: number, since: number | null) =
               (v.address === null || string(v.address)) &&
               (v.newest === undefined || numberOf(v.newest)) &&
               string(v.began) &&
-              string(v.seen),
+              string(v.seen) &&
+              (v.key == null || string(v.key)),
           ))),
   );
 const kinds = new Set([
@@ -179,7 +182,7 @@ const validRecord = (r: Kept) =>
   numberOf(r.number) &&
   (r.since === null ? !r.inForce : numberOf(r.since)) &&
   validReasons(r.reasons, r.number, null) &&
-  [r.trusted, r.visits].every((list) => Array.isArray(list) && list.every(string)) &&
+  [r.trusted, r.visits, r.devices].every((list) => Array.isArray(list) && list.every(string)) &&
   Array.isArray(r.mine) &&
   r.mine.every(
     ([visit, address, number]) => string(visit) && string(address) && numberOf(number),
@@ -289,6 +292,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     inForce: false,
     trusted: [],
     visits: [],
+    devices: [],
     mine: [],
     addresses: [],
     reasons: [],
@@ -302,7 +306,10 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   try {
     const text = read(file);
     if (text !== undefined) {
-      const saved = JSON.parse(text) as Kept;
+      let saved = JSON.parse(text) as Kept;
+      // From the release that only counted, by a wider rule than today's.
+      if (saved.devices === undefined)
+        saved = { ...saved, devices: [], started: now(), days: 0, byKind: {} };
       if (validRecord(saved)) record = saved;
       else unreadable = true;
     }
@@ -457,8 +464,11 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       ([visit, from, number]) =>
         ofVisit(id, visit) && from === canonical(address ?? "") && number >= newest,
     );
+  const ofDevice = (reason: Reason, { key }: Visit) =>
+    reason.way === "ssh" && !!key && record.devices.includes(key);
   const passes = (reason: Reason, visit: Visit, live: ReadonlySet<string>) =>
     (reason.way === "ssh" && (record.visits.includes(visit.id) || isMine(visit))) ||
+    ofDevice(reason, visit) ||
     own(canonical(visit.address ?? ""), Date.parse(visit.began), Date.parse(visit.seen), live);
   const liveOnes = async (reasons: Reason[]) => {
     const asked = new Map<string, number>();
@@ -477,13 +487,30 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     );
     return live;
   };
-  const asks = (reason: Reason, trusted: string[], live: ReadonlySet<string>) => {
-    if (reason.kind === "browser")
-      return !reason.browser?.key || !trusted.includes(reason.browser.key);
-    if (options.keepOpen?.() || reason.kind === "operator_entry") return false;
-    if (reason.kind === "mate_knocked") return reason.undecided === true;
-    if (reason.kind !== "mate_entered" || reason.visitsMore || !reason.visits?.length) return true;
-    return !reason.visits.every((visit) => passes(reason, visit, live));
+  /** Only a clear sign of somebody else asks; the rest is told on the page of who came in. */
+  const asks = (reason: Reason, trusted: string[], live: ReadonlySet<string>, owner: Owner) => {
+    const { kind, by, browser, visits } = reason;
+    if (kind === "browser") return !browser?.key || !trusted.includes(browser.key);
+    if (options.keepOpen?.()) return false;
+    switch (kind) {
+      case "operator_entry":
+      case "mate_unwatched":
+        return false;
+      case "mate_variables_changed":
+      case "mate_deployed":
+      case "mate_changing":
+        return by?.kind === "person" && !!by.userId && by.userId !== owner?.userId;
+      case "mate_knocked":
+        return reason.undecided === true;
+      case "mate_entered":
+        return (
+          reason.visitsMore === true ||
+          !visits?.length ||
+          !visits.every((visit) => passes(reason, visit, live))
+        );
+      default:
+        return true;
+    }
   };
   const requireWord = (until = 0, mustBeHeard = false) => {
     grace = needed ? Math.min(grace, until) : until;
@@ -630,11 +657,25 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     taking = false;
     if (disabled) return;
     const trusted = trust(record, body);
-    const reasons = body.reasons.filter((r) => asks(r, trusted, live));
+    const reasons = body.reasons
+      .filter((r) => asks(r, trusted, live, owner))
+      .map((reason) =>
+        reason.visits && !reason.visitsMore
+          ? {
+              ...reason,
+              visits: reason.visits.filter((visit) => !passes(reason, visit, live)),
+            }
+          : reason,
+      );
+    // Like a visit he said yes to: what more it connects is no closing.
+    const known = body.reasons.flatMap((reason) =>
+      (reason.visits ?? []).filter((visit) => ofDevice(reason, visit)).map(({ id }) => id),
+    );
     const next = {
       ...record,
       owner,
       trusted,
+      visits: [...new Set([...record.visits, ...known])].slice(-200),
       number: body.number,
       inForce: body.inForce,
       more: body.more === true,
@@ -666,6 +707,18 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     retry = record.reasons.length > 0 ? now() + KNOCK_LOOK_MS : 0;
     notify();
   };
+  /** The one computer of theirs it could have been: all that asks came over SSH with one VPN key. */
+  const deviceAsked = () => {
+    const keys = new Set(
+      record.reasons.flatMap(({ kind, way, visits, visitsMore }) =>
+        kind === "mate_entered" && way === "ssh" && !visitsMore && visits?.length
+          ? visits.map(({ key }) => key)
+          : [undefined],
+      ),
+    );
+    const [only] = keys;
+    return keys.size === 1 && only ? only : undefined;
+  };
   const challenge = (): Challenge | undefined => {
     const stopped = options.stopped() ?? null;
     // Kept open, it waits for no word: then a Stop is lifted without one too.
@@ -676,9 +729,11 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     )
       return;
     const rights = options.rights(),
-      end = options.end();
+      end = options.end(),
+      device = stopped === null ? deviceAsked() : undefined;
     if (
       !current ||
+      current.device !== device ||
       current.stopped !== stopped ||
       fixed(rights) !== fixed(current.rights) ||
       fixed(end) !== fixed(current.end)
@@ -690,6 +745,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         stopped,
         rights,
         end,
+        ...(device === undefined ? {} : { device }),
       });
     return structuredClone(current);
   };
@@ -706,6 +762,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     const next = { ...record };
     const here = "here" in press && press.here === true;
     const { stopped } = current;
+    const device = press.device === true ? current.device : undefined;
+    if (press.device === true && device === undefined) return later;
     if (!here && stopped !== null && options.stoppedHere())
       return "It was stopped at that " + computer + ". Press it there.";
     if (here) next.trusted = [...new Set([...record.trusted, ...browsers])];
@@ -713,9 +771,14 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       !("key" in press) ||
       !record.trusted.includes(press.key) ||
       browsers.includes(press.key) ||
-      !signedBy(press.key, computerDoorYesText(projectId, computerId, current), press.signature)
+      !signedBy(
+        press.key,
+        computerDoorYesText(projectId, computerId, current, device),
+        press.signature,
+      )
     )
       return "That " + computer + " doesn't know this browser. Press it there.";
+    if (device !== undefined) next.devices = [...record.devices, device].slice(-50);
     settle(next);
     if (!save(next)) {
       retry = 0;
@@ -785,6 +848,14 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       notify();
     },
     counted,
+    /** False where the disk could not keep it: a restart would know them again. */
+    forgetDevices: () => {
+      const next = { ...record, devices: [], visits: [] };
+      const kept = save(next);
+      record = next;
+      notify();
+      return kept;
+    },
     here: (): DoorHere => ({
       inForce: record.inForce,
       waits: record.inForce && !options.keepOpen?.(),
@@ -810,6 +881,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         knows: [...record.trusted],
         ...(record.wanted && reason?.state === "closed" ? { wanted: true as const } : {}),
         ...(options.keepOpen?.() ? { keptOpen: true } : {}),
+        ...(record.devices.length ? { devices: record.devices.length } : {}),
         inForce: record.inForce,
       };
     },

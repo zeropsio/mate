@@ -6,6 +6,7 @@ import type { ComputerPress } from "@t3tools/client-runtime/zerops/computers";
 import type { ZeropsComputerLoan } from "@t3tools/contracts";
 import { ConnectSteps } from "~/components/zerops/ZeropsComputerConnect";
 import { ComputerActivity } from "~/components/zerops/ZeropsComputerDetail";
+import { ComputerDoorRow } from "~/components/zerops/ZeropsComputerDoor";
 import { LevelRows } from "~/components/zerops/ZeropsComputerLevels";
 import { HowLongChoice, LoanRow } from "~/components/zerops/ZeropsComputerLoan";
 import { macBook, one, renderBox, studioPc } from "~/design/your-computer.fixtures";
@@ -135,14 +136,100 @@ it("YC-KEEPOPEN: To keep a computer open for whoever comes into the Mate's serve
   for (const before of [undefined, { inForce: false }])
     expect(said(row(before))).not.toContain("Keep it open");
   const closes = row({});
-  expect(said(closes)).toContain("Closes and asks you when somebody comes into Juno");
+  expect(said(closes)).toContain("Closes and asks you when somebody else comes into Juno");
   await keep(closes, true);
   expect(said(closes)).toContain("kept true");
   expect(asked).toEqual([]);
   const kept = row({ keptOpen: true });
-  expect(said(kept)).toContain("Stays open even when somebody comes into Juno");
+  expect(said(kept)).toContain("Stays open even when somebody else comes into Juno");
   await keep(kept, false);
   expect(asked).toEqual([{ kind: "ask-on-entry" }]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsComputerLoan.tsx | press({ kind: "forget-devices" }) → press({ kind: "ask-on-entry" })
+it("YC-DEVICESBACK: The page says how many of the person's other computers come and go unasked, and a press takes that back; breaks: a promise made once can't be found or ended", async () => {
+  const asked: Array<ComputerPress> = [];
+  const row = (devices?: number) =>
+    draw(
+      <FixedNowContext value={3}>
+        <LoanRow
+          linesFor={() => lines}
+          mateName="Juno"
+          onAct={(act) => {
+            asked.push(act);
+            return Promise.resolve({ took: true });
+          }}
+          one={one("mac", {
+            ...macBook,
+            loan: { kind: "always" },
+            door: {
+              state: "open",
+              inForce: true,
+              reasons: [],
+              knows: [],
+              ...(devices === undefined ? {} : { devices }),
+            },
+          })}
+        />
+      </FixedNowContext>,
+    );
+  expect(said(row())).not.toContain("other computer");
+  const two = row(2);
+  expect(said(two)).toContain("Knows 2 other computers of yours");
+  await act(async () =>
+    two.root
+      .findAllByProps({ "aria-label": "Ask about your other computers again" })[0]!
+      .props.onClick(),
+  );
+  expect(asked).toEqual([{ kind: "forget-devices" }]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsComputerDoor.tsx | openComputerDoor(door, one.id, asked, onAct, true) → openComputerDoor(door, one.id, asked, onAct)
+it("YC-ITWASME: That it was them is a press of its own, only where the computer offers it, and the plain yes never says it; breaks: letting the Mate in once makes a stranger's computer known", async () => {
+  const signed: Array<boolean | undefined> = [];
+  const row = (device?: string) => {
+    const asked = {
+      random: "r",
+      numbers: [2],
+      reasons: [],
+      stopped: null,
+      rights: {},
+      end: {},
+      ...(device === undefined ? {} : { device }),
+    };
+    return draw(
+      <FixedNowContext value={3}>
+        <ComputerDoorRow
+          door={{
+            key: "browser",
+            nameOf: () => undefined,
+            sign: (_computer, _asked, itWasMe) => {
+              signed.push(itWasMe);
+              return Promise.resolve(undefined);
+            },
+          }}
+          entries={null}
+          mateName="Juno"
+          onAct={() => Promise.resolve({ took: true })}
+          now={3}
+          one={one("mac", macBook)}
+          stands={{
+            is: "closed",
+            asked,
+            reasons: [],
+            stopped: undefined,
+            gives: undefined,
+            stranger: false,
+          }}
+        />
+      </FixedNowContext>,
+    ).root.findAllByType("button");
+  };
+  expect(row()).toHaveLength(1);
+  const offered = row("laptop");
+  expect(offered).toHaveLength(2);
+  for (const button of offered) await act(async () => button.props.onClick({}));
+  expect(signed).toEqual([false, true]);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsComputerDetail.tsx | <Fold show={here && over !== undefined}> → <Fold show={false}>

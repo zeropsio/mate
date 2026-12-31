@@ -38,7 +38,13 @@ export type PressedHere =
   | { readonly act: "stop" }
   | { readonly act: "end-runs" }
   | { readonly act: "go-on"; readonly stopped: number; readonly lends?: true }
-  | { readonly act: "let-in"; readonly random: string; readonly lends?: true }
+  | {
+      readonly act: "let-in";
+      readonly random: string;
+      readonly lends?: true;
+      /** It was them, from another computer of theirs, which is asked about no more. */
+      readonly device?: true;
+    }
   | { readonly act: "lend" }
   | { readonly act: "see-entries"; readonly page: string }
   | { readonly act: "heard" };
@@ -172,6 +178,14 @@ export const signPart = ({
       ...(checks ? {} : { closed: true as const }),
       presses: [
         ...(letIn ? [{ label: `Let ${name} in`, pressed: letIn }] : []),
+        ...(letIn && door.asked?.device
+          ? [
+              {
+                label: "It was me: don't ask about that computer again",
+                pressed: { ...letIn, device: true } as const,
+              },
+            ]
+          : []),
         ...(checks || entries === undefined
           ? []
           : [
@@ -376,7 +390,8 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     console.log([now.title, ...(now.lines ?? [now.line])].join("\n  "));
     const to = all.length > 1 ? ` ${named(part)}` : "";
     for (const { pressed } of now.presses) {
-      if (pressed.act === "let-in") console.log(`  To let it in: mate-connector let-in${to}`);
+      if (pressed.act === "let-in" && !pressed.device)
+        console.log(`  To let it in: mate-connector let-in${to}`);
       if (pressed.act === "see-entries") console.log(`  Who came in: ${pressed.page}`);
       if (pressed.act === "go-on") console.log(`  To let it go on: mate-connector go-on${to}`);
       if (pressed.act === "lend") console.log(`  To lend it again: mate-connector lend${to}`);

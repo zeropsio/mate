@@ -22,7 +22,12 @@ const visit = {
 };
 const entry = { kind: "mate_entered", way: "ssh", number: 2, at: visit.began, visits: [visit] };
 const closing = { kind: "browser", number: 300, at };
-const change = { kind: "mate_deployed", number: 2, at: visit.began };
+const change = {
+  kind: "mate_deployed",
+  number: 2,
+  at: visit.began,
+  by: { kind: "person", userId: "colleague" },
+};
 const browser = () => {
   const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
   const { x, y } = publicKey.export({ format: "jwk" });
@@ -174,7 +179,7 @@ it("DOOR-OWNER: Even the same user taking ownership again ends the connection, o
 });
 
 // An idle computer hears of the switch from the word this very entry brings.
-// witness: apps/server/src/zerops/computer/host/door.ts | body.reasons.filter((r) => asks(r, trusted, live)) → first ? [] : body.reasons
+// witness: apps/server/src/zerops/computer/host/door.ts | .filter((r) => asks(r, trusted, live, owner)) → .filter((r) => !first && asks(r, trusted, live, owner))
 it("DOOR-FIRSTIN: The first person in after the door is put in force closes the computer; breaks: they come in unasked and nobody hears of it.", async () => {
   const t = computer();
   await t.answer({ inForce: false });
@@ -896,4 +901,147 @@ it("DOOR-ADMIT: Work waits during judging, a cut ends both streams, and another 
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
+});
+
+const theirs = { ...visit, key: "laptop" };
+const viaLaptop = { ...entry, visits: [theirs] };
+
+// witness: apps/server/src/zerops/computer/host/door.ts | case "mate_unwatched": → case "none":
+// witness: apps/server/src/zerops/computer/host/door.ts | by.userId !== owner?.userId → true
+it("DOOR-CLEARLY: The computer closes for a change only when Zerops names somebody else than the Mate's owner, and never for a time nobody watched; breaks: a restart of the server at night, or the owner's own deployment, closes it though nobody came in.", async () => {
+  const cases: [object, boolean][] = [
+    [{ kind: "mate_unwatched", by: undefined }, false],
+    ...["mate_deployed", "mate_variables_changed", "mate_changing"].flatMap(
+      (kind): [object, boolean][] => [
+        [{ kind }, true],
+        [{ kind, by: { kind: "person", userId: owner.userId } }, false],
+        [{ kind, by: { kind: "person", userId: null } }, false],
+        [{ kind, by: { kind: "mate" } }, false],
+        [{ kind, by: undefined }, false],
+      ],
+    ),
+  ];
+  for (const [fields, closes] of cases) {
+    const t = computer();
+    await t.answer();
+    await t.ask([{ ...change, ...fields }]);
+    expect(t.door.open(), JSON.stringify(fields)).toBe(!closes);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | press.device === true ? current.device : undefined; → current.device;
+it("DOOR-DEVICE: Only the press that says it was him from his other computer makes that computer known, and it is known by its VPN key; breaks: a stranger let in once comes and goes unasked from then on, or whoever gets the deleted key's address does.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([viaLaptop]);
+  expect(t.door.challenge()?.device).toBe("laptop");
+  t.door.yes(t.here());
+  const again = (number: number, fields: object = {}) =>
+    t.ask([{ ...viaLaptop, number, visits: [{ ...theirs, id: String(number), ...fields }] }], {
+      number,
+    });
+  await again(3);
+  expect(t.door.open()).toBe(false);
+  expect(t.door.yes({ ...t.here(), device: true })).toBeUndefined();
+  expect(t.door.said().devices).toBe(1);
+  t.restart();
+  await again(4, { address: "10.0.0.7" });
+  expect(t.door.open()).toBe(true);
+  for (const [number, key] of [
+    [5, "stranger"],
+    [6, null],
+  ] as const) {
+    await again(number, { key });
+    expect(t.door.open()).toBe(false);
+    t.door.yes(t.here());
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | keys.size === 1 && only → only
+it("DOOR-DEVICEOFFER: That it was him is offered only where all that came is one device he can name, and nobody stopped the Mate; breaks: a yes to his own laptop lets somebody else in with it.", async () => {
+  const other = { ...theirs, id: "other", key: "stranger" };
+  for (const reasons of [
+    [{ ...entry, visits: [theirs, other] }],
+    [{ ...entry, visits: [theirs, { ...other, key: null }] }],
+    [viaLaptop, { ...entry, number: 3, visits: [other] }],
+    [viaLaptop, { ...change, number: 3 }],
+    [{ ...viaLaptop, visitsMore: true }],
+    [{ ...viaLaptop, way: "zerops" }],
+  ]) {
+    const t = computer();
+    await t.answer();
+    await t.ask(reasons, { number: 3 });
+    expect(t.door.challenge()).toBeDefined();
+    expect(t.door.challenge()?.device, JSON.stringify(reasons)).toBeUndefined();
+    expect(t.door.yes({ ...t.here(), device: true })).toBeTruthy();
+    expect(t.door.open()).toBe(false);
+  }
+  const t = computer({ stopped: () => 1 });
+  await t.answer();
+  await t.ask([viaLaptop]);
+  expect(t.door.challenge()?.device).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | visits: reason.visits.filter((visit) => !passes(reason, visit, live)) → visits: reason.visits
+it("DOOR-DEVICEBESIDE: His laptop is offered also when this computer was on the server in the same hour, and only the laptop is told; breaks: he is asked about himself, and can never say the laptop is his.", async () => {
+  const t = computer();
+  t.door.held.up("10.0.0.2", 0);
+  t.door.held.seen("10.0.0.2", 60_000);
+  await t.answer();
+  await t.ask([{ ...entry, visits: [{ ...visit, id: "own", address: "10.0.0.2" }, theirs] }]);
+  expect(t.door.said().reasons.map(({ visits }) => visits?.map(({ id }) => id))).toEqual([
+    ["visit"],
+  ]);
+  expect(t.door.challenge()?.device).toBe("laptop");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | computerDoorYesText(projectId, computerId, current, device) → computerDoorYesText(projectId, computerId, current)
+it("DOOR-DEVICESIGNED: A browser signs that the device is his as a text of its own; breaks: the server between them turns a plain yes into a promise for good.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([viaLaptop]);
+  const asked = t.door.challenge()!;
+  const press = (device?: string) => ({
+    random: asked.random,
+    key: a.known.key,
+    signature: a.sign(computerDoorYesText("p", "c", asked, device)),
+    device: true as const,
+  });
+  expect(t.door.yes(press())).toBeTruthy();
+  expect(t.door.yes(press("stranger"))).toBeTruthy();
+  expect(t.door.open()).toBe(false);
+  expect(t.door.yes(press("laptop"))).toBeUndefined();
+  expect(t.door.said().devices).toBe(1);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | ...record.visits, ...known] → ...record.visits]
+it("DOOR-DEVICEGOESON: A running visit of his other computer closes nothing with each new connection it makes, until he takes the promise back; breaks: a copy from his laptop holds the Mate's work up at every file, or a computer he took back still comes and goes.", async () => {
+  const t = computer();
+  const long = { ...theirs, id: "z:7:100" };
+  await t.answer();
+  await t.ask([{ ...entry, visits: [long] }]);
+  t.door.yes({ ...t.here(), device: true });
+  await t.ask([{ ...entry, number: 3, visits: [{ ...long, id: "z:8:100" }] }], { number: 3 });
+  const more = { ...closing, kind: "ssh", way: "ssh", visit: "z:8" };
+  await t.door.closing(more);
+  expect(t.door.open()).toBe(true);
+  expect(t.door.forgetDevices()).toBe(true);
+  expect(t.door.said().devices).toBeUndefined();
+  await t.door.closing(more);
+  await t.answer({ number: 4, reasons: [{ ...entry, number: 4, visits: [long] }] });
+  expect(t.door.why()?.state).toBe("closed");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | saved.devices === undefined → false
+it("DOOR-COUNTED: What the counting release kept is read, and its counts begin again by today's rule; breaks: every connected computer stands closed after the update, or the counts tell of closings that no longer happen.", async () => {
+  const t = computer();
+  await t.answer({ inForce: false });
+  await t.ask([change], { inForce: false });
+  const { devices, ...before } = JSON.parse(t.disk.file!);
+  expect(devices).toEqual([]);
+  t.disk.file = JSON.stringify(before);
+  t.restart();
+  expect(t.door.open()).toBe(true);
+  expect(t.door.counted()).toEqual({ days: 0, byKind: {} });
+  expect(t.door.question()?.since).toBe(2);
 });

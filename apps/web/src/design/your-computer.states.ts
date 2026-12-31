@@ -37,6 +37,7 @@ export default {
     { id: "door-closed", label: "Somebody came into the Mate's server", group: "Closed" },
     { id: "door-several", label: "Several came in, and something runs there", group: "Closed" },
     { id: "door-browser", label: "A new browser gave the Mate work", group: "Closed" },
+    { id: "door-device", label: "It may have been their other computer", group: "Closed" },
     { id: "door-stranger", label: "The computer doesn't know this browser", group: "Closed" },
     { id: "door-stopped", label: "Stopped, and somebody came in", group: "Closed" },
     { id: "door-stop-only", label: "Stopped at the computer, nobody came in", group: "Closed" },

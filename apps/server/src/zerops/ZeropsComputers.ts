@@ -560,12 +560,22 @@ const FILES_ONLY_UNSAVED =
 const LEND_LESS_UNKNOWN = "The computer did not answer, so it may still be lent always. Try again.";
 const ASK_ON_ENTRY_UNKNOWN =
   "The computer did not answer, so it may still be kept open. Try again.";
+const FORGET_DEVICES_UNKNOWN =
+  "The computer did not answer, so it may still know your other computers. Try again.";
 const LEND_LESS_OLD =
   "The connector there can't do this yet. It updates itself once nothing runs there; then try again.";
 const LEND_LESS_UNSAVED =
   "Only for this work now, but the computer couldn't save that. Its disk may be full: after a restart, check here what holds.";
 const ASK_ON_ENTRY_UNSAVED =
   "It closes and asks you now, but the computer couldn't save that. Its disk may be full: after a restart, check here what holds.";
+const FORGET_DEVICES_UNSAVED =
+  "It asks about them now, but the computer couldn't save that. Its disk may be full: after a restart, check here what holds.";
+/** What the page reads of a press that only takes back: nothing heard, and heard but not kept. */
+const TAKEN_BACK = {
+  "lend-less": [LEND_LESS_UNKNOWN, LEND_LESS_UNSAVED],
+  "ask-on-entry": [ASK_ON_ENTRY_UNKNOWN, ASK_ON_ENTRY_UNSAVED],
+  "forget-devices": [FORGET_DEVICES_UNKNOWN, FORGET_DEVICES_UNSAVED],
+} as const;
 const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 /** Under a computer that is to get a way of its own. */
 const MOVE_UNKNOWN = "The computer did not answer, so nothing changed. Try again.";
@@ -819,20 +829,15 @@ export const layer = Layer.effect(
                   },
                 );
               case "lend-less":
-              case "ask-on-entry": {
-                const lends = act.kind === "lend-less";
+              case "ask-on-entry":
+              case "forget-devices": {
+                const [unknown, unsaved] = TAKEN_BACK[act.kind];
                 return Effect.map(
                   Effect.promise(() => lendLess(paths.socket(id), act.kind)),
                   (came) => {
-                    if (came === undefined)
-                      return { refused: lends ? LEND_LESS_UNKNOWN : ASK_ON_ENTRY_UNKNOWN };
+                    if (came === undefined) return { refused: unknown };
                     if (came === "too old") return { refused: LEND_LESS_OLD };
-                    return came.kept
-                      ? undefined
-                      : {
-                          refused: lends ? LEND_LESS_UNSAVED : ASK_ON_ENTRY_UNSAVED,
-                          stopHolds: true,
-                        };
+                    return came.kept ? undefined : { refused: unsaved, stopHolds: true };
                   },
                 );
               }
@@ -845,6 +850,7 @@ export const layer = Layer.effect(
                           random: act.random,
                           key: act.key,
                           signature: act.signature,
+                          device: act.device,
                         } satisfies DoorYes)
                       : askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
                   ),

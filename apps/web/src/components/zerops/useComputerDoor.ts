@@ -26,6 +26,8 @@ export interface DoorPresses {
   readonly sign: (
     computer: string,
     asked: ZeropsComputerDoorAsked,
+    /** Also that it was them, from another computer of theirs. */
+    device?: boolean,
   ) => Promise<ComputerPress | undefined>;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
 }
@@ -43,12 +45,19 @@ export function useComputerDoor(projectId: string | undefined): DoorPresses {
   }, []);
   const nameOf = usePersonNames(useAccountOrgId() ?? undefined, "you");
   const sign = useCallback(
-    async (computer: string, asked: ZeropsComputerDoorAsked) => {
+    async (computer: string, asked: ZeropsComputerDoorAsked, device = false) => {
       if (projectId === undefined || !key) return undefined;
-      const signature = await signText(computerDoorYesText(projectId, computer, asked));
+      const its = device ? asked.device : undefined;
+      const signature = await signText(computerDoorYesText(projectId, computer, asked, its));
       return signature === null
         ? undefined
-        : ({ kind: "open-door", random: asked.random, key, signature } as const);
+        : ({
+            kind: "open-door",
+            random: asked.random,
+            key,
+            signature,
+            ...(its === undefined ? {} : { device: true as const }),
+          } as const);
     },
     [key, projectId],
   );
@@ -71,9 +80,10 @@ export const openComputerDoor =
     computer: string,
     asked: ZeropsComputerDoorAsked,
     onAct: (act: ComputerPress) => Promise<ComputerActed>,
+    device = false,
   ) =>
   async (): Promise<ComputerActed> => {
-    const act = await door?.sign(computer, asked);
+    const act = await door?.sign(computer, asked, device);
     return act === undefined
       ? { took: true, refused: "This browser couldn't sign it. Try again." }
       : onAct(act);

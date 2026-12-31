@@ -5,12 +5,10 @@ import type { ReactNode } from "react";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { MateEntriesLink } from "../settingsNext/mates/MateSettingsLink";
-import { Button } from "../ui/button";
-import { SpinnerOver } from "../ui/spinner";
 import { computerName, doorStandsOf } from "../zerops/computer.logic";
 import { type ComputerAct, THERE, useComputerPress } from "../zerops/computerPress";
 import { type ComputersInWords, openComputerDoor } from "../zerops/useComputerDoor";
-import { DoorWhy } from "../zerops/ZeropsComputerDoor";
+import { DoorWhy, DoorYesButton } from "../zerops/ZeropsComputerDoor";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 /** The computer the Mate asked for since it closed: the first of them where there are more. */
@@ -51,24 +49,30 @@ export function useWantedDoor({
           refused={refused}
           stands={stands}
         />
+        {asked?.device === undefined
+          ? null
+          : " If it was you, say so, and it won't ask about that computer again."}
         {` Until then ${mateName} works without ${THERE[one.computer.system].called}.`}
       </span>
     ),
     actions: (
       <>
-        {entries}
+        {asked?.device === undefined ? (
+          entries
+        ) : (
+          <DoorYesButton
+            busy={busy}
+            itWasMe
+            mateName={mateName}
+            onPress={() => run(openComputerDoor(door, one.id, asked, act, true))}
+          />
+        )}
         {asked === undefined ? null : (
-          <Button
-            aria-busy={busy || undefined}
-            disabled={busy}
-            onClick={() => run(openComputerDoor(door, one.id, asked, act))}
-            size="sm"
-            variant="secondary"
-          >
-            <SpinnerOver waitsFor={busy ? `Letting ${mateName} in` : undefined}>
-              {`Let ${mateName} in`}
-            </SpinnerOver>
-          </Button>
+          <DoorYesButton
+            busy={busy}
+            mateName={mateName}
+            onPress={() => run(openComputerDoor(door, one.id, asked, act))}
+          />
         )}
       </>
     ),

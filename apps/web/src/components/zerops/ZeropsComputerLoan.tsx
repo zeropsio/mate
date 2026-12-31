@@ -4,10 +4,10 @@
  * computer only, so it opens the line to paste there. The row draws what the computer reports.
  */
 import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
-import { ClockIcon } from "lucide-react";
+import { ClockIcon, MonitorCheckIcon } from "lucide-react";
 import { useState } from "react";
 
-import { listSome } from "@t3tools/shared/listWords";
+import { countWords, listSome, oneOrMany } from "@t3tools/shared/listWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { Button } from "../ui/button";
@@ -25,7 +25,8 @@ import type { LinesFor } from "./ZeropsComputerMay";
 
 const HOW_LONG: ReadonlyArray<HowLong> = ["work", "always"];
 
-const ON_ENTRY = (mateName: string) => `somebody comes into ${mateName}'s server or changes it`;
+const ON_ENTRY = (mateName: string) =>
+  `somebody else comes into ${mateName}'s server or changes it`;
 
 /** For how long: nothing is chosen until the person presses. */
 export function HowLongChoice({
@@ -141,6 +142,7 @@ export function LoanRow({
   // One from before the door has none, and the page says nothing of it.
   const shuts = door?.inForce === true ? (closes ?? { browsers: [] }) : undefined;
   const kept = door?.keptOpen === true;
+  const devices = door?.devices;
   // The computer now says so: there is nothing left to say there.
   if (raising !== undefined && kind === "always" && (kept || !raising.keepOpen)) {
     setRaising(undefined);
@@ -242,6 +244,32 @@ export function LoanRow({
           system={system}
         />
       </Fold>
+      {shuts === undefined || devices === undefined || !here ? null : (
+        <Row
+          control={
+            <Button
+              aria-label="Ask about your other computers again"
+              disabled={busy}
+              onClick={() => press({ kind: "forget-devices" })}
+              size="sm"
+              variant="secondary"
+            >
+              Ask again
+            </Button>
+          }
+          controlStays
+          data-zerops-computer-devices=""
+          lead={
+            <LogoTile>
+              <MonitorCheckIcon />
+            </LogoTile>
+          }
+          line={`You said so. It doesn't ask when ${oneOrMany(devices, "that one connects", "they connect")} to ${mateName}'s server.`}
+          lineWraps
+          title={`Knows ${countWords(devices, "other computer")} of yours`}
+          titleWraps
+        />
+      )}
     </>
   );
 }

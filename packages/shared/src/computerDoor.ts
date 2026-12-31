@@ -7,11 +7,15 @@ const fixed = (value: unknown) =>
       : item,
   );
 
-/** What a browser signs to open a computer that closed: that Mate, that computer and exactly what was asked. */
+/**
+ * What a browser signs to open a computer that closed: that Mate, that computer and exactly what was asked.
+ * With `device` they say it was them, from a computer of theirs with that VPN key, and it asks for it no more.
+ */
 export const computerDoorYesText = (
   projectId: string,
   computerId: string,
   { random, numbers, reasons, stopped, rights, end }: ZeropsComputerDoorAsked,
+  device?: string,
 ): string =>
   [
     "mate-door-yes-v1",
@@ -23,4 +27,5 @@ export const computerDoorYesText = (
     fixed(stopped),
     fixed(rights),
     fixed(end),
+    ...(device === undefined ? [] : ["device", device]),
   ].join("|");

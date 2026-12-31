@@ -100,6 +100,11 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
         opened: { may: { lending: "changing" } },
       }),
     ),
+    "lent-knows": closing(
+      page(levels(mac({ ...programs, loan: always, door: { ...guarded, devices: 1 } })), {
+        opened: { may: { lending: "changing" } },
+      }),
+    ),
     "lent-kept-open": closing(
       page(levels(mac({ ...programs, loan: always, door: { ...guarded, keptOpen: true } })), {
         opened: { may: { lending: "changing" } },

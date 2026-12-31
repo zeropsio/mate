@@ -114,6 +114,8 @@ export interface DoorYes {
   readonly random: string;
   readonly key: string;
   readonly signature: string;
+  /** Signed as a word on the device it came from, too. */
+  readonly device?: true | undefined;
 }
 
 /** What the program says of itself when it attaches, as one base64url word on the command line. */

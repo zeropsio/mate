@@ -101,11 +101,7 @@ const TELLS: ReadonlyArray<readonly [is: (reason: Reason) => boolean, tell: Tell
       const names = new Set(reasons.map(({ browser }) => browser?.name ?? ""));
       const [name] = names;
       const which = names.size === 1 && name ? `, ${name},` : "";
-      return said(
-        `A new browser${which} gave ${reasons.every(({ elsewhere }) => elsewhere === true) ? "another of your Mates" : place.mate} work`,
-        reasons,
-        place,
-      );
+      return said(`A new browser${which} gave ${place.mate} work`, reasons, place);
     },
   ],
   [

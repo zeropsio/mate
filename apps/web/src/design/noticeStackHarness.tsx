@@ -38,6 +38,7 @@ import {
   fixtureDoor,
   fixtureEntries,
   newBrowser,
+  shutByDevice,
   shutFor,
   shutMac,
   view,
@@ -266,6 +267,10 @@ function shown(name: string | null) {
           >
             <FixedNowContext value={NOW}>
               <ComputerDoorNotice door={shutFor([entered])} label="Somebody came in" />
+              <ComputerDoorNotice
+                door={shutByDevice}
+                label="It may have been their other computer"
+              />
               <ComputerDoorNotice door={shutFor([newBrowser])} label="A new browser gave it work" />
               <ComputerDoorNotice
                 door={shutFor([entered], { knows: ["another"] })}

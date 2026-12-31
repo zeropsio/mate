@@ -307,7 +307,7 @@ export const filesOnly = async (socket: string): Promise<Stopped | "too old" | u
 /** Turns always into this work only there, or ends that it stays open for whoever comes in; answered as `filesOnly` is. */
 export const lendLess = async (
   socket: string,
-  what: "lend-less" | "ask-on-entry" = "lend-less",
+  what: "lend-less" | "ask-on-entry" | "forget-devices" = "lend-less",
 ): Promise<Pick<Stopped, "kept"> | "too old" | undefined> => {
   const session = await openLink(socket);
   if (session === undefined) return undefined;

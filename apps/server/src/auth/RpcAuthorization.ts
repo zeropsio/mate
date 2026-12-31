@@ -83,6 +83,7 @@ const COMPUTER_ACT_TAKES: {
   "files-only": true,
   "lend-less": true,
   "ask-on-entry": true,
+  "forget-devices": true,
   move: false,
   "let-in": false,
   refuse: true,

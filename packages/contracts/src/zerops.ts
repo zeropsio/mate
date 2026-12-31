@@ -1208,8 +1208,6 @@ export const ZeropsComputerDoorReason = Schema.Struct({
   ),
   /** What Mate's own people said they came for. */
   why: Schema.optional(Schema.String),
-  /** The new browser gave the work to another of the person's Mates. */
-  elsewhere: Schema.optional(Schema.Boolean),
   visits: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -1218,6 +1216,8 @@ export const ZeropsComputerDoorReason = Schema.Struct({
         began: Schema.String,
         seen: Schema.String,
         newest: Schema.optional(Schema.Number),
+        /** The VPN key of the one device that made all its connections; null where nobody can say. */
+        key: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     ),
   ),
@@ -1246,6 +1246,8 @@ export const ZeropsComputerDoorAsked = Schema.Struct({
   stopped: Schema.NullOr(Schema.Number),
   rights: Schema.Unknown,
   end: Schema.Unknown,
+  /** The VPN key all of it came with, where they may say it was them from another computer of theirs. */
+  device: Schema.optional(Schema.String),
 });
 export type ZeropsComputerDoorAsked = typeof ZeropsComputerDoorAsked.Type;
 
@@ -1266,6 +1268,8 @@ export const ZeropsComputerDoor = Schema.Struct({
   wanted: Schema.optional(Schema.Literal(true)),
   /** The person keeps it open for entries and changes; a new browser still closes it. */
   keptOpen: Schema.optional(Schema.Literal(true)),
+  /** How many other computers of theirs come and go unasked, by their word. */
+  devices: Schema.optional(Schema.Number),
 });
 export type ZeropsComputerDoor = typeof ZeropsComputerDoor.Type;
 
@@ -1470,7 +1474,8 @@ const ComputerPressedOn = Schema.optionalKey(
  * `stop` ends a run, `stop-all` ends everything and lets nothing start until `go-on`, which names
  * the Stop the person saw. `files-only` ends everything and leaves the Mate only its folder there;
  * more is allowed again only at the computer. `lend-less` turns always into this work only, and nothing
- * here lends for longer. `ask-on-entry` ends that it stays open when somebody comes into the Mate. `go-ahead` lets it click and type while the person uses the
+ * here lends for longer. `ask-on-entry` ends that it stays open when somebody comes into the Mate, and `forget-devices` that
+ * their other computers do so unasked. `go-ahead` lets it click and type while the person uses the
  * computer, or ends that. `apps` asks on the computer to let the Mate see and use apps (or takes that
  * back), `move` puts it on a way of its own, whose key the person has let in; `forget` ends the
  * connection from both sides. `let-in` and `refuse` are of a key, which `computer` then is: the person
@@ -1503,11 +1508,14 @@ export const ZeropsComputerAct = Schema.Union([
     random: Schema.String,
     key: Schema.String,
     signature: Schema.String,
+    /** It was them, from another computer of theirs: signed as such, and that one is asked about no more. */
+    device: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("go-ahead"), on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
   Schema.Struct({ kind: Schema.Literal("lend-less") }),
   Schema.Struct({ kind: Schema.Literal("ask-on-entry") }),
+  Schema.Struct({ kind: Schema.Literal("forget-devices") }),
   Schema.Struct({ kind: Schema.Literal("move") }),
   Schema.Struct({ kind: Schema.Literal("let-in") }),
   Schema.Struct({ kind: Schema.Literal("refuse") }),

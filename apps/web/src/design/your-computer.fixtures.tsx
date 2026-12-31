@@ -272,6 +272,12 @@ const noYes = (door: Door): Door => {
   return rest;
 };
 
+/** All that came is one computer they may call theirs. */
+export const shutByDevice: Door = {
+  ...shutFor([entered]),
+  asked: { ...shutFor([entered]).asked!, device: "Zk3v" },
+};
+
 export const fixtureDoor: NonNullable<ComputersPageProps["door"]> = {
   key: HERE_KEY,
   sign: (_computer, { random }) =>
@@ -352,15 +358,26 @@ export const yourComputerFixtures: Record<
         shutFor([
           entered,
           { ...entered, number: 42, at: new Date(NOW - 3_600_000).toISOString(), visits: [] },
-          { number: 43, kind: "mate_deployed", at: new Date(NOW - 1_800_000).toISOString() },
+          {
+            number: 43,
+            kind: "mate_deployed",
+            at: new Date(NOW - 1_800_000).toISOString(),
+            by: { kind: "person", userId: "colleague" },
+          },
           newBrowser,
-          { number: 45, kind: "mate_changing", at: new Date(NOW - 600_000).toISOString() },
+          {
+            number: 45,
+            kind: "mate_changing",
+            at: new Date(NOW - 600_000).toISOString(),
+            by: { kind: "person", userId: "colleague" },
+          },
         ]),
         { runs: [render] },
       ),
     ),
   ),
   "door-browser": computersPage(view(shutMac(shutFor([newBrowser])))),
+  "door-device": computersPage(view(shutMac(shutByDevice))),
   "door-stranger": computersPage(view(shutMac(shutFor([entered], { knows: ["another"] })))),
   "door-stopped": computersPage(
     view(

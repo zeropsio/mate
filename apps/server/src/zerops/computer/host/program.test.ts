@@ -1110,7 +1110,7 @@ it("YC-KEEPSOPEN: It stays open for whoever comes into the Mate's server only by
   const { mac, code } = await overVpn();
   await restarts(mac, () => lend(mac.root, always));
   const line = await mac.opens("for=always,open", code);
-  await line.shows("It stays open, even when somebody comes into Juno's server");
+  await line.shows("It stays open, even when somebody else comes into Juno's server");
   expect(allowedIn(mac.root).keepOpen).toBeUndefined();
   line.presses();
   expect(await line.ended).toMatchObject({ code: 0 });
@@ -1516,7 +1516,14 @@ const withDoor = async () => {
 };
 const changedThere = {
   number: 2,
-  reasons: [{ kind: "mate_deployed", number: 2, at: "2026-01-01T10:00:00Z" }],
+  reasons: [
+    {
+      kind: "mate_deployed",
+      number: 2,
+      at: "2026-01-01T10:00:00Z",
+      by: { kind: "person", userId: "colleague" },
+    },
+  ],
 };
 
 // witness: apps/server/src/zerops/computer/host/main.ts | await keys.before(text); →

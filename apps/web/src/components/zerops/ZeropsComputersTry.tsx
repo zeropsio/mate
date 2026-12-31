@@ -28,6 +28,8 @@ function after(
   if (act.kind === "go-on") return { stopped: undefined };
   if (act.kind === "ask-on-entry")
     return door === undefined ? {} : { door: { ...door, keptOpen: undefined } };
+  if (act.kind === "forget-devices")
+    return door === undefined ? {} : { door: { ...door, devices: undefined } };
   if (act.kind === "files-only") return { level: "files", apps: "none", allowed: undefined };
   if (act.kind === "lend-less") {
     return { loan: { ...loan, kind: "work", before: undefined, at: now, until: now + 86_400_000 } };
@@ -67,7 +69,14 @@ export function ComputersTry(page: ComputersTried) {
               ? {
                   ...one,
                   ...(act.kind === "move" ? { moves: undefined } : {}),
-                  ...(["apps", "go-on", "move", "lend-less", "ask-on-entry"].includes(act.kind)
+                  ...([
+                    "apps",
+                    "go-on",
+                    "move",
+                    "lend-less",
+                    "ask-on-entry",
+                    "forget-devices",
+                  ].includes(act.kind)
                     ? {}
                     : { runs: [] }),
                   computer: { ...one.computer, ...after(act, page.now, one.computer) },

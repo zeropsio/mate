@@ -675,7 +675,8 @@ const run = async (root: string): Promise<void> => {
     if (pressed.act === "see-entries") return openPage(entriesPage);
     refusedHere = undefined;
     if (pressed.act === "let-in") {
-      refusedHere = door.yes({ here: true, random: pressed.random });
+      const { random, device } = pressed;
+      refusedHere = door.yes({ here: true, random, ...(device ? { device } : {}) });
       if (!refusedHere && pressed.lends) lendHere("work", pressed.at);
     }
     if (pressed.act === "go-on" && door.here().inForce) {
@@ -948,8 +949,8 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, {});
     }
     if (route === "POST /door" && id === "yes") {
-      const { random, key, signature } = await readJson<DoorYes>(stream);
-      return answer(stream, { refused: door.yes({ random, key, signature }) });
+      const { random, key, signature, device } = await readJson<DoorYes>(stream);
+      return answer(stream, { refused: door.yes({ random, key, signature, device }) });
     }
     void follow().catch(console.error);
     const goesOn = stop.admit();
@@ -1069,6 +1070,11 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /ask-on-entry") {
       const kept = allowed.less({ keepOpen: undefined });
+      tellDoor(true);
+      return answer(stream, { kept });
+    }
+    if (route === "POST /forget-devices") {
+      const kept = door.forgetDevices();
       tellDoor(true);
       return answer(stream, { kept });
     }

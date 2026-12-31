@@ -1,8 +1,8 @@
 /** A computer that closed because somebody came into its Mate's server: why, and the yes that opens it. */
 import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { doorWhy } from "@t3tools/shared/computerDoorWords";
-import { DoorClosedIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { DoorClosedIcon, MonitorCheckIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { useHourClock } from "../../hooks/useHourClock";
 import { Button } from "../ui/button";
@@ -55,6 +55,48 @@ export function DoorWhy({
   );
 }
 
+/** What saying it was them promises; the yes lets the Mate in as well. */
+const itWasMeWords = (mateName: string): string =>
+  `Say so: it lets ${mateName} in, and won't ask about that other computer again.`;
+
+/** The two presses that let the Mate in: the plain yes, and that whoever came was them from another computer. */
+export function DoorYesButton({
+  itWasMe = false,
+  busy,
+  mateName,
+  onPress,
+}: {
+  readonly itWasMe?: boolean;
+  readonly busy: boolean;
+  readonly mateName: string;
+  readonly onPress: () => void;
+}) {
+  const [pressed, setPressed] = useState(false);
+  // `onPress` makes it busy at once, so the press is over when it is not.
+  if (pressed && !busy) setPressed(false);
+  const waiting = busy && pressed;
+  return (
+    <Button
+      aria-busy={waiting || undefined}
+      disabled={busy}
+      onClick={() => {
+        setPressed(true);
+        onPress();
+      }}
+      size="sm"
+      variant="secondary"
+    >
+      <SpinnerOver
+        waitsFor={
+          waiting ? (itWasMe ? "Saving that it was you" : `Letting ${mateName} in`) : undefined
+        }
+      >
+        {itWasMe ? "It was me" : `Let ${mateName} in`}
+      </SpinnerOver>
+    </Button>
+  );
+}
+
 export function ComputerDoorRow({
   one,
   stands,
@@ -94,51 +136,69 @@ export function ComputerDoorRow({
   }
   const asked = stands.is === "closed" ? stands.asked : undefined;
   return (
-    <Row
-      control={
-        <>
-          {entries}
-          {asked === undefined ? null : (
-            <Button
-              aria-busy={busy || undefined}
-              disabled={busy}
-              onClick={() => run(openComputerDoor(door, one.id, asked, onAct))}
-              size="sm"
-              variant="secondary"
-            >
-              <SpinnerOver waitsFor={busy ? `Letting ${mateName} in` : undefined}>
-                {`Let ${mateName} in`}
-              </SpinnerOver>
-            </Button>
-          )}
-        </>
-      }
-      data-zerops-computer-door={stands.is}
-      lead={
-        <LogoTile>
-          <DoorClosedIcon />
-        </LogoTile>
-      }
-      line={
-        stands.is !== "closed" ? (
-          ((stands.is === "cannot" ? stands.words : undefined) ??
-          "We can't ask who came in. Trying again.")
-        ) : (
+    <>
+      <Row
+        control={
           <>
-            <DoorWhy
-              door={door}
-              mateName={mateName}
-              now={now}
-              one={one}
-              refused={refused}
-              stands={stands}
-            />
-            {one.runs.length > 0 ? " What runs there goes on." : null}
+            {entries}
+            {asked === undefined ? null : (
+              <DoorYesButton
+                busy={busy}
+                mateName={mateName}
+                onPress={() => run(openComputerDoor(door, one.id, asked, onAct))}
+              />
+            )}
           </>
-        )
-      }
-      lineWraps
-      title={`${mateName} can't use ${called}`}
-    />
+        }
+        data-zerops-computer-door={stands.is}
+        lead={
+          <LogoTile>
+            <DoorClosedIcon />
+          </LogoTile>
+        }
+        line={
+          stands.is !== "closed" ? (
+            ((stands.is === "cannot" ? stands.words : undefined) ??
+            "We can't ask who came in. Trying again.")
+          ) : (
+            <>
+              <DoorWhy
+                door={door}
+                mateName={mateName}
+                now={now}
+                one={one}
+                refused={refused}
+                stands={stands}
+              />
+              {one.runs.length > 0 ? " What runs there goes on." : null}
+            </>
+          )
+        }
+        lineWraps
+        title={`${mateName} can't use ${called}`}
+      />
+      {asked?.device === undefined ? null : (
+        <Row
+          control={
+            <DoorYesButton
+              busy={busy}
+              itWasMe
+              mateName={mateName}
+              onPress={() => run(openComputerDoor(door, one.id, asked, onAct, true))}
+            />
+          }
+          data-zerops-computer-door-device=""
+          lead={
+            <LogoTile>
+              <MonitorCheckIcon />
+            </LogoTile>
+          }
+          line={itWasMeWords(mateName)}
+          lineWraps
+          title="Was it you, from another computer?"
+          titleWraps
+        />
+      )}
+    </>
   );
 }

@@ -145,7 +145,7 @@ const doorWords = (
   }: { readonly keepOpen: boolean; readonly came?: Came | undefined; readonly at: number },
 ): ReadonlyArray<string> => {
   const name = who.replace(/ \(project .*\)$/u, "");
-  const comes = `somebody comes into ${name}'s server or changes it`;
+  const comes = `somebody else comes into ${name}'s server or changes it`;
   const browser = `when a new browser starts to give ${name} work`;
   return [
     keepOpen

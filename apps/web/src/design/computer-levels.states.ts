@@ -48,6 +48,7 @@ export default {
     { id: "lent-change", label: "Always: make it shorter", group: "For how long" },
     { id: "lent-longer", label: "Always picked, to say there", group: "For how long" },
     { id: "lent-closes", label: "Always, where it closes", group: "For how long" },
+    { id: "lent-knows", label: "Always, and knows their laptop", group: "For how long" },
     { id: "lent-kept-open", label: "Always, and kept open", group: "For how long" },
     { id: "lent-before", label: "Connected before it was asked", group: "For how long" },
     { id: "lent-over", label: "No longer lent", group: "For how long" },

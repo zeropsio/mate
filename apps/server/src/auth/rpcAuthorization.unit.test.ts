@@ -775,6 +775,7 @@ it.effect(
         act({ kind: "files-only" }),
         act({ kind: "lend-less" }),
         act({ kind: "ask-on-entry" }),
+        act({ kind: "forget-devices" }),
         act({ kind: "apps", on: false }),
         act({ kind: "go-ahead", on: false }),
         act({ kind: "refuse" }),
