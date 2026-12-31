@@ -16,7 +16,14 @@ import { Button } from "../ui/button";
 import { Text } from "../ui/text";
 import { CallGroup } from "./RunCallRow";
 import { ChatRow } from "./RunItemLine";
-import { rowByKey, rowInView, selectionTouches, topAmongLines } from "./runSlotGeometry";
+import {
+  laidTop,
+  rowByKey,
+  rowInView,
+  rowReaching,
+  selectionTouches,
+  topAmongLines,
+} from "./runSlotGeometry";
 import { type HolderRows, glideShifted, historyRows, retopped } from "./runGlide";
 import { pageReached, type ScrollPages } from "./engineCardPaging.logic";
 import { glideStep, glidesTo, keepsFoot, movesAsPerson } from "./runMotion.logic";
@@ -755,6 +762,16 @@ export function RunScroll({
       motionRef.current.travels.current(),
     );
   });
+  // The row the person reads above the foot, and where it stood in the list: a row over it that
+  // takes another height with no draw of the log's (a picture told its size) moves the scroll,
+  // never what they read. Noted at every draw and every scroll.
+  const readRowRef = useRef<{ readonly row: HTMLElement; readonly top: number } | null>(null);
+  const noteRead = useCallback(() => {
+    const list = listRef.current;
+    const row = followRef.current.follows ? null : rowReaching(scrollRef.current, list);
+    readRowRef.current = list === null || row === null ? null : { row, top: laidTop(list, row) };
+  }, []);
+  useLayoutEffect(noteRead);
   // A line arriving, a bubble growing as its words stream, a call opening,
   // the live slot under it growing into its room: a scroll that follows its
   // foot stays at it, moved before the frame paints, so no arrival is ever
@@ -768,15 +785,23 @@ export function RunScroll({
       // Put back at its start by nobody as its box changed, a reader's place
       // is theirs before anything reads where it stands as a move.
       if (!followRef.current.follows) resettle();
+      const read = readRowRef.current;
+      // Off the page (its work hidden) no row has a place.
+      if (read?.row.isConnected === true && element.clientHeight > 0) {
+        const moved = laidTop(list, read.row) - read.top;
+        // Places are read in whole pixels: one is their rounding.
+        if (Math.abs(moved) > 1) follow.putAt(element, element.scrollTop + moved);
+      }
       follow.keep();
       redraw();
+      noteRead();
       drawEarlierHere();
       setLinesAside();
     });
     observer.observe(list);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [follow, redraw, resettle]);
+  }, [follow, noteRead, redraw, resettle]);
   // Where the browser never says a move ended (Safari before `scrollend`),
   // it ended once the scroll stood still a moment.
   const quietRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -817,6 +842,7 @@ export function RunScroll({
                 const followed = followRef.current.follows;
                 follow.read(position);
                 redraw();
+                noteRead();
                 const element = scrollRef.current;
                 if (element !== null) {
                   // Brought back to the foot it set out for, it glides on to

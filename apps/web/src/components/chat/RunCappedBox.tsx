@@ -28,7 +28,9 @@ function cappedAtEnd(box: HTMLElement): boolean {
  * the Mate's words as tall as the run's scroll — or by its own lines: a thought two in the working
  * row, one in the log. In the working row what runs past scrolls inside it, a fade at an edge
  * saying there is more past it; in the log nothing scrolls inside it, its foot fades where more runs past (never under a box
- * whose lines its item cuts: its last line is whole, "more" over it), and opened it is whole.
+ * whose lines its item cuts: its last line is whole, "more" over it), and opened it is whole. What
+ * it holds is placed by it (`relative`): a label for a screen reader in the words it cuts, placed by
+ * a box around it, was never cut, and the log scrolled on past its last line by the words' height.
  */
 function capClassName(box: {
   readonly detail: boolean;
@@ -38,7 +40,7 @@ function capClassName(box: {
   readonly whole: boolean;
 }): string {
   return cn(
-    "min-w-0 [overflow-anchor:none] [scrollbar-width:none]",
+    "relative min-w-0 [overflow-anchor:none] [scrollbar-width:none]",
     box.log ? "overflow-hidden" : "overflow-x-hidden overflow-y-auto",
     box.whole
       ? "max-h-none"

@@ -31,21 +31,50 @@ export function topAmongLines(scroll: HTMLElement, row: Element): number {
   return row.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
 }
 
-/** The first of the log's rows that reaches into its view, and where it stands among its lines. */
-export function rowInView(
+/**
+ * Where `row` stands in `list` as laid out, wherever the scroll stands: a row travelling into its
+ * place is at the place it travels to.
+ */
+export function laidTop(list: HTMLElement, row: HTMLElement): number {
+  let top = -list.offsetTop;
+  let at: Element | null = row;
+  while (at instanceof HTMLElement && at !== list.offsetParent) {
+    top += at.offsetTop;
+    at = at.offsetParent;
+  }
+  return top;
+}
+
+/**
+ * The first of the log's rows that reaches into its view. In a card of calls, the call: the card is
+ * keyed by its first, and earlier calls joining it re-key it.
+ */
+export function rowReaching(
   scroll: HTMLElement | null,
   list: HTMLElement | null,
-): { readonly key: string; readonly top: number } | null {
+): HTMLElement | null {
   if (scroll === null || list === null || typeof scroll.getBoundingClientRect !== "function") {
     return null;
   }
   const viewTop = scroll.getBoundingClientRect().top;
-  for (const row of list.children) {
-    const key = (row as HTMLElement).dataset.runKey;
-    if (key === undefined || row.getBoundingClientRect().bottom <= viewTop) continue;
-    return { key, top: topAmongLines(scroll, row) };
+  const reaches = (row: Element) => row.getBoundingClientRect().bottom > viewTop;
+  for (const line of list.children) {
+    if (!reaches(line)) continue;
+    const calls = [...line.querySelectorAll<HTMLElement>("[data-chat-calls] [data-run-key]")];
+    const row = calls.length === 0 ? (line as HTMLElement) : calls.find(reaches);
+    if (row?.dataset.runKey !== undefined) return row;
   }
   return null;
+}
+
+/** That row by its key (`rowReaching`), and where it stands among the scroll's lines. */
+export function rowInView(
+  scroll: HTMLElement | null,
+  list: HTMLElement | null,
+): { readonly key: string; readonly top: number } | null {
+  const row = rowReaching(scroll, list);
+  if (scroll === null || row === null) return null;
+  return { key: row.dataset.runKey!, top: topAmongLines(scroll, row) };
 }
 
 /** Whether what the person has selected on the page touches `list`: begun in it, ended in it, or dragged across it. */

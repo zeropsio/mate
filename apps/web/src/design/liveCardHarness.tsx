@@ -22,7 +22,9 @@
  *   of six lines running at 13 s to 17.5 s, one of fifteen to open at 22 s);
  *   `reads` ten reads inside two seconds between two thoughts, the board's
  *   burst; `deep` a run forty minutes in, `?steps=<n>` rows in its log (300)
- *   that never fold, its working row changing every second or so (`?joins=<n>`
+ *   that never fold, its working row changing every second or so (`?thoughts=long` for thoughts
+ *   as long and as mixed as a real run's; `?calls=<n>` for that many commands in a row between two
+ *   things the Mate says, as a real run gathers them; `?joins=<n>`
  *   for that many earlier lines joining the front of its log 17.5 s in, as a
  *   page of them read in late; `?leaves=<n>` for its first lines leaving it
  *   then); `send` a conversation at its end
@@ -164,6 +166,9 @@ const CREW = params.has("crew");
 const TURNS_ABOVE = Number(params.get("long") ?? 0);
 /** `?steps=<n>`: how many rows the `deep` run's log holds as it opens. */
 const STEPS = Math.max(2, Number(params.get("steps") ?? 300));
+/** `?calls=<n>`: the `deep` run's log is that many commands in a row after each thing the Mate says. */
+const CALLS = Math.max(0, Number(params.get("calls") ?? 0));
+const LONG_THOUGHTS = params.get("thoughts") === "long";
 /** `?joins=<n>`: that many earlier lines join the front of the `deep` run's log, 17.5 s in. */
 const JOINS = Math.max(0, Number(params.get("joins") ?? 0));
 /** `?leaves=<n>`: the `deep` run's first lines, that many, leave its log 17.5 s in. */
@@ -1449,6 +1454,17 @@ const DEEP_THOUGHTS = [
   "The footer links are a list in one file and a second list in the sitemap, kept the same by hand. One list both read from removes the drift, and the sitemap keeps its order by a field the footer ignores.",
   "The payment form validates the card number twice, once in the field and once in the submit handler, with two messages for the same mistake. The handler can trust the field and keep only what the field cannot know.",
 ] as const;
+/** `?thoughts=long`: a thought as long and as mixed as a real one: every kind of markdown past its first line. */
+const DEEP_THOUGHT_LONG = [
+  "The receipt takes its `currency` from two places: with the `shop` setting left empty it prints euros, while the basket reads the one the buyer picked a page earlier.",
+  "The setting is in [shop.yml](shop.yml) and read in `src/server/receipt.ts:42`, see [the notes](https://example.com/notes/currency) and https://shop.example.com/orders for what it prints now.",
+  "- [x] read the setting\n- [ ] print the buyer's own\n- a list item with `code` in it\n  1. nested, first\n  2. nested, second",
+  '```yaml\nshop:\n  - name: teas\n    receipt:\n      currency: ""\n      language: "en"\n```',
+  "| page | reads | prints |\n| --- | --- | --- |\n| basket | the buyer's | crowns |\n| receipt | the shop's | euros |",
+  "> The receipt is written once, as the order is paid.\n\n![the receipt as printed](/var/www/shots/receipt.png)",
+  "```sh\ncurl -s https://shop.example.com/orders/1 | grep -i currency\n```",
+  "So the receipt takes the buyer's, and the shop's setting is only where a new basket starts.",
+].join("\n\n");
 const DEEP_SAID = [
   "The loader is the slow half, so I'm starting there.",
   "The shared fixtures cover this, so I'm moving the tests over.",
@@ -1463,17 +1479,18 @@ function deepHistory(): TimelineEntry[] {
   for (let index = 0; index < STEPS; index += 1) {
     const at = (index - STEPS) * DEEP_STEP_SECONDS;
     const round = Math.floor(index / 2);
-    if (index % 10 === 9) {
+    const said = CALLS > 0 ? index % (CALLS + 1) === 0 : index % 10 === 9;
+    if (said) {
       rows.push(
         message(`deep-said-${index}`, "assistant", at, DEEP_SAID[round % DEEP_SAID.length]!),
       );
-    } else if (index % 2 === 0) {
+    } else if (CALLS === 0 && index % 2 === 0) {
       rows.push(
         message(
           `deep-thought-${index}`,
           "reasoning",
           at,
-          DEEP_THOUGHTS[round % DEEP_THOUGHTS.length]!,
+          LONG_THOUGHTS ? DEEP_THOUGHT_LONG : DEEP_THOUGHTS[round % DEEP_THOUGHTS.length]!,
         ),
       );
     } else {
