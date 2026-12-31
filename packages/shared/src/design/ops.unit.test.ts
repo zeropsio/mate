@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { elementOrder, readScreen } from "./tree.ts";
+import { editOps } from "./editOps.ts";
 
 import {
   applyOps,
@@ -985,6 +986,95 @@ describe("a page put together of ops on its elements' ids", () => {
       [`t29x <b>b29</b> <i data-k="i">world</i>`, `t29x <b>b29</b> <i data-k="i">world</i>`],
       [`t29x <i>b29</i> <b data-k="b">world</b>`, `t29x <i>b29</i> <b data-k="b">world</b>`],
       [`t29x <b>b29</b> <b data-k="b1">world</b>`, `t29x <b>b29</b> <b data-k="b1">world</b>`],
+    ]);
+  });
+
+  // Ana changes a heading with a mark, as the canvas sends it; Ben retypes it over hers; Ana undoes.
+  const marked = (mark: string, act: "retype" | "unwrap") => {
+    const text = `<title>Home</title>\n<body>\n  <h1>${mark}</h1>\n</body>\n`;
+    const start = project(text);
+    const tree = readScreen(text);
+    const h1 = [...tree.nodes.values()].find((node) => node.tag === "h1")!;
+    const ops = editOps(
+      start,
+      act === "retype"
+        ? { kind: "words", node: h1.id, runs: ["Swap plants with Ana 5235"] }
+        : { kind: "unwrap", node: h1.children[0]! },
+      { seat: "juno.ana", clock: 3 },
+      () => null,
+      tree,
+    );
+    if (!Array.isArray(ops)) throw new Error("ids apart");
+    const hers = step("juno.ana", 3, ...ops);
+    const herPage = fileNow(FILE, start, [hers]).file!;
+    const herTree = readScreen(herPage.text);
+    const benOps = editOps(
+      herPage,
+      {
+        kind: "words",
+        node: [...herTree.nodes.values()].find((node) => node.tag === "h1")!.id,
+        runs: ["Ben swaps all plants 5235"],
+      },
+      { seat: "mira.ben", clock: 5 },
+      () => null,
+      herTree,
+    );
+    if (!Array.isArray(benOps)) throw new Error("ids apart");
+    const his = step("mira.ben", 5, ...benOps);
+    const back = step("juno.ana", 9, { op: "undo", of: { seat: "juno.ana", clock: 3 } });
+    const line = (page: string | undefined) => /<h1>([\s\S]*?)<\/h1>/u.exec(page ?? "")?.[1];
+    const fold = (
+      known: ReadonlyArray<OpStep>,
+      mine: ReadonlyArray<OpStep>,
+      theirs: ReadonlyArray<OpStep>,
+    ) => {
+      const put = designOps({
+        project: new Map([[FILE, known.length === 0 ? start : fileNow(FILE, start, known).file!]]),
+        holds: new Map(),
+        known,
+        seat: mine[0]?.seat.split(".")[0] ?? "juno",
+        mine,
+        theirs,
+      });
+      return {
+        line: line(put.save.get(FILE)?.text),
+        seen: line(put.see.get(FILE)?.text),
+        told: put.lost.map(({ op }) => op.op),
+      };
+    };
+    return { hers, his, back, fold };
+  };
+  const end = `Plants to swap near <span class="font-normal">you</span>`;
+
+  // witness: packages/shared/src/design/ops.ts |     for (const id of marksOf(typed)) if (!typed.saved || !onPage.has(id)) keepOut(id); →     ;
+  it("DSG-OPS-UNDOMARKS: An undo of a typing is decided once for its line, words and the marks it took out together: Ana retypes a heading that held a mark, Ben types over hers, her undo does not take, and the mark stays out with her words; breaks: “Ben swaps all plants 5235you”, the mark back beside his words (live, run109)", () => {
+    const { hers, his, back, fold } = marked(end, "retype");
+    const { line, told } = fold([hers, his], [back], []);
+    expect({ line, told }).toEqual({ line: "Ben swaps all plants 5235", told: ["undo"] });
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       !undosOf(stepKey(one.stamp)).some((undo) => undo.undoneBy !== undefined) →       false
+  it("DSG-OPS-UNDOMARKSNOW: A line retyped and taken back before anything is saved is as it stood, letter for letter, its marks where they were, also a mark in the middle; and Ben's words typed over hers before her undo stand; breaks: “Plants near <em>to swap</em> you”, or her old line over his words", () => {
+    const middle = marked(`Plants <em>to swap</em> near you`, "retype");
+    const over = marked(end, "retype");
+    expect([
+      middle.fold([], [middle.hers, middle.back], []).line,
+      over.fold([], [over.hers, over.back], [over.his]).seen,
+    ]).toEqual([`Plants <em>to swap</em> near you`, "Ben swaps all plants 5235"]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         for (const id of marksOf(held)) keepOut(id); →         ;
+  it("DSG-OPS-UNDOMARKSFIRST: Her undo saved before Ben's typing over her words, made before he heard it, lets his line stand as he typed it, and her mark that the undo brought back goes with her words; breaks: “Ben swaps all plants 5235you”", () => {
+    const { hers, his, back, fold } = marked(end, "retype");
+    expect(fold([hers, back], [his], []).line).toBe("Ben swaps all plants 5235");
+  });
+
+  // witness: packages/shared/src/design/ops.ts |           (op.op === "runs" && named(op.to, put)) || (op.op === "insert" && op.among !== undefined), →           op.op === "runs" && named(op.to, put),
+  it("DSG-OPS-UNDOMARKOFF: A look Ana took off a word by the format press stays off where Ben then typed the line anew: her undo does not take and she is told; where nobody typed after her, her undo puts it back as it stood; breaks: “Ben swaps all plants <span>you</span>5235”", () => {
+    const { hers, his, back, fold } = marked(end, "unwrap");
+    expect([fold([hers, his], [back], []).line, fold([hers], [back], []).line]).toEqual([
+      "Ben swaps all plants 5235",
+      end,
     ]);
   });
 

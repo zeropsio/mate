@@ -1182,6 +1182,8 @@ function wordsLaid(
   saved: (step: OpStep) => boolean,
   undosOf: (key: string) => ReadonlyArray<Placed>,
   lose: (one: LostOp) => void,
+  /** The marks a typing whose undo did not take had taken out of the line: they stay out. */
+  keepOut: (id: Id) => void,
 ): ReadonlyArray<WordRun> | "as it is" | null {
   if (all.some(({ op }) => op.op !== "runs" && op.op !== "text")) return null;
   const isSaved = (stamp: Stamp, file: string) => saved({ ...stamp, file, ops: [] });
@@ -1217,6 +1219,14 @@ function wordsLaid(
     ];
   });
   type Typed = (typeof typings)[number];
+  /** The marks the saved line holds. */
+  const onPage = new Set(keptIn(page));
+  /** The marks a typing took out of its line: named in the words it typed on, not in its own. */
+  const marksOf = (typed: Typed): ReadonlyArray<Id> => {
+    const stays = new Set(keptIn(typed.to));
+    return keptIn(typed.from).filter((id) => !stays.has(id));
+  };
+
   const byStamp = (a: Typed, b: Typed) => (later(a.one.stamp, b.one.stamp) ? 1 : -1);
   // Her own next typing of the line, typed on what this one made (a canvas sends a word as she
   // types it, step by step): one tab's, standing, the earliest.
@@ -1250,7 +1260,21 @@ function wordsLaid(
   for (const typed of typings) {
     const { one } = typed;
     if (one.live && !typed.saved) events.push({ at: one.stamp, kind: "lay", typed });
-    else if (one.live) {
+    // A typing on the saved line taken back by an undo before any save held either: laid, then
+    // taken back, as one decision with its marks; another's later typing in her words holds the undo (else his words
+    // had no ground and went, and her marks came back by their deletions' places).
+    else if (
+      !typed.saved &&
+      one.undoneBy !== undefined &&
+      !isSaved(one.undoneBy, one.step.file) &&
+      !undosOf(stepKey(one.stamp)).some((undo) => undo.undoneBy !== undefined) &&
+      // Typed on the saved line as it stands (else the saves moved on past it, and the two lay
+      // nothing on it).
+      sameLetters(typed.from, page)
+    ) {
+      events.push({ at: one.stamp, kind: "lay", typed });
+      events.push({ at: one.undoneBy, kind: "undo", typed });
+    } else if (one.live) {
       // Saved, its saved undo taken back afresh: a redo.
       const redo = undosOf(stepKey(one.stamp)).find(
         (undo) =>
@@ -1318,7 +1342,18 @@ function wordsLaid(
   }
 
   if (events.length === 0) return "as it is";
-  events.sort((a, b) => (later(a.at, b.at) ? 1 : later(b.at, a.at) ? -1 : 0));
+  // One undo that takes several typings back takes the newest first, as its maker made them.
+  events.sort((a, b) =>
+    later(a.at, b.at)
+      ? 1
+      : later(b.at, a.at)
+        ? -1
+        : a.kind === "undo" && b.kind === "undo"
+          ? later(a.typed.one.stamp, b.typed.one.stamp)
+            ? -1
+            : 1
+          : 0,
+  );
   // Whose words these are: a typing that took them out or brought them in.
   const touches = (
     other: Typed,
@@ -1412,6 +1447,9 @@ function wordsLaid(
       const holder = holderOf(typed);
       if (undo !== undefined && holder !== undefined) tell(undo, holder);
     }
+    // All or nothing on the line: the marks this typing took out of it stay out with its words
+    // (where a save decided otherwise already, its page stands).
+    for (const id of marksOf(typed)) if (!typed.saved || !onPage.has(id)) keepOut(id);
     return false;
   };
   for (const { at, kind, typed } of events) {
@@ -1436,6 +1474,8 @@ function wordsLaid(
           (each) => stepKey(each.stamp) === stepKey(undoneBy),
         );
         if (undo !== undefined) tell(undo, typed);
+        // Her typing stands again, and the marks it took out of the line go out with it again.
+        for (const id of marksOf(held)) keepOut(id);
       }
       // Words set whole later than it (an agent's write of the line): it stands nowhere.
       const whole = typings.find(
@@ -2667,7 +2707,14 @@ function heldOf(
   const inLines = new Set(
     taking.flatMap((step) => {
       const put = new Set(step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])));
-      return step.ops.some((op) => op.op === "runs" && named(op.to, put)) ? [stepKey(step)] : [];
+      // ... or put it in among a line's words alone (the format press taking a look off a word
+      // writes it again as a plain one, its words with it).
+      return step.ops.some(
+        (op) =>
+          (op.op === "runs" && named(op.to, put)) || (op.op === "insert" && op.among !== undefined),
+      )
+        ? [stepKey(step)]
+        : [];
     }),
   );
   const oldest = taking.reduce((one, other) => (later(one, other) ? other : one));
@@ -4061,11 +4108,25 @@ function foldPage(
       // Words of a page the saves hold: laid as their fresh typings change them (`wordsLaid`).
       if (saved !== undefined && (op.op === "runs" || op.op === "text")) {
         const page = baseWords(base, op.id);
+        const out = new Set<Id>();
         const words =
-          page === null ? null : wordsLaid(all, page, saved, undoingOf, (one) => lost.push(one));
+          page === null
+            ? null
+            : wordsLaid(
+                all,
+                page,
+                saved,
+                undoingOf,
+                (one) => lost.push(one),
+                (id) => out.add(id),
+              );
         if (words === "as it is") continue;
         if (words !== null) {
           if (!writeWords(doc, el, words) && !back) refused.add(one);
+          for (const id of out) {
+            const mark = elOf(doc, id);
+            if (mark?.parent === el) cut(doc, mark);
+          }
           continue;
         }
       }
