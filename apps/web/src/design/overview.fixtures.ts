@@ -772,7 +772,7 @@ export const overviewFixtures = {
   "day-read-ask": overviewDay(ONE_PROJECT, "", [READ_ASK]),
   "day-read-ask-no-mate": overviewDay(
     ONE_PROJECT.map((project) => ({ ...project, mates: [], changes: [] })),
-    "",
+    "?show=waiting",
     [READ_ASK],
   ),
   "day-asked": overviewDay(ASKED_DAY),

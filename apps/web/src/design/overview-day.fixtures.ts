@@ -453,7 +453,7 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
 /** A day's evidence: its projects as HQ and Zerops answer them. */
 export function overviewDay(
   projects: ReadonlyArray<DayProject>,
-  search: "" | "?show=mine" = "",
+  search: "" | "?show=mine" | "?show=waiting" = "",
   orgWaits: ReadonlyArray<HqWait> = [],
 ): EvidenceFixture<OverviewProps> {
   const services = projects.flatMap((project) =>

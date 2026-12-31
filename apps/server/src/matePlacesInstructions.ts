@@ -17,7 +17,7 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - Inviting someone (Owners and Admins): account menu → *Team* → *Invite*.
 - The organization's model key (Owners and Admins): Settings › *Automation* › *Model key*.
 - Letting a Mate read its stage and production: it has it once its own person opens it in Mate. Where it does not, its page says that it can't read Stage and Production, with *Allow* beside it.
-- Read access to a stage or production the person cannot open, or that a Mate's reader lacks: the project's page or its *Places* → that environment's *Ask for read access*; an Owner or Admin grants it.
+- Read access to a stage or production the person cannot open, or that a Mate's reader lacks: the project's page or its *Places* → that environment's *Ask for read access*, or *Ask again* after a "not now"; an Owner or Admin grants it.
 - An empty chat: the context indicator beside Send → *Archive and start fresh*.
 - Never read Mate's code or its bundle to find a label.
 </mate_places>`;

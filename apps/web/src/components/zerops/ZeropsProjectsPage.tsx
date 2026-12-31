@@ -1961,7 +1961,9 @@ export function ZeropsProjectsContent({
 
   // The filters stand beside the title on a desktop and under the phone's bar (`ZeropsProjectsHeader`).
   const filters =
-    project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
+    project === undefined &&
+    // A filter that is on always offers the way out of it.
+    (search.show !== undefined || flowGroups.some((entry) => entry.flow.mates.length > 0)) ? (
       <OverviewFilters
         mine={flowGroups.filter((entry) => keeps("mine", entry)).length}
         onShow={onShow}

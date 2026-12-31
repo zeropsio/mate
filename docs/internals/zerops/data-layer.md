@@ -487,7 +487,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   surface that draws it holds that record.
 - What waits for the reader is HQ's word alone (`zeropsio/mate-hq:spec/live.md`, What waits): each
   application's rows (`hqAppWaits`), each Mate's (`waits` of its parts) and the organization's own
-  (`hqOrgWaits`, sent to Owners and Admins alone). The Needs you projection
+  (`hqOrgWaits`, whose rows only Owners and Admins get). The Needs you projection
   lists exactly those rows, so the number is the same in every tab. It takes a row's title, Mate and
   people from the ask, the change, the crew's report or the question beside it in Navigation, and
   decides nothing by them. A row of a kind or a need this build does not know is left out.

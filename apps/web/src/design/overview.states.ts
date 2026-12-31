@@ -28,7 +28,8 @@ export default {
     },
     {
       id: "day-read-ask-no-mate",
-      label: "A colleague asks to read the Production of a project with no Mate",
+      label:
+        "A colleague asks to read the Production of a project with no Mate, opened on Needs you",
       shows: "known",
     },
     {
