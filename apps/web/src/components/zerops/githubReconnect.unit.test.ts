@@ -265,8 +265,21 @@ it("MN-CONNECTION: An open picker loses its connect press when the repository st
       may: [],
     },
   } as const;
-  expect(picker(entry)).toContain("Mate is catching up with GitHub");
-  expect(picker(entry)).not.toContain("Connect shop");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (now: RepoListEntry) =>
+    flushSync(() =>
+      root.render(pickerElement(now, false, { initial: { picked: `${app.owner}/shop` } })),
+    );
+  try {
+    draw({ ...base, remote: null, connection: answer("mate_only", "Only in Mate", "connect") });
+    expect(host.textContent).toContain("Connect shop");
+    draw(entry);
+    expect(host.textContent).toContain("Mate is catching up with GitHub");
+    expect(host.textContent).not.toContain("Connect shop");
+  } finally {
+    root.unmount();
+  }
   expect(progressOf(entry)).toBe("push");
 });
 
@@ -373,6 +386,12 @@ it("MN-REPOINSTALL: Only the Admin who set up a personal app can install it from
     false,
     true,
   ]);
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | offers?.picker === false → offers?.acts.includes("reconnect") !== true
+it("MN-CHANGEINSTEP: A repository in sync, and one whose app the organisation removed, open the picker its press leads to; breaks: Change repository or Reconnect GitHub opens a dialog with one sentence and no way on", () => {
+  for (const word of ["in_step", "app_forgotten"])
+    expect(picker({ ...connected, connection: answer(word, word) })).toContain("connected now");
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | !samePicker → false

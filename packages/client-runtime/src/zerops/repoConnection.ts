@@ -123,13 +123,22 @@ export function connectionOffers(
       continue;
     acts.push(offer.act as ConnectionAct);
   }
+  // HQ's moves mend a connection. What a person may change on one that stands is theirs also when
+  // it needs no mending: HQ admits the press itself.
+  const manage =
+    answer !== null && repo.name !== RECIPE_REPO && answer.stands.word !== "connecting";
   return {
     acts,
+    manage,
     installationId,
     githubAppId,
     basis,
     denial,
-    picker: acts.includes("connect") || acts.includes("reconnect"),
+    picker:
+      manage &&
+      !offers.some(
+        (offer) => ["connect", "reconnect"].includes(offer.act) && offer.not !== undefined,
+      ),
   };
 }
 

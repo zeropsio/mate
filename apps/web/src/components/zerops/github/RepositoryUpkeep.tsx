@@ -241,7 +241,7 @@ function useRepositoryUpkeepSlots(
   useEffect(() => {
     if (input === null || arrived.current) return;
     if (input.arrival !== "disconnect" || input.entry.remote == null) return;
-    if (connectionOffers(input.entry)?.acts.includes("disconnect") === false) return;
+    if (connectionOffers(input.entry)?.manage === false) return;
     arrived.current = true;
     open("disconnect", null);
   });
@@ -325,17 +325,17 @@ function useRepositoryUpkeepSlots(
     press,
     actions,
   });
+  // A fix the person can press; Disconnect only where nothing else helps, as the menu holds it.
+  const helps =
+    press !== null ? [] : (state.offers?.acts ?? (state.fix === null ? [] : [state.fix]));
+  const others = helps.filter((act) => act !== "disconnect");
+  const fixes = others.length > 0 ? others : helps;
   const groups = upkeep.repositoryUpkeepGroups(
-    state.offers
-      ? offered.filter(
-          (item) =>
-            item !== "connect" && item !== "change" && item !== "token" && item !== "disconnect",
-        )
-      : offered,
+    state.offers ? upkeep.repositoryMenu(offered, fixes) : offered,
   );
   const panelAllowed =
     panel === "disconnect" || panel === "token"
-      ? shown !== null && sameRepoConnection(shown, entry) && offered.includes(panel)
+      ? shown !== null && (busy || (sameRepoConnection(shown, entry) && offered.includes(panel)))
       : panel !== "fix" || state.fix === "how-to-fix";
   const menuItem = (item: RepositoryUpkeepEntry) => {
     switch (item) {
@@ -543,11 +543,6 @@ function useRepositoryUpkeepSlots(
       />
     </>
   );
-  // A fix the person can press; Disconnect only where nothing else helps, as it stands in the menu.
-  const helps =
-    press !== null ? [] : (state.offers?.acts ?? (state.fix === null ? [] : [state.fix]));
-  const others = helps.filter((act) => act !== "disconnect");
-  const fixes = others.length > 0 ? others : helps;
   const disconnected = state.fix === "reconnect" || state.fix === "replace-token";
   const standing: RepoStanding | null =
     // Something needs the person, a press is on its way, or there is a way on (Connect to GitHub).

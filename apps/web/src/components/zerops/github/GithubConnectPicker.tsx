@@ -624,17 +624,23 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   let card: React.ReactNode;
   const size = pressSize(density);
   const offers = entry && connectionOffers(entry);
-  const act = opened?.remote == null ? "connect" : "reconnect";
   const samePicker =
     opened === undefined || (entry !== undefined && sameRepoConnection(opened, entry));
-  const blocked = progress === null && (!samePicker || offers?.acts.includes(act) === false);
+  const blocked = progress === null && (!samePicker || offers?.picker === false);
   if (blocked) {
     body = (
       <>
         {props.line?.connection && (
           <StatusMark state={{ ...props.line.connection, word: props.line.connection.line }} />
         )}
-        <Refusal words={pressWords ?? offers?.denial ?? null} />
+        <Refusal
+          words={
+            refusal ??
+            pressWords ??
+            offers?.denial ??
+            (props.line?.connection ? null : "This connection changed. Open it again to go on.")
+          }
+        />
       </>
     );
     foot = card = null;

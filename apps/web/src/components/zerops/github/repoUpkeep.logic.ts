@@ -2,6 +2,7 @@ import type { HqRemoteProbe, RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   hostWords,
   repoRelationship,
+  type ConnectionAct,
   type RepoPress,
   type RepoState,
   type ShownRepo,
@@ -43,6 +44,7 @@ export function repositoryUpkeep(input: {
 }): RepositoryUpkeepEntry[] {
   const { canDelete, destination, writes, press, actions } = input;
   const { kind, remote } = repoRelationship(input);
+  const manage = input.offers?.manage ?? true;
   const entries: RepositoryUpkeepEntry[] = [];
   if (remote != null && destination !== null) entries.push("open");
   if (writes && press === null && (input.offers?.picker ?? true))
@@ -52,16 +54,32 @@ export function repositoryUpkeep(input: {
     press === null &&
     remote != null &&
     remote.via !== "app" &&
-    (input.offers?.acts.includes("replace-token") ?? true) &&
+    manage &&
     actions.replaceToken !== undefined
   )
     entries.push("token");
-  if (writes && press === null && remote != null && actions.sendDisconnect !== undefined) {
-    if (input.offers?.acts.includes("disconnect") ?? true) entries.push("disconnect");
-  }
+  if (writes && press === null && remote != null && manage && actions.sendDisconnect !== undefined)
+    entries.push("disconnect");
   if (writes && kind === "imported" && actions.unfollow !== undefined) entries.push("unfollow");
   if (canDelete?.allow === true && actions.deleteRepository !== undefined) entries.push("delete");
   return entries;
+}
+
+/** The menu's verbs, less those the repository's own fixes already show as buttons. */
+export function repositoryMenu(
+  entries: readonly RepositoryUpkeepEntry[],
+  fixes: readonly ConnectionAct[],
+) {
+  const shown: Partial<Record<RepositoryUpkeepEntry, ConnectionAct>> = {
+    connect: "connect",
+    change: "reconnect",
+    token: "replace-token",
+    disconnect: "disconnect",
+  };
+  return entries.filter((entry) => {
+    const fix = shown[entry];
+    return fix === undefined || !fixes.includes(fix);
+  });
 }
 
 /** Groups the offered verbs for the repository's menu, leaving out empty groups. */

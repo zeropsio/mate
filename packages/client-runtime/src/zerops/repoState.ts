@@ -7,7 +7,12 @@
  * @module zerops/repoState
  */
 import { connectionOffers, connectionState, type ConnectionAct } from "./repoConnection.ts";
-export { connectionOffers, connectionMirrors, FIX_WORDS } from "./repoConnection.ts";
+export {
+  connectionOffers,
+  connectionMirrors,
+  FIX_WORDS,
+  type ConnectionAct,
+} from "./repoConnection.ts";
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -529,7 +534,9 @@ export function repositoryCopy(entry: RepoListEntry, now: number): RepositoryCop
   // After a dead connection, over which nobody can bring the mains in step; before any other stop,
   // because only the Mate can, so it has to wake.
   if (mirrorDivergedSince(entry) !== undefined) return { kind: "paused" };
-  if (pauseReason !== "main_refused" && entry.mirror?.syncedAt != null) return { kind: "copied" };
+  // Also after an earlier copy: main itself is held back, by GitHub or by HQ's production rule.
+  const held = pauseReason === "main_refused" || pauseReason === "production_branch";
+  if (!held && entry.mirror?.syncedAt != null) return { kind: "copied" };
   if (pauseReason !== null && pauseReason !== "main_diverged")
     return { kind: "stopped", line: line(), retries: pauseReason === "github_unreachable" };
   return { kind: "copying" };

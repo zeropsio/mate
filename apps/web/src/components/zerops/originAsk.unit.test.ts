@@ -134,13 +134,12 @@ it("MN-ORIGIN-STOPPED: The card explains a stopped copy and a current refusal ke
     words: expect.stringContaining("Mate retries"),
     pressed: null,
   });
-  const refused = originOutcome(
-    ASK,
-    listed("2026-12-12T16:10:00Z", { pauseReason: "main_refused" }),
-    NOW,
-  );
-  expect(originAskAnswer("open", null, refused, NOT_BROUGHT, {})).toBeNull();
-  expect(refused.kind).toBe("stopped");
+  // Main held back by GitHub, or by HQ until a release, is not there for the Mate yet.
+  for (const pauseReason of ["main_refused", "production_branch"]) {
+    const held = originOutcome(ASK, listed("2026-12-12T16:10:00Z", { pauseReason }), NOW);
+    expect(originAskAnswer("open", null, held, NOT_BROUGHT, {})).toBeNull();
+    expect(held.kind).toBe("stopped");
+  }
 });
 
 // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (input.outcome.kind === "mounting") → if (input.outcome.kind === "copying")

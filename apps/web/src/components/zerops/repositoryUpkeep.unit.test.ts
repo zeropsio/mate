@@ -1,7 +1,9 @@
 import { expect, it } from "vite-plus/test";
+import { connectionOffers } from "@t3tools/client-runtime/zerops/repoState";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   deleteFromMateKeeps,
+  repositoryMenu,
   repositoryUpkeep,
   repositoryUpkeepGroups,
   type RepoRowActions,
@@ -32,7 +34,7 @@ const actions: RepoRowActions = {
   deleteRepository: async () => {},
 };
 
-// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | writes && press === null && remote != null && actions.sendDisconnect !== undefined → press === null && remote != null && actions.sendDisconnect !== undefined
+// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | writes && press === null && remote != null && manage → press === null && remote != null && manage
 it("MN82: A repository's upkeep menu offers each verb only to who may change remotes and only where the repository's remote makes it mean something, and Delete to whom HQ allows it, and is absent when nothing is offered; breaks: a person who may not change remotes is offered Disconnect, or a repository with no remote has no way to be connected from its page", () => {
   const rows: Array<{ input: Parameters<typeof repositoryUpkeep>[0]; entries: string[] }> = [
     {
@@ -133,6 +135,47 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
     },
   ];
   for (const { input, entries } of rows) expect(repositoryUpkeep(input)).toEqual(entries);
+});
+
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | answer.stands.word !== "connecting" → acts.length > 0
+it("MN-HEALTHYUPKEEP: A connection HQ says stands well keeps Change repository, Replace token and Disconnect in its menu, and one that offers a fix as a button does not repeat it there; breaks: an Owner cannot disconnect a repository in sync, which another project's refusal tells them to do", () => {
+  const offers = (word: string, ...acts: string[]) =>
+    connectionOffers({
+      connection: {
+        stands: {
+          word,
+          label: word,
+          line: word,
+          tone: "success",
+          moving: false,
+          since: null,
+          seen: null,
+        },
+        turn: "nobody",
+        may: acts.map((act) => ({ act })),
+        githubAppId: "1",
+        installationId: null,
+        account: "acme",
+      } as NonNullable<RepoListEntry["connection"]>,
+    })!;
+  const menu = (of: typeof remote | typeof token, answer: ReturnType<typeof offers>) =>
+    repositoryMenu(
+      repositoryUpkeep({
+        remote: of,
+        follows: undefined,
+        canDelete: undefined,
+        destination,
+        offers: answer,
+        writes: true,
+        press: null,
+        actions,
+      }),
+      answer.acts,
+    );
+  expect(menu(remote, offers("in_step"))).toEqual(["open", "change", "disconnect"]);
+  expect(menu(token, offers("token"))).toEqual(["open", "change", "token", "disconnect"]);
+  expect(menu(remote, offers("replaced", "reconnect", "disconnect"))).toEqual(["open"]);
+  expect(menu(remote, offers("connecting"))).toEqual(["open"]);
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | .filter((group) => group.length > 0) → .map((group) => group)
