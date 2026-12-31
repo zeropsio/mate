@@ -48,6 +48,7 @@ import {
   type OpenItem,
   type PersonBody,
   type RunRecord,
+  type ArmedWake,
 } from "./state.ts";
 
 /** Why a copy stayed: its own entry of the refusal alone, whose others are its siblings'. */
@@ -288,17 +289,25 @@ const ownTurnOpened = (state: ConversationState): ConversationState => ({
 
 /**
  * The task a turn the agent opened itself works on when it joins `latest` only as the last that
- * ran: none when that run never started, or when only schedules set by other work can have opened it.
+ * ran: none when that run never started, or when a schedule set by other work opened it. That is
+ * the schedule that fired since `latest`, else the armed one due first: its turn can open before
+ * the engine sees it fire.
  */
 const ownTurnTask = (state: ConversationState, latest: RunRecord | undefined): string | null => {
   if (latest === undefined || latest.startedAt === null) return null;
   const { firedWake } = state;
-  const setters = Object.values(state.wakes)
-    .filter((wake) => wake.kind === "agent-schedule")
-    .map((wake) => wake.joins);
-  if (firedWake !== null && firedWake.seq > latest.seq) setters.push(firedWake.joins);
-  const tasks = setters.map((id) => (id === null ? null : (state.runs[id]?.taskId ?? null)));
-  return tasks.length > 0 && !tasks.includes(latest.taskId) ? null : latest.taskId;
+  const opener =
+    firedWake !== null && firedWake.seq > latest.seq
+      ? firedWake
+      : Object.values(state.wakes)
+          .filter((wake) => wake.kind === "agent-schedule")
+          .reduce<ArmedWake | undefined>(
+            (next, wake) => (next === undefined || wake.dueAt < next.dueAt ? wake : next),
+            undefined,
+          );
+  if (opener === undefined) return latest.taskId;
+  const task = opener.joins === null ? null : (state.runs[opener.joins]?.taskId ?? null);
+  return task === latest.taskId ? task : null;
 };
 
 const evolveKnown = (state: ConversationState, event: KnownEngineEvent): ConversationState => {

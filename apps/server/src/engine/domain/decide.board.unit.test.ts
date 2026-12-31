@@ -772,14 +772,20 @@ it("ED-RELEASESELF: Putting a task back interrupts the agent's own turn only whe
   }
 });
 
-const scheduled = (chat: ConversationId, ordinal: number, recurring: boolean): Command => ({
+const scheduled = (
+  chat: ConversationId,
+  ordinal: number,
+  recurring: boolean,
+  job = "job1",
+  cron = "0 * * * *",
+): Command => ({
   _tag: "ProviderSignals",
   sessionId: s1,
   signals: [
     {
       kind: "item-closed",
       turn: runId(chat, ordinal) as string as TurnHandle,
-      key: "cron",
+      key: job,
       body: {
         kind: "call",
         step: "tool",
@@ -790,8 +796,10 @@ const scheduled = (chat: ConversationId, ordinal: number, recurring: boolean): C
       },
       data: {
         toolName: "CronCreate",
-        input: { cron: "0 * * * *", prompt: "Look again", recurring },
-        result: { content: `Scheduled ${recurring ? "recurring" : "one-shot"} task job1 (hourly)` },
+        input: { cron, prompt: "Look again", recurring },
+        result: {
+          content: `Scheduled ${recurring ? "recurring job" : "one-shot task"} ${job} (hourly)`,
+        },
       },
     },
   ],
@@ -810,7 +818,7 @@ it("ED-TASKNOREPLY: A task brief its agent answers with no words says so in the 
   expect(notes).toEqual(["The agent finished without a reply."]);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | tasks.length > 0 && !tasks.includes(latest.taskId) → false
+// witness: apps/server/src/engine/domain/evolve.ts | return task === latest.taskId ? task : null; → return latest.taskId;
 it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder running whether it starts before or after release", () => {
   const chat = ConversationId.make("chat");
   const schedule = scheduled(chat, 1, false);
@@ -832,6 +840,29 @@ it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder 
     expect(refused).toEqual([]);
     expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toEqual([]);
     expect(state.activeRunId).toBe(runId(chat, 3));
+    expect(state.runs[runId(chat, 3)]).toMatchObject({ joins: runId(chat, 2), taskId: null });
+  }
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | wake.dueAt < next.dueAt → wake.dueAt > next.dueAt
+it("ED-RELEASEOTHERREMINDER: A returned task's own recurring schedule leaves another job's reminder running", () => {
+  const chat = ConversationId.make("chat");
+  const fire: Command = { _tag: "WakeFired", wakeId: wakeId(chat, "agent-schedule", "job1") };
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
+  for (const steps of [
+    [release, fire, ownTurn],
+    [ownTurn, release, fire],
+  ]) {
+    const { state, effects } = atWork(chat, { _tag: "Send", text: "Remind me." }, [
+      scheduled(chat, 1, false),
+      turnEnded(chat, 1),
+      take("task-7"),
+      ...started(chat, 2),
+      scheduled(chat, 2, true, "job2", "0 0 1 1 *"),
+      turnEnded(chat, 2),
+      ...steps,
+    ]);
+    expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toEqual([]);
     expect(state.runs[runId(chat, 3)]).toMatchObject({ joins: runId(chat, 2), taskId: null });
   }
 });
