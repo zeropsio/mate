@@ -380,7 +380,7 @@ it("PJ-DESIGNSTAYS: A turn that wrote in a design stays at work in it until the 
   expect(names(polaris)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/designHands.ts | const writesHere = writesNow && writer === ""; → const writesHere = false;
+// witness: packages/client-runtime/src/zerops/designHands.ts | const writesHere = writesNow && writer === writesNowBy; → const writesHere = false;
 it("PJ-DESIGNWRITESNOW: A running turn whose call the Mate says writes in the design now is its hand there, writing, before any of its calls names a file of it; without that word a turn that named nothing there has no hand on it; breaks: the agent writes a new design's first page for 20 s and its canvas shows nobody at work", () => {
   const row = engineRow(ENV, "mine", {
     activeRunId: RunId.make("mine/r/1"),
