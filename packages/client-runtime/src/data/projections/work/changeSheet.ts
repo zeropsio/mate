@@ -23,6 +23,7 @@ import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
+import { productionMoved } from "../placeOperations.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { reviewedRepo } from "../../../zerops/work/changeRepos.ts";
@@ -446,7 +447,7 @@ export function changeSheetSourcesOf(
   const { delivered } = projectPlacesOf(read, { orgId, appId });
   const told = read.derived(appEnvironments, { orgId, appId });
   const environments = told.environments;
-  const appProduction = appProductionOf(told);
+  const appProduction = appProductionOf(told, productionMoved(read, appId));
   const listed = read.derived(appOpenChanges, { orgId, appId }) ?? [];
   const structure = read.members(hqStructuresScope(orgId)).ids.includes(appId)
     ? read.fact("hqStructure", appId)

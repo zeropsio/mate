@@ -62,6 +62,15 @@ function gate(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["r
     : { head: view.head, detail: view.detail, presses: view.presses.map(({ label }) => label) };
 }
 
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.moved === true) return { g: "outside", moved: true }; →   if (release.moved === true) return { g: "outside" };
+it("WSA-GATEMOVED: The Merged gate of a Production another organization has says it moved and offers no press; breaks: it says those changes go live with the reader's own deploy", () => {
+  expect(gate({ moved: true, offered: false, refused: true, mayRelease: false })).toEqual({
+    head: "Production moved to another organization",
+    detail: "Nothing goes live there from here",
+    presses: [],
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.offered) →   if (release.known)
 it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader release: open, it says Ready to release with its press; closed over merged work, what waits with HQ's why and no press; closed with nothing merged, nothing new to release; breaks: a reader HQ refuses is offered Release, or merged work reads as nothing new", () => {
   const closed = {

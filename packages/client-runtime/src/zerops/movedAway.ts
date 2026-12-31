@@ -11,6 +11,10 @@ export const MATE_MOVED_AWAY_LINE = "In another organization now. Its code stays
 export const PLACE_MOVED_AWAY_LINE =
   "In another organization now. Nothing deploys to it from here.";
 
+/** The release gate of an application whose Production went. */
+export const PRODUCTION_MOVED_HEAD = "Production moved to another organization";
+export const PRODUCTION_MOVED_DETAIL = "Nothing goes live there from here";
+
 /** A place by its title where the reader never reached it. */
 export const placeMovedAway = (title: string): string => `${title} moved to another organization.`;
 

@@ -32,6 +32,7 @@ import { accountOf } from "../__fixtures__/operations.ts";
 import { admitPlatformOperation } from "../operations/executors/platformAdmission.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
+import { productionOfProject } from "./project/projectProduction.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
@@ -992,6 +993,54 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
     code: "not_app_merger",
   };
   expect(waitsWith(1, refused)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | gate.code === "production_elsewhere" → gate.code === "elsewhere"
+it("PJ-PRODMOVED: A Production another organization has now reads as moved for the application's release and its cards, never as hidden from the reader; breaks: the Board asks an Owner here for access to a project this organization no longer has", () => {
+  const releases = hqAppReleasesFamily.hq!.decode(
+    {
+      id: "shop",
+      problems: [],
+      releaseOffer: {
+        head: "1234567890123456789012345678901234567890",
+        suggestion: "v0.1.1",
+        summary: { subjects: [], changeCount: 1, total: 1, more: 0, atLeast: false },
+        gate: { allow: false, reason: "moved", code: "production_elsewhere" },
+        inFlight: null,
+        releaser: { allow: false, reason: "moved" },
+        fromRoot: false,
+        repos: [],
+      },
+    },
+    "releases:shop",
+  )!;
+  const structure = {
+    family: "hqStructure" as const,
+    id: "shop",
+    revision,
+    value: {
+      id: "shop",
+      contents: { empty: false, deletingProjectIds: [] },
+      projectIds: ["ada", "stage"],
+      births: [],
+      hiddenEnvironments: [{ id: "prod", tier: "production", elsewhere: true as const }],
+    },
+  };
+  const state = apply(
+    readOf([
+      ...rows.filter(({ family }) => family !== "hqStructure" && family !== "hqAppReleases"),
+      structure,
+      { family: "hqAppReleases", id: "shop", revision, value: releases },
+    ] as ReadonlyArray<Row>),
+    membershipInputs("BASIC_USER"),
+  );
+  const key = { orgId: ORG, appId: "shop" };
+  const { moved, hidden } = projectRelease.derive(readsOfState(state), key);
+  expect({ moved, hidden, card: productionOfProject.derive(readsOfState(state), key) }).toEqual({
+    moved: true,
+    hidden: false,
+    card: "moved",
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | structure === undefined → false

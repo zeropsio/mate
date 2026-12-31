@@ -17,7 +17,7 @@ import {
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { placeCreations, releasesNow } from "../placeOperations.ts";
+import { placeCreations, productionMoved, releasesNow } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { projectServices } from "../services.ts";
 import {
@@ -104,6 +104,8 @@ export interface ProjectReleaseRead {
   readonly fromRoot: boolean;
   /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
+  /** Another organization has Production now (HQ's `production_elsewhere`): nothing is released to it. */
+  readonly moved?: true;
   /** When each of `releasers` last released to Production (HQ's `releasedBy`). */
   readonly releasedBy?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
   /** Who asked for this release, as HQ shows the reader (`HqReleaseRequest`); absent for none. */
@@ -205,8 +207,9 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
       ? (operation.madeBy ?? null)
       : null;
   const hidden =
-    structure?.hiddenEnvironments?.some((environment) => environment.tier === "production") ??
-    false;
+    structure?.hiddenEnvironments?.some(
+      ({ tier, elsewhere }) => tier === "production" && elsewhere !== true,
+    ) ?? false;
   const offer = releases?.releaseOffer;
   if (offer == null)
     return failed === null && !rolledOut && putLiveBy === null && !hidden
@@ -245,6 +248,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     putLiveBy,
     fromRoot,
     hidden,
+    ...(productionMoved(read, appId) ? { moved: true as const } : {}),
     ...(offer.releasedBy === undefined ? {} : { releasedBy: offer.releasedBy }),
     ...(offer.requests === undefined || offer.requests.length === 0
       ? {}

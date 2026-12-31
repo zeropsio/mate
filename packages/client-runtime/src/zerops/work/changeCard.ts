@@ -426,7 +426,12 @@ const ROWS: {
     if (press.press !== undefined) return { ...main, ...press };
     return main ?? { status: { says: who ?? LINK_WORDS.inRelease(tag, others) } };
   },
-  "goes-out-elsewhere": (_, at) => onMain(at) ?? { status: { says: LINK_WORDS.outside } },
+  "goes-out-elsewhere": (_, at) =>
+    onMain(at) ?? {
+      status: {
+        says: at.facts.appProduction === "moved" ? LINK_WORDS.moved : LINK_WORDS.outside,
+      },
+    },
   live: ({ tag, again }) => ({
     status: {
       says:
@@ -692,17 +697,17 @@ export function phaseTips(
       foot: standing === "ahead" ? (bringer(stop) ?? otherwise) : undefined,
     };
   };
-  // Production: one a release builds, none yet, or one that runs outside Mate.
+  // Production: one a release builds, none yet, one that runs outside Mate or one that moved away.
   const goesLive = (setup: boolean): PhaseTip => {
-    if (appProduction === "outside")
+    if (appProduction === "outside" || appProduction === "moved")
       return tip(
         3,
         {
           passed: "Your users have it.",
           here: "Your users have it.",
-          ahead: `${LINK_WORDS.outside}.`,
+          ahead: `${appProduction === "moved" ? LINK_WORDS.moved : LINK_WORDS.outside}.`,
         },
-        LINK_WORDS.outsideWhy,
+        appProduction === "moved" ? LINK_WORDS.movedWhy : LINK_WORDS.outsideWhy,
         undefined,
       );
     const none = appProduction === "none";

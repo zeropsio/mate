@@ -4079,6 +4079,25 @@ it("WSA-MERGEDWAYS: A merged change says first what stopped on its way, Stage be
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | appProduction === "moved" ? LINK_WORDS.movedWhy : LINK_WORDS.outsideWhy → LINK_WORDS.outsideWhy
+it("WSA-PRODMOVED: A merged change of an application whose Production another organization has says so on its card and at its Production stop; breaks: it tells people to go live with a deploy of their own to a project they lost", () => {
+  const merged: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("merged", "in main"),
+    at: "merged",
+    outsideProduction: true,
+  };
+  const facts = { number: 31, app: "Shop", appProduction: "moved" } as const;
+  const tip = phaseTips(merged, 2, facts, []).find(({ name }) => name === "Production");
+  expect([cardSeen(merged, reader(dana), facts).says, tip?.head, tip?.line]).toEqual([
+    "Production moved away",
+    "Production moved away.",
+    "Production moved to another organization. Nothing goes live there from here.",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeNow.ts |     return work.part === undefined ? { is: "not-started" } : { is: "piece", part: work.part }; →     return { is: "not-started" };
 it("WSA-PIECE: Before its Draft a piece of work says it is not started, or its builder's part and that part's check on its place; breaks: a crew's piece reads as nobody's while its builder works", () => {
   const planned = { process: "work", mate: lark, owner: dana, step: hq("making"), at: "planning" };

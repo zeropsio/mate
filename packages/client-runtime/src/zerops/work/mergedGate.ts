@@ -11,6 +11,7 @@ import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import { PRODUCTION_MOVED_DETAIL, PRODUCTION_MOVED_HEAD } from "../movedAway.ts";
 import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
 import type { AskChoice } from "./mergeAsk.ts";
 import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
@@ -46,6 +47,8 @@ export interface MergedGateRelease {
   readonly fromRoot: boolean;
   /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
+  /** Another organization has Production now (`projectRelease.moved`). */
+  readonly moved?: true;
   /**
    * Before a first Production: HQ's Put live verdict lets the reader make it now (navigation's
    * `putLive`), which the first release does. Absent: HQ said nothing of it.
@@ -199,8 +202,8 @@ export type MergedGateState =
       readonly count: number;
       readonly first: FirstReleaser;
     } & GateAsks)
-  /** Production is deployed outside Mate. */
-  | { readonly g: "outside" };
+  /** Production is deployed outside Mate; `moved`: another organization has it now. */
+  | { readonly g: "outside"; readonly moved?: true };
 
 /**
  * Who makes the first release, before Production exists, as HQ's Put live verdict and its
@@ -234,6 +237,7 @@ export function mergedGateOf(
     you: id === reader.id,
   });
   if (!release.known && work === undefined && release.failed === null) return { g: "unread" };
+  if (release.moved === true) return { g: "outside", moved: true };
   const count = release.count;
   const carried = release.commits === undefined ? { count } : { count, commits: release.commits };
   const runs = work?.live?.tag ?? null;
@@ -1006,6 +1010,14 @@ export function mergedGateView(
         presses: [],
       };
     case "outside":
+      if (gate.moved === true)
+        return {
+          head: PRODUCTION_MOVED_HEAD,
+          detail: PRODUCTION_MOVED_DETAIL,
+          tone: "neutral",
+          pill: null,
+          presses: [],
+        };
       return {
         head: "Production runs outside Mate",
         detail: "These go live with your own deploy; the Board can't say what Production runs",

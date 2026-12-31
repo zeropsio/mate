@@ -113,6 +113,12 @@ export function releasesNow(read: ProjectionReads, appId: string): HqAppReleases
   };
 }
 
+/** Another organization has the application's Production now (HQ's release gate `production_elsewhere`). */
+export function productionMoved(read: ProjectionReads, appId: string): boolean {
+  const gate = knownAppReleases(read, appId)?.releaseOffer?.gate;
+  return gate !== undefined && !gate.allow && gate.code === "production_elsewhere";
+}
+
 /** The application's deploy key set-up, open or stopped. */
 export function deployKeyOperation(app: PlaceOperationsOf | undefined): HqOperation | undefined {
   const operation = app?.operation;

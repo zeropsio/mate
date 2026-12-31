@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
 import { repoListWords } from "./mergeRefusal.ts";
+import { PRODUCTION_MOVED_DETAIL, PRODUCTION_MOVED_HEAD } from "./movedAway.ts";
 import { statusLabel } from "./statusWords.ts";
 import { SIGN_IN_WORDS } from "./signInWords.ts";
 
@@ -212,6 +213,11 @@ export const LINK_WORDS = {
   outside: "Goes live with your own deploy",
   /** Why: where Production runs outside Mate, no release here deploys it. */
   outsideWhy: "Production runs outside Mate, which has no release for this work.",
+  /** A merged change's card where another organization has Production now. */
+  moved: "Production moved away",
+  movedWhy: `${PRODUCTION_MOVED_HEAD}. ${PRODUCTION_MOVED_DETAIL}.`,
+  /** Why, of either: what the application's card adds is where Production is. */
+  noRelease: "Mate has no release for this work.",
   /** The parts that did not build: of the next release on Stage, or of a Mate's main preview. */
   didntBuild: (parts: ReadonlyArray<string>) => `${listWords(parts)} didn't build`,
   /**
@@ -655,9 +661,9 @@ const inMain = "not live yet";
 
 /**
  * An application's Production as its environments say it (`appProductionOf`): one stands, none
- * does, or somebody said it is deployed outside Mate.
+ * does, somebody said it is deployed outside Mate, or another organization has it now (`moved`).
  */
-export type AppProduction = "stands" | "none" | "outside";
+export type AppProduction = "stands" | "none" | "outside" | "moved";
 
 /*
  * The setting words take their own shapes of HQ's (`HqSettingChange`, `HqNotCarried`, `HqWorkSetup`,
@@ -1491,7 +1497,7 @@ export const WORK_CELLS = {
     ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
   M7: () => quiet(inMain, "Merged. The selected release doesn’t carry it."),
-  M10: () => quiet(inMain, LINK_WORDS.outsideWhy),
+  M10: () => quiet(inMain, LINK_WORDS.noRelease),
   M14b: () => quiet(inMain),
   M15: () => quiet(inMain, "Merged."),
   M16: () => quiet(inMain, "Whether Production has it isn’t known."),
