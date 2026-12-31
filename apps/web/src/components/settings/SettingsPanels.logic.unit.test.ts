@@ -1,7 +1,11 @@
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { generalSettingsEnvironment, generalSettingsTarget } from "./SettingsPanels.logic";
+import {
+  generalSettingsEnvironment,
+  generalSettingsTarget,
+  mateSettingsLine,
+} from "./SettingsPanels.logic";
 
 // witness: apps/web/src/components/settings/SettingsPanels.logic.ts | const preferred = selected ?? primary; → const preferred = primary;
 it("TI-BACKGROUND-TARGET: General prefers the last opened writable environment even without a primary environment", () => {
@@ -63,4 +67,23 @@ it("TI-BACKGROUND-ACCESS: Background checks can change only on a connected envir
       expected,
     );
   }
+});
+
+// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | return target.refusal ?? possessive(target.name, thing); → return target.refusal;
+it("TI-SETTINGS-WHOSE: One line says whose settings a group or a row holds, or why they cannot be changed; breaks: a person changes a setting without knowing which Mate it belongs to", () => {
+  const id = EnvironmentId.make("wren");
+  const target = generalSettingsTarget(
+    {
+      environmentId: id,
+      connection: { phase: "connected" },
+      serverConfig: { settings: DEFAULT_SERVER_SETTINGS },
+    },
+    true,
+    "Wren",
+  );
+  expect(mateSettingsLine(target, "settings")).toBe("Wren's settings");
+  expect(mateSettingsLine(target, "setting")).toBe("Wren's setting");
+  expect(mateSettingsLine(generalSettingsTarget(null, true, undefined), "settings")).toBe(
+    "Open a Mate to edit its settings.",
+  );
 });

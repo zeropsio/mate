@@ -17,6 +17,7 @@ import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
+import { possessive } from "../zerops/MatePanelPlaces.logic";
 
 export function generalSettingsEnvironment(
   selected: EnvironmentId | null,
@@ -62,6 +63,17 @@ export function generalSettingsTarget(
     name,
     refusal: null,
   };
+}
+
+/**
+ * Whose settings a group ("Wren's settings") or a row alone ("Wren's setting") holds, or why they
+ * cannot be changed now: said once for all of them.
+ */
+export function mateSettingsLine(
+  target: ReturnType<typeof generalSettingsTarget>,
+  thing: "settings" | "setting",
+): string {
+  return target.refusal ?? possessive(target.name, thing);
 }
 
 export function hasChangedBackgroundActivitySettings(

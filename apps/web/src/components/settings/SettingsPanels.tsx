@@ -82,6 +82,7 @@ import {
   durationToSeconds,
   generalSettingsEnvironment,
   generalSettingsTarget,
+  mateSettingsLine,
   getChangedTypographySettingLabels,
   normalizeIntervalSeconds,
   hasChangedBackgroundActivitySettings,
@@ -1233,6 +1234,7 @@ function resetTo(changed: boolean, label: string, onReset: () => void): ReactNod
   return changed ? <SettingResetButton label={label} onClick={onReset} /> : null;
 }
 
+/** A setting of the open Mate, without its control while it cannot be changed. */
 function ServerSettingsRow({
   target,
   ...row
@@ -1240,16 +1242,9 @@ function ServerSettingsRow({
   readonly target: ReturnType<typeof generalSettingsTarget>;
 }) {
   return target.refusal === null ? (
-    <SettingsRow
-      {...row}
-      title={
-        <>
-          {row.title} ({target.name})
-        </>
-      }
-    />
+    <SettingsRow {...row} />
   ) : (
-    <SettingsRow {...row} description={target.refusal} control={null} resetAction={null} />
+    <SettingsRow {...row} control={null} resetAction={null} />
   );
 }
 
@@ -1338,6 +1333,7 @@ export function GeneralSettingsPanel() {
         <ServerSettingsRow
           target={target}
           {...searchableSetting("response-streaming")}
+          description={mateSettingsLine(target, "setting")}
           resetAction={resetTo(
             settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
             "answers appear",
@@ -1411,11 +1407,11 @@ export function GeneralSettingsPanel() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title="While you are away">
+      <SettingsGroup line={mateSettingsLine(target, "settings")} title="While you are away">
         <ServerSettingsRow
           target={target}
           {...searchableSetting("background-activity")}
-          {...(setByHand ? { description: "Set by hand" } : {})}
+          {...(setByHand && target.refusal === null ? { description: "Set by hand" } : {})}
           resetAction={resetTo(canResetBackgroundActivity, "check in the background", () =>
             updateSettings(resetBackgroundActivitySettings()),
           )}
