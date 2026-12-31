@@ -355,6 +355,17 @@ export type WaitingItem = {
       readonly key: string;
       readonly need: "replace" | "raise-limit";
     }
+  /** Who asks for pictures on the organization's key, one press for all of them. */
+  | {
+      readonly kind: "pictures-ask";
+      readonly key: string;
+      readonly people: ReadonlyArray<NeedsYouPerson>;
+    }
+  | {
+      readonly kind: "pictures-key";
+      readonly key: string;
+      readonly need: "replace" | "raise-limit";
+    }
   | { readonly kind: "operation"; readonly key: string; readonly operation: WaitingOperation }
 );
 
@@ -376,6 +387,8 @@ const ORG_WAITS: ReadonlySet<WaitingItem["kind"]> = new Set([
   "model-key",
   "voice-ask",
   "voice-key",
+  "pictures-ask",
+  "pictures-key",
   "operation",
 ]);
 
@@ -450,19 +463,22 @@ function askedAt(entry: NeedsYouEntry): number {
   return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
 }
 
-/** Everybody who asks for voice in one item, in the place of the first: one key answers them all. */
-function voiceAsksAsOne(items: ReadonlyArray<WaitingItem>): ReadonlyArray<WaitingItem> {
-  const people = items.flatMap((item) => (item.kind === "voice-ask" ? item.people : []));
-  const first = items.find(({ kind }) => kind === "voice-ask");
+/** Everybody who asks for one use in one item, in the place of the first: one key answers them all. */
+function asksAsOne(
+  items: ReadonlyArray<WaitingItem>,
+  kind: "voice-ask" | "pictures-ask",
+): ReadonlyArray<WaitingItem> {
+  const people = items.flatMap((item) => (item.kind === kind ? item.people : []));
+  const first = items.find((item) => item.kind === kind);
   return items.flatMap((item): ReadonlyArray<WaitingItem> => {
-    if (item.kind !== "voice-ask") return [item];
+    if (item.kind !== kind) return [item];
     return item === first ? [{ ...item, people }] : [];
   });
 }
 
 /** `NeedsYouList`, from what waits in its order. */
 export function needsYouList(waits: ReadonlyArray<WaitingItem>): NeedsYouList {
-  const items = voiceAsksAsOne(waits);
+  const items = asksAsOne(asksAsOne(waits, "voice-ask"), "pictures-ask");
   // The changes of one project held alike (`sameHold`): one press frees them all, whatever stop
   // each stands at, so the project's one hold is one row however much of its Work is read.
   const groups: Array<{

@@ -6,7 +6,7 @@
  */
 import { videoPrice } from "@t3tools/shared/madePrice";
 import { usdWords } from "@t3tools/shared/usageFormat";
-import { listSome } from "@t3tools/shared/listWords";
+import { listSome, oneOrMany } from "@t3tools/shared/listWords";
 
 import { OPENAI_BILLING_URL, OPENAI_KEYS_URL, type VoiceWords } from "~/zerops/voice/voice.logic";
 
@@ -187,15 +187,31 @@ export const wordsAsked = (kind: CardKind, act: CardAct): string | null =>
 export const wordsOptional = (act: CardAct): boolean =>
   act === "another" || act === "wider" || act === "cutout";
 
+/** What a provider refuses a key for, whose it is said as "your key" or "Acme’s key". */
+const keyOutWords = (
+  provider: KeyProvider,
+  whose: string,
+  reason: "key-refused" | "no-credit",
+): string =>
+  reason === "no-credit"
+    ? `${PROVIDER_NAMES[provider]} has no credit left on ${whose}.`
+    : `${PROVIDER_NAMES[provider]} no longer accepts ${whose}.`;
+
+/** Who asks for pictures on the organization's key, as its Owners and Admins are told. */
+export const picturesAskWords = (people: ReadonlyArray<string>): string =>
+  `${listSome(people)} ${oneOrMany(people.length, "wants to make pictures with their Mate", "want to make pictures with their Mates")}.`;
+
+/** A kept OpenRouter key in trouble, as its settings and its Owners' and Admins' Needs you say it. */
+export const picturesKeyWords = (whose: string, reason: "key-refused" | "no-credit"): string =>
+  `${keyOutWords("openrouter", whose, reason)} Nothing is made on it.`;
+
 /** The trouble's one line, as the card's foot says it. */
 export function madeTroubleWords(offer: CardOffer, trouble: MadeTrouble): string {
-  const provider = PROVIDER_NAMES[offer.provider ?? "openrouter"];
   const whose = offer.payer === "own" ? "your key" : `${offer.organization}’s key`;
   switch (trouble.reason) {
     case "key-refused":
-      return `${provider} no longer accepts ${whose}.`;
     case "no-credit":
-      return `${provider} has no credit left on ${whose}.`;
+      return keyOutWords(offer.provider ?? "openrouter", whose, trouble.reason);
     case "over-limit":
       return offer.payer === "own"
         ? `Your ${usdWords(trouble.of)} this month is spent.`

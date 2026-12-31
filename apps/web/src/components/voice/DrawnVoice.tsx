@@ -40,7 +40,7 @@ import {
 } from "~/zerops/voice/voiceStanding";
 import { VoiceUsage } from "./VoiceUsage";
 import type { VoiceCalls, VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
-import { VoiceAskWait, VoiceKeyWait } from "./VoiceWaits";
+import { MediaAskWait, VoiceKeyWait } from "./VoiceWaits";
 import { WaitsCard } from "~/components/zerops/projects/ProjectCards";
 import { MateFace, PersonAvatar } from "~/components/zerops/primitives";
 import { CARD_ROW, RAIL } from "~/components/zerops/projects/overviewLayout";
@@ -357,7 +357,8 @@ function VoiceDrawing({
                         {
                           key: "voice-ask",
                           row: (
-                            <VoiceAskWait
+                            <MediaAskWait
+                              asksFor="voice"
                               face={<PersonAvatar name={asking[0]!} picture={null} size={24} />}
                               names={asking}
                               onNotNow={() =>

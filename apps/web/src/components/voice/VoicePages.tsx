@@ -19,6 +19,7 @@ import {
 import { VOICE_SOUNDS } from "~/zerops/voice/voice.logic";
 import type { VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
 
+import { picturesAskWords } from "~/zerops/made/madeStanding";
 import { useHqMediaKeys, useMediaKeys } from "~/zerops/voice/useMediaKeys";
 import { voiceAskWords } from "~/zerops/voice/voiceStanding";
 
@@ -105,12 +106,16 @@ export function OrganizationVoicePage() {
 
 /** Organization › Voice and pictures: the organization's keys, and who asks for one. */
 function EveryonesVoice() {
-  const { waiting } = useOrganizationVoice();
+  const { voice, pictures } = useOrganizationVoice();
+  const asking = [
+    ...(voice.length === 0 ? [] : [voiceAskWords(voice)]),
+    ...(pictures.length === 0 ? [] : [picturesAskWords(pictures)]),
+  ];
   const keys = useMediaKeys("organization");
   if (keys === null) return <ReadingPage />;
   return (
     <SettingsPageContainer>
-      <MediaKeys {...keys} line={waiting.length === 0 ? undefined : voiceAskWords(waiting)} />
+      <MediaKeys {...keys} line={asking.length === 0 ? undefined : asking.join(" ")} />
     </SettingsPageContainer>
   );
 }

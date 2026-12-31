@@ -56,11 +56,13 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
       return <GitHubIcon className="size-4" />;
     case "model-key":
     case "voice-key":
+    case "pictures-key":
       return <KeyRoundIcon className="size-4" />;
     case "operation":
       return <CirclePauseIcon className="size-4" />;
     case "read-access":
     case "voice-ask":
+    case "pictures-ask":
       return <UserIcon className="size-4" />;
     case "release":
     case "release-asked":

@@ -12,7 +12,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
-import { VoiceAskWait, VoiceKeyWait } from "~/components/voice/VoiceWaits";
+import { MediaAskWait, PicturesKeyWait, VoiceKeyWait } from "~/components/voice/VoiceWaits";
 import { organizationVoiceLink } from "~/components/voice/voicePlaces";
 import { useVoicePresses, useVoiceStanding } from "~/zerops/voice/useVoice";
 import { useVoiceOrganization } from "~/zerops/voice/useVoicePages";
@@ -130,10 +130,21 @@ export function NeedsYouWait({
     return <OperationWait entry={entry} operation={entry.item.operation} />;
   if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
     return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
-  if (entry.kind === "one" && entry.item.kind === "voice-ask")
-    return <VoiceAsked entry={entry} names={entry.item.people.map(({ called }) => called)} />;
+  if (
+    entry.kind === "one" &&
+    (entry.item.kind === "voice-ask" || entry.item.kind === "pictures-ask")
+  )
+    return (
+      <MediaAsked
+        asksFor={entry.item.kind === "voice-ask" ? "voice" : "pictures"}
+        entry={entry}
+        names={entry.item.people.map(({ called }) => called)}
+      />
+    );
   if (entry.kind === "one" && entry.item.kind === "voice-key")
     return <VoiceKeyBroken entry={entry} need={entry.item.need} />;
+  if (entry.kind === "one" && entry.item.kind === "pictures-key")
+    return <PicturesKeyBroken entry={entry} need={entry.item.need} />;
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -388,17 +399,23 @@ function OperationWait({
   );
 }
 
-/** Who asks for voice: the page that turns it on for everyone, or Not now to all of them. */
-function VoiceAsked({
+/**
+ * Who asks for voice or pictures: the page that turns it on for everyone, or Not now, which HQ
+ * takes as the answer to every ask for either.
+ */
+function MediaAsked({
+  asksFor,
   entry,
   names,
 }: {
+  readonly asksFor: "voice" | "pictures";
   readonly entry: AskedEntry;
   readonly names: ReadonlyArray<string>;
 }) {
   const { notNow } = useVoicePresses();
   return (
-    <VoiceAskWait
+    <MediaAskWait
+      asksFor={asksFor}
       face={<CardWaitFace wait={entry} />}
       names={names}
       onNotNow={notNow}
@@ -422,6 +439,24 @@ function VoiceKeyBroken({
       organization={organization ?? "Your organization"}
       organizationPage={organizationVoiceLink}
       trouble={trouble ?? { reason: need === "replace" ? "key-refused" : "no-credit" }}
+      waitKey={entry.key}
+    />
+  );
+}
+
+function PicturesKeyBroken({
+  entry,
+  need,
+}: {
+  readonly entry: AskedEntry;
+  readonly need: "replace" | "raise-limit";
+}) {
+  const organization = useVoiceOrganization()?.name;
+  return (
+    <PicturesKeyWait
+      organization={organization ?? "Your organization"}
+      organizationPage={organizationVoiceLink}
+      reason={need === "replace" ? "key-refused" : "no-credit"}
       waitKey={entry.key}
     />
   );
@@ -510,6 +545,8 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
         return void navigate({ to: "/settings/automation" });
       case "voice-ask":
       case "voice-key":
+      case "pictures-ask":
+      case "pictures-key":
         return void navigate({ to: "/settings/voice" });
       case "mate-key":
         return handOver(item.mate.projectId);

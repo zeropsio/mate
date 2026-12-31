@@ -271,6 +271,35 @@ it("CDS-VOICEWAITS: Everybody who asks for voice stands in one row, since one ke
   ]);
 });
 
+// witness: apps/web/src/zerops/waiting.logic.ts | if (item.kind !== kind) return [item]; → if (item.kind === "voice-ask") return [item];
+it("CDS-PICTURESWAITS: Everybody who asks for pictures stands in one row, apart from who asks for voice, as HQ counts them, and a broken OpenRouter key says what is wrong and what mends it; breaks: an admin turns on voice for somebody who asked for pictures, or the number and the rows differ", () => {
+  const asks = (kind: "voice-ask" | "pictures-ask", sourceKey: string, called: string) =>
+    waitingRowOf({ kind, sourceKey, since, person: { called, avatarUrl: null } }, facts);
+  const key = (need: "replace" | "raise-limit") =>
+    waitingRowOf({ kind: "pictures-key", sourceKey: "openrouter", need, since }, facts);
+  const list = needsYouList([
+    asks("pictures-ask", "pictures:u-1", "Eva"),
+    asks("voice-ask", "calls:u-1", "Eva"),
+    asks("pictures-ask", "pictures:u-2", "Tom"),
+    key("raise-limit"),
+  ]);
+  const entries = needsYouEntries(list);
+  expect(entries.map(isOrgWait)).toEqual([true, true, true]);
+  expect(list.count).toBe(3);
+  expect(entries.map((entry) => (entry.kind === "one" ? needsYouRow(entry.item) : null))).toEqual([
+    { title: "Eva and Tom want to make pictures with their Mates.", word: "Turn on pictures" },
+    { title: "Eva wants to talk with their Mate.", word: "Turn on voice" },
+    {
+      title: "OpenRouter has no credit left on the organization’s key. Nothing is made on it.",
+      word: "Add credit",
+    },
+  ]);
+  expect(needsYouRow(key("replace"))).toEqual({
+    title: "OpenRouter no longer accepts the organization’s key. Nothing is made on it.",
+    word: "Replace it",
+  });
+});
+
 // witness: apps/web/src/zerops/waitingKinds.ts | const { press } = waitingWords(operation.code); → const press = "Continue";
 it("CDS-OPERATIONWAITS: An operation of the viewer's that stopped stands in the organization's waits by its name, with the press its cause asks for; breaks: its maker never learns where to continue it, or is told to continue what only wants another try", () => {
   const stopped = (sourceKey: string, code: string, what?: string) =>

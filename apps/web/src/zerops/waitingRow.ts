@@ -194,13 +194,14 @@ function rowOf(
       key,
       appName: item.place === undefined ? undefined : (appNames.get(item.place.appId) ?? "Project"),
     };
-  if (item.kind === "voice-ask")
+  if (item.kind === "voice-ask" || item.kind === "pictures-ask")
     return {
       key,
-      kind: "voice-ask",
+      kind: item.kind,
       people: [item.person ?? { called: "Somebody", avatarUrl: null }],
     };
-  if (item.kind === "voice-key") return { key, kind: "voice-key", need: item.need };
+  if (item.kind === "voice-key" || item.kind === "pictures-key")
+    return { key, kind: item.kind, need: item.need };
   if (item.kind === "operation")
     return {
       key,

@@ -79,6 +79,16 @@ export default {
       shows: "known",
     },
     {
+      id: "asks-media",
+      label: "Who asks for voice and for pictures; both providers' keys out of credit",
+      shows: "known",
+    },
+    {
+      id: "asks-media-refused",
+      label: "Who asks for voice and for pictures; both providers' keys refused",
+      shows: "known",
+    },
+    {
       id: "asks-operation",
       label: "What you started and it stopped: Continue, which HQ refuses here",
       shows: "known",

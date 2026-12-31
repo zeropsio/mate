@@ -19,11 +19,16 @@ import { askConfirm } from "~/confirmDialog";
 import { noticeDoor } from "~/lib/notices";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOfficialHq } from "~/zerops/accountHq";
-import { keyProviderWords } from "~/zerops/made/madeStanding";
+import { keyProviderWords, picturesKeyWords } from "~/zerops/made/madeStanding";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
-import { keyRefusedWords, keyTroubleWords, type VoiceWords } from "./voice.logic";
+import {
+  keyRefusedWords,
+  keyTroubleWords,
+  type VoiceTrouble,
+  type VoiceWords,
+} from "./voice.logic";
 
 const UNREAD = Atom.make<HqMediaKeys | null>(null);
 
@@ -40,6 +45,17 @@ const FIRST_PAYS: Readonly<Record<MediaProvider, ReadonlyArray<KeyUse>>> = {
 
 const usesOf = (pays: HqMediaKey["pays"]): ReadonlyArray<KeyUse> =>
   pays.flatMap((use) => (typeof use === "string" ? [use] : []));
+
+/** What is wrong with a kept key, by the provider that refuses it. */
+function troubleWords(
+  provider: MediaProvider,
+  whose: "own" | "organization",
+  trouble: VoiceTrouble,
+): string {
+  const key = whose === "own" ? "your key" : "the key";
+  if (provider === "openai") return keyTroubleWords(key, trouble);
+  return picturesKeyWords(key, trouble.reason === "no-credit" ? "no-credit" : "key-refused");
+}
 
 /** Why a key was not kept or changed, in words. */
 const refusedWords = (cause: unknown): VoiceWords => {
@@ -73,7 +89,7 @@ export function useMediaKeys(whose: "own" | "organization"): MediaKeysRead | nul
         pays: usesOf(key.pays),
         ...(key.trouble === undefined
           ? {}
-          : { trouble: keyTroubleWords(whose === "own" ? "Your key" : "The key", key.trouble) }),
+          : { trouble: troubleWords(key.provider, whose, key.trouble) }),
         month: {
           spentUsd: (whose === "own" ? key.spentUsd : (key.wholeUsd ?? key.spentUsd)) ?? 0,
           limitUsd: key.monthUsd ?? (whose === "own" ? 25 : 50),

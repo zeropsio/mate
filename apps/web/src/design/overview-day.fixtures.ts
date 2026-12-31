@@ -1098,6 +1098,15 @@ export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
   { kind: "model-key", key: "nebius", need: "replace", since: minutesAgo(90) },
 ];
 
+/** What the media keys ask: Kim wants voice and pictures, Ada pictures, and both keys broke. */
+export const mediaWaits = (need: "replace" | "raise-limit"): ReadonlyArray<HqWait> => [
+  { kind: "media-ask", key: "calls:studio-kim", need: "add-key", since: minutesAgo(50) },
+  { kind: "media-ask", key: "pictures:studio-kim", need: "add-key", since: minutesAgo(40) },
+  { kind: "media-ask", key: "pictures:studio-ada", need: "add-key", since: minutesAgo(30) },
+  { kind: "media-key", key: "openai", need, since: minutesAgo(20) },
+  { kind: "media-key", key: "openrouter", need, since: minutesAgo(10) },
+];
+
 /** The reader's own operations that stopped: two removals, one with its project, and a rename. */
 export const OPERATION_WAITS: ReadonlyArray<HqWait> = [
   {

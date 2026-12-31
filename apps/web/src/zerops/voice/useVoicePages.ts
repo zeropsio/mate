@@ -68,11 +68,9 @@ export function useVoiceOrganization() {
 /** Organization › Voice and pictures, for its Owners and Admins: who asks for a key. */
 export function useOrganizationVoice() {
   const { items } = useNeedsYou();
-  return {
-    waiting: items.flatMap((item) =>
-      item.kind === "voice-ask" ? [item.person?.called ?? "Somebody"] : [],
-    ),
-  };
+  const asking = (kind: "voice-ask" | "pictures-ask") =>
+    items.flatMap((item) => (item.kind === kind ? [item.person?.called ?? "Somebody"] : []));
+  return { voice: asking("voice-ask"), pictures: asking("pictures-ask") };
 }
 
 /** How a Mate sounds in its person's calls; `null` while it cannot be called, is from before them or did not say. */

@@ -204,6 +204,18 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly since?: string;
     }
   | {
+      /** Somebody asks for pictures and videos on the organization's key: a wait apart from voice. */
+      readonly kind: "pictures-ask";
+      readonly person?: NeedsYouPerson;
+      readonly since?: string;
+    }
+  | {
+      /** OpenRouter refuses the organization's key, or its credit is spent: nothing is made on it. */
+      readonly kind: "pictures-key";
+      readonly need: "replace" | "raise-limit";
+      readonly since?: string;
+    }
+  | {
       /** OpenAI refuses the organization's voice key, or its limit is reached: nobody can call on it. */
       readonly kind: "voice-key";
       readonly need: "replace" | "raise-limit";
@@ -441,13 +453,21 @@ function orgItem(
       place: { appId, kind: tier, ...(title === undefined ? {} : { name: title }) },
     };
   }
-  // HQ's media waits (media.md): an ask for calls is keyed `calls:<userId>`, a key by its provider.
-  if (kind === "media-ask" && key.startsWith("calls:")) {
-    const person = personOf(people, key.slice("calls:".length));
-    return { ...base, kind: "voice-ask", ...(person === undefined ? {} : { person }) };
+  // HQ's media waits (media.md): an ask is keyed `<use>:<userId>`, a key by its provider.
+  if (kind === "media-ask") {
+    const [use, userId] = key.split(":");
+    if (userId === undefined || (use !== "calls" && use !== "pictures")) return null;
+    const person = personOf(people, userId);
+    return {
+      ...base,
+      kind: use === "calls" ? "voice-ask" : "pictures-ask",
+      ...(person === undefined ? {} : { person }),
+    };
   }
-  if (kind === "media-key" && key === "openai" && (need === "replace" || need === "raise-limit"))
-    return { ...base, kind: "voice-key", need };
+  if (kind === "media-key" && (need === "replace" || need === "raise-limit")) {
+    if (key === "openai") return { ...base, kind: "voice-key", need };
+    return key === "openrouter" ? { ...base, kind: "pictures-key", need } : null;
+  }
   if (kind === "operation" && need !== undefined) {
     const placement = project === undefined ? undefined : read.fact("placement", project);
     const place =

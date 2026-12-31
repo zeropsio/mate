@@ -1804,6 +1804,34 @@ it("PJ-VOICEWAITS: Needs you lists who asks for voice, by name where the organiz
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | use === "calls" ? "voice-ask" : "pictures-ask" → use === "calls" ? "voice-ask" : "voice-ask"
+it("PJ-PICTURESWAITS: Needs you lists who asks for pictures apart from who asks for voice, and the OpenRouter key that broke by what it needs; a use or a provider this build does not know is left out; breaks: HQ counts the ask beside the organization and nothing stands behind the number", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, { person });
+  baseline(store, hqOrgWaitsScope(orgId), [
+    {
+      family: "hqOrgWaits",
+      id: orgId,
+      revision: { ...revision, incarnation: "seed", revision: 200 },
+      value: {
+        rows: [
+          { kind: "media-ask", key: "calls:somebody-new", need: "add-key", since: at },
+          { kind: "media-ask", key: "pictures:somebody-new", need: "add-key", since: at },
+          { kind: "media-ask", key: "songs:somebody-new", need: "add-key", since: at },
+          { kind: "media-key", key: "openrouter", need: "replace", since: at },
+          { kind: "media-key", key: "elsewhere", need: "replace", since: at },
+        ],
+      },
+    },
+  ]);
+  expect(read().items).toEqual([
+    { kind: "voice-ask", sourceKey: "calls:somebody-new", since: at },
+    { kind: "pictures-ask", sourceKey: "pictures:somebody-new", since: at },
+    { kind: "pictures-key", sourceKey: "openrouter", need: "replace", since: at },
+  ]);
+  expect(read().count).toBe(3);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (kind === "operation" && need !== undefined) → if (kind === "operation" && need === "token_expired")
 it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for their Continue, by what HQ names it, the project it acts on where the reader sees it, and why it waits; one HQ gives no cause is left out; breaks: a stopped change of the team rings and stands nowhere", () => {
   const { store, read } = account();

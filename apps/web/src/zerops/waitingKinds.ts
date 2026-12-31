@@ -15,6 +15,7 @@ import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/pha
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
+import { picturesAskWords, picturesKeyWords } from "~/zerops/made/madeStanding";
 import { voiceAskWords, voiceKeyWords } from "~/zerops/voice/voiceStanding";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 import { askedMateNames } from "@t3tools/client-runtime/zerops/model";
@@ -133,7 +134,7 @@ const CONNECTION_ASKS: ReadonlySet<NonNullable<WaitingChange["need"]>> = new Set
 export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
   if (item.kind === "release-asked") return item.asked.by;
   if (item.kind === "read-access") return item.person === undefined ? [] : [item.person];
-  if (item.kind === "voice-ask") return item.people;
+  if (item.kind === "voice-ask" || item.kind === "pictures-ask") return item.people;
   const by =
     item.kind === "work"
       ? item.change.askedBy
@@ -609,6 +610,28 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
           ? voiceKeyWords("the organization", { reason: "key-refused" })
           : voiceKeyWords("the organization", { reason: "no-credit" }),
       word: need === "replace" ? "Replace it" : "Check it",
+    }),
+  },
+  "pictures-ask": {
+    place: () => "your organization",
+    soon: () => SOON.asked,
+    phrase: () => "Turn on pictures",
+    row: ({ people }) => ({
+      title: picturesAskWords(people.map(({ called }) => called)),
+      word: "Turn on pictures",
+    }),
+  },
+  "pictures-key": {
+    place: () => "your organization",
+    soon: () => SOON.keys,
+    phrase: ({ need }) =>
+      need === "replace" ? "Replace the OpenRouter key" : "Add credit at OpenRouter",
+    row: ({ need }) => ({
+      title: picturesKeyWords(
+        "the organization’s key",
+        need === "replace" ? "key-refused" : "no-credit",
+      ),
+      word: need === "replace" ? "Replace it" : "Add credit",
     }),
   },
   operation: {
