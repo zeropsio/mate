@@ -5,7 +5,7 @@
  *
  * @module data/projections/vaultChanges
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type {
   VaultChange,
   VaultImpact,
@@ -46,10 +46,19 @@ const MATE_ONLY: VaultImpact = { restart: [], unread: false, literal: [], mateOn
 
 const isMates = (view: VaultView, ref: VaultScopeRef) => scopeIn(view, ref)?.kind === "mate";
 
+/** The names each service gets as literal text, by its id, and whether each names itself. */
+type OnText = ReadonlyMap<string, ReadonlyMap<string, boolean>>;
+
 /** An impact read off a view: where it was not whole, it claims no absence. */
-function asRead(view: VaultView, impact: VaultImpact, onText: ReadonlySet<string>): VaultImpact {
+function asRead(view: VaultView, impact: VaultImpact, onText: OnText): VaultImpact {
   if (!view.complete) return { ...impact, unread: false, partial: true };
-  const blocked = impact.restart.filter((service) => onText.has(service.serviceId));
+  const blocked = impact.restart.flatMap((service) => {
+    const names = onText.get(service.serviceId);
+    if (names === undefined) return [];
+    const named = (itself: boolean) =>
+      [...names].flatMap(([name, own]) => (own === itself ? [name] : [])).sort();
+    return [{ ...service, missing: named(false), itself: named(true) }];
+  });
   return blocked.length === 0 ? impact : { ...impact, blocked };
 }
 
@@ -75,7 +84,7 @@ function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
     return values;
   };
   const { world = EMPTY_WORLD } = view;
-  const onText = new Set<string>();
+  const onText = new Map<string, Map<string, boolean>>();
   const readers = readersOf(
     {
       ...world,
@@ -85,7 +94,10 @@ function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
         own: valuesOf(serviceRef(service.serviceId), service.own),
       })),
     },
-    view.complete ? (serviceId) => onText.add(serviceId) : undefined,
+    view.complete
+      ? (serviceId, name, itself) =>
+          onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself))
+      : undefined,
   );
   return { readers, onText };
 }
@@ -264,7 +276,8 @@ export function vaultRestarts(
   options: { readonly byName?: boolean } = {},
 ): VaultRestarts {
   const byName = options.byName ?? true;
-  const { readers: projected, onText } = readersAfter(view, writes);
+  const { readers: projected, onText: literals } = readersAfter(view, writes);
+  const onText = new Set(literals.keys());
   if (!view.complete) {
     for (const { scope, write } of writes)
       if (write.kind === "remove")
@@ -363,13 +376,32 @@ const names = (list: ReadonlyArray<ServiceName>) => list.map((each) => each.host
 const reads = (list: ReadonlyArray<ServiceName>) =>
   `${names(list)} ${oneOrMany(list.length, "reads", "read")} it`;
 
+/** What an app that would start on literal text lacks, and what to do about it first. */
+function blockedText({
+  hostname,
+  missing,
+  itself,
+}: NonNullable<VaultImpact["blocked"]>[number]): string {
+  return [
+    ...(missing.length === 0
+      ? []
+      : [
+          `${hostname} has no value for ${listWords(missing.map((name) => `\${${name}}`))}. Set ${oneOrMany(missing.length, "it", "them")} before you restart.`,
+        ]),
+    ...itself.map(
+      (name) =>
+        `In ${hostname}, ${name} points to itself, so it has no value. Fix it before you restart.`,
+    ),
+  ].join(" ");
+}
+
 function impactText(change: VaultChange): string {
   const { blocked = [], restart } = change.impact;
   if (blocked.length === 0) return restartText(change);
   const safe = restart.filter(
     (service) => !blocked.some((each) => each.serviceId === service.serviceId),
   );
-  const warning = `Fix unresolved references before restarting ${names(blocked)}`;
+  const warning = blocked.map(blockedText).join(" ");
   if (safe.length === 0 && (change.restarted?.length ?? 0) === 0 && change.kind !== "removed")
     return warning;
   return `${restartText({ ...change, impact: { ...change.impact, restart: safe } })}. ${warning}`;
@@ -437,7 +469,8 @@ function impactBefore(change: VaultChange): string {
         `${reads(impact.restart)} — it runs Shared's ${key} after a restart; restart ${names(impact.restart)}`,
       );
     if (after.length > 0) return after.join("; ");
-    if (impact.blocked !== undefined) return "Shared provides the fallback";
+    if (impact.blocked !== undefined)
+      return `${names(impact.blocked)} ${oneOrMany(impact.blocked.length, "gets", "get")} the value from Shared`;
     return impact.partial === true
       ? "who read it is not known — the vault was not read whole"
       : "nothing read it";

@@ -1034,7 +1034,7 @@ it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither fo
   expect(restarted([remove], [app])).not.toContain("appdev");
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | view.complete ? (serviceId) => onText.add(serviceId) → view.complete && writes.some(({ write }) => write.kind === "remove") ? (serviceId) => onText.add(serviceId)
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself)) → writes.some(({ write }) => write.kind === "remove") && onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself))
 it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only if the save restores the value", () => {
   const scope = { kind: "shared" } as const;
   const add = (key: string) => ({
@@ -1059,7 +1059,7 @@ it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only 
     const restore = add("MISSING");
     expect(vaultRestarts(view, [other]).restart).toEqual([stage]);
     const note = vaultNote(vaultChangesSince(view, T(10), []));
-    expect(note).toContain("Fix unresolved references before restarting appdev");
+    expect(note).toContain("appdev has no value for ${MISSING}. Set it before you restart.");
     expect(note).not.toContain("restart appdev");
     const own = vaultNote([
       {
@@ -1081,6 +1081,72 @@ it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only 
     ])
       expect(vaultRestarts(view, writes).restart).toEqual([app, stage]);
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | onLiteral(key, true) → onLiteral(key, false)
+it("PJ-BLOCKEDWORDS: What holds a restart is said by the app and the name it has no value for, a name that points to itself apart, and a removed value's app by where it gets it now; breaks: a person reads of unresolved references and cannot tell which name to set", () => {
+  const shared = { kind: "shared" } as const;
+  const viewWith = (...rows: Array<ReturnType<typeof entry>>) =>
+    viewOf(
+      base,
+      sharedAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", [...RESOLVED_ROWS, ...rows]),
+    );
+  const said = (view: ReturnType<typeof viewOf>) =>
+    vaultNote([
+      {
+        scope: shared,
+        key: "OTHER",
+        hostname: null,
+        sensitive: false,
+        at: T(16),
+        kind: "added",
+        impact: vaultImpact(view, shared, {
+          kind: "add",
+          key: "OTHER",
+          value: "x",
+          sensitive: false,
+        }),
+      },
+    ]);
+  const missing = said(
+    viewWith(
+      entry("s-app", "PAY", "${API_KEY}"),
+      entry("s-app", "URL", "${API_URL}"),
+      entry("s-stage", "PAY", "${API_KEY}"),
+    ),
+  );
+  expect(missing).toContain(
+    "appdev has no value for ${API_KEY} and ${API_URL}. Set them before you restart.",
+  );
+  expect(missing).toContain("appstage has no value for ${API_KEY}. Set it before you restart.");
+  expect(said(viewWith(entry("s-app", "LOOP", "${LOOP}")))).toContain(
+    "In appdev, LOOP points to itself, so it has no value. Fix it before you restart.",
+  );
+
+  const falls = viewWith(userData("s-app", "OLD_FLAG", "own"), entry("s-app", "PAY", "${API_KEY}"));
+  const scope = { kind: "service", serviceId: "s-app" } as const;
+  const own = valueOf(falls, "s-app", "OLD_FLAG");
+  expect(
+    vaultNote([
+      {
+        scope,
+        key: "OLD_FLAG",
+        hostname: "appdev",
+        sensitive: false,
+        at: T(16),
+        kind: "removed",
+        impact: vaultImpact(falls, scope, {
+          kind: "remove",
+          id: own.id,
+          key: "OLD_FLAG",
+          from: null,
+        }),
+      },
+    ]),
+  ).toContain(
+    "appdev gets the value from Shared. appdev has no value for ${API_KEY}. Set it before you restart.",
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | else if (view.complete && reader.defaulted === true) after.defaulted.push(reader); → else if (reader.defaulted === true) after.defaulted.push(reader);
@@ -1138,7 +1204,7 @@ it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its n
     { kind: "add", key: "SHOP_PHONE", value: "x", sensitive: false },
   );
   expect(added).toEqual({
-    blocked: [{ serviceId: "s-app", hostname: "appdev" }],
+    blocked: [{ serviceId: "s-app", hostname: "appdev", missing: ["NOPE"], itself: ["SELF"] }],
     restart: [
       { serviceId: "s-app", hostname: "appdev" },
       { serviceId: "s-stage", hostname: "appstage" },

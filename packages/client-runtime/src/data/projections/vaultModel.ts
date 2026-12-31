@@ -231,7 +231,16 @@ export const vaultWrittenAt = (value: Pick<VaultValue, "createdAt" | "changedAt"
 export interface VaultImpact {
   /** Runtime services that read it at run: after the write they run the previous value until restarted. */
   readonly restart: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
-  readonly blocked?: VaultImpact["restart"];
+  /**
+   * Of `restart`, those that would start on literal text: the names nothing has a value for
+   * (`missing`), and those that name themselves (`itself`). Absent for none.
+   */
+  readonly blocked?: ReadonlyArray<
+    VaultImpact["restart"][number] & {
+      readonly missing: ReadonlyArray<string>;
+      readonly itself: ReadonlyArray<string>;
+    }
+  >;
   /** Nothing reads it: it needs a zerops.yml reference and a deploy to be live. */
   readonly unread: boolean;
   /** A removal: services that read it would get the literal text `${KEY}` after their next start. */
