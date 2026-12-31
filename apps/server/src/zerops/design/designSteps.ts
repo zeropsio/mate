@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import type { NodeId, WordRun } from "@t3tools/shared/design/model";
 import { kindOfTag } from "@t3tools/shared/design/thingKind";
-import { type HoldsSaid, holdsSaid, holdsStep } from "@t3tools/shared/design/holds";
+import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
 import { readDeclarations } from "@t3tools/shared/design/edit";
 import { elementOrder, readScreen, writerKeyOf } from "@t3tools/shared/design/tree";
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
@@ -1911,13 +1911,7 @@ const wroteOver = (
     readonly conversation?: string;
   }>,
   own: string | undefined,
-  /** What the write's page held (`heard`): a step it holds was taken knowingly, nobody's loss. */
-  heard?: HoldsSaid,
-): {
-  readonly persons: ReadonlyArray<DesignBy>;
-  readonly conversations: ReadonlyArray<string>;
-  readonly agents: boolean;
-} => {
+): { readonly persons: ReadonlyArray<DesignBy>; readonly conversations: ReadonlyArray<string> } => {
   const idOf = (op: Op) => ("id" in op && typeof op.id === "string" ? op.id : null);
   const touched = new Set(
     ops.flatMap((op) => {
@@ -1931,7 +1925,6 @@ const wroteOver = (
   );
   const persons = new Map<string, DesignBy>();
   const conversations = new Set<string>();
-  let agents = false;
   for (const one of steps) {
     if (one.step.file !== file) continue;
     const on =
@@ -1940,25 +1933,13 @@ const wroteOver = (
         const id = idOf(op);
         return id !== null && touched.has(id);
       });
-    if (!on || (heard !== undefined && holdsStep(heard, one.step.seat, one.step.clock))) continue;
+    if (!on) continue;
     if (one.by?.kind === "person") persons.set(one.by.id, one.by);
     else if (one.conversation !== undefined && one.conversation !== own)
       conversations.add(one.conversation);
-    if (one.by?.kind === "mate" && one.conversation !== own) agents = true;
   }
-  return { persons: [...persons.values()], conversations: [...conversations], agents };
+  return { persons: [...persons.values()], conversations: [...conversations] };
 };
-
-/**
- * Whether a write of `file` takes or sets otherwise a thing another agent made or set (another
- * conversation's, or another Mate's agent's): such a write says what its page held (`heard`).
- */
-export const overAgents = (
-  file: string,
-  ops: ReadonlyArray<Op>,
-  steps: Parameters<typeof wroteOver>[2],
-  own: string | undefined,
-): boolean => wroteOver(file, ops, steps, own).agents;
 
 /**
  * The persons who asked a conversation's turn, by Zerops user id: of the principals whose words it
@@ -2015,9 +1996,9 @@ export const anewHeard = (
 ): ReadonlyArray<WroteAnew> =>
   came.flatMap((one) => {
     const { step } = one;
-    const { unread, heard } = step;
+    const { unread } = step;
     if (
-      (unread === undefined && heard === undefined) ||
+      unread === undefined ||
       one.by?.kind === "person" ||
       seatKind(step.seat) === "person" ||
       now - one.at > AFTER_MS
@@ -2031,20 +2012,13 @@ export const anewHeard = (
       told.add(key);
       return true;
     };
-    // A write of a page its conversation never read tells each whose things it took; one over
-    // another agent's thing (`heard`), each conversation here whose step its page lacked.
     return [
-      ...(unread?.over ?? []).flatMap((person): ReadonlyArray<WroteAnew> =>
+      ...unread.over.flatMap((person): ReadonlyArray<WroteAnew> =>
         once(person.id) ? [{ file: step.file, who, whole, person }] : [],
       ),
-      ...wroteOver(
-        step.file,
-        step.ops,
-        steps,
-        one.conversation,
-        unread === undefined ? heard : undefined,
-      ).conversations.flatMap((conversation): ReadonlyArray<WroteAnew> =>
-        once(`c:${conversation}`) ? [{ file: step.file, who, whole, conversation }] : [],
+      ...wroteOver(step.file, step.ops, steps, one.conversation).conversations.flatMap(
+        (conversation): ReadonlyArray<WroteAnew> =>
+          once(`c:${conversation}`) ? [{ file: step.file, who, whole, conversation }] : [],
       ),
     ];
   });
@@ -2526,23 +2500,12 @@ export const agentLost = (
   whoOf: (one: LostHere) => string | null,
   /** What that step did to it. */
   howOf: (one: LostHere) => "deleted" | "took back" | "changed",
-  /** What the page that step was written on held (`heard`), where it says so. */
-  heardOf: (one: LostHere) => HoldsSaid | undefined = () => undefined,
 ): ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<AgentLoss>>> => {
   const out = new Map<string, Map<string, Array<AgentLoss>>>();
   for (const one of lost) {
     const { conversation } = one.mine;
     if (conversation === undefined || one.mine.by !== undefined) continue;
-    // One that took it having heard it took it knowingly: by what its page held where it says so,
-    // else by the order.
-    const heard = heardOf(one);
-    if (
-      one.by !== undefined &&
-      (heard !== undefined
-        ? holdsStep(heard, one.mine.step.seat, one.mine.step.clock)
-        : later(one.by, one.mine.step))
-    )
-      continue;
+    if (one.by !== undefined && later(one.by, one.mine.step)) continue;
     const { op } = one;
     const name = nameOf(one);
     const words =

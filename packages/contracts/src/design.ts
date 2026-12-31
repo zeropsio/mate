@@ -429,12 +429,6 @@ export const DesignOpStep = Schema.Struct({
   /** On an agent's write that says the page anew: what the page it was written on held. */
   saw: Schema.optionalKey(DesignHolds),
   unread: Schema.optionalKey(DesignUnread),
-  /**
-   * On an agent's write that takes or sets another agent's thing: what the page it was written on
-   * held, by seat. For telling only: the agent whose step it lacks is told its thing went (it
-   * changes nothing of what stands). An older Mate reads past it.
-   */
-  heard: Schema.optionalKey(DesignHolds),
 });
 export type DesignOpStep = typeof DesignOpStep.Type;
 

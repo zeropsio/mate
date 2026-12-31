@@ -31,8 +31,6 @@ const OpStepSchema = Schema.Struct({
   saw: Schema.optionalKey(DesignHolds),
   /** An agent's write of a page its conversation never read: who asked its turn. */
   unread: Schema.optionalKey(DesignUnread),
-  /** An agent's write over another agent's thing: what its page held, for telling only. */
-  heard: Schema.optionalKey(DesignHolds),
 });
 
 /**

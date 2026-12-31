@@ -14,7 +14,6 @@ import {
 } from "@t3tools/shared/design/ops";
 
 import { MANIFEST_FILE } from "@t3tools/shared/design/format";
-import type { HoldsSaid } from "@t3tools/shared/design/holds";
 import { heardSteps } from "./designLive.ts";
 import { EMPTY_RECORD, idListOf, idsToSay, type Mine, prunedLog } from "./designRecord.ts";
 import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
@@ -197,7 +196,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
-  // witness: apps/server/src/zerops/design/designSteps.ts |       one.by !== undefined && →       false &&
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (one.by !== undefined && later(one.by, one.mine.step)) continue; →     if (false) continue;
   it("DG-AGENTNOPLACE: What of an agent's own steps does not stand is said to its conversation once a page, at its next words, by whatever road it went: cfb.html's heading put into a body the page has no place in (a <title> before <html>) found no place; on home.html two of its things Ana deleted before seeing them are one line; a thing Ana deleted after its step (she had seen it) tells nobody; a person's own goes to her canvas, not here; breaks: an agent's part goes and nobody, not the agent, is told", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const step = (file: string, clock: number, ops: OpStep["ops"], seat = "juno") => ({
@@ -261,52 +260,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [
         "On cfb.html, your “Its b” found no place. Read the page again before you say what it holds.",
         "On home.html, Ana deleted the paragraph your “Body Mira1” stood in and the text your change was on, before seeing them. Read the page again before you say what it holds.",
-        1,
-      ],
-    );
-  });
-  // witness: apps/server/src/zerops/design/designSteps.ts |       (heard !== undefined →       (false
-  it("DG-AGENTHEARD: An agent's thing another agent's write took is told to it where that write's page lacked its step (`heard`), whatever their order: written within a second, the later write that never heard the step tells it; one whose page held it took it knowingly and tells nothing; where a write says nothing of its page, the order decides as before; breaks: two agents write one page within a second, one of them whole into the folder, and the other's lines go without a word to it", () => {
-    const step = (clock: number, ops: OpStep["ops"]) => ({ seat: "juno", clock, file: HOME, ops });
-    const line = (id: string) => ({ op: "text" as const, id, to: "Its line", from: "Line" });
-    const lacked = line("s:juno:3:0");
-    const held = line("s:juno:4:0");
-    const unsaid = line("s:juno:5:0");
-    const lost: ReadonlyArray<LostHere> = [
-      {
-        mine: { step: step(7, [lacked]), conversation: "cA" },
-        op: lacked,
-        by: { seat: "mira", clock: 9 },
-      },
-      {
-        mine: { step: step(7, [held]), conversation: "cA" },
-        op: held,
-        by: { seat: "mira", clock: 10 },
-      },
-      {
-        mine: { step: step(7, [unsaid]), conversation: "cA" },
-        op: unsaid,
-        by: { seat: "mira", clock: 11 },
-      },
-    ];
-    const heardOf = (one: LostHere): HoldsSaid | undefined =>
-      one.by?.clock === 9
-        ? [["juno", "1-6"]]
-        : one.by?.clock === 10
-          ? [["juno", "1-7"]]
-          : undefined;
-    const told = agentLost(
-      lost,
-      () => ({ label: "Its line", tag: "p" }),
-      () => "Mira's agent",
-      () => "changed",
-      heardOf,
-    );
-    const losses = told.get("cA")?.get(HOME) ?? [];
-    assert.deepStrictEqual(
-      [agentLostLine(HOME, losses), losses.length],
-      [
-        "On home.html, Mira's agent changed the paragraph your “Its line” stood in, before seeing it, and that stands. Read the page again before you say what it holds.",
         1,
       ],
     );

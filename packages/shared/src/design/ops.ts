@@ -78,8 +78,6 @@ export interface OpStep {
   readonly saw?: HoldsSaid;
   /** An agent's write of a page its conversation never read (`DesignUnread`). */
   readonly unread?: DesignUnread;
-  /** On an agent's write over another agent's thing: what its page held, for telling only. */
-  readonly heard?: HoldsSaid;
 }
 
 /** A design's files as text, with the ids of each page's and component's elements. */
