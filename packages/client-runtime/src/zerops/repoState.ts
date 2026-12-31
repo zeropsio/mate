@@ -302,7 +302,24 @@ export function repoState(
     readonly press?: RepoPress;
   },
 ): RepoState {
-  return repoAnswer(repo, context) ?? legacyRepoState(repo, context);
+  return (
+    pressedState(repo, context.press) ?? repoAnswer(repo, context) ?? legacyRepoState(repo, context)
+  );
+}
+
+/** A connection being made or taken away says so, whatever HQ last said of it. */
+function pressedState(
+  repo: Parameters<typeof repoState>[0],
+  press: RepoPress | undefined,
+): RepoState | undefined {
+  const { kind, address, github } = repoRelationship(repo);
+  if (press == null || (press === "disconnecting" && kind !== "connected")) return undefined;
+  return {
+    destination: kind === "connected" ? remoteDestination(address, github) : null,
+    line: press === "connecting" ? "Connecting…" : "Disconnecting…",
+    tone: "busy",
+    fix: null,
+  };
 }
 
 export function repoAnswer(
@@ -370,15 +387,8 @@ function legacyRepoState(
   context: Parameters<typeof repoState>[1],
 ): RepoState {
   const { kind, address, github, remote } = repoRelationship(repo);
-  const { apps, now, press = null } = context;
+  const { apps, now } = context;
   const org = context.orgName ?? "The organization";
-  if (press === "connecting")
-    return {
-      destination: kind === "connected" ? remoteDestination(address, github) : null,
-      line: "Connecting…",
-      tone: "busy",
-      fix: null,
-    };
   if (kind !== "connected") {
     if (kind === "imported")
       return {
@@ -390,8 +400,6 @@ function legacyRepoState(
     return { destination: null, line: "Not on GitHub", tone: "quiet", fix: "connect" };
   }
   const destination = remoteDestination(address, github);
-  if (press === "disconnecting")
-    return { destination, line: "Disconnecting…", tone: "busy", fix: null };
   const lost = githubLost(remote.githubState);
   if (lost !== undefined) return { destination, line: lost, tone: "bad", fix: "disconnect" };
   const diverged = mirrorDivergedSince(repo);

@@ -1,7 +1,8 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
 import { knownWorkState, WORK_PHASE, type WorkStop } from "./phaseWords.ts";
+import { changeGithubFree } from "./standingTable.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
 /** What its Mate's menu row counts, as its app bar does: its works Drafts and Pull requests. */
@@ -50,6 +51,14 @@ export function currentWorkLine(
   const work = mate?.work;
   if (work == null) return undefined;
   const { title } = work;
+  // Needs you counts a connection's repair once for the organization; each change it holds still asks.
+  const repairs = (changes ?? []).flatMap((change) => {
+    const free = changeGithubFree(change);
+    return free?.mine === true
+      ? [[changeWorkKey(change.number), { kind: free.move, since: change.updatedAt }] as const]
+      : [];
+  });
+  const asked = { ...asks, ...Object.fromEntries(repairs) };
   const reader = { mateName, person, userId };
   const ref = workReference(work.key);
   const link = ref.change;
@@ -59,7 +68,7 @@ export function currentWorkLine(
     ...ref,
     changeEvidence: change,
     state: knownWorkState(work.state) ?? "unknown",
-    ask: asks?.[work.key] ?? null,
+    ask: asked[work.key] ?? null,
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
@@ -77,7 +86,7 @@ export function currentWorkLine(
   return {
     ...(link === null ? {} : { number: link }),
     stop,
-    count: rowCount(mate?.open, asks),
+    count: rowCount(mate?.open, asked),
     title,
     word,
     tone,

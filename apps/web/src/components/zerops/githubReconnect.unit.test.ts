@@ -394,7 +394,7 @@ it("MN-CHANGEINSTEP: A repository in sync, and one whose app the organisation re
     expect(picker({ ...connected, connection: answer(word, word) })).toContain("connected now");
 });
 
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | !samePicker → false
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | (!samePicker || offers?.picker === false) → (offers?.picker === false)
 it("MN-RECONNECTCLOSED: A selected Reconnect loses its press when another Admin disconnects the repository", () => {
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -410,6 +410,29 @@ it("MN-RECONNECTCLOSED: A selected Reconnect loses its press when another Admin 
     draw({ ...base, remote: null, connection: answer("mate_only", "Only in Mate", "connect") });
     expect(host.textContent).not.toContain("Connect shop");
     expect(host.textContent).toContain("Mate keeps the code here");
+  } finally {
+    root.unmount();
+  }
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | !samePicker && entry !== undefined && offers?.picker !== false → false
+it("MN-PICKERAGAIN: A picker closed because another Admin changed the connection offers to open it again on what stands now; breaks: the card says Open it again to go on and has no way to", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (entry: RepoListEntry) =>
+    flushSync(() =>
+      root.render(pickerElement(entry, false, { initial: { picked: `${app.owner}/shop` } })),
+    );
+  const again = () =>
+    [...host.querySelectorAll("button")].find((each) => each.textContent === "Open again");
+  try {
+    draw(replaced);
+    expect(again()).toBeUndefined();
+    draw({ ...replaced, remote: { ...remote, keptAt: "2026-12-02T08:00:00.000Z" } });
+    flushSync(() => again()?.click());
+    expect(again()).toBeUndefined();
+    expect(host.textContent).toContain("connected now");
+    expect(host.textContent).toContain("Connect shop");
   } finally {
     root.unmount();
   }

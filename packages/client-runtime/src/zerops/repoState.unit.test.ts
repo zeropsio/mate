@@ -182,7 +182,7 @@ it("ZV-CONNECTION: Code and the repository show the same current connection even
   }
 });
 
-// witness: packages/client-runtime/src/zerops/repoConnection.ts | offer.not !== undefined → offer.not === "unread"
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | if (offer.not !== undefined) { → if (offer.not === "unread") {
 it("ZV-READER: A missing answer keeps the old actions and only understood explicit offers survive a new answer", () => {
   const entry = repo(reading("not_installed"));
   const stopped = { ...entry.remote!, invalidSince: stoppedRemote.keptAt };
@@ -225,4 +225,19 @@ it("ZV-GITCONNECTION: The Git overview keeps a connection problem beside the rep
     mateName: () => undefined,
   });
   expect(app?.repositories[0]?.facts?.connection).toEqual(entry.connection);
+});
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | pressedState(repo, context.press) ?? repoAnswer(repo, context) → repoAnswer(repo, context) ?? pressedState(repo, context.press)
+it("ZV-PRESSED: A repository being connected or disconnected says so while the press is on its way, whatever HQ last said of its connection; breaks: Disconnect leaves the row reading In sync with no presses, as if nothing was pressed", () => {
+  const pressed = (press: "connecting" | "disconnecting") =>
+    repoState(repo(reading("in_step")), { apps: null, orgName: undefined, now: NOW, press });
+  for (const [press, line] of [
+    ["connecting", "Connecting…"],
+    ["disconnecting", "Disconnecting…"],
+  ] as const) {
+    const state = pressed(press);
+    expect(state).toMatchObject({ line, tone: "busy", fix: null });
+    expect(state.connection).toBeUndefined();
+    expect(state.destination?.href).toContain("github.com");
+  }
 });

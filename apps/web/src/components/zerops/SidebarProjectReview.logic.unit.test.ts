@@ -3,6 +3,8 @@ import { mateDot, currentWorkLine } from "@t3tools/client-runtime/zerops";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
+  navigationStandingLiteral,
+  standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
@@ -30,7 +32,7 @@ function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
   );
 }
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | ask: asks?.[work.key] ?? null, → ask: null,
+// witness: packages/client-runtime/src/zerops/mateLine.ts | ask: asked[work.key] ?? null, → ask: null,
 it("MN215: An open Draft gives the HQ reader their turn and shows its ready wording to a colleague", () => {
   const [, authorDraft] = menuStandingLiterals.application;
   const author = navigationOfOverviewLiteral(authorDraft);
@@ -52,4 +54,26 @@ it("MN230: The application menu takes its Mate standings from code changes, one 
 
   const adding = { ...change, repos: [...change.repos, { repo: RECIPE_REPO, hasHead: true }] };
   expect(applicationChangeStandings([change, adding])).toEqual([change, adding]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | free?.mine === true → false
+it("MN-MENUREPAIR: The menu's row of a Mate marks a change GitHub holds as waiting on the reader who may repair the connection, and on nobody else, though Needs you counts the repair once for the organization; breaks: the Board and the Mate's bar say your turn and the menu says nothing", () => {
+  const line = (asks: boolean) => {
+    const change = {
+      ...navigationStandingLiteral(5, "Colours", standingLiterals.blockedGitHubDisconnected),
+      asks,
+    };
+    const { key, title, state } = change.work!;
+    return currentWorkLine(
+      {
+        work: { key, title, state, standing: change.standing, liveTag: null, busy: [], failed: [] },
+        open: { making: [], checked: [key] },
+      },
+      [change],
+      {},
+    );
+  };
+  expect([line(true)?.asks, line(true)?.count?.waits]).toEqual([true, true]);
+  expect(mateDot(line(true), false)).toBe("attention");
+  expect([line(false)?.asks, line(false)?.count?.waits]).toEqual([false, false]);
 });

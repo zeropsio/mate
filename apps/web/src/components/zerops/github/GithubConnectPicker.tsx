@@ -462,7 +462,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     [ready, usedApps, viewerId],
   );
   const relationship = useMemo(() => pickerRelationship(entry, accounts), [entry, accounts]);
-  const [opened] = useState(entry);
+  const [opened, setOpened] = useState(entry);
   const [step, setStep] = useState<Step>(initial?.step ?? "pick");
   const [chosenAccount, setAccount] = useState<string | null>(initial?.account ?? null);
   const [chosenRepository, setPicked] = useState<string | null>(initial?.picked ?? null);
@@ -643,7 +643,22 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
         />
       </>
     );
-    foot = card = null;
+    foot = card =
+      !samePicker && entry !== undefined && offers?.picker !== false ? (
+        <Button
+          size={size}
+          onClick={() => {
+            setOpened(entry);
+            setStep("pick");
+            setAccount(null);
+            setPicked(null);
+            setRefusal(null);
+            setToken("");
+          }}
+        >
+          Open again
+        </Button>
+      ) : null;
   } else if (target !== null && progress !== null) {
     ({ body, foot, card } = progressStep({ ...props, sent: target, progress }));
   } else if (step === "explain" || (step === "pick" && opens)) {
