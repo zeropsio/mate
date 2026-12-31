@@ -23,6 +23,12 @@ export interface Writing {
   readonly from: number;
   readonly last: number;
   readonly alone: boolean;
+  /**
+   * When the last new picture or font came in among them: a colleague waits for its file, which
+   * only a save brings, so it is saved shortly after it whatever is drawn after it; pictures put
+   * one right after another still go in one save. Absent: none came.
+   */
+  readonly picture?: number;
 }
 
 /**
@@ -37,13 +43,21 @@ export function withWrite(
   act: { readonly before: number | null; readonly begins?: boolean } | null,
   /** When the oldest step of this Mate's own the save can take was taken: the busy wait counts from it. */
   since: number | null = null,
+  /** The write brings a new picture or font into the design. */
+  picture = false,
 ): Writing {
   const alone =
     act === null
       ? writing !== null && writing.alone
       : act.begins === true ||
         (writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS));
-  return { from: Math.min(writing?.from ?? at, since ?? at), last: at, alone };
+  const came = picture ? at : writing?.picture;
+  return {
+    from: Math.min(writing?.from ?? at, since ?? at),
+    last: at,
+    alone,
+    ...(came === undefined ? {} : { picture: came }),
+  };
 }
 
 /**
@@ -86,6 +100,7 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
       : Math.min(
           writing.last + (writing.alone ? ALONE_SETTLES_AFTER_MS : SETTLES_AFTER_MS),
           writing.from + SAVED_WITHIN_MS,
+          (writing.picture ?? Infinity) + ALONE_SETTLES_AFTER_MS,
         );
   const watchedLook = pace.watched && !pace.hears ? pace.lookedAt + LOOKS_EVERY_MS : Infinity;
   const look = pace.lookWanted ? now : Math.min(watchedLook, pace.againAt ?? Infinity);

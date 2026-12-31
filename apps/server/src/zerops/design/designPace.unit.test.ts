@@ -79,7 +79,7 @@ it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved on
   assert.strictEqual(at(withWrite(null, 200_000, null)), 203_000);
 });
 
-// witness: apps/server/src/zerops/design/designPace.ts |   return { from: Math.min(writing?.from ?? at, since ?? at), last: at, alone }; →   return { from: writing?.from ?? at, last: at, alone };
+// witness: apps/server/src/zerops/design/designPace.ts |     from: Math.min(writing?.from ?? at, since ?? at), →     from: writing?.from ?? at,
 it("DG-PACESINCE: A design somebody keeps drawing in is saved at the latest 20 seconds after its oldest step the save can take, counted from that step's own time: a Mate started again 15 seconds after the step saves it 5 seconds into the new drawing, and once it waited that long, drawing since the pass began no longer puts it off; breaks: a Mate that restarts every few seconds, or whose save a person's drawing keeps putting off, holds a step unsaved for a minute, and another Mate's step that waits on it with it", () => {
   const heard = { ...quiet, hears: true };
   // The step was taken at 100 s; the Mate started again, and drawing goes on from 115 s.
@@ -173,5 +173,45 @@ it("DG-RETRYFIRST: A save HQ refuses once is tried again 30 seconds later, then 
       retryWait(false, true, 300_000),
     ],
     [30_000, 60_000, 120_000, 300_000, 30_000],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts |           (writing.picture ?? Infinity) + ALONE_SETTLES_AFTER_MS, →           (writing.picture ?? Infinity) + SETTLES_AFTER_MS,
+it("DG-PACEPICTURE: A new picture or font is saved a second after it came, whatever is drawn on after it, as a colleague's page waits for its file, which only a save brings; pictures put one right after another go in one save a second after the last; breaks: a colleague sees a person's new photo 24 seconds late, the person drawing on meanwhile", () => {
+  const acts = (writes: ReadonlyArray<readonly [number, boolean]>) =>
+    writes.reduce<Pace["writing"]>(
+      (writing, [at, picture]) => withWrite(writing, at, { before: at - 500 }, null, picture),
+      null,
+    );
+  const due = (writing: Pace["writing"], now: number) =>
+    nextPass({ ...quiet, lookedAt: now, writing }, now)?.at ?? null;
+  assert.deepStrictEqual(
+    [
+      due(
+        acts([
+          [100_000, true],
+          [100_500, false],
+          [101_200, false],
+          [101_900, false],
+        ]),
+        100_100,
+      ),
+      due(
+        acts([
+          [100_000, true],
+          [100_400, true],
+          [100_800, true],
+        ]),
+        100_900,
+      ),
+      due(
+        acts([
+          [100_000, false],
+          [100_500, false],
+        ]),
+        100_600,
+      ),
+    ],
+    [101_000, 101_800, 103_500],
   );
 });

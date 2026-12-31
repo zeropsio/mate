@@ -907,6 +907,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly theirsBy?: number;
     /** When the design's oldest step of this Mate's own the save can take was taken. */
     readonly since?: number | null;
+    /** The write brought a new picture or font (`pictureCame`). */
+    readonly picture?: boolean;
   }) => {
     if (owed.wrote !== undefined) {
       writing = withWrite(
@@ -914,6 +916,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         owed.wrote,
         owed.act === true ? { before: actedAt, begins: owed.begins === true } : null,
         owed.since ?? null,
+        owed.picture === true,
       );
       if (owed.act === true) actedAt = owed.wrote;
       PubSub.publishUnsafe(savingChanged, undefined);
@@ -953,11 +956,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * miss the write, or sees none (a step that leaves the folder as it was: an undo where another's
    * same value stands); and from now on it is not said saved until a save holds them.
    */
-  const drawnNow = (name: string, at: number, begins = false) =>
+  /**
+   * A new picture or font came into a design, whoever's and however (a person's put, a Done, a made
+   * one, an agent's write in its copy or the folder): its save is due shortly after (`Writing.picture`)
+   * and is not put off for somebody drawing on, as a colleague's page waits for its file.
+   */
+  const pictureCame = (name: string) => {
+    hurried.add(name);
+    touchedNames.add(name);
+  };
+  const drawnNow = (name: string, at: number, begins = false, picture = false) =>
     Effect.suspend(() => {
       drawnAt.set(name, at);
       touchedNames.add(name);
-      owe({ wrote: at, act: true, begins, since: unsavedSince(name) });
+      if (picture) pictureCame(name);
+      owe({ wrote: at, act: true, begins, since: unsavedSince(name), picture });
       // A design that said saved has steps of its own that are not, from now on.
       return standings.get(name)?._tag === "saved"
         ? setStanding(name, { _tag: "saving" })
@@ -1169,8 +1182,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           else {
             yield* fs.makeDirectory(path.dirname(target), { recursive: true });
             yield* fs.copyFile(path.join(copyFolderOf(conversation, name), file), target);
+            pictureCame(name);
           }
-          owe({ wrote: yield* Clock.currentTimeMillis });
+          owe({ wrote: yield* Clock.currentTimeMillis, picture: id !== null });
           if (id === null) delete took[file];
           else took[file] = id;
         }
@@ -6181,7 +6195,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
           if (changed.length === 0) return;
           const texts = changed.filter(isDesignTextFile);
-          if (texts.length < changed.length) owe({ wrote: yield* Clock.currentTimeMillis });
+          // A picture or font new or changed here (an agent's, a made one put with no hand).
+          const picture = changed.some((file) => !isDesignTextFile(file) && files.has(file));
+          if (picture) pictureCame(name);
+          if (texts.length < changed.length)
+            owe({ wrote: yield* Clock.currentTimeMillis, picture });
           if (texts.length === 0) return;
           // Calls of conversations at work running now that change all of it in place.
           const live = new Set(
@@ -7260,9 +7278,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (taken === record) return;
         yield* keepRecord(name, taken);
         // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
-        // A design this write begins is saved soon: the others' lists see it only by its save.
+        // A design this write begins is saved soon: the others' lists see it only by its save, as
+        // a picture put in is: a colleague's page waits for its file.
         const at = yield* Clock.currentTimeMillis;
-        yield* drawnNow(name, at, settled === undefined);
+        const picture = [...files].some(
+          ([file, bytes]) => bytes !== null && !isDesignTextFile(file),
+        );
+        yield* drawnNow(name, at, settled === undefined, picture);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),
