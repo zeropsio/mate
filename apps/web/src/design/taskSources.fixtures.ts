@@ -8,6 +8,16 @@ export const neverHeard = {
   seen: null,
 } as const;
 
+export const notYet = {
+  word: "not-yet",
+  label: "Not yet",
+  line: "It has not run yet.",
+  tone: "neutral",
+  moving: false,
+  since: null,
+  seen: null,
+} as const;
+
 export const refused = {
   word: "refused",
   label: "Refused",
@@ -51,7 +61,7 @@ export const stoppedSchedule = {
   stands: {
     word: "maker-left",
     label: "Stopped",
-    line: "Whoever made it left the organisation, so it does not run.",
+    line: "Whoever made it left the organization, so it does not run.",
     tone: "warning",
     moving: false,
     since: "2026-12-30T14:05:00.000Z",

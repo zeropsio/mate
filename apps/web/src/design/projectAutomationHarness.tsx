@@ -100,7 +100,7 @@ import type { BoardFace } from "~/zerops/useBoardTasks";
 import type { TakeCrew } from "~/zerops/crew/useBoardCrewGive";
 import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import { isModeState, MergingHarness } from "./projectMergingFixtures";
-import { sourceHooks, neverHeard } from "./taskSources.fixtures";
+import { heard, neverHeard, notYet, sourceHooks } from "./taskSources.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -882,6 +882,7 @@ const SCHEDULE = {
   brief: "Update the dependencies, check the build, and open a change.",
   rule: { every: "week" as const, day: 1, at: "09:00", timeZone: "Europe/Prague" },
   nextAt: "2026-10-19T07:00:00.000Z",
+  stands: notYet,
 };
 const madeHook = {
   ...sourceHooks[0],
@@ -910,8 +911,18 @@ const EIGHT = sourceRows({
     approval: "outside",
     stands: neverHeard,
   },
-  slack: known({ channel: { appId: "plant-shop", channelId: "C042", channel: "shop-requests" } }),
-  discord: known({ channel: { appId: "plant-shop", channelId: "D7", channel: "greenhouse" } }),
+  slack: known({
+    channel: {
+      appId: "plant-shop",
+      channelId: "C042",
+      channel: "shop-requests",
+      approval: "none",
+      stands: heard,
+    },
+  }),
+  discord: known({
+    channel: { appId: "plant-shop", channelId: "D7", channel: "greenhouse", stands: neverHeard },
+  }),
   webhooks: known(sourceHooks),
   schedules: known([
     SCHEDULE,

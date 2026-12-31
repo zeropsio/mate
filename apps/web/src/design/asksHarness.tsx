@@ -88,7 +88,7 @@ import {
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import "../index.css";
-import { stoppedSchedule } from "./taskSources.fixtures";
+import { notYet, stoppedSchedule } from "./taskSources.fixtures";
 import { startAskFixtures } from "./startAsk.fixtures";
 
 const params = new URLSearchParams(location.search);
@@ -1754,7 +1754,7 @@ function ScheduleSetUp() {
     ...SCHEDULE_REQUEST,
     id: "s",
     nextAt: state === "stopped" ? null : "2027-01-04T02:00:00Z",
-    ...(state === "stopped" ? stoppedSchedule : {}),
+    ...(state === "stopped" ? stoppedSchedule : { stands: notYet }),
   };
   const controls = {
     read: {
