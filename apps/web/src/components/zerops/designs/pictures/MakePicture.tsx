@@ -284,6 +284,15 @@ function MadeSurface({
     const box = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
     return box === undefined ? "1:1" : nearestRatio(box.width, box.height);
   });
+  // The box as measured: what a wider picture is wider than.
+  const measured = useDesignSession((s) => {
+    if (s.selection.kind !== "nodes" || s.selection.nodes.length !== 1) return "";
+    const own = s.boxes.get(s.selection.screen)?.[s.selection.nodes[0]!];
+    return own === undefined || !(own.height > 0)
+      ? ""
+      : `${String(own.width)} ${String(own.height)}`;
+  });
+  const [boxWidth, boxHeight] = measured === "" ? [] : measured.split(" ").map(Number);
   // The box by its lasting id: the Mate finds it there however the page moved meanwhile.
   const box = useDesignSession((s) =>
     s.selection.kind !== "nodes" || s.selection.nodes.length !== 1
@@ -338,6 +347,7 @@ function MadeSurface({
                     return failure;
                   }),
         }}
+        boxRatio={boxWidth === undefined ? undefined : boxWidth / boxHeight!}
         ratio={ratio}
       />
     </VoiceCardSurface>

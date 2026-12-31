@@ -53,6 +53,7 @@ import {
   VoiceKeyField,
   VoicePick,
 } from "../../../voice/voiceFields";
+import { ratioValue, widerShapes } from "./pictures.logic";
 
 /** What a press of Make hands the Mate. */
 export interface MakeRequest {
@@ -103,14 +104,11 @@ export interface MadeCardProps {
   readonly from?: string | null | undefined;
   /** The box's own shape: what a new picture is made at, `5:6`. */
   readonly ratio: string;
+  /** The box's width over its height, exactly: what a wider picture is wider than. */
+  readonly boxRatio?: number | undefined;
   readonly presses: MadePresses;
   readonly draft?: MadeDraft | undefined;
 }
-
-const ratioValue = (ratio: string): number => {
-  const [w, h] = ratio.split(":").map(Number);
-  return w !== undefined && h !== undefined && h > 0 ? w / h : 1;
-};
 
 /** A make's model: the first HQ offers that takes the act. */
 const modelsFor = (offer: CardOffer, kind: CardKind, act: CardAct) =>
@@ -128,7 +126,16 @@ const READING: CardOffer = {
   videos: { models: [] },
 };
 
-export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }: MadeCardProps) {
+export function MadeCard({
+  kind,
+  act,
+  offer: read,
+  from,
+  ratio,
+  boxRatio,
+  presses,
+  draft,
+}: MadeCardProps) {
   const reading = read === null;
   const offer = read ?? READING;
   const [keyOpen, setKeyOpen] = useState(draft?.keyOpen ?? false);
@@ -139,9 +146,12 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
   const video = kind === "video" ? (model as VideoModel | null) : null;
   const picture = kind === "picture" ? (model as PictureModel | null) : null;
   const [seconds, setSeconds] = useState(draft?.seconds ?? video?.seconds[1] ?? 6);
-  // Wider is wider than the box: the shapes the model makes past the box's own.
-  const wider = (picture?.ratios ?? []).filter((each) => ratioValue(each) > ratioValue(ratio));
-  const [wide, setWide] = useState(wider[0] ?? ratio);
+  // Wider is wider than the box: the shapes the model makes past the box's own, the narrowest first.
+  const wider = widerShapes(picture?.ratios ?? [], boxRatio ?? ratioValue(ratio));
+  const [chosenWide, setWide] = useState<string | null>(null);
+  const wide = chosenWide !== null && wider.includes(chosenWide) ? chosenWide : (wider[0] ?? null);
+  // A wider picture with no wider shape is not made: it would be paid for and change nothing.
+  const noWider = act === "wider" && picture !== null && wide === null;
   const [sending, setSending] = useState(draft?.sending ?? false);
   const [refused, setRefused] = useState<string | null>(draft?.refused ?? null);
   // Not known whether HQ took it: no second press while the card stands, the box will show it.
@@ -156,6 +166,7 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
     offer.trouble === undefined &&
     !sending &&
     !unconfirmed &&
+    !noWider &&
     (wordsOptional(act) || words.trim().length > 0);
 
   // "Save and make": once the key is kept and HQ's offer says it pays, the make goes as pressed.
@@ -176,7 +187,7 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
         act,
         model: model.id,
         words: words.trim(),
-        ratio: act === "wider" ? wide : ratio,
+        ratio: act === "wider" ? (wide ?? ratio) : ratio,
         ...(video === null ? {} : { seconds, price: price ?? 0 }),
       })
       .then((failure) => {
@@ -244,7 +255,9 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
           </Text>
         </div>
       )}
-      {act === "wider" && picture !== null ? (
+      {noWider ? (
+        <Text variant="note">It is already as wide as this model makes pictures.</Text>
+      ) : act === "wider" && picture !== null && wide !== null ? (
         <ToggleGroup
           aria-label="Shape"
           onValueChange={([value]) => {
@@ -305,7 +318,7 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
                 presses={presses}
                 step={step}
               />
-              {step.step === "make" && offer.trouble === undefined ? (
+              {step.step === "make" && offer.trouble === undefined && !noWider ? (
                 <>
                   {picture === null ? null : (
                     <Text variant="meta">{`about ${usdWords(picture.aboutUsd)}`}</Text>

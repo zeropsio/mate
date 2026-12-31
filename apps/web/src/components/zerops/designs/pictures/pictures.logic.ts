@@ -74,3 +74,22 @@ export function pictureRoute(
   const blocked = able[0];
   return blocked ? { kind: "blocked", drawer: blocked } : { kind: "sign-in" };
 }
+
+/** A ratio's width over its height: `21:9` → 2.33; 1 for none. */
+export const ratioValue = (ratio: string): number => {
+  const [w, h] = ratio.split(":").map(Number);
+  return w !== undefined && h !== undefined && w > 0 && h > 0 ? w / h : 1;
+};
+
+/**
+ * The shapes a wider picture is made at: the model's shapes wider than the box (`boxRatio`, its
+ * width over its height, by more than a hair), narrowest first. None where it makes none wider:
+ * then nothing is made, never a picture of the same shape paid for.
+ */
+export const widerShapes = (
+  ratios: ReadonlyArray<string>,
+  boxRatio: number,
+): ReadonlyArray<string> =>
+  ratios
+    .filter((ratio) => ratioValue(ratio) > boxRatio * 1.01)
+    .toSorted((a, b) => ratioValue(a) - ratioValue(b));
