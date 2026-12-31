@@ -473,10 +473,14 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   repo: {
     ...ofMate,
     soon: () => SOON.stuck,
-    phrase: ({ mate }) => `Answer ${mate.name}`,
-    row: ({ mate }) => ({ title: repoAskWords(mate), word: NEED_WORDS.answer }),
+    phrase: ({ mate }) => `${mate.repo?.stopped === true ? "Start" : "Answer"} ${mate.name}`,
+    row: ({ mate }) =>
+      mate.repo?.stopped === true
+        ? { title: `${repoAskWords(mate)} · ${mate.name} is stopped`, word: NEED_WORDS.open }
+        : { title: repoAskWords(mate), word: NEED_WORDS.answer },
     act: () => GO,
-    label: ({ mate }, where) => `Answer ${mate.name} in ${where}`,
+    label: ({ mate }, where) =>
+      `${mate.repo?.stopped === true ? "Open" : "Answer"} ${mate.name} in ${where}`,
   },
   // A Mate's question to another Mate: its card, whole, with its own Send.
   send: {

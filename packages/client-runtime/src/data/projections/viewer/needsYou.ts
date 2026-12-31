@@ -146,6 +146,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly threadId: string;
       readonly repository: string;
       readonly since: string;
+      /** Its Mate is stopped: the answer waits until it starts. */
+      readonly stopped?: true;
     }
   | {
       /**
@@ -577,6 +579,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                     threadId: ask.conversation,
                     since: row.since ?? ask.since,
                     repository: ask.title,
+                    ...(row.stopped ? { stopped: true as const } : {}),
                   };
             }
             case "send": {

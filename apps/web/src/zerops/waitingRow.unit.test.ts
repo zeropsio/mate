@@ -115,16 +115,18 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
   expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go" });
 });
 
+// witness: apps/web/src/zerops/waitingRow.ts | ...(item.stopped ? { stopped: true as const } : {}), → ...{},
 // witness: apps/web/src/zerops/waitingKinds.ts | act: (item) => (item.mate.held === undefined ? answerAct(item) : GO), → act: (item) => answerAct(item),
-it("CDS-REPOASK: A question about a repository's GitHub names the repository to the Owner or Admin who may answer it, and its press goes to the conversation that asks; the Mate's own person, who may not, reads whom it waits for; breaks: the member is asked to answer what Mate refuses from them", () => {
+it("CDS-REPOASK: A question about a repository's GitHub names the repository to the Owner or Admin who may answer it, and its press goes to the conversation that asks; the Mate's own person, who may not, reads whom it waits for; a stopped Mate's says that it is stopped and opens it, where it starts; breaks: the member is asked to answer what Mate refuses from them, or Answer opens a Mate that cannot take one", () => {
   const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
   const named = {
     ...facts,
     mates: new Map([["juno", { place: { ...place, environmentId: "env" }, appName: "Coffee" }]]),
   };
-  const asked = (on: "origin" | "mirror", repository: string) =>
+  const asked = (on: "origin" | "mirror", repository: string, stopped?: true) =>
     waitingRowOf(
       {
+        ...(stopped === undefined ? {} : { stopped }),
         kind: "repo",
         on,
         projectId: "juno",
@@ -143,6 +145,12 @@ it("CDS-REPOASK: A question about a repository's GitHub names the repository to 
   });
   expect(waitingAct(origin)).toEqual({ press: "go" });
   expect(needsYouRow(asked("mirror", "shop")).title).toBe("Juno asks to connect shop to GitHub");
+  const stopped = asked("origin", "acme/shop", true);
+  expect(needsYouRow(stopped)).toMatchObject({
+    title: "Juno asks where to keep acme/shop · Juno is stopped",
+    word: "Open",
+  });
+  expect(waitingPhrase(stopped)).toBe("Start Juno");
   const heldOn = (on: "origin" | "mirror", name: string) =>
     waitingRowOf(
       {

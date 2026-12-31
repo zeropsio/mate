@@ -1686,8 +1686,9 @@ it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work tit
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(row.stopped ? { stopped: true as const } : {}), → ...{},
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const ask = asks[`${row.need}:${row.key}`]; → const ask = asks[`origin:${row.key}`];
-it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub for the Owner or Admin HQ asks, with the repository and the conversation it stands in; breaks: only the member's screen knows the Mate stands, or the row names nothing", () => {
+it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub for the Owner or Admin HQ asks, with the repository, the conversation it stands in and whether that Mate is stopped; breaks: only the member's screen knows the Mate stands, or the row names nothing", () => {
   const { store, read } = account();
   const ask = (kind: "origin" | "mirror" | "origin-held" | "mirror-held", title: string) =>
     ({ kind, since: at, title, conversation: "main" }) as const;
@@ -1703,13 +1704,13 @@ it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub fo
       "mirror:q-2": ask("mirror", "shop"),
     },
     [
-      { kind: "repo", key: "q-1", need: "origin", since: at },
+      { kind: "repo", key: "q-1", need: "origin", since: at, stopped: true },
       { kind: "repo", key: "q-2", need: "mirror", since: at },
     ],
   );
   const row = { kind: "repo", projectId, threadId: "main", since: at };
   expect(read().items).toEqual([
-    { ...row, on: "origin", sourceKey: "q-1", repository: "acme/shop" },
+    { ...row, on: "origin", sourceKey: "q-1", repository: "acme/shop", stopped: true },
     { ...row, on: "mirror", sourceKey: "q-2", repository: "shop" },
   ]);
   seed(

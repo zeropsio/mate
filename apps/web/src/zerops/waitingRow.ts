@@ -164,7 +164,11 @@ function rowOf(
       mate: {
         ...mate("repo"),
         threadId: item.threadId,
-        repo: { on: item.on, name: item.repository },
+        repo: {
+          on: item.on,
+          name: item.repository,
+          ...(item.stopped ? { stopped: true as const } : {}),
+        },
       },
     };
   if (item.kind === "schedule")

@@ -143,7 +143,9 @@ export interface WaitingMate {
   /** The question to another Mate a `send` wait is about: its card's proposal, and who it asks. */
   readonly send?: { readonly proposalId: string; readonly to: string } | undefined;
   /** The question about a repository's GitHub a `repo` wait is about: its origin, or to connect it. */
-  readonly repo?: { readonly on: "origin" | "mirror"; readonly name: string } | undefined;
+  readonly repo?:
+    | { readonly on: "origin" | "mirror"; readonly name: string; readonly stopped?: true }
+    | undefined;
   /** What its question asks of a repository, where the viewer may not answer it: an Owner or Admin does. */
   readonly held?: WaitingMate["repo"];
   /** The schedule a `schedule` wait proposes: its name, and when it would run where that is read. */
