@@ -33,7 +33,7 @@ import {
 } from "@t3tools/contracts";
 
 import { conversationAtWork } from "@t3tools/client-runtime/zerops/work/turnSubject";
-import { crewFrameRun } from "@t3tools/shared/crewPieces";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -102,7 +102,7 @@ export function inventoryWritersOf(
         return [{ conversationId: view.conversationId, running: live, helpersOnDraft }];
       }),
       crew: snapshots.flatMap((snapshot) => {
-        const pieceBranch = crewFrameRun(snapshot)?.draft?.branch;
+        const pieceBranch = crewRunRead(snapshot).active?.draft?.branch;
         return snapshot.crewmates.flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
           if (member.host === null || member.lane === null) return [];
           const conversation = member.conversationId ?? member.currentThreadId;

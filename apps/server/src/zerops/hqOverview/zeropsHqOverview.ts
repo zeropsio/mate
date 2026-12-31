@@ -26,8 +26,8 @@ import {
   type ZeropsLoginState,
   type ZeropsUserId,
 } from "@t3tools/contracts";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { rowKind } from "@t3tools/shared/conversationKind";
-import { crewFrameRun } from "@t3tools/shared/crewPieces";
 import {
   type CrewDigestWait,
   MATE_CONNECTIONS_ROWS_MAX,
@@ -441,14 +441,6 @@ const personLandsPiece = (crew: CrewSnapshot, taskId: string): boolean =>
   crew.attention.some((row) => row.kind === "ready-to-land" && row.taskId === taskId);
 
 /**
- * Whether the person lands finished work themselves: always without a run on, else as the run's
- * landing option says — the client's `crewRunRead` (`client-runtime/zerops/crew/crewRunStanding.ts`).
- * Sent on HQ's wire (`CrewDigest.personLands`); the web reads each piece's own answer instead.
- */
-const personLands = (run: CrewSnapshot["run"]): boolean =>
-  run === null || run.options.landing === "person";
-
-/**
  * The key a login's signer goes by (`zeropsLoginIds.ts`): the agent id for an agent's own login,
  * the login's id for any other.
  */
@@ -473,14 +465,13 @@ const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
   crews.flatMap((frame) => {
     const { crewId, crew, starting, upNext } = frame;
     const draft =
-      starting?.draft?.number ?? upNext?.draft?.number ?? crewFrameRun(frame)?.draft?.number;
+      starting?.draft?.number ?? upNext?.draft?.number ?? crewRunRead(frame).active?.draft?.number;
     if (crew === null || draft === undefined) return [];
     return [{ crew: crewId, name: titleOf(crew.name), draft }];
   });
 
 /** A crew holds the Mate's turn: its run is on or finishing, or its start is under way. */
-const atWork = (frame: CrewSnapshot): boolean =>
-  frame.open ?? (frame.starting !== undefined || crewFrameRun(frame) !== null);
+const atWork = (frame: CrewSnapshot): boolean => crewRunRead(frame).open;
 
 /**
  * Each crew with a pulse (its run on, starting or up next), the one at work first, then in the
@@ -673,7 +664,8 @@ function crewOf(
       )
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
     waits,
-    personLands: personLands(crewFrameRun(crew)),
+    // The web reads each piece's own answer instead.
+    personLands: crewRunRead(crew).landing === "person",
     ...(runs.length === 0 ? {} : { runs }),
     ...(pulses.length === 0 ? {} : { crews: pulses }),
     ...newestSaid(made),
