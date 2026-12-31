@@ -8,7 +8,7 @@ import { projectNameInApp, type ZeropsGroupPendingMember } from "./groups.ts";
 import { isRecipeProposal, type FlowPullRequest } from "./projectFlow.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
-import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
+import { mateHasNoContainer, mateMovedAwaySince, type ZeropsCandidate } from "./candidates.ts";
 import { crewPossessive } from "./crew/phrases.ts";
 
 /**
@@ -209,7 +209,8 @@ export function newMateGate(input: {
  * The project's Mates, as the door counts and names them: the listed ones by their project, in the
  * tree's order, then the ones still coming up — a Mate the platform took and the listing does not
  * hold yet is setting the project up as surely as one it does. A Mate with no container and no
- * open birth (`birthOn`) sets nothing up: it is named as waiting for its Set up.
+ * open birth (`birthOn`) sets nothing up: it is named as waiting for its Set up. One another
+ * organization has sets nothing up here either, and is not named.
  */
 export function newMateDoorMates(input: {
   readonly environments: ReadonlyArray<{ readonly item: ZeropsCandidate }>;
@@ -221,8 +222,9 @@ export function newMateDoorMates(input: {
   /** Its computer is stopped, as its Mate row says it (`mateRow.stop`). */
   readonly stopped: (projectId: string) => boolean;
 }): ReadonlyArray<NewMateDoorMate> {
-  const listed = input.environments.flatMap(({ item }) =>
-    hasMate(item)
+  const mates = input.environments.filter(({ item }) => hasMate(item));
+  const listed = mates.flatMap(({ item }) =>
+    mateMovedAwaySince(item) === undefined
       ? [
           {
             projectId: item.project.id,
@@ -236,7 +238,7 @@ export function newMateDoorMates(input: {
         ]
       : [],
   );
-  const held = new Set(listed.map((mate) => mate.projectId));
+  const held = new Set(mates.map(({ item }) => item.project.id));
   const coming = input.pending
     .filter((member) => member.kind === "mate" && !held.has(member.projectId))
     .map(({ projectId, name }) => ({ projectId, name }));

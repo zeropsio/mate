@@ -2206,6 +2206,8 @@ export const layer = (
       const automation = yield* ZeropsAutomation;
       const offboarding = yield* ZeropsOffboarding;
       const makes = yield* DesignMakes;
+      /** The organization a move there was last forgotten for: a repeated welcome keeps its keys. */
+      let forgottenFor: string | undefined;
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
         serviceId: zerops.serviceId ?? zerops.hostname ?? "",
@@ -2226,11 +2228,13 @@ export const layer = (
             Effect.andThen(Effect.forkDetach(makes.restore)),
           ),
         organization: (orgId) =>
-          offboarding
-            .organizationHeard(orgId)
-            .pipe(
-              Effect.tap((leaving) => (leaving === undefined ? Effect.void : automation.forget)),
-            ),
+          offboarding.organizationHeard(orgId).pipe(
+            Effect.tap((leaving) => {
+              if (leaving === undefined || forgottenFor === orgId) return Effect.void;
+              forgottenFor = orgId;
+              return automation.forget;
+            }),
+          ),
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,

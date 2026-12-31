@@ -49,6 +49,14 @@ export const mateAgents: ZeropsAgentAuthSnapshot = {
   ],
 };
 
+/** Claude's token came with the project from another organization, and nobody signed in. */
+export const tokenLeftOut: ZeropsAgentAuthSnapshot = {
+  available: true,
+  agents: mateAgents.agents.map((agent) =>
+    agent.agentId === "claude-code" ? { ...agent, tokenLeftOut: true } : agent,
+  ),
+};
+
 export const agentRowStates: ZeropsAgentAuthSnapshot = {
   available: true,
   agents: [

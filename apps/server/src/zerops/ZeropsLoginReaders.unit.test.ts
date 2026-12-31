@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   ProviderDriverKind,
@@ -18,6 +19,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { instanceProcessEnvironment } from "../spi/agentProjectToken.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentFlagError } from "./ZeropsAgentFlag.ts";
+import { holdTokens, leaveOutHeldTokens, tokensAreHeld } from "./heldTokens.ts";
 import * as ZeropsLogins from "./ZeropsLogins.ts";
 import { memorySignInStore } from "./zeropsSignIns.ts";
 
@@ -428,6 +430,91 @@ it.effect(
       // A login beyond the default runs on what its home holds, never on the project's token.
       expect(yield* refusals(key, {}, "claudeAgent-work"), "a login of its own").toEqual(held);
     });
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts | if (tokensHeld && value && → if (false && value &&
+it.effect(
+  "RH-TOKENLEFT: A token that came with the project from another organization runs nothing and its agent says so, and the very same value entered in the agent's settings runs it for every member; breaks: the agent reads only signed out though its project sets a token, or the token its people entered again is still refused",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "mate-left-" });
+      const envStorePath = `${dir}/env-store`;
+      yield* fs.writeFileString(envStorePath, '{"ZCP_AGENT_TOKEN_CLAUDE_CODE":"true"}');
+      const token = { name: "CLAUDE_CODE_OAUTH_TOKEN", value: "oat-same" };
+      const inTheProject = () => ({ [token.name]: token.value });
+      const person = ZeropsUserId.make("eva-user-id");
+      const rowWith = (typed: boolean) =>
+        Effect.gen(function* () {
+          const base: Record<string, string | undefined> = inTheProject();
+          yield* leaveOutHeldTokens(dir, base);
+          const feed = yield* ZeropsAgentAuth.make({
+            agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
+            refreshProviderAuth: () =>
+              Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
+            homeDir: dir,
+            envStorePath,
+            environmentOf: (id) =>
+              Effect.succeed(
+                instanceProcessEnvironment(id, typed ? [{ ...token, sensitive: true }] : [], base),
+              ),
+            tokensHeld: tokensAreHeld(dir).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provide(Path.layer),
+            ),
+            isZeropsEnvironment: true,
+            watch: () => ({ dispose: () => {} }),
+          });
+          yield* TestClock.adjust("2 seconds");
+          const agent = (yield* feed.rowOn("claude-code", "claudeAgent"))!;
+          return {
+            runs:
+              agent.flagToken && turnRefusal({ agent, signer: undefined, person }) === undefined,
+            leftOut: agent.tokenLeftOut,
+          };
+        }).pipe(Effect.scoped);
+      expect(yield* rowWith(false), "before the move").toEqual({ runs: true, leftOut: undefined });
+      expect(yield* holdTokens(dir, inTheProject())).toBe(true);
+      expect(yield* rowWith(false), "held").toEqual({ runs: false, leftOut: true });
+      expect(yield* rowWith(true), "entered again").toEqual({ runs: true, leftOut: undefined });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts | Effect.andThen(recomputeEnvStore), → Effect.andThen(publish),
+it.effect(
+  "RH-TOKENGONE: An agent checked again after its token was taken away is open to every member no more, at once; breaks: after a move the other members' messages run on the sign-in a colleague left there until the platform's file is next written",
+  () => {
+    let environment: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: "token" };
+    const fileSystem = FileSystem.makeNoop({
+      exists: () => Effect.succeed(true),
+      readFileString: () => Effect.succeed('{"ZCP_AGENT_TOKEN_CLAUDE_CODE":"true"}'),
+    });
+    return Effect.gen(function* () {
+      const feed = yield* ZeropsAgentAuth.make({
+        agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
+        refreshProviderAuth: () =>
+          Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
+        homeDir: "/mate",
+        envStorePath: "/env-store",
+        environmentOf: () => Effect.succeed(environment),
+        isZeropsEnvironment: true,
+        watch: () => ({ dispose: () => {} }),
+      });
+      const open = Effect.map(
+        feed.latest,
+        ({ agents }) => agents.find(({ agentId }) => agentId === "claude-code")?.flagToken,
+      );
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* open).toBe(true);
+      environment = {};
+      yield* feed.recheckNow("claude-code");
+      expect(yield* open).toBe(false);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
   },
 );
 

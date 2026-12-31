@@ -797,6 +797,11 @@ export const ZeropsAgentAuth = Schema.Struct({
   /** The agent runs on the project's token: `ZCP_AGENT_TOKEN_<SUFFIX>` in the zembed env store, and the token in its process. */
   flagToken: Schema.Boolean,
   /**
+   * The project sets a token no run here uses: it came with the project from another organization.
+   * Absent: none, or a Mate that does not say.
+   */
+  tokenLeftOut: Schema.optional(Schema.Literal(true)),
+  /**
    * The provider's own authentication probe for this agent's default
    * instance ({@link ServerProviderAuth.status}), refreshed (coalesced,
    * targeted to this one provider) whenever the credential artifact appears

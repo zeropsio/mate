@@ -223,6 +223,34 @@ it("ZV29: A project's Mates are its listed Mates in the listing's order, then th
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/newMateDoor.ts | mateMovedAwaySince(item) === undefined → item !== undefined
+it("ZV-MOVEDDOOR: A Mate another organization has does not hold Add a Mate back, though a list this tab kept still names it as coming up; breaks: the person waits for a Mate that never sets the project up here", () => {
+  const item = {
+    key: "p",
+    group: "ready",
+    project: {
+      id: "p",
+      name: "Quinn",
+      hq: {
+        appId: "a",
+        appName: "Shop",
+        kind: "mate",
+        mate: { face: "", elsewhereSince: "2026-12-30T10:00:00.000Z" },
+      },
+      tagList: ["mate"],
+    },
+    service: { id: "zcp", name: "zcp", status: "ACTIVE" },
+  } as unknown as ZeropsCandidate;
+  expect(
+    newMateDoorMates({
+      environments: [{ item }],
+      pending: [{ projectId: "p", kind: "mate", name: "Quinn", startedAt: 0 }],
+      birthOn: () => false,
+      stopped: () => false,
+    }),
+  ).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/zerops/newMateDoor.ts | const working = mates.filter((mate) => mate.noContainer !== true); → const working = mates;
 it("ZV166: The Add a Mate door names no Mate with no container as setting its project up: while no birth brings one it stands off asking for that Mate's Set up, and one a birth brings counts as at work; breaks: Add tells the person to wait for a setup nobody is running", () => {
   const item = {

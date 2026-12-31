@@ -93,6 +93,7 @@ import { ProviderInstances } from "../spi/providerInstances.ts";
 import { afterBoot } from "../spi/serverCommandReadiness.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { tokensAreHeld } from "./heldTokens.ts";
 import { loginActRefusal } from "./loginActs.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import { ZeropsAgentFlag } from "./ZeropsAgentFlag.ts";
@@ -195,6 +196,9 @@ const buildSnapshot = (
       credPresent,
       flagOAuth,
       flagToken,
+      ...(agentId === "claude-code" && env?.[TOKEN_LEFT_OUT] === "true"
+        ? { tokenLeftOut: true as const }
+        : {}),
       providerAuth: providerAuth[agentId],
       ...(verification[agentId] === undefined ? {} : { verification: verification[agentId] }),
       ...(registration[agentId] === undefined ? {} : { registration: registration[agentId] }),
@@ -353,6 +357,8 @@ export interface ZeropsAgentAuthOptions {
   readonly environmentOf: ProviderInstances["Service"]["processEnvironmentOf"];
   /** Fires when an instance's environment may have moved. Absent, it never does. */
   readonly environmentChanges?: Stream.Stream<unknown>;
+  /** Whether this Mate holds tokens of an organization its project left (`tokensAreHeld`). Absent: none. */
+  readonly tokensHeld?: Effect.Effect<boolean>;
   /**
    * Where each agent's last verdict is kept across restarts. A boot checks an agent again only when
    * it has no kept sign-in, or what that sign-in rests on (its credential file and platform flag, or
@@ -420,6 +426,9 @@ interface FeedState {
 /** Only these prefixes leave the file: the store also carries `ZCP_API_KEY` and `VSCODE_PASSWORD`, which mate never reads (spec §0 touchpoints, MA-7). */
 const ZEMBED_FLAG_PREFIXES = ["ZCP_AGENT_OAUTH_", "ZCP_AGENT_TOKEN_"] as const;
 
+/** Set here, never in the store: the project sets Claude's token and this Mate holds it (`heldTokens`). */
+const TOKEN_LEFT_OUT = "TOKEN_LEFT_OUT_CLAUDE_CODE";
+
 /**
  * The store's flags. A token flag counts only for an agent whose process carries the token
  * (`carriesToken`): without it the run spends a person's sign-in, so the flag must open that agent
@@ -428,6 +437,7 @@ const ZEMBED_FLAG_PREFIXES = ["ZCP_AGENT_OAUTH_", "ZCP_AGENT_TOKEN_"] as const;
 const toZembedEnv = (
   parsed: unknown,
   carriesToken: ReadonlySet<ZeropsAgentId>,
+  tokensHeld: boolean,
 ): ZembedEnv | undefined => {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return undefined;
@@ -439,6 +449,8 @@ const toZembedEnv = (
   );
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (tokensHeld && value && unspent.has(key) && key === "ZCP_AGENT_TOKEN_CLAUDE_CODE")
+      out[TOKEN_LEFT_OUT] = "true";
     if (unspent.has(key)) continue;
     if (
       typeof value === "string" &&
@@ -457,10 +469,11 @@ const readZembedEnv = (
   fs: FileSystem.FileSystem,
   envStorePath: string,
   carriesToken: ReadonlySet<ZeropsAgentId>,
+  tokensHeld: boolean,
 ): Effect.Effect<ZembedEnv | undefined> =>
   fs.readFileString(envStorePath).pipe(
     Effect.flatMap(decodeUnknownJson),
-    Effect.map((parsed) => toZembedEnv(parsed, carriesToken)),
+    Effect.map((parsed) => toZembedEnv(parsed, carriesToken, tokensHeld)),
     Effect.orElseSucceed(() => undefined),
   );
 
@@ -472,6 +485,7 @@ const agentAuthEqual = (
   a.credPresent === b.credPresent &&
   a.flagOAuth === b.flagOAuth &&
   a.flagToken === b.flagToken &&
+  a.tokenLeftOut === b.tokenLeftOut &&
   a.providerAuth === b.providerAuth &&
   a.state === b.state &&
   a.verification?.status === b.verification?.status &&
@@ -502,6 +516,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       envStorePath,
       environmentOf,
       environmentChanges,
+      tokensHeld = Effect.succeed(false),
       keptSignInsPath,
       projectSigners,
       turnAuthFailures,
@@ -556,7 +571,12 @@ export const make = (options: ZeropsAgentAuthOptions) =>
         Effect.map(environmentOf(instanceOf(agentId)), (environment) =>
           runsOnProjectToken(agentId, environment ?? {}),
         ),
-      ).pipe(Effect.flatMap((carrying) => readZembedEnv(fs, envStorePath, new Set(carrying))));
+      ).pipe(
+        Effect.zip(tokensHeld),
+        Effect.flatMap(([carrying, held]) =>
+          readZembedEnv(fs, envStorePath, new Set(carrying), held),
+        ),
+      );
 
     const credentialPath = (agentId: ZeropsAgentId) =>
       path.join(homeDir, ...agentCredentialSegments(agentId));
@@ -1079,14 +1099,15 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     // Service interface doc comment. What was verified before the login is
     // no longer an answer: until the check says otherwise the agent is
     // being checked, never "signed out" (the row would offer Sign in again
-    // over a login that just succeeded).
+    // over a login that just succeeded). The flags are read again with it: a token no run carries any
+    // more must not open the agent to everyone until the store's file moves.
     const recheckNow = (agentId: ZeropsAgentId) =>
       Ref.update(state, (current) => ({
         ...current,
         providerAuth: { ...current.providerAuth, [agentId]: "unknown" },
       })).pipe(
         Effect.andThen(requestProviderCheck(agentId, { fromCredential: true })),
-        Effect.andThen(publish),
+        Effect.andThen(recomputeEnvStore),
       );
 
     return {
@@ -1125,6 +1146,7 @@ export const layer = Layer.effect(
     const agentFlag = yield* ZeropsAgentFlag;
     const processRunner = yield* ProcessRunner.ProcessRunner;
     const config = yield* ServerConfig;
+    const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     const projectSigners = yield* ZeropsProjectSignersModule.ZeropsProjectSigners;
     const providerInstances = yield* ProviderInstances;
     const bus = yield* ProviderRuntimeEventBus;
@@ -1159,6 +1181,7 @@ export const layer = Layer.effect(
       envStorePath: config.zerops?.envStorePath ?? "",
       environmentOf: providerInstances.processEnvironmentOf,
       environmentChanges: providerInstances.instanceChanges,
+      tokensHeld: tokensAreHeld(config.stateDir).pipe(Effect.provideContext(files)),
       keptSignInsPath: (yield* Path.Path).join(config.stateDir, "agent-sign-ins-verified.json"),
       projectSigners,
       turnAuthFailures: bus.events.pipe(

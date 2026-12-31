@@ -495,7 +495,11 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       return {
         project,
         offer: deletionOffer({
-          mate: { projectId: candidate.project.id, name: rowName(mateRows, candidate.project.id) },
+          mate: {
+            projectId: candidate.project.id,
+            name: rowName(mateRows, candidate.project.id),
+            ...(mateMovedAwaySince(candidate) === undefined ? {} : { elsewhere: true as const }),
+          },
           project,
         }),
       };

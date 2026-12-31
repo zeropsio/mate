@@ -80,6 +80,10 @@ export function recordedAgentRows(
   }));
 }
 
+/** What an agent nobody signed in to says while the project's own token is not used. */
+export const TOKEN_LEFT_OUT_LINE =
+  "The project's API key came from another organization and isn't used. Sign in, or enter one in Settings › Coding agents.";
+
 /** Shape the feed's credential and attempt evidence into one line and one control. */
 export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): AgentRowView {
   const { viewer, nameOf, writable, canSignOut, canAddLogin, loginCount } = options;
@@ -148,6 +152,12 @@ export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): 
   }
   if (standing.tone === "busy") return { line: standing.label };
 
+  if (
+    agent.tokenLeftOut === true &&
+    !agent.credPresent &&
+    (standing.action === "sign-in" || standing.action === "sign-in-again")
+  )
+    return { line: TOKEN_LEFT_OUT_LINE, action: "sign-in" };
   if (standing.action === "sign-in-again")
     return {
       line: standing.label,

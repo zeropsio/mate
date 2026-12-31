@@ -699,17 +699,17 @@ export interface AccessMate {
 /**
  * Facts: `project.mates`' access view. Question: which of the application's Mates has a column in
  * who has access, and what is it called? Each listed Mate with a project, whatever kind HQ places it
- * as; none while HQ's list is unread. Demand: navigation.
+ * as, but one another organization has; none while HQ's list is unread. Demand: navigation.
  */
 export const accessMates: Projection<ProjectMatesKey, ReadonlyArray<AccessMate>> = {
   name: "accessMates",
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
   derive: (read, key) =>
-    (read.derived(projectMates, key) ?? []).flatMap(({ projectId }): ReadonlyArray<AccessMate> =>
-      projectId === null
-        ? []
-        : [{ projectId, name: read.derived(mateRow, { orgId: key.orgId, projectId }).name }],
-    ),
+    (read.derived(projectMates, key) ?? []).flatMap(({ projectId }): ReadonlyArray<AccessMate> => {
+      if (projectId === null) return [];
+      const { name, elsewhereSince } = read.derived(mateRow, { orgId: key.orgId, projectId });
+      return elsewhereSince === undefined ? [{ projectId, name }] : [];
+    }),
   equals: sameValue,
 };
 
@@ -754,8 +754,8 @@ export interface MentionableMate {
 
 /**
  * Facts: `project.mates`' mentionable view. Question: whom may the reader address with `@`? Their
- * own Mates (`mineMates`) HQ names, never an automated one, which takes its tasks from outside; by
- * name. None while HQ's person facts are unread. Demand: navigation.
+ * own Mates (`mineMates`) HQ names, never an automated one, which takes its tasks from outside, nor
+ * one another organization has; by name. None while HQ's person facts are unread. Demand: navigation.
  */
 export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>> = {
   name: "mentionableMates",
@@ -769,6 +769,7 @@ export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>
       if (identity === undefined || identity.name.trim() === "") return [];
       const row = read.derived(mateRow, { orgId, projectId });
       if (row.automated) return [];
+      if (row.elsewhereSince !== undefined) return [];
       const { name, project, tint, shape } = identity;
       return [{ projectId, name, project, appId: row.application?.id, tint, shape }];
     });
@@ -825,7 +826,8 @@ export interface MateTakersKey {
 
 /**
  * Facts: `project.mates`' takers view. Question: which of the application's Mates can be offered a
- * task? Every Mate HQ places in it, automated or not, as HQ places them. Demand: navigation.
+ * task? Every Mate HQ places in it, automated or not, as HQ places them, but one another
+ * organization has. Demand: navigation.
  */
 export const mateTakers: Projection<MateTakersKey, ReadonlyArray<MateTaker>> = {
   name: "mateTakers",
@@ -836,11 +838,13 @@ export const mateTakers: Projection<MateTakersKey, ReadonlyArray<MateTaker>> = {
       if (placement.kind !== "known" || placement.value.appId !== appId) return [];
       if (placement.value.mate == null) return [];
       const mate = read.fact("hqMate", projectId);
+      const { automated, elsewhereSince } = read.derived(mateRow, { orgId, projectId });
+      if (elsewhereSince !== undefined) return [];
       return [
         {
           projectId,
           ownerUserId: placement.value.person?.ownerUserId ?? undefined,
-          automated: read.derived(mateRow, { orgId, projectId }).automated,
+          automated,
           boardProtocol:
             mate.kind === "known" ? (mate.value.overview.identity?.board?.protocol ?? 0) : 0,
         },

@@ -4,7 +4,8 @@
  * A token is the project's own variable, so it moves with the project and the former organization
  * would go on paying. The variable stays; this server leaves its value out of the environment every
  * agent and terminal inherits, now and at each later start (`leaveOutHeldTokens`). A new value, or
- * any value typed into the agent's settings, is the new organization's and works at once.
+ * any value typed into the agent's settings, the same one too, is the new organization's and works
+ * at once. The limit: a new token set in Zerops before the first welcome there is held too.
  *
  * Only a fingerprint is kept.
  *
@@ -16,6 +17,7 @@ import * as NodeCrypto from "node:crypto";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -36,6 +38,12 @@ const encodeHeld = Schema.encodeSync(Held);
 
 const heldTokensFile = (stateDir: string) =>
   Effect.map(Path.Path, (path) => path.join(stateDir, "held-tokens.json"));
+
+/** Whether a token was ever held here: with it, a token the project sets and no run carries is one. */
+export const tokensAreHeld = Effect.fnUntraced(function* (stateDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs.exists(yield* heldTokensFile(stateDir)).pipe(Effect.orElseSucceed(() => false));
+});
 
 const fingerprint = (value: string) =>
   NodeCrypto.createHash("sha256").update(value.trim()).digest("hex");

@@ -32,7 +32,9 @@ import {
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { useAccountOperationsOptional, type AccountOperations } from "~/zerops/accountOperations";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
+import { groupsHere } from "@t3tools/client-runtime/zerops/movedAway";
 import { invitedNames } from "~/zerops/invitationMemory";
+import { hqNavigationAtom } from "~/state/zerops";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -117,6 +119,8 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   const clientId = session?.activeOrganization?.id ?? null;
   const organizationName = session?.activeOrganization?.name ?? "this organization";
   const { registry } = useZeropsRegistry();
+  const { structure } = useAtomValue(hqNavigationAtom);
+  const here = useMemo(() => groupsHere(registry.groups, structure), [registry, structure]);
 
   useDetailDemand("organizationMembers", undefined, clientId);
   const members = useProjection(
@@ -208,24 +212,24 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   const projects = useMemo(
     () =>
       accessProjects({
-        groups: registry.groups,
+        groups: here,
         roster,
         chiefs: new Set(roster.filter((project) => isChief(project)).map(({ id }) => id)),
         mates,
         owners,
       }),
-    [registry, roster, mates, owners],
+    [here, roster, mates, owners],
   );
 
   // What an invitation gives: each Mate project whole, as its People section gives it.
   const invitable = useMemo(
     () =>
       inviteProjects({
-        groups: registry.groups,
+        groups: here,
         roster,
         chiefs: new Set(roster.filter((project) => isChief(project)).map(({ id }) => id)),
       }),
-    [registry, roster],
+    [here, roster],
   );
 
   const operations = useAccountOperationsOptional();

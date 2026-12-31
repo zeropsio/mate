@@ -342,6 +342,12 @@ it("PJ262: Whom a person may address is the mentionable view; who can be offered
               kind: "mate",
               mate: { face: "", automated: true },
             },
+            {
+              projectId: "gone",
+              name: "SPN - Gone",
+              kind: "mate",
+              mate: { face: "", elsewhereSince: "2026-12-30T10:00:00.000Z" },
+            },
             { projectId: "site", name: "SPN - Site", kind: "stage", mate: null },
           ],
         },

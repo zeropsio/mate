@@ -11,7 +11,10 @@
 import { useMineMates } from "./mateScope";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import {
+  mateMovedAwaySince,
+  type ZeropsCandidate,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates, listingSettled } from "@t3tools/client-runtime/zerops/projections";
 import { useMemo } from "react";
 
@@ -136,6 +139,28 @@ const visitedAtOf =
       .toSorted()
       .at(-1);
 
+/** `useGroupMates`' answer; one another organization has opens to nobody here. */
+export const groupMatesOf = (input: {
+  readonly groupId: string;
+  readonly candidates: ReadonlyArray<ZeropsCandidate>;
+  readonly mine: ReadonlyArray<string> | undefined;
+  readonly visitedAt: (environmentId: string) => string | undefined;
+}): ReadonlyArray<FixMate> =>
+  input.candidates.flatMap((candidate): ReadonlyArray<FixMate> => {
+    if (candidate.missingContainer === true || candidate.creationFailed !== undefined) return [];
+    if (mateMovedAwaySince(candidate) !== undefined) return [];
+    if (readZeropsMembership(candidate.project).groupId !== input.groupId) return [];
+    const at =
+      candidate.environmentId === undefined ? undefined : input.visitedAt(candidate.environmentId);
+    return [
+      {
+        mateProjectId: candidate.project.id,
+        mine: input.mine?.includes(candidate.project.id) ?? true,
+        ...(at === undefined ? {} : { lastVisitedAt: at }),
+      },
+    ];
+  });
+
 /**
  * The Mates of project `groupId` the person may open as theirs (`fixMateChoice` takes them): each
  * with whether it is theirs (a Mate nobody can say is someone else's counts as theirs, as the
@@ -151,20 +176,7 @@ export function useGroupMates(groupId: string): ReadonlyArray<FixMate> | null {
   const settled = useFixMatesSettled();
   return useMemo(() => {
     if (!settled) return null;
-    const visitedAt = visitedAtOf(shells, visits);
-    return candidates.flatMap((candidate): ReadonlyArray<FixMate> => {
-      if (candidate.missingContainer === true || candidate.creationFailed !== undefined) return [];
-      if (readZeropsMembership(candidate.project).groupId !== groupId) return [];
-      const at =
-        candidate.environmentId === undefined ? undefined : visitedAt(candidate.environmentId);
-      return [
-        {
-          mateProjectId: candidate.project.id,
-          mine: mine?.includes(candidate.project.id) ?? true,
-          ...(at === undefined ? {} : { lastVisitedAt: at }),
-        },
-      ];
-    });
+    return groupMatesOf({ groupId, candidates, mine, visitedAt: visitedAtOf(shells, visits) });
   }, [candidates, groupId, mine, settled, shells, visits]);
 }
 

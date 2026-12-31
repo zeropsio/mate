@@ -118,11 +118,22 @@ export interface DeletionBirth {
 
 export type DeletionFacts = { readonly past?: string | undefined } & (
   | {
-      readonly mate: { readonly projectId: string; readonly name: string };
+      /** `elsewhere`: another organization has its project. */
+      readonly mate: {
+        readonly projectId: string;
+        readonly name: string;
+        readonly elsewhere?: true | undefined;
+      };
       readonly project?: DeletionProject | undefined;
     }
   | {
-      readonly mate?: { readonly projectId: string; readonly name: string } | undefined;
+      readonly mate?:
+        | {
+            readonly projectId: string;
+            readonly name: string;
+            readonly elsewhere?: true | undefined;
+          }
+        | undefined;
       readonly project: DeletionProject;
     }
 );
@@ -268,6 +279,9 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
       project.births.some((birth) => birth.projectId === facts.mate?.projectId))
       ? facts.mate
       : undefined;
+  // In no application there is no code to open.
+  if (project === undefined && facts.mate?.elsewhere === true)
+    return { kind: "moved-mate", projectId: facts.mate.projectId, opensCode: false };
   if (project === undefined)
     return { kind: "mate", projectId: facts.mate!.projectId, stays: undefined };
   const { deletion } = project;

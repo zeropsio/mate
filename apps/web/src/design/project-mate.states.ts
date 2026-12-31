@@ -54,6 +54,10 @@ export default {
       id: "mateweb-mate-dax-sign-out-left",
       label: "Two Claude logins whose sign-outs failed: each says what is left, with a retry",
     },
+    {
+      id: "mateweb-mate-dax-token-left-out",
+      label: "A token that came from another organization: it isn't used, and what works instead",
+    },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     {
       id: "kanboard-mate-tam",

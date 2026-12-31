@@ -280,6 +280,7 @@ export function ZeropsAgentAuthCard({
                   )
                 }
                 key={id}
+                line={view.line}
               />
             ))}
             {openCode?.keyed === false ? openCode.rows : null}

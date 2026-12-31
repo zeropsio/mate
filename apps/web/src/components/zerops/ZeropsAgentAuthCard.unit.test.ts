@@ -52,6 +52,28 @@ it("MN501: Agent settings show a colleague's signer while giving only a writer t
   ).toEqual(["use-my-account", "sign-in-again", undefined, "continue"]);
 });
 
+// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | agent.tokenLeftOut === true && → agent.tokenLeftOut !== true &&
+it("MN-TOKENLEFT: An agent whose token came with the project from another organization says it is not used and what works instead, beside Sign in; breaks: its people read only that nobody signed in, though their project sets a token", () => {
+  const nobody = mateAgents.agents.find(({ agentId }) => agentId === "antigravity")!;
+  const options = {
+    viewer: agentViewer,
+    writable: true,
+    canSignOut: true,
+    canAddLogin: true,
+    loginCount: 1,
+  };
+  const left = { ...nobody, agentId: "claude-code", tokenLeftOut: true } as const;
+  const said = {
+    line: "The project's API key came from another organization and isn't used. Sign in, or enter one in Settings › Coding agents.",
+    action: "sign-in",
+  };
+  expect(agentRowView(left, options)).toEqual(said);
+  expect(agentRowView({ ...left, flagOAuth: true, state: "reconnect" }, options)).toEqual(said);
+  expect(agentRowView({ ...left, tokenLeftOut: undefined }, options)).toEqual({
+    action: "sign-in",
+  });
+});
+
 // witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | ({ view }) => view.action === "sign-in" || view.action === "sign-in-again", → ({ view }) => view.action === "sign-in",
 it("MN-RUNS-ON: The agent a Mate runs on gets the primary Sign in when its sign-in lapsed, not another agent nobody signed in", () => {
   const nobodySignedIn = mateAgents.agents.find(({ agentId }) => agentId === "antigravity")!;

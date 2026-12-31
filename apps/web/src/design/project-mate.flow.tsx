@@ -27,7 +27,12 @@ import {
   type MatePageRecord,
   type MatePageRecordKey,
 } from "./project-mate.fixtures";
-import { agentColleague, agentViewer, signOutLeft } from "./project-settings-mates.fixtures";
+import {
+  agentColleague,
+  agentViewer,
+  signOutLeft,
+  tokenLeftOut,
+} from "./project-settings-mates.fixtures";
 import states from "./project-mate.states";
 
 const noop = () => undefined;
@@ -46,7 +51,7 @@ const signOutLeftActions: AgentSettingsActions = {
   loginStatus: () => signOutLeft.further,
 };
 
-/** A Mate's page as its answers draw it; its Agents page where its logins' sign-outs failed. */
+/** A Mate's page as its answers draw it; its Agents page where its logins' sign-outs failed or its token is left out. */
 export function MateFlowView({
   record,
   voice,
@@ -70,15 +75,22 @@ export function MateFlowView({
         </PageBody>
       </Page>
     );
-  if (record.signOutLeft)
+  if (record.signOutLeft || record.tokenLeftOut)
     return (
       <Page>
         <PageBody>
           <ZeropsAgentAuthCard
-            actions={signOutLeftActions}
-            logins={signOutLeft.logins}
+            actions={
+              record.signOutLeft
+                ? signOutLeftActions
+                : {
+                    ...signOutLeftActions,
+                    signOutStatus: () => ({ pending: false, error: undefined }),
+                  }
+            }
+            logins={record.signOutLeft ? signOutLeft.logins : []}
             nameOf={(id) => (id === agentColleague ? "Jonah" : undefined)}
-            snapshot={signOutLeft.snapshot}
+            snapshot={record.signOutLeft ? signOutLeft.snapshot : tokenLeftOut}
             top={(press) => <PageTop back={back} name={`${name}’s agents`} press={press} />}
             viewer={agentViewer}
           />

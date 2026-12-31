@@ -2546,13 +2546,17 @@ it("MN-MOVEDDELETE: Deleting a Mate another organization has starts its own dele
     { kind: "moved-mate", projectId: "Z_RYE", opensCode: true },
     { kind: "moved-mate", projectId: "Z_RYE", opensCode: false },
   ]);
-  expect(deletionStart({ orgId: "org", id: "op-1", offer: offers[0]! })).toEqual({
-    kind: "start-mate-deletion",
-    orgId: "org",
-    id: "op-1",
-    projectId: "Z_RYE",
-    elsewhere: true,
-  });
+  // One HQ keeps in no application reads the same from its own row.
+  const alone = deletionOffer({ mate: { ...MATE, elsewhere: true } });
+  expect(alone).toEqual(offers[1]);
+  for (const offer of [offers[0]!, alone])
+    expect(deletionStart({ orgId: "org", id: "op-1", offer })).toEqual({
+      kind: "start-mate-deletion",
+      orgId: "org",
+      id: "op-1",
+      projectId: "Z_RYE",
+      elsewhere: true,
+    });
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const defaultFate = (kind === "stage" || elsewhere) && switchable ? "goes" : "stays"; → const defaultFate = kind === "stage" && switchable ? "goes" : "stays";
