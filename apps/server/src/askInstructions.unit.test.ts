@@ -14,3 +14,10 @@ it("AW-CITESTS: A crew's card and a schedule ask's instructions never have a bui
     ),
   ).toEqual([false, false]);
 });
+
+// witness: apps/server/src/scheduleAskInstructions.ts | give the new one a name of its own → keep its name
+it("AW-SCHEDULEFIX: A corrected schedule ask carries a name of its own and its message sends the person to Not now on the earlier card; breaks: both cards wait under one name, and a press on each makes two schedules", () => {
+  expect(SCHEDULE_ASK_INSTRUCTIONS).toContain(
+    "An ask never replaces an earlier one: when you correct one still waiting, give the new one a name of its own and tell the person to press Not now on the earlier card.",
+  );
+});
