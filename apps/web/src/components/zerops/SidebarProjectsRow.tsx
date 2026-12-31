@@ -120,7 +120,7 @@ export function SidebarNewProjectRow({
   if (onNewProject === undefined)
     return <div className="flex items-center justify-end gap-1 pe-2.5 empty:hidden">{ends}</div>;
   return (
-    <div className="flex items-center gap-1 pe-2.5">
+    <div className="group/foot @container/foot flex items-center gap-1 pe-2.5">
       <Button
         className="group/new min-w-0 flex-1"
         data-zerops-create="project"
