@@ -55,8 +55,8 @@ it("YC-LOANCHOICE: Nothing is chosen beforehand, and there is no line to copy un
   expect(said(steps("work"))).toContain("the line");
 });
 
-// witness: apps/web/src/components/zerops/ZeropsComputerLevels.tsx | audio. For the first picture, macOS may also ask to bypass the system private window picker. This lets ${mateName} capture a window without asking you to select it. → audio.
-it("YC-WINDOWPICKER: Only the Mac apps choice explains why the first picture may prompt for permission to skip the window picker", () => {
+// witness: apps/web/src/components/zerops/ZeropsComputerLevels.tsx | screen and audio, and to take pictures without its window picker. → screen and audio.
+it("YC-WINDOWPICKER: Only the Mac apps choice names the three permissions macOS asks for, the window picker's among them; breaks: a person who ticks it meets a prompt nobody told them of", () => {
   for (const [computer, warns] of [
     [macBook, true],
     [studioPc, false],
@@ -70,9 +70,8 @@ it("YC-WINDOWPICKER: Only the Mac apps choice explains why the first picture may
         system={computer.system}
       />,
     );
-    expect(rows.includes("first picture, macOS may also ask")).toBe(warns);
-    expect(rows.includes("bypass the system private window picker")).toBe(warns);
-    expect(rows.includes("capture a window without asking you to select it")).toBe(warns);
+    expect(rows.includes("macOS will ask for three permissions")).toBe(warns);
+    expect(rows.includes("without its window picker")).toBe(warns);
   }
 });
 
