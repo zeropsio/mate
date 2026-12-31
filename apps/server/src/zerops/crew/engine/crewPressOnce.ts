@@ -9,6 +9,7 @@ import { CommandId, crewPressKept, type CommandResult, type CrewCommand } from "
 import { usageDigest as digest } from "@t3tools/shared/agentUsage";
 import * as Effect from "effect/Effect";
 
+import { requestKeyOf } from "../../../engine/store/receipts.ts";
 import type { CrewPressPrincipal } from "../crewMateVerbs.ts";
 
 /** The receipt a press is kept under, and what it asked for. */
@@ -16,20 +17,6 @@ export interface CrewPressKey {
   readonly commandId: CommandId;
   readonly requestKey: string;
 }
-
-/** The press's own words: a file sent again was uploaded again, so its upload names nothing. */
-const wordsOf = (press: CrewCommand) =>
-  press._tag === "message"
-    ? {
-        ...press,
-        attachments: press.attachments.map((file) => [
-          file.type,
-          file.name,
-          file.mimeType,
-          file.sizeBytes,
-        ]),
-      }
-    : press;
 
 /**
  * None for a press whose receipt cannot answer it (`crewPressKept`) or that has no name. The name is
@@ -44,7 +31,7 @@ export const crewPressKey = (
     ? undefined
     : {
         commandId: CommandId.make(`crew-press:${digest([principal.subject, pressId])}`),
-        requestKey: digest(wordsOf(press)),
+        requestKey: requestKeyOf(principal.subject, press),
       };
 
 /**

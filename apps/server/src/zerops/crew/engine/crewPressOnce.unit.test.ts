@@ -105,7 +105,7 @@ const applied = Effect.gen(function* () {
   }
 });
 
-// witness: apps/server/src/zerops/crew/engine/crewPressOnce.ts | requestKey: digest(wordsOf(press)), → requestKey: digest(press._tag),
+// witness: apps/server/src/zerops/crew/engine/crewPressOnce.ts | requestKeyOf(principal.subject, press) → digest(press._tag)
 it.effect(
   "CD-PRESSKEPT: The same crew press sent again after a restart hears its first answer and asks for one delivery, and the same name with other words is refused; breaks: a crewmate gets one message twice, or the page reads other words as sent",
   () =>
@@ -123,7 +123,7 @@ it.effect(
         "seq" in first && first.seq,
       ]);
       for (const other of [
-        says("Mind the menu "),
+        says("Mind the menus"),
         { ...says("Mind the menu"), handle: "backend" } as CrewCommand,
         { _tag: "startFresh", handle: "backend" } as CrewCommand,
       ]) {
@@ -192,6 +192,11 @@ it("CD-PRESSHOME: Only a direct press the crew itself takes is kept by name: not
   expect(kept({ _tag: "apply" })).toBe(false);
   expect(kept({ _tag: "landing" })).toBe(false);
   expect(crewPressKey(says("Go on"), ANA, undefined)).toBeUndefined();
+  const selection =
+    "\n\n<terminal_context>\n- Terminal 1 lines 3-4:\n  3 | exit 1\n  4 | \n</terminal_context>";
+  expect(crewPressKey(says(`See @terminal-1:3-4 now${selection}`), ANA, FIRST)?.requestKey).toBe(
+    crewPressKey(says("See  now"), ANA, FIRST)?.requestKey,
+  );
   const withPicture = (id: string, name: string) =>
     crewPressKey(
       {
