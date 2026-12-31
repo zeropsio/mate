@@ -285,6 +285,7 @@ export const CREW_RUN_PRESS = {
   startAgain: "Start again",
   startLine: "Opens how the run works; Start there begins it.",
   stop: "Stop",
+  stopLine: "Ends the run. What the crew built is kept.",
   /** On a run that stopped or ended with pieces left: a new run on them, how it works picked first. */
   finish: "Start again on what's left…",
   finishLine: "Starts the crew again on what is left; work in the builders' copies carries on.",

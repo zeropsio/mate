@@ -69,7 +69,7 @@ const crewOn = (fields: Partial<CrewSnapshot> = {}): CrewSnapshot =>
 const taskOf = (id: string): CrewTask => FIXTURE.board.tasks.find((task) => task.id === id)!;
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run !== null && (ask === null || run.ask === ask) ? run : null; → return run;
-it("AK4: A crew run card says it started the crew only once the crew's latest run names that card, and then what became of that run; another run under way took its place, and a Mate with no crew, or crews off, has nothing to start; breaks: a card nobody pressed says the crew is on it, or a card offers Start while another run works", () => {
+it("AK4: A crew run card says it started the crew only once the crew's latest run names that card, and then what became of that run; another run under way took its place, one that is paused gives way to a start, and a Mate with no crew, or crews off, has nothing to start; breaks: a card nobody pressed says the crew is on it, or a card offers Start while another run works", () => {
   const at = (crew: CrewSnapshot | null) => {
     const card = crewRunCard(input(crew));
     return card === null ? null : `${card.phase}: ${card.press?.kind ?? "no press"}`;
@@ -88,7 +88,7 @@ it("AK4: A crew run card says it started the crew only once the crew's latest ru
     "running: command",
     "ended: review",
     "elsewhere: no press",
-    "elsewhere: no press",
+    "proposed: start",
     "proposed: start",
     "proposed: start",
     "proposed: start",
@@ -365,13 +365,13 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           ...stopOf(on.id), →           ...(phase === "running" ? stopOf(on.id) : []),
-it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can be stopped — at work, paused, or at its usage stop, where Keep going is its one press — never as a press beside another, and none once the run is over; breaks: Stop stands beside Keep going as a second press, or a run that paused itself offers only Keep going and the person cannot end it", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | waits?.kind === "paused" && ownRun !== null && input.stops → false
+it("AK-STOPMENU: A crew run card offers Stop wherever its run can be stopped: behind ··· while the crew works, beside Resume while the run is paused, and none once it is over; breaks: a run that paused itself offers only Resume where no ··· is drawn, and the person cannot end it", () => {
   const drawn = (run: CrewRun) => {
     const card = crewRunCard(input(crewOn({ run })));
     return {
       menu: card?.menu.map((item) => item.label) ?? [],
-      beside: card?.beside ?? null,
+      beside: card?.beside?.label ?? null,
     };
   };
   // What a running run's menu holds is its Stop.
@@ -387,8 +387,8 @@ it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can 
     over: stops({ ...RUN, state: "stopped" }).menu,
   }).toEqual({
     running: 1,
-    paused: { menu: true, beside: null },
-    atLimit: { menu: true, beside: null },
+    paused: { menu: false, beside: stop },
+    atLimit: { menu: false, beside: stop },
     over: false,
   });
 });

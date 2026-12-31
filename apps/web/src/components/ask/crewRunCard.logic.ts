@@ -711,7 +711,11 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     case "proposed":
       return {
         ...base,
-        say: notice(input.proposal?.why ?? null, "quiet"),
+        // What the press ends comes before why the crew is proposed.
+        say:
+          standing.say === null
+            ? notice(input.proposal?.why ?? null, "quiet")
+            : notice(standing.say, "held"),
         press: startPress(CREW_RUN_PRESS.start),
         terms: standing.terms,
         goal: input.proposal === null ? null : crewAskGoalLead(input.proposal.goal),
@@ -848,8 +852,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     const allIn = phase === "running" && standing.allIn;
     const thePress = waitPress();
     // A run that waits can be stopped as one that runs can: paused by a person, or because a
-    // login it needs is not signed in, Resume must never be its only way on. Stop and Finish stand
-    // behind ··· in every state, never as a press beside another.
+    // login it needs is not signed in, Resume must never be its only way on, so a paused run's Stop
+    // stands beside it (`besidePress`). In every other state Stop and Finish stand behind ···.
     const stoppable =
       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
@@ -861,7 +865,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           !(waits?.kind === "unfinished" && waits.moved)
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
-          ...stopOf(on.id),
+          ...(waits?.kind === "paused" ? [] : stopOf(on.id)),
         ]
       : finish !== null
         ? [{ label: finish.label, action: { kind: "finish" } }]
@@ -925,9 +929,16 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 
   /**
    * What stands beside the press: Not now beside Show it, Drop it beside a stopped run's piece
-   * to review, Ask the lead to change its plan.
+   * to review, Ask the lead to change its plan, Stop beside Resume.
    */
   function besidePress(): CrewRunPress | null {
+    if (waits?.kind === "paused" && ownRun !== null && input.stops)
+      return press(
+        CREW_RUN_PRESS.stop,
+        CREW_RUN_PRESS.stopLine,
+        { kind: "command", command: { _tag: "stop", runId: ownRun.id } },
+        "secondary",
+      );
     if (
       waits?.kind === "review" &&
       waits.taskId !== null &&

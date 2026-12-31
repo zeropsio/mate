@@ -1020,3 +1020,21 @@ it("CD-OLDLIMIT: A turn the plan refused before the Mate's update, whose run was
     ["Euros", "Go on"],
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.run?.state === "paused") stopRun(b, b.state.run.id); →
+it("CD-STARTOVERPAUSED: A run started while the crew's own one is paused ends that one, as its Stop does, and works in its place; one that works still refuses the start; breaks: a run paused by a signed-out agent keeps every new card from starting until the person finds its Stop", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, ask: "first" }, OTHER);
+  w.quiet();
+  w.press({ _tag: "start", ...OPTIONS, ask: "second" }, OTHER);
+  const atWork = [w.state.run?.ask, w.rejection()];
+  w.press({ _tag: "pause", runId: w.state.run!.id }, OTHER);
+  w.quiet();
+  w.press({ _tag: "start", ...OPTIONS, ask: "third" }, OTHER);
+  expect([atWork, w.state.run?.ask, w.state.run?.state]).toEqual([
+    ["first", "wrong-state"],
+    "third",
+    "running",
+  ]);
+});

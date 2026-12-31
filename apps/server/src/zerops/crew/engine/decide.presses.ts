@@ -370,6 +370,8 @@ export const pressed = (
     case "start":
       // A start given again: the turn it missed is behind it, whether it waits or starts.
       if (b.state.missedTurn !== null) b.emit({ _tag: "TurnMissed", missed: null });
+      // A paused run stands until its person moves it: starting another one ends it, as Stop does.
+      if (b.state.run?.state === "paused") stopRun(b, b.state.run.id);
       if (otherAtWork !== undefined) return waitUpNext(b, press, shown);
       // Started at once, it is no longer up next.
       if (b.state.upNext !== null) b.emit({ _tag: "UpNextUpdated", upNext: null });

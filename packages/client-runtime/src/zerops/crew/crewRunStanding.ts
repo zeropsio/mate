@@ -914,6 +914,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         snapshot.status === "off"
           ? `Crews are turned off for ${mateName}.`
           : `${mateName} has no crew yet.`;
+    } else if (run?.state === "paused") {
+      say = "Starting this ends the crew's paused run. Its work is kept.";
     } else if (crewRunActive(run)) {
       phase = "elsewhere";
       say = "The crew is already at work";
