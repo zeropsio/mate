@@ -36,6 +36,7 @@ export default {
       label: "A handed piece waits for its Mate to give its copy what it lacks",
     },
     { id: "handed-review", label: "A handed piece built, the reader's to accept" },
+    { id: "handed-held", label: "A handed piece built, its Accept waits for the Mate's turn" },
     { id: "handed-reviewing", label: "A handed piece built, the crew's reviewer has it" },
     { id: "handed-watcher", label: "A handed piece built, read along: its owner accepts" },
     { id: "handed-added", label: "A handed piece added to the task's work" },

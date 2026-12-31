@@ -292,6 +292,9 @@ export const waitsStates = {
     header: { waits: [] },
   }),
   "never-arrived": waitsAgain("It never arrived. Send it again."),
+  "crew-unsure": waitsAgain(
+    "It may have arrived: look in the conversation before you send it again.",
+  ),
   "changed-on-way": waitsAgain("This message changed on its way. Send it again."),
   "stopped-by-other": waits({
     runs: [stoppedBy(petra)],

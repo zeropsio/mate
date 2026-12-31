@@ -2,7 +2,7 @@ import type { MateTaskSource } from "@t3tools/contracts";
 import type { PieceProcess, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { Says } from "@t3tools/shared/says";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import { HandedPieceCard } from "~/components/chat/BuilderPieceRow";
 import { MergedLiveLine } from "~/components/chat/ChangeWorkCard";
@@ -53,11 +53,18 @@ function card(key: string, input: WorkCardInput, knownBy?: "task" | "request") {
 }
 
 /** A piece the builder was handed, in the builder's conversation. */
-function handed(key: string, title: string, process: PieceProcess, acts: boolean) {
+function handed(
+  key: string,
+  title: string,
+  process: PieceProcess,
+  acts: boolean,
+  acceptWaits: ComponentProps<typeof HandedPieceCard>["acceptWaits"] = null,
+) {
   return {
     key,
     element: (
       <HandedPieceCard
+        acceptWaits={acceptWaits}
         acts={acts}
         doneAt="10:12 AM"
         mateName="Fern"
@@ -353,6 +360,14 @@ export const workCardStates = {
     ],
   },
   "handed-review": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), true)] },
+  "handed-held": {
+    rows: [
+      handed("slip", wrapSlip, handedPiece("review", 410_000), true, {
+        disabled: true,
+        line: "Fern is working here. Accept once its turn ends.",
+      }),
+    ],
+  },
   "handed-reviewing": {
     rows: [
       handed(

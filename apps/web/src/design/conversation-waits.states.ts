@@ -30,6 +30,11 @@ export default {
       group: "Not delivered",
     },
     {
+      id: "crew-unsure",
+      label: "A message to a crewmate nobody answered for",
+      group: "Not delivered",
+    },
+    {
       id: "changed-on-way",
       label: "A message whose words changed on its way",
       group: "Not delivered",
