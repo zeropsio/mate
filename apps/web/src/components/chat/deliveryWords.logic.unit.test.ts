@@ -97,6 +97,7 @@ it("CS-LINE-STATES: Every state of a message a page's delivery line says (the me
     [24, { kind: "refused" }, "Not delivered to Ellis"],
     [25, { kind: "unknown" }, "May not have reached Ellis"],
     [25, { kind: "crew" }, "Not read here: left to its crew"],
+    [25, { kind: "dropped" }, "Not read: Ellis never started it"],
     [26, { kind: "stopped", mine: true, waits: true }, "Not read: you stopped Ellis"],
     [27, { kind: "stopped", mine: false, waits: true, by: "Dana" }, "Not read: Dana stopped Ellis"],
     [28, { kind: "stopped", mine: false, waits: true }, "Not read: Ellis was stopped"],

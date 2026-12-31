@@ -626,3 +626,37 @@ it("CD-ACCEPTEDGES: A Mate turn removes and restores Accept without a piece movi
   ]).toEqual([11, null, 13]);
   expect(after.board.tasks[0]!.accept).toEqual({ act: "land", version: 1 });
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return message(b, press.handle, press.text, as, press.attachments, mate, null, pressId); → return message(b, press.handle, press.text, as, press.attachments, mate);
+it("CD-PRESSPIECE: A piece a person's message opened carries on the board the number its page gave that press, taken off before its builder began it too, and a piece opened any other way carries none; breaks: the page cannot tell which of its messages nobody will read, and shows it as sent until a reload", () => {
+  const w = new CrewWorld();
+  w.poolLends = false;
+  w.apply(home(writer("backend", { pool: "apppool" }), reader("reviewer")));
+  const pressId = "3f0c8a52-7f0e-4b51-9d0c-6f1f6f3f8a10";
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "message", handle: "backend", text: "Make it blue.", attachments: [] },
+    door: { refusal: null },
+    pressId,
+  });
+  const shown = () =>
+    crewSnapshotOf(w.state, view()).board.tasks.map((each) => [
+      each.state,
+      each.attempts,
+      each.pressId,
+    ]);
+  const waiting = shown();
+  w.press({ _tag: "discard", taskId: w.task(1).id });
+  w.press({
+    ...{ _tag: "taskCreate", owner: "reviewer", title: "Clock", brief: "Clock it." },
+    ...{ doneWhen: "", dependsOn: [] },
+  });
+  expect([waiting, shown(), w.turns("backend")]).toEqual([
+    [["queued", 0, pressId]],
+    [
+      ["discarded", 0, pressId],
+      ["queued", 0, undefined],
+    ],
+    [],
+  ]);
+});

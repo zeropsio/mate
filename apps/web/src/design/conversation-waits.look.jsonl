@@ -21,6 +21,7 @@
 ["/design-conversation-waits.html?state=crew-unsure&bare=1",".logs/look/waits-crew-unsure-1440.png","--width","1440","--wait","[data-kit-state=\"crew-unsure\"]","--within","60s"]
 ["/design-conversation-waits.html?state=changed-on-way&bare=1",".logs/look/waits-changed-on-way-1440.png","--width","1440","--wait","[data-kit-state=\"changed-on-way\"]","--within","60s"]
 ["/design-conversation-waits.html?state=crew-sends&bare=1",".logs/look/waits-crew-sends-1440.png","--width","1440","--wait","[data-kit-state=\"crew-sends\"]","--within","60s"]
+["/design-conversation-waits.html?state=crew-dropped&bare=1",".logs/look/waits-crew-dropped-1440.png","--width","1440","--wait","[data-kit-state=\"crew-dropped\"]","--within","60s"]
 ["/design-conversation-waits.html?state=starting&bare=1",".logs/look/waits-starting-390.png","--width","390","--wait","[data-kit-state=\"starting\"]","--within","60s"]
 ["/design-conversation-waits.html?state=behind-work&bare=1",".logs/look/waits-behind-work-390.png","--width","390","--wait","[data-kit-state=\"behind-work\"]","--within","60s"]
 ["/design-conversation-waits.html?state=behind-messages&bare=1",".logs/look/waits-behind-messages-390.png","--width","390","--wait","[data-kit-state=\"behind-messages\"]","--within","60s"]
@@ -44,3 +45,4 @@
 ["/design-conversation-waits.html?state=crew-unsure&bare=1",".logs/look/waits-crew-unsure-390.png","--width","390","--wait","[data-kit-state=\"crew-unsure\"]","--within","60s"]
 ["/design-conversation-waits.html?state=changed-on-way&bare=1",".logs/look/waits-changed-on-way-390.png","--width","390","--wait","[data-kit-state=\"changed-on-way\"]","--within","60s"]
 ["/design-conversation-waits.html?state=crew-sends&bare=1",".logs/look/waits-crew-sends-390.png","--width","390","--wait","[data-kit-state=\"crew-sends\"]","--within","60s"]
+["/design-conversation-waits.html?state=crew-dropped&bare=1",".logs/look/waits-crew-dropped-390.png","--width","390","--wait","[data-kit-state=\"crew-dropped\"]","--within","60s"]

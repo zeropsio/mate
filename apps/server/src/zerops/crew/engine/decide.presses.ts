@@ -321,6 +321,7 @@ export const pressed = (
   otherAtWork?: true,
   mate?: ConversationId,
   shown: ReadonlyArray<ChatAttachment> = [],
+  pressId?: string,
 ): void => {
   const reach = crewCommandReach(press);
   if (refusal !== null && reach.kind !== "reads" && reach.kind !== "stops") {
@@ -425,7 +426,7 @@ export const pressed = (
       finishRun(b, requireRun(b, press.runId));
       return;
     case "message":
-      return message(b, press.handle, press.text, as, press.attachments, mate);
+      return message(b, press.handle, press.text, as, press.attachments, mate, null, pressId);
     case "tell":
       return tell(
         b,
@@ -767,6 +768,8 @@ export const message = (
   mate?: ConversationId,
   /** The crew's card it is drawn as; none for the person's own words. */
   card: SentCard["card"] | null = null,
+  /** Its press, as its page names it: a piece it opens keeps it (`CrewTask.pressId`). */
+  pressId?: string,
 ): void => {
   const member = b.member(handle);
   if (card === null) wordsFor(b, handle, as);
@@ -830,6 +833,7 @@ export const message = (
     // A builder's own piece with no run on: once it lands, the Mate opens its Draft.
     handTo: member.kind === "writer" && runOn(b.state) === undefined ? mate : undefined,
     attachments,
+    pressId,
   });
   // A pool builder with no copy gets one first: its piece starts once the copy stands (`pump`).
   if (!isFree(b.state, handle) || !copyAtHand(b, member)) return;

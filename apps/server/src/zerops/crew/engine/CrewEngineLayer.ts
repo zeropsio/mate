@@ -1705,6 +1705,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           mate?: MateSays,
           giving?: BoardGiving,
           key?: CrewPressKey,
+          pressId?: string,
         ) =>
           Effect.gen(function* () {
             if (PRESS_READS.has(press._tag)) {
@@ -1861,6 +1862,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   claimed === undefined || placed._tag !== "message"
                     ? placed
                     : { ...placed, attachments: claimed },
+                ...(pressId === undefined ? {} : { pressId }),
                 door: { refusal: null, ...(endedCopies.length ? { endedCopies } : {}) },
                 ...(definition === undefined ? {} : { home: definition }),
                 ...(seen === undefined ? {} : { seen }),
@@ -1928,8 +1930,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           mate?: MateSays,
           giving?: BoardGiving,
           key?: CrewPressKey,
+          pressId?: string,
         ) => {
-          const act = runCommand(press, principal, mate, giving, key);
+          const act = runCommand(press, principal, mate, giving, key, pressId);
           if (press._tag === "removeCrew") return access.remove(act);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
@@ -2009,7 +2012,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           pressId?: string,
         ) => {
           const key = crewPressKey(press, principal, pressId);
-          const run = runWithStartGate(press, principal, mate, undefined, key);
+          const run = runWithStartGate(press, principal, mate, undefined, key, pressId);
           if (press._tag === "start" || press._tag === "resume") {
             const act = Semaphore.withPermits(
               homeWrites,

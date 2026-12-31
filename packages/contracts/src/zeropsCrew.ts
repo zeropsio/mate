@@ -393,6 +393,9 @@ export const CrewAccept = Schema.Union([
 ]);
 export type CrewAccept = typeof CrewAccept.Type;
 
+/** The page's own name for one press, kept while it does not know its answer; a message's is its id. */
+export const CrewPressId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9#-]{16,256}$/u));
+
 /** A task on the board (PRD §6.1). */
 export const CrewTask = Schema.Struct({
   id: CrewTaskId,
@@ -406,6 +409,11 @@ export const CrewTask = Schema.Struct({
   source: CrewTaskSource,
   /** The Zerops user whose press or message created it; `null` for a task the lead started without asking. */
   createdBy: Schema.NullOr(TrimmedNonEmptyString),
+  /**
+   * The press of the message that opened it, by its page's own name: that page tells by it what
+   * became of the message. Absent for any other task, and from an older server.
+   */
+  pressId: Schema.optionalKey(CrewPressId),
   createdAt: IsoDateTime,
   dependsOn: Schema.Array(CrewTaskId),
   /** Marked as unrelated work: its dispatch starts a fresh conversation. */
@@ -1406,9 +1414,6 @@ const crewCommandVariants = {
 } as const;
 export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
-
-/** The page's own name for one press, kept while it does not know its answer; a message's is its id. */
-export const CrewPressId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9#-]{16,256}$/u));
 
 /** Presses that also write the crews' shared home, which can happen before the crew takes them. */
 export const CREW_HOME_PRESSES: ReadonlySet<CrewCommand["_tag"]> = new Set([

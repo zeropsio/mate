@@ -12,6 +12,7 @@ import type { ComponentProps } from "react";
 import { wordsBackNotice } from "~/components/chat/conversationNotices";
 import type { ConversationTranscript } from "~/components/chat/ConversationTranscript";
 import type { GivenRunCards } from "~/components/chat/useEngineCardPaging";
+import type { ChatMessage } from "~/types";
 import { limitedChangeConversation } from "./conversation.fixtures";
 import { engineFixtureTimeline, type EvidenceFixture } from "./mount";
 
@@ -180,8 +181,8 @@ const waitsAgain = (heldReason: string) => {
     },
   };
 };
-/** A message to a crewmate from the press until its crew answers: this page's own copy. */
-const sendingToCrew = () => {
+/** A message to a crewmate until the crew writes it here: this page's own copy. */
+const toCrew = (stands: Partial<ChatMessage>) => {
   const settled = waits({ runs: answered, items: inOrder(...answer), header: { waits: [] } });
   const { timeline } = settled.props;
   const at = new Date(s(90)).toISOString();
@@ -202,7 +203,7 @@ const sendingToCrew = () => {
               message: {
                 ...{ id: "crew-sending" as never, role: "user" as const, text: next },
                 ...{ turnId: null, createdAt: at, updatedAt: at },
-                ...{ streaming: false, sending: true as const },
+                ...{ streaming: false, ...stands },
               },
             },
           ],
@@ -305,7 +306,7 @@ export const waitsStates = {
     [],
     "codex",
   ),
-  "crew-sending": sendingToCrew(),
+  "crew-sending": toCrew({ sending: true }),
   stopping: waits({
     runs: [run(1, 0, null, { stopAsked: { at: s(39), by: me } })],
     items: inOrder(...atWork),
@@ -370,6 +371,7 @@ export const waitsStates = {
     { back: [], inBox: null },
   ),
   "crew-sends": notDelivered({ state: "refused", crew: true }),
+  "crew-dropped": toCrew({ notDelivered: { state: "dropped" } }),
   "sign-in-expired": waits({ runs: [briefRefused], items: inOrder(brief), header: { waits: [] } }),
   "signed-in-again": waits({
     runs: [

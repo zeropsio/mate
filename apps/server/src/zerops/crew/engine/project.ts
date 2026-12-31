@@ -230,6 +230,7 @@ const toTask = (
     standing,
     source: task.source,
     createdBy: task.createdBy,
+    ...(task.pressId === undefined ? {} : { pressId: task.pressId }),
     createdAt: iso(task.createdAt),
     dependsOn: task.dependsOn,
     fresh: task.fresh,

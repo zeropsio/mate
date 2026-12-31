@@ -563,8 +563,8 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       {row.receipt === "undelivered" && notDelivered !== undefined ? (
         <StoppedMessageLine
           why={sayDelivery({
-            ...(notDelivered.state === "crew"
-              ? { kind: "crew" }
+            ...(notDelivered.state === "crew" || notDelivered.state === "dropped"
+              ? { kind: notDelivered.state }
               : {
                   kind: notDelivered.state,
                   ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),

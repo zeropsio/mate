@@ -1,12 +1,15 @@
 /**
  * A person's message on its way to a crewmate. The crew writes it into the conversation itself, under
- * an id of its own, so no id joins this page's copy with the item: the copy stands from the press
- * until the item is drawn, or until the send ends without one and the words go back to their person.
+ * an id of its own, so the item is told by its words, or by the piece the message opened
+ * (`CrewTask.pressId`). This page's copy stands from the press until the item is drawn, or until the
+ * send ends without one and the words go back to their person. Where its piece is taken off before
+ * its builder began it, no item comes: the copy stays and says that nobody read it.
  *
  * @module components/chat/crewSending
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
+import type { CrewTask, MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { withoutAttachmentLabels } from "@t3tools/shared/composerPictures";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -23,8 +26,10 @@ interface CrewSending {
 }
 
 type Drawn = Pick<ChatMessage, "id" | "role" | "text" | "crewCard">;
+type Piece = Pick<CrewTask, "id" | "state" | "pressId">;
 
 const NONE: ReadonlyArray<CrewSending> = [];
+const NO_PIECES: ReadonlyArray<Piece> = [];
 const useCrewSendingStore = create<{
   readonly byThread: Readonly<Record<string, ReadonlyArray<CrewSending>>>;
 }>(() => ({ byThread: {} }));
@@ -111,28 +116,66 @@ function isDrawn({ message, before }: CrewSending, drawn: ReadonlyArray<Drawn>):
     );
 }
 
+/** The piece the message opened; none where it opened none, or its Mate names no press. */
+const pieceOf = ({ message }: CrewSending, pieces: ReadonlyArray<Piece>) =>
+  pieces.find(({ pressId }) => pressId === message.id);
+
+/** Whether the item came: the message's own words, or the card of the piece it opened. */
+const isOver = (send: CrewSending, drawn: ReadonlyArray<Drawn>, pieces: ReadonlyArray<Piece>) => {
+  const piece = pieceOf(send, pieces);
+  return (
+    isDrawn(send, drawn) ||
+    (piece !== undefined && drawn.some(({ crewCard }) => crewCard?.taskId === piece.id))
+  );
+};
+
+/** Its piece taken off with no item drawn, nobody read it and nobody will. */
+const withFate = (send: CrewSending, pieces: ReadonlyArray<Piece>): CrewSending => {
+  const { message } = send;
+  const piece = pieceOf(send, pieces);
+  if (piece === undefined || message.sending === true || message.notDelivered !== undefined)
+    return send;
+  return crewPieceRead(piece).discarded
+    ? { ...send, message: { ...message, notDelivered: { state: "dropped" } } }
+    : send;
+};
+
 /** The conversation's messages still on their way to its crewmate, none drawn twice. */
 export function crewSendingOf(
   threadRef: ScopedThreadRef,
   drawn: ReadonlyArray<Drawn>,
+  pieces: ReadonlyArray<Piece> = NO_PIECES,
 ): ReadonlyArray<ChatMessage> {
   const sends = useCrewSendingStore.getState().byThread[scopedThreadKey(threadRef)] ?? NONE;
-  return stillSending(sends, drawn);
+  return stillSending(sends, drawn, pieces);
 }
 
-const stillSending = (sends: ReadonlyArray<CrewSending>, drawn: ReadonlyArray<Drawn>) =>
-  sends.filter((send) => !isDrawn(send, drawn)).map(({ message }) => message);
+const stillSending = (
+  sends: ReadonlyArray<CrewSending>,
+  drawn: ReadonlyArray<Drawn>,
+  pieces: ReadonlyArray<Piece>,
+) =>
+  sends
+    .filter((send) => !isOver(send, drawn, pieces))
+    .map((send) => withFate(send, pieces).message);
 
 export function useCrewSending(
   threadRef: ScopedThreadRef,
   drawn: ReadonlyArray<Drawn>,
+  /** The crew's board. */
+  pieces: ReadonlyArray<Piece> = NO_PIECES,
 ): ReadonlyArray<ChatMessage> {
   const threadKey = scopedThreadKey(threadRef);
   const sends = useCrewSendingStore(({ byThread }) => byThread[threadKey] ?? NONE);
   useEffect(() => {
     // One still sending stays kept though drawn: its answer ends it.
-    const over = (send: CrewSending) => send.message.sending !== true && isDrawn(send, drawn);
-    if (sends.some(over)) change(threadKey, (all) => all.filter((send) => !over(send)));
-  }, [drawn, sends, threadKey]);
-  return useMemo(() => stillSending(sends, drawn), [drawn, sends]);
+    const over = (send: CrewSending) =>
+      send.message.sending !== true && isOver(send, drawn, pieces);
+    // Its fate is kept: the board holds only the newest finished pieces.
+    if (sends.some((send) => over(send) || withFate(send, pieces) !== send))
+      change(threadKey, (all) =>
+        all.filter((send) => !over(send)).map((send) => withFate(send, pieces)),
+      );
+  }, [drawn, pieces, sends, threadKey]);
+  return useMemo(() => stillSending(sends, drawn, pieces), [drawn, pieces, sends]);
 }

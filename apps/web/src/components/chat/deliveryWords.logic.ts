@@ -21,6 +21,8 @@ export type MessageDelivery =
   | { readonly kind: "refused" | "unknown"; readonly why?: string; readonly again?: boolean }
   /** Its agent did not read it, and its crew sends it again: its author has nothing to do. */
   | { readonly kind: "crew" }
+  /** It waited as a piece of its own, taken off before its crewmate began it: nobody reads it. */
+  | { readonly kind: "dropped" }
   /**
    * Steered into a run stopped before its agent read it: never read (b80 R3). `mine`: the viewer
    * wrote it and pressed that Stop; `waits`: its author may still send it again or take it back.
@@ -104,6 +106,11 @@ export function deliveryWords(
       return {
         line: "Not read here: left to its crew",
         why: `This turn ended before ${speaker} read your message. Its crew sends it with ${speaker}'s next turn, unless the piece it is about is dropped or ${speaker} is removed.`,
+      };
+    case "dropped":
+      return {
+        line: `Not read: ${speaker} never started it`,
+        why: `This message waited as a piece of its own, and that piece was taken off before ${speaker} started it, so ${speaker} never got it. Send it again if you still want it.`,
       };
     case "stopped":
       if (!delivery.mine && delivery.waits && delivery.by !== undefined)

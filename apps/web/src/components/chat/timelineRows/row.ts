@@ -192,7 +192,9 @@ export type PersonInto =
   /** Its steer did not reach the agent (refused), or may not have (unknown): the driver's reason. */
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
   /** Unread, and its crew sends it again. */
-  | { readonly kind: "crew" };
+  | { readonly kind: "crew" }
+  /** Unread, and nothing sends it: the piece it opened was taken off. */
+  | { readonly kind: "dropped" };
 
 /**
  * What the Mate asked the person for in a turn: theirs to answer, so it stands after the run and

@@ -13,7 +13,9 @@ import { TimelineRowCtx } from "./timelineContext";
 export function useSendAgain(message: ChatMessage | undefined, own: boolean) {
   const { onSendAgain, sendAgainFrom } = use(TimelineRowCtx);
   const state = message?.notDelivered?.state;
-  if (!own || message === undefined || state === undefined || state === "crew") return null;
+  if (!own || message === undefined || state === undefined) return null;
+  // Its crew sends the one again; nobody is left to read the other.
+  if (state === "crew" || state === "dropped") return null;
   if (onSendAgain == null || sendAgainFrom == null) return null;
   if (wordsToSendAgain(message, sendAgainFrom) === null) return null;
   return <InlineButton onClick={() => onSendAgain(message)}>Send again</InlineButton>;

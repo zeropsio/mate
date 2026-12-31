@@ -30,7 +30,10 @@ export function sentInto(
     readonly queued?: boolean | undefined;
     readonly takenAt?: string | undefined;
     readonly notDelivered?:
-      | { readonly state: "refused" | "unknown" | "crew"; readonly why?: string | undefined }
+      | {
+          readonly state: "refused" | "unknown" | "crew" | "dropped";
+          readonly why?: string | undefined;
+        }
       | undefined;
     readonly pickupUnreported?: boolean | undefined;
   },
@@ -39,7 +42,7 @@ export function sentInto(
   if (message.queued === true) return null;
   // Refused or of unknown arrival: it says so, never that the agent reads it.
   const not = message.notDelivered;
-  if (not?.state === "crew") return { kind: "crew" };
+  if (not?.state === "crew" || not?.state === "dropped") return { kind: not.state };
   if (not !== undefined)
     return not.why === undefined ? { kind: not.state } : { kind: not.state, why: not.why };
   if (message.takenAt !== undefined) return { kind: "taken", at: message.takenAt };

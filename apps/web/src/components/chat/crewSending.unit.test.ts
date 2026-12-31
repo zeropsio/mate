@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, type CrewTask } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it } from "vite-plus/test";
 
@@ -93,4 +93,43 @@ it("CD-SENDINGOVER: A send nobody took leaves the conversation with its end, whe
   expect(crewSendingOf(thread, [])).toHaveLength(1);
   again.end();
   expect(crewSendingOf(thread, [])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/crewSending.ts | crewPieceRead(piece).discarded → false
+it("CD-SENDINGUNREAD: Words whose piece was taken off before its builder began it say in place that nobody read them, and words of another piece do not; breaks: they stand as sent until the page is reloaded, and then they are gone", () => {
+  const thread = ref("unread");
+  for (const text of ["Fix the footer", "Make it red"]) press(thread, text, []).taken();
+  const piece = (text: string, state: CrewTask["state"]) => ({
+    ...{ id: `task:${text}`, state, pressId: `press:${text}` },
+  });
+  const shown = crewSendingOf(
+    thread,
+    [],
+    [piece("Fix the footer", "discarded"), piece("Make it red", "queued")],
+  );
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: shown.map((message) => ({
+      ...{ kind: "message" as const, id: message.id, createdAt: at, message },
+    })),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    runCards: {},
+  });
+  expect(
+    rows.flatMap((row) => (row.kind === "message" ? [[row.message.text, row.receipt]] : [])),
+  ).toEqual([
+    ["Fix the footer", "undelivered"],
+    ["Make it red", "sent"],
+  ]);
+});
+
+// witness: apps/web/src/components/chat/crewSending.ts | crewCard?.taskId === piece.id → false
+it("CD-SENDINGEDITED: A piece's card takes the place of the message that opened it also where its brief was rewritten meanwhile; breaks: the first words stand under the piece as still on their way", () => {
+  const thread = ref("edited");
+  press(thread, "Fix the footer", []).taken();
+  const card = { number: 1, title: "Footer", why: "Fix the header", doneWhen: null, links: [] };
+  const drawn = item("m1", "", { crewCard: { kind: "task", taskId: "task-1", ...card } });
+  const piece = { id: "task-1", state: "working" as const, pressId: "press:Fix the footer" };
+  expect(crewSendingOf(thread, [drawn], [])).toHaveLength(1);
+  expect(crewSendingOf(thread, [drawn], [piece])).toEqual([]);
 });

@@ -1885,7 +1885,18 @@ function ConversationView(props: ChatViewProps) {
       ),
     );
   }, [projectServerMessagePreviews, serverAttachmentUrlById, serverMessages]);
-  const crewSending = useCrewSending(routeThreadRef, displayServerMessages);
+  // The Mate's crew: the board's tab exists only while its status says a crew
+  // is, or could be, set up; its view gives the strip its crew group and a
+  // crew thread its crewmate.
+  // The crew, not how fresh it is: nothing here shows or acts on its freshness. A crewmate's
+  // conversation reads the crew it is of: read against another of the Mate's crews, its current
+  // conversation would stand as an earlier one, with no composer and no plan to accept.
+  const crew = useCrewValue(activeThreadEnvironmentId, crewOfThread(activeThreadId ?? "") ?? "");
+  const crewSending = useCrewSending(
+    routeThreadRef,
+    displayServerMessages,
+    crew.snapshot?.board.tasks,
+  );
   // A held local preview is drawn under the Mate's copy, and the picture that draws the copy
   // releases it once fully shown (`LocalPreviewRelease`); the rendered lazy images own the fetch.
   const timelineMessages = useMemo(() => {
@@ -3131,13 +3142,6 @@ function ConversationView(props: ChatViewProps) {
     topology: zeropsTopology,
     mateName: activeMateKey === null ? undefined : activeMateRow.name,
   });
-  // The Mate's crew: the board's tab exists only while its status says a crew
-  // is, or could be, set up; its view gives the strip its crew group and a
-  // crew thread its crewmate.
-  // The crew, not how fresh it is: nothing here shows or acts on its freshness. A crewmate's
-  // conversation reads the crew it is of: read against another of the Mate's crews, its current
-  // conversation would stand as an earlier one, with no composer and no plan to accept.
-  const crew = useCrewValue(activeThreadEnvironmentId, crewOfThread(activeThreadId ?? "") ?? "");
   // What this viewer may change on the crew: the answer the server's door reaches (D6).
   const crewDoor = useCrewAccess(activeThreadEnvironmentId, crew.snapshot);
   // What a crewmate held by its agent's usage limit can go on with.

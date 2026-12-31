@@ -147,6 +147,8 @@ export type CrewInput =
   | {
       readonly _tag: "Press";
       readonly press: CrewCommand;
+      /** The page's own name for it (`CrewPressId`); none for the Mate's, or an older page's. */
+      readonly pressId?: string;
       readonly door: DoorAnswer;
       /** The crew home as parsed now, for `apply`, `briefSave` and `jobSave`. */
       readonly home?: CrewDefinition;

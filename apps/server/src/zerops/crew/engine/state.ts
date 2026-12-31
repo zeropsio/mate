@@ -383,6 +383,8 @@ export interface TaskRecord {
   readonly shipRead?: { readonly commit: string; readonly shipped: boolean; readonly on?: string };
   /** The files of the message that opened it: every turn that tells it its task card carries them. */
   readonly attachments?: ReadonlyArray<ChatAttachment>;
+  /** The press of the message that opened it, by its page's own name. */
+  readonly pressId?: string;
   /** Admission refused to start it, in admission's words. */
   readonly cantStart: { readonly text: string; readonly at: number } | null;
   /** Standing `working` with no turn running: since when, and why its last turn ended. */

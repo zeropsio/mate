@@ -122,10 +122,13 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly takenAt?: string | undefined;
   /** When it was sent, where it stands later in the conversation (`EngineMessage.sentAt`). */
   readonly sentAt?: string | undefined;
-  /** On an engine conversation, refused by its agent, or of unknown arrival. */
+  /**
+   * On an engine conversation, refused by its agent, or of unknown arrival; `dropped`: this page's
+   * own copy, whose piece a crewmate never began (`crewSending`).
+   */
   readonly notDelivered?:
     | {
-        readonly state: "refused" | "unknown" | "crew";
+        readonly state: "refused" | "unknown" | "crew" | "dropped";
         readonly why?: string | undefined;
       }
     | undefined;

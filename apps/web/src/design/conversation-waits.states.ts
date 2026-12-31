@@ -50,6 +50,11 @@ export default {
       group: "Not delivered",
     },
     {
+      id: "crew-dropped",
+      label: "A message whose piece was taken off before a crewmate began it",
+      group: "Not delivered",
+    },
+    {
       id: "sign-in-expired",
       label: "A task's brief an expired sign-in refused",
       group: "Sign-in",

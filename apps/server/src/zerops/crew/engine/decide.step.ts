@@ -434,6 +434,7 @@ export const createTask = (
     readonly state?: TaskRecord["state"];
     readonly handTo?: ConversationId | undefined;
     readonly attachments?: ReadonlyArray<ChatAttachment>;
+    readonly pressId?: string | undefined;
   },
 ): TaskRecord => {
   const onRun = runOn(b.state);
@@ -474,6 +475,7 @@ export const createTask = (
     ...(input.attachments === undefined || input.attachments.length === 0
       ? {}
       : { attachments: input.attachments }),
+    ...(input.pressId === undefined ? {} : { pressId: input.pressId }),
   };
   b.emit({ _tag: "TaskCreated", task });
   b.taskIds.push(task.id);
