@@ -321,6 +321,12 @@ const EditInput = Schema.Struct({
   task: Schema.Int.annotate({
     description: "The piece's number in the crew's plan: 3 for piece 3.",
   }),
+  owner: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Another crewmate who does it instead, by handle: a writer for a writer's piece, a reader for a reader's.",
+    }),
+  ),
   title: Schema.optionalKey(Schema.String.annotate({ description: "A new title." })),
   brief: Schema.optionalKey(Schema.String.annotate({ description: "A new brief." })),
   doneWhen: Schema.optionalKey(Schema.String.annotate({ description: "A new Done when." })),
@@ -334,7 +340,7 @@ const EditInput = Schema.Struct({
 const edit: CrewToolDefinition<typeof EditInput.Type> = {
   name: "crew_edit",
   description:
-    "Change a piece you planned that has not started: its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays. A piece that has started is its owner's: message it with crew_message.",
+    "Change a piece you planned that has not started: who does it, its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays, so handing a piece to a free crewmate takes only its number and the new owner. A piece that has started is its owner's: message it with crew_message.",
   input: EditInput,
   run: (host, member, input) => host.edit(member, input),
 };

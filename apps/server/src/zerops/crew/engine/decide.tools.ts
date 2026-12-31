@@ -866,6 +866,21 @@ const goFirst = (
 /** An accepted piece on its way in, or in: nobody reads it for its verdict any more. */
 const GOES_IN: ReadonlySet<CrewTaskState> = new Set(["ready", "landing", "landed"]);
 
+/** The crewmate a piece goes to instead, or why it can't: an attempt's work lies in its owner's copy. */
+const handedTo = (state: CrewState, task: TaskRecord, handle: string): string | MemberRecord => {
+  const to = state.members[handle.replace(/^@/u, "")];
+  if (to === undefined) return `There is no @${handle.replace(/^@/u, "")} on the crew.`;
+  if (to.handle === task.owner) return to;
+  // Back in the line after an attempt: its counter is past the first.
+  if (task.counters.attempt > 1) {
+    return `@${task.owner} has begun piece ${task.number}, and its work is in @${task.owner}'s copy: it stays theirs.`;
+  }
+  const kind = state.members[task.owner]?.kind ?? "writer";
+  return to.kind === kind
+    ? to
+    : `Piece ${task.number} is a ${kind}'s piece and @${to.handle} is a ${to.kind}: give it to a ${kind}.`;
+};
+
 /** `crew_edit`: a lead's piece that has not started, as the person's edit changes it. */
 const edit = (b: Builder, input: CrewEditInput): void => {
   const task = leadPiece(b.state, input.task);
@@ -891,14 +906,21 @@ const edit = (b: Builder, input: CrewEditInput): void => {
   }
   const dependsOn = goFirst(b.state, task, input.dependsOn ?? []);
   if (typeof dependsOn === "string") return replyError(b, dependsOn);
+  const to = input.owner === undefined ? undefined : handedTo(b.state, task, input.owner);
+  if (typeof to === "string") return replyError(b, to);
+  const moved = to !== undefined && to.handle !== task.owner;
   mixAsker(b, task, leadAsker(b));
   editTask(b, task, {
+    owner: moved ? to.handle : undefined,
     title: input.title,
     brief: input.brief,
     doneWhen: input.doneWhen,
     dependsOn: input.dependsOn === undefined ? undefined : dependsOn.map((on) => on.id),
   });
-  replyText(b, `Piece ${task.number} is changed.`);
+  replyText(
+    b,
+    moved ? `Piece ${task.number} is @${to.handle}'s now.` : `Piece ${task.number} is changed.`,
+  );
 };
 
 /**

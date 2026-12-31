@@ -993,11 +993,12 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   }
 };
 
-/** A task's title, brief, Done when or dependencies changed: what the edit leaves out stays. */
+/** A task's owner, title, brief, Done when or dependencies changed: what the edit leaves out stays. */
 export const editTask = (
   b: Builder,
   task: TaskRecord,
   edit: {
+    readonly owner?: string | undefined;
     readonly title?: string | undefined;
     readonly brief?: string | undefined;
     readonly doneWhen?: string | undefined;
@@ -1008,6 +1009,8 @@ export const editTask = (
     _tag: "TaskUpdated",
     taskId: task.id,
     set: {
+      // What kept it from starting was its last owner's.
+      ...(edit.owner === undefined ? {} : { owner: edit.owner, cantStart: null }),
       ...(edit.title === undefined ? {} : { title: edit.title }),
       card: {
         ...task.card,

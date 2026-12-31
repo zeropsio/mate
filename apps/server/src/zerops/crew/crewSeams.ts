@@ -104,6 +104,8 @@ export interface CrewProposedTask {
 /** `crew_edit`: a lead's piece that has not started, changed; what it leaves out stays. */
 export interface CrewEditInput {
   readonly task: number;
+  /** The crewmate who does it from now on, by handle. */
+  readonly owner?: string;
   readonly title?: string;
   readonly brief?: string;
   readonly doneWhen?: string;

@@ -45,7 +45,7 @@ import type {
 
 /** What of a task an event may change besides its state. */
 export type TaskPatch = Partial<
-  Omit<TaskRecord, "id" | "number" | "owner" | "source" | "createdBy" | "createdAt" | "state">
+  Omit<TaskRecord, "id" | "number" | "source" | "createdBy" | "createdAt" | "state">
 >;
 
 type MemberPatch = Partial<Omit<MemberRecord, "handle" | "conversationId">>;

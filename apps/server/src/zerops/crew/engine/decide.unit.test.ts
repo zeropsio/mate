@@ -5920,6 +5920,57 @@ it("CD-WITHDRAWWORKING: The lead withdraws a piece its builder is working on: th
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.counters.attempt > 1) { →   if (task.started) {
+it("CD-HANDON: The lead hands a waiting piece to a free crewmate of the same kind, who starts it at once; a reader never gets a writer's piece, and a piece somebody began stays theirs, back in the line or not; breaks: a lead whose builder is busy or out of plan throws its waiting pieces away and writes each again for another crewmate, or a piece goes on without the work that lies in its first builder's copy", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("frontend"), reader("reviewer")));
+  newTask(w, "frontend", "Mine");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.start("frontend");
+  w.tool("lead", {
+    tool: "propose",
+    plan: ["Stories", "Catalogue", "Search"].flatMap((title) => [
+      { owner: "backend", title, brief: `${title}.` },
+      { owner: "reviewer", title: `Read ${title}`, brief: "Read it.", reviews: title },
+    ]),
+  });
+  const numbered = (title: string) =>
+    Object.values(w.state.tasks).find((task) => task.title === title)!.number;
+  const hand = (title: string, owner: string) => {
+    w.tool("lead", { tool: "edit", input: { task: numbered(title), owner } });
+    return w.reply()?.isError;
+  };
+  const stateOf = (title: string) => w.task(numbered(title)).state;
+  // Its builder's agent refuses the first piece twice, so it stops, and goes back in the line behind
+  // the second.
+  for (let turn = 0; turn < 2; turn += 1) {
+    w.start("backend");
+    w.end("backend", { kind: "failed", reason: "Refused.", next: null });
+    w.checkpoint("backend");
+  }
+  w.start("backend");
+  w.tool("lead", { tool: "retry", piece: numbered("Stories"), afresh: false });
+  const line = [stateOf("Stories"), stateOf("Catalogue"), stateOf("Search")];
+  const refused = [
+    hand("Stories", "frontend"),
+    hand("Search", "reviewer"),
+    hand("Search", "nobody"),
+  ];
+  const handed = hand("Search", "@frontend");
+  finish(w, "frontend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "frontend", LANDED);
+  w.start("frontend");
+  expect([line, refused, handed, w.task(numbered("Search")).owner, stateOf("Search")]).toEqual([
+    ["queued", "working", "queued"],
+    [true, true, true],
+    false,
+    "frontend",
+    "working",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(state, on.id, task.id)) { →     if (on.id === task.id) {
 it("CD137: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
   const w = leadPlans({ title: "Fixtures" }, { title: "App" });
