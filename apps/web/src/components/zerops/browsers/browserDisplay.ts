@@ -54,6 +54,33 @@ export async function askSignOut(row: Row, end: NonNullable<Page["end"]>) {
   await end(row.id);
 }
 
+/** How long a browser is remembered: a phone put away and taken out again is no news. */
+const REMEMBERED_MS = 30 * 60_000;
+
+/**
+ * What this page has seen open, by id, and whether another browser is open now that it had not. A page
+ * that does not know which one it is itself calls none another.
+ */
+export function openNews(
+  seen: ReadonlyMap<string, number> | null,
+  open: ReadonlyArray<{ readonly id: string }>,
+  own: string | undefined,
+  now: number,
+) {
+  if (open.length === 0) return { seen, another: false };
+  const ids = new Set(open.map(({ id }) => id));
+  const held = new Map<string, number>();
+  // Each with when it was last open; an open one stands at Infinity.
+  for (const [id, at] of seen ?? []) {
+    const last = at === Infinity && !ids.has(id) ? now : at;
+    if (now - last < REMEMBERED_MS) held.set(id, last);
+  }
+  const another =
+    seen !== null && own !== undefined && open.some(({ id }) => id !== own && !held.has(id));
+  for (const id of ids) held.set(id, Infinity);
+  return { seen: held, another };
+}
+
 export const browserTitle = (name: string | undefined) => name?.trim() || "A browser we can't name";
 
 export function browserOutcome(press: BrowserPress) {
@@ -64,11 +91,12 @@ export function browserOutcome(press: BrowserPress) {
       return { type: "success", title: name + " is confirmed as yours" } as const;
     case "ended":
       if (press.own) return "signOut";
+      if (!press.notMe) return { type: "success", title } as const;
       return {
         type: "warning",
         title,
         description:
-          "If it wasn't you, somebody knows your password. Change it at Zerops, or they can sign in again.",
+          "Somebody knows your password. Change it at Zerops, or they can sign in again.",
         timeout: 0,
       } as const;
     case "gone":
@@ -84,6 +112,6 @@ export function comparePresses(
 ) {
   return {
     confirm: () => void confirm?.(question),
-    end: () => void end?.(question.id),
+    end: () => void end?.(question.id, true),
   };
 }

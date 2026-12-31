@@ -1022,6 +1022,14 @@ export const HqNewBrowser = Schema.Struct({
   firstUsedAt: Schema.String,
 });
 export type HqNewBrowser = typeof HqNewBrowser.Type;
+
+/** One of the person's browsers that has Mate open now, the reader's own among them. */
+export const HqOpenBrowser = Schema.Struct({
+  id: Schema.NonEmptyString,
+  name: Schema.optionalKey(Schema.String),
+  openedAt: Schema.String,
+});
+export type HqOpenBrowser = typeof HqOpenBrowser.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

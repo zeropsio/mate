@@ -1,8 +1,13 @@
 import type { HqBrowsers } from "@t3tools/shared/hqBrowsers";
-import { OTHER_WAITS_PROTOCOL, type HqNewBrowser } from "@t3tools/shared/hqStream";
+import {
+  OTHER_WAITS_PROTOCOL,
+  type HqNewBrowser,
+  type HqOpenBrowser,
+} from "@t3tools/shared/hqStream";
 import type { BrowserStanding } from "../../zerops/hq/browserStanding.ts";
 import { browsersScope } from "../families/hqBrowsers.ts";
 import { hqNewBrowsersScope } from "../families/hqNewBrowsers.ts";
+import { hqOpenBrowsersScope } from "../families/hqOpenBrowsers.ts";
 import { otherWaitsDemand } from "../families/hqOtherWaits.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection } from "../store.ts";
@@ -17,6 +22,24 @@ export const liveBrowsers: Projection<string, readonly HqNewBrowser[] | null> = 
       const row = read.fact("hqNewBrowsers", id);
       return row.kind === "known" && row.value.id === id ? [row.value] : [];
     });
+  },
+  equals: sameValue,
+};
+
+/** The person's browsers with Mate open now, the longest open first. HQ counts none without a key. */
+export const openBrowsers: Projection<string, readonly HqOpenBrowser[] | null> = {
+  name: "openBrowsers",
+  keyOf: (id) => id,
+  demand: (_read, orgId) => [otherWaitsDemand(orgId)],
+  derive: (read, orgId) => {
+    if (liveBrowsers.derive(read, orgId) === null) return null;
+    return read
+      .members(hqOpenBrowsersScope(orgId))
+      .ids.flatMap((id) => {
+        const row = read.fact("hqOpenBrowsers", id);
+        return row.kind !== "known" || row.value.id !== id ? [] : [row.value];
+      })
+      .sort((a, b) => Date.parse(a.openedAt) - Date.parse(b.openedAt));
   },
   equals: sameValue,
 };

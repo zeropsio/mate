@@ -352,3 +352,21 @@ it("AD-BROWSERSIGNEDOUT: A browser that isn't confirmed leaves the one it signed
     }
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | notMe || before?.notMe → notMe
+it("AD-BROWSERNOTME: Not me stays with its sign-out through a lost answer, and an ordinary one never says it", async () => {
+  for (const notMe of [true, false]) {
+    const p = page();
+    try {
+      await expect.poll(() => p.view().questions).toHaveLength(1);
+      await p.host.end(phone.id, notMe);
+      expect(p.host.snapshot().get(phone.id)?.state).toBe("unknown");
+      p.state.end = async () => {};
+      await p.host.end(phone.id);
+      expect(p.host.snapshot().get(phone.id)?.state).toBe("ended");
+      expect(p.host.snapshot().get(phone.id)?.notMe).toBe(notMe ? true : undefined);
+    } finally {
+      p.close();
+    }
+  }
+});

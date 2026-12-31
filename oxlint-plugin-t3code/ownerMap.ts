@@ -459,6 +459,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "useBrowsers",
+      "useOpenBrowsers",
+      "openNews",
       "useBrowserOutcomes",
       "useBrowsersOverdue",
       "BrowserPress",

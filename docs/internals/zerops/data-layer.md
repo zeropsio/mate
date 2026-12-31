@@ -334,8 +334,9 @@ Only before day 59 and below HQ’s limit of 100 known browsers does absence pro
 says what follows: a Mate's close code never signs anyone out.
 
 - The shown organization’s `other-waits` scope carries `waits-in:` counts (`hqOtherWaits`),
-  `muted-in:` choices (`hqMutedOrganizations`) and the person’s `new-browser:` records
-  (`hqNewBrowsers`). The app shell holds that scope even with one organization and before the menu fills. No page says anything of them by itself. HQ’s account list (`hqBrowsers`), read on Settings › Browsers or while a press has
+  `muted-in:` choices (`hqMutedOrganizations`) the person’s `new-browser:` records
+  (`hqNewBrowsers`) and their `open-browser:` ones (`hqOpenBrowsers`): each browser with Mate open now, by HQ’s
+  live connections, and since when. A browser a script drives says `driven=1` as it connects and is not among them. The app shell holds that scope even with one organization and before the menu fills. No page says anything of them by itself. HQ’s account list (`hqBrowsers`), read on Settings › Browsers or while a press has
   no answer, supplies the proved browser and the keys for confirmation. A live withdrawal closes an open question, and the
   list can settle a lost confirmation or a lost sign-out that left its row. A row that disappeared settles nothing before
   HQ’s `204`, because it can go before its sessions end.

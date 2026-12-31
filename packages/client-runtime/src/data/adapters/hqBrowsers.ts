@@ -18,6 +18,8 @@ export type BrowserPress = {
   /** An earlier sign-out of it got no answer: the page keeps saying so while it asks again. */
   readonly unsure?: true;
   readonly own?: true;
+  /** The person said this browser isn't theirs: its sign-out tells them of their password. */
+  readonly notMe?: true;
 };
 const signedOut = (cause: unknown): cause is HqError =>
   cause instanceof HqError &&
@@ -72,7 +74,7 @@ export function makeBrowsers({
   };
   const refresh = () => reads.readAfterWrite(spec);
   const retryable = new WeakSet<BrowserPress>();
-  const press = async (id: string, shown?: Shown, retry = false) => {
+  const press = async (id: string, shown?: Shown, retry = false, notMe = false) => {
     const before = presses.get(id);
     const active = before?.state;
     if (closed || active === "confirming" || active === "ending") return;
@@ -84,6 +86,7 @@ export function makeBrowsers({
       act === "end" && (before?.act === "end" ? before.own : api.thisBrowser()?.id === id);
     const pressed = {
       ...(own ? { own: true as const } : {}),
+      ...(act === "end" && (notMe || before?.notMe) ? { notMe: true as const } : {}),
       act,
       name: row?.name ?? before?.name,
       failure: null,
@@ -162,7 +165,9 @@ export function makeBrowsers({
     },
     again: () => reads.again(spec),
     confirm: (shown: Shown) => press(shown.id, shown),
-    end: (id: string) => press(id),
+    end: (id: string, notMe = false) => press(id, undefined, false, notMe),
+    /** This page's own browser, once its key is proved. */
+    here: () => api.thisBrowser()?.id,
     /** The page has said what HQ answered. */
     said: (id: string) => {
       const state = presses.get(id)?.state;

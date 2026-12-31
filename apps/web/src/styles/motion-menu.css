@@ -67,3 +67,11 @@
     opacity: 0;
   }
 }
+
+/* The open browsers' icon as another one opens. */
+@keyframes open-browser {
+  50% {
+    opacity: 0.45;
+    scale: 1.14;
+  }
+}

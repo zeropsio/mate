@@ -22,7 +22,8 @@ import {
   respondToConfirmDialog,
   completeConfirmDialogClose,
 } from "~/confirmDialog";
-import { askSignOut, browserRows, missingEnds, browserOutcome } from "./browserDisplay";
+import { askSignOut, browserRows, missingEnds, browserOutcome, openNews } from "./browserDisplay";
+import { OpenBrowsersPress } from "./OpenBrowsers";
 import { BrowserList } from "./BrowserList";
 
 // witness: apps/web/src/components/zerops/browsers/BrowserRow.tsx | <Badge>Not confirmed</Badge> → <Badge>Code {question?.code ?? code}</Badge>
@@ -61,7 +62,13 @@ it("BRUI-STANDING: Only a standing notice refuses Escape, swipe and the close bu
 it("BRUI-ENDED: Not me reports sign-out only after HQ confirms it", () => {
   for (const state of ["ending", "unknown", "refused"] as const)
     expect(browserOutcome(pressed(state))).toBeNull();
-  expect(browserOutcome(pressed("ended"))).toMatchObject({
+  // An ordinary sign-out alarms nobody; only "Not me" speaks of the password.
+  expect(browserOutcome(pressed("ended"))).toEqual({
+    type: "success",
+    title: "Safari on iPhone is signed out",
+  });
+  expect(browserOutcome({ ...pressed("ended"), notMe: true })).toMatchObject({
+    type: "warning",
     title: "Safari on iPhone is signed out",
     timeout: 0,
   });
@@ -164,4 +171,40 @@ it("BRUI-EMPTY: A completed empty browser list explains the missing browser with
     const failed = renderToStaticMarkup(createElement(BrowserList, { page, windowOnly: false }));
     expect(failed).toContain("Try again");
   }
+});
+
+const minute = 60_000;
+const ids = (...open: string[]) => open.map((id) => ({ id }));
+
+// witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | at === Infinity && !ids.has(id) ? now : at → 0
+it("BRUI-OPENNEWS: Only another browser that was not open a while ago is news, never this one, the page's first list or a change of the rest", () => {
+  let seen: ReadonlyMap<string, number> | null = null;
+  const told = (open: ReadonlyArray<{ id: string }>, at: number) => {
+    const news = openNews(seen, open, "laptop", at * minute);
+    seen = news.seen;
+    return news.another;
+  };
+  expect(told([], 0)).toBe(false);
+  expect(told(ids("phone"), 1)).toBe(false);
+  expect(told(ids("phone", "laptop"), 1)).toBe(false);
+  expect(told(ids("phone", "laptop", "tablet"), 90)).toBe(true);
+  // The phone was open all the while: a tablet that left does not make it new.
+  expect(told(ids("phone", "laptop"), 200)).toBe(false);
+  expect(told(ids("laptop"), 201)).toBe(false);
+  expect(told(ids("phone", "laptop"), 205)).toBe(false);
+  expect(told(ids("laptop"), 206)).toBe(false);
+  expect(told(ids("phone", "laptop"), 290)).toBe(true);
+  expect(openNews(seen, ids("phone", "laptop", "watch"), undefined, 291 * minute).another).toBe(
+    false,
+  );
+});
+
+// witness: apps/web/src/components/zerops/browsers/OpenBrowsers.tsx | beats > 0 ? "flex → beats < 0 ? "flex
+it("BRUI-OPENPRESS: The icon says how many browsers are open, rests until another one opens and keeps still under reduced motion", () => {
+  const open = ids("laptop", "phone").map((row) => ({ ...row, openedAt: "2026-01-01" }));
+  const drawn = (beats: number) =>
+    renderToStaticMarkup(createElement(OpenBrowsersPress, { open, own: "laptop", beats }));
+  expect(drawn(0)).toContain('aria-label="Mate is open in 2 browsers"');
+  expect(drawn(0)).not.toContain("animate-open-browser");
+  expect(drawn(1)).toContain("animate-open-browser motion-reduce:animate-none");
 });

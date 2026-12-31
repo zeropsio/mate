@@ -46,6 +46,9 @@ export const appDetailScope = (appId: string): string =>
 /** Without it, HQ sends every message as text. */
 const unpacks = typeof DecompressionStream === "function";
 
+/** This module's types know no page, only what a script that drives one leaves on it. */
+const page = globalThis as { readonly navigator?: { readonly webdriver?: boolean } };
+
 /** HQ reads each scope named here from no position as the socket opens; the page asks it no more. */
 const structureSocketUrl = (
   origin: string,
@@ -54,6 +57,8 @@ const structureSocketUrl = (
 ): string => {
   const asked = new URLSearchParams({ ...query, wire: String(HQ_WIRE_GENERATION) });
   if (unpacks) asked.set("pack", "gzip");
+  // A script's browser is not one of the person's open ones: HQ leaves it out of that list.
+  if (page.navigator?.webdriver) asked.set("driven", "1");
   for (const scope of scopes) asked.append("scope", scope);
   return `${origin.replace(/^http/u, "ws")}/api/structure/ws?${asked.toString()}`;
 };

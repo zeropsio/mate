@@ -735,6 +735,7 @@ export function SidebarRail({
   capsule,
   find,
   scope,
+  browsers,
   create,
   projectsAt,
   headline,
@@ -754,6 +755,8 @@ export function SidebarRail({
   readonly find?: ReactNode;
   /** Whose Mates it lists. */
   readonly scope?: ReactNode;
+  /** The person's browsers with Mate open now, where there are more than one. */
+  readonly browsers?: ReactNode;
   /** New project. */
   readonly create?: ReactNode;
   readonly projectsAt: ProjectsPageAt;
@@ -811,6 +814,7 @@ export function SidebarRail({
         <div className="relative z-1 flex flex-none flex-col items-center gap-1.5 pt-3 pb-2">
           <RailCreditMark />
           {scope}
+          {browsers}
           <SidebarNewVersionPill glyph />
           {create}
           <Tooltip>

@@ -29,6 +29,7 @@ import { mateVcsFamily } from "./mateVcs.ts";
 import { hqGitCredentialsFamily, hqGitCredentialRequestFamily } from "./hqGitCredentials.ts";
 import { hqAiKeyRequestFamily, hqAiKeysFamily, hqIntakeRevealFamily } from "./hqAutomation.ts";
 import { hqNewBrowsersFamily } from "./hqNewBrowsers.ts";
+import { hqOpenBrowsersFamily } from "./hqOpenBrowsers.ts";
 import { hqBrowsersFamily } from "./hqBrowsers.ts";
 import { hqBellDevicesFamily } from "./hqBellDevices.ts";
 import { hqMutedOrganizationsFamily } from "./hqMutedOrganizations.ts";
@@ -176,6 +177,9 @@ function defineFamilies(families: ReadonlyArray<AnyFamilySpec>): ReadonlyArray<A
   return families;
 }
 
+/** The person's browsers: the whole list, the new ones and those open now. */
+const BROWSER_FAMILIES = [hqBrowsersFamily, hqNewBrowsersFamily, hqOpenBrowsersFamily] as const;
+
 /** What a Mate makes on HQ's media keys, and the keys themselves (mate-hq `spec/media.md`). */
 const MEDIA_FAMILIES = [mateDesignMakingFamily, hqMediaKeysFamily, hqMadeUsageFamily] as const;
 
@@ -205,8 +209,7 @@ export const FAMILIES = defineFamilies([
   hqTierTagsFamily,
   hqTierTagsRequestFamily,
   hqBellDevicesFamily,
-  hqBrowsersFamily,
-  hqNewBrowsersFamily,
+  ...BROWSER_FAMILIES,
   hqVoiceUsageFamily,
   hqAssistantRequestFamily,
   hqMutedOrganizationsFamily,

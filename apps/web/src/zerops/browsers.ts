@@ -1,9 +1,11 @@
 import {
   browserRead,
   browsersView,
+  openBrowsers,
   STREAM_POLICY,
   type BrowserPress,
 } from "@t3tools/client-runtime/data";
+import type { HqOpenBrowser } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useEffect, useSyncExternalStore } from "react";
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -11,6 +13,7 @@ import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHeldFor } from "./useHeldFor";
 
 const unread = Atom.make({ ...browsersView(null, null, null), reading: true, failure: null });
+const openUnread = Atom.make<ReadonlyArray<HqOpenBrowser> | null>(null);
 const empty: ReadonlyMap<string, BrowserPress> = new Map();
 const none = () => empty;
 const idle = () => () => {};
@@ -33,6 +36,14 @@ function useBrowserPage(outcomesOnly: boolean) {
     said: host?.said,
     opened: host?.opened,
     again: host?.again,
+  };
+}
+
+/** The person's browsers with Mate open now, `null` before HQ says, and which of them this one is. */
+export function useOpenBrowsers() {
+  return {
+    open: useProjection(openBrowsers, useAccountOrgId(), openUnread),
+    here: useSettingsReadHost("browsers")?.here,
   };
 }
 

@@ -43,7 +43,7 @@ import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
-import { browserRead, liveBrowsers } from "../projections/hqBrowsers.ts";
+import { browserRead, liveBrowsers, openBrowsers } from "../projections/hqBrowsers.ts";
 import { otherWaits } from "../projections/hqOtherWaits.ts";
 import { hqAppDetail } from "../projections/hqAppDetail.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
@@ -2854,6 +2854,47 @@ it.effect(
         fox: { count: 2, muted: false },
         leaf: { count: "unknown", muted: true },
       });
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/hqOpenBrowsers.ts | "open-browser:" → "opened-browser:"
+it.effect(
+  "AD-OPEN-BROWSERS: HQ says which of the person's browsers have Mate open, the longest open first, and one that closed goes; breaks: the menu counts a browser that is gone, or none at all",
+  () =>
+    Effect.gen(function* () {
+      const scope = { kind: "other-waits" as const };
+      const { store, fixture, link, fiber } = yield* opened("org");
+      for (const demand of openBrowsers.demand!(readsOfState(store.state()), "org"))
+        link.demandDetail(demand);
+      const ready = (of: Parameters<typeof scopeReady>[0]) => {
+        const said = scopeReady(of);
+        return { ...said, core: { ...said.core, otherWaits: 1 } };
+      };
+      const open = () =>
+        openBrowsers.derive(readsOfState(store.state()), "org")?.map((row) => row.id);
+      const laptop = { id: "laptop", name: "Chrome on Mac", openedAt: "2026-01-02T08:00:00Z" };
+      const phone = { id: "phone", openedAt: "2026-01-02T07:00:00Z" };
+      yield* fixture.send(ready(NAVIGATION));
+      yield* settle;
+      yield* fixture.send({
+        type: "scope-reset",
+        scope,
+        values: [laptop, phone].map((value) => ({ key: `open-browser:${value.id}`, value })),
+        removals: [],
+      });
+      yield* fixture.send(ready(scope));
+      yield* settle;
+      expect(open()).toEqual(["phone", "laptop"]);
+      yield* fixture.send({
+        type: "scope-reset",
+        scope,
+        values: [{ key: "open-browser:laptop", value: laptop }],
+        removals: [{ key: "open-browser:phone", reason: "no-access" }],
+      });
+      yield* settle;
+      expect(open()).toEqual(["laptop"]);
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

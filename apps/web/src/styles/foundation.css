@@ -638,6 +638,8 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
   --animate-backdrop-in: zerops-appear var(--duration-base) var(--ease-out-strong);
   /* The menu's (`motion-menu.css`): the fix's words rising in as their card opens. */
   --animate-envpop-rise: envpop-rise var(--duration-base) var(--ease-out-strong) backwards;
+  /* Another of the person's browsers opened Mate: its icon at the menu's foot beats twice, then rests. */
+  --animate-open-browser: open-browser 900ms var(--ease-in-out-strong) 2;
   /* A face card just added grows in once, top first (`motion-overview.css`). */
   --animate-card-arrive: card-arrive var(--duration-base) var(--ease-out-strong);
   /* A project card the overview was opened to rings once (`motion-overview.css`). */

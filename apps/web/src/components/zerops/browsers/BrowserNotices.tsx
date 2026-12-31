@@ -28,7 +28,7 @@ export function BrowserNotices({
         noticeDoor.add(
           noticeDoor.stacked({
             ...result,
-            ...(press.state === "ended"
+            ...(press.state === "ended" && press.notMe
               ? {
                   actionProps: {
                     children: "Change password",

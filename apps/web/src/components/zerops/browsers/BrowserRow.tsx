@@ -34,6 +34,20 @@ export function BrowserRow({
   const [asked, setAsked] = useState<{ question: Question; open: boolean }>();
   const [shown, setShown] = useState<{ code: string; open: boolean }>();
   const { question, code } = row;
+  const beside = question ? (
+    <Button
+      aria-label={`Confirm ${name}`}
+      size="sm"
+      variant="ghost"
+      onClick={() => setAsked({ question, open: true })}
+    >
+      Confirm
+    </Button>
+  ) : code ? (
+    <Button size="sm" variant="ghost" onClick={() => setShown({ code, open: true })}>
+      Show code
+    </Button>
+  ) : null;
   return (
     <SettingsRow
       titleWraps
@@ -51,29 +65,16 @@ export function BrowserRow({
         </>
       }
       control={
-        <span className="flex flex-wrap items-start justify-end gap-2">
-          {question ? (
-            <Button
-              aria-label={`Confirm ${name}`}
-              size="sm"
-              variant="ghost"
-              onClick={() => setAsked({ question, open: true })}
-            >
-              Confirm
-            </Button>
-          ) : code ? (
-            <Button size="sm" variant="ghost" onClick={() => setShown({ code, open: true })}>
-              Show code
-            </Button>
-          ) : null}
-          {row.signsOut && end ? (
-            <BrowserActions
-              name={name}
-              press={reader.presses.get(row.id)}
-              end={() => void askSignOut(row, end)}
-            />
-          ) : null}
-        </span>
+        row.signsOut && end ? (
+          <BrowserActions
+            name={name}
+            press={reader.presses.get(row.id)}
+            end={() => void askSignOut(row, end)}
+            beside={beside}
+          />
+        ) : (
+          beside
+        )
       }
     >
       {asked ? (

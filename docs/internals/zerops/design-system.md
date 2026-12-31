@@ -713,6 +713,9 @@ shows the change the moment it lands.
   each one once, last used first, and every signed-in browser can sign out every other there. A code
   shows only in the dialog that the person’s own press opens: Confirm in a confirmed browser, Show
   code in one that isn’t. Elsewhere only the outcome of such a press is told.
+  While Mate is open in two or more of them, the menu’s foot shows a device icon with their number, in the
+  menu’s own ink. It pulses twice when another one opens and then rests. Pressed, it lists them, marks this one
+  and leads to Settings › Browsers. It is information: it never warns and never asks for anything.
 - **One work flow.** One person and a team work in one model of the flow; the steps a team needs
   appear by its settings, never as a separate mode. Whose work it is (mine, ours) frames the flow's
   design and never becomes words on screen; one Mate serves one person and a team alike.

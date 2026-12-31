@@ -79,6 +79,7 @@ import { usePaintedOwnChief } from "~/zerops/ownChief";
 import { chiefTopShown } from "./zerops/chief/chiefTop.logic";
 import { ChiefReading } from "./zerops/chief/ChiefReading";
 import { RailNewProject, SidebarRail, useRailTiles } from "./zerops/SidebarRail";
+import { OpenBrowsers } from "./zerops/browsers/OpenBrowsers";
 import { SidebarStage } from "./zerops/SidebarStage";
 import { SidebarAccount } from "./zerops/SidebarZeropsAccount";
 
@@ -517,6 +518,7 @@ export default function Sidebar() {
       capsule={zeropsCapsule(true)}
       create={zeropsSignedIn ? <RailNewProject onNewProject={onNewProject} /> : undefined}
       find={zeropsSignedIn ? zeropsJump : undefined}
+      browsers={zeropsSignedIn ? <OpenBrowsers rail /> : undefined}
       headline={zeropsHeadline}
       onFold={zeropsRailTiles.fold}
       onOpenMenu={() => {
@@ -632,7 +634,10 @@ export default function Sidebar() {
             <SidebarNewProjectRow
               onNewProject={onNewProject}
               end={
-                isMobile ? <SidebarCloseButton onClose={() => setOpenMobile(false)} /> : undefined
+                <>
+                  <OpenBrowsers />
+                  {isMobile ? <SidebarCloseButton onClose={() => setOpenMobile(false)} /> : null}
+                </>
               }
             />
           </>
