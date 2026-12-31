@@ -118,12 +118,14 @@ const unitTestOptions = {
 // A shared worker (`isolate: false`) loads the module graph once for all its files, but Vitest
 // resets neither its mock registry nor its evaluated modules between them: a file that replaces
 // modules (`vi.mock`) would hand its fakes, and every consumer evaluated against them, to the
-// next file. Those files run in workers of their own; Vitest shares a worker only within one
-// project and environment, so no other file ever sees their replacements.
-const moduleMockingTestFiles = NodeFS.globSync(["src/**/*.test.ts", "src/**/*.test.tsx"], {
+// next file. One that starts a design page's program in its window leaves that program's listeners
+// there: it takes every later file's Escape while a field it opened stands. Those files run in
+// workers of their own; Vitest shares a worker only within one project and environment, so no other
+// file ever sees what they left.
+const ownWorkerTestFiles = NodeFS.globSync(["src/**/*.test.ts", "src/**/*.test.tsx"], {
   cwd: import.meta.dirname,
 }).filter((file) =>
-  /\bvi\.(?:mock|doMock)\(/u.test(
+  /\bvi\.(?:mock|doMock)\(|\bnew Function\(FRAME_RUNTIME\)/u.test(
     NodeFS.readFileSync(NodePath.join(import.meta.dirname, file), "utf8"),
   ),
 );
@@ -136,13 +138,13 @@ const unitTestProject = {
     isolate: false,
     setupFiles: ["./test/sharedWorkerSetup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
-    exclude: moduleMockingTestFiles,
+    exclude: ownWorkerTestFiles,
   },
 } satisfies TestProjectInlineConfiguration;
 
 const isolatedUnitTestProject = {
   extends: true,
-  test: { ...unitTestOptions, name: "unit-isolated", include: moduleMockingTestFiles },
+  test: { ...unitTestOptions, name: "unit-isolated", include: ownWorkerTestFiles },
 } satisfies TestProjectInlineConfiguration;
 
 function resolveDevProxyTarget(
