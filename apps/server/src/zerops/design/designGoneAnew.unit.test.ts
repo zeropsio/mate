@@ -262,7 +262,7 @@ const recordHolds = (design: string, file: string) =>
     );
   });
 
-const playOther = (kind: "B" | "C") =>
+const playOther = (kind: "B" | "C", first: "move" | "write" = "move") =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
@@ -290,6 +290,19 @@ const playOther = (kind: "B" | "C") =>
       yield* Effect.sleep("500 millis");
       yield* mate.project.turnEnded("c2");
       yield* until(Effect.map(inDesign("plans.html"), (there) => !there));
+      yield* mate.project.turnEnded("c1");
+    } else if (first === "write") {
+      // The other's write taken in first, then the move made on the page as c1's copy held it.
+      yield* words("c3");
+      const memory = yield* fs.readFileString(`${mate.copyOf("c3")}/home.html`);
+      yield* words("c1");
+      yield* put("c3", "home.html", memory.replace("</h1>", "</h1>\n<p>Memory</p>"));
+      yield* until(
+        Effect.map(fs.readFileString(`${mate.design}/home.html`), (now) => now.includes("Memory")),
+      );
+      yield* fs.rename(`${mate.copyOf("c1")}/home.html`, `${mate.copyOf("c1")}/pJuno7.html`);
+      yield* until(inDesign("pJuno7.html"));
+      yield* mate.project.turnEnded("c3");
       yield* mate.project.turnEnded("c1");
     } else {
       yield* words("c3");
@@ -329,18 +342,26 @@ it.live(
   60_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         for (const { conversation, key, word } of remade) { →         for (const { conversation, key, word } of []) {
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               notIn[key] = Option.isSome(movedTo) →               notIn[key] = Option.isSome(Option.none())
 it.live(
-  "DG-MOVEDREMADE: A conversation whose turn is open moves home.html to pJuno7.html; another, whose copy was made before, writes home.html whole from memory: both pages stand, the mover hears that home.html was made again after it moved it, and the writer that home.html had been moved to pJuno7.html and its write made it anew; breaks: two pages stand under two names and neither agent knows why",
+  "DG-MOVEDREMADE: A conversation whose turn is open moves home.html to pJuno7.html; another, whose copy was made before, writes home.html whole from memory: both pages stand, the mover hears that home.html was made again after it moved it, and the writer that home.html had been moved to pJuno7.html and its write made it anew; taken in the other order (the write first), the mover hears the same, never that home.html was not deleted; breaks: two pages stand under two names and neither agent knows why",
   () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* playOther("C"), {
-        files: ["home.html", "pJuno7.html", "plans.html"],
-        c1: [
-          "Another conversation of yours made home.html again after you moved it to pJuno7.html.",
+      const files = ["home.html", "pJuno7.html", "plans.html"];
+      const moved =
+        "Another conversation of yours made home.html again after you moved it to pJuno7.html.";
+      assert.deepStrictEqual(
+        [yield* playOther("C", "move"), yield* playOther("C", "write")],
+        [
+          {
+            files,
+            c1: [moved],
+            other: ["home.html had been moved to pJuno7.html; your write made it anew."],
+          },
+          // The write taken in before the move: it changed a page that stood, and is told nothing.
+          { files, c1: [moved], other: [] },
         ],
-        other: ["home.html had been moved to pJuno7.html; your write made it anew."],
-      });
+      );
     }).pipe(Effect.provide(layer)),
   60_000,
 );

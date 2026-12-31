@@ -2938,8 +2938,36 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
             // Its conversation is told at its next words, once a page, the names joined.
             const key = (yield* keysNow).get(end.there);
+            // A removal that is its move (the page as its copy held it written under another name in
+            // the same write) against another agent's write of the old name is no removal kept: the
+            // move stands, and the page at the old name is that agent's, made there again after it
+            // moved it. Against a person's change, her page stands at the name, said as before.
+            const movedTo =
+              copy !== undefined &&
+              now.text === null &&
+              was?.files[file]?.id != null &&
+              end.said !== null &&
+              end.said.who.every((one) => one.kind !== "person")
+                ? yield* Effect.findFirst([...new Set(files)], (other) =>
+                    other === file || was.files[other] !== undefined
+                      ? Effect.succeed(false)
+                      : Effect.map(
+                          readNow(folder, other),
+                          (read) => read?.id === was.files[file]?.id,
+                        ),
+                  )
+                : Option.none<string>();
             if (copy !== undefined && end.said !== null && key != null)
-              notIn[key] = keptJoin(notIn[key], toldNames(end.said.who), now.text === null);
+              notIn[key] = Option.isSome(movedTo)
+                ? {
+                    ...(notIn[key] ?? { who: [], cut: false, removal: false }),
+                    remade: {
+                      by: toldNames(end.said.who).join(" and "),
+                      page: file,
+                      to: movedTo.value,
+                    },
+                  }
+                : keptJoin(notIn[key], toldNames(end.said.who), now.text === null);
             // A write in the design's folder by a conversation with a copy: told it at its next
             // words as a write in its copy is, so it never fights what stands blindly.
             if (
