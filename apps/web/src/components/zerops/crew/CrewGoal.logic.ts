@@ -92,10 +92,10 @@ const TITLE_MAX = 60;
 
 /**
  * A title for a goal written as one text (the setup's): its first sentence
- * or line, cut at a word to fit the head's line.
+ * or line without a heading's mark, cut at a word to fit the head's line.
  */
 export function crewGoalTitleOf(body: string): string {
-  const first = body.trim().split(/\r?\n/u)[0] ?? "";
+  const first = (body.trim().split(/\r?\n/u)[0] ?? "").replace(/^#{1,6}\s+/u, "");
   const end = /[.!?](?=\s|$)/u.exec(first);
   const sentence = (end === null ? first : first.slice(0, end.index)).trim();
   if (sentence.length <= TITLE_MAX) return sentence;
