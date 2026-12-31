@@ -20,6 +20,7 @@ import {
   mateMessageItemOf,
 } from "@t3tools/contracts";
 
+import { messageKey as messageKeyOf } from "@t3tools/shared/engineItems";
 import type { Command, ProviderSignal } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
 import { fold } from "../domain/evolve.ts";
@@ -430,10 +431,10 @@ it.effect(
       expect(yield* repeat(message, { kind: "person", subject: "other" })).toMatchObject(conflict);
       for (const changed of [
         { _tag: "Archive" },
-        { ...message, text: "ship " },
+        { ...message, text: "ship it" },
         { ...message, from: { kind: "aimed", about: { ...about, number: 2 } } },
-        { ...message, attachments: [{ ...picture, id: "replacement" }] },
-        { ...message, attachments: [{ ...picture, sourceAttachmentId: "original" }] },
+        { ...message, attachments: [{ ...picture, name: "other.png" }] },
+        { ...message, attachments: [] },
       ] satisfies Command[])
         expect(yield* repeat(changed)).toMatchObject(conflict);
       expect(
@@ -454,6 +455,50 @@ it.effect(
         }),
       ).toEqual(last?.result);
       expect(yield* counts).toEqual(before);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: packages/shared/src/userAsk.ts | words = words.replace(mention, () => ""); → words = String(words);
+it.effect(
+  "ES-REPEAT: A message sent again gets its first answer though its picture was uploaded anew and a terminal selection was lost with the page; a notice of the Mate's own delivered again under its id is taken once, whichever way it goes; breaks: the person is told a message changed on its way that the Mate has, and sends it twice",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const picture = (id: string) =>
+        ChatImageAttachment.make({
+          type: "image",
+          id,
+          name: "screen.png",
+          mimeType: "image/png",
+          sizeBytes: 30,
+        });
+      const first = envelope({
+        _tag: "Send",
+        text: "Why does @terminal-1:3 fail?\n\n<terminal_context>\n- Terminal 1 line 3:\n  3 | exit 1\n</terminal_context>",
+        attachments: [picture("upload-1")],
+      });
+      const taken = yield* drive(store, initialState(conversation), [first]);
+      const again = yield* drive(store, taken.state, [
+        {
+          ...first,
+          command: { _tag: "Send", text: "Why does  fail?", attachments: [picture("upload-2")] },
+        },
+      ]);
+      expect(again.last).toMatchObject({ result: taken.last?.result, duplicate: true, events: [] });
+
+      const notice = envelope(send("The build is done"), {
+        by: { kind: "crew", startedBy: "author" },
+      });
+      const told = yield* drive(store, taken.state, [notice]);
+      expect(told.last?.result._tag).toBe("Accepted");
+      const redelivered = yield* drive(store, told.state, [
+        { ...notice, command: { _tag: "Steer", runId: r(1), text: "The build is done" } },
+      ]);
+      expect(redelivered.last).toMatchObject({
+        result: told.last?.result,
+        duplicate: true,
+        events: [],
+      });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
@@ -547,7 +592,7 @@ it.effect(
           rejection: { reason: "never-arrived" },
         });
       }
-      const messageKey = "b3b42cc1c3d91d96dcacf330fbee6e3b84915e63a9ba1322bcdbb55d8de1f30a";
+      const messageKey = messageKeyOf({ text: "ship" });
       expect(
         yield* restarted.settle({ ...early, messageKey: "0".repeat(64) }, caller),
       ).toMatchObject({ became: "refused", result: { rejection: { reason: "other-words" } } });

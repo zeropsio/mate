@@ -5,22 +5,26 @@
  * Pure: no I/O.
  */
 
-import type { EngineSendInput } from "@t3tools/contracts";
+import type { ChatAttachment, EngineSendInput } from "@t3tools/contracts";
 import { usageDigest as digest } from "./agentUsage.ts";
+import { keptWords } from "./userAsk.ts";
 
-/** Send and Steer name the same message before the server claims its uploads. */
+/**
+ * What a message says, for telling a repeat of it from other words under its id: only what every
+ * sending of it has. An upload is new each time, so a file counts by what it is.
+ */
 export const messageKey = ({
   text,
   attachments,
   about,
-}: Pick<EngineSendInput, "text" | "attachments" | "about">) =>
+}: Pick<EngineSendInput, "text" | "about"> & {
+  readonly attachments?:
+    | ReadonlyArray<Pick<ChatAttachment, "type" | "name" | "mimeType" | "sizeBytes">>
+    | undefined;
+}) =>
   digest([
-    text,
-    (attachments ?? []).map((file) => [
-      file.type,
-      file.id,
-      file.type === "image" ? (file.sourceAttachmentId ?? null) : null,
-    ]),
+    keptWords(text),
+    (attachments ?? []).map((file) => [file.type, file.name, file.mimeType, file.sizeBytes]),
     about ?? null,
   ]);
 

@@ -96,6 +96,35 @@ export const CREW_REPORT_OPENER = "[Crew report]";
 /** The effort prefix `applyClaudePromptEffortPrefix` puts in front of the person's text. */
 const EFFORT_PREFIX = "Ultrathink:";
 
+const CONTEXT_BLOCK = /<(terminal|data|design)_context>\n([\s\S]*?)\n<\/\1_context>/gu;
+const CONTEXT_HEADER = /^- (.+):$/gmu;
+const slug = (label: string) => label.trim().toLowerCase().replace(/\s+/gu, "-");
+
+/** What the web's composer writes in the words for a context whose block has this header. */
+const contextMention = (header: string): string => {
+  const token = /\(@([^\s()]+)\)$/u.exec(header);
+  if (token !== null) return `@${token[1]}`;
+  const lines = /^(.*) lines? (\d+(?:-\d+)?)$/u.exec(header);
+  return lines === null ? `@${slug(header)}` : `@${slug(lines[1]!)}:${lines[2]}`;
+};
+
+/**
+ * A message's words as every sending of it has them. A selection taken from a terminal, a table or a
+ * design stands for one visit of the page (its block, its mention), and the effort prefix goes by
+ * what is picked at the time: neither is counted, nor the blanks they leave.
+ */
+export function keptWords(text: string): string {
+  const mentions: string[] = [];
+  let words = text.replace(CONTEXT_BLOCK, (_, _kind, body: string) => {
+    for (const [, header] of body.matchAll(CONTEXT_HEADER)) mentions.push(contextMention(header!));
+    return "";
+  });
+  for (const mention of mentions) words = words.replace(mention, () => "");
+  words = words.trim();
+  if (words.startsWith(EFFORT_PREFIX)) words = words.slice(EFFORT_PREFIX.length);
+  return words.replace(/\s+/gu, " ").trim();
+}
+
 /**
  * `/name`, optionally followed by arguments. Command names come from arbitrary
  * file names (`/deploy.prod`, `/plugin:skill`), so any first token without a

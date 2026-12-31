@@ -95,7 +95,7 @@ export interface Domain<
    * shape the build hashes (`scripts/lib/state-shapes.ts`), the key of the snapshot it reads.
    */
   readonly stateEpoch: string;
-  readonly requestKey?: (principal: Principal, command: C) => string;
+  readonly requestKey?: (principal: Principal, command: C) => string | undefined;
   readonly initial: (owner: ConversationId) => S;
   readonly decide: (state: S, envelope: OwnerEnvelope<C>, now: number) => OwnerDecision<D>;
   readonly evolve: (state: S, event: E) => S;

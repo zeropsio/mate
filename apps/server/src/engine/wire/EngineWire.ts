@@ -71,7 +71,7 @@ import {
 } from "@t3tools/contracts";
 
 import { messageKey } from "@t3tools/shared/engineItems";
-import { agentRequestKey, commandKey, messageRequestKey, receiptsOf } from "../store/receipts.ts";
+import { receiptsOf, requestKeyOf } from "../store/receipts.ts";
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { standsOf } from "../read/stands.ts";
 import { atHead } from "../read/atHead.ts";
@@ -1225,7 +1225,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           input,
           input.messageKey === undefined
             ? undefined
-            : messageRequestKey(person(caller), input.messageKey),
+            : requestKeyOf(caller.subject, { _tag: "Message", key: input.messageKey }),
         )
         .pipe(Effect.catch(wireError(UNTAKEN)));
     };
@@ -1297,7 +1297,10 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       act: "ChooseAgent" | "Continue",
       asked: NonNullable<EngineContinueInput["on"]>,
     ) => {
-      const key = agentRequestKey(person(caller), act, asked);
+      const key = requestKeyOf(
+        caller.subject,
+        act === "Continue" ? { _tag: act, on: asked } : { _tag: act, ...asked },
+      );
       return beforePreparation(input, key, () =>
         Effect.gen(function* () {
           const on = yield* agentPick(input.conversationId, asked);
@@ -1317,7 +1320,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       caller: WireCaller,
       prepare: (key: string) => Effect.Effect<EngineCallResult, EngineWireError>,
     ) => {
-      const key = messageRequestKey(person(caller), messageKey(input));
+      const key = requestKeyOf(caller.subject, { _tag: "Message", key: messageKey(input) });
       return beforePreparation(input, key, () => Effect.andThen(unfitContext(input), prepare(key)));
     };
 
@@ -1351,7 +1354,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       const claims = options.pictures;
       if (claims === undefined || pictures.length === 0)
         return command(input, caller, body(pictures), checkedKey);
-      const key = checkedKey ?? commandKey(person(caller), body(pictures));
+      const key = checkedKey ?? requestKeyOf(caller.subject, body(pictures));
       const claim = () =>
         Effect.gen(function* () {
           const claimed = yield* claims.claim(input.conversationId, pictures).pipe(

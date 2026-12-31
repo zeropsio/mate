@@ -4,9 +4,9 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import {
   CommandResult,
+  type CrewCommand,
   type EngineContinueInput,
   type EngineReceiptInput,
-  type Principal,
 } from "@t3tools/contracts";
 import { usageDigest as digest } from "@t3tools/shared/agentUsage";
 import { messageKey } from "@t3tools/shared/engineItems";
@@ -14,42 +14,53 @@ import type { Command } from "../domain/command.ts";
 
 type Address = Pick<EngineReceiptInput, "conversationId" | "commandId">;
 
-export const messageRequestKey = (principal: Principal, key: string) =>
-  digest([principal, "message", key]);
+/** What a person asks under an id: a command, a direct press of a crew, or a message by its key. */
+type Asked =
+  | Command
+  | CrewCommand
+  | { readonly _tag: "Message"; readonly key: string }
+  | ({ readonly _tag: "ChooseAgent" } & AgentAsked)
+  | { readonly _tag: "Continue"; readonly on?: AgentAsked | undefined };
+type AgentAsked = NonNullable<EngineContinueInput["on"]>;
 
-export const agentRequestKey = (
-  principal: Principal,
-  act: "ChooseAgent" | "Continue",
-  pick: EngineContinueInput["on"],
-) => digest([principal, act, pick?.instanceId, pick?.model, pick?.options]);
-
-export const commandKey = (principal: Principal, command: Command) => {
-  // For internal deliveries the command id names the source. Claimed copies can change on replay.
-  if (principal.kind !== "person") return digest([principal, command._tag]);
-  switch (command._tag) {
-    case "Send":
-      return messageRequestKey(
-        principal,
-        messageKey({
-          text: command.text,
-          ...(command.attachments ? { attachments: command.attachments } : {}),
-          ...(command.from?.kind === "aimed" && command.from.about?.kind === "change"
-            ? { about: command.from.about }
-            : {}),
-        }),
-      );
+/** What a repeat of it keeps; `messageKey` says it of a message. */
+const keptOf = (asked: Asked): unknown => {
+  switch (asked._tag) {
+    case "Message":
+      return ["message", asked.key];
+    case "Send": {
+      const { text, attachments, from } = asked;
+      const about =
+        from?.kind === "aimed" && from.about?.kind === "change" ? from.about : undefined;
+      return [
+        "message",
+        messageKey({ text, attachments, ...(about === undefined ? {} : { about }) }),
+      ];
+    }
     case "Steer":
-      return messageRequestKey(principal, messageKey(command));
+      return ["message", messageKey(asked)];
+    case "message": {
+      const { text, attachments, ...press } = asked;
+      return [press, messageKey({ text, attachments })];
+    }
     case "Answer":
-      return digest([principal, command._tag, command.requestId, command.answer]);
+      return [asked._tag, asked.requestId, asked.answer];
     case "ChooseAgent":
-      return agentRequestKey(principal, command._tag, command);
-    case "Continue":
-      return agentRequestKey(principal, command._tag, command.on);
+    case "Continue": {
+      const pick = asked._tag === "Continue" ? asked.on : asked;
+      return [asked._tag, pick?.instanceId, pick?.model, pick?.options];
+    }
     default:
-      return digest([principal, command]);
+      return asked;
   }
 };
+
+/**
+ * What a person asked under an id, compared when that id comes again. The id says which ask it is;
+ * this only keeps other words, or another person, from hearing its answer. What the Mate delivers
+ * itself has none: its id names its source.
+ */
+export const requestKeyOf = (subject: string, asked: Asked) => digest([subject, keptOf(asked)]);
 
 const neverArrived: CommandResult = {
   _tag: "Rejected",

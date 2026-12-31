@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import { EngineEvent, KnownEngineEvent } from "@t3tools/contracts";
 
 import type { Domain } from "./owners.ts";
-import { commandKey } from "./store/receipts.ts";
+import { requestKeyOf } from "./store/receipts.ts";
 import { projectConversation } from "./store/conversationProjections.ts";
 import { reserveTaskTake } from "./store/takenTaskHolds.ts";
 import type { Command, EventDraft } from "./domain/command.ts";
@@ -29,7 +29,8 @@ export const conversationDomain: Domain<ConversationState, Command, EngineEvent,
   kind: "conversation",
   owns: (owner) => !OTHER_KINDS_PREFIXES.some((prefix) => owner.startsWith(prefix)),
   stateEpoch: STATE_EPOCH,
-  requestKey: commandKey,
+  requestKey: (by, command) =>
+    by.kind === "person" ? requestKeyOf(by.subject, command) : undefined,
   initial: initialState,
   decide,
   evolve,
