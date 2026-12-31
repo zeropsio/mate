@@ -80,7 +80,7 @@ export const receiptsOf = (sql: SqlClient.SqlClient) => {
         _tag: "Rejected",
         rejection: {
           reason: "other-words",
-          detail: "Not sent: this message changed on its way. Send it again.",
+          detail: "This message changed on its way. Send it again.",
         },
       } satisfies CommandResult;
     }
