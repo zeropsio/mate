@@ -194,7 +194,9 @@ export function useFlowVerbs(): FlowVerbs {
       if (progress.stage === "refused" || progress.stage === "unsent" || elsewhere) done();
       else void operations.untilEnd(requestId, orgId).then(done);
       if (reason !== null) {
-        if (says) publish(board, { trouble: reason });
+        // An earlier press's end is not followed here: only the press that asked says it stands.
+        const own = operations.readProgress(requestId).stage === progress.stage;
+        if (says && own) publish(board, { trouble: reason });
         // Its answer was lost, so it is said as unconfirmed only until HQ's records show it taken.
         if (progress.stage === "uncertain" && !elsewhere)
           void operations.untilApplied(requestId).then((applied) => {

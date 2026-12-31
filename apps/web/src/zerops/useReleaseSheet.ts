@@ -155,7 +155,7 @@ import {
   valueWriteOf,
   type ValueWriteHeld,
   rollbackEffectsSaid,
-  keptByHand,
+  rollbackLeaves,
   rollbackPlanAsked,
   rollbackRefusal,
 } from "./releaseSheet.logic";
@@ -1685,10 +1685,7 @@ export function useRollbackSheetData({
     projectId: flow.groupId,
     groupId: flow.groupId,
   });
-  const keptServices = keptByHand(
-    effects.plan,
-    flow.releases.find((release) => release.tag === followed),
-  );
+  const followedRow = flow.releases.find((release) => release.tag === followed);
   const rollBack = async () => {
     const basis = effects.plan?.basis;
     if (basis === undefined || asked !== undefined || followed !== undefined) return;
@@ -1744,11 +1741,14 @@ export function useRollbackSheetData({
     appId: flow.groupId,
     where: (earlier?.entries ?? NO_ENTRIES).map((entry) => {
       const repository = repositories?.get(entry.service);
-      const kept = keptServices?.includes(entry.service);
+      const kept = rollbackLeaves(entry.service, effects.plan, followedRow);
       return {
         service: entry.service,
-        line: kept ? "keeps the version set by hand" : `goes back to ${shortCommit(entry.commit)}`,
-        code: kept || repository === undefined ? undefined : { repository, sha: entry.commit },
+        line: kept ?? `goes back to ${shortCommit(entry.commit)}`,
+        code:
+          kept !== undefined || repository === undefined
+            ? undefined
+            : { repository, sha: entry.commit },
       };
     }),
   };

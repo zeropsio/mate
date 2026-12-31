@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   givenMeanwhile,
-  keptByHand,
+  rollbackLeaves,
   releasePlanFailure,
   releasePressState,
   releaseRun,
@@ -285,17 +285,18 @@ it("CDS-RB-NO-READ: Roll back waits for a plan even when the read fails or HQ gi
   expect(kept.lines.map(({ words }) => words).join(" ")).toMatch(/worker.*api/);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | word === "left_out" && row?.entries → word === "live" && row?.entries
-it("R-HAND-FOLLOWED: A roll back opened while it runs says which service it leaves by hand, though its plan is no longer read; breaks: the sheet promises a service goes back that HQ leaves as it is", () => {
-  const part = (service: string, word: string) => ({ service, word, why: null, job: null });
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (plan !== undefined) → if (plan?.leftByHand !== undefined)
+it("R-HAND-FOLLOWED: A roll back opened while it runs says in HQ's words why it leaves a service as it is, and one whose plan leaves none by hand says none is; breaks: the sheet promises a service goes back that HQ leaves, or says a service a newer release took over was set by hand", () => {
+  const why = "api was replaced by v0.3.0.";
   const row = {
-    entries: [
-      { service: "web", commit: "a".repeat(40) },
-      { service: "api", commit: "b".repeat(40) },
+    parts: [
+      { service: "web", word: "deploying", why: null, job: null },
+      { service: "api", word: "left_out", why, job: null },
     ],
-    parts: [part("web", "deploying"), part("api", "left_out"), part("mail", "left_out")],
   };
-  expect(keptByHand(undefined, row)).toEqual(["api"]);
-  expect(keptByHand({ leftByHand: ["web"] }, row)).toEqual(["web"]);
-  expect(keptByHand(undefined, undefined)).toEqual([]);
+  const leaves = (plan?: { leftByHand?: string[] }) =>
+    ["web", "api"].map((service) => rollbackLeaves(service, plan, row));
+  expect(leaves()).toEqual([undefined, "api was replaced by v0.3.0"]);
+  expect(leaves({})).toEqual([undefined, undefined]);
+  expect(leaves({ leftByHand: ["web"] })).toEqual(["keeps the version set by hand", undefined]);
 });
