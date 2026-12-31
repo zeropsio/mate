@@ -389,7 +389,7 @@ const ROLE_DOOR_MESSAGES: Record<Exclude<MateDoor, "operate">, string> = {
 
 const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
   key_without_project:
-    "Nobody can act in this Mate because its key has no access to its project. Give its key access to this project in Zerops again. The Mate reconnects on its own.",
+    "Nobody can act in this Mate because its key has no access to its project. Give its key access to this project in Zerops again and the Mate reconnects on its own. If the key is gone, hand the Mate over: it gets a new one.",
   key_too_wide:
     "Nobody can act in this Mate: its Zerops key isn't accepted, because it reaches more than this Mate's project. Replace it with a key for this project only.",
   key_not_sensitive:
