@@ -7,7 +7,7 @@ import { Bubble, META, rises } from "./RunBubble";
 import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import type { WorkLogEntry } from "../../session-logic";
 import type { ConversationEvent } from "./timelineRows/row";
-import { resumedAfter, waitedWords } from "./runCard.logic";
+import { resumedWords, waitedWords } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { Separator } from "~/components/ui/separator";
 
@@ -90,10 +90,7 @@ function recordEventWords(
         detail: null,
       };
     case "resumed":
-      return {
-        words: resumedAfter(event),
-        detail: `${speaker} picked up where the work stopped`,
-      };
+      return resumedWords(event, speaker);
     case "command":
       return {
         words: `You ran /${event.command.name}`,

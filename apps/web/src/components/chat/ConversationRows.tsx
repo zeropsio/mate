@@ -60,7 +60,7 @@ import { ConversationWatchContext } from "./conversationWatch";
 import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./timelineRows/row";
-import { RUN_END_PRESSES, resumedAfter, waitedWords } from "./runCard.logic";
+import { RUN_END_PRESSES, resumedWords, waitedWords } from "./runCard.logic";
 import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
@@ -621,12 +621,14 @@ export function EventLine({
           speaker={speaker}
         />
       );
-    case "resumed":
+    case "resumed": {
+      const { words, detail } = resumedWords(event, speaker.name);
       return (
         <EventShell at={at} icon={<PlayIcon />} timestampFormat={timestampFormat}>
-          {resumedAfter(event)} — {speaker.name} picked up where the work stopped
+          {words} — {detail}
         </EventShell>
       );
+    }
     case "command": {
       const { command } = event;
       const condensing = command.name === "compact" && !event.done;

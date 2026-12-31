@@ -111,7 +111,7 @@ settle an outcome. Store the context given to the agent without storing vault se
   lists the takes. The brief opens a take in `takeTable.ts`. When a run reaches the agent,
   its task enters its chapter. Each turn names that task until another task reaches the agent
   or HQ stops the task or puts it back.
-- After a refusal, Try again keeps the task of the run it joins. When the retry reaches the agent,
+- Try again also starts a taken brief that never began. After a refusal, Try again keeps the task of the run it joins. When the retry reaches the agent,
   the engine tells HQ that work started and names the task to the agent. If the person put it back,
   the retry names no task and binds no task to a new lease. The brief's sequence distinguishes
   a new take of the same task from a retry that was already waiting. A stop or a put back also
@@ -121,7 +121,8 @@ settle an outcome. Store the context given to the agent without storing vault se
   joins the refused one (`SIGNED_IN_WAKE`): it opens no message in the person's name, and the
   conversation shows a quiet line that the Mate went on after the sign-in. The Mate checks the original taker's current access and asks HQ whether
   that person still holds the same unbegun take here. A newer message, an agent change or
-  a manual retry cancels the automatic retry. Its command ID names the refused run and take
+  a manual retry cancels the automatic retry. These conditions are judged until the brief is first
+  sent; a restart or a lost session after that sends it again like any other. Its command ID names the refused run and take
   so a restart or another sign-in cannot repeat the work.
 - HQ does not always tell the Mate that a task ended. Each time HQ opens the link, the Mate asks
   it about every take whose brief never reached the agent and lets go of those that ended

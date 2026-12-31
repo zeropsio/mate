@@ -715,6 +715,69 @@ export function continuedAfterLimit(onAnother: boolean) {
   };
 }
 
+/** A Board brief an expired sign-in refused, started again by the engine once its person signed in. */
+export function startedAfterSignIn() {
+  const conversationId = "design-signed-in-again";
+  const key = { environmentId, conversationId } as never;
+  const r = (n: number) => `${conversationId}/r/${n}`;
+  const s = (sec: number) => Date.parse(minutesAgo(9)) + sec * 1000;
+  const records: EngineRecords = {
+    runs: [
+      engineRun(conversationId, 1, {
+        queuedAt: s(0),
+        admittedAt: null,
+        startedAt: null,
+        endedAt: s(4),
+        end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+        taskId: "task-menu",
+      } as never),
+      engineRun(conversationId, 2, {
+        trigger: { kind: "wake", cause: "signed-in", wakeId: null },
+        joins: r(1),
+        taskId: "task-menu",
+        queuedAt: s(300),
+        admittedAt: s(300),
+        startedAt: s(302),
+        endedAt: s(420),
+        summary: { items: 2, calls: {}, answerItemId: `${r(2)}/i/2`, lastItemSeq: 3 },
+      } as never),
+    ],
+    items: [
+      {
+        ...personItem(r(1), 1, "Fit the menu to the picture on a phone.", {
+          from: { kind: "task", taskId: "task-menu", source: { kind: "board" } } as never,
+          delivery: { state: "refused", at: null },
+        }),
+        seq: 1,
+        at: s(0),
+      },
+      {
+        ...callItem(r(2), 1, {
+          words: "Edited src/menu.css",
+          step: "edit",
+          endedAt: s(330),
+        } as never),
+        seq: 2,
+        at: s(320),
+      },
+      {
+        ...noteItem(r(2), 2, "The menu now fits the picture at 390 pixels."),
+        seq: 3,
+        at: s(418),
+      },
+    ],
+  };
+  const thread = engineThreadOfRecords(key, records);
+  const fixture = timelineFixture(
+    thread === null ? [] : engineFixtureTimeline(thread as never),
+    names,
+  );
+  return {
+    ...fixture,
+    props: { ...fixture.props, givenRunCards: engineRunCardsOfRecords(key, records) },
+  };
+}
+
 /**
  * Claude's turn ends 0.7 s after the person steered a message into it, before reading it; the
  * engine's `/compact` joins that turn, and Claude takes the message (and a background job's notice)

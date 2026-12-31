@@ -11,6 +11,7 @@ import {
 import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { resumedWords } from "./runCard.logic";
 
 const key = { environmentId: "e1", conversationId: "c1" };
 const r = (n: number) => `c1/r/${n}`;
@@ -261,6 +262,7 @@ it("CS-SIGNEDIN: A brief started again after a sign-in stands once as the task's
     { type: "resumed", after: "sign-in" },
     "work-line",
   ]);
+  expect(resumedWords({ after: "sign-in" }, "Wren").detail).toBe("Wren started the task");
   const refused = wokeRows(signedInAgain(null));
   expect(refused.some((row) => row.kind === "event" && row.event.type === "resumed")).toBe(false);
 });

@@ -938,9 +938,14 @@ export function pausedHeadWords(input: {
   return { verb, meta: input.automatic ? `goes on ${when}` : `resets ${when}` };
 }
 
-/** After what the Mate picked its work up again by itself. */
-export const resumedAfter = (event: { readonly after?: "sign-in" }): string =>
-  event.after === "sign-in" ? "Signed in again" : "The usage limit reset";
+/** After what the Mate went on by itself, and what it did: a brief a sign-in refused had never begun. */
+export const resumedWords = (
+  event: { readonly after?: "sign-in" },
+  speaker: string,
+): { readonly words: string; readonly detail: string } =>
+  event.after === "sign-in"
+    ? { words: "Signed in again", detail: `${speaker} started the task` }
+    : { words: "The usage limit reset", detail: `${speaker} picked up where the work stopped` };
 
 /** Where a card waited for the limit and went on, in its history: "Waited for the usage limit · 12:31 – 1:05 PM". */
 export function waitedWords(from: string, to: string, timestampFormat: TimestampFormat): string {

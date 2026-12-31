@@ -1018,6 +1018,7 @@ it.effect(
         state: "running",
         joins: runId(mate, 1),
       });
+      expect((yield* (yield* world.engine).taskTake(task.id))?.started).toBe(true);
       expect(JSON.stringify(world.provider.sends.at(-1))).toContain(brief);
       expect(JSON.stringify(world.provider.sends.at(-1))).not.toContain("Try again");
     }),

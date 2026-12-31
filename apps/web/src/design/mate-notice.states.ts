@@ -36,6 +36,10 @@ export default {
       label: "Continue on another agent after a usage limit, its resume starting",
     },
     {
+      id: "N-signed-in-again",
+      label: "A task's brief started again after its person signed in again",
+    },
+    {
       id: "N-steer-compact-working",
       label: "A turn ends past a steered message, the compaction after it working on it",
     },
