@@ -563,9 +563,12 @@ it("CM-COMPUTERRUN: A builder sends a folder of its copy to the person's compute
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | const closed = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real); → const closed = refusal(ctx, paths.lexical);
-it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builder's named as its commands see it, and a picture its own browser kept, by its file or its shot's name, never one a link leads to outside or another chat's shot; breaks: a crewmate hands on the crew home or a private chat's picture as a picture of its work", () => {
+it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builder's named as its commands see it, and a picture its own browser kept, by its file or its shot's name, or one it was given, by its name, never one a link leads to outside or another chat's shot; breaks: a crewmate hands on the crew home or a private chat's picture as a picture of its work", () => {
   const shown = (ctx: LiveGateContext, name: string) => {
-    const file = crewmateShows(ctx, name, new Set(["shot-3"]));
+    const file = crewmateShows(ctx, name, {
+      shots: new Set(["shot-3"]),
+      given: new Map([["page.png", "/kept/p1.png"]]),
+    });
     return "path" in file ? file.path : "refused";
   };
   expect([
@@ -575,7 +578,9 @@ it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builde
     shown(reader, "/tmp/crew-browser-5f1c-toolu_1-0.png"),
     shown(reader, "/home/zerops/.claude/projects/-var-www/5f1c/tool-results/mcp-zerops-blob-1.png"),
     shown(reader, "shot-3"),
+    shown(lead, "page.png"),
     shown(reader, "shot-4"),
+    shown(lead, "other.png"),
     shown(reader, "/var/www/appdev/.crew/main-backend/crewfiles/map.png"),
     shown(reader, "/var/www/.zcp/state/pictures/shot-3.png"),
     shown(reader, "/tmp/other.png"),
@@ -586,6 +591,8 @@ it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builde
     "/tmp/crew-browser-5f1c-toolu_1-0.png",
     "/home/zerops/.claude/projects/-var-www/5f1c/tool-results/mcp-zerops-blob-1.png",
     "/var/www/.zcp/state/pictures/shot-3.png",
+    "/kept/p1.png",
+    "refused",
     "refused",
     "refused",
     "refused",

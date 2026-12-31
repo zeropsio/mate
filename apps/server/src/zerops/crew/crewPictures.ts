@@ -1,7 +1,7 @@
 /**
  * crewPictures — the pictures handed along with words inside a crew: what the Mate gives a crewmate
- * or the lead (`crew_answer`, `crew_tell_lead`), and what a crewmate shows with its report
- * (`crew_report`).
+ * or the lead (`crew_answer`, `crew_tell_lead`), what the lead gives a crewmate (`crew_message`,
+ * `crew_propose`), and what a crewmate shows with its report (`crew_report`).
  *
  * Each is named by its file, read here once and sent as a person's attached picture is, so whoever
  * judges a look sees it, not a description of it. No file is written for the crew: a copy of one in
@@ -11,6 +11,7 @@
  * @module crewPictures
  */
 import {
+  type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type UploadChatImageAttachment,
 } from "@t3tools/contracts";
@@ -78,22 +79,33 @@ export const readCrewPictures = Effect.fn("readCrewPictures")(function* (
   );
 });
 
-/** The pictures a message brought, by their names: a person's item alone holds any. */
-const picturesBrought = (item: string): ReadonlySet<string> => {
+/** The pictures a crewmate may show, or hand on, that are no file it reads itself. */
+export interface OwnPictures {
+  /** The shots its own browser calls took, by the names zcp gave them. */
+  readonly shots: ReadonlySet<string>;
+  /** The pictures messages to it brought, by their names: the file each is kept in. */
+  readonly given: ReadonlyMap<string, string>;
+}
+
+/** What a reader asks the record for to find the pictures messages brought. */
+export const BROUGHT_PICTURES = '"attachments"';
+
+/** The pictures a message brought: a person's item alone holds any. */
+const picturesBrought = (item: string): ReadonlyArray<ChatAttachment> => {
   const { kind, attachments } = JSON.parse(item) as {
     readonly kind?: unknown;
-    readonly attachments?: ReadonlyArray<{ readonly name: string }>;
+    readonly attachments?: ReadonlyArray<ChatAttachment>;
   };
-  return new Set(kind === "person" ? attachments?.map(({ name }) => name) : []);
+  return kind === "person" ? (attachments ?? []).filter(({ type }) => type === "image") : [];
 };
 
 /**
- * The shots of `named` that are the conversation's own: a browser call in these records took it, its
- * answer naming the picture it kept (`"picture":"shot-3"`) as a string inside the record's JSON, or
- * a message to it brought it. Words that only mention one do not count: a crewmate reads another's
- * shot number in a report.
+ * The conversation's own pictures: the shots of `named` a browser call in these records took, its
+ * answer naming the picture it kept (`"picture":"shot-3"`) as a string inside the record's JSON,
+ * and every picture a message to it brought, a later one of the same name in the earlier's place.
+ * Words that only mention one do not count: a crewmate reads another's shot number in a report.
  */
-export const shotsInRecord = (
+export const ownPicturesIn = (
   records: ReadonlyArray<{
     readonly text: string;
     readonly words: boolean;
@@ -101,18 +113,22 @@ export const shotsInRecord = (
     readonly plain?: true;
   }>,
   named: ReadonlyArray<string>,
-): ReadonlySet<string> => {
-  const brought = records.flatMap(({ text, words, plain }) =>
-    words && plain !== true ? [picturesBrought(text)] : [],
-  );
-  return new Set(
-    named.filter(
-      (shot) =>
-        brought.some((pictures) => pictures.has(shot)) ||
-        records.some(
-          ({ text, words }) =>
-            !words && new RegExp(`picture[\\\\"]+:\\s*[\\\\"]+${shot}[\\\\"]`, "u").test(text),
-        ),
+  fileOf: (picture: ChatAttachment) => string | null,
+): OwnPictures => ({
+  shots: new Set(
+    named.filter((shot) =>
+      records.some(
+        ({ text, words }) =>
+          !words && new RegExp(`picture[\\\\"]+:\\s*[\\\\"]+${shot}[\\\\"]`, "u").test(text),
+      ),
     ),
-  );
-};
+  ),
+  given: new Map(
+    records
+      .flatMap(({ text, words, plain }) => (words && plain !== true ? picturesBrought(text) : []))
+      .flatMap((picture) => {
+        const file = fileOf(picture);
+        return file === null ? [] : [[picture.name, file] as const];
+      }),
+  ),
+});

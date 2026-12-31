@@ -95,12 +95,22 @@ export type CrewToolCall =
       readonly shown?: ReadonlyArray<ChatAttachment>;
     }
   | { readonly tool: "review"; readonly input: CrewReviewInput }
-  | { readonly tool: "propose"; readonly plan: ReadonlyArray<CrewProposedTask> }
+  | {
+      readonly tool: "propose";
+      readonly plan: ReadonlyArray<CrewProposedTask>;
+      /** The pictures each piece names, in the plan's order, read and kept as they were then. */
+      readonly shown?: ReadonlyArray<ReadonlyArray<ChatAttachment>>;
+    }
   | { readonly tool: "withdraw"; readonly tasks: ReadonlyArray<number> }
   | { readonly tool: "edit"; readonly input: CrewEditInput }
   /** The lead's *Try again* on a piece, or with `afresh` its *Start afresh*. */
   | { readonly tool: "retry"; readonly piece: number; readonly afresh: boolean }
-  | { readonly tool: "message"; readonly input: CrewMessageInput }
+  | {
+      readonly tool: "message";
+      readonly input: CrewMessageInput;
+      /** The pictures it names, read and kept as they were then. */
+      readonly shown?: ReadonlyArray<ChatAttachment>;
+    }
   /** `summary`: the lead's words of how the brief is met, or why nothing was needed. */
   | { readonly tool: "finish"; readonly summary: string }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }

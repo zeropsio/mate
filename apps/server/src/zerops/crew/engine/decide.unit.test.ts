@@ -6060,6 +6060,34 @@ it("CD-WITHDRAWSTARTING: The lead withdraws a piece whose first turn is on its w
   });
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, principal, "message", open.id, shown, member.active.runId) → sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)
+it("CD-LEADPICTURES: The pictures a lead's message or a piece it plans names reach the crewmate with the words: into its running turn, with its first one where it is only starting, and with the piece it starts; breaks: a reviewer that can't open the page judges it from the lead's description, never having seen it", () => {
+  const w = leadRun();
+  const says = (name: string) =>
+    w.tool("lead", {
+      tool: "message",
+      input: { handle: "backend", text: "The page, as it stands." },
+      shown: [picture(name)],
+    });
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Review", brief: "The page." }],
+    shown: [[picture("plan.png")]],
+  });
+  says("working.png");
+  const working = shownTo(w, "backend").at(-1);
+  w.joins("backend");
+  finish(w, "backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "backend", LANDED);
+  says("starting.png");
+  w.start("backend");
+  expect([working, shownTo(w, "backend").at(-1)?.toSorted()]).toEqual([
+    ["working.png"],
+    ["plan.png", "starting.png"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.counters.attempt > 1) { →   if (task.started) {
 it("CD-HANDON: The lead hands a waiting piece to a free crewmate of the same kind, who starts it at once; a reader never gets a writer's piece, and a piece somebody began stays theirs, back in the line or not; breaks: a lead whose builder is busy or out of plan throws its waiting pieces away and writes each again for another crewmate, or a piece goes on without the work that lies in its first builder's copy", () => {
   const w = new CrewWorld();
@@ -6185,7 +6213,7 @@ it("CD-NEWGOAL: A run started with a new goal, or on what the lead planned since
   ]).toEqual(["blocked", "discarded", true, true, "discarded", true, []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) { → if (sendTurn(b, member, sent, principal, "message", open.id, [], undefined)) {
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (sendTurn(b, member, sent, principal, "message", open.id, shown, member.active.runId)) { → if (sendTurn(b, member, sent, principal, "message", open.id, shown, undefined)) {
 it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
   const w = leadRun(reader("reviewer"));
   const runId = w.state.members.backend!.active!.runId;

@@ -55,6 +55,7 @@
  *
  * @module CrewPolicy
  */
+import type { OwnPictures } from "./crewPictures.ts";
 import type { CrewMemberKind } from "@t3tools/contracts";
 import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 import {
@@ -397,18 +398,28 @@ const ownShot = (path: string): boolean =>
 export const crewmateShows = (
   ctx: GateContext,
   named: string,
-  own: ReadonlySet<string>,
+  own: OwnPictures,
 ): { readonly path: string } | { readonly refused: string } => {
   if (ctx.kind === "deny-all") return { refused: "This crew conversation is retired." };
+  const given = own.given.get(named);
+  if (given !== undefined) return { path: given };
+  const names = [...own.given.keys()].join(", ");
+  const yours = names === "" ? "" : ` You were given ${names}.`;
   if (KEPT_PICTURE_ID.test(named)) {
-    const shot = own.has(named) ? keptPictureFile(ctx.codeRoot, named) : null;
+    const shot = own.shots.has(named) ? keptPictureFile(ctx.codeRoot, named) : null;
     return shot === null
       ? {
-          refused: `${named} is no picture your own browser took or you were given: name one that is, or a file.`,
+          refused: `${named} is no picture your own browser took or you were given: name one that is, or a file.${yours}`,
         }
       : { path: shot };
   }
   const { lane } = ctx.member;
+  // A bare name is a file only where one works in a folder of its own: a builder in its copy.
+  if (lane === undefined && !named.includes("/")) {
+    return {
+      refused: `${named} is no picture you were given: name one that is, or a file by its absolute path.${yours}`,
+    };
+  }
   const paths = resolvePaths(
     ctx,
     lane === undefined || named === "" ? named : asMounted(lane, named),

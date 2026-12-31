@@ -268,6 +268,9 @@ const takeLanded: CrewToolDefinition<object> = {
   run: (host, member) => host.takeLanded(member),
 };
 
+const LEAD_PICTURES =
+  "The pictures it has to see: they reach it with your words. One your browser took, or that you were given, the person's and your Mate's too, goes by its name, such as shot-12 or page.png; any other by its file. A crewmate that can't open a page judges it from these, never from a description.";
+
 const ProposedTask = Schema.Struct({
   owner: Schema.String.annotate({
     description: "The crewmate who does it: a handle from crew_plan, without the @.",
@@ -291,6 +294,7 @@ const ProposedTask = Schema.Struct({
         "Required for a reader's piece: the writer's piece it reviews, a title in this proposal or \"piece N\" in the crew's plan, or \"none\" for a reader's piece that reviews no piece. A review starts once that piece is in review, opens that writer's app, and its verdict comes to you before yours.",
     }),
   ),
+  pictures: picturesField(LEAD_PICTURES),
 });
 const ProposeInput = Schema.Struct({
   tasks: Schema.Array(ProposedTask)
@@ -371,6 +375,7 @@ const MessageInput = Schema.Struct({
     description: "The crewmate to message, without the @.",
   }),
   text: Schema.String.annotate({ description: "What you tell it." }),
+  pictures: picturesField(LEAD_PICTURES),
 });
 const message: CrewToolDefinition<typeof MessageInput.Type> = {
   name: "crew_message",

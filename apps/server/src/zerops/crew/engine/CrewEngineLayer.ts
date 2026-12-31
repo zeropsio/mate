@@ -74,6 +74,7 @@ import {
   claimMessageAttachments,
   pendingUploadOf,
   releaseClaimedAttachments,
+  resolveAttachmentPath,
 } from "../../../orchestration/Services/MessageAttachments.ts";
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
@@ -141,7 +142,8 @@ import {
 import {
   CrewPictureUnread,
   readCrewPictures,
-  shotsInRecord,
+  BROUGHT_PICTURES,
+  ownPicturesIn,
   type CrewPictureFile,
 } from "../crewPictures.ts";
 import {
@@ -911,20 +913,22 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         /* ------------------------------------------------------- directory and tools */
 
-        /** The shots of these the conversation's own calls took or its messages brought (`shotsInRecord`). */
-        const ownShots = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
+        /** The conversation's own pictures: the shots of these it took, and all it was given. */
+        const ownPictures = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
           Effect.gen(function* () {
             const shots = named.filter((name) => KEPT_PICTURE_ID.test(name));
-            if (shots.length === 0) return new Set<string>();
             const context = yield* engine.assetContext(ThreadId.make(conversationId));
-            const records = context === undefined ? [] : yield* context.recordTexts(shots);
-            return shotsInRecord(records, shots);
+            const records =
+              context === undefined ? [] : yield* context.recordTexts([...shots, BROUGHT_PICTURES]);
+            return ownPicturesIn(records, shots, (attachment) =>
+              resolveAttachmentPath({ attachmentsDir: config.attachmentsDir, attachment }),
+            );
           }).pipe(
             Effect.mapError(
               () =>
                 new CrewPictureUnread({
                   message:
-                    "your pictures can't be read right now. Report again in a moment, or name a picture by its file.",
+                    "your pictures can't be read right now. Try again in a moment, or name a picture by its file.",
                 }),
             ),
           );
@@ -941,7 +945,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             memory,
             reads,
             keepPictures,
-            ownShots,
+            ownPictures,
           });
 
         /* ------------------------------------------------------- the feed */

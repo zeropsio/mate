@@ -100,6 +100,8 @@ export interface CrewProposedTask {
   readonly dependsOn?: ReadonlyArray<string>;
   /** A reader's piece: the writer's piece it reviews, by title or number (`pieceRef`). */
   readonly reviews?: string;
+  /** Pictures its owner sees with the piece, by their files (`crewPictures`). */
+  readonly pictures?: ReadonlyArray<string>;
 }
 
 /** `crew_edit`: a lead's piece that has not started, changed; what it leaves out stays. */
@@ -118,6 +120,8 @@ export interface CrewEditInput {
 export interface CrewMessageInput {
   readonly handle: string;
   readonly text: string;
+  /** Pictures the crewmate sees with the words, by their files (`crewPictures`). */
+  readonly pictures?: ReadonlyArray<string>;
 }
 
 export interface CrewReviewInput {

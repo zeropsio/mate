@@ -34,7 +34,7 @@ import type { ThreadSessionStart } from "../../../spi/threadToolPolicy.ts";
 import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
-import type { CrewPictureFile, CrewPictureUnread } from "../crewPictures.ts";
+import type { CrewPictureFile, CrewPictureUnread, OwnPictures } from "../crewPictures.ts";
 import {
   CREW_PAYLOAD_TIMEOUT_SECONDS,
   crewmateShows,
@@ -97,11 +97,11 @@ export interface EngineCrewDirectoryInputs {
   ) => Effect.Effect<CrewAccepted, CrewCommandError>;
   readonly memory: CrewMemoryService;
   readonly reads: Pick<CrewReadsService, "diff" | "openApp">;
-  /** Those of the named pictures that are shots a call of the conversation took, by its record. */
-  readonly ownShots: (
+  /** The conversation's own pictures, by its record: the shots of these it took, and all it was given. */
+  readonly ownPictures: (
     conversationId: ConversationId,
     named: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlySet<string>, CrewPictureUnread>;
+  ) => Effect.Effect<OwnPictures, CrewPictureUnread>;
   /** The pictures a crewmate names, read and kept for its conversation. */
   readonly keepPictures: (
     conversationId: ConversationId,
@@ -336,6 +336,23 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       return whole === undefined ? error(`The crew has no piece ${piece}.`) : text(whole);
     });
 
+  /**
+   * The pictures `sender` names, read as it calls and kept for the crewmate that sees them: a file
+   * may be gone by the time someone looks.
+   */
+  const picturesOf = (sender: CrewThreadMember, named: ReadonlyArray<string>, to: string) =>
+    Effect.gen(function* () {
+      if (named.length === 0) return [];
+      const { members } = yield* inputs.state;
+      const from = members[sender.handle]?.conversationId;
+      const sees = members[to.replace(/^@/u, "")]?.conversationId;
+      if (from === undefined || sees === undefined) return [];
+      const own = yield* inputs.ownPictures(from, named);
+      return yield* inputs.keepPictures(sees, named, (name) =>
+        crewmateShows(sender.gate, name, own),
+      );
+    });
+
   const toolHost: CrewToolHost["Service"] = {
     report: (member, input) =>
       Effect.gen(function* () {
@@ -348,20 +365,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               Effect.ignore({ log: "Warn", message: "crew: a report's lessons were not recorded" }),
             );
         }
-        // Read as the report is made: the file may be gone by the time someone looks.
         const { pictures = [], ...said } = input;
-        const reporter =
-          pictures.length === 0
-            ? undefined
-            : (yield* inputs.state).members[member.handle]?.conversationId;
-        const shown =
-          reporter === undefined
-            ? []
-            : yield* Effect.flatMap(inputs.ownShots(reporter, pictures), (own) =>
-                inputs.keepPictures(reporter, pictures, (name) =>
-                  crewmateShows(member.gate, name, own),
-                ),
-              );
+        const shown = yield* picturesOf(member, pictures, member.handle);
         return yield* tool(member, {
           tool: "report",
           input: said,
@@ -425,12 +430,39 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     showOnDev: (member, input) => tool(member, { tool: "show-on-dev", reason: input.reason }),
     takeLanded: (member) => tool(member, { tool: "take-landed" }),
-    propose: (member, plan) => tool(member, { tool: "propose", plan }),
+    propose: (member, plan) =>
+      Effect.gen(function* () {
+        const shown = yield* Effect.forEach(plan, ({ pictures = [], owner }) =>
+          picturesOf(member, pictures, owner),
+        );
+        return yield* tool(member, {
+          tool: "propose",
+          plan: plan.map(({ pictures: _named, ...piece }) => piece),
+          ...(shown.every((each) => each.length === 0) ? {} : { shown }),
+        });
+      }).pipe(
+        Effect.catchTags({
+          CrewPictureUnread: ({ message }) =>
+            Effect.succeed(error(`Nothing was proposed: ${message}`)),
+        }),
+      ),
     withdraw: (member, tasks) => tool(member, { tool: "withdraw", tasks }),
     edit: (member, input) => tool(member, { tool: "edit", input }),
     retry: (member, input) =>
       tool(member, { tool: "retry", piece: input.task, afresh: input.afresh }),
-    message: (member, input) => tool(member, { tool: "message", input }),
+    message: (member, { pictures = [], ...input }) =>
+      Effect.gen(function* () {
+        const shown = yield* picturesOf(member, pictures, input.handle);
+        return yield* tool(member, {
+          tool: "message",
+          input,
+          ...(shown.length === 0 ? {} : { shown }),
+        });
+      }).pipe(
+        Effect.catchTags({
+          CrewPictureUnread: ({ message }) => Effect.succeed(error(`Nothing was sent: ${message}`)),
+        }),
+      ),
     review: (member, input) => tool(member, { tool: "review", input }),
     finish: (member, input) => tool(member, { tool: "finish", summary: input.summary }),
     memory: (member, op) =>

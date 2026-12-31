@@ -139,7 +139,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       );
     }
     case "propose":
-      return propose(b, call.plan);
+      return propose(b, call.plan, call.shown);
     case "withdraw":
       return withdraw(b, call.tasks);
     case "edit":
@@ -147,7 +147,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     case "retry":
       return retry(b, call.piece, call.afresh);
     case "message":
-      return messageCrewmate(b, member, call.input);
+      return messageCrewmate(b, member, call.input, call.shown ?? []);
     case "finish": {
       const run = runningRun(b.state);
       if (run === undefined) return replyError(b, "No run is on.");
@@ -650,7 +650,11 @@ const earlierRunWords = (number: number): string =>
   `Piece ${number} is an earlier run's piece and isn't in the code: plan what it still needs in this run.`;
 
 /** `crew_propose`: pieces into the crew's plan, proposed for the person's Start or queued in a run. */
-const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
+const propose = (
+  b: Builder,
+  plan: ReadonlyArray<CrewProposedTask>,
+  shown: ReadonlyArray<ReadonlyArray<ChatAttachment>> = [],
+): void => {
   const board = tasksInOrder(b.state);
   const titles = plan.map((task) => task.title);
   const kindOf = (task: CrewProposedTask) => b.state.members[task.owner.replace(/^@/u, "")]?.kind;
@@ -717,7 +721,8 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     leadAsksFirst: run?.leadAsksFirst === true,
   });
   const created = new Map<string, TaskRecord>();
-  for (const task of plan) {
+  for (const [index, task] of plan.entries()) {
+    const attachments = shown[index] ?? [];
     created.set(
       task.title,
       createTask(b, {
@@ -730,6 +735,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
         note: null,
         dependsOn: [],
         state,
+        attachments,
       }),
     );
   }
@@ -930,7 +936,12 @@ const edit = (b: Builder, input: CrewEditInput): void => {
  * into its running turn, or carrying the piece on. A piece a person stopped keeps the words for the
  * turn a person starts; one just starting, for its first turn.
  */
-const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput): void => {
+const messageCrewmate = (
+  b: Builder,
+  lead: MemberRecord,
+  input: CrewMessageInput,
+  shown: ReadonlyArray<ChatAttachment>,
+): void => {
   const handle = input.handle.replace(/^@/u, "");
   const member = b.state.members[handle];
   if (member === undefined) return replyError(b, `There is no @${handle} on the crew.`);
@@ -956,7 +967,16 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
     b.emit({
       _tag: "CrewmateUpdated",
       handle,
-      set: { kept: [...(member.kept ?? []), { taskId: piece.id, text: sent.text }] },
+      set: {
+        kept: [
+          ...(member.kept ?? []),
+          {
+            taskId: piece.id,
+            text: sent.text,
+            ...(shown.length === 0 ? {} : { attachments: shown }),
+          },
+        ],
+      },
     });
     return replyText(
       b,
@@ -969,7 +989,7 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   // The lead's words are the crew's, whoever the turn they join runs for.
   const principal = dispatchPrincipal(b.state, open);
   if (member.active !== null) {
-    if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) {
+    if (sendTurn(b, member, sent, principal, "message", open.id, shown, member.active.runId)) {
       return replyText(b, kept);
     }
     return replyText(b, `Sent to @${handle} while it works on piece ${open.number}.`);
@@ -977,7 +997,7 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   if (open.state === "merging" || open.state === "landing" || copyWriting(b.state, handle)) {
     return replyError(b, busyWords(handle));
   }
-  if (continueTask(b, open, principal, sent, "message")) {
+  if (continueTask(b, open, principal, sent, "message", shown)) {
     return replyText(b, kept);
   }
   const now = b.state.tasks[open.id]?.state;
