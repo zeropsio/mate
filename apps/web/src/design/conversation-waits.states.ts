@@ -32,5 +32,11 @@ export default {
       label: "A crewmate's message its crew sends again",
       group: "Not delivered",
     },
+    {
+      id: "sign-in-expired",
+      label: "A task's brief an expired sign-in refused",
+      group: "Sign-in",
+    },
+    { id: "signed-in-again", label: "The brief a new sign-in started again", group: "Sign-in" },
   ],
 } as const;

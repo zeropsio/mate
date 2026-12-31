@@ -194,6 +194,25 @@ const notDelivered = (delivery: object) =>
 const stoppedBy = (by: typeof me | typeof petra, patch: object = {}) =>
   run(1, 0, 40, { end: { kind: "stopped", by }, stopAsked: { at: s(39), by }, ...patch });
 
+/** A task's brief an expired sign-in refused, and the run a new sign-in starts it again in. */
+const briefRefused = run(1, 0, 1, {
+  startedAt: null,
+  end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+  taskId: "task-7",
+});
+const brief = [
+  personItem(r(1), 1, "Leave sold-out products out of the inventory page.", {
+    by: { kind: "person", principal: me },
+    from: {
+      kind: "task",
+      taskId: "task-7",
+      source: { kind: "board", putBy: me.subject, title: "Sold-out products stay listed" },
+    },
+    delivery: { state: "refused", at: null },
+  } as never),
+  0,
+] as const;
+
 export const waitsStates = {
   starting: waits({
     runs: [...answered, waiting(2, 90, { state: "admitted", admittedAt: s(90) })],
@@ -263,6 +282,19 @@ export const waitsStates = {
   refused: notDelivered({ state: "refused", why: "the turn had just ended" }),
   unknown: notDelivered({ state: "unknown" }),
   "crew-sends": notDelivered({ state: "refused", crew: true }),
+  "sign-in-expired": waits({ runs: [briefRefused], items: inOrder(brief), header: { waits: [] } }),
+  "signed-in-again": waits({
+    runs: [
+      briefRefused,
+      run(2, 90, null, {
+        joins: r(1),
+        trigger: { kind: "wake", cause: "signed-in", wakeId: null },
+        taskId: "task-7",
+      }),
+    ],
+    items: inOrder(brief, [callItem(r(2), 1), 100]),
+    header: { session, waits: [] },
+  }),
 } satisfies Record<
   (typeof import("./conversation-waits.states").default)["states"][number]["id"],
   EvidenceFixture<WaitsProps>

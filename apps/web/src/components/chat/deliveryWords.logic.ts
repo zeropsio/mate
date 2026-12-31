@@ -97,8 +97,8 @@ export function deliveryWords(
       };
     case "crew":
       return {
-        line: "Not read here: its crew keeps it",
-        why: `This turn ended before ${speaker} read your message. Its crew sends it with ${speaker}'s next turn, unless you drop the piece it is about.`,
+        line: "Not read here: left to its crew",
+        why: `This turn ended before ${speaker} read your message. Its crew sends it with ${speaker}'s next turn, unless the piece it is about is dropped or ${speaker} is removed.`,
       };
     case "stopped":
       if (!delivery.mine && delivery.waits && delivery.by !== undefined)

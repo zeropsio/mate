@@ -7,6 +7,7 @@ import {
   landWordsBack,
   putWordsBack,
   sentIn,
+  takeBlockOut,
   takenBackIn,
   takeWordsOut,
   useWordsBackReadStore,
@@ -377,9 +378,7 @@ it("RP-WORDS-REOPEN: After a reload, retrying either saved refusal removes only 
       const take = () => undefined;
       const prompt = putWordsBack({ target, environmentId, messages });
       if (edited) useComposerDraftStore.getState().setPrompt(target, prompt + "!");
-      keepWordsUntilStored(
-        messages.map(({ messageId }) => ({ target, conversationKey, messageId, take })),
-      );
+      keepWordsUntilStored(messages.map((back) => ({ target, conversationKey, back, take })));
       settleWordsInBox();
       await closeAccountLifetime();
       openAccountLifetime("words-back");
@@ -410,9 +409,7 @@ it("RP-WORDS-RENUMBER: After a partial retry and reload, each pending picture an
       }),
     }));
     putWordsBack({ target, environmentId, messages });
-    keepWordsUntilStored(
-      messages.map(({ messageId }) => ({ target, conversationKey, messageId, take })),
-    );
+    keepWordsUntilStored(messages.map((back) => ({ target, conversationKey, back, take })));
     const first = [messages[0]!];
     letWordsGo(conversationKey, first);
     expect(takeWordsOut(target, first)).toBe(true);
@@ -496,3 +493,22 @@ it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their picture
   drafts.aimComposer(elsewhere, { ...about, number: 12 });
   expect(takeWordsOut(elsewhere, [message])).toBe(false);
 });
+
+// witness: apps/web/src/composerWordsBack.ts | return drafts.getComposerDraft(target)?.prompt ?? ""; → return "";
+it("RP-WORDS-ONEOFTWO: Of two returned messages in one box, the one another device took leaves and the other stays, said and marked as this box's; breaks: the box empties on the screen while its draft still holds the other message", () =>
+  inBrowser(async () => {
+    openAccountLifetime("words-back");
+    const target = conversation();
+    const messages = ["first", "second"].map((messageId) => ({
+      messageId,
+      text: messageId,
+      withdrawn: false,
+      attachments: [],
+    }));
+    putWordsBack({ target, environmentId, messages });
+    expect(takeBlockOut(target, messages[0]!)).toBe("second");
+    expect(draftOf(target)?.prompt).toBe("second");
+    expect(draftOf(target)?.wordsBack).toEqual(["second"]);
+    expect(takeBlockOut(target, messages[1]!)).toBe("");
+    expect(draftOf(target)?.prompt ?? "").toBe("");
+  }));

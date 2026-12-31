@@ -2299,7 +2299,13 @@ function ConversationView(props: ChatViewProps) {
     letWordsGo(conversationKey, taken);
     if (!takeWordsOut(composerDraftTarget, taken)) return;
     for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
-    composerRef.current?.resetCursorState({ cursor: 0, prompt: "", detectTrigger: false });
+    const prompt =
+      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: false,
+    });
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
   /** Puts words after what the box holds; it has them once storage does (`composerWordsKept`). */
   const putInBox = useCallback(
