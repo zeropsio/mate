@@ -1,7 +1,7 @@
 import { agoWords } from "@t3tools/shared/timeWords";
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Badge } from "~/components/ui/badge";
-import { BrowserCode } from "~/components/ui/browser-code";
+import { BrowserCode } from "./BrowserCode";
 import { BrowserActions } from "./BrowserActions";
 import {
   askSignOut,

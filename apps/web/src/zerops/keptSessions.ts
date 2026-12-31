@@ -6,8 +6,6 @@
  * (`endKeptSessionsOf`), and what rings on this device for it — each once no other tab of this origin holds that account open, since a
  * neighbouring tab still on the account uses them.
  */
-import * as Schema from "effect/Schema";
-import { storedValue } from "../lib/storedState";
 import { writeBrowserStorage } from "../lib/storage";
 import { browserStanding, HQ_BROWSERS_KEY } from "@t3tools/client-runtime/zerops/browserStanding";
 import { endIssuedSession } from "@t3tools/client-runtime/data";
@@ -30,12 +28,6 @@ import { endRinging } from "./bellRingers";
 
 const nowEpochMs = () => Date.now();
 
-const CLOSED_BROWSER_CODE = "closed-browser-code";
-export const closedBrowserCode = storedValue(
-  CLOSED_BROWSER_CODE,
-  Schema.NullOr(Schema.String),
-  null,
-);
 const standings = new Map<string, ReturnType<typeof browserStanding>>();
 export function keptBrowserStanding(address: string) {
   let standing = standings.get(address);
@@ -172,7 +164,6 @@ function endKeptUnder(accountId: string): void {
   for (const session of keptUnder(hqKey).drain()) endHqSession(session);
   try {
     window.localStorage.removeItem(browserKey);
-    window.localStorage.removeItem(accountStorageKeyOf(accountId, CLOSED_BROWSER_CODE));
   } catch {
     // Storage can refuse removal as the account closes.
   }

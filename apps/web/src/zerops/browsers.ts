@@ -15,13 +15,13 @@ const empty: ReadonlyMap<string, BrowserPress> = new Map();
 const none = () => empty;
 const idle = () => () => {};
 
-function useBrowserPage(noticesOnly: boolean) {
+function useBrowserPage(outcomesOnly: boolean) {
   const host = useSettingsReadHost("browsers");
   const orgId = useAccountOrgId();
   const view = useProjection(browserRead, orgId, unread);
   const presses = useSyncExternalStore(host?.subscribe ?? idle, host?.snapshot ?? none, none);
   const unsettled = [...presses.values()].some((press) => press.state === "unknown");
-  const wanted = !noticesOnly || view.hasNotices || unsettled;
+  const wanted = !outcomesOnly || unsettled;
   useEffect(() => {
     if (wanted) return host?.demand();
   }, [host, wanted]);
@@ -45,7 +45,8 @@ export function useBrowsersOverdue(page: ReturnType<typeof useBrowsers>) {
   return useHeldFor(page.reading && page.rows.length === 0, STREAM_POLICY.baselineTimeoutMs);
 }
 
-export function useNewBrowsers() {
-  const { rows, questions, own, claims, presses, confirm, end, said } = useBrowserPage(true);
-  return { rows, questions, own, claims, presses, confirm, end, said };
+/** What the person's presses did, for every page; HQ's list is read only while one has no answer. */
+export function useBrowserOutcomes() {
+  const { rows, questions, claims, presses, end, said } = useBrowserPage(true);
+  return { rows, questions, claims, presses, end, said };
 }

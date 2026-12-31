@@ -710,9 +710,8 @@ shows the change the moment it lands.
 ## 8. Surfaces
 
 - **Browsers.** Settings › Browsers lists each browser once, last used first. In a known browser,
-  the person compares codes in the new browser’s row. Elsewhere the same question stands over the page.
-  A new browser shows its own code until confirmation or dismissal. The Computers page offers
-  notifications under a connected computer when no device rings.
+  the person compares codes in the new browser’s row, and a new browser shows its own code there. Signing in from
+  a new browser says nothing anywhere else. Elsewhere only the outcome of a press there is told.
 - **One work flow.** One person and a team work in one model of the flow; the steps a team needs
   appear by its settings, never as a separate mode. Whose work it is (mine, ours) frames the flow's
   design and never becomes words on screen; one Mate serves one person and a team alike.
@@ -802,8 +801,8 @@ conversation is their process.
   outcome, a finished background task, Undo), never a press's failure re-routed. For conversation
   notices, `ThreadNotificationCoordinator` checks preferences, muted Mates and whether the app is in
   the foreground.
-- **A standing fact** usually stays in its place, like a newer version at the menu’s foot. A browser
-  question needs an answer on any page. Its stacked notice is `standing` until HQ withdraws it.
+- **A standing fact** usually stays in its place, like a newer version at the menu’s foot. A sign-out of
+  a browser that got no answer is told on any page: its stacked notice is `standing` until HQ answers.
   It has no close button or timeout and ignores swipe and Escape.
 - **It is shown once, by whoever shows it.** A surface that is in a visible tab, in view and committed
   claims the outcome and draws it with its recovery; otherwise the notice door shows it with a link to

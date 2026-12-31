@@ -434,8 +434,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // The browsers signed in as the person: which are new, what each asks and what a press did are
-    // told here, so the notices, the list and the desktop's notification never read HQ's list apart.
+    // The browsers signed in as the person: which are confirmed and what a press did are told here,
+    // so the list and the notices of a press never read HQ's list apart.
     concept: "the browsers signed in as the person",
     owner: [
       `${PROJECTIONS}/hqBrowsers.ts`,
@@ -445,12 +445,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "useBrowsers",
-      "useNewBrowsers",
+      "useBrowserOutcomes",
       "useBrowsersOverdue",
       "BrowserPress",
       "Reader",
       "browserRows",
-      "browserNotices",
       "browserOutcome",
       "missingEnds",
       "comparePresses",

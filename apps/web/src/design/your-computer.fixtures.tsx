@@ -1,6 +1,4 @@
 /** The Your computers page's states over a made-up Mate, Juno, and its person's computers. */
-import { NotificationOffer } from "~/components/zerops/browsers/NotificationOffer";
-import { HERE } from "./notification-settings.fixtures";
 import type {
   ComputerLines,
   ComputerMade,
@@ -232,10 +230,6 @@ export const yourComputerFixtures: Record<
   asking: computersPage(view(mac({ presence: "asking" }))),
   unreadable: computersPage({ ...view(mac()), unreadable: true }),
   "unreadable-none": computersPage({ ...view(), unreadable: true }),
-  notifications: {
-    ...computersPage(view(mac())),
-    notifications: <NotificationOffer here={HERE} close={() => {}} turnOn={() => {}} />,
-  },
   "apps-off": computersPage(view(mac())),
   "apps-asking": computersPage(view(mac({}, "asking"))),
   "apps-setting-up": computersPage(

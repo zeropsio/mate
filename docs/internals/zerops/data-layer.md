@@ -333,8 +333,9 @@ says what follows: a Mate's close code never signs anyone out.
 
 - The shown organization’s `other-waits` scope carries `waits-in:` counts (`hqOtherWaits`),
   `muted-in:` choices (`hqMutedOrganizations`) and the person’s `new-browser:` records
-  (`hqNewBrowsers`). Browser notices hold that scope even with one organization and before the menu fills.
-  HQ’s account list (`hqBrowsers`) supplies the proved browser and the keys for confirmation.
+  (`hqNewBrowsers`). The app shell holds that scope even with one organization and before the menu fills.
+  No page says anything of a new browser by itself. HQ’s account list (`hqBrowsers`), read on Settings › Browsers or
+  while a press has no answer, supplies the proved browser and the keys for confirmation.
   A live withdrawal ends the question. The list can settle a lost confirmation.
   Only HQ’s `204` confirms sign-out because a row can disappear before its sessions end.
 

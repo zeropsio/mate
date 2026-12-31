@@ -1,62 +1,20 @@
 import type { BrowserPress } from "@t3tools/client-runtime/data";
-import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
 import { useEffect, useRef } from "react";
-import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
-import type { useNewBrowsers } from "~/zerops/browsers";
+import type { useBrowserOutcomes } from "~/zerops/browsers";
 import { SpinnerOver } from "~/components/ui/spinner";
-import {
-  browserTitle,
-  missingEnds,
-  browserNotices,
-  browserOutcome,
-  ownWords,
-} from "./browserDisplay";
-import { QuestionToast } from "./QuestionToast";
+import { browserOutcome, browserTitle, missingEnds, passwordPage } from "./browserDisplay";
 
+/** What the person's own press in Settings › Browsers did. No browser is told of here by itself. */
 export function BrowserNotices({
   reader,
   inSettings,
-  closed,
-  close,
-  windowOnly,
   signOut,
 }: {
-  readonly reader: ReturnType<typeof useNewBrowsers>;
+  readonly reader: ReturnType<typeof useBrowserOutcomes>;
   readonly inSettings: boolean;
-  readonly closed: string | null;
-  readonly close: (id: string) => void;
-  readonly windowOnly: boolean;
   readonly signOut: () => Promise<void>;
 }) {
-  const { questions, own } = browserNotices(reader, inSettings, closed);
-  const ownId = own?.id;
-  const code = own?.code;
-  useEffect(() => {
-    if (!ownId || !code) return;
-    let active = true;
-    const id = noticeDoor.add({
-      ...noticeDoor.stacked({
-        type: "info",
-        timeout: 0,
-        title: "This browser is new to your account",
-        description: (
-          <span className="grid gap-2">
-            <BrowserCode code={code} />
-            {ownWords(windowOnly)}
-          </span>
-        ),
-      }),
-      onClose: () => {
-        if (active) close(ownId);
-      },
-    });
-    return () => {
-      active = false;
-      noticeDoor.close(id);
-    };
-  }, [ownId, code, close, windowOnly]);
-
   const handed = useRef(new WeakSet());
   const { presses, said } = reader;
   useEffect(() => {
@@ -74,12 +32,7 @@ export function BrowserNotices({
               ? {
                   actionProps: {
                     children: "Change password",
-                    onClick: () =>
-                      window.open(
-                        zeropsGuiBase() + "/settings/security",
-                        "_blank",
-                        "noopener,noreferrer",
-                      ),
+                    onClick: () => window.open(passwordPage(), "_blank", "noopener,noreferrer"),
                   },
                 }
               : {}),
@@ -90,9 +43,6 @@ export function BrowserNotices({
   }, [presses, said, signOut]);
   return (
     <>
-      {questions.map((question) => (
-        <QuestionToast key={question.id} question={question} reader={reader} />
-      ))}
       {missingEnds(reader, inSettings).map(([id, press]) => (
         <MissingEnd key={id} id={id} press={press} end={reader.end} />
       ))}
@@ -107,7 +57,7 @@ function MissingEnd({
 }: {
   id: string;
   press: BrowserPress;
-  end: ReturnType<typeof useNewBrowsers>["end"];
+  end: ReturnType<typeof useBrowserOutcomes>["end"];
 }) {
   useEffect(() => {
     const name = browserTitle(press.name);

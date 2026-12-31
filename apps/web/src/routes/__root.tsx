@@ -1,7 +1,5 @@
 import { BrowserNotices } from "../components/zerops/browsers/BrowserNotices";
-import { kind as browserKeyKind } from "@t3tools/client-runtime/zerops/browserKey";
-import { useNewBrowsers } from "~/zerops/browsers";
-import { closedBrowserCode } from "~/zerops/keptSessions";
+import { useBrowserOutcomes } from "~/zerops/browsers";
 
 import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
 import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
@@ -754,17 +752,7 @@ function EventRouter() {
 }
 
 function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
-  const reader = useNewBrowsers();
-  const [closed, close] = closedBrowserCode.useValue();
+  const reader = useBrowserOutcomes();
   const { signOut } = useZeropsSession();
-  return (
-    <BrowserNotices
-      reader={reader}
-      inSettings={inSettings}
-      closed={closed}
-      close={close}
-      windowOnly={browserKeyKind() === "window"}
-      signOut={signOut}
-    />
-  );
+  return <BrowserNotices reader={reader} inSettings={inSettings} signOut={signOut} />;
 }

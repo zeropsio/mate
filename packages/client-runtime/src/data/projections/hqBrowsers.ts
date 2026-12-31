@@ -65,7 +65,6 @@ export function browsersView(
     questions,
     own,
     empty: live !== null && list?.browsers.length === 0,
-    hasNotices: pending.size > 0,
   } as const;
 }
 

@@ -35,7 +35,6 @@ export const known = {
   again: () => {},
   opened: () => {},
   empty: false,
-  hasNotices: true,
   reading: false,
   failure: null,
 } satisfies ReturnType<typeof useBrowsers>;
@@ -55,7 +54,7 @@ export const unproved = {
   questions: [],
   rows: known.rows.map((row) => ({ ...row, own: false })),
 };
-export const only = { ...known, rows: [laptop], questions: [], hasNotices: false };
+export const only = { ...known, rows: [laptop], questions: [] };
 export const empty = { ...only, claims: "unread" as const, rows: [], empty: true };
 export function pressed(state: BrowserPress["state"], failure: string | null = null): BrowserPress {
   return {

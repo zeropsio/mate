@@ -18,7 +18,6 @@ import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import * as Schema from "effect/Schema";
 
 import { outcomeOf } from "../appShell/appShell.logic";
-import { writeBrowserStorage } from "../lib/storage";
 import { storedValue } from "../lib/storedState";
 import {
   accountStorageKey,
@@ -28,18 +27,6 @@ import {
 import { bellUpkeep } from "./bellDevice.logic";
 import { endRinging, ringer } from "./bellRingers";
 import { endWhenAccountLeft, webLocks } from "./keptSessions";
-
-const offerKey = "mate:browser-notifications-offer";
-const offer = storedValue.browserText(offerKey, Schema.Literal("closed"), null);
-
-export const bellOfferClosed = () => offer.read() === "closed";
-export function closeBellOffer() {
-  try {
-    writeBrowserStorage(window.localStorage, offerKey, "closed");
-  } catch {
-    // The open page still hides the offer when the browser refuses storage.
-  }
-}
 
 const rings = storedValue(
   "mate:bell:rings-here",

@@ -1,23 +1,13 @@
-import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import type { BrowserPress } from "@t3tools/client-runtime/data";
+import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
 import { askConfirm } from "~/confirmDialog";
-import type { useBellDevices } from "~/zerops/bellSettings";
 import type { useBrowsers } from "~/zerops/browsers";
 
 type Page = ReturnType<typeof useBrowsers>;
-export type Reader = Pick<Page, "claims" | "questions" | "own" | "presses" | "confirm" | "end">;
+export type Reader = Pick<Page, "claims" | "questions" | "presses" | "confirm" | "end">;
 type Row = Page["rows"][number];
-export type BellHere = ReturnType<typeof useBellDevices>["here"];
 
-export function browserNotices(
-  { questions, own }: Pick<Reader, "questions" | "own">,
-  inSettings: boolean,
-  closed: string | null,
-) {
-  if (inSettings) return { questions: [], own: null };
-  return { questions, own: own?.id === closed ? null : own };
-}
-
+/** Sign-outs without an answer, except where the list shows them with their own press. */
 export function missingEnds(
   {
     presses,
@@ -32,11 +22,10 @@ export function missingEnds(
     ([id, press]) =>
       press.act === "end" &&
       (press.state === "unknown" || (press.state === "ending" && press.unsure)) &&
-      !questions.some((q) => q.id === id) &&
       (!inSettings ||
         !end ||
         claims !== "known" ||
-        !rows.some((row) => row.id === id && row.known)),
+        !rows.some((row) => row.id === id && (row.known || questions.some((q) => q.id === id)))),
   );
 }
 
@@ -54,6 +43,9 @@ export function browserRows({
       return { ...row, question, action };
     });
 }
+
+/** Where the person changes the password a signed-out browser could sign in with again. */
+export const passwordPage = () => zeropsGuiBase() + "/settings/security";
 
 export async function askSignOut(row: Row, end: NonNullable<Page["end"]>) {
   if (row.own) {
@@ -92,29 +84,12 @@ export function browserOutcome(press: BrowserPress) {
   }
 }
 
-export function canOfferBell(
-  computers: readonly Pick<ComputerView, "presence">[],
-  closed: boolean,
-) {
-  return !closed && computers.some((one) => one.presence === "here");
-}
-
-export function offersBell(here: BellHere, asked = false) {
-  return (
-    here !== null &&
-    here.lone &&
-    !here.on &&
-    ((!here.disabled && here.blocked === null) ||
-      (asked && (here.blocked !== null || here.failure !== null)))
-  );
-}
-
 export const COMPARE_WORDS =
-  "If it's you, it shows the same code. If the codes differ, press Not me.";
+  "If it's you, it shows the same code in Settings › Browsers. If the codes differ, press Not me.";
 
 export function ownWords(windowOnly: boolean) {
   return (
-    "Your other browsers show the same code. Confirm it there." +
+    "Your other browsers show the same code in Settings › Browsers. Confirm it there." +
     (windowOnly ? " This window forgets who you are, so it counts as new each time." : "")
   );
 }
