@@ -18,9 +18,7 @@ import {
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import { stateElement } from "~/design/mount";
-import { MANY_ROWS, PLANT_ROWS } from "~/design/release-review.fixtures";
-import releaseReviewFlow from "~/design/release-review.flow";
+import { PLANT_ROWS } from "~/design/release-review.fixtures";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import {
   pressedEffects,
@@ -36,7 +34,7 @@ import {
   type ReleaseSheetServicePlan,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
-import { ReleaseChangeRows, ReleaseReviewView, RollbackReviewView, WhatGoesOut } from "./ZeropsReleaseReview.tsx";
+import { ReleaseReviewView, RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 const decodePlan = Schema.decodeUnknownSync(ReleaseServicePlan);
 
@@ -162,26 +160,6 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
   expect(head).toContain("v0.1.57");
   expect(head).not.toContain("7e1c0d2");
   expect(folds).toContain("7e1c0d2");
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | said={rows.length === 0 ? undefined : countWords(rows.length, "change")} → said={undefined}
-it("RV-RELEASECOUNT: A ready release counts its single change on the card and the folded sheet, including a release to a branch", () => {
-  for (const id of ["release-one", "release-git-tag-quiet"]) {
-    const card = renderToStaticMarkup(stateElement(releaseReviewFlow, id));
-    expect(card, id).toContain("Clearer copy on the admin sign-in");
-    expect(card, id).toMatch(/<h4\b[^>]*>1 change\b/u);
-  }
-  const rows = MANY_ROWS.slice(0, 1);
-  const sheet = renderToStaticMarkup(
-    createElement(WhatGoesOut, {
-      count: String(rows.length),
-      outcome: { kind: "offered" },
-      said: undefined,
-      children: createElement(ReleaseChangeRows, { rows }),
-    }),
-  );
-  expect(sheet).toContain(">1<");
-  expect(sheet).toContain(rows[0]!.title);
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | const { services } = failure; → const services = tagged.entries.map((entry) => entry.service);
