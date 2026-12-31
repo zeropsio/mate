@@ -17,6 +17,7 @@ import {
   pooledDraftRead,
   previewStageRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
+import { readyNext } from "@t3tools/client-runtime/zerops/__fixtures__/nextRelease";
 import {
   stageNoticeEvidence,
   stageNoticePlacement,
@@ -192,14 +193,8 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
   const offer = {
     head: "f".repeat(40),
     suggestion: "v0.1.1",
-    gate: { allowed: true },
-    permission: { allowed: true },
-    inFlight: undefined,
-    waiting: 2,
-    git: false,
-    releaser: { allow: true },
-    fromRoot: false,
-    repos: [],
+    next: readyNext,
+    mayRelease: true,
   };
   const cold = releaseOfferView({
     ...base,
@@ -280,11 +275,16 @@ it("MN-ASK-KEY: A Mate's release card held by Production's refused deploy key sa
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (went.standing === "not_known") →     if (went.standing === "failed")
-it("MN-ASK-UNKNOWN: A release card whose release's deploy ended unknown says so with its version; breaks: the card waits for ever for an end nobody can tell", () => {
+it("MN-ASK-UNKNOWN: A release card whose release's deploy ended unknown says so with its version, whatever HQ offers next or sends meanwhile; breaks: the card waits for ever for an end nobody can tell, or takes another release for its own", () => {
   const ask = releaseOfferView({
     params: { head: "f".repeat(40), suggestion: "v0.1.1" },
     askedAt: "2026-12-12T15:30:00.000Z",
-    live: undefined,
+    live: {
+      head: "e".repeat(40),
+      suggestion: "v0.1.3",
+      next: { ...readyNext, word: "releasing", inFlight: "v0.1.2" },
+      mayRelease: true,
+    },
     ended: [],
     releases: [{ tag: "v0.1.1", taggedAt: "2026-12-12T15:39:33.000Z", standing: "not_known" }],
     releasesRead: true,
@@ -300,19 +300,13 @@ it("MN-ASK-UNKNOWN: A release card whose release's deploy ended unknown says so 
   });
 });
 
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (went.tag === input.releases[0]?.tag && live?.inFlight !== went.tag) →     if (went.tag === "never")
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     return moves || next?.inFlight === went.tag →     return moves || next !== undefined
 it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's rollout carries it; breaks: a finished release card says v0.1.1 goes live while production's standing is still unread", () => {
-  const offer = (inFlight: string | undefined) => ({
+  const offer = (inFlight: string | null) => ({
     head: "f".repeat(40),
     suggestion: "v0.1.1",
-    gate: { allowed: false },
-    permission: { allowed: true },
-    inFlight,
-    waiting: 0,
-    git: false,
-    releaser: { allow: true },
-    fromRoot: false,
-    repos: [],
+    next: { ...readyNext, word: "releasing", inFlight, may: [] },
+    mayRelease: true,
   });
   const input = {
     params: { head: "f".repeat(40), suggestion: "v0.1.1" },
@@ -326,12 +320,56 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
     by: null,
     at: null,
   };
-  const unread = releaseOfferView({ ...input, live: offer(undefined) });
+  const unread = releaseOfferView({ ...input, live: offer(null) });
   const rolling = releaseOfferView({ ...input, live: offer("v0.1.1") });
   expect([unread.state.kind, rolling.state.kind, rolling.suggestion]).toEqual([
     "reading",
     "working",
     "v0.1.1",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (review || first) return view({ kind: "waiting" }, { first }); →   if (review) return view({ kind: "waiting" }, { first });
+it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason", () => {
+  const ask = (next: Partial<typeof readyNext> | object, mayRelease = true) =>
+    releaseOfferView({
+      params: { head: "f".repeat(40), suggestion: "v0.1.0" },
+      askedAt: "2026-12-12T15:30:00.000Z",
+      live: {
+        head: "f".repeat(40),
+        suggestion: "v0.1.0",
+        next: { ...readyNext, ...next },
+        mayRelease,
+      },
+      ended: [],
+      releases: [],
+      releasesRead: true,
+      newerAsk: false,
+      decision: undefined,
+      decisionKnown: true,
+      by: null,
+      at: null,
+    });
+  const held = {
+    word: "held",
+    line: "Its checks are still running.",
+    may: [{ act: "review_release", not: "held" }],
+  };
+  const seen = [
+    ask({}),
+    ask({ word: "first_ready", may: [{ act: "put_live" }] }),
+    ask(held),
+    ask(held, false),
+    ask({ word: "nothing", may: [] }),
+    ask({ word: "first_making", may: [{ act: "put_live", not: "first_running" }] }),
+  ].map(({ state, first, blocked }) => [state.kind, first, blocked]);
+  expect(seen).toEqual([
+    ["waiting", false, undefined],
+    ["waiting", true, undefined],
+    ["waiting", false, "Its checks are still running."],
+    ["othersToAnswer", false, undefined],
+    ["replaced", false, undefined],
+    ["working", false, undefined],
   ]);
 });
 

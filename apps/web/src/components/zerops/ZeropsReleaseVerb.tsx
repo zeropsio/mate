@@ -7,12 +7,11 @@ import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import type { ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
-import { usePutLiveStanding } from "~/zerops/putLive";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { useReleaseStandingAsk } from "~/zerops/useReleaseAsk";
 import { Button } from "../ui/button";
 import { workForRelease } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { offerWhileInFlight } from "./releaseOffer.logic";
+import { releaseOffered } from "./releaseOffer.logic";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -43,21 +42,15 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     () => (carriedKeys == null ? undefined : new Set(carriedKeys)),
     [carriedKeys],
   );
-  const inFlight = release.inFlight ?? undefined;
-  // A first Put live that runs is its release on its way, as the app bar's Release says it.
-  const puttingLive = usePutLiveStanding(groupId).kind === "going";
+  const offered = releaseOffered(release);
   return {
-    ...offerWhileInFlight(release, inFlight, puttingLive),
-    releasing:
-      inFlight !== undefined ||
-      puttingLive ||
-      pending.has(flowVerbKey({ kind: "release", groupId })),
+    ...offered,
+    releasing: offered.releasing || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
     carries: release.known && !release.reading ? release.count : undefined,
     commits: release.commits,
     carried,
-    inFlight,
     standing,
     ask,
     onReview,

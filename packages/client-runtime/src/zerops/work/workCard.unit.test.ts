@@ -29,6 +29,7 @@ import {
   cardStanding,
   workHold,
   mergePressed,
+  nextReleaseSaid,
   acceptPressed,
   changeWorkPeople,
   draftAccepts,
@@ -2564,6 +2565,27 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
   expect([goesOut(null), goesOut("v0.1.5")]).toEqual([
     ["In v0.1.5 with 1 other", "Open the release v0.1.5"],
     ["Goes out in v0.1.5", "Open the release v0.1.5"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const waits = !NO_CANDIDATE.has(gate.g) && work.tag !== null; →   const waits = work.tag !== null;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     carries: same ? work.carries : null, →     carries: work.carries,
+it("WSA-STALECANDIDATE: A candidate Work still holds cannot reopen a merged change's card once the next release moved on: nothing waits names no version, and another version carries none of the old one's changes; breaks: the card says In v0.1.5 while Production already runs it", () => {
+  const work = { tag: "v0.1.5", inFlight: null, carries: ["c:23"] };
+  const runs = "v0.1.4";
+  const ready = { g: "ready", next: "v0.1.5", count: 1, runs, halves: null } as const;
+  expect([
+    nextReleaseSaid(work, ready, "v0.1.5"),
+    nextReleaseSaid(work, { g: "nothing", runs }, "v0.1.5"),
+    nextReleaseSaid(work, ready, "v0.1.6"),
+    nextReleaseSaid(work, { g: "releasing", version: "v0.1.6", count: 1, runs }, "v0.1.7"),
+    nextReleaseSaid(work, { g: "outside" }, null),
+  ]).toEqual([
+    { tag: "v0.1.5", inFlight: null, carries: ["c:23"], reason: null },
+    { tag: null, inFlight: null, carries: null, reason: null },
+    { tag: "v0.1.6", inFlight: null, carries: null, reason: null },
+    { tag: "v0.1.6", inFlight: "v0.1.6", carries: null, reason: null },
+    { tag: null, inFlight: null, carries: null, reason: "outside-production" },
   ]);
 });
 

@@ -62,6 +62,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
 import {
+  nextReleaseSaid,
   stepStanding,
   type WorkNextRelease,
   type WorkStanding,
@@ -91,6 +92,7 @@ import { serviceAsksOf } from "../mate/serviceAsks.ts";
 import type { MateServiceAsks } from "../../../zerops/mateServiceAsks.ts";
 import { mateBoardPutOf } from "../mateBoardPut.ts";
 import { gateOfMerged } from "../project/mergedGate.ts";
+import { releaseOfProject } from "../project/projectRelease.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
 import {
@@ -198,10 +200,12 @@ export const nextRelease: Projection<
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
     const work = read.derived(appWork, key).answer?.release;
-    // On its way as the Merged gate says it, the one answer the app bar's Release reads too.
-    const gate = read.derived(gateOfMerged, key);
-    const inFlight = gate.g === "releasing" ? gate.version : null;
-    const release = work === undefined ? undefined : { ...work, inFlight };
+    const release = nextReleaseSaid(
+      work,
+      read.derived(gateOfMerged, key),
+      read.derived(releaseOfProject, key).suggestion,
+    );
+    const inFlight = release?.inFlight ?? null;
     // HQ's steps of the next release in production while it is on its way: a merged change's line measures it.
     const steps =
       inFlight === null

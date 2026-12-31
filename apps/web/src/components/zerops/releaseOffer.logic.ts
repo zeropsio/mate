@@ -1,36 +1,28 @@
-/**
- * What the next release's offer says while one is on its way or not: the offer, its refusal and its
- * note stand only while nothing is in flight, so no surface offers a second release, or says what
- * one would take, while one runs (`useReleaseOffer`).
- */
-export interface OfferSays {
-  readonly offered: boolean;
-  readonly refused: boolean;
-  readonly says: string | null;
-  /** It waits for Production's deploy key alone (`projectRelease.keyless`). */
-  readonly keyless?: true | undefined;
-}
+import type { ProjectReleaseRead } from "@t3tools/client-runtime/data";
 
 /**
- * `puttingLive`: the application's first Put live runs (HQ's `put_live` operation going), so
- * its first release is on its way before HQ tags it: a Release then would be a second one.
+ * What a page offers of the application's next release, as HQ's one answer says it: while one is on
+ * its way (its first Put live included) nothing is offered, refused or noted, so no surface offers a
+ * second release or says what one would take.
  */
-export function offerWhileInFlight(
-  release: OfferSays,
-  inFlight: string | undefined,
-  puttingLive = false,
+export function releaseOffered(
+  release: Pick<ProjectReleaseRead, "next" | "offered" | "refused" | "says">,
 ): {
   readonly offered: boolean;
+  readonly releasing: boolean;
+  readonly inFlight: string | undefined;
   readonly reason: string | undefined;
   readonly note: string | undefined;
   readonly keyless?: true | undefined;
 } {
-  if (inFlight !== undefined || puttingLive)
-    return { offered: false, reason: undefined, note: undefined };
+  const word = release.next?.word;
+  const releasing = word === "releasing" || word === "first_making";
+  const says = releasing ? undefined : (release.says ?? undefined);
   return {
-    offered: release.offered,
-    reason: release.refused ? (release.says ?? undefined) : undefined,
-    note: release.refused ? undefined : (release.says ?? undefined),
-    ...(release.keyless === true ? { keyless: true as const } : {}),
+    offered: release.offered && !releasing,
+    releasing,
+    inFlight: release.next?.inFlight ?? undefined,
+    reason: release.refused ? says : undefined,
+    note: release.refused ? undefined : says,
   };
 }

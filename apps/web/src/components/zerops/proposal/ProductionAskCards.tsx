@@ -18,6 +18,7 @@ import type {
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { use, useId, type ReactNode } from "react";
 
+import { FIRST_PRESS } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { ConversationWatchContext } from "../../chat/conversationWatch";
 import { Button, InlineButton } from "../../ui/button";
@@ -92,7 +93,7 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
         size="md"
         variant={variant}
       >
-        {REVIEW_RELEASE_LABEL}
+        {view.first ? FIRST_PRESS : REVIEW_RELEASE_LABEL}
       </Button>
     </Tipped>
   );

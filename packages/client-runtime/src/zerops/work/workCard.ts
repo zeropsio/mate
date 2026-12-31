@@ -28,6 +28,7 @@ import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import type { ProcessMergeAsk } from "./mergeAsk.ts";
+import type { MergedGateState } from "./mergedGate.ts";
 import {
   WORK_ASK_PRESSES,
   previewCheckRuns,
@@ -612,6 +613,42 @@ export interface WorkNextRelease {
   readonly release?: Pick<HqWork["release"], "tag" | "inFlight" | "reason" | "carries"> | undefined;
   readonly meter?: { readonly done: number; readonly total: number } | null | undefined;
 }
+
+/**
+ * The next release a merged change goes out in, by the Merged gate's answer: Work adds which changes
+ * it carries, and only while it speaks of the same version, so a candidate Work still holds names no
+ * version, press or cargo once the gate has moved on.
+ */
+export function nextReleaseSaid(
+  work: Pick<HqWork["release"], "tag" | "inFlight" | "carries"> | undefined,
+  gate: MergedGateState,
+  suggestion: string | null,
+): NonNullable<WorkNextRelease["release"]> | undefined {
+  if (work === undefined) return undefined;
+  const inFlight = gate.g === "releasing" ? gate.version : null;
+  const waits = !NO_CANDIDATE.has(gate.g) && work.tag !== null;
+  const tag = inFlight ?? (waits ? suggestion : null);
+  const same = tag !== null && (work.tag === tag || work.inFlight === tag);
+  return {
+    tag,
+    inFlight,
+    carries: same ? work.carries : null,
+    reason:
+      gate.g === "noProduction"
+        ? "first-setup"
+        : gate.g === "outside"
+          ? "outside-production"
+          : null,
+  };
+}
+
+const NO_CANDIDATE: ReadonlySet<MergedGateState["g"]> = new Set([
+  "unread",
+  "nothing",
+  "released",
+  "outside",
+  "hidden",
+]);
 
 /** A change as HQ reports it, in the facts its card draws. */
 export interface WorkChangeFacts {

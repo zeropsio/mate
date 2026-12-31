@@ -1,9 +1,7 @@
-import { useAppWork } from "~/zerops/useAppWork";
 import { useProjectRelease } from "~/zerops/projectDoor";
 import { useReleaseFinding } from "~/zerops/useReleaseWayOut";
-import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
- * The release offer reads HQ's offer, the releases made since the ask with how they ended, and
+ * The release offer reads HQ's next release, the releases made since the ask with how they ended, and
  * HQ's steps of the one on its way. Its action opens the release review. HQ keeps the person's
  * decision by proposal id (`proposalRecord.ts`).
  */
@@ -26,6 +24,7 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useProposalDecision } from "~/zerops/proposalRecord";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
@@ -111,12 +110,8 @@ export function ReleaseOfferAsk({
   const reading = decision?.state !== "declined";
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
-  const work = useAppWork(reading ? (groupId ?? null) : null);
-  const next = useProjectRelease(reading ? (groupId ?? "") : "");
-  const { offered } = next;
-  const release = work.answer?.release;
-  const says = releaseAskSays(next, release?.gate === "open");
-  const carried = releaseOfferRows(work, flow) ?? [];
+  const release = useProjectRelease(reading ? (groupId ?? "") : "");
+  const openNext = useOpenNextRelease(groupId ?? "");
   const openReview = useOpenReview();
   const live = productionRelease(flow);
   const site = openFrontDoor(usePlaceAddresses(live?.projectId).addresses);
@@ -129,17 +124,9 @@ export function ReleaseOfferAsk({
         ? undefined
         : {
             head: offer.groupHead,
-            suggestion: release?.tag ?? "",
-            // Work unread: the gate is not known, so the card offers nothing yet.
-            gate: work.answer === undefined ? undefined : says.gate,
-            permission:
-              ask.notTheirs !== undefined
-                ? { allowed: false, reason: ask.notTheirs }
-                : says.permission,
-            // Production's rollout, as the card's steps and the app bar read it; never a second source.
-            inFlight: offer.inFlight,
-            git: offer.git !== undefined,
-            waiting: release?.carries?.length,
+            suggestion: release.suggestion ?? "",
+            next: release.next,
+            mayRelease: ask.notTheirs === undefined && (release.mayRelease || release.putLive),
           },
     ended,
     releases: flow?.releases ?? [],
@@ -179,7 +166,7 @@ export function ReleaseOfferAsk({
 
   return (
     <>
-      {offered && made === undefined && groupId !== undefined ? (
+      {release.offered && made === undefined && groupId !== undefined ? (
         <ReleaseAhead groupId={groupId} />
       ) : null}
       <ReleaseOfferAskCard
@@ -187,7 +174,7 @@ export function ReleaseOfferAsk({
           made !== undefined
             ? (made.history?.changes.length ?? 0)
             : view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
-              ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
+              ? release.count
               : 0
         }
         mate={ask.mate}
@@ -198,12 +185,11 @@ export function ReleaseOfferAsk({
         onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
         onReview={() => {
           if (groupId === undefined) return;
-          const pressed = document.activeElement;
-          // A release made from this ask opens its own sheet; one not made yet, the next release's.
-          openReview(
-            { kind: "release", groupId, tag: made?.tag },
-            { from: pressed instanceof HTMLElement ? pressed : null },
-          );
+          const active = document.activeElement;
+          const from = active instanceof HTMLElement ? active : undefined;
+          // A release made from this ask opens its own sheet; one not made yet, the next one's door.
+          if (made === undefined) openNext(from);
+          else openReview({ kind: "release", groupId, tag: made.tag }, { from });
         }}
         proposal={proposal}
         refusal={ask.refusal}

@@ -3,6 +3,7 @@
  * The proposal harness draws these fixtures at `/design-proposal.html?only=production`.
  */
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { readyNext } from "@t3tools/client-runtime/zerops/__fixtures__/nextRelease";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type {
   ProcessMate,
@@ -39,11 +40,19 @@ const OFFER: Extract<ZeropsProposal, { kind: "release.offer" }> = {
 const LIVE: ReleaseOfferLive = {
   head: HEAD,
   suggestion: "v0.1.6",
-  gate: { allowed: true },
-  permission: { allowed: true },
-  inFlight: undefined,
-  waiting: 3,
-  git: false,
+  next: readyNext,
+  mayRelease: true,
+};
+const ON_ITS_WAY: ReleaseOfferLive = {
+  ...LIVE,
+  next: {
+    ...readyNext,
+    word: "releasing",
+    label: "v0.1.6 is going live",
+    moving: true,
+    inFlight: "v0.1.6",
+    may: [{ act: "review_release", not: "release_running" }],
+  },
 };
 
 const JUNO: ProcessMate = { id: "p-juno", name: "Juno", tint: "sky" };
@@ -58,8 +67,7 @@ const READER: ProcessReader = {
 const RELEASED = [{ tag: "v0.1.6", taggedAt: "2026-11-08T14:30:00.000Z" }];
 const NOTHING_WAITS: ReleaseOfferLive = {
   ...LIVE,
-  gate: { allowed: false, reason: "Nothing waits for production." },
-  waiting: 0,
+  next: { ...readyNext, word: "nothing", line: "Nothing waits for production.", may: [] },
 };
 const ended = (
   outcome: "live" | "failed",
@@ -109,31 +117,44 @@ const OFFERS: ReadonlyArray<{
   readonly watching?: boolean;
 }> = [
   { name: "waiting" },
-  { name: "moved", live: { ...LIVE, head: MOVED, suggestion: "v0.1.7", waiting: 4 }, changes: 4 },
+  { name: "moved", live: { ...LIVE, head: MOVED, suggestion: "v0.1.7" }, changes: 4 },
   {
     name: "held",
-    live: { ...LIVE, gate: { allowed: false, reason: "Production still takes v0.1.5." } },
+    live: {
+      ...LIVE,
+      next: {
+        ...readyNext,
+        word: "held",
+        line: "Production still takes v0.1.5.",
+        may: [{ act: "review_release", not: "held" }],
+      },
+    },
   },
   {
     name: "others",
     live: {
       ...LIVE,
-      permission: { allowed: false, reason: "Only an owner or an admin can release Tea Shop." },
+      mayRelease: false,
+      next: {
+        ...readyNext,
+        line: "Only an owner or an admin can release Tea Shop.",
+        may: [{ act: "review_release", not: "not_releaser" }],
+      },
     },
   },
   { name: "watching", watching: true },
   { name: "reading", unread: true },
-  { name: "started", releases: RELEASED, live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 } },
+  { name: "started", releases: RELEASED, live: ON_ITS_WAY },
   {
     name: "building",
     releases: RELEASED,
-    live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 },
+    live: ON_ITS_WAY,
     steps: stepsAt("build"),
   },
   {
     name: "checking",
     releases: RELEASED,
-    live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 },
+    live: ON_ITS_WAY,
     steps: stepsAt("check"),
   },
   { name: "live", releases: RELEASED, ended: ended("live"), live: NOTHING_WAITS },

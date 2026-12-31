@@ -5,9 +5,11 @@
 import {
   releaseEndedWords,
   releaseLiveAt,
+  releaseOpen,
   type ReleaseEndedEvent,
   type ReleaseStandingWord,
 } from "@t3tools/client-runtime/zerops";
+import { releaseAct } from "@t3tools/client-runtime/zerops/appOffers";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   ProcessPerson,
@@ -20,6 +22,7 @@ import {
 
 import { notNowWords } from "../../ask/ask.logic";
 import { countWords } from "@t3tools/shared/listWords";
+import type { HqReleaseNext } from "@t3tools/shared/hqStream";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
 
 /** "Release v0.1.6 to production". */
@@ -43,43 +46,16 @@ export const RELEASE_OFFER_WORDS = {
   reviewTip: "Opens the release; nothing goes out yet.",
 } as const;
 
-/**
- * What the card reads of HQ's word on the next release: whether it is open, and whether it is this
- * person's. One that Production's deploy key alone holds stays theirs, and says what it waits for.
- */
-export function releaseAskSays(
-  release: {
-    readonly offered: boolean;
-    readonly mayRelease: boolean;
-    readonly says: string | null;
-    readonly keyless?: true | undefined;
-  },
-  open: boolean,
-): Pick<ReleaseOfferLive, "permission"> & { readonly gate: NonNullable<ReleaseOfferLive["gate"]> } {
-  return release.keyless === true
-    ? {
-        gate: { allowed: false, ...(release.says === null ? {} : { reason: release.says }) },
-        permission: { allowed: release.mayRelease },
-      }
-    : { gate: { allowed: open }, permission: { allowed: release.offered } };
-}
-
-/** The live release offer as the card reads it from the application's flow. */
+/** What the application offers now, beside what the Mate asked for. */
 export interface ReleaseOfferLive {
   /** The recipe's `main` HQ's offer was read at; `undefined` while it is not read. */
   readonly head: string | undefined;
   /** The release name HQ suggests now; empty while HQ has not offered. */
   readonly suggestion: string;
-  /** Whether Release is offered now, and why not where it is not. */
-  readonly gate: { readonly allowed: boolean; readonly reason?: string } | undefined;
-  /** HQ's offer of the release to the viewer; `undefined` while HQ has not said. */
-  readonly permission: { readonly allowed: boolean; readonly reason?: string } | undefined;
-  /** The release on its way to production now: as the application's flow reads it. */
-  readonly inFlight: string | undefined;
-  /** How many changes wait for production, where HQ counted them. */
-  readonly waiting: number | undefined;
-  /** Production is a Git repository: a merger releases it, not someone with access to production. */
-  readonly git: boolean;
+  /** HQ's one answer of the next release: the door the card may open now, and why not. */
+  readonly next: HqReleaseNext | undefined;
+  /** The reader may release this application, whatever holds the next one. */
+  readonly mayRelease: boolean;
 }
 
 /**
@@ -119,15 +95,16 @@ export interface ReleaseOfferView {
   readonly blocked: string | undefined;
   /** Whether a failed card offers *Review release* again. */
   readonly again: boolean;
+  /** Its press makes the application's first Production (Put live), not a further release. */
+  readonly first: boolean;
 }
 
 /**
  * The release card from its sources. Not now, as HQ records it, is its last word. Else a release
- * made after the Mate asked speaks first: live (done), on its way (working), or not live with the
- * cause the flow knows (failed, *Review release* again). Else replaced where a newer ask stands in the
- * conversation or nothing waits any more; someone else's where HQ does not offer the viewer the
- * release; reading, with no press and no line, while HQ has not answered what it needs to know
- * any of these; else waiting, naming the live offer's release where `main` moved on.
+ * made after the Mate asked speaks first, as HQ's record of it stands: live, on its way, not live
+ * with the cause it gives, or not known. Else replaced where a newer ask stands in the conversation
+ * or nothing waits any more. Else the next release's own answer (`next`) opens the card's press,
+ * holds it with its reason, or leaves it to somebody else; reading while HQ has not said.
  */
 export function releaseOfferView(input: {
   readonly params: { readonly head: string; readonly suggestion: string };
@@ -165,9 +142,13 @@ export function releaseOfferView(input: {
     collapsed: false,
     blocked: undefined,
     again: false,
+    first: false,
     ...more,
   });
-  const mayReview = live?.permission?.allowed !== false;
+  const next = live?.next;
+  const theirs = live?.mayRelease === true;
+  const review = theirs && releaseAct(next, "review_release").allowed;
+  const first = theirs && !review && releaseAct(next, "put_live").allowed;
   // Until HQ answers, the card cannot know it ended: it says nothing rather than wait.
   if (!input.decisionKnown) return view({ kind: "reading" });
   // Said without the releases: the card stops reading them once the person put it off.
@@ -204,25 +185,26 @@ export function releaseOfferView(input: {
         { kind: "done", words: `Released as ${went.tag} · deploy status unknown` },
         { suggestion: went.tag },
       );
-    // The newest release with no end yet is on its way where HQ's rollout says so, else not known
-    // yet; an earlier one production moved past.
-    if (went.tag === input.releases[0]?.tag && live?.inFlight !== went.tag)
-      return view({ kind: "reading" });
-    return went.tag === input.releases[0]?.tag
+    // The newest release with no end yet is on its way where HQ says so, else not read yet; an
+    // earlier one production moved past.
+    if (went.tag !== input.releases[0]?.tag)
+      return view({ kind: "done", words: `Released as ${went.tag}` }, { suggestion: went.tag });
+    const moves = went.standing !== undefined && releaseOpen(went.standing);
+    return moves || next?.inFlight === went.tag
       ? view({ kind: "working" }, { suggestion: went.tag })
-      : view({ kind: "done", words: `Released as ${went.tag}` }, { suggestion: went.tag });
+      : view({ kind: "reading" });
   }
-  if (
-    live?.inFlight !== undefined &&
-    !input.releases.some((release) => release.tag === live.inFlight)
-  )
-    return view({ kind: "working" }, { suggestion: live.inFlight });
+  const moving = next?.inFlight;
+  if (moving != null && !input.releases.some((release) => release.tag === moving))
+    return view({ kind: "working" }, { suggestion: moving });
+  // A first Put live runs before its release has a tag.
+  if (next?.word === "first_making") return view({ kind: "working" });
   const failed = after.at(-1);
   if (failed !== undefined) {
     const outcome = endOf(failed.tag);
     return view(
       { kind: "failed", cause: outcome?.cause, stillRuns: outcome?.stillRuns },
-      { again: mayReview && live?.gate?.allowed === true, suggestion: failed.tag },
+      { again: review, suggestion: failed.tag },
     );
   }
   if (input.newerAsk)
@@ -230,18 +212,17 @@ export function releaseOfferView(input: {
       { kind: "replaced", words: "Other changes merged: see the newer ask" },
       { collapsed: true, suggestion: params.suggestion },
     );
-  if (live?.gate !== undefined && live.waiting === 0 && !live.gate.allowed)
+  if (live === undefined || next === undefined) return view({ kind: "reading" });
+  if (review || first) return view({ kind: "waiting" }, { first });
+  if (next.word === "reading") return view({ kind: "reading" });
+  if (next.word === "nothing" || next.word === "nothing_here")
     return view(
       { kind: "replaced", words: "Nothing waits for production any more" },
       { collapsed: true, suggestion: params.suggestion },
     );
   // Its first step names whom it waits on, as the release's sheet does (`releaseOfferProcess`).
-  if (live?.permission?.allowed === false) return view({ kind: "othersToAnswer" });
-  if (live === undefined || live.gate === undefined) return view({ kind: "reading" });
-  const blocked = live.gate.allowed
-    ? undefined
-    : (live.gate.reason ?? "Release is not offered now.");
-  return view({ kind: "waiting" }, { blocked });
+  if (!live.mayRelease) return view({ kind: "othersToAnswer" });
+  return view({ kind: "waiting" }, { blocked: next.line });
 }
 
 /**
