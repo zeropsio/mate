@@ -1,5 +1,6 @@
 /**
- * codexGateHook — a gated Codex thread's refusals, told to its model.
+ * codexGateHook — what a gated Codex thread's model is told by the Mate: the
+ * gate's refusals, and the thread's own word as its session starts.
  *
  * Codex's answer to an approval request carries a decision only. Its
  * `PermissionRequest` hook runs before that request and carries words: a
@@ -8,6 +9,9 @@
  * call the gate allows gets no answer here, and neither does one the hook
  * could not ask about: Codex then sends its approval request, where the gate
  * decides. The hook therefore only refuses, and never lets a call through.
+ *
+ * Its `SessionStart` hook asks at the same port as the session starts, goes
+ * on, or once Codex summed its talk up, and its answer joins the talk there.
  *
  * Codex runs a hook only when its config names the hook's hash as trusted.
  * This names the hash of this one command, so no hook of the project's or the
@@ -24,6 +28,8 @@ import { utf8ToBytes } from "@noble/hashes/utils";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 
+import type { ThreadSessionStart, ThreadToolProfile } from "./threadToolPolicy.ts";
+
 /** What a `PermissionRequest` hook reads of a call: the fields the gate needs. */
 export interface CodexPermissionAsk {
   /** `Bash` or `apply_patch`; anything else is a tool the gate does not judge here. */
@@ -33,8 +39,8 @@ export interface CodexPermissionAsk {
   readonly cwd: string;
 }
 
-/** Codex's config for one trusted hook, laid into a thread's `config`. */
-export type CodexHookConfig = Pick<ReturnType<typeof codexPermissionHook>, "hooks">;
+/** Codex's config for the thread's trusted hooks, laid into its `config`. */
+export type CodexHookConfig = ReturnType<typeof codexThreadHooks>;
 
 /** Codex's own default, stated since the trusted hash covers it. */
 const HOOK_TIMEOUT_SECONDS = 600;
@@ -52,56 +58,97 @@ const HOOK_SOURCE = [
   `let said="";s.on("data",(d)=>{said+=d;if(said.endsWith("\\n"))process.stdout.write(said,()=>process.exit(0));});`,
 ].join("");
 
-/** The config that runs `command` at every permission request, trusted by its hash. */
-export const codexPermissionHook = (command: string) => {
+/** The hooks a thread runs: Codex's name for each event in its config, and in the hash it trusts. */
+const EVENTS = { PermissionRequest: "permission_request", SessionStart: "session_start" } as const;
+
+/** The config that runs `command` at each of those events, trusted by its hash. */
+export const codexThreadHooks = (command: string) => {
   const handler = { async: false, command, timeout: HOOK_TIMEOUT_SECONDS, type: "command" };
   const group = { hooks: [handler], matcher: "*" };
   // Codex hashes the hook as compact JSON with its keys sorted, which these literals are.
-  const identity = JSON.stringify({ event_name: "permission_request", ...group });
-  const hash = Hex.encode(sha256(utf8ToBytes(identity)));
+  const trusted = Object.values(EVENTS).map((event_name) => {
+    const identity = JSON.stringify({ event_name, ...group });
+    const hash = Hex.encode(sha256(utf8ToBytes(identity)));
+    return [
+      `/<session-flags>/config.toml:${event_name}:0:0`,
+      { trusted_hash: `sha256:${hash}` },
+    ] as const;
+  });
   return {
     hooks: {
       PermissionRequest: [group],
-      state: {
-        "/<session-flags>/config.toml:permission_request:0:0": { trusted_hash: `sha256:${hash}` },
-      },
+      SessionStart: [group],
+      state: Object.fromEntries(trusted),
     },
   };
 };
 
-const askOf = (line: string): CodexPermissionAsk | undefined => {
+/** What the hook's process passed on, as far as it is read here. */
+interface HookInput {
+  readonly hook_event_name?: unknown;
+  readonly source?: unknown;
+  readonly tool_name?: unknown;
+  readonly tool_input?: { readonly command?: unknown };
+  readonly cwd?: unknown;
+}
+
+const inputOf = (line: string): HookInput => {
   try {
-    const asked = JSON.parse(line) as {
-      readonly tool_name?: unknown;
-      readonly tool_input?: { readonly command?: unknown };
-      readonly cwd?: unknown;
-    };
-    const command = asked.tool_input?.command;
-    return typeof asked.tool_name === "string" &&
-      typeof command === "string" &&
-      typeof asked.cwd === "string"
-      ? { tool: asked.tool_name, command, cwd: asked.cwd }
-      : undefined;
+    return (JSON.parse(line) ?? {}) as HookInput;
   } catch {
-    return undefined;
+    return {};
   }
 };
 
-/** The hook's answer: a denial in `refusal`'s words, or an empty line for no answer. */
-export const codexHookAnswer = (
-  line: string,
-  refusal: (ask: CodexPermissionAsk) => Effect.Effect<string | undefined>,
-): Effect.Effect<string> => {
-  const ask = askOf(line);
+const askOf = (asked: HookInput): CodexPermissionAsk | undefined => {
+  const command = asked.tool_input?.command;
+  return typeof asked.tool_name === "string" &&
+    typeof command === "string" &&
+    typeof asked.cwd === "string"
+    ? { tool: asked.tool_name, command, cwd: asked.cwd }
+    : undefined;
+};
+
+const STARTS: ReadonlySet<unknown> = new Set<ThreadSessionStart>([
+  "startup",
+  "resume",
+  "compact",
+  "clear",
+]);
+const isStart = (source: unknown): source is ThreadSessionStart => STARTS.has(source);
+
+/** What the hooks answer with. */
+export interface CodexHookAnswers {
+  /** The gate's refusal of a call, or undefined when it allows it. */
+  readonly refusal: (ask: CodexPermissionAsk) => Effect.Effect<string | undefined>;
+  readonly onSessionStart?: ThreadToolProfile["onSessionStart"];
+}
+
+const output = (hookSpecificOutput: Record<string, unknown>) =>
+  JSON.stringify({ hookSpecificOutput });
+
+/**
+ * The hook's answer: a denial in the gate's words, what the thread is told as its session starts,
+ * or an empty line for no answer.
+ */
+export const codexHookAnswer = (line: string, answers: CodexHookAnswers): Effect.Effect<string> => {
+  const asked = inputOf(line);
+  if (asked.hook_event_name === "SessionStart") {
+    if (answers.onSessionStart === undefined || !isStart(asked.source)) return Effect.succeed("");
+    return Effect.map(answers.onSessionStart(asked.source), (additionalContext) =>
+      additionalContext === undefined
+        ? ""
+        : output({ hookEventName: "SessionStart", additionalContext }),
+    );
+  }
+  const ask = askOf(asked);
   if (ask === undefined) return Effect.succeed("");
-  return Effect.map(refusal(ask), (message) =>
+  return Effect.map(answers.refusal(ask), (message) =>
     message === undefined
       ? ""
-      : JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: "PermissionRequest",
-            decision: { behavior: "deny", message },
-          },
+      : output({
+          hookEventName: "PermissionRequest",
+          decision: { behavior: "deny", message },
         }),
   );
 };

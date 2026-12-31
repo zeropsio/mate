@@ -7,9 +7,8 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 
 import {
-  ClaudeThreadExtensionRegistry,
   claudeQueryOptionsPatch,
-  readClaudeThreadRegistries,
+  readClaudeThreadPolicies,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
@@ -103,11 +102,8 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
     review: answer("review"),
     finish: answer("finish"),
     memory: answer("memory"),
-    sessionStart: (member, event) =>
-      record(["sessionStart", member.handle, event.source]).pipe(
-        Effect.as(`seed for ${member.handle}`),
-      ),
-    postCompact: (member, summary) => record(["postCompact", member.handle, summary]),
+    sessionStart: (member, source) =>
+      record(["sessionStart", member.handle, source]).pipe(Effect.as(`seed for ${member.handle}`)),
     refused: (member, call) => record(["refused", member.handle, call]),
   });
 };
@@ -146,31 +142,20 @@ const withPolicy = <A>(
         ),
       ),
     );
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(ThreadToolPolicyRegistry.layer, ClaudeThreadExtensionRegistry.layer),
-    ),
-  );
+  }).pipe(Effect.provide(ThreadToolPolicyRegistry.layer));
 
 const setupFor = (threadId: ThreadId) =>
-  Effect.flatMap(readClaudeThreadRegistries, (registries) =>
-    resolveClaudeThreadSetup(registries, { threadId, instanceId: INSTANCE }),
+  Effect.flatMap(readClaudeThreadPolicies, (policies) =>
+    resolveClaudeThreadSetup(policies, { threadId, instanceId: INSTANCE }),
   );
 
-// witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | Option.isNone(member) ? undefined : extension(threadId), → Option.isSome(member) ? undefined : extension(threadId),
-it.effect(
-  "CM50: A person's thread in a Mate with a crew runs with no crew profile and no extension",
-  () =>
-    withPolicy(new Map([[CREW_THREAD, backend]]), () =>
-      Effect.gen(function* () {
-        expect(yield* setupFor(PERSON_THREAD)).toBeUndefined();
-        const registries = yield* readClaudeThreadRegistries;
-        const extensions = Option.getOrThrow(
-          yield* Option.getOrThrow(registries.extensions).current,
-        );
-        expect(yield* extensions.extensionFor(PERSON_THREAD)).toBeUndefined();
-      }),
-    ),
+// witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | ? undefined → ? ({} as ThreadToolProfile)
+it.effect("CM50: A person's thread in a Mate with a crew runs with no crew profile", () =>
+  withPolicy(new Map([[CREW_THREAD, backend]]), () =>
+    Effect.gen(function* () {
+      expect(yield* setupFor(PERSON_THREAD)).toBeUndefined();
+    }),
+  ),
 );
 
 // witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | : member.value.live → : member.value.stint > 0
@@ -237,11 +222,11 @@ it.effect("CM52: A crewmate is read-only unless it is a writer", () =>
 
 // witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | Option.filter((member) => member.live), → Option.filter((member) => member.stint > 0),
 it.effect(
-  "CM53: A crewmate's gate, tools and session events judge each call by the crewmate as it is then: a claim taken mid-session lets its verify run, and a stint retired mid-session runs nothing more and reaches no session event",
+  "CM53: A crewmate's gate, tools and what its session is told judge each call by the crewmate as it is then: a claim taken mid-session lets its verify run, and a stint retired mid-session runs nothing more and is told nothing more",
   () =>
     withPolicy(new Map([[CREW_THREAD, backend]]), ({ members, calls }) =>
       Effect.gen(function* () {
-        const { profile, extension } = (yield* setupFor(CREW_THREAD))!;
+        const { profile } = (yield* setupFor(CREW_THREAD))!;
         const verify = {
           toolName: "mcp__zerops__zerops_verify",
           input: { serviceHostname: "appdev" },
@@ -254,15 +239,10 @@ it.effect(
         yield* Ref.set(members, new Map([[CREW_THREAD, claimed]]));
         expect(yield* profile.decideTool(verify)).toEqual({ kind: "allow" });
         yield* report.run({ status: "progress", summary: "Menu drawn." });
-        const start = { sessionId: "s1", transcriptPath: "/home/zerops/.claude/s1.jsonl" };
-        expect(yield* extension!.onSessionStart({ ...start, source: "startup" })).toBe(
-          "seed for backend",
-        );
-        yield* extension!.onPostCompact({ summary: "Built the scores route." });
+        expect(yield* profile.onSessionStart!("startup")).toBe("seed for backend");
         const received = [
           ["report", "backend", { status: "progress", summary: "Menu drawn." }],
           ["sessionStart", "backend", "startup"],
-          ["postCompact", "backend", "Built the scores route."],
         ];
         const heard = Effect.map(Ref.get(calls), (all) =>
           all.filter(([method]) => method !== "refused"),
@@ -271,8 +251,7 @@ it.effect(
         yield* Ref.set(members, new Map([[CREW_THREAD, { ...claimed, live: false }]]));
         expect((yield* profile.decideTool(verify)).kind).toBe("deny");
         expect((yield* report.run({ status: "done", summary: "Done." })).isError).toBe(true);
-        expect(yield* extension!.onSessionStart({ ...start, source: "resume" })).toBeUndefined();
-        yield* extension!.onPostCompact({ summary: "Later." });
+        expect(yield* profile.onSessionStart!("resume")).toBeUndefined();
         expect(yield* heard).toEqual(received);
       }),
     ),
@@ -404,8 +383,8 @@ it.effect(
   () =>
     withPolicy(new Map([[CREW_THREAD, backend]]), ({ calls }) =>
       Effect.gen(function* () {
-        const registries = yield* readClaudeThreadRegistries;
-        const policy = Option.getOrThrow(yield* Option.getOrThrow(registries.policies).current);
+        const policies = yield* readClaudeThreadPolicies;
+        const policy = Option.getOrThrow(yield* Option.getOrThrow(policies).current);
         const personTools = yield* policy.toolsFor({
           threadId: PERSON_THREAD,
           instanceId: INSTANCE,

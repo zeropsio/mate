@@ -13,7 +13,6 @@ import * as Stream from "effect/Stream";
 import { ServerConfig } from "../../config.ts";
 import { makeClaudeAdapter } from "../../provider/Layers/ClaudeAdapter.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
-import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 
 /** The SDK's messages, handed to the adapter one at a time as the case pushes them. */
@@ -189,7 +188,6 @@ it.live(
           ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
           ServerSettingsService.layerTest(),
           ThreadToolPolicyRegistry.layer,
-          ClaudeThreadExtensionRegistry.layer,
         ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
       ),
     ),

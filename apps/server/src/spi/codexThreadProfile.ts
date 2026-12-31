@@ -6,7 +6,7 @@
  * it builds what the Codex driver runs that thread with. The gate is Codex's
  * own approval request: every command and file change it asks about is
  * answered by the profile's `decideTool`, whose refusal the model hears
- * through the thread's hook (`codexGateHook`). A read-only thread
+ * through the thread's hooks (`codexGateHook`). A read-only thread
  * runs in Codex's read-only sandbox and asks only for what that sandbox would
  * not hold, so its plain commands read without asking and can write nothing
  * (`codexThreadSetup`). zcp's MCP server starts behind the gate
@@ -30,7 +30,7 @@ import {
   type CodexPermissionAsk,
   codexGateHookCommand,
   codexHookAnswer,
-  codexPermissionHook,
+  codexThreadHooks,
 } from "./codexGateHook.ts";
 import { serveGatedMcp } from "./gatedMcpServer.ts";
 import { serveLoopbackLines } from "./loopbackLines.ts";
@@ -393,7 +393,7 @@ export function codexThreadSetup(
   zcp: Effect.Success<ReturnType<typeof serveGatedZcp>>,
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
-  hook?: CodexHookConfig,
+  hooks?: CodexHookConfig,
 ): CodexThreadSetup {
   const approvalPolicy = profile.readOnly ? "on-request" : "untrusted";
   return {
@@ -407,7 +407,7 @@ export function codexThreadSetup(
       config: {
         ...gatedZcpServer(zcp, profile.unlistedTools ?? []),
         ...(tools === undefined ? {} : unaskedMcpServer(tools)),
-        ...hook,
+        ...hooks,
         ...(profile.contextWindow === undefined
           ? {}
           : { model_auto_compact_token_limit: profile.contextWindow }),
@@ -480,11 +480,16 @@ export const codexThreadStart = (
     const served = profile?.tools ?? (yield* threadToolsFor(policies, thread));
     const tools =
       served.length === 0 ? undefined : yield* serveThreadTools(THREAD_TOOLS_SERVER, served);
-    const hook =
+    const hooks =
       profile &&
-      codexPermissionHook(
+      codexThreadHooks(
         codexGateHookCommand(
-          yield* serveLoopbackLines((line) => codexHookAnswer(line, codexGateRefusal(profile))),
+          yield* serveLoopbackLines((line) =>
+            codexHookAnswer(line, {
+              refusal: codexGateRefusal(profile),
+              onSessionStart: profile.onSessionStart,
+            }),
+          ),
         ),
       );
     const zcp = profile && (yield* serveGatedZcp(profile));
@@ -497,7 +502,7 @@ export const codexThreadStart = (
               zcp,
               guidance,
               tools,
-              hook,
+              hooks,
             )
           : undefined,
       tools:

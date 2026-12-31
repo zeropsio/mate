@@ -1,11 +1,10 @@
 /**
- * claudeThreadProfile — the Claude extension of the thread tool policy SPI.
+ * claudeThreadProfile — Claude's side of the thread tool policy SPI.
  *
  * The second of the two files the ported zone may import from `spi/`; like
- * `threadToolPolicy.ts` it imports nothing from `provider/**`. It holds what
- * only Claude has — settings, the SessionStart and PostCompact hooks — and,
- * from a thread's profile and extension, the options the Claude adapter
- * adds to its session. Codex gets its own extension file.
+ * `threadToolPolicy.ts` it imports nothing from `provider/**`. From a
+ * thread's profile it makes the options the Claude adapter adds to its
+ * session. Codex has a file of its own.
  *
  * @module claudeThreadProfile
  */
@@ -17,17 +16,15 @@ import type {
   McpSdkServerConfigWithInstance,
   SyncHookJSONOutput,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { ModelSelection, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
-import * as Context from "effect/Context";
+import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import {
   type InstallSlot,
-  makeInstallSlot,
   projectGuidanceFor,
+  type ThreadSessionStart,
   type ThreadTool,
   threadProfileFor,
   threadToolsFor,
@@ -37,70 +34,32 @@ import {
   type ToolDecision,
 } from "./threadToolPolicy.ts";
 
-export interface ClaudeThreadExtension {
-  readonly settings: { readonly autoMemoryEnabled: false; readonly disableAllHooks: false };
-  /** The returned text becomes the session's `additionalContext`. */
-  readonly onSessionStart: (event: {
-    readonly source: "startup" | "resume" | "compact" | "clear";
-    readonly sessionId: string;
-    readonly transcriptPath: string;
-  }) => Effect.Effect<string | undefined>;
-  readonly onPostCompact: (event: { readonly summary: string }) => Effect.Effect<void>;
-}
-
-export interface ClaudeThreadExtensions {
-  readonly extensionFor: (threadId: ThreadId) => Effect.Effect<ClaudeThreadExtension | undefined>;
-}
-
-export class ClaudeThreadExtensionRegistry extends Context.Service<
-  ClaudeThreadExtensionRegistry,
-  InstallSlot<ClaudeThreadExtensions>
->()("t3/spi/claudeThreadProfile/ClaudeThreadExtensionRegistry") {
-  static readonly layer = Layer.effect(
-    ClaudeThreadExtensionRegistry,
-    makeInstallSlot<ClaudeThreadExtensions>(),
-  );
-}
-
-/** Both registries as the adapter's context has them — either may be absent. */
-export interface ClaudeThreadRegistries {
-  readonly policies: Option.Option<InstallSlot<ThreadToolPolicy>>;
-  readonly extensions: Option.Option<InstallSlot<ClaudeThreadExtensions>>;
-}
+/** The policies as the adapter's context has them: they may be absent. */
+type ThreadPolicies = Option.Option<InstallSlot<ThreadToolPolicy>>;
 
 /**
  * Read once, when the adapter is built. Optional on purpose, so neither the
  * Claude driver's nor the replay's requirements change: without the
- * registries every thread simply has no profile.
+ * registry every thread simply has no profile.
  */
-export const readClaudeThreadRegistries: Effect.Effect<ClaudeThreadRegistries> = Effect.all({
-  policies: Effect.serviceOption(ThreadToolPolicyRegistry),
-  extensions: Effect.serviceOption(ClaudeThreadExtensionRegistry),
-});
+export const readClaudeThreadPolicies: Effect.Effect<ThreadPolicies> =
+  Effect.serviceOption(ThreadToolPolicyRegistry);
 
 export interface ClaudeThreadSetup {
   readonly profile: ThreadToolProfile;
-  readonly extension: ClaudeThreadExtension | undefined;
   /** The project's AGENTS.md with zcp's rules in it, for a thread below the project's root. */
   readonly guidance: string | undefined;
 }
 
 /** What a session starts with: nothing unless the thread has a profile. */
 export const resolveClaudeThreadSetup = (
-  registries: ClaudeThreadRegistries,
+  policies: ThreadPolicies,
   thread: Parameters<ThreadToolPolicy["profileFor"]>[0],
 ): Effect.Effect<ClaudeThreadSetup | undefined> =>
   Effect.gen(function* () {
-    const profile = yield* threadProfileFor(registries.policies, thread);
+    const profile = yield* threadProfileFor(policies, thread);
     if (profile === undefined) return undefined;
-    const extensions = Option.isSome(registries.extensions)
-      ? yield* registries.extensions.value.current
-      : Option.none<ClaudeThreadExtensions>();
-    const extension = Option.isSome(extensions)
-      ? yield* extensions.value.extensionFor(thread.threadId)
-      : undefined;
-    const guidance = yield* projectGuidanceFor(profile, { rules: true });
-    return { profile, extension, guidance };
+    return { profile, guidance: yield* projectGuidanceFor(profile, { rules: true }) };
   });
 
 /**
@@ -132,11 +91,11 @@ export function claudeProfileModelSelection(
  * same conversation.
  */
 export const claudeTurnModelSelection = (
-  registries: ClaudeThreadRegistries,
+  policies: ThreadPolicies,
   thread: Parameters<ThreadToolPolicy["profileFor"]>[0],
   selection: ModelSelection | undefined,
 ): Effect.Effect<ModelSelection | undefined> =>
-  Effect.map(threadProfileFor(registries.policies, thread), (profile) =>
+  Effect.map(threadProfileFor(policies, thread), (profile) =>
     claudeProfileModelSelection(profile, thread.instanceId, selection),
   );
 
@@ -264,14 +223,14 @@ const crewToolServer = (
  * tools; none for a profiled thread, whose patch carries its own.
  */
 export const claudeThreadToolServers = (
-  registries: ClaudeThreadRegistries,
+  policies: ThreadPolicies,
   setup: ClaudeThreadSetup | undefined,
   thread: Parameters<ThreadToolPolicy["toolsFor"]>[0],
   runPromise: RunPromise,
 ): Effect.Effect<Record<string, McpSdkServerConfigWithInstance>> =>
   setup !== undefined
     ? Effect.succeed({})
-    : Effect.map(threadToolsFor(registries.policies, thread), (tools) =>
+    : Effect.map(threadToolsFor(policies, thread), (tools) =>
         tools.length === 0 ? {} : { crew: crewToolServer(tools, runPromise) },
       );
 
@@ -279,33 +238,28 @@ export const claudeThreadToolServers = (
 export type ClaudeSessionStart = "startup" | "resume";
 
 /**
- * The extension's session events. The CLI runs a process's own startup or
+ * The hooks that tell the session what its thread is told. The CLI runs a process's own startup or
  * resume SessionStart before the SDK has registered any callback (measured
  * on CLI 2.1.283 with SDK 0.3.276: the callback never runs, while a
- * settings hook does), so that start reaches the extension with the
+ * settings hook does), so that start is told with the
  * process's first prompt instead, and its context rides on that prompt.
  * Whichever of that start's two arrivals comes first wins; the other adds
  * nothing. Compaction and `/clear` happen mid-session and arrive through
  * SessionStart itself (`scripts/tryAgents.ts` asks it of the newest Claude
- * Code every night); a fork resumes a transcript, so it reaches the extension
- * as a resume. A failing extension adds no context and the session goes on.
+ * Code every night); a fork resumes a transcript, so it is told as a resume.
+ * One that fails adds no context and the session goes on.
  */
-const extensionHooks = (
-  extension: ClaudeThreadExtension,
+const sessionHooks = (
+  onSessionStart: NonNullable<ThreadToolProfile["onSessionStart"]>,
   runPromise: RunPromise,
   start: ClaudeSessionStart,
 ): Partial<Record<HookEvent, Array<HookCallbackMatcher>>> => {
   let started = false;
-  const sessionStarted = (
-    event: Parameters<ClaudeThreadExtension["onSessionStart"]>[0],
-    hookEventName: "SessionStart" | "UserPromptSubmit",
-  ) =>
+  const told = (source: ThreadSessionStart, hookEventName: "SessionStart" | "UserPromptSubmit") =>
     runPromise(
-      extension.onSessionStart(event).pipe(
+      onSessionStart(source).pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("claude.thread-extension.session-start-failed", { cause }).pipe(
-            Effect.as(undefined),
-          ),
+          Effect.logWarning("claude.session-start-failed", { cause }).pipe(Effect.as(undefined)),
         ),
         Effect.map((additionalContext): SyncHookJSONOutput =>
           additionalContext === undefined
@@ -321,48 +275,30 @@ const extensionHooks = (
       if (started) return Promise.resolve({});
       started = true;
     }
-    return sessionStarted(
-      { source, sessionId: input.session_id, transcriptPath: input.transcript_path },
-      "SessionStart",
-    );
+    return told(source, "SessionStart");
   };
   const prompt: HookCallback = (input) => {
     if (input.hook_event_name !== "UserPromptSubmit" || started) return Promise.resolve({});
     started = true;
-    return sessionStarted(
-      { source: start, sessionId: input.session_id, transcriptPath: input.transcript_path },
-      "UserPromptSubmit",
-    );
+    return told(start, "UserPromptSubmit");
   };
-  const postCompact: HookCallback = (input) =>
-    input.hook_event_name !== "PostCompact"
-      ? Promise.resolve({})
-      : runPromise(
-          extension.onPostCompact({ summary: input.compact_summary }).pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("claude.thread-extension.post-compact-failed", { cause }),
-            ),
-            Effect.as({}),
-          ),
-        );
-  return {
-    SessionStart: matchers(sessionStart),
-    UserPromptSubmit: matchers(prompt),
-    PostCompact: matchers(postCompact),
-  };
+  return { SessionStart: matchers(sessionStart), UserPromptSubmit: matchers(prompt) };
 };
+
+/** A gated thread keeps its own memory, and its hooks run whatever the person's settings say. */
+const GATED_SETTINGS = { autoMemoryEnabled: false, disableAllHooks: false } as const;
 
 /**
  * A profiled thread's contribution to the adapter's options: the project's
  * guidance and the session context to append, its settings, the hooks that
- * decide every tool call and carry the extension's session events, its in-process tools and its
+ * decide every tool call and tell the session what its thread is told, its in-process tools and its
  * spend cap. `applyClaudeQueryOptionsPatch` folds it into the adapter's own
  * options. Every callback resolves — a failing or silent `decideTool`
- * becomes a deny, a failing extension adds nothing — so no hook ever
+ * becomes a deny, a failing `onSessionStart` adds nothing — so no hook ever
  * rejects into the CLI.
  */
 export function claudeQueryOptionsPatch(
-  { profile, extension, guidance }: ClaudeThreadSetup,
+  { profile, guidance }: ClaudeThreadSetup,
   runPromise: RunPromise,
   start: ClaudeSessionStart,
 ): Partial<ClaudeQueryOptions> {
@@ -388,7 +324,7 @@ export function claudeQueryOptionsPatch(
         );
   const hooks: Partial<Record<HookEvent, Array<HookCallbackMatcher>>> = {
     PreToolUse: matchers(preToolUse),
-    ...(extension ? extensionHooks(extension, runPromise, start) : {}),
+    ...(profile.onSessionStart ? sessionHooks(profile.onSessionStart, runPromise, start) : {}),
   };
   return {
     systemPrompt: {
@@ -397,7 +333,7 @@ export function claudeQueryOptionsPatch(
       append: [guidance, profile.sessionContext].filter((part) => part !== undefined).join("\n\n"),
     },
     settings: {
-      ...extension?.settings,
+      ...GATED_SETTINGS,
       ...(profile.contextWindow === undefined ? {} : { autoCompactWindow: profile.contextWindow }),
     },
     hooks,

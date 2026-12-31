@@ -79,7 +79,7 @@ const askTheTalk = Effect.fn("askTheTalk")(function* (program: AgentProgram, mat
 
   yield* ask(
     "after a resume",
-    `A session closed and opened again holds the talk so far and the crew's instructions${claude ? ", and the crew's word at the resume" : ""}.`,
+    "A session hears the crew's word as it starts; closed and opened again it holds the talk so far, the crew's instructions and the crew's word at the resume.",
     Effect.gen(function* () {
       const first = yield* mate.open("resumed", "writer");
       const before = yield* first.ask([]);
@@ -87,17 +87,21 @@ const askTheTalk = Effect.fn("askTheTalk")(function* (program: AgentProgram, mat
       const again = yield* mate.open("resumed", "writer", cursor);
       const after = yield* again.ask([]);
       yield* again.close;
+      const atStart = missing(before.requests.at(-1), {
+        "the crew's word at the start": crewWordAt("startup"),
+      });
+      if (atStart !== undefined) return atStart;
       return missing(after.requests.at(-1), {
         "the earlier message": before.marker,
         "the crew's instructions": instructionsOf(again.profile),
-        ...(claude ? { "the crew's word at the resume": crewWordAt("resume") } : {}),
+        "the crew's word at the resume": crewWordAt("resume"),
       });
     }),
   );
 
   yield* ask(
     "after a compaction",
-    `A talk that outgrew the crew's window goes on with the summary and the crew's instructions${claude ? ", and the crew's word at the compaction" : ""}.`,
+    "A talk that outgrew the crew's window goes on with the summary, the crew's instructions and the crew's word at the compaction.",
     Effect.gen(function* () {
       const writer = yield* mate.open("compacted", "writer");
       // Claude Code sums up nothing while the talk is only its newest messages.
@@ -109,7 +113,7 @@ const askTheTalk = Effect.fn("askTheTalk")(function* (program: AgentProgram, mat
       return missing(after.requests.at(-1), {
         "the summary": SUMMARY,
         "the crew's instructions": instructionsOf(writer.profile),
-        ...(claude ? { "the crew's word at the compaction": crewWordAt("compact") } : {}),
+        "the crew's word at the compaction": crewWordAt("compact"),
       });
     }),
   );

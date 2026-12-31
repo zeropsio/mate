@@ -29,7 +29,6 @@ import manifest from "../../src/provider/model-manifest.json" with { type: "json
 import type { ProviderAdapterError } from "../../src/provider/Errors.ts";
 import type { ProviderAdapterShape } from "../../src/provider/Services/ProviderAdapter.ts";
 import { ServerSettingsService } from "../../src/serverSettings.ts";
-import { ClaudeThreadExtensionRegistry } from "../../src/spi/claudeThreadProfile.ts";
 import {
   type ThreadProfileSupport,
   type ThreadToolProfile,
@@ -193,7 +192,7 @@ const modelOf = (program: AgentProgram, binaryPath: string, codexHome: string): 
   return model;
 };
 
-/** The words the crew gives a session of Claude Code's when it starts, resumes or compacts. */
+/** The words the crew gives a session as it starts, resumes or compacts. */
 export const crewWordAt = (source: string) => `CREW-WORD-AT-${source.toUpperCase()}`;
 
 /**
@@ -277,8 +276,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
       review: notAsked,
       finish: notAsked,
       memory: notAsked,
-      sessionStart: (_member, { source }) => Effect.succeed(crewWordAt(source)),
-      postCompact: () => Effect.void,
+      sessionStart: (_member, source) => Effect.succeed(crewWordAt(source)),
       refused: () => Effect.void,
     }),
     Layer.succeed(CrewMateHost, { steer: notAsked }),
@@ -288,7 +286,6 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
       ServerConfig.layerTest(folders.www, folders.state),
       ServerSettingsService.layerTest(),
       ThreadToolPolicyRegistry.layer,
-      ClaudeThreadExtensionRegistry.layer,
       crew,
     ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );

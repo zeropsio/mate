@@ -53,7 +53,7 @@ import {
   claudeQueryOptionsPatch,
   claudeThreadToolServers,
   claudeTurnModelSelection,
-  readClaudeThreadRegistries,
+  readClaudeThreadPolicies,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
 import {
@@ -211,7 +211,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const unreadOf = yield* makeUnreadMessages(serverConfig.stateDir);
   const readPersona = yield* makePersonaReader(yield* ServerSettingsService);
   const crypto = yield* SecureRandom.SecureRandom;
-  const threadRegistries = yield* readClaudeThreadRegistries;
+  const threadPolicies = yield* readClaudeThreadPolicies;
   // Where designs run, a helper's write over a person's change since it read the page is refused.
   const designWrites = yield* Effect.serviceOption(DesignWriteGuard);
   // Where designs run, the files a call writes are told from their first letters.
@@ -373,7 +373,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
       // A thread with a tool profile runs gated; every other thread gets
       // exactly the options below.
-      const threadSetup = yield* resolveClaudeThreadSetup(threadRegistries, {
+      const threadSetup = yield* resolveClaudeThreadSetup(threadPolicies, {
         threadId,
         instanceId: boundInstanceId,
         ...(input.cwd ? { cwd: input.cwd } : {}),
@@ -559,7 +559,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           )
         : baseQueryOptions;
       const threadTools = yield* claudeThreadToolServers(
-        threadRegistries,
+        threadPolicies,
         threadSetup,
         { threadId, instanceId: boundInstanceId },
         runPromise,
@@ -837,7 +837,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     context.stderrTail.reset();
     const modelCatalog = yield* modelCatalogEffect;
     const selectedModel = yield* claudeTurnModelSelection(
-      threadRegistries,
+      threadPolicies,
       {
         threadId: input.threadId,
         instanceId: boundInstanceId,

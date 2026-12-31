@@ -22,7 +22,7 @@ import {
   claudeQueryOptionsPatch,
   resolveClaudeThreadSetup,
 } from "../../../spi/claudeThreadProfile.ts";
-import { codexHookAnswer, codexPermissionHook } from "../../../spi/codexGateHook.ts";
+import { codexHookAnswer, codexThreadHooks } from "../../../spi/codexGateHook.ts";
 import {
   type CodexFileChange,
   codexGateRefusal,
@@ -708,11 +708,11 @@ it.effect(
       for (const [tool_name, command, expected] of rows) {
         const answer = yield* codexHookAnswer(
           JSON.stringify({ tool_name, tool_input: { command }, cwd: CWD }),
-          codexGateRefusal(profile),
+          { refusal: codexGateRefusal(profile) },
         );
         expect(answer === "" ? undefined : JSON.parse(answer)).toEqual(expected);
       }
-      expect(yield* codexHookAnswer("not JSON", codexGateRefusal(profile))).toBe("");
+      expect(yield* codexHookAnswer("not JSON", { refusal: codexGateRefusal(profile) })).toBe("");
       const moved = yield* codexHookAnswer(
         JSON.stringify({
           tool_name: "apply_patch",
@@ -722,7 +722,7 @@ it.effect(
           },
           cwd: CWD,
         }),
-        codexGateRefusal(profile),
+        { refusal: codexGateRefusal(profile) },
       );
       expect(JSON.parse(moved)).toEqual(
         denied("Write /var/www/.crew/backend/../b.ts is outside your copy"),
@@ -731,21 +731,46 @@ it.effect(
 );
 
 // witness: apps/server/src/spi/codexGateHook.ts | const HOOK_TIMEOUT_SECONDS = 600; → const HOOK_TIMEOUT_SECONDS = 60;
-it("CD-CODEXHOOK: A crewmate's Codex thread carries its one hook together with the hash Codex 0.180.0 itself wrote when a person trusted that hook; breaks: Codex skips the hook, and no refusal reaches the model with its reason", () => {
-  expect(codexPermissionHook("/tmp/cxt/hookp.sh").hooks.state).toEqual({
+it("CD-CODEXHOOK: A crewmate's Codex thread carries its hooks together with the hash of each, for a refusal the one Codex 0.180.0 itself wrote when a person trusted that hook; breaks: Codex skips the hook, and no refusal reaches the model with its reason", () => {
+  expect(codexThreadHooks("/tmp/cxt/hookp.sh").hooks.state).toMatchObject({
     "/<session-flags>/config.toml:permission_request:0:0": {
       trusted_hash: "sha256:5dbffa5203094a8672ab514aeb5ef0ecd92c4bb692d31328a07d5d87e52e20d7",
     },
   });
-  const hook = codexPermissionHook("/tmp/cxt/hookp.sh");
+  const hooks = codexThreadHooks("/tmp/cxt/hookp.sh");
   expect(
-    codexThreadSetup(PROFILE, ignoreWords, ZCP, undefined, undefined, hook).thread.config,
+    codexThreadSetup(PROFILE, ignoreWords, ZCP, undefined, undefined, hooks).thread.config,
   ).toEqual({
     ...ZCP_GATED,
     model_auto_compact_token_limit: PROFILE.contextWindow,
-    ...hook,
+    ...hooks,
   });
 });
+
+// witness: apps/server/src/spi/codexGateHook.ts | asked.hook_event_name === "SessionStart" → asked.hook_event_name === "SessionEnd"
+it.effect(
+  "CD-CODEXSTART: A crewmate on Codex hears what the crew tells it as its session starts, goes on and once its talk was summed up, as one on Claude does, and nothing when the crew has nothing to say; breaks: Codex sums a long piece up, and its crewmate looks its own piece and notes up again",
+  () =>
+    Effect.gen(function* () {
+      const heard = (line: Record<string, unknown>, onSessionStart?: (source: string) => string) =>
+        codexHookAnswer(JSON.stringify({ hook_event_name: "SessionStart", ...line }), {
+          refusal: () => Effect.succeed("refused"),
+          onSessionStart: (source) => Effect.succeed(onSessionStart?.(source)),
+        });
+      for (const source of ["startup", "resume", "compact"]) {
+        expect(yield* heard({ source }, (at) => `your piece, at ${at}`)).toBe(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: "SessionStart",
+              additionalContext: `your piece, at ${source}`,
+            },
+          }),
+        );
+      }
+      expect(yield* heard({ source: "compact" })).toBe("");
+      expect(yield* heard({ source: "unheard of" }, () => "said")).toBe("");
+    }),
+);
 
 const CODEX_THREAD = {
   threadId: ThreadId.make("crew-thread"),
@@ -803,7 +828,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/spi/claudeThreadProfile.ts | const guidance = yield* projectGuidanceFor(profile, { rules: true }); → const guidance = undefined;
+// witness: apps/server/src/spi/claudeThreadProfile.ts | projectGuidanceFor(profile, { rules: true }) → projectGuidanceFor(profile, { rules: false })
 it.effect(
   "CD-CLAUDEGUIDE: A Claude crewmate in its own lane starts with the project's AGENTS.md, zcp's rules in the place of the line that points at them, before the crew's context; at the project root, where Claude reads the file itself, it starts with only the crew's context; the rules' imports, whose paths lead nowhere from the lane, are left out; breaks: a Claude crew writer works without the person's instructions and zcp's rules, or starts with a failed read",
   () =>
@@ -835,10 +860,7 @@ it.effect(
             Effect.succeed({ ...PROFILE, ...(projectRoot === undefined ? {} : { projectRoot }) }),
           toolsFor: () => Effect.succeed([]),
         });
-        const setup = yield* resolveClaudeThreadSetup(
-          { policies: Option.some(slot), extensions: Option.none() },
-          CODEX_THREAD,
-        );
+        const setup = yield* resolveClaudeThreadSetup(Option.some(slot), CODEX_THREAD);
         expect(
           claudeQueryOptionsPatch(setup!, Effect.runPromise, "startup").systemPrompt,
         ).toStrictEqual({ type: "preset", preset: "claude_code", append: expected });
@@ -853,21 +875,21 @@ it("CD-CREWWINDOW: A crewmate whose crew names no window compacts where its Mate
   const windows = [unnamed, PROFILE].map((profile) => ({
     claude: applyClaudeQueryOptionsPatch(
       mate,
-      claudeQueryOptionsPatch(
-        { profile, extension: undefined, guidance: undefined },
-        Effect.runPromise,
-        "startup",
-      ),
+      claudeQueryOptionsPatch({ profile, guidance: undefined }, Effect.runPromise, "startup"),
     ).settings,
     codex: codexThreadSetup(profile, ignoreWords, ZCP).thread.config,
   }));
   expect(windows).toEqual([
     {
-      claude: { autoCompactWindow: 400_000 },
+      claude: { autoMemoryEnabled: false, disableAllHooks: false, autoCompactWindow: 400_000 },
       codex: ZCP_GATED,
     },
     {
-      claude: { autoCompactWindow: contextWindow },
+      claude: {
+        autoMemoryEnabled: false,
+        disableAllHooks: false,
+        autoCompactWindow: contextWindow,
+      },
       codex: {
         ...ZCP_GATED,
         model_auto_compact_token_limit: contextWindow,

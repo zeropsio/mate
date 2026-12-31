@@ -28,7 +28,6 @@ import {
 import type { ClaudeAdapterShape } from "../../provider/Services/ClaudeAdapter.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { PLAN_IS_EMPTY, PLAN_IS_SEEN } from "../../provider/proposedPlan.ts";
-import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { makeTranslator, type BridgeInput } from "../bridge/translate.ts";
 import { makeToCore } from "./toCore.ts";
@@ -108,7 +107,6 @@ const adapterLayer = Layer.mergeAll(
   ServerConfig.layerTest(NodeOS.tmpdir(), { prefix: "claude-steer-" }),
   ServerSettingsService.layerTest(),
   ThreadToolPolicyRegistry.layer,
-  ClaudeThreadExtensionRegistry.layer,
 ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 /** What the adapter tells, and a `tell` that hands it the CLI's words and answers once it handled them. */
 const listening = Effect.fn(function* (

@@ -1,11 +1,11 @@
 /**
  * CrewThreadPolicy — the crew's answer to the provider SPI (ARCHITECTURE §2
- * *Activation*, seam 8): installed into `ThreadToolPolicyRegistry` and
- * `ClaudeThreadExtensionRegistry` for the life of the installer's scope.
+ * *Activation*, seam 8): installed into `ThreadToolPolicyRegistry` for the life of the installer's
+ * scope.
  *
  * Every answer starts from `CrewThreadDirectory.memberFor`:
  *
- * - **No crewmate** — a person's thread: no profile and no extension, so
+ * - **No crewmate** — a person's thread: no profile, so
  *   the adapter runs it as on a Mate without a crew, plus the Mate's own
  *   verbs on its crew (`crewMateTools`), called under the thread's own
  *   approvals.
@@ -19,8 +19,8 @@
  *
  * The adapter asks for the profile at every turn (for model and effort) but
  * builds the hooks and the tool server once, when the session starts, and
- * the CLI keeps that session across turns. So the gate, every tool and both
- * session events look the crewmate up again at each call: a claim or a
+ * the CLI keeps that session across turns. So the gate, every tool and the
+ * session's start look the crewmate up again at each call: a claim or a
  * shaped turn changes the gate's facts mid-session, and a stint can retire
  * while its CLI still runs. `profileFor` itself stays one lookup.
  *
@@ -33,10 +33,6 @@ import type { ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import {
-  type ClaudeThreadExtension,
-  ClaudeThreadExtensionRegistry,
-} from "../../spi/claudeThreadProfile.ts";
 import { type ThreadToolProfile, ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
   crewExactCommandRule,
@@ -67,7 +63,7 @@ const exactCalls = (gate: GateContext): Pick<ThreadToolProfile, "exactCallsConte
 };
 
 /**
- * Installs the policy and the Claude extension for the caller's scope. The
+ * Installs the policy for the caller's scope. The
  * engine runs it when an applied crew exists at boot and again after Apply.
  */
 export const installCrewThreadPolicy = Effect.gen(function* () {
@@ -75,7 +71,6 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
   const host = yield* CrewToolHost;
   const mateHost = yield* CrewMateHost;
   const policies = yield* ThreadToolPolicyRegistry;
-  const extensions = yield* ClaudeThreadExtensionRegistry;
 
   const liveMember = (threadId: ThreadId) =>
     Effect.map(
@@ -110,6 +105,12 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
       host,
       liveMember(threadId),
     ),
+    onSessionStart: (source) =>
+      Effect.flatMap(liveMember(threadId), (current) =>
+        Option.isSome(current)
+          ? host.sessionStart(current.value, source)
+          : Effect.succeed(undefined),
+      ),
     unlistedTools: crewUnlistedTools(member.kind),
   });
 
@@ -119,24 +120,6 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
     readOnly: true,
     decideTool: (call) => Effect.succeed(decideCrewTool(DENY_ALL, call)),
     tools: [],
-  });
-
-  const extension = (threadId: ThreadId): ClaudeThreadExtension => ({
-    settings: { autoMemoryEnabled: false, disableAllHooks: false },
-    onSessionStart: (event) =>
-      Effect.flatMap(liveMember(threadId), (current) =>
-        Option.isSome(current)
-          ? host.sessionStart(current.value, {
-              source: event.source,
-              sessionId: event.sessionId,
-              transcriptPath: event.transcriptPath,
-            })
-          : Effect.succeed(undefined),
-      ),
-    onPostCompact: (event) =>
-      Effect.flatMap(liveMember(threadId), (current) =>
-        Option.isSome(current) ? host.postCompact(current.value, event.summary) : Effect.void,
-      ),
   });
 
   yield* policies.install({
@@ -151,12 +134,6 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
     toolsFor: (thread) =>
       Effect.map(directory.memberFor(thread.threadId), (member) =>
         Option.isNone(member) ? crewMateTools(mateHost, thread.threadId) : [],
-      ),
-  });
-  yield* extensions.install({
-    extensionFor: (threadId) =>
-      Effect.map(directory.memberFor(threadId), (member) =>
-        Option.isNone(member) ? undefined : extension(threadId),
       ),
   });
 });

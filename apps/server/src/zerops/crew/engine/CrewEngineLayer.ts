@@ -84,7 +84,6 @@ import {
   WorkspaceUnavailable,
   type WorkspaceSetup,
 } from "../../../engine/ports.ts";
-import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
 import { leaseBranch, unseatedLeases, type CrewSeat } from "../crewLanes.ts";
@@ -475,12 +474,7 @@ const withTints = (
 export type EngineCrewPolicyInstaller = Effect.Effect<
   void,
   never,
-  | Scope.Scope
-  | CrewThreadDirectory
-  | CrewToolHost
-  | CrewMateHost
-  | ThreadToolPolicyRegistry
-  | ClaudeThreadExtensionRegistry
+  Scope.Scope | CrewThreadDirectory | CrewToolHost | CrewMateHost | ThreadToolPolicyRegistry
 >;
 
 /** The Draft a start names. */
@@ -520,7 +514,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const agentAuth = yield* ZeropsAgentAuth;
     const policies = yield* ThreadToolPolicyRegistry;
     const platform = yield* CrewPlatformProcesses;
-    const extensions = yield* ClaudeThreadExtensionRegistry;
     const scope = yield* Effect.scope;
 
     /* ------------------------------------------------------- the Mate's crews */
@@ -2484,10 +2477,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       review: (member, input) => frontOfMember(member)?.toolHost.review(member, input) ?? gone,
       finish: (member, input) => frontOfMember(member)?.toolHost.finish(member, input) ?? gone,
       memory: (member, op) => frontOfMember(member)?.toolHost.memory(member, op) ?? gone,
-      sessionStart: (member, event) =>
-        frontOfMember(member)?.toolHost.sessionStart(member, event) ?? Effect.succeed(undefined),
-      postCompact: (member, summary) =>
-        frontOfMember(member)?.toolHost.postCompact(member, summary) ?? Effect.void,
+      sessionStart: (member, source) =>
+        frontOfMember(member)?.toolHost.sessionStart(member, source) ?? Effect.succeed(undefined),
       refused: (member, call) =>
         frontOfMember(member)?.toolHost.refused(member, call) ?? Effect.void,
     };
@@ -2555,7 +2546,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         Effect.provideService(CrewToolHost, toolHost),
         Effect.provideService(CrewMateHost, mateHost),
         Effect.provideService(ThreadToolPolicyRegistry, policies),
-        Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
         Scope.provide(scope),
       ),
       engine.replaceTools,

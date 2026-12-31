@@ -30,6 +30,7 @@ import {
 
 import { conversationOfThread, providerThreadOf } from "../../../engine/pump/TurnPump.ts";
 import type { ProviderInstanceAgent } from "../../../spi/providerInstances.ts";
+import type { ThreadSessionStart } from "../../../spi/threadToolPolicy.ts";
 import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
@@ -42,13 +43,7 @@ import {
 } from "../CrewPolicy.ts";
 import type { CrewPromptMember } from "../crewPrompt.ts";
 import type { CrewReadsService } from "../CrewReads.ts";
-import type {
-  CrewRunAsked,
-  CrewSessionStart,
-  CrewThreadMember,
-  CrewToolHost,
-  CrewToolText,
-} from "../crewSeams.ts";
+import type { CrewRunAsked, CrewThreadMember, CrewToolHost, CrewToolText } from "../crewSeams.ts";
 import type { CrewInput, CrewToolCall } from "./command.ts";
 import type { CrewAccepted } from "./CrewOwner.ts";
 import { crewPieceText, crewPlanText } from "./crewPlanText.ts";
@@ -323,14 +318,12 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
     };
   };
 
-  const sessionStart = (member: CrewThreadMember, event: CrewSessionStart) =>
+  const sessionStart = (member: CrewThreadMember, source: ThreadSessionStart) =>
     Effect.gen(function* () {
       if (!member.prompt.memory) return undefined;
       const task = memoryTask(yield* inputs.state, member.handle);
       return yield* (
-        event.source === "resume"
-          ? inputs.memory.delta(member, task)
-          : inputs.memory.packet(member, task)
+        source === "resume" ? inputs.memory.delta(member, task) : inputs.memory.packet(member, task)
       ).pipe(Effect.orElseSucceed(() => undefined));
     });
 
@@ -451,7 +444,6 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         );
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     sessionStart,
-    postCompact: () => Effect.void,
     refused: (member, call) =>
       Effect.asVoid(tool(member, { tool: "refused", name: call.tool, said: call.said })),
   };

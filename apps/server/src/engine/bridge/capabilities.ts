@@ -48,7 +48,7 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     continuation: "prompted",
     // Effort through applyFlagSettings on the next send; fast mode and thinking need a session.
     modelOptions: "adapter",
-    // The crew's SessionStart hook (`claudeThreadProfile`) adds the state packet.
+    // Its SessionStart hook (`claudeThreadProfile`) adds the state packet.
     startContext: "hook",
   },
   codex: {
@@ -77,7 +77,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     continuation: "native",
     // Reasoning and routing go per turn; contextWindow needs thread configuration.
     modelOptions: "adapter",
-    startContext: "message",
+    // Its SessionStart hook (`codexGateHook`) adds the state packet.
+    startContext: "hook",
   },
   grok: {
     ...ACP_HOLDS_THE_TURN,

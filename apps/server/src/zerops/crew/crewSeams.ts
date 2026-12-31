@@ -25,6 +25,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 
+import type { ThreadSessionStart } from "../../spi/threadToolPolicy.ts";
 import type { GateContext } from "./CrewPolicy.ts";
 import type { CrewPromptInput } from "./crewPrompt.ts";
 
@@ -140,12 +141,6 @@ export type CrewMemoryOp =
   | { readonly op: "remove"; readonly id: string }
   | { readonly op: "list"; readonly topic?: string };
 
-export interface CrewSessionStart {
-  readonly source: "startup" | "resume" | "compact" | "clear";
-  readonly sessionId: string;
-  readonly transcriptPath: string;
-}
-
 export class CrewToolHost extends Context.Service<
   CrewToolHost,
   {
@@ -209,17 +204,13 @@ export class CrewToolHost extends Context.Service<
     /** Phase C. */
     readonly memory: (member: CrewThreadMember, op: CrewMemoryOp) => Effect.Effect<CrewToolText>;
     /**
-     * `SessionStart`'s additional context: the rotation seed on a new stint's
-     * first session (B), the state packet after a compaction and the resume
-     * delta (C). `undefined` adds nothing. The session id and transcript path
-     * are the stint's own: the engine records them for its missing-transcript
-     * rotation (ARCHITECTURE §5 *Compaction and resume*).
+     * What a crewmate's session is told: the state packet as it starts and once its talk was
+     * summed up, the delta as it resumes. `undefined` adds nothing.
      */
     readonly sessionStart: (
       member: CrewThreadMember,
-      event: CrewSessionStart,
+      source: ThreadSessionStart,
     ) => Effect.Effect<string | undefined>;
-    readonly postCompact: (member: CrewThreadMember, summary: string) => Effect.Effect<void>;
     /** A call the gate refused: the run's report and the Mate's read of the crew name it. */
     readonly refused: (
       member: CrewThreadMember,

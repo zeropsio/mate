@@ -17,7 +17,6 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 
 import { ServerConfig } from "../../config.ts";
-import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { isZeropsEnvironment } from "../ZeropsEnvironment.ts";
 import * as CrewApp from "./CrewApp.ts";
@@ -46,12 +45,7 @@ import { crewEngineHooksLayer, engineCrewLayer } from "./engine/CrewEngineLayer.
 export type CrewPolicyInstaller = Effect.Effect<
   void,
   never,
-  | Scope.Scope
-  | CrewThreadDirectory
-  | CrewToolHost
-  | CrewMateHost
-  | ThreadToolPolicyRegistry
-  | ClaudeThreadExtensionRegistry
+  Scope.Scope | CrewThreadDirectory | CrewToolHost | CrewMateHost | ThreadToolPolicyRegistry
 >;
 
 /** The crew's own services over one store and one shell, so the engine and its parts share them. */
@@ -98,7 +92,6 @@ const crewLayerInert = Layer.succeedContext(
       finish: () => notYet("crew_finish"),
       memory: () => notYet("crew_memory"),
       sessionStart: () => Effect.succeed(undefined),
-      postCompact: () => Effect.void,
       refused: () => Effect.void,
     }),
   ),

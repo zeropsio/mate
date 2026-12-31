@@ -41,7 +41,6 @@ import { McpServersLayerLive } from "./zerops/mcp/McpServers.ts";
 import * as ThreadFileWrites from "./zerops/ThreadFileWrites.ts";
 import * as ComputerCommandShim from "./zerops/computer/CommandShim.ts";
 import { ProviderRuntimeEventBusLive } from "./spi/ProviderRuntimeEventBus.ts";
-import { ClaudeThreadExtensionRegistry } from "./spi/claudeThreadProfile.ts";
 import { ServerCommandReadiness } from "./spi/serverCommandReadiness.ts";
 import { ThreadToolPolicyRegistry } from "./spi/threadToolPolicy.ts";
 import { ProviderSessionDirectoryLive } from "./provider/Layers/ProviderSessionDirectory.ts";
@@ -580,13 +579,12 @@ const makeServerLayer = (options: ServerLayerOptions) =>
         Layer.provideMerge(FetchHttpClient.layer),
         Layer.provideMerge(VcsProcess.layer),
         // Zero-dependency seams below the provider runtime and the runtime
-        // startup: the thread tool policy registries a driver reads when it
+        // startup: the thread tool policy registry a driver reads when it
         // builds its adapter, and the command readiness startup completes for
         // layers that sit beneath it.
         Layer.provideMerge(
           Layer.mergeAll(
             ThreadToolPolicyRegistry.layer,
-            ClaudeThreadExtensionRegistry.layer,
             ServerCommandReadiness.layer,
             rpcUpdateAdmissionLayer,
           ),

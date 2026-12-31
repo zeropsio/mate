@@ -378,9 +378,9 @@ export interface DriverCapabilities {
   readonly responses: "tool-calls" | "none";
   readonly resume: "session-id" | "thread-resume" | "acp-load" | "acp-resume" | "session-get";
   /**
-   * How a fresh session hears the packet it starts from (a rotation's seed): Claude's own
-   * `SessionStart` hook tells it as the session starts; any other agent hears it before its next
-   * message, as a brief.
+   * How a fresh session hears the packet it starts from (a rotation's seed): the `SessionStart`
+   * hook of Claude and of Codex tells it as the session starts; any other agent hears it before
+   * its next message, as a brief.
    */
   readonly startContext: "hook" | "message";
   /** How a turn cut by a restart can go on: an empty native turn, or a prompt. */

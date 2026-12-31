@@ -48,6 +48,9 @@ export interface ThreadTool {
   ) => Effect.Effect<{ readonly text: string; readonly isError: boolean }>;
 }
 
+/** When a session hears what its thread is told: as it starts, goes on, or once its talk was summed up. */
+export type ThreadSessionStart = "startup" | "resume" | "compact" | "clear";
+
 export interface ThreadToolProfile {
   /** Appended after the driver's own runtime instructions. */
   readonly sessionContext: string;
@@ -91,6 +94,11 @@ export interface ThreadToolProfile {
     readonly sessionId?: string;
   }) => Effect.Effect<ToolDecision>;
   readonly tools: ReadonlyArray<ThreadTool>;
+  /**
+   * What the session is told as it starts, goes on, or once its talk was summed up; `undefined`
+   * adds nothing. Claude and Codex ask it in their own session-start hook.
+   */
+  readonly onSessionStart?: (source: ThreadSessionStart) => Effect.Effect<string | undefined>;
   /**
    * Tools the gate refuses whatever the call, left out of what the model is
    * sent so a request carries no description the thread may not use. A

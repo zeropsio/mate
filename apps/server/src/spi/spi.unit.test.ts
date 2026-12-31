@@ -159,13 +159,13 @@ it.effect(
           profileFor: () => Effect.succeed(undefined),
           toolsFor: () => Effect.succeed([tool]),
         });
-        const registries = { policies: Option.some(slot), extensions: Option.none() };
+        const policies = Option.some(slot);
         const thread = {
           threadId: ThreadId.make("person-thread"),
           instanceId: ProviderInstanceId.make("claudeAgent"),
         };
         const person = yield* claudeThreadToolServers(
-          registries,
+          policies,
           undefined,
           thread,
           Effect.runPromise,
@@ -173,8 +173,8 @@ it.effect(
         expect(person.crew).toMatchObject({ type: "sdk", name: "crew" });
         expect(
           yield* claudeThreadToolServers(
-            registries,
-            { profile, extension: undefined, guidance: undefined },
+            policies,
+            { profile, guidance: undefined },
             thread,
             Effect.runPromise,
           ),
@@ -219,7 +219,7 @@ it.effect(
             Effect.succeed([tool("crew_stop_run"), { ...tool("crew_card"), inEveryRequest: true }]),
         });
         const { crew } = yield* claudeThreadToolServers(
-          { policies: Option.some(slot), extensions: Option.none() },
+          Option.some(slot),
           undefined,
           {
             threadId: ThreadId.make("person-thread"),

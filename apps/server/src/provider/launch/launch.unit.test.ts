@@ -17,7 +17,6 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../../config.ts";
 import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
-import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { codexServingConfig } from "../../mateServing.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
@@ -629,7 +628,6 @@ it.effect(
           ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
           ServerSettingsService.layerTest(),
           ThreadToolPolicyRegistry.layer,
-          ClaudeThreadExtensionRegistry.layer,
         ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
       ),
     ),
