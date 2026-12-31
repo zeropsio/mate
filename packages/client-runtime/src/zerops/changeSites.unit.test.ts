@@ -1270,7 +1270,7 @@ it("ZV-ONENAME: A change's Preview calls a service as its Draft's copy called it
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return run.state === "asleep" && run.address === undefined → return run.state === "asleep" && run.address === ""
-it("ZV-STOPPED: A Draft's pooled dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
+it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
   const dev = (state: HqRun["state"], address?: string) =>
     decodeRun({
       slot: "dev",
@@ -1337,8 +1337,8 @@ it("ZV-COPYSTARTS: A Draft's dev copy whose dev server starts reads Starting, wi
   ]).toEqual([[["busy", "Starting", undefined]], [["busy", "Building", undefined]]]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | run.slot === "dev" && !run.host.includes("-") → run.slot === "dev" && run.change === undefined
-it("ZV-STANDALONE: A stopped standalone dev server tells the reader to ask the Mate to start it. Only a pool copy or preview offers Start. A change wake would leave the standalone server stopped.", () => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts | run.slot !== "main" && bare.mark === "stopped" → run.host.includes("-") && bare.mark === "stopped"
+it("ZV-STANDALONE: A Draft whose code runs on a dev server outside the pool reads Stopped with Start when that server stopped, also while its Preview builds, as a pool copy and a Preview do: the Mate starts it on that press; breaks: the person reads Stopped with nothing to press", () => {
   const drawn = (slot: "dev" | "preview", host: string, building = false) => {
     const run = { ...withoutAddress(devCopy), slot, host, part: "appstage" };
     const links = changeCardLinks(
@@ -1356,14 +1356,18 @@ it("ZV-STANDALONE: A stopped standalone dev server tells the reader to ask the M
       ? "none"
       : [links.place, links.parts.map(({ mark, words, start }) => [mark, words, start])];
   };
-  const standalone = ["draft", [["stopped", "Stopped. Ask the Mate to start it.", undefined]]];
   const wake = [["stopped", "Stopped", { appId: change.appId, number: change.number }]];
   expect([
     drawn("dev", "appdev"),
     drawn("dev", "appdev", true),
     drawn("dev", "pool-2"),
     drawn("preview", "appc15"),
-  ]).toEqual([standalone, standalone, ["draft", wake], ["preview", wake]]);
+  ]).toEqual([
+    ["draft", wake],
+    ["draft", wake],
+    ["draft", wake],
+    ["preview", wake],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) }; →     return { ...tile, ...(standing ?? { mark: "busy" }) };
