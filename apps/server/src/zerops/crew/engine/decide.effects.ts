@@ -998,7 +998,7 @@ const landingFailureWords = (reason: string): string => {
   ) {
     return "its landing failed";
   }
-  return `its landing failed because the local branch ${branch} needs repair`;
+  return `it couldn't land because the Git branch ${branch} is damaged. Ask the Mate to repair it, then press Continue`;
 };
 
 /**

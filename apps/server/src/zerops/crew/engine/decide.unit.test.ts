@@ -8950,7 +8950,7 @@ it("CD-LANDFAILED: A landing that failed for good stops its piece with why, and 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | words: landingFailureWords(reason), → words: landingFailureWords(""),
-it("CD-BROKENBRANCH: A stopped landing names the broken local branch and keeps other diagnostics private; breaks: the person cannot tell which branch needs repair", () => {
+it("CD-BROKENBRANCH: A stopped landing names the damaged branch and what the person does next, and keeps other diagnostics private; breaks: the person reads that a branch needs repair and not who repairs it or how the piece goes on", () => {
   const stopped = (ref: string) => {
     const w = new CrewWorld();
     w.apply(home(writer("backend")));
@@ -8974,7 +8974,7 @@ it("CD-BROKENBRANCH: A stopped landing names the broken local branch and keeps o
   };
   const refs = ["refs/heads/main", "refs/tags/main", "refs/heads/../main", "refs/heads/main extra"];
   expect(refs.map(stopped)).toEqual([
-    "its landing failed because the local branch main needs repair",
+    "it couldn't land because the Git branch main is damaged. Ask the Mate to repair it, then press Continue",
     "its landing failed",
     "its landing failed",
     "its landing failed",
