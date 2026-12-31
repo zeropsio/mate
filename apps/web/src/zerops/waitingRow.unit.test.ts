@@ -14,6 +14,7 @@ import {
 import {
   needsYouRow,
   readAccessLocation,
+  resumableInstallation,
   waitAskers,
   waitingProjectId,
   waitingAct,
@@ -557,6 +558,7 @@ it("CDS-READASK: Each read ask opens its own row on its application's Access tab
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | connection: item.connection, → connection: undefined,
+// witness: apps/web/src/zerops/waitingKinds.ts | word: resumableInstallation(item) === undefined ? NEED_WORDS.open : NEED_WORDS.resume, → word: NEED_WORDS.open,
 it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair count beside old Work and installation rows", () => {
   const connection = { appId: "a", repo: "code", count: 10, word: "not_accepted" };
   const sourceKey = "9007199254740993";
@@ -577,6 +579,13 @@ it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair cou
     facts,
   );
   expect(needsYouRow(repair).title).toContain("Resume the GitHub app for 10 repositories");
+  if (repair.kind !== "connection") throw new Error("Missing connection");
+  expect([needsYouRow(repair).word, resumableInstallation(repair)]).toEqual(["Resume", "124"]);
+  const elsewhere = { ...repair, need: "unarchive" as const };
+  expect([needsYouRow(elsewhere).word, resumableInstallation(elsewhere)]).toEqual([
+    "Open",
+    undefined,
+  ]);
   const old = waitingRowOf(
     { ...asked("merge"), ask: { kind: "reconnect", since }, repo: "code" },
     facts,
@@ -589,7 +598,6 @@ it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair cou
   ]);
   expect(list.count).toBe(4);
   expect(needsYouEntries(list).filter(isOrgWait)).toHaveLength(3);
-  if (repair.kind !== "connection") throw new Error("Missing connection");
   const moved = { ...connection, appId: "b", repo: "next", count: 9, word: "suspended" };
   const destination = (need: typeof repair.need, target: typeof connection) => {
     const row = waitingRowOf({ ...repair, need, connection: target }, facts);

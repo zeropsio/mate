@@ -133,6 +133,16 @@ function connectionPhrase({ need, connection, account }: ItemOf<"connection">) {
   return workNeedPhrase(need, target);
 }
 
+/** The suspended installation a row's press resumes in place; none where its repair is elsewhere. */
+export function resumableInstallation({
+  need,
+  sourceKey,
+}: Pick<ItemOf<"connection">, "need" | "sourceKey">): string | undefined {
+  return need === "resume-installation"
+    ? /^installation\/\d+\/(\d+)$/u.exec(sourceKey)?.[1]
+    : undefined;
+}
+
 /** Who asked the viewer for it by name; none where a Mate asks, or nobody by name. */
 export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
   if (item.kind === "release-asked") return item.asked.by;
@@ -584,7 +594,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     phrase: connectionPhrase,
     row: (item) => ({
       title: `Merging waits. ${connectionPhrase(item)}.`,
-      word: NEED_WORDS.open,
+      word: resumableInstallation(item) === undefined ? NEED_WORDS.open : NEED_WORDS.resume,
     }),
   },
   installation: {

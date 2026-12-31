@@ -422,6 +422,8 @@ export const NEED_WORDS = {
   signIn: SIGN_IN_WORDS.press,
   /** A task given to a stopped Mate: its page is where it starts. */
   open: "Open",
+  /** A GitHub app its account suspended, which the press resumes. */
+  resume: "Resume",
   /** The key a handed-over Mate had, still valid in Zerops. */
   deleteKey: "Delete old key",
   /** A Mate whose key Zerops refuses: a hand-over makes it a new one. */

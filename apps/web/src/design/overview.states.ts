@@ -18,7 +18,7 @@ export default {
     { id: "day-colleagues", label: "Only colleagues' projects", shows: "known" },
     {
       id: "day-github",
-      label: "GitHub's lost connection holds changes in three projects",
+      label: "GitHub's suspended app holds the changes of two projects: one row for both",
       shows: "known",
     },
     {

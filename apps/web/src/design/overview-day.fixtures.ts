@@ -37,7 +37,7 @@ import {
   zeropsProject,
 } from "./project-page.fixtures";
 import { overviewCandidate, overviewStop } from "./project-home.fixtures";
-import { appWaits } from "./navigation-apps.fixtures";
+import { appSuspended, appWaits } from "./navigation-apps.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 type ReleaseRequests = NonNullable<
@@ -475,6 +475,12 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
   ];
 }
 
+/** One row for the app that holds changes, however many projects they are in. */
+const connectionWaits = (projects: ReadonlyArray<DayProject>): ReadonlyArray<HqWait> => {
+  const held = projects.filter(({ changes }) => changes?.some(({ ask }) => ask === "reconnect"));
+  return held.length === 0 ? [] : [appSuspended(held.length)];
+};
+
 /** A day's evidence: its projects as HQ and Zerops answer them. */
 export function overviewDay(
   projects: ReadonlyArray<DayProject>,
@@ -746,7 +752,7 @@ export function overviewDay(
           family: "hqOrgWaits",
           id: projectFixtureOrg,
           revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-          value: { rows: orgWaits },
+          value: { rows: [...connectionWaits(projects), ...orgWaits] },
         },
       ]),
       ...matesRow(projects.flatMap((project) => project.mates)),
@@ -1118,12 +1124,7 @@ export const READ_ASK: HqWait = {
 };
 
 export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
-  {
-    kind: "connection",
-    key: "installation/31/124",
-    need: "resume-installation",
-    connection: { appId: "tea", repo: "app", count: 10, word: "suspended" },
-  },
+  appSuspended(10),
   { kind: "installation", key: "481516", need: "accept", since: minutesAgo(60), name: "leaf-labs" },
   { kind: "model-key", key: "nebius", need: "replace", since: minutesAgo(90) },
 ];
@@ -1230,19 +1231,15 @@ export const COLLEAGUES_ONLY: ReadonlyArray<DayProject> = BUSY_DAY.filter((proje
   project.mates.some((mate) => mate.colleague === true),
 );
 
-/** GitHub's lost connection holds changes in three projects. */
-export const GITHUB_OFF: ReadonlyArray<DayProject> = CALM_DAY.map((project, index) =>
-  index > 2
-    ? project
-    : {
-        ...project,
-        changes: (project.changes ?? []).map((entry) => ({
-          ...entry,
-          ask: "reconnect" as const,
-          minutes: 300,
-        })),
-      },
-);
+/** GitHub's suspended app holds the changes of two projects. */
+export const GITHUB_OFF: ReadonlyArray<DayProject> = CALM_DAY.slice(0, 2).map((project) => ({
+  ...project,
+  changes: (project.changes ?? []).map((entry) => ({
+    ...entry,
+    ask: "reconnect" as const,
+    minutes: 300,
+  })),
+}));
 
 /** `count` asks in one project: a Draft to accept each, for the list's longest days. */
 export function asksDay(count: number): ReadonlyArray<DayProject> {

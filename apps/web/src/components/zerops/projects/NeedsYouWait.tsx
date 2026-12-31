@@ -4,8 +4,8 @@
  * another Mate opens under the row to be answered there, and every other press goes where its ask
  * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
  * Somebody's ask for a release or a merge is answered on its row too: Not now beside the press that
- * reads it; a handed-over Mate's old key is deleted there, and a GitHub account Mate was added on
- * accepted.
+ * reads it; a handed-over Mate's old key is deleted there, a GitHub account Mate was added on
+ * accepted, and a suspended GitHub app resumed.
  */
 import { useServiceAnswers } from "../ServiceAnswers";
 import { useNavigate } from "@tanstack/react-router";
@@ -18,7 +18,7 @@ import { useVoicePresses, useVoiceStanding } from "~/zerops/voice/useVoice";
 import { mediaNotNowWord } from "~/zerops/made/madeStanding";
 import { useOrganizationVoice, useVoiceOrganization } from "~/zerops/voice/useVoicePages";
 import { waitingWords } from "@t3tools/client-runtime/data";
-import { useInstallationAccept } from "~/zerops/useInstallationAccept";
+import { useInstallationAction } from "~/zerops/useInstallationAccept";
 import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
 import { useOperationContinue } from "~/zerops/useOperationContinue";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
@@ -42,7 +42,12 @@ import {
   type WaitingOperation,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
-import { fixRequest, readAccessLocation, type NeedsYouAct } from "~/zerops/waitingKinds";
+import {
+  fixRequest,
+  readAccessLocation,
+  resumableInstallation,
+  type NeedsYouAct,
+} from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
@@ -130,7 +135,19 @@ export function NeedsYouWait({
   if (entry.kind === "one" && entry.item.kind === "operation")
     return <OperationWait entry={entry} operation={entry.item.operation} />;
   if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
-    return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
+    return (
+      <InstallationWait
+        entry={entry}
+        installationId={entry.item.installationId}
+        verb="github-accept"
+      />
+    );
+  const resumable =
+    entry.kind === "one" && entry.item.kind === "connection"
+      ? resumableInstallation(entry.item)
+      : undefined;
+  if (entry.kind === "one" && resumable !== undefined)
+    return <InstallationWait entry={entry} installationId={resumable} verb="github-resume" />;
   if (
     entry.kind === "one" &&
     (entry.item.kind === "voice-ask" || entry.item.kind === "pictures-ask")
@@ -466,15 +483,17 @@ function PicturesKeyBroken({
   );
 }
 
-/** A GitHub account Mate was added on, accepted in place; a refusal is said under the press. */
+/** A GitHub installation accepted or resumed in place; a refusal is said under the press. */
 function InstallationWait({
   entry,
   installationId,
+  verb,
 }: {
   readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
   readonly installationId: string;
+  readonly verb: "github-accept" | "github-resume";
 }) {
-  const { working, busy, words, accept } = useInstallationAccept(installationId);
+  const { working, busy, words, press } = useInstallationAction(installationId, verb);
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -484,11 +503,11 @@ function InstallationWait({
           aria-busy={working || undefined}
           aria-label={projectWaitLabel(entry)}
           disabled={busy}
-          onClick={accept}
+          onClick={press}
           size="sm"
           variant="secondary"
         >
-          {working ? "Accepting…" : entry.row.word}
+          {working ? (verb === "github-resume" ? "Resuming…" : "Accepting…") : entry.row.word}
         </Button>
       }
       waitKey={entry.key}

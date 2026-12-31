@@ -14,6 +14,7 @@ import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logi
 import type { CandidateHolding, ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import { fixtureMateLink, type EvidenceFixture, type FlowEvidence } from "./mount";
+import { appSuspended } from "./navigation-apps.fixtures";
 import {
   knownProjectFixture,
   failedMateListing,
@@ -920,9 +921,7 @@ function kettle(
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
           ...(held
             ? {
-                waits: [
-                  { kind: "work", key: workKey, need: "reconnect", since: liveAt, mate: amos },
-                ],
+                waits: [{ kind: "sign-in", key: amos, need: "first-sign-in", mate: amos }],
               }
             : {}),
           changes: [navigationChange(held ? { ...weatherDraft, standing } : weatherDraft)],
@@ -962,6 +961,18 @@ function kettle(
       commits: [
         kettleRoster(access),
         kettleLinks,
+        ...(held
+          ? [
+              projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-org-waits`, [
+                {
+                  family: "hqOrgWaits",
+                  id: projectFixtureOrg,
+                  revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+                  value: { rows: [appSuspended(1)] },
+                },
+              ]),
+            ]
+          : []),
         ...(access ? [accessOffers] : []),
         detail,
         ...spendEvidence({ [production]: costs.production, [amos]: costs.mate }),

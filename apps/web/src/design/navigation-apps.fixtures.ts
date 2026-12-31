@@ -83,28 +83,28 @@ const boardRecordFields: Record<keyof BoardRecord, true> = {
 };
 const boardFields: ReadonlySet<string> = new Set(Object.keys(boardRecordFields));
 
+/** GitHub's app is suspended: HQ's one row in the organization for the `count` repositories it holds. */
+export const appSuspended = (count: number): HqWait => ({
+  kind: "connection",
+  key: "installation/31/124",
+  need: "resume-installation",
+  connection: { appId: "tea", repo: "app", count, word: "suspended" },
+});
+
 /** What waits for the reader in the application, as HQ reads its asks. */
-export function appWaits({
-  asks,
-  changes,
-  releaseAsks,
-  waits,
-}: NavigationApp): ReadonlyArray<HqWait> {
+export function appWaits({ asks, releaseAsks, waits }: NavigationApp): ReadonlyArray<HqWait> {
   return (
     waits ?? [
-      ...Object.entries(asks ?? {}).map(([key, { kind, since, mate }]) => {
-        // One press reconnects every change its repository holds.
-        const held =
-          kind === "reconnect" ? changes?.find(({ number }) => `c:${number}` === key) : undefined;
-        return {
+      // A GitHub connection's repair waits once in the organization, not at each change it holds.
+      ...Object.entries(asks ?? {})
+        .filter(([, { kind }]) => kind !== "reconnect")
+        .map(([key, { kind, since, mate }]) => ({
           kind: "work",
           key,
           need: kind,
           since,
           ...(mate === undefined ? {} : { mate }),
-          ...(held === undefined ? {} : { repo: held.repos[0]?.repo }),
-        };
-      }),
+        })),
       ...Object.entries(releaseAsks ?? {}).map(([key, { since }]) => ({
         kind: "release-asked",
         key,
