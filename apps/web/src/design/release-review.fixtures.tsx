@@ -301,6 +301,11 @@ const TURNS_BACK_UNREAD: RollbackEffects = {
   held: true,
   failure: "Can't read what it would change.",
 };
+/** A roll back that leaves the app on the version somebody deployed by hand. */
+const LEAVES_BY_HAND: RollbackEffects = {
+  ...NOTHING_BESIDES,
+  lines: [{ key: "kept-app", words: "Roll back leaves app on the version put there by hand." }],
+};
 /** A release that turns how many containers two services run: one line each way, with another setting. */
 const CONTAINERS_PLAN: ReleasePlan = {
   ...DEPLOY_PLAN,
@@ -330,6 +335,11 @@ const CONTAINERS_PLAN: ReleasePlan = {
     { service: "app", containers: "one", because: "it keeps uploads on its own disk" },
     { service: "api", containers: "several" },
   ],
+};
+/** A release that replaces the version somebody deployed to the app by hand. */
+const BY_HAND_PLAN: ReleasePlan = {
+  ...DEPLOY_PLAN,
+  byHand: [{ service: "app", serviceId: "app", activeVersionId: "hand" }],
 };
 /** A release that moves the app alone: the api stays as it is. */
 const APP_ALONE = {
@@ -1202,6 +1212,7 @@ const RELEASE_SHEETS = [
     },
   },
   { id: "release-containers", props: { over: { servicePlan: CONTAINERS_PLAN } } },
+  { id: "release-by-hand", props: { over: { ...APP_ALONE, servicePlan: BY_HAND_PLAN } } },
   {
     id: "release-tag-workflows",
     props: {
@@ -2068,6 +2079,7 @@ export const releaseReviewFixtures = {
   rollback: withSession(<Rollback />),
   "rollback-containers": withSession(<Rollback effects={TURNS_BACK} />),
   "rollback-containers-unread": withSession(<Rollback effects={TURNS_BACK_UNREAD} />),
+  "rollback-by-hand": withSession(<Rollback effects={LEAVES_BY_HAND} />),
   "rollback-comparing": withSession(
     <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
   ),
