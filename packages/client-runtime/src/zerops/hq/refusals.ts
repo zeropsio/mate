@@ -785,7 +785,8 @@ export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
   "nothing-merged": "Nothing is merged to release.",
   "nothing-new": "Production already runs what is merged.",
   "git-unsettled": "The last production hand-over needs to be settled.",
-  "git-credential": "A repository has no usable token. Replace the token before releasing.",
+  "git-credential":
+    "A repository's GitHub connection stopped. Repair it under Repositories before releasing.",
 };
 
 const isGateReason = (reason: string): reason is HqGateReason =>

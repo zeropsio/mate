@@ -39,3 +39,17 @@ it("ZV-MERGE-TOO-LARGE: A merge HQ refused as too large without naming a file's 
     "It is too large for Mate to merge. Merge main into the branch and push.",
   );
 });
+
+// witness: packages/client-runtime/src/zerops/mergeRefusal.ts | return cause.message; → return undefined;
+it("ZV-MERGE-STOPPED: A merge ended by a stopped GitHub connection says HQ's reason for the stop; breaks: a person reads only that GitHub was disconnected, and not that the app was suspended", () => {
+  const said = (message?: string) =>
+    mergeRefusalWords(
+      {
+        reason: "github_disconnected",
+        cause: { step: "github", ...(message === undefined ? {} : { message }) },
+      },
+      none,
+    );
+  const reason = "GitHub refused the app's access to this repository.";
+  expect(said(reason)).toBe(`${said()} ${reason}`);
+});

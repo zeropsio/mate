@@ -40,6 +40,7 @@ const HEALTH_CAUSE: Record<Extract<SourceHealth["cause"], string>, string> = {
     "The repository is gone from GitHub or out of the app's reach. Connect another repository, or stop the intake.",
   disconnected:
     "The repository's GitHub connection was removed. Connect it again under Repositories.",
+  "connection-stopped": "The repository's GitHub connection stopped. Repair it under Repositories.",
 };
 
 /** What a source's or a schedule's standing says; `readingWords` puts it in the reader's words. */

@@ -180,6 +180,7 @@ export const HqSourceHealth = Schema.Struct({
       "repository-archived",
       "repository-gone",
       "disconnected",
+      "connection-stopped",
     ]),
   ),
 });

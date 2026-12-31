@@ -83,6 +83,7 @@ function causeWords(
       return "Something failed on Mate's side.";
     case "github": {
       // Without a status the message is HQ's own ("the pull read got no answer"), not GitHub's.
+      if (cause.status === undefined && reason === "github_disconnected") return cause.message;
       if (cause.status === undefined)
         return reason === "github_refused" ? "It gave no reason that can be read." : undefined;
       const status = `HTTP ${String(cause.status)}`;

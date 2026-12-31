@@ -116,6 +116,8 @@ function decisionWords(
   if (code === "not_app_merger" && mergers !== undefined)
     return mergeLimitWords(mergers.mergers?.people ?? [], mergers.nameOf, verb);
   if (code === "not_releaser" && verb === "roll back") return NOT_ROLLBACKER;
+  // HQ names the repository and why its connection stopped; the web's words name neither.
+  if (code === "git-credential") return decision.reason;
   if (Object.hasOwn(RELEASE_GATE_WORDS, code))
     return RELEASE_GATE_WORDS[code as keyof typeof RELEASE_GATE_WORDS];
   return knownRefusalWords({ code: "forbidden", reason: code }) ?? decision.reason;

@@ -150,3 +150,11 @@ it("ZV-FIRSTSETUP: Before Production, a Put live HQ refuses setup_not_merged (co
     allowed: null,
   });
 });
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts | if (code === "git-credential") return decision.reason; →
+it("ZV-GATE-REPO: A release closed by a repository's stopped connection names the repository and why, as HQ says it; breaks: a person whose GitHub app was suspended is told to replace a token", () => {
+  const reason = "web: The organisation removed the GitHub app.";
+  expect(releaseOfferWords({ gate: { allow: false, reason, code: "git-credential" } })).toBe(
+    reason,
+  );
+});

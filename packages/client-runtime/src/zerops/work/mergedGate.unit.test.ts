@@ -107,7 +107,7 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
 it("WSA-CLOSEDGATE: A closed release gate shows HQ's reason even with no changes or a named releaser", () => {
   const closed = { offered: false, refused: true };
   const setup = "The setup has no Production tier.";
-  const token = "A repository has no usable token. Replace the token before releasing.";
+  const token = "web: The token for this repository expired.";
   const empty = gate({ ...closed, merged: false, count: 0, says: setup }, "no-group-main");
   const waiting = gate(
     { ...closed, mayRelease: false, releasers: ["u1"], says: token },
