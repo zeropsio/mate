@@ -828,7 +828,7 @@ const makeZeropsSetup = Effect.gen(function* () {
           const verdict = standup?.verdict;
           if (standup !== undefined && verdict !== undefined)
             return standUpVerdictHandsOver(verdict)
-              ? yield* sendVerdict(userId, standup.startedAt, verdict)
+              ? yield* sendVerdict(userId, standup.callStartedAt, verdict)
               : false;
           // A closed connection interrupts this call; a claim left half way has nobody to send it.
           return yield* Effect.uninterruptible(
@@ -915,15 +915,16 @@ const makeZeropsSetup = Effect.gen(function* () {
   ).pipe(
     Stream.changesWith(
       (a, b) =>
-        a?.startedAt === b?.startedAt && JSON.stringify(a?.verdict) === JSON.stringify(b?.verdict),
+        a?.callStartedAt === b?.callStartedAt &&
+        JSON.stringify(a?.verdict) === JSON.stringify(b?.verdict),
     ),
     Stream.switchMap((standup): Stream.Stream<StandUpVerdictReading> => {
       const verdict = standup?.verdict;
       return standup === undefined || verdict === undefined
         ? Stream.succeed({ verdict: null })
         : standUpVerdictHandsOver(verdict)
-          ? handOverReadings(standup.startedAt, verdict)
-          : Stream.succeed({ verdict, startedAt: standup.startedAt });
+          ? handOverReadings(standup.callStartedAt, verdict)
+          : Stream.succeed({ verdict, startedAt: standup.callStartedAt });
     }),
     Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
   );

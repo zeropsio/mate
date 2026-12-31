@@ -580,7 +580,7 @@ export type StandUpHandedOver = typeof StandUpHandedOver.Type;
  */
 export const StandUpVerdictReading = Schema.Struct({
   verdict: Schema.NullOr(StandUpVerdict),
-  /** When the stand-up it judges started: the same rows of a later one are another verdict. */
+  /** When the call it judges started: the same rows of a later one are another verdict. */
   startedAt: Schema.optionalKey(Schema.String),
   /** Its hand-over (`null`: none), once it failed; absent while the Mate cannot say. */
   handedOver: Schema.optionalKey(Schema.NullOr(StandUpHandedOver)),

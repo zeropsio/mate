@@ -1578,8 +1578,8 @@ it("HO-RUNSDOOR: Each run of zcp's status file reaches HQ with its service, vers
     expect(read(runs), label).toStrictEqual(expected.map(defined));
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | standup.state === "running" ? standup.startedAt : standup.endedAt → standup.state === "running" ? standup.endedAt : standup.endedAt
-it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or failed, with zcp's own stamp of it, and nothing of a stand-up zcp never ran or a status the Mate cannot read; breaks: a Mate whose stand-up failed looks set up to HQ, or one that never stood up looks failed", () => {
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | standup.state === "running" ? standup.callStartedAt : standup.endedAt → standup.state === "running" ? standup.startedAt : standup.endedAt
+it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done, failed or idle, with zcp's own stamp of it, and nothing of a section zcp never wrote or a status the Mate cannot read; breaks: a failure stays at HQ after nothing needs a stand-up anymore, a Mate whose stand-up failed looks set up to HQ, or one that never stood up looks failed", () => {
   const failed = [{ hostname: "appdev", step: "deploy", cause: "deploy refused" }];
   const cases = [
     { label: "unreadable", status: null, expected: null },
@@ -1588,12 +1588,19 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
       status: { runtimes: undefined, standup: undefined },
       expected: null,
     },
-    { label: "idle", status: zcpStandUp("idle"), expected: null },
+    {
+      label: "idle",
+      status: zcpStandUp("idle"),
+      expected: { state: "idle", at: "", failed: [], omitted: 0 },
+    },
     { label: "unknown", status: zcpStandUp(undefined), expected: null },
     {
       label: "running",
-      status: zcpStandUp("running", { services: [failedService] }),
-      expected: { state: "running", at: "2026-11-25T20:00:00Z", failed, omitted: 0 },
+      status: zcpStandUp("running", {
+        callStartedAt: "2026-11-25T20:00:30Z",
+        services: [failedService],
+      }),
+      expected: { state: "running", at: "2026-11-25T20:00:30Z", failed, omitted: 0 },
     },
     {
       label: "done",

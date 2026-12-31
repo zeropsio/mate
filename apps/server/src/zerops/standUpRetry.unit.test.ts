@@ -20,7 +20,7 @@ import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
 import { layer as setupLayer, ZeropsSetup, ZeropsSetupReads } from "./ZeropsSetup.ts";
 import { layer as receiptLayer } from "./ZeropsStandUpReceipt.ts";
-import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
+import { parseZcpStatus, ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 
 const ANA = ZeropsUserId.make("ana");
 const PROJECT = "project-1";
@@ -37,6 +37,7 @@ const makeMate = Effect.gen(function* () {
     wakesRead: true,
     spoken: false,
     archived: false,
+    zcp: undefined as object | undefined,
   };
   const hq = { reached: Effect.void, answers: Effect.void as Effect.Effect<void> };
   const engine = MateEngine.of({
@@ -51,6 +52,9 @@ const makeMate = Effect.gen(function* () {
                     conversationId: "main",
                     archived: facts.archived,
                     lastPerson: facts.spoken ? { at: 1 } : null,
+                    ...(facts.zcp === undefined
+                      ? {}
+                      : { agent: { instanceId: "claudeAgent", profile: { kind: "mate" } } }),
                   },
                 ]
               : [],
@@ -68,7 +72,9 @@ const makeMate = Effect.gen(function* () {
       Effect.sync(() => {
         const startedBy = asked.principal.kind === "standup" ? asked.principal.startedBy : "";
         wakes.push({ key: asked.key, startedBy });
-        return { wakeId: wakeId(asked.conversationId, asked.kind, asked.key) };
+        const id = wakeId(asked.conversationId, asked.kind, asked.key);
+        if (facts.zcp !== undefined) runs.set(id, "completed");
+        return { wakeId: id };
       }),
     wakeHeld: (_kind, key) =>
       Effect.suspend(() =>
@@ -141,7 +147,9 @@ const makeMate = Effect.gen(function* () {
         ZeropsZcpStatus,
         ZeropsZcpStatus.of({
           named: false,
-          current: Effect.succeed(undefined),
+          current: Effect.sync(
+            () => facts.zcp && parseZcpStatus({ version: 1, standup: facts.zcp }),
+          ),
           changes: Effect.succeed({ next: Effect.never }),
         }),
       ),
@@ -368,5 +376,42 @@ it.effect(
         }),
       );
       expect(mate.wakes).toHaveLength(1);
+    }).pipe(Effect.provide(database)),
+);
+
+// witness: apps/server/src/zerops/ZeropsSetup.ts | sendVerdict(userId, standup.callStartedAt, verdict) → sendVerdict(userId, standup.startedAt, verdict)
+// witness: apps/server/src/zerops/ZeropsSetup.ts | handOverReadings(standup.callStartedAt, verdict) → handOverReadings(standup.startedAt, verdict)
+// witness: apps/server/src/zerops/zeropsSetupSteps.ts | state === "running" ? standup.callStartedAt : → state === "running" ? standup.startedAt :
+it.effect(
+  "RH-STANDUPCALL: A failure of a later call that goes on with the same stand-up is a failure of its own: it shows as not handed over and its Try again reaches the agent, and while that call runs the setup counts from its start; breaks: the second failure shows as already with the agent and Try again does nothing",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* makeMate;
+      mate.facts.spoken = true;
+      const row = { hostname: "app", kind: "pool", state: "failed", cause: "resource refused" };
+      const call = (callStartedAt: string, headline = "failed") => ({
+        state: headline === "failed" ? "failed" : "running",
+        startedAt: "2026-12-28T12:00:00Z",
+        callStartedAt,
+        endedAt: "2026-12-28T12:30:00Z",
+        verdict: { headline, rows: headline === "failed" ? [row] : [] },
+      });
+      const second = "2026-12-28T12:20:00Z";
+      mate.facts.zcp = call("2026-12-28T12:00:00Z");
+      yield* mate.start((setup) =>
+        Effect.gen(function* () {
+          const shown = Effect.map(Stream.runHead(setup.verdictChanges), Option.getOrUndefined);
+          expect(yield* setup.retry(ANA)).toBe(true);
+          expect(yield* setup.retry(ANA)).toBe(true);
+          expect(mate.wakes).toHaveLength(1);
+          expect(yield* shown).toMatchObject({ handedOver: { kind: "went" } });
+          mate.facts.zcp = call(second);
+          expect(yield* shown).toMatchObject({ startedAt: second, handedOver: null });
+          expect(yield* setup.retry(ANA)).toBe(true);
+          expect(mate.wakes).toHaveLength(2);
+          mate.facts.zcp = call(second, "building");
+          expect(yield* standUpStep(setup)).toMatchObject({ state: "running", at: second });
+        }),
+      );
     }).pipe(Effect.provide(database)),
 );

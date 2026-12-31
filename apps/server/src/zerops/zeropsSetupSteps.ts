@@ -116,9 +116,9 @@ export const heldRuns = (
 ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held;
 
 /**
- * The wake key of a verdict's hand-over: the same for the same verdict of the same stand-up (its
- * section's start and its rows), so pressing again arms no second turn; a new stand-up's or a
- * changed verdict's is new, and so is each `attempt` after one that never reached the agent.
+ * The wake key of a verdict's hand-over: the same for the same verdict of the same stand-up call
+ * (its start and its rows), so pressing again arms no second turn; a new call's or a changed
+ * verdict's is new, and so is each `attempt` after one that never reached the agent.
  */
 const verdictWakeKey = (startedAt: string, verdict: StandUpVerdict, attempt: number): string =>
   `mate-standup-verdict-${startedAt}-${(Hash.string(JSON.stringify(verdict)) >>> 0).toString(16)}${attempt === 1 ? "" : `~${attempt}`}`;
@@ -441,7 +441,11 @@ const verdictStep = (
   standup: NonNullable<ZcpStatus["standup"]>,
 ): SetupStep => {
   const state = VERDICT_STEP[verdict.headline];
-  return { id: "standup", state, at: state === "running" ? standup.startedAt : standup.endedAt };
+  return {
+    id: "standup",
+    state,
+    at: state === "running" ? standup.callStartedAt : standup.endedAt,
+  };
 };
 
 const standUpStep = (facts: SetupFacts): SetupStep | null => {
@@ -457,7 +461,7 @@ const standUpStep = (facts: SetupFacts): SetupStep | null => {
     return zcp === undefined ? { id: "standup", state: "none", at: "" } : zcpStep(zcp, "");
   }
   if (facts.record === undefined) {
-    if (zcp !== undefined) return zcpStep(zcp, standup?.startedAt ?? "");
+    if (zcp !== undefined) return zcpStep(zcp, standup?.callStartedAt ?? "");
     // Nothing asked and nothing started: a Mate with no stand-up to run, as HQ's record says.
     if (facts.nobodyAsked === true) return { id: "standup", state: "none", at: "" };
     return { id: "standup", state: "waiting", at: "", ...facts.standUpWait };
@@ -471,7 +475,7 @@ const standUpStep = (facts: SetupFacts): SetupStep | null => {
     return facts.record.claimed === true ? { id: "standup", state: "waiting", at: "" } : null;
   const ended = state === "done" || state === "failed";
   const at =
-    (ended ? standup?.endedAt : standup?.startedAt) || (ended ? "" : facts.record.startedAt);
+    (ended ? standup?.endedAt : standup?.callStartedAt) || (ended ? "" : facts.record.startedAt);
   return zcp === undefined ? { id: "standup", state, at } : zcpStep({ ...zcp, state }, at);
 };
 

@@ -297,13 +297,17 @@ function threadsOf(threads: ReadonlyArray<EngineChat>): OverviewThreads {
 /** A row's free text as the overview carries it: masked, cut; its words as they were else. */
 const rowText = (value: string): string => cut(maskSecrets(value).trim(), MATE_LINK_TEXT_MAX);
 
-/** zcp's own stand-up, including pooled failures before other services. */
+/**
+ * zcp's own stand-up, including pooled failures before other services. Idle is sent as it stands:
+ * it ends a failure HQ still keeps, which a null would not.
+ */
 function standUpOf(status: ZcpStatus | null): OverviewStandUp | null {
   const standup = status?.standup;
+  if (standup?.state === "idle") return { state: "idle", at: "", failed: [], omitted: 0 };
   if (standup?.state !== "running" && standup?.state !== "done" && standup?.state !== "failed") {
     return null;
   }
-  const at = standup.state === "running" ? standup.startedAt : standup.endedAt;
+  const at = standup.state === "running" ? standup.callStartedAt : standup.endedAt;
   const error = textOf(standup.error);
   if (standup.state === "done") {
     return {
