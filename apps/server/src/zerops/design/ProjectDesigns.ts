@@ -50,6 +50,7 @@ import {
 import {
   fileNow,
   insertedIds,
+  namedIn as wordsNamed,
   pageMade,
   type IdText,
   type LostOp,
@@ -1014,6 +1015,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * may be taken only after that call's end (a write in place fires no watch on every system).
    */
   const changedInPlace = new Map<string, ReadonlyMap<string, ReadonlySet<string>>>();
+  /** By conversation at work, when its last call's end came (`changedInPlace`). */
+  const endedAt = new Map<string, number>();
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -1175,6 +1178,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // again: on no page of the design, or said where a person's removal stands.
       const remake = final ? metRemoval(taken, conversation, held.files) : NO_NAMES;
       if (changed.length === 0 && remake.size === 0) return;
+      // A write its last call made, that call's end come before the write was seen: the end says
+      // what it changed in place, and decides it now. A write made since waits for its own call's.
+      const endAt = endedAt.get(conversation);
+      const copyFolder = copyFolderOf(conversation, name);
+      const ended =
+        endAt !== undefined &&
+        changed.every(
+          (file) =>
+            !held.files.has(file) ||
+            (contentsById.get(path.join(copyFolder, file))?.mtime ?? Infinity) <= endAt,
+        )
+          ? changedInPlace.get(conversation)?.get(name)
+          : undefined;
       yield* tell(
         name,
         yield* writesOf(name, taken, [...new Set([...changed, ...remake])], conversation),
@@ -1182,8 +1198,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* options.link.live,
         conversation,
         undefined,
-        decides,
-        inPlace,
+        decides || ended !== undefined,
+        inPlace.size > 0 ? inPlace : (ended ?? NO_NAMES),
         remake,
       );
     });
@@ -2235,8 +2251,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // whole or written by it), or any where it never knew the page, it never saw: setting
           // words on her thing goes through only after a look since her change, and a put-in is
           // no look. Nothing of the write takes or sets that step.
+          // A change in place in its copy (an edit, `sed -i`, a script that reads and writes it) was
+          // made on the page as its copy held it: everything that put-in brought is seen.
           const saw =
-            was !== undefined ? (knownAt[file] ?? -1) : writer === undefined ? -1 : sawOf(there);
+            was !== undefined
+              ? inPlace.has(file)
+                ? Math.max(knownAt[file] ?? -1, was.at)
+                : (knownAt[file] ?? -1)
+              : writer === undefined
+                ? -1
+                : sawOf(there);
           // Judged by the steps known, and by what the page holds that its last reading did not,
           // where the log no longer reaches back to that reading (`judgedSteps`).
           const seen = readNamed(
@@ -2273,7 +2297,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   said: asked.ops,
                 }
               : null;
-          const ops = judged === null ? asked.ops : theirsStand(judged);
+          const stood = judged === null ? asked.ops : theirsStand(judged);
+          // A line's words and the marks the write put in among them go in together or stay out
+          // together: a mark whose words were kept out is kept out with them.
+          const cutWords = asked.ops.filter((op) => op.op === "runs" && !stood.includes(op));
+          const cutLines = new Set(cutWords.flatMap((op) => ("id" in op ? [String(op.id)] : [])));
+          const cutMarks = new Set(cutWords.flatMap((op) => wordsNamed(op)));
+          const ops =
+            cutMarks.size === 0
+              ? stood
+              : stood.filter(
+                  (op) => !(op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)),
+                );
           // A copy's page holds what it was made on and this write: what its next write was made on.
           const holds =
             was === undefined || page.holds === undefined
@@ -2740,6 +2775,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* toldOver(end);
             break;
           case "refused":
+            // Kept out of its write in its copy while its turn is at work: whether the write changed
+            // the page where it stood (`inPlace`) only its call's end says; it waits for that.
+            if (
+              copy !== undefined &&
+              waits &&
+              aside === undefined &&
+              now.text !== null &&
+              isPageFile(file)
+            ) {
+              owed.add(file);
+              continue;
+            }
             // Kept out of a write in the design's folder by a conversation at work: whether it was
             // made on the page as it stood (a change in place) only its call's end says; until
             // then nothing of it is taken and the folder is left as written.
@@ -6780,113 +6827,118 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * copy is one it knows as the copy holds it, which is what its later writes are asked against.
      */
     callEnded: (conversation: string, looks: ReadonlyMap<string, DesignLooks>) =>
-      // A design it made in its copies' folder is the project's at its call's end.
-      Effect.andThen(
-        takeInNewOf(conversation),
-        Effect.forEach(
-          [...looks].filter(
+      Effect.suspend(() => {
+        // Its writes made before now are its call's (`endedAt`).
+        const at = clock.currentTimeMillisUnsafe();
+        // A design it made in its copies' folder is the project's at its call's end.
+        return Effect.andThen(
+          takeInNewOf(conversation),
+          Effect.forEach(
+            [...looks].filter(
+              ([name, one]) =>
+                isDesignName(name) &&
+                (one.whole.length > 0 || one.wholeAny || one.part.length > 0 || one.partAny),
+            ),
             ([name, one]) =>
-              isDesignName(name) &&
-              (one.whole.length > 0 || one.wholeAny || one.part.length > 0 || one.partAny),
-          ),
-          ([name, one]) =>
-            disk.lockOf(folderOf(name)).withPermits(1)(
-              Effect.gen(function* () {
-                const record = recorded.get(name);
-                const copy = record?.copies?.[conversation];
-                // Shown a page in the design's folder: what its writes there are judged against.
-                const working = atWork.get(conversation);
-                if (record !== undefined && copy === undefined && working !== undefined) {
-                  const seen = working.shown.get(name) ?? new Map<string, number>();
-                  for (const file of one.wholeAny ? Object.keys(record.folder) : one.whole)
-                    seen.set(file, record.clock);
-                  working.shown.set(name, seen);
-                }
-                if (record === undefined || copy === undefined) return;
-                const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
-                // Read in part or whole, a page a put-in brought is seen (`given`): naming it in a
-                // list (`ls`) is no read.
-                const looked = new Set([
-                  ...shown,
-                  ...(one.partAny ? Object.keys(copy.files) : one.part),
-                ]);
-                const given = (copy.given ?? []).filter((file) => !looked.has(file));
-                const read = { ...copy.read };
-                const readAt = { ...copy.readAt };
-                const pages = { ...copy.pages };
-                const keys = yield* keysOf(record);
-                for (const file of shown) {
-                  const held = copy.files[file];
-                  if (held === undefined) continue;
-                  read[file] = held;
-                  readAt[file] = copy.at;
-                  // A name shown as the design holds it now means that page from now on.
-                  const key = keys.get(file);
-                  if (key != null && held.id === record.folder[file]?.id) pages[file] = key;
-                }
-                yield* keepRecord(name, {
-                  ...record,
-                  copies: {
-                    ...record.copies,
-                    [conversation]: {
-                      ...copy,
-                      read,
-                      readAt,
-                      ...(Object.keys(pages).length === 0 ? {} : { pages }),
-                      given,
+              disk.lockOf(folderOf(name)).withPermits(1)(
+                Effect.gen(function* () {
+                  const record = recorded.get(name);
+                  const copy = record?.copies?.[conversation];
+                  // Shown a page in the design's folder: what its writes there are judged against.
+                  const working = atWork.get(conversation);
+                  if (record !== undefined && copy === undefined && working !== undefined) {
+                    const seen = working.shown.get(name) ?? new Map<string, number>();
+                    for (const file of one.wholeAny ? Object.keys(record.folder) : one.whole)
+                      seen.set(file, record.clock);
+                    working.shown.set(name, seen);
+                  }
+                  if (record === undefined || copy === undefined) return;
+                  const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
+                  // Read in part or whole, a page a put-in brought is seen (`given`): naming it in a
+                  // list (`ls`) is no read.
+                  const looked = new Set([
+                    ...shown,
+                    ...(one.partAny ? Object.keys(copy.files) : one.part),
+                  ]);
+                  const given = (copy.given ?? []).filter((file) => !looked.has(file));
+                  const read = { ...copy.read };
+                  const readAt = { ...copy.readAt };
+                  const pages = { ...copy.pages };
+                  const keys = yield* keysOf(record);
+                  for (const file of shown) {
+                    const held = copy.files[file];
+                    if (held === undefined) continue;
+                    read[file] = held;
+                    readAt[file] = copy.at;
+                    // A name shown as the design holds it now means that page from now on.
+                    const key = keys.get(file);
+                    if (key != null && held.id === record.folder[file]?.id) pages[file] = key;
+                  }
+                  yield* keepRecord(name, {
+                    ...record,
+                    copies: {
+                      ...record.copies,
+                      [conversation]: {
+                        ...copy,
+                        read,
+                        readAt,
+                        ...(Object.keys(pages).length === 0 ? {} : { pages }),
+                        given,
+                      },
                     },
-                  },
-                });
-              }),
-            ),
-          { discard: true },
-        ).pipe(
-          // A write that waited for this end (`looksOwed`) is taken on what the call showed.
-          Effect.andThen(
-            Effect.forEach(
-              [...looksOwed.keys()].flatMap((key) => {
-                const [one, name] = key.split(COPY_KEY);
-                return one === conversation && name !== undefined ? [name] : [];
-              }),
-              (name) =>
-                disk.lockOf(folderOf(name)).withPermits(1)(
-                  takeCopy(
-                    conversation,
-                    name,
-                    false,
-                    true,
-                    new Set(looks.get(name)?.changed ?? []),
+                  });
+                }),
+              ),
+            { discard: true },
+          ).pipe(
+            // A write that waited for this end (`looksOwed`) is taken on what the call showed.
+            Effect.andThen(
+              Effect.forEach(
+                [...looksOwed.keys()].flatMap((key) => {
+                  const [one, name] = key.split(COPY_KEY);
+                  return one === conversation && name !== undefined ? [name] : [];
+                }),
+                (name) =>
+                  disk.lockOf(folderOf(name)).withPermits(1)(
+                    takeCopy(
+                      conversation,
+                      name,
+                      false,
+                      true,
+                      new Set(looks.get(name)?.changed ?? []),
+                    ),
                   ),
-                ),
-              { discard: true },
+                { discard: true },
+              ),
+            ),
+            // A write in the design's folder that waited for this end (`folderOwed`): on what the
+            // call changed where it stood.
+            Effect.andThen(
+              Effect.suspend(() => {
+                endedAt.set(conversation, at);
+                changedInPlace.set(
+                  conversation,
+                  new Map(
+                    [...looks].map(([name, one]) => [name, new Set(one.changed ?? [])] as const),
+                  ),
+                );
+                const names = [...folderOwed].flatMap(([name, by]) =>
+                  by.has(conversation) ? [name] : [],
+                );
+                for (const name of names) folderOwed.delete(name);
+                return Effect.forEach(
+                  names,
+                  (name) => takeWatched(name, true, new Set(looks.get(name)?.changed ?? [])),
+                  { discard: true },
+                );
+              }),
+            ),
+            Effect.catchCause((cause) =>
+              Effect.logWarning("What an agent's call was shown was not kept", { cause }),
             ),
           ),
-          // A write in the design's folder that waited for this end (`folderOwed`): on what the
-          // call changed where it stood.
-          Effect.andThen(
-            Effect.suspend(() => {
-              changedInPlace.set(
-                conversation,
-                new Map(
-                  [...looks].map(([name, one]) => [name, new Set(one.changed ?? [])] as const),
-                ),
-              );
-              const names = [...folderOwed].flatMap(([name, by]) =>
-                by.has(conversation) ? [name] : [],
-              );
-              for (const name of names) folderOwed.delete(name);
-              return Effect.forEach(
-                names,
-                (name) => takeWatched(name, true, new Set(looks.get(name)?.changed ?? [])),
-                { discard: true },
-              );
-            }),
-          ),
-          Effect.catchCause((cause) =>
-            Effect.logWarning("What an agent's call was shown was not kept", { cause }),
-          ),
-        ),
-      ),
+        );
+      }),
     /** A conversation was archived: its copies go, what it wrote there taken first. */
     conversationGone: (conversation: string) => copiesGo((one) => one === conversation),
     /**
@@ -6930,10 +6982,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             folderOwed.delete(name);
             yield* takeWatched(name, true);
           }
-        changedInPlace.delete(conversation);
         atWork.delete(conversation);
         const now = yield* Clock.currentTimeMillis;
-        // Its copies' writes are taken as they are given the design: still its turn's.
+        // Its copies' writes are taken as they are given the design: still its turn's, on what its
+        // last call changed in place.
         yield* Effect.forEach(
           [...recorded].flatMap(([name, record]) =>
             record.copies?.[conversation] === undefined ? [] : [name],
@@ -6941,6 +6993,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (name) => givenNow(conversation, name, now + PUT_IN_AT_TURN_END_MS),
           { discard: true },
         );
+        changedInPlace.delete(conversation);
+        endedAt.delete(conversation);
         turnWhose.delete(conversation);
       }),
     /**

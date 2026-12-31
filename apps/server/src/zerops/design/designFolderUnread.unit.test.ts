@@ -468,3 +468,112 @@ it.live(
     }).pipe(Effect.provide(layer)),
   240_000,
 );
+
+const BEN = { kind: "person", id: "u-ben", name: "Ben" } as const;
+
+/**
+ * Ana types her card's words, Ben types over them; Juno's agent c2 is shown the card's line only,
+ * then wraps the card's last word in a mark in its copy: `how` an edit in place (A83's act), or a
+ * whole write from its head.
+ */
+const wrapped = (how: "edit" | "whole") =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const typed = (by: typeof ANA | typeof BEN, from: string, to: string) =>
+      Effect.gen(function* () {
+        const text = yield* fs.readFileString(`${folder}/q0.html`);
+        yield* mate.designs.write(
+          {
+            path: PATH,
+            edits: [
+              {
+                file: "q0.html",
+                base: revisionOf(new TextEncoder().encode(text)),
+                text: text.replace(from, to),
+              },
+            ],
+          } as never,
+          by as never,
+        );
+        yield* Effect.sleep("800 millis");
+      });
+    yield* typed(ANA, "Her card", "Plants to swap near you");
+    yield* typed(BEN, "Plants to swap near you", "Swap your plants here");
+    yield* mate.words("c2", "Wrap the last word of the card in app-designs/design/shop q0", AS_ANA);
+    yield* mate.project.callEnded(
+      "c2",
+      new Map([
+        [
+          "shop",
+          { named: ["q0.html"], whole: [], wholeAny: false, part: ["q0.html"], partAny: false },
+        ],
+      ]),
+    );
+    const copy = `${mate.ws}/app-designs/.drawing/c2/design/shop/q0.html`;
+    const own = yield* fs.readFileString(copy);
+    const marked = own.replace(
+      "Swap your plants here",
+      'Swap your plants <span class="text-brand">here</span>',
+    );
+    // An edit writes the file where it stands (on some systems no watch sees it before the call's
+    // end); a whole write puts a new file in its place.
+    if (how === "edit") yield* fs.writeFileString(copy, marked);
+    else {
+      yield* fs.writeFileString(`${copy}.new`, marked);
+      yield* fs.rename(`${copy}.new`, copy);
+    }
+    yield* Effect.sleep("900 millis");
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        how === "edit"
+          ? { read: [], edited: [copy], written: [] }
+          : { read: [], edited: [], written: [copy] },
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* Effect.sleep("1500 millis");
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1500 millis");
+    const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_ANA);
+    const card = /<div class="card">([\s\S]*?)<\/div>/u.exec(
+      yield* fs.readFileString(`${folder}/q0.html`),
+    )?.[1];
+    return {
+      card,
+      copyAlike:
+        (yield* fs.readFileString(copy)) === (yield* fs.readFileString(`${folder}/q0.html`)),
+      agent: next.includes("did not go in"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 ? Math.max(knownAt[file] ?? -1, was.at) →                 ? (knownAt[file] ?? -1)
+it.live(
+  "DG-WRAPAFTERTYPING: Ana and Ben typed the card's words in turn; an agent shown that line only wraps its last word in a mark with an edit in its copy: the edit was made on the page as its copy held it, Ben's words in it, and goes in whole: his words with the agent's mark, the word once; breaks: the line's words are kept out for Ben's typing while the mark goes in beside them, and the word stands twice",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* wrapped("edit"), {
+        card: 'Swap your plants <span class="text-brand">here</span>',
+        copyAlike: true,
+        agent: false,
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   (op) => !(op.op === "insert" && cutLines.has(op.parent) && cutMarks.has(op.id)), →                   () => true,
+it.live(
+  "DG-WORDSWITHMARKS: The same wrap written whole from its head, never having read the line whole: its words are kept out for Ben's typing, and the mark they name stays out with them; his words stand once, the agent's copy gets the line as it stands and the agent hears part of its write did not go in; breaks: the mark goes in beside words kept out, and the word stands twice",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* wrapped("whole"), {
+        card: "Swap your plants here",
+        copyAlike: true,
+        agent: true,
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
