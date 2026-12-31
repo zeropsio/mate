@@ -422,12 +422,13 @@ const chars = (value: number): string => value.toLocaleString("en-US");
 const MEMORY_KINDS = ["decision", "lesson", "fact", "open", "note", "handoff"] as const;
 
 /**
- * `crew_memory`'s input. A handoff belongs to a crewmate's open piece and the lead takes no pieces,
+ * `crew_memory`'s input. Its verb is `action`, as every tool of zcp's names it: Claude Code lists
+ * tools by name alone, and a crewmate that has not read this one yet calls it that way. A handoff belongs to a crewmate's open piece and the lead takes no pieces,
  * so the lead's input offers no handoff: one it could never keep would only be refused.
  */
 const memoryInput = (handoff: boolean) =>
   Schema.Struct({
-    op: Schema.Literals(["list", "add", "update", "remove"]).annotate({
+    action: Schema.Literals(["list", "add", "update", "remove"]).annotate({
       description:
         '"list": your latest entries; with a topic, all on it. "add": a new entry (kind, topic, text). "update": replace an entry\'s text (id, text). "remove": drop an entry (id).',
     }),
@@ -465,7 +466,7 @@ const MemoryInput = memoryInput(true);
 const memoryOp = (
   input: typeof MemoryInput.Type,
 ): { readonly op: CrewMemoryOp } | { readonly missing: string } => {
-  switch (input.op) {
+  switch (input.action) {
     case "list":
       return { op: { op: "list", ...(input.topic === undefined ? {} : { topic: input.topic }) } };
     case "add":
@@ -501,7 +502,9 @@ const memory = (
   run: (host, member, decoded) => {
     const op = memoryOp(decoded);
     return "missing" in op
-      ? Effect.succeed(refusal("crew_memory", op.missing, `Missing key for op "${decoded.op}"`))
+      ? Effect.succeed(
+          refusal("crew_memory", op.missing, `Missing key for action "${decoded.action}"`),
+        )
       : host.memory(member, op.op);
   },
 });

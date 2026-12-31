@@ -422,7 +422,12 @@ it.effect(
     Effect.gen(function* () {
       const calls = yield* Ref.make<ReadonlyArray<HostCall>>([]);
       const host = makeHost(calls);
-      const handoff = { op: "add", kind: "handoff", topic: "plan", text: "Theo builds the count." };
+      const handoff = {
+        action: "add",
+        kind: "handoff",
+        topic: "plan",
+        text: "Theo builds the count.",
+      };
       const answers = [];
       for (const member of [{ ...backend, handle: "lead", kind: "lead" as const }, backend]) {
         const tools = crewThreadTools(
