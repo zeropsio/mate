@@ -193,6 +193,13 @@ const DesignCopy = Schema.Struct({
             named: Schema.optionalKey(Schema.Literal(true)),
           }),
         ),
+        /**
+         * A web page it saved (`savedWebPage`): not a page of the design, left in its copy (`why`
+         * null); or its write of a page of the design not taken for what it names (`why`).
+         */
+        web: Schema.optionalKey(
+          Schema.Struct({ page: Schema.String, why: Schema.NullOr(Schema.String) }),
+        ),
         /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */
         wroteGone: Schema.optionalKey(
           Schema.Struct({
@@ -442,6 +449,42 @@ export type FolderFile =
    * where the record announced a write, possibly what it held before it.
    */
   | { readonly _tag: "written"; readonly on: ReadonlyArray<Held> };
+
+/**
+ * What makes a page a web page saved from elsewhere, never a page of a design: its head names
+ * another site (a script or a stylesheet from another address, a canonical or base address, or a
+ * page's sharing tags), which no page of a design holds; its fonts and scripts are the design's
+ * own. What it names, as said to its agent; null for none. Read in the head alone: a page's words
+ * may say anything.
+ */
+export const savedWebPage = (text: string): string | null => {
+  const head = text.slice(
+    0,
+    text.search(/<body[\s>]/iu) < 0 ? text.length : text.search(/<body[\s>]/iu),
+  );
+  const away = /=\s*["']?(?:https?:)?\/\//iu;
+  const tags = (name: string) => head.match(new RegExp(`<${name}\\b[^>]*>`, "giu")) ?? [];
+  if (
+    tags("script").some(
+      (tag) => /\bsrc\s*=/iu.test(tag) && away.test(tag.replace(/^[^]*?\bsrc/iu, "src")),
+    )
+  )
+    return "a script from elsewhere";
+  const links = tags("link");
+  if (
+    links.some(
+      (tag) =>
+        /\brel\s*=\s*["']?[^"'>]*\bstylesheet\b/iu.test(tag) &&
+        away.test(tag.replace(/^[^]*?\bhref/iu, "href")),
+    )
+  )
+    return "a stylesheet from elsewhere";
+  if (links.some((tag) => /\brel\s*=\s*["']?canonical\b/iu.test(tag))) return "a canonical address";
+  if (tags("base").length > 0) return "a base address";
+  if (tags("meta").some((tag) => /\b(?:property|name)\s*=\s*["']?(?:og|twitter):/iu.test(tag)))
+    return "sharing tags of a web page";
+  return null;
+};
 
 /**
  * Whether an agent's write left `file`, a page or part, being written: where the record holds it

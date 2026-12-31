@@ -2109,6 +2109,11 @@ export type KeptWord = {
   readonly made?: MadeGone;
   /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */
   readonly wroteGone?: WroteGone;
+  /**
+   * A web page it saved (`savedWebPage`), no page of the design, left in its copy (`why` null); or
+   * its write of a page of the design not taken for what that write names (`why`).
+   */
+  readonly web?: { readonly page: string; readonly why: string | null };
   /** A page it took away or moved was made again at that name by another (`remadeAfter`). */
   readonly remade?: Remade;
   /** A page it had changed that another took away (`goneWith`). */
@@ -2539,6 +2544,7 @@ export const keptJoin = (
   ...(was?.wroteGone === undefined ? {} : { wroteGone: was.wroteGone }),
   ...(was?.remade === undefined ? {} : { remade: was.remade }),
   ...(was?.goneWith === undefined ? {} : { goneWith: was.goneWith }),
+  ...(was?.web === undefined ? {} : { web: was.web }),
 });
 
 /**
@@ -2677,6 +2683,7 @@ export const keptLines = (
         wroteGone,
         remade,
         goneWith: along,
+        web,
       },
     ]) => {
       // A page it made, by the name it knows it by: said wherever the page is now, or gone.
@@ -2698,6 +2705,12 @@ export const keptLines = (
               ? `${upperFirst(wroteGone.by)} took away ${wroteGone.page}; what you wrote stands as a new page.`
               : `${wroteGone.page} had been moved to ${wroteGone.to}; your write made it anew.`
             : `${upperFirst(wroteGone.by)} took away ${wroteGone.page}, and that stands; what you wrote there did not go in.`,
+        );
+      if (web !== undefined)
+        maker.push(
+          web.why === null
+            ? `${web.page} is a web page you saved, not a page of the design; it stays in your copy and is not shown.`
+            : `Your write of ${web.page} was not taken: it names ${web.why}; fonts and scripts of a design are its own, see the guide.`,
         );
       if (along !== undefined)
         maker.push(

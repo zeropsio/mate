@@ -1124,3 +1124,103 @@ it.live(
     }).pipe(Effect.provide(layer)),
   90_000,
 );
+
+/**
+ * c2 (asked by Ben) writes in its copy, in one call: a web page it saved (`saved.html`), p0.html of
+ * the design with a stylesheet from elsewhere added, a page whose words say canonical, and three
+ * pages a loop names; its turn ends, and its words come twice. `order`: of its call's end and the
+ * watch.
+ */
+const webPages = (order: Order) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mate = yield* juno;
+    const folder = DESIGN(mate.ws);
+    const dir = `${mate.ws}/app-designs/.drawing/c2/design/shop`;
+    yield* mate.words("c2", "Look into app-designs/design/shop", AS_BEN);
+    const saved =
+      '<!doctype html><html><head><title>Example</title><link rel="canonical" href="https://example.com/" /><script src="https://example.com/app.js"></script></head><body><h1>Example Inc</h1></body></html>\n';
+    const p0 = yield* fs.readFileString(`${dir}/p0.html`);
+    yield* fs.writeFileString(`${dir}/saved.html`, saved);
+    yield* fs.writeFileString(
+      `${dir}/p0.html`,
+      p0.replace(
+        "</head>",
+        '<link rel="stylesheet" href="https://fonts.example.com/inter.css" /></head>',
+      ),
+    );
+    yield* fs.writeFileString(
+      `${dir}/canon.html`,
+      page("<p>Set a canonical link in your head tag.</p>\n"),
+    );
+    for (const n of [1, 2, 3])
+      yield* fs.writeFileString(
+        `${dir}/loop${String(n)}.html`,
+        page(`<h1>Loop ${String(n)}</h1>\n`),
+      );
+    yield* untilCallEnds(order);
+    yield* mate.project.callEnded(
+      "c2",
+      designLooksIn(
+        {
+          read: [],
+          edited: [],
+          written: [
+            "saved.html",
+            "p0.html",
+            "canon.html",
+            "loop1.html",
+            "loop2.html",
+            "loop3.html",
+          ].map((one) => `${dir}/${one}`),
+        } as never,
+        undefined,
+        undefined,
+      ).looks,
+    );
+    yield* mate.project.turnEnded("c2");
+    yield* Effect.sleep("1500 millis");
+    const first = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_BEN);
+    yield* mate.project.turnEnded("c2");
+    const second = yield* mate.words("c2", "And on with app-designs/design/shop", AS_BEN);
+    const inDesign = (file: string) => fs.exists(`${folder}/${file}`);
+    return {
+      design: {
+        saved: yield* inDesign("saved.html"),
+        canon: yield* inDesign("canon.html"),
+        loops: (yield* Effect.forEach([1, 2, 3], (n) => inDesign(`loop${String(n)}.html`))).every(
+          Boolean,
+        ),
+        p0Linked: (yield* fs.readFileString(`${folder}/p0.html`)).includes("fonts.example.com"),
+      },
+      stillInCopy: yield* fs.exists(`${dir}/saved.html`),
+      first: [
+        first.includes(
+          "saved.html is a web page you saved, not a page of the design; it stays in your copy and is not shown.",
+        ),
+        first.includes(
+          "Your write of p0.html was not taken: it names a stylesheet from elsewhere; fonts and scripts of a design are its own, see the guide.",
+        ),
+      ],
+      second: second.includes("web page you saved") || second.includes("was not taken: it names"),
+    };
+  }).pipe(Effect.scoped);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         if (web !== null) { →         if (false) {
+it.live(
+  "DG-WEBPAGENOTTAKEN: An agent's web page saved into its copy is no page of the design: it stays in its copy, unshown, through a put-in, and its agent is told once where it lies; written over a page of the design (a stylesheet from elsewhere added), that page stands as it was and the write is told as not taken, why; a page whose words say canonical and three pages a loop names come in; with the watch before the call's end and after; breaks: five web pages an agent's script downloaded into the folder its shell stood in become pages of the design on the person's canvas",
+  () =>
+    Effect.gen(function* () {
+      const wanted = {
+        design: { saved: false, canon: true, loops: true, p0Linked: false },
+        stillInCopy: true,
+        first: [true, true],
+        second: false,
+      };
+      assert.deepStrictEqual(
+        yield* Effect.forEach(ORDERS, webPages),
+        ORDERS.map(() => wanted),
+      );
+    }).pipe(Effect.provide(layer)),
+  90_000,
+);

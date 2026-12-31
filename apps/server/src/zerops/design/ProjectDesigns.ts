@@ -172,6 +172,7 @@ import {
   type Theirs,
   toldNow,
   unfinishedWrite,
+  savedWebPage,
 } from "./designRecord.ts";
 import {
   filesKeptByCome,
@@ -1044,6 +1045,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * at a call's end, which says it again.
    */
   const running = new Map<string, Map<string, ReadonlySet<string>>>();
+  /** The saved web pages an agent was told of (`savedWebPage`), by copy, design, file and contents. */
+  const webTold = new Set<string>();
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -2707,6 +2710,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (person === undefined && now.text !== null && unfinishedWrite(file, now.text, place))
         )
           continue;
+        // A web page an agent saved (`savedWebPage`) is never a page of the design: not taken,
+        // left where it lies, and its agent told once by its contents. Written over a page of
+        // the design, that page stands as it was and the write is told as not taken.
+        const web =
+          person === undefined &&
+          (copy !== undefined || writer !== undefined) &&
+          now.text !== null &&
+          isPageFile(file)
+            ? savedWebPage(now.text)
+            : null;
+        if (web !== null) {
+          const once = `${copy ?? ""}\n${name}\n${file}\n${now.id ?? ""}`;
+          const to = copy ?? writer?.conversation;
+          if (!webTold.has(once) && to !== undefined && record.copies?.[to] !== undefined) {
+            webTold.add(once);
+            const word: KeptWord = {
+              who: [],
+              cut: false,
+              removal: false,
+              web: { page: file, why: record.folder[file] === undefined ? null : web },
+            };
+            if (copy !== undefined) notIn[`web:${file}`] = word;
+            else folderKept.set(to, { ...folderKept.get(to), [`web:${file}`]: word });
+          }
+          continue;
+        }
         // A conversation's name means the page it last saw or wrote under it (`nameNow`).
         const meant = was?.pages?.[file];
         // Written at a name whose page a put-in brought it and it never saw: whether the write was
@@ -3401,6 +3430,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           )
         )
           emptied.add(file);
+      for (const [file, id] of ours)
+        if (
+          was !== undefined &&
+          id !== (was.files[file]?.id ?? null) &&
+          (was.files[file]?.id ?? null) === null &&
+          isPageFile(file) &&
+          record.folder[file] === undefined &&
+          savedWebPage(
+            Option.match(yield* fs.readFile(path.join(folder, file)).pipe(Effect.option), {
+              onNone: () => "",
+              onSome: (bytes) => decoder.decode(bytes),
+            }),
+          ) !== null
+        )
+          emptied.add(file);
       // Its texts as recorded; its other files go by their base below (`copyFileEnd`).
       const textsOf = (held: Readonly<Record<string, Held>>) =>
         Object.fromEntries(Object.entries(held).filter(([file]) => isDesignTextFile(file)));
@@ -3434,7 +3478,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : [],
         ),
       );
-      // A new page it is still writing (empty yet) is none of the design's: left where it is.
+      // A new page it is still writing (empty yet), or a web page it saved (`savedWebPage`), is
+      // none of the design's: left where it is.
       const underway = (file: string) =>
         emptied.has(file) && (was?.files[file]?.id ?? null) === null && texts[file] === undefined;
       const textEdits = yield* editsTo(

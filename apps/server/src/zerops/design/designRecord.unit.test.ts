@@ -16,6 +16,7 @@ import {
   prunedLog,
   sameTextNamed,
   unfinishedWrite,
+  savedWebPage,
   sameTextOtherIds,
   stepsKept,
   toldNow,
@@ -587,5 +588,35 @@ describe("a design's record on disk", () => {
         assert.deepStrictEqual(yield* logLast.read("shop.log"), { _tag: "unknown" });
         assert.deepStrictEqual(yield* logLast.read("other"), { _tag: "none" });
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+// witness: apps/server/src/zerops/design/designRecord.ts |   if (links.some((tag) => /\brel\s*=\s*["']?canonical\b/iu.test(tag))) return "a canonical address"; →   if (false) return "a canonical address";
+it("DG-WEBPAGEMARK: A page whose head names another site is a web page saved from elsewhere: a script or a stylesheet from another address, a canonical or base address, sharing tags; a page of a design is none, nor is one whose words say canonical, nor one with a script or a stylesheet of its own; breaks: five web pages an agent's script downloaded into the folder its shell stood in become pages of the design on the person's canvas", () => {
+  const ours = (head: string, body = '<main data-name="Hero"><h1>Plans</h1></main>') =>
+    `<!doctype html>\n<title>Plans</title>\n<meta name="viewport" content="width=1440" />\n${head}<body class="bg-page">\n${body}\n</body>\n`;
+  assert.deepStrictEqual(
+    [
+      ours(""),
+      ours("", "<p>Set a canonical link in your head tag.</p>"),
+      ours('<script src="scripts/menu.js"></script>\n<link rel="stylesheet" href="theme.css" />\n'),
+      ours('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter" />\n'),
+      ours('<script async src="//cdn.example.com/a.js"></script>\n'),
+      ours('<link rel="canonical" href="https://example.com/" />\n'),
+      ours('<base href="https://example.com/" />\n'),
+      ours('<meta property="og:title" content="Example" />\n'),
+      ours('<meta name="twitter:card" content="summary" />\n'),
+    ].map(savedWebPage),
+    [
+      null,
+      null,
+      null,
+      "a stylesheet from elsewhere",
+      "a script from elsewhere",
+      "a canonical address",
+      "a base address",
+      "sharing tags of a web page",
+      "sharing tags of a web page",
+    ],
   );
 });
