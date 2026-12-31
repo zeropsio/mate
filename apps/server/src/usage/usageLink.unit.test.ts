@@ -15,7 +15,7 @@ import { makeUsageLink } from "./UsageLink.ts";
 
 // witness: apps/server/src/usage/UsageLink.ts | usage.orgId ?? → undefined ??
 it.effect(
-  "US-HQORG: A turn is reported for the organization HQ's welcome names, though the Mate's own Zerops read still names the last one; breaks: a moved project's usage counts in the organization it left, or is never sent",
+  "USE-HQORG: A turn is reported for the organization HQ's welcome names, though the Mate's own Zerops read still names the last one; breaks: a moved project's usage counts in the organization it left, or is never sent",
   () =>
     Effect.gen(function* () {
       const events = yield* Queue.unbounded<ProviderRuntimeEvent>();

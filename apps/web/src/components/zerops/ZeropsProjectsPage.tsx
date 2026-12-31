@@ -58,12 +58,8 @@ import { isSignInAgain } from "~/zerops/waitingKinds";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
-import {
-  mateMovedAwaySince,
-  normalizeOrigin,
-  type ZeropsCandidate,
-} from "@t3tools/client-runtime/zerops/candidates";
-import { movedAwayProjects } from "@t3tools/client-runtime/zerops/movedAway";
+import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import { mateMovedAwaySince, movedAwayProjects } from "@t3tools/client-runtime/zerops/movedAway";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { NOTHING_DEPLOYED, stopTone } from "@t3tools/client-runtime/zerops/flow";

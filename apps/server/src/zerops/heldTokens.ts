@@ -17,7 +17,6 @@ import * as NodeCrypto from "node:crypto";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -41,8 +40,8 @@ const heldTokensFile = (stateDir: string) =>
 
 /** Whether a token was ever held here: with it, a token the project sets and no run carries is one. */
 export const tokensAreHeld = Effect.fnUntraced(function* (stateDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.exists(yield* heldTokensFile(stateDir)).pipe(Effect.orElseSucceed(() => false));
+  const kept = yield* readKept(yield* heldTokensFile(stateDir), Schema.decodeUnknownOption(Held));
+  return kept.kind !== "absent";
 });
 
 const fingerprint = (value: string) =>

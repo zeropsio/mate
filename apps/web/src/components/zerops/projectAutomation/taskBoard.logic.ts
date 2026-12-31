@@ -53,7 +53,7 @@ import type {
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import { workLiveSince } from "@t3tools/client-runtime/data";
+import { workHasRelease, workLiveSince } from "@t3tools/client-runtime/data";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
@@ -1033,7 +1033,7 @@ export function boardLanes(
       ];
     }
     const status = releasedStatus("merged", work.change.release) ?? "merged";
-    const anyRelease = work.change.row.pull.work?.stands?.reason !== "outside-production";
+    const anyRelease = workHasRelease(work.change.row.pull);
     const outside =
       anyRelease && (work.change.release === "merged" || work.change.release === "final");
     return [

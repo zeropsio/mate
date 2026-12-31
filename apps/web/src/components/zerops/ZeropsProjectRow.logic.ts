@@ -31,9 +31,12 @@ import {
   mateHasNoContainer,
   NO_CONTAINER_LINE,
   type ZeropsCandidate,
-  mateMovedAwaySince,
 } from "@t3tools/client-runtime/zerops/candidates";
-import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
+import {
+  MATE_MOVED_AWAY_LINE,
+  mateMovedAwaySince,
+  MOVED_AWAY,
+} from "@t3tools/client-runtime/zerops/movedAway";
 import type { HqMateOfferStates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { RESTARTING_PHRASE } from "@t3tools/client-runtime/zerops/environments";
 import type { CandidatePresence } from "@t3tools/client-runtime/zerops/projections";

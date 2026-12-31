@@ -169,16 +169,13 @@ const lastFile = <A extends string>(at: string, what: string, word: Schema.Codec
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     return {
-      read: fs.readFileString(at).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(codec)),
-        Effect.catch((error) =>
-          error._tag === "PlatformError" && error.reason._tag === "NotFound"
-            ? Effect.succeed(undefined)
-            : Effect.logWarning(`zerops sign-ins: ${what} unreadable`, { reason: error._tag }).pipe(
-                Effect.as(undefined),
-              ),
-        ),
-      ),
+      read: Effect.gen(function* () {
+        const kept = yield* readKept(at, Schema.decodeUnknownOption(codec));
+        if (kept.kind === "read") return kept.value;
+        if (kept.kind === "unreadable")
+          yield* Effect.logWarning(`zerops sign-ins: ${what} unreadable`, { reason: kept.reason });
+        return undefined;
+      }).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
       write: (last) =>
         Schema.encodeEffect(codec)(last).pipe(
           Effect.flatMap((contents) => writeFileStringAtomically({ filePath: at, contents })),

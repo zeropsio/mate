@@ -123,6 +123,21 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A project another organization has now stays in this one's records until someone removes it:
+    // what is still here, whose Mate moved, and who may remove a moved place is told once.
+    concept: "a project another organization has now",
+    owner: [`${RUNTIME}/movedAway.ts`, `${WEB}/zerops/movedAway.ts`],
+    answer: [
+      "mateMovedAwaySince",
+      "movedAwayProjects",
+      "groupsHere",
+      "mateMovedAwayWords",
+      "useGroupsHere",
+      "useMovedPlaceRemovable",
+    ],
+    derive: [],
+  },
+  {
     // A title or a brief is never cut to HQ's limits: each form that takes one says how far past it is.
     concept: "whether a Board task's words fit",
     owner: [`${WEB}/components/zerops/board/boardAsk.logic.ts`],
@@ -3424,6 +3439,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageRead",
       "stageMarks",
       "workLiveSince",
+      "workHasRelease",
       "workStageMark",
       "StageMark",
     ],

@@ -89,7 +89,6 @@ import type { Offboarder } from "./loginActs.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
-import { MateEngine } from "../engine/MateEngine.ts";
 import { goneFor, type SignOutTarget, ZeropsSignOut } from "./ZeropsSignOut.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
 import { extraLoginAgent } from "./zeropsLoginIds.ts";
@@ -526,7 +525,7 @@ export const layer = Layer.effect(
     const computers = computerPaths(config.baseDir);
     const settings = yield* ServerSettingsService;
     const instances = yield* ProviderInstances;
-    const engine = yield* MateEngine;
+    const { signOut, stopSessions } = yield* ZeropsSignOut;
     const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     /** Every instance but a login beyond the defaults, which is signed out as a person's. */
     const onProjectToken = (instanceId: string) => extraLoginAgent(instanceId) === undefined;
@@ -555,11 +554,14 @@ export const layer = Layer.effect(
       const running = (yield* instances.providers)
         .map(({ instanceId }) => instanceId)
         .filter(onProjectToken);
-      yield* engine
-        .stopSessionsOn(running, "sign-out")
-        .pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("zerops offboarding: could not stop the sessions on a token", cause),
+      for (const loginId of running)
+        yield* stopSessions({ loginId }).pipe(
+          Effect.catchCause((why) =>
+            Effect.logWarning(
+              "zerops offboarding: could not stop the sessions on a token",
+              { loginId },
+              why,
+            ),
           ),
         );
       yield* instances.rebuild(onProjectToken);
@@ -567,8 +569,8 @@ export const layer = Layer.effect(
       return true;
     }).pipe(
       Effect.provideContext(files),
-      Effect.catchCause((cause) =>
-        Effect.as(Effect.logWarning("zerops offboarding: a token is still used", cause), false),
+      Effect.catchCause((why) =>
+        Effect.as(Effect.logWarning("zerops offboarding: a token is still used", why), false),
       ),
     );
     // Answers heard between passes, kept until a pass can act on them.
@@ -581,7 +583,7 @@ export const layer = Layer.effect(
         const snapshot = yield* agentAuth.latest;
         return withLogins(snapshot, yield* loginStore.latest).logins ?? [];
       }),
-      signOut: (yield* ZeropsSignOut).signOut,
+      signOut,
       endSignInsOf: agentLogin.endSignInsOf,
       signInOn: (login) =>
         Effect.map(agentLogin.latest, (logins) => {

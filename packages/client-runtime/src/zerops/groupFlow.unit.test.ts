@@ -171,7 +171,7 @@ it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, while Zero
 });
 
 // witness: packages/client-runtime/src/zerops/groupFlow.ts | if (row?.elsewhereSince !== undefined) → if (false)
-it("GF-STOP-MOVED: A place another organization has now says no failed read and no address; breaks: its card reads Moved away and under it Your access to this project changed", () => {
+it("ZV-STOP-MOVED: A place another organization has now says no failed read and no address; breaks: its card reads Moved away and under it Your access to this project changed", () => {
   const refused = {
     state: "withheld",
     reason: "access-denied",

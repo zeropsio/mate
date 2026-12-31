@@ -233,11 +233,6 @@ export function mateHasNoContainer(
 /** What every surface says of a Mate with no computer, in one wording. */
 export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
 
-/** Another organization has a Mate's project now, since HQ first heard so. */
-export const mateMovedAwaySince = (
-  candidate: { readonly project: Pick<ZeropsCandidate["project"], "hq"> } | undefined,
-): string | undefined => candidate?.project.hq?.mate?.elsewhereSince;
-
 export const CANNOT_CONNECT = "Can't connect";
 export const KEY_REFUSED = "Zerops refused its key";
 

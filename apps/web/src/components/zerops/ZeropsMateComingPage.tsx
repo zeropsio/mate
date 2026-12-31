@@ -187,7 +187,6 @@ import { useMateActions } from "./mateActions/useMateActions";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { handsOverMates } from "@t3tools/shared/zeropsRoles";
-import { mateMovedAwayWords } from "@t3tools/client-runtime/zerops/movedAway";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { MateDetailFailure } from "./MateDetailFailure";
@@ -202,6 +201,7 @@ import { PanelLayoutControls } from "../chat/PanelLayoutControls";
 import { ArrowUpRightIcon, EllipsisIcon } from "lucide-react";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { MateMovedAwayView } from "./MateMovedAwayView";
 import {
   MateEmptyStateView,
   useMateEmptyState,
@@ -1178,36 +1178,14 @@ function ExistingMateComingPage({
   // Another organization has its project now: its page says what went and what stayed, and who may
   // delete it here.
   const movedSince = projectPerson?.elsewhereSince;
-  const deletesMoved = handsOverMates(activeOrganization ?? undefined);
-  const moved =
-    movedSince === undefined
-      ? null
-      : mateMovedAwayWords({ mate: named.name, since: movedSince, deletes: deletesMoved });
   const movedAwayView =
-    moved === null ? null : (
-      <MateEmptyStateView
+    movedSince === undefined ? null : (
+      <MateMovedAwayView
+        deletes={handsOverMates(activeOrganization ?? undefined)}
         mate={shownMate}
-        phase={null}
-        signIn={null}
-        signInStanding={null}
-        unknown={null}
-        coming={{
-          kind: "unreachable",
-          face: "sleep",
-          severity: "info",
-          headline: moved.headline,
-          sentence: moved.sentence,
-          below: deletesMoved ? (
-            <Button
-              disabled={deleteMoved === undefined}
-              onClick={deleteMoved}
-              size="md"
-              variant="secondary"
-            >
-              Delete Mate
-            </Button>
-          ) : null,
-        }}
+        name={named.name}
+        onDelete={deleteMoved}
+        since={movedSince}
       />
     );
   const keyRefusedView =

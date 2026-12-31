@@ -328,6 +328,7 @@ export {
   stageRead,
   stageStanding,
   stageStandings,
+  workHasRelease,
   workLiveSince,
   workStageMark,
   type ServiceChanges,

@@ -346,7 +346,6 @@ const ZeropsOffboardingLive = ZeropsOffboardingModule.layer.pipe(
   Layer.provide(ZeropsLoginsLive),
   Layer.provide(ZeropsProjectSignersModule.layer),
   Layer.provide(ZeropsSignerStandingModule.layer),
-  Layer.provide(MateEngineLive),
   Layer.provide(providerInstancesLayer),
 );
 

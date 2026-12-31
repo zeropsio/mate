@@ -143,7 +143,7 @@ it("MN-STAGE-RUNTIME: If a new Stage runtime awaits its first deploy, the Overvi
 });
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | stops.filter((stop) => stop.movedAway !== true) → stops
-it("GF-MOVEDNOAGAIN: A card asks Zerops again only for the places this organization still has; breaks: under a Production that moved stands Again, which no press can make answer", () => {
+it("MN-MOVEDNOAGAIN: A card asks Zerops again only for the places this organization still has; breaks: under a Production that moved stands Again, which no press can make answer", () => {
   const moved: GroupFlowStop = { ...stop, id: HqEnvironmentId.make("env-moved"), movedAway: true };
   expect(readableStops<GroupFlowStop>([moved, stop]).map(({ id }) => id)).toEqual([stageId]);
 });

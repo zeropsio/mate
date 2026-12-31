@@ -61,10 +61,8 @@ import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useOpenReview } from "~/zerops/review";
-import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
-import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
-import { useGitEnvironmentOffers } from "~/zerops/useGitTargetOperations";
+import { useMovedPlaceRemovable } from "~/zerops/movedAway";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
@@ -538,7 +536,12 @@ function ProjectPlaces<T>({
         }
       >
         {environment.elsewhereSince !== undefined && !(environment.id in removing) ? (
-          <MovedPlace environment={environment} groupId={groupId} />
+          <MovedPlace
+            groupId={groupId}
+            name={environment.name}
+            place={environment.id}
+            tier={environment.tier}
+          />
         ) : line === undefined || notice !== null ? (
           <StopLine
             environment={environment}
@@ -619,29 +622,30 @@ function ProjectPlaces<T>({
 
 /** A place another organization has now, with the way to its removal for who may remove it. */
 function MovedPlace({
-  environment,
   groupId,
+  name,
+  place,
+  tier,
 }: {
-  readonly environment: EnvironmentRow;
   readonly groupId: string;
+  readonly name: string;
+  readonly place: string;
+  readonly tier: "stage" | "production";
 }) {
   const navigate = useNavigate();
-  const stages = useEnvironmentOffers()(groupId)?.stage === true;
-  const can = useGitEnvironmentOffers(groupId, environment.id);
-  const removes =
-    environment.tier === "stage" ? stages : hqOffer(can, "remove_production").kind === "allowed";
+  const removes = useMovedPlaceRemovable(groupId, { id: place, tier });
   return (
     <MovedPlaceRow
-      kind={environment.tier}
+      kind={tier}
       onOpen={() => {
-        void navigate(placePageLocation(groupId, environment.id));
+        void navigate(placePageLocation(groupId, place));
       }}
       remove={
-        removes ? (
-          <PlacePageLink groupId={groupId} place={environment.id} sub="settings" />
+        removes === true ? (
+          <PlacePageLink groupId={groupId} place={place} sub="settings" />
         ) : undefined
       }
-      title={environmentTitle(environment.tier, environment.name)}
+      title={environmentTitle(tier, name)}
     />
   );
 }

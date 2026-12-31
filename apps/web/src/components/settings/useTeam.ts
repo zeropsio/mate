@@ -32,9 +32,8 @@ import {
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { useAccountOperationsOptional, type AccountOperations } from "~/zerops/accountOperations";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
-import { groupsHere } from "@t3tools/client-runtime/zerops/movedAway";
 import { invitedNames } from "~/zerops/invitationMemory";
-import { hqNavigationAtom } from "~/state/zerops";
+import { useGroupsHere } from "~/zerops/movedAway";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -119,8 +118,7 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   const clientId = session?.activeOrganization?.id ?? null;
   const organizationName = session?.activeOrganization?.name ?? "this organization";
   const { registry } = useZeropsRegistry();
-  const { structure } = useAtomValue(hqNavigationAtom);
-  const here = useMemo(() => groupsHere(registry.groups, structure), [registry, structure]);
+  const here = useGroupsHere(registry.groups);
 
   useDetailDemand("organizationMembers", undefined, clientId);
   const members = useProjection(

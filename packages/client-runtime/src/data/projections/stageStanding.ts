@@ -354,6 +354,11 @@ export function workLiveSince(change: {
   return change.work?.stands?.since ?? null;
 }
 
+/** Whether a release can carry the change: never where Production runs outside Mate or moved away. */
+export function workHasRelease(change: { readonly work?: HqChange["work"] | undefined }): boolean {
+  return change.work?.stands?.reason !== "outside-production";
+}
+
 /** One commit `main` has and a stop does not run, in the words it was merged under. */
 interface StopChange {
   /** The whole 40-hex commit. */

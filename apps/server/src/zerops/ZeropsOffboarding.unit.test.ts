@@ -421,7 +421,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.flatMap(Schema.decodeUnknownEffect(codec)), → Effect.as(undefined),
+// witness: apps/server/src/zerops/zeropsSignIns.ts | if (kept.kind === "read") return kept.value; → if (kept.kind === "read") return undefined;
 it.effect(
   "RH5: An owner change while the Mate is stopped signs out an inherited personal login on the first check after boot, by the signers the Mate recorded before it stopped",
   () =>

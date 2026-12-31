@@ -187,6 +187,8 @@ export class ZeropsSignOut extends Context.Service<
       loginId: string,
       asker: SessionSubject,
     ) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /** Step (c) alone: every live session on `target` stopped, and nobody signed out. */
+    readonly stopSessions: (target: SignOutTarget) => Effect.Effect<void, SessionsNotStopped>;
   }
 >()("t3/zerops/ZeropsSignOut") {}
 
@@ -240,6 +242,7 @@ const unavailableError = new ZeropsAgentLoginError({
 export const unavailable = ZeropsSignOut.of({
   signOut: () => Effect.fail(unavailableError),
   remove: () => Effect.fail(unavailableError),
+  stopSessions: () => Effect.void,
 });
 
 export const make = (options: ZeropsSignOutOptions) => {
@@ -448,7 +451,7 @@ export const make = (options: ZeropsSignOutOptions) => {
       yield* zeropsLogins.forget(login.id);
     });
 
-  return Effect.succeed(ZeropsSignOut.of({ signOut, remove }));
+  return Effect.succeed(ZeropsSignOut.of({ signOut, remove, stopSessions }));
 };
 
 /**

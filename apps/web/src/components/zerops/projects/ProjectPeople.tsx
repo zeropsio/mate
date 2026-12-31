@@ -38,7 +38,7 @@ import type {
   ProjectAccessChange,
   ProjectGrant,
 } from "@t3tools/client-runtime/zerops/projectAccess";
-import { groupsHere } from "@t3tools/client-runtime/zerops/movedAway";
+import { useGroupsHere } from "~/zerops/movedAway";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
@@ -188,7 +188,7 @@ function useAccessReads(projects: AccessProjects, grantsRead = projectsGrants) {
  */
 function useGroupProjects(groupId: string | null): AccessProjects {
   const { registry } = useZeropsRegistry();
-  const { structure } = useAtomValue(hqNavigationAtom);
+  const here = useGroupsHere(registry.groups);
   const roster = useAtomValue(shownProjectsAtom).projects;
   const orgId = useAccountOrgId();
   const mates = useProjection(
@@ -200,17 +200,15 @@ function useGroupProjects(groupId: string | null): AccessProjects {
     () =>
       appAccessProjects({
         mates,
-        places: groupsHere(
-          registry.groups.filter((one) => one.groupId === groupId),
-          structure,
-        )
+        places: here
+          .filter((one) => one.groupId === groupId)
           .flatMap(({ projects }) => projects)
           .map(({ projectId, kind }) => {
             const name = roster.find(({ id }) => id === projectId)?.name;
             return { projectId, kind, ...(name === undefined ? {} : { name }) };
           }),
       }),
-    [groupId, mates, registry, roster, structure],
+    [groupId, here, mates, roster],
   );
 }
 

@@ -363,7 +363,7 @@ it("CDS-STAGE-REMOVAL-MOVED: Removing a Stage another organization has says noth
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts | (environment.stage !== undefined || environment.elsewhereSince !== undefined) → environment.stage !== undefined
-it("STAGE-MOVED-REMOVABLE: A Stage another organization has now is removed from its page though HQ sends no Stage record for it; breaks: its settings page is empty and its row stays on the project for good", () => {
+it("CDS-MOVED-REMOVABLE: A Stage another organization has now is removed from its page though HQ sends no Stage record for it; breaks: its settings page is empty and its row stays on the project for good", () => {
   expect(isRemovableStage({ tier: "stage", elsewhereSince: "2026-12-31T14:01:04.000Z" })).toBe(
     true,
   );

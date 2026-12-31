@@ -141,7 +141,7 @@ import {
   useZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
-import { mateMovedAwaySince } from "@t3tools/client-runtime/zerops/candidates";
+import { mateMovedAwaySince } from "@t3tools/client-runtime/zerops/movedAway";
 import { useRestartMate } from "~/zerops/mateRestart";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";

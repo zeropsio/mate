@@ -8,7 +8,8 @@ import { projectNameInApp, type ZeropsGroupPendingMember } from "./groups.ts";
 import { isRecipeProposal, type FlowPullRequest } from "./projectFlow.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
-import { mateHasNoContainer, mateMovedAwaySince, type ZeropsCandidate } from "./candidates.ts";
+import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
+import { mateMovedAwaySince } from "./movedAway.ts";
 import { crewPossessive } from "./crew/phrases.ts";
 
 /**

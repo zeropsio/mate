@@ -16,7 +16,7 @@ const mate = (id: string, elsewhereSince?: string) =>
   }) as unknown as ZeropsCandidate;
 
 // witness: apps/web/src/zerops/fixMates.ts | if (mateMovedAwaySince(candidate) !== undefined) return []; → if (false) return [];
-it("CDS-MOVEDMATE: A fix and a project's design open on the person's Mates that are here, never on one another organization has; breaks: Fix it hands the work to a Mate nobody here can open", () => {
+it("CDS-FIXMOVED: A fix and a project's design open on the person's Mates that are here, never on one another organization has; breaks: Fix it hands the work to a Mate nobody here can open", () => {
   expect(
     groupMatesOf({
       groupId: "shop",
