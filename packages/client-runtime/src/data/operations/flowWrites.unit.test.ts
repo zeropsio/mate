@@ -494,53 +494,49 @@ function changeOperations(
   });
 }
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.rollback(intent.appId, intent.tag, { requestId, groupHead: intent.groupHead }), → api.rollback(intent.appId, intent.tag, { groupHead: intent.groupHead }),
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | receipt(requestId, tag, { tag, deploys: undefined }, PENDING, committed), → receipt(requestId, intent.tag, { tag: intent.tag, deploys: undefined }, PENDING, committed),
 it.effect(
-  "OP-ROLLBACK-OWN: A roll back whose answer was lost follows the release HQ made for this press, never an earlier roll back to the same version; breaks: a roll back that went through is shown as the one that failed before it",
+  "RB-RETURN: A roll back whose answer was lost follows the release HQ made for this press, never an earlier roll back to the same version; breaks: a roll back that went through is shown as the one that failed before it",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
-      const made: Release = {
-        tag: "v1.0.6",
+      const earlier: Release = {
+        tag: "v1.0.5",
         sha: HEAD,
         entries: [{ service: "api", sha: SHA }],
         by: "ada",
         at: "2026-11-28T10:00:00Z",
-        state: "approved",
-        reason: null,
+        state: "refused",
+        reason: "Production is busy.",
         rollbackOf: "v1.0.1",
         effects: [],
         tags: [],
       };
-      const earlier: Release = {
-        ...made,
-        tag: "v1.0.5",
-        state: "refused",
-        reason: "Production is busy.",
-      };
       const presses: unknown[] = [];
-      const operations = changeOperations(store, ({ method, body }) => {
-        if (method !== "POST") return Response.json({ releases: [earlier], more: false });
-        presses.push(body);
-        if (presses.length === 1) throw new TypeError("Failed to fetch");
-        return Response.json({ ...made, deploys: { jobs: [], note: null } }, { status: 201 });
-      });
-      yield* afterResends(
+      const operations = changeOperations(
+        store,
+        ({ method, body }) => {
+          if (method !== "POST") return Response.json({ releases: [earlier], more: false });
+          presses.push(body);
+          if (presses.length === 1) throw new TypeError("Failed to fetch");
+          return Response.json({ did: { tag: "v1.0.6" }, committed: [] });
+        },
+        2,
+      );
+      const id = yield* afterResends(
         operations.submit({
           kind: "roll-back",
           orgId: ORG,
           appId: "app-1",
           tag: "v1.0.1",
-          groupHead: HEAD,
+          basis: "rb1.x",
         }),
       );
-      expect(operationProgress.derive(readsOfState(store.state()), "press-1")).toMatchObject({
+      expect(store.state().operations.get(id)?.receipt).toMatchObject({
         operationId: "v1.0.6",
+        acceptance: { kind: "accepted", result: { tag: "v1.0.6" } },
       });
-      expect(presses).toEqual([
-        { requestId: "press-1", groupHead: HEAD },
-        { requestId: "press-1", groupHead: HEAD },
-      ]);
+      expect(presses).toEqual(Array(2).fill({ requestId: id, basis: "rb1.x" }));
     }),
 );
 
@@ -614,7 +610,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | ? sendAgain(requestId, intent) → ? reconcile(requestId, intent, false, false)
 it.effect(
-  "OP-COLLEAGUES-RELEASE: A release or a roll back whose answer was lost ends as HQ answers its own request, whatever a colleague released meanwhile; breaks: a person reads a colleague's release as their own, and theirs is never made",
+  "OP-COLLEAGUES-RELEASE: A release whose answer was lost ends as HQ answers its own request, whatever a colleague released meanwhile; breaks: a person reads a colleague's release as their own, and theirs is never made",
   () =>
     Effect.gen(function* () {
       const RELEASE = {
@@ -624,13 +620,6 @@ it.effect(
         tag: "v1.0.6",
         groupHead: HEAD,
         entries: [{ service: "api", sha: SHA }],
-      } as const;
-      const ROLL_BACK = {
-        kind: "roll-back",
-        orgId: ORG,
-        appId: "shop",
-        tag: "v1.0.1",
-        groupHead: HEAD,
       } as const;
       const colleagues: Release = {
         tag: "v1.0.6",
@@ -645,49 +634,42 @@ it.effect(
         tags: [],
       };
       const table: string[] = [];
-      for (const intent of [RELEASE, ROLL_BACK])
-        for (const released of [false, true])
-          for (const taken of [false, true]) {
-            const store = makeAccountStore(AtomRegistry.make());
-            detail(store, { releases: { kind: "releases", value: [] } });
-            let presses = 0;
-            const operations = changeOperations(store, ({ method }) => {
-              if (method !== "POST") return Response.json({ releases: [], more: false });
-              presses += 1;
-              if (presses === 1) {
-                if (released)
-                  detail(store, { releases: { kind: "releases", value: [colleagues] } });
-                throw new TypeError("Failed to fetch");
-              }
-              return taken
-                ? Response.json(
-                    { ...colleagues, tag: "v1.0.7", by: "ada", deploys: { jobs: [], note: null } },
-                    { status: 201 },
-                  )
-                : Response.json({ code: "conflict", reason: "Main moved." }, { status: 409 });
-            });
-            yield* afterResends(operations.submit(intent));
-            const receipt = store.state().operations.get("press-1")?.receipt;
-            table.push(
-              [
-                intent.kind,
-                released ? "a colleague released" : "nobody released",
-                taken ? "HQ made it" : "HQ refuses it",
-                `${presses} sends`,
-                receipt?.acceptance.kind === "accepted" ? receipt.operationId : "refused",
-              ].join(" | "),
-            );
-          }
+      for (const released of [false, true])
+        for (const taken of [false, true]) {
+          const store = makeAccountStore(AtomRegistry.make());
+          detail(store, { releases: { kind: "releases", value: [] } });
+          let presses = 0;
+          const operations = changeOperations(store, ({ method }) => {
+            if (method !== "POST") return Response.json({ releases: [], more: false });
+            presses += 1;
+            if (presses === 1) {
+              if (released) detail(store, { releases: { kind: "releases", value: [colleagues] } });
+              throw new TypeError("Failed to fetch");
+            }
+            return taken
+              ? Response.json(
+                  { ...colleagues, tag: "v1.0.7", by: "ada", deploys: { jobs: [], note: null } },
+                  { status: 201 },
+                )
+              : Response.json({ code: "conflict", reason: "Main moved." }, { status: 409 });
+          });
+          yield* afterResends(operations.submit(RELEASE));
+          const receipt = store.state().operations.get("press-1")?.receipt;
+          table.push(
+            [
+              released ? "a colleague released" : "nobody released",
+              taken ? "HQ made it" : "HQ refuses it",
+              `${presses} sends`,
+              receipt?.acceptance.kind === "accepted" ? receipt.operationId : "refused",
+            ].join(" | "),
+          );
+        }
       expect(table.join("\n")).toBe(
         [
-          "release | nobody released | HQ refuses it | 2 sends | refused",
-          "release | nobody released | HQ made it | 2 sends | v1.0.7",
-          "release | a colleague released | HQ refuses it | 2 sends | refused",
-          "release | a colleague released | HQ made it | 2 sends | v1.0.7",
-          "roll-back | nobody released | HQ refuses it | 2 sends | refused",
-          "roll-back | nobody released | HQ made it | 2 sends | v1.0.7",
-          "roll-back | a colleague released | HQ refuses it | 2 sends | refused",
-          "roll-back | a colleague released | HQ made it | 2 sends | v1.0.7",
+          "nobody released | HQ refuses it | 2 sends | refused",
+          "nobody released | HQ made it | 2 sends | v1.0.7",
+          "a colleague released | HQ refuses it | 2 sends | refused",
+          "a colleague released | HQ made it | 2 sends | v1.0.7",
         ].join("\n"),
       );
     }),

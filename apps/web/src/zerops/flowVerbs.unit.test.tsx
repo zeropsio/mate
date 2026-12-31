@@ -23,8 +23,14 @@ it("CDS-VERB-AGAIN: A roll back pressed again after its answer was lost goes to 
   };
   const operations = accountOperations(store, registry, {
     ...kitExecutors,
-    hq: { ...kitExecutors.hq, submit },
+    hq: { ...kitExecutors.hq, submit, settlePress: () => Effect.fail("retry" as const) },
   });
+  const page = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { document: new EventTarget() }),
+  });
+  const stop = operations.observePresses(ORG, "https://hq.invalid");
   let verbs: FlowVerbs | undefined;
   function Verbs() {
     verbs = useFlowVerbs();
@@ -40,12 +46,11 @@ it("CDS-VERB-AGAIN: A roll back pressed again after its answer was lost goes to 
         </AccountDataContext>
       </RegistryContext>,
     );
-    return verbs?.rollBack(flow, "v0.1.55");
+    return verbs?.rollBack(flow, "v0.1.55", "rb1.x");
   };
   const flow = {
     groupId: "shop",
     release: {},
-    repos: [{ name: "group", mainHead: "c".repeat(40) }],
   } as unknown as ZeropsProjectFlow;
   const wait = globalThis.setTimeout;
   // The waits between the sends are passed over.
@@ -53,11 +58,12 @@ it("CDS-VERB-AGAIN: A roll back pressed again after its answer was lost goes to 
   try {
     const said = "It isn't confirmed whether this finished. Check the project before trying again.";
     expect(await press()).toMatchObject({ ok: false, reason: said });
-    const once = sent.length;
     expect(await press()).toMatchObject({ ok: false, reason: said });
-    expect(sent.length).toBeGreaterThan(once);
     expect(new Set(sent).size).toBe(1);
   } finally {
+    stop();
+    if (page) Object.defineProperty(globalThis, "window", page);
+    else Reflect.deleteProperty(globalThis, "window");
     globalThis.setTimeout = wait;
   }
 });

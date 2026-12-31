@@ -1,12 +1,12 @@
-import type { HqReleaseStanding } from "@t3tools/shared/hqRelease";
+import type { HqReleaseStanding, Release } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
 import {
+  flowReleaseOf,
   offersMoreThan,
   releaseMoment,
   releaseRow,
   rollBackTags,
-  runsNewerParts,
   rollBackTarget,
   standingWordOf,
   type FlowRelease,
@@ -69,7 +69,7 @@ it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word
             over: false,
           }
         : null;
-    return releaseRow(release("v0.1.1", [], { standing, failure, ...over }), undefined).word;
+    return releaseRow(release("v0.1.1", [], { standing, failure, ...over })).word;
   };
   expect([
     word("waiting"),
@@ -126,7 +126,6 @@ it("ZV-ROW-RUNNING: A release whose deploy failed, or ended unknown, lists the c
           job: null,
         })),
       }),
-      undefined,
     );
   expect(
     [
@@ -144,73 +143,31 @@ it("ZV-ROW-RUNNING: A release whose deploy failed, or ended unknown, lists the c
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | (release.standing === "not_known" && older) → release.standing === "not_known"
-it("ZV-ROLLBACK-WAS-LIVE: Roll back is offered to a release that was live and to an older one nobody can tell the end of, where it lists a commit the live one does not, never to one that failed or runs, to a newer one not known, nor to one whose every commit the live one lists; breaks: nobody can go back to an old release whose end HQ never recorded, or Roll back is offered to one that never went live or that a roll back just repeated", () => {
-  const was = [
-    { service: "api", commit: OLD },
-    { service: "web", commit: WEB },
-  ];
-  const live = release("v0.1.2", [
-    { service: "api", commit: API },
-    { service: "web", commit: WEB },
-  ]);
-  const repeated = release("v0.1.3", was, { rollbackOf: "v0.1.1" });
-  const offered = (standing: ReleaseStandingWord, over = live, older = true) =>
-    releaseRow(release("v0.1.1", was, { standing }), over, { older }).rollBack;
-  expect({
-    wasLive: offered("was_live"),
-    repeated: offered("was_live", repeated),
-    failed: offered("failed"),
-    refused: offered("refused"),
-    unknown: offered("not_known"),
-    unknownRepeated: offered("not_known", repeated),
-    unknownNewer: offered("not_known", live, false),
-    rolling: offered("rolling"),
-  }).toEqual({
-    wasLive: true,
-    repeated: false,
-    failed: false,
-    refused: false,
-    unknown: true,
-    unknownRepeated: false,
-    unknownNewer: false,
-    rolling: false,
+// witness: packages/client-runtime/src/zerops/release.ts | release.may?.some(({ act }) => act === "rollback") → release.standing?.word === "was_live"
+it("ZV-ROLLBACK-MAY: Roll back stands on exactly the releases HQ says may be restored, the live one beside a newer that ended in part included; breaks: a page offers a roll back HQ refuses, or hides the way back to a whole version", () => {
+  const sent = (tag: string, word: string, may?: Release["may"]): Release => ({
+    tag,
+    sha: API,
+    entries: [{ service: "api", sha: API }],
+    by: "ada",
+    at: "2026-11-01T08:00:00Z",
+    state: "approved",
+    reason: null,
+    rollbackOf: null,
+    effects: [],
+    tags: [],
+    standing: { word, at: null, why: null, parts: [] },
+    ...(may === undefined ? {} : { may }),
   });
-});
-
-// witness: packages/client-runtime/src/zerops/release.ts |       (release.standing === "live" && mixed) || →       false ||
-it("ZV-ROLLBACK-MIXED: Roll back is offered to the live release while a newer one that ended with only some services live left its commits running, and not while that one is on its way or put nothing new live; breaks: after a release that failed in part nothing brings production back whole to the version that ran before it", () => {
-  const live = release("v0.1.1", [
-    { service: "api", commit: OLD },
-    { service: "web", commit: WEB },
-  ]);
-  const newer = (standing: ReleaseStandingWord, api: string, commit = API) =>
-    release(
-      "v0.1.2",
-      [
-        { service: "api", commit },
-        { service: "web", commit: API },
-      ],
-      {
-        standing,
-        parts: [
-          { service: "api", word: api, why: null, job: null },
-          { service: "web", word: "failed", why: null, job: null },
-        ],
-      },
-    );
-  const target = (over: FlowRelease) => {
-    const releases = [over, live];
-    const mixed = runsNewerParts(releases);
-    return rollBackTarget(releases.map((each) => releaseRow(each, live, { mixed })));
-  };
-  expect([
-    target(newer("failed", "live")),
-    target(newer("not_known", "live")),
-    target(newer("rolling", "live")),
-    target(newer("failed", "failed")),
-    target(newer("failed", "live", OLD)),
-  ]).toEqual(["v0.1.1", "v0.1.1", undefined, undefined, undefined]);
+  const rows = [
+    sent("v5", "failed"),
+    sent("v4", "live", [{ act: "rollback" }]),
+    sent("v3", "was_live"),
+    sent("v2", "was_live", [{ act: "archive" }]),
+    sent("v1", "was_live", [{ act: "rollback" }]),
+  ].map((each) => releaseRow(flowReleaseOf(each)));
+  expect(rollBackTags(rows)).toEqual(["v4", "v1"]);
+  expect(rollBackTarget(rows)).toBe("v4");
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |     ? (release.standingAt ?? release.taggedAt) →     ? release.taggedAt
@@ -345,7 +302,7 @@ it("ZV-RELEASE-LEFT: The row and sheet keep the sentence HQ recorded for a hand 
   const made = release("v0.1.1", [{ service: "web", commit: WEB }], {
     became: { word: "live", label, line, since: null, seen: null, moving: false, tone: "warning" },
   });
-  const row = releaseRow(made, made);
+  const row = releaseRow(made);
   expect(row).toMatchObject({ word: label, line });
   const outcome = releaseOutcomeOf({
     tagged: row,
@@ -372,15 +329,17 @@ it("ZV-RELEASE-LEFT: The row and sheet keep the sentence HQ recorded for a hand 
 // witness: packages/client-runtime/src/zerops/release.ts | current && → true &&
 it("ZV-RECEIPT: A receipt alone says Went live", () => {
   const made = release("v0.1.1", [{ service: "api", commit: API }]);
-  const row = releaseRow(made, made);
+  const row = releaseRow(made);
   expect(row.word).toBe("Went live");
   expect(liveVersions([row], 0)[0]?.live).toBe(false);
   expect(
     rollBackTags([
       row,
       releaseRow(
-        release("v0.1.0", [{ service: "api", commit: OLD }], { standing: "was_live" }),
-        made,
+        release("v0.1.0", [{ service: "api", commit: OLD }], {
+          standing: "was_live",
+          mayRollBack: true,
+        }),
       ),
     ]),
   ).toEqual(["v0.1.0"]);

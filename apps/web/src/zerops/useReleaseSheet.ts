@@ -1688,11 +1688,12 @@ export function useRollbackSheetData({
   });
   const keptServices = effects.plan?.leftByHand;
   const rollBack = async () => {
-    if (effects.held || asked !== undefined || followed !== undefined) return;
+    const basis = effects.plan?.basis;
+    if (basis === undefined || asked !== undefined || followed !== undefined) return;
     setAsked({ runs: flow.release.runs, tag: flow.release.suggestion, plan });
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
-    const answer = await sendRollback(flow, tag);
+    const answer = await sendRollback(flow, tag, basis);
     setPress(
       answer.ok
         ? { kind: "done", deploys: answer.deploys, rollout: answer.rollout }

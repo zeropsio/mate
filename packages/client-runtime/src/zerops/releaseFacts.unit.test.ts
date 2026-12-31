@@ -161,7 +161,7 @@ it("ZV-ONE-END: A release that lists only commits production already runs reads 
   const earlier = row("v0.1.0", "live");
   const read = (standing: HqReleaseStanding, answer: Partial<Release>) => {
     const made = flowReleaseOf(sent(standing, answer));
-    const releases = [releaseRow(made, earlier), earlier];
+    const releases = [releaseRow(made), earlier];
     const outcome = outcomeOf(
       releaseFollows({
         made: undefined,

@@ -128,7 +128,6 @@ import {
   type ProductionServiceChoices,
   type ProductionShape,
   RollbackPlan,
-  type RollbackRequest,
   ReleaseTag,
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
@@ -1827,12 +1826,6 @@ export interface HqApi {
     tag: string,
     signal?: AbortSignal,
   ) => Promise<RollbackPlan>;
-  /** Production back to `tag` as the person: a new release listing its entries. */
-  readonly rollback: (
-    appId: string,
-    tag: string,
-    request: RollbackRequest,
-  ) => Promise<Asked<Release>>;
 }
 
 interface SeenPress {
@@ -4631,16 +4624,6 @@ export function makeHqApi(input: {
         await authorized(
           `${releasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
           signal === undefined ? {} : { signal },
-        ),
-      ),
-    // A roll back is a new release HQ names, so another roll back to `tag` looks the same: its lost
-    // answer stays uncertain, and the press sends it again under its request id, which HQ replays.
-    rollback: async (appId, tag, request) =>
-      readRelease(
-        await authorized(
-          `${releasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
-          { method: "POST", body: JSON.stringify(request) },
-          true,
         ),
       ),
   };

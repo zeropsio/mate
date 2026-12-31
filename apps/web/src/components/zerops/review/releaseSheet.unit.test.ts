@@ -148,7 +148,7 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
   expect(review("v1.0.1", [])).not.toContain("by hand");
   const rollback = rollbackMarkup({
     state: "known",
-    plan: { operations: [], containers: [], leftByHand: ["api"] },
+    plan: { basis: "rb1.x", operations: [], containers: [], leftByHand: ["api"] },
   });
   expect(rollback).toContain("Roll back leaves api on the version put there by hand.");
 });
@@ -157,7 +157,7 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
 it("RV-HAND-COMPARE: Roll back promises a version only for services it changes when their running commits are unknown", () => {
   const plan = {
     state: "known",
-    plan: { operations: [], containers: [], leftByHand: ["api"] },
+    plan: { basis: "rb1.x", operations: [], containers: [], leftByHand: ["api"] },
   } as const;
   const kept = rollbackMarkup(plan, ["api"]);
   expect(kept).toContain("Roll back leaves api on the version put there by hand.");
@@ -170,6 +170,7 @@ it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many contain
   const said = rollbackMarkup({
     state: "known",
     plan: {
+      basis: "rb1.x",
       operations: [
         {
           kind: "settings",

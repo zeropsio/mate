@@ -434,6 +434,7 @@ export function flowReleaseOf(release: Release): FlowRelease {
     effects: effectsWithReasons(release.effects, release.containers),
     tags: release.tags,
     ...(release.rollbackOf === null ? {} : { rollbackOf: release.rollbackOf }),
+    ...(release.may?.some(({ act }) => act === "rollback") ? { mayRollBack: true as const } : {}),
   };
 }
 
@@ -476,6 +477,8 @@ export interface FlowRelease {
   readonly rollbackOf?: string | undefined;
   /** Its production is a Git repository: landing means pushed there, and what runs is not known. */
   readonly pushed?: true | undefined;
+  /** HQ says a roll back may restore it (`Release.may`), whoever reads it. */
+  readonly mayRollBack?: true | undefined;
 }
 
 export interface FlowReleaseRow extends FlowRelease {
@@ -579,47 +582,11 @@ const entriesAt = (
     release.parts.some((part) => part.service === service && words.includes(part.word)),
   );
 
-const listsCommit = (entries: ReadonlyArray<ReleaseEntry>, entry: ReleaseEntry): boolean =>
-  entries.some(
-    ({ service, commit }) => service === entry.service && sameCommit(commit, entry.commit),
-  );
-
 /**
- * Whether production runs commits of a newer release beside the `live` one's: that release ended
- * with only some of its services live.
+ * A release's row, given whether production is confirmed to run it now (`current`); a roll back is
+ * offered to one HQ says may be restored.
  */
-export function runsNewerParts(
-  /** Newest first. */
-  releases: ReadonlyArray<Pick<FlowRelease, "standing" | "entries" | "parts">>,
-): boolean {
-  const at = releases.findIndex((release) => release.standing === "live");
-  const live = releases[at];
-  return (
-    live !== undefined &&
-    releases
-      .slice(0, at)
-      .some(
-        (release) =>
-          !releaseOpen(release.standing) &&
-          entriesAt(release, "live").some((entry) => !listsCommit(live.entries, entry)),
-      )
-  );
-}
-
-/**
- * A release's row, given the release that is `live`, whether production runs parts of a newer
- * one beside it (`runsNewerParts`), and whether the release is `older` than the live one.
- *
- * A roll back is offered to a release that was live, to an older one nobody can tell the end of,
- * since a roll back deploys its commits anew, and to the live one while production runs such parts.
- * It is not offered where the live one already lists all its commits, as after a roll back to it:
- * it would change nothing.
- */
-export function releaseRow(
-  release: FlowRelease,
-  live: Pick<FlowRelease, "entries"> | undefined,
-  { mixed = false, older = false, current = false } = {},
-): FlowReleaseRow {
+export function releaseRow(release: FlowRelease, { current = false } = {}): FlowReleaseRow {
   const unanswered =
     release.failure === undefined &&
     !releaseWentLive(release.standing) &&
@@ -662,10 +629,7 @@ export function releaseRow(
     word,
     line,
     ...(recorded && !confirmed ? { receipt: { label: word, line } } : {}),
-    rollBack:
-      (release.standing === "live" && mixed) ||
-      ((release.standing === "was_live" || (release.standing === "not_known" && older)) &&
-        !release.entries.every((entry) => listsCommit(live?.entries ?? NO_ENTRIES, entry))),
+    rollBack: release.mayRollBack === true,
     failedEntries: release.entries.filter(({ service }) =>
       release.failure?.failed.includes(service),
     ),

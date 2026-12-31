@@ -4,13 +4,8 @@ import type { CreateReleaseRequest, ReleaseServicePlan } from "@t3tools/shared/h
 import { RegistryContext } from "@effect/atom-react";
 import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
 import { canOpenNamedChange, flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
-import {
-  HQ_WRITE_UNCERTAIN,
-  hqRefusalWords,
-  type AppDeployRollout,
-} from "@t3tools/client-runtime/zerops/hq";
+import { HQ_WRITE_UNCERTAIN, type AppDeployRollout } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
@@ -81,7 +76,12 @@ export interface FlowVerbs {
     repo: string,
   ) => Promise<FlowVerbOutcome>;
   /** A new release listing an earlier release's entries (guide 5.6). */
-  readonly rollBack: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
+  readonly rollBack: (
+    flow: ZeropsProjectFlow,
+    tag: string,
+    /** HQ's name of the plan the person saw. */
+    basis: string,
+  ) => Promise<FlowVerbOutcome>;
   /**
    * "Run again": the environment `projectId`'s newest deploy of `service`, at `sha`, asked again;
    * on its way until HQ's navigation brings a newer job than `after`.
@@ -103,8 +103,6 @@ export interface FlowVerbs {
 const VERB_ALREADY_RUNNING = "It is already on its way.";
 /** What a verb says when its project's flow has not been read at all. */
 const NOT_READ_YET = "This project has not been read yet.";
-/** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */
-const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main" });
 
 const refused = (reason: string): FlowVerbOutcome => ({ ok: false, reason });
 
@@ -268,18 +266,16 @@ export function useFlowVerbs(): FlowVerbs {
   );
 
   const rollBack = useCallback(
-    (flow: ZeropsProjectFlow, earlier: string): Promise<FlowVerbOutcome> => {
+    (flow: ZeropsProjectFlow, earlier: string, basis: string): Promise<FlowVerbOutcome> => {
       if (flow.release.git !== undefined)
         return Promise.resolve(refused("A branch production offers no roll back."));
-      const groupHead = flow.repos?.find((repo) => repo.name === RECIPE_REPO)?.mainHead;
-      if (groupHead == null) return Promise.resolve(refuse(NO_GROUP_MAIN));
       return run(
         { kind: "roll-back", groupId: flow.groupId, tag: earlier },
-        (orgId) => ({ kind: "roll-back", orgId, appId: flow.groupId, tag: earlier, groupHead }),
+        (orgId) => ({ kind: "roll-back", orgId, appId: flow.groupId, tag: earlier, basis }),
         true,
       );
     },
-    [refuse, run],
+    [run],
   );
 
   const redeploy = useCallback(

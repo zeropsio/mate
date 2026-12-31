@@ -438,8 +438,8 @@ export function releaseEffectsSaid(
 
 /**
  * The rollback whose plan its sheet asks HQ for: the one it offers a press for, none once it is
- * pressed, followed or not the reader's to make. The press takes no plan: HQ sets the containers
- * the release's own code names, whatever production has by then.
+ * pressed, followed or not the reader's to make. The press carries the plan's basis, so a refused
+ * one reads it anew before another.
  */
 export function rollbackPlanAsked(input: {
   readonly rollback: Omit<RollbackPlanKey, "orgId"> & { readonly orgId: string | null };
@@ -465,15 +465,16 @@ export function rollbackEffectsSaid(read: RollbackPlanRead, entries?: ReadonlyAr
     lines: [...effects.lines, ...kept],
     entries: entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)),
     plan,
-    held: read.state !== "known",
+    held: plan?.basis === undefined,
     failure:
-      read.state === "failed"
-        ? rollbackRefusal({
-            code: read.fault?.reason,
-            problems: read.fault?.problems,
+      read.state === "reading" || plan?.basis !== undefined
+        ? undefined
+        : rollbackRefusal({
+            ...(read.state === "failed"
+              ? { code: read.fault?.reason, problems: read.fault?.problems }
+              : {}),
             reason: "Can't read what it would change.",
-          })
-        : undefined,
+          }),
   };
 }
 

@@ -265,12 +265,18 @@ it("CDS-RELEASE-RUN: A release on its way says in the room it was slid in what i
   ]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | held: read.state !== "known", → held: read.state === "reading",
-it("CDS-RB-NO-READ: Roll back waits for a plan even when the read fails and accepts a plan with no moves", () => {
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | held: plan?.basis === undefined, → held: read.state !== "known",
+it("CDS-RB-NO-READ: Roll back waits for a plan even when the read fails or HQ gives it no name, and accepts a plan with no moves", () => {
   expect(rollbackEffectsSaid({ state: "failed" })).toMatchObject({ held: true });
   expect(rollbackEffectsSaid({ state: "reading" })).toMatchObject({ held: true });
   const plan = { operations: [], containers: [] };
-  expect(rollbackEffectsSaid({ state: "known", plan })).toMatchObject({ held: false });
+  expect(rollbackEffectsSaid({ state: "known", plan })).toMatchObject({
+    held: true,
+    failure: "Can't read what it would change.",
+  });
+  expect(
+    rollbackEffectsSaid({ state: "known", plan: { ...plan, basis: "rb1.plan" } }),
+  ).toMatchObject({ held: false, failure: undefined });
   const kept = rollbackEffectsSaid({
     state: "known",
     plan: { ...plan, basis: "rb1.plan", leftByHand: ["worker", "api"] },

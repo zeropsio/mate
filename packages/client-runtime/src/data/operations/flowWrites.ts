@@ -98,10 +98,9 @@ declare module "../model.ts" {
       readonly appId: string;
       /** The earlier release production goes back to. */
       readonly tag: string;
-    } & (
-      | { /** The plan the person saw, by HQ's name of it. */ readonly basis: string }
-      | { readonly groupHead: string }
-    );
+      /** The plan the person saw, by HQ's name of it. */
+      readonly basis: string;
+    };
     readonly redeploy: {
       readonly orgId: string;
       readonly appId: string;

@@ -16,9 +16,9 @@
  *   ({@link compareReleaseTags}), at most {@link RELEASES_SHOWN};
  * - `POST /api/apps/:appId/releases` {@link CreateReleaseRequest} → the {@link Release};
  * - `GET /api/apps/:appId/releases/:tag/rollback` → {@link RollbackPlan};
- * - `POST /api/apps/:appId/releases/:tag/rollback` {@link RollbackRequest} → a new release named
- *   {@link nextPatch} over every release, listing `:tag`'s entries; `:tag` stays as it was, and an
- *   unknown one is `404 release_not_found`;
+ * - `POST /api/web/apps/:appId/releases/:tag/rollback` with a request id and the plan's `basis` →
+ *   the tag of a new release named {@link nextPatch} over every release, listing `:tag`'s entries;
+ *   `:tag` stays as it was, and an unknown one is `404 release_not_found`;
  * - `POST /api/apps/:appId/releases/:tag/tags/:repo/push` (no body) → {@link PushTagAgainAnswer}:
  *   Push tag again, one more create-only push of a refused, deleted or moved tag to GitHub; refused
  *   with one of {@link PUSH_TAG_REFUSALS}, or `404 release_tag_not_found`.
@@ -301,6 +301,8 @@ export const Release = Schema.Struct({
   tags: Schema.Array(ReleaseCodeTag),
   /** Where it stands in production; absent from an HQ that does not say: not known. */
   standing: Schema.optionalKey(HqReleaseStanding),
+  /** What may be done with it, whoever reads it: `rollback` where a roll back may restore it. */
+  may: Schema.optionalKey(Schema.Array(Schema.Struct({ act: Schema.String }))),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
@@ -609,14 +611,6 @@ export const CreateReleaseRequest = Schema.Struct({
   }),
 );
 export type CreateReleaseRequest = typeof CreateReleaseRequest.Type;
-
-/** A rollback tags the recipe repository's `main` head read with its offer, as a release does. */
-export const RollbackRequest = Schema.Struct({
-  /** As a release's: the press sent again under it is answered the release it made. */
-  requestId: Schema.optionalKey(Schema.String),
-  groupHead: Sha,
-});
-export type RollbackRequest = typeof RollbackRequest.Type;
 
 /**
  * What a rollback does to the services production runs besides its deploys: the containers it turns,

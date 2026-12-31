@@ -54,7 +54,6 @@ import {
   liveRelease,
   recordedLive,
   RELEASE_CHECKING,
-  runsNewerParts,
 } from "../../zerops/release.ts";
 import { productionCommit } from "../../zerops/serviceRun.ts";
 import {
@@ -552,7 +551,6 @@ function projectFlow(
     return gitTarget ? { ...release, pushed: true } : release;
   });
   const runs = liveRelease(releaseList);
-  const mixed = runsNewerParts(releaseList);
   const next = navigation?.next;
   const inFlight = next?.inFlight ?? undefined;
   // Known once HQ has told the environments: an application holds a production in whatever state
@@ -585,9 +583,8 @@ function projectFlow(
             offered.recipe.productionRepositories.has(service.hostname)),
       ),
     );
-  const releaseRows = releaseList.map((entry, at) => {
-    const older = runs !== undefined && at > releaseList.indexOf(runs);
-    const row = releaseRow(entry, runs, { mixed, older, current: entry === runs && current });
+  const releaseRows = releaseList.map((entry) => {
+    const row = releaseRow(entry, { current: entry === runs && current });
     return hasProduction === true && offered.rollbackBlocked === undefined
       ? row
       : { ...row, rollBack: false };

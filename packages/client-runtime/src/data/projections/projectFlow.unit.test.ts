@@ -579,6 +579,7 @@ it("PJ-ROLLBACKLESS: No earlier release is offered to roll back to, and the roll
     effects: [],
     tags: [],
     standing: { word: tag === "v1.2.3" ? "live" : "was_live", at: null, why: null, parts: [] },
+    may: tag === "v1.2.3" ? [] : [{ act: "rollback" }],
   });
   const said = (standing: "standing" | "removing" | "absent") => {
     const f = fixture("v1.2.3", undefined, standing);

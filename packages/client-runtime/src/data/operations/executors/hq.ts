@@ -64,7 +64,6 @@ import { failureWords } from "@t3tools/shared/failureWords";
 type FlowWrites = Pick<
   HqApi,
   | "releaseSeen"
-  | "rollback"
   | "rollbackSeen"
   | "redeploy"
   | "addService"
@@ -306,13 +305,7 @@ function flowWrite(
           ),
       );
     case "roll-back":
-      if ("basis" in intent) return seenRelease(requestId, api, intent);
-      return Effect.map(
-        write(() =>
-          api.rollback(intent.appId, intent.tag, { requestId, groupHead: intent.groupHead }),
-        ),
-        ({ made, deploys }) => receipt(requestId, made.tag, { tag: made.tag, deploys }, PENDING),
-      );
+      return seenRelease(requestId, api, intent);
     case "redeploy":
       return Effect.map(
         write(() =>

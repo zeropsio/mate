@@ -43,7 +43,6 @@ const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> 
   (api) => api.updateMate("p1", { face: "sky" }),
   (api) => api.acknowledgeBirthDeletion("op-1"),
   (api) => api.release("app-1", RELEASE),
-  (api) => api.rollback("app-1", "v0.1.0", { groupHead: SHA }),
   (api) => api.releaseSeen("app-1", { requestId: "r1", basis: "r1.x" }),
   (api) => api.rollbackSeen("app-1", "v0.1.0", { requestId: "r2", basis: "rb1.x" }),
   (api) => api.mergeReviewedChange(LINK, { expectedVersion: 1, requestId: "merge-1" }),

@@ -26,13 +26,13 @@ import {
   type ReleaseSheetProject,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
-import { rollbackEffectsSaid } from "~/zerops/releaseSheet.logic";
 import type {
   ReleasePressState,
   ReleaseProgress,
   ReleaseSeatView,
   ReleaseSheetTags,
   ReleaseValueWrite,
+  rollbackEffectsSaid,
 } from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext, useReleaseLook } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
@@ -44,6 +44,8 @@ import type states from "./release-review.states";
 import { rollbackCommitFacts } from "./rollback.fixtures";
 import { projectFixtureEnvironment } from "./project-page.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
+
+type RollbackEffects = ReturnType<typeof rollbackEffectsSaid>;
 
 const noop = () => {};
 /** The project each sheet is of: its name over the title, its Board's count at the foot. */
@@ -275,30 +277,30 @@ const DEPLOY_PLAN: ReleasePlan = {
   tags: [],
 };
 /** A roll back that does nothing besides its deploys. */
-const NOTHING_BESIDES = rollbackEffectsSaid({
-  state: "known",
-  plan: { operations: [], containers: [] },
-});
-const TURNS_BACK = rollbackEffectsSaid({
-  state: "known",
-  plan: {
-    operations: [
-      {
-        kind: "settings",
-        service: "app",
-        changes: [
-          { field: "minContainers", from: 2, to: 1 },
-          { field: "maxContainers", from: 4, to: 1 },
-        ],
-        line: "one",
-      },
-    ],
-    containers: [
-      { service: "app", containers: "one", because: "it keeps uploads on its own disk" },
-    ],
-  },
-});
-const TURNS_BACK_UNREAD = rollbackEffectsSaid({ state: "failed" });
+const NOTHING_BESIDES: RollbackEffects = {
+  creates: [],
+  lines: [],
+  entries: undefined,
+  plan: { basis: "rb1.x", operations: [], containers: [] },
+  held: false,
+  failure: undefined,
+};
+/** A roll back to a release whose app ran as one container. */
+const TURNS_BACK: RollbackEffects = {
+  ...NOTHING_BESIDES,
+  lines: [
+    {
+      key: "containers:app",
+      words: "app: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
+    },
+  ],
+};
+const TURNS_BACK_UNREAD: RollbackEffects = {
+  ...NOTHING_BESIDES,
+  plan: undefined,
+  held: true,
+  failure: "Can't read what it would change.",
+};
 /** A release that turns how many containers two services run: one line each way, with another setting. */
 const CONTAINERS_PLAN: ReleasePlan = {
   ...DEPLOY_PLAN,
