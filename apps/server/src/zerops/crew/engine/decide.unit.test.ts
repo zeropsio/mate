@@ -1291,7 +1291,7 @@ it("CD-LEADASKS: With a lead at work, a crewmate's question is the lead's: its a
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) { → if (runOn(b.state) === undefined && member.kind !== "lead" && question != null) {
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (runOn(b.state) !== undefined && decides && question != null) { → if (runOn(b.state) === undefined && decides && question != null) {
 it("CD152: The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
@@ -2114,6 +2114,44 @@ it("CD17: A queued task admission refuses stays queued with a Can't start row", 
   const task = w.task(1);
   expect(task.cantStart).not.toBeNull();
   expect([task.state, w.turns("reviewer").length]).toEqual(["queued", 1]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const decides = mate === undefined && member.kind !== "lead"; → const decides = member.kind !== "lead";
+it("CD-WHOANSWERED: The Mate's answer to a crewmate reads as the Mate's, to the crewmate and in its conversation, and the lead is told of a person's answer alone as the person's decision; breaks: what a Mate found out reaches the lead as a decision of the person's, and the chat says the crew answered", () => {
+  const answered = (mate?: ConversationId) => {
+    const w = personAccepts("Look");
+    w.start("backend");
+    w.tool("backend", {
+      tool: "report",
+      input: { status: "blocked", summary: "?", question: "Which pages?", needs: "mate" },
+    });
+    w.end("backend");
+    w.checkpoint("backend");
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "These three." },
+        door: { refusal: null },
+        ...(mate === undefined ? {} : { mate }),
+      },
+      OTHER,
+    );
+    const sent = w.delivered.findLast(
+      (entry) => entry.handle === "backend" && entry.command._tag === "Send",
+    )?.command;
+    const card = sent?._tag === "Send" ? sent.card : undefined;
+    return [
+      card?.why,
+      card?.links,
+      sent?._tag === "Send" && sent.text.includes("answer from your Mate"),
+      w.state.lead.heard.map((heard) => heard.answer),
+    ];
+  };
+  const mate = ConversationId.make("mate-chat");
+  expect([answered(mate), answered()]).toEqual([
+    ["These three.", [{ kind: "conversation", conversationId: mate }], true, []],
+    ["These three.", [], false, ["These three."]],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run?.state === "paused" && run.reason === "refused") → if (false)

@@ -405,6 +405,7 @@ export function CrewChat({
           lead: crew.snapshot?.crewmates.find((candidate) => candidate.kind === "lead") ?? null,
           crewmates: crew.snapshot === null ? null : crew.snapshot.crewmates,
           mateName: mate.name,
+          mateTint: mate.tint,
           onOpenThread: noop,
           onSaveJob: null,
         };

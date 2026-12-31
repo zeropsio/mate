@@ -103,7 +103,7 @@ export interface EngineCrewDirectoryInputs {
   readonly memory: CrewMemoryService;
   readonly reads: Pick<CrewReadsService, "diff" | "openApp">;
   /** Those of the named pictures that are shots a call of the conversation took, by its record. */
-  readonly shotsTaken: (
+  readonly ownShots: (
     conversationId: ConversationId,
     named: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlySet<string>, CrewPictureUnread>;
@@ -364,9 +364,9 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         const shown =
           reporter === undefined
             ? []
-            : yield* Effect.flatMap(inputs.shotsTaken(reporter, pictures), (taken) =>
+            : yield* Effect.flatMap(inputs.ownShots(reporter, pictures), (own) =>
                 inputs.keepPictures(reporter, pictures, (name) =>
-                  crewmateShows(member.gate, name, taken),
+                  crewmateShows(member.gate, name, own),
                 ),
               );
         return yield* tool(member, {

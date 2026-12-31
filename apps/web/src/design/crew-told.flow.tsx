@@ -22,5 +22,7 @@ export default defineFlow(states, {
     "T-said-working": crewTold({ live: true, tells: "said" }),
     "T-many-working": crewTold({ live: true, tells: "many" }),
     "T-unnamed-working": crewTold({ live: true, tells: "unnamed" }),
+    "T-mate-answers": crewTold({ live: true, tells: "mateAnswers" }),
+    "T-person-answers": crewTold({ live: true, tells: "personAnswers" }),
   },
 });

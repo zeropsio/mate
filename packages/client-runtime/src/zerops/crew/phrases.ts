@@ -1842,6 +1842,8 @@ export const CREW_TOLD_WORDS = {
   /** After who sent it, or alone where a person did. */
   sentItBack: "sent it back",
   sentBack: "Sent back",
+  /** Over a person's answer to what the crewmate asked. */
+  answered: "Answered",
   accepted: (by: string | null) => (by === null ? "Accepted" : `${by} accepted it`),
   took: (mateName: string) => `Took in ${crewPossessive(mateName)} newest code`,
   tookNothing: (mateName: string) => `Nothing new in ${crewPossessive(mateName)} code`,

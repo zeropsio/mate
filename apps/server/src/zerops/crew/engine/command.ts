@@ -150,7 +150,10 @@ export type CrewInput =
       readonly trees?: Readonly<Record<string, LandTree>>;
       /** For a start, a new crew's first run too: another of the Mate's crews works, so it waits. */
       readonly otherAtWork?: true;
-      /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
+      /**
+       * For `message`: the Mate's main conversation as read now, which opens a builder's Draft. For
+       * `answer`: the Mate's conversation that answers, whose own words it is; none for a person's.
+       */
       readonly mate?: ConversationId;
       /** For the Mate's own `tell` and `answer`: the pictures its words go with, read and kept. */
       readonly shown?: ReadonlyArray<ChatAttachment>;

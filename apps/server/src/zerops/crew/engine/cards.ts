@@ -6,7 +6,7 @@
  */
 import { CREW_NOTE_OPENS, crewLandedLine } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
-import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
+import type { ConversationId, CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
 import type { CrewSeat } from "../crewLanes.ts";
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
@@ -546,25 +546,34 @@ export const longPieceCard = (task: TaskRecord, hours: number): SentCard => {
   };
 };
 
-/** An answer to a crewmate's question: the lead's reply, or the person's. */
-export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
-  text: lines(
-    `Piece ${task.number} “${task.title}” · ${from === null ? "answer" : `answer from @${from}`}`,
-    from === null
-      ? [answer.trim()]
-      : [
-          answer.trim(),
-          "",
-          "If you now only wait for another piece, report progress with its number in after and end " +
-            "your turn: its landing starts your next one. " +
-            "If the question is still open, report blocked again: it then goes to the person. Stop " +
-            "there; their answer arrives as a message.",
-        ],
-  ),
-  card: taskCardOf(task, "answer", answer.trim(), {
-    links: from === null ? [] : [{ kind: "crewmate", handle: from }],
-  }),
-});
+/** Who answers a crewmate: the lead by its handle, its Mate in the conversation named, or the person. */
+type Answerer = { readonly lead: string } | { readonly mate: ConversationId } | "person";
+
+/** An answer to a crewmate's question. */
+export const answerCard = (task: TaskRecord, from: Answerer, answer: string): SentCard => {
+  const heading = (whose: string) => `Piece ${task.number} “${task.title}” · ${whose}`;
+  if (from !== "person" && "lead" in from) {
+    return {
+      text: lines(heading(`answer from @${from.lead}`), [
+        answer.trim(),
+        "",
+        "If you now only wait for another piece, report progress with its number in after and end " +
+          "your turn: its landing starts your next one. " +
+          "If the question is still open, report blocked again: it then goes to the person. Stop " +
+          "there; their answer arrives as a message.",
+      ]),
+      card: taskCardOf(task, "answer", answer.trim(), {
+        links: [{ kind: "crewmate", handle: from.lead }],
+      }),
+    };
+  }
+  return {
+    text: lines(heading(from === "person" ? "answer" : "answer from your Mate"), [answer.trim()]),
+    card: taskCardOf(task, "answer", answer.trim(), {
+      links: from === "person" ? [] : [{ kind: "conversation", conversationId: from.mate }],
+    }),
+  };
+};
 
 /** The lead's message to a crewmate about its open piece. */
 /** Into the running turn of a builder whose piece the lead accepted meanwhile: an edit would stop its landing. */

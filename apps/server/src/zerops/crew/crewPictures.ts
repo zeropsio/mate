@@ -78,20 +78,41 @@ export const readCrewPictures = Effect.fn("readCrewPictures")(function* (
   );
 });
 
+/** The pictures a message brought, by their names: a person's item alone holds any. */
+const picturesBrought = (item: string): ReadonlySet<string> => {
+  const { kind, attachments } = JSON.parse(item) as {
+    readonly kind?: unknown;
+    readonly attachments?: ReadonlyArray<{ readonly name: string }>;
+  };
+  return new Set(kind === "person" ? attachments?.map(({ name }) => name) : []);
+};
+
 /**
- * The shots of `named` a browser call in these records took: its answer names the picture it kept
- * (`"picture":"shot-3"`), as a string inside the record's JSON. Words that only mention one do not
- * count: a crewmate reads another's shot number in a report.
+ * The shots of `named` that are the conversation's own: a browser call in these records took it, its
+ * answer naming the picture it kept (`"picture":"shot-3"`) as a string inside the record's JSON, or
+ * a message to it brought it. Words that only mention one do not count: a crewmate reads another's
+ * shot number in a report.
  */
 export const shotsInRecord = (
-  records: ReadonlyArray<{ readonly text: string; readonly words: boolean }>,
+  records: ReadonlyArray<{
+    readonly text: string;
+    readonly words: boolean;
+    /** The words alone, of an item too long for its record: no JSON. */
+    readonly plain?: true;
+  }>,
   named: ReadonlyArray<string>,
-): ReadonlySet<string> =>
-  new Set(
-    named.filter((shot) =>
-      records.some(
-        ({ text, words }) =>
-          !words && new RegExp(`picture[\\\\"]+:\\s*[\\\\"]+${shot}[\\\\"]`, "u").test(text),
-      ),
+): ReadonlySet<string> => {
+  const brought = records.flatMap(({ text, words, plain }) =>
+    words && plain !== true ? [picturesBrought(text)] : [],
+  );
+  return new Set(
+    named.filter(
+      (shot) =>
+        brought.some((pictures) => pictures.has(shot)) ||
+        records.some(
+          ({ text, words }) =>
+            !words && new RegExp(`picture[\\\\"]+:\\s*[\\\\"]+${shot}[\\\\"]`, "u").test(text),
+        ),
     ),
   );
+};

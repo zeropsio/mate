@@ -625,7 +625,7 @@ export const settleLead = (
     b,
     task,
     dispatchPrincipal(b.state, task),
-    answerCard(task, lead.handle, note.text),
+    answerCard(task, { lead: lead.handle }, note.text),
     "answer",
   );
 };

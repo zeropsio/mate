@@ -535,6 +535,7 @@ function Pane({ current }: { readonly current: HarnessState }) {
           lead: SNAPSHOT.crewmates.find((row) => row.kind === "lead") ?? null,
           crewmates: SNAPSHOT.crewmates,
           mateName: FEN.name,
+          mateTint: FEN.tint,
           onOpenThread: noop,
           onSaveJob: saveJob,
         };

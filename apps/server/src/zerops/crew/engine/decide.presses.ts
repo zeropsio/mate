@@ -503,7 +503,7 @@ export const pressed = (
       return;
     }
     case "answer":
-      return answer(b, press, as, shown);
+      return answer(b, press, as, shown, mate);
     case "showOnDev": {
       const member = b.member(press.handle);
       if (member.host === null) throw wrongState(`${member.displayName} has no copy of the code`);
@@ -920,12 +920,16 @@ const asSeen = (
   return task;
 };
 
-/** Answers a crewmate's question as the person; the lead's own question when `taskId` is null. */
+/**
+ * Answers a crewmate's question as the person, or as the Mate it asked (`mate`: the conversation
+ * that answers); the lead's own question when `taskId` is null.
+ */
 const answer = (
   b: Builder,
   { handle, taskId, replyKey, text }: Extract<CrewCommand, { _tag: "answer" }>,
   as: Principal,
   shown: ReadonlyArray<ChatAttachment>,
+  mate?: ConversationId,
 ): void => {
   const member = b.member(handle);
   const task = taskId === null ? null : b.task(taskId);
@@ -943,9 +947,11 @@ const answer = (
   if (task.owner !== handle || task.state !== "blocked") {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
-  // The lead owns the run's plan: the person's decision reaches it with its next turn.
+  // The lead owns the run's plan: the person's decision reaches it with its next turn. The Mate's
+  // answer decides nothing, and stands in the plan the lead reads.
   const question = task.report?.question;
-  if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) {
+  const decides = mate === undefined && member.kind !== "lead";
+  if (runOn(b.state) !== undefined && decides && question != null) {
     const heard = { handle, number: task.number, question, answer: text };
     b.emit({ _tag: "LeadUpdated", set: { heard: [...b.state.lead.heard, heard] } });
   }
@@ -957,7 +963,14 @@ const answer = (
       set: { answered: { question, answer: text, at: b.now } },
     });
   }
-  continueTask(b, task, as, answerCard(task, null, text), "answer", shown);
+  continueTask(
+    b,
+    task,
+    as,
+    answerCard(task, mate === undefined ? "person" : { mate }, text),
+    "answer",
+    shown,
+  );
 };
 
 /** *Continue* on an operation: its effect asked again from where it stood, or its turn sent again. */

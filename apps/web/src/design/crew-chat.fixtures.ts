@@ -523,6 +523,7 @@ export function crewChat(state: keyof typeof CHATS) {
           lead: led ? ADA : null,
           crewmates: CREW,
           mateName: "Wren",
+          mateTint: "sky",
           onOpenThread: () => undefined,
           onSaveJob: null,
         };

@@ -27,6 +27,7 @@ export const crewToldCrew: CrewTimeline = {
   lead: LEAD,
   crewmates: [LEAD, IRIS],
   mateName: "Wren",
+  mateTint: "sky",
   onOpenThread: () => undefined,
   onSaveJob: null,
 };
@@ -59,7 +60,17 @@ const TELLS = {
     why: "The dates come from /api/slots now, not from the cart.",
     links: [{ kind: "crewmate" as const, handle: "max" }],
   },
-} satisfies Record<string, Pick<CrewCard, "why" | "links">>;
+  mateAnswers: {
+    kind: "answer",
+    why: "The shop's opening hours stand in /api/hours now, with the days it is closed.",
+    links: [{ kind: "conversation" as const, conversationId: "conversation-wren" as never }],
+  },
+  personAnswers: {
+    kind: "answer",
+    why: "Two hours a slot, and none on Sundays.",
+    links: [],
+  },
+} satisfies Record<string, Pick<CrewCard, "why" | "links"> & { readonly kind?: "answer" }>;
 
 /** A crewmate builds its piece and its crew writes into the turn, as the engine records it. */
 export function crewTold({

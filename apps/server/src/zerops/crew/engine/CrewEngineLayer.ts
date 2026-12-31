@@ -211,6 +211,12 @@ import {
   runningRun,
 } from "./state.ts";
 
+/** A press the Mate's own tool made: the conversation it came from, and the pictures kept with its words. */
+interface MateSays {
+  readonly from: ConversationId;
+  readonly shown?: ReadonlyArray<ChatAttachment>;
+}
+
 /** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
 const startsRun = (press: CrewCommand): boolean =>
   press._tag === "start" || (press._tag === "apply" && press.start !== undefined);
@@ -911,8 +917,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         /* ------------------------------------------------------- directory and tools */
 
-        /** The shots of these a call of the conversation took: its record holds the call's answer. */
-        const shotsTaken = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
+        /** The shots of these the conversation's own calls took or its messages brought (`shotsInRecord`). */
+        const ownShots = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
           Effect.gen(function* () {
             const shots = named.filter((name) => KEPT_PICTURE_ID.test(name));
             if (shots.length === 0) return new Set<string>();
@@ -924,7 +930,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               () =>
                 new CrewPictureUnread({
                   message:
-                    "your browser's pictures can't be read right now. Report again in a moment, or name a picture by its file.",
+                    "your pictures can't be read right now. Report again in a moment, or name a picture by its file.",
                 }),
             ),
           );
@@ -941,7 +947,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             memory,
             reads,
             keepPictures,
-            shotsTaken,
+            ownShots,
           });
 
         /* ------------------------------------------------------- the feed */
@@ -1680,11 +1686,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               );
           });
 
-        const runCommand = (
-          press: CrewCommand,
-          principal: CrewPressPrincipal,
-          shown?: ReadonlyArray<ChatAttachment>,
-        ) =>
+        const runCommand = (press: CrewCommand, principal: CrewPressPrincipal, mate?: MateSays) =>
           Effect.gen(function* () {
             if (PRESS_READS.has(press._tag)) {
               return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
@@ -1815,7 +1817,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const starts =
               start == null ? undefined : leadConversation(current, crewId, definition);
             const carried =
-              start == null || starts === undefined ? shown : yield* cardPictures(start, starts);
+              start == null || starts === undefined
+                ? mate?.shown
+                : yield* cardPictures(start, starts);
             const id = yield* commandId("Press");
             const placed = yield* placedFrom(press, engine.lastDrawn, (task) =>
               engine.taskTake(task).pipe(
@@ -1841,6 +1845,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? { otherAtWork: true as const }
                   : {}),
                 ...(press._tag === "message" ? yield* mainConversation : {}),
+                ...(press._tag === "answer" && mate !== undefined ? { mate: mate.from } : {}),
                 ...(carried === undefined ? {} : { shown: carried }),
               },
               crewPrincipal(principal),
@@ -1895,9 +1900,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const runWithStartGate = (
           press: CrewCommand,
           principal: CrewPressPrincipal,
-          shown?: ReadonlyArray<ChatAttachment>,
+          mate?: MateSays,
         ) => {
-          const act = runCommand(press, principal, shown);
+          const act = runCommand(press, principal, mate);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
 
@@ -1946,13 +1951,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ).pipe(Effect.tapError(() => home.write(crewId, files).pipe(Effect.ignore)));
           });
 
-        /** `shown`: the pictures the Mate's own words go with, kept already (`keepPictures`). */
-        const command = (
-          press: CrewCommand,
-          principal: CrewPressPrincipal,
-          shown?: ReadonlyArray<ChatAttachment>,
-        ) => {
-          const run = runWithStartGate(press, principal, shown);
+        const command = (press: CrewCommand, principal: CrewPressPrincipal, mate?: MateSays) => {
+          const run = runWithStartGate(press, principal, mate);
           if (press._tag === "start" || press._tag === "resume")
             return Semaphore.withPermits(
               homeWrites,
@@ -2067,7 +2067,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               named.length === 0 || reader === undefined
                 ? undefined
                 : yield* keepPictures(reader.conversationId, named, matePicture);
-            return yield* command(decided.press, decided.as, shown).pipe(
+            const says =
+              conversationId === undefined
+                ? undefined
+                : { from: conversationId, ...(shown === undefined ? {} : { shown }) };
+            return yield* command(decided.press, decided.as, says).pipe(
               Effect.tapError(() =>
                 shown === undefined
                   ? Effect.void

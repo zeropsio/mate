@@ -38,10 +38,14 @@ export type CrewTold =
   | { readonly kind: "goal"; readonly words: string }
   /** Pieces that went into the Mate's code, by their titles. */
   | { readonly kind: "landed"; readonly titles: ReadonlyArray<string> }
-  /** Words to it, by the crewmate who wrote them; `by` is `null` where the crew itself did. */
+  /**
+   * Words to it, by the crewmate who wrote them; `by` is `null` where its Mate did (`byMate`), a
+   * person (an answer), or the crew itself.
+   */
   | {
       readonly kind: "said";
       readonly by: By;
+      readonly byMate?: true;
       readonly did: "wrote" | "answered" | "asked" | "finished";
       readonly words: string;
     }
@@ -81,7 +85,14 @@ export function crewToldOf(
       return { kind: "said", by, did: "asked", words: why };
     case "answer":
       return host === null
-        ? { kind: "said", by, did: "answered", words: why }
+        ? {
+            kind: "said",
+            by,
+            // An answer names the conversation it was given in only where its Mate gave it.
+            ...(typed.links.some((link) => link.kind === "conversation") ? { byMate: true } : {}),
+            did: "answered",
+            words: why,
+          }
         : note({ is: "plain", text: typed.title });
     case "message":
       return messageTold(card.text, why, by, typed, leads);

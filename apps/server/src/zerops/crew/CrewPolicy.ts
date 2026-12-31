@@ -391,19 +391,21 @@ const ownShot = (path: string): boolean =>
 /**
  * The file a crewmate names to show with its words: one it may read itself, or a picture its own
  * browser kept, also by the name the browser gave it (`shot-3`), where it is one of those its own
- * calls took (`taken`): zcp keeps every chat's under such names. A builder names a file of its copy as its commands see it, from the copy's root or
+ * calls took or it was given (`own`): zcp keeps every chat's under such names. A builder names a file of its copy as its commands see it, from the copy's root or
  * by the path it has on the copy's service.
  */
 export const crewmateShows = (
   ctx: GateContext,
   named: string,
-  taken: ReadonlySet<string>,
+  own: ReadonlySet<string>,
 ): { readonly path: string } | { readonly refused: string } => {
   if (ctx.kind === "deny-all") return { refused: "This crew conversation is retired." };
   if (KEPT_PICTURE_ID.test(named)) {
-    const shot = taken.has(named) ? keptPictureFile(ctx.codeRoot, named) : null;
+    const shot = own.has(named) ? keptPictureFile(ctx.codeRoot, named) : null;
     return shot === null
-      ? { refused: `${named} is no picture your own browser took: name one that is, or a file.` }
+      ? {
+          refused: `${named} is no picture your own browser took or you were given: name one that is, or a file.`,
+        }
       : { path: shot };
   }
   const { lane } = ctx.member;

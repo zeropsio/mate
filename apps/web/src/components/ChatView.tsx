@@ -4363,6 +4363,7 @@ function ConversationView(props: ChatViewProps) {
   // engine's own stint seam says so already.
   const crewTimeline = useMemo<CrewTimeline | null>(() => {
     if (activeCrewOrigin === null) return null;
+    const mateAt = zeropsMateAt(zeropsMates, environmentId);
     const firstCard =
       loadEarlierTurns === null
         ? displayedTimeline.entries.find(
@@ -4389,10 +4390,8 @@ function ConversationView(props: ChatViewProps) {
       },
       lead: crew.snapshot?.crewmates.find((row) => row.kind === "lead") ?? null,
       crewmates: crew.snapshot === null ? null : crew.snapshot.crewmates,
-      mateName: (() => {
-        const mateAt = zeropsMateAt(zeropsMates, environmentId);
-        return mateAt.kind === "mate" ? mateAt.mate.name : "the Mate";
-      })(),
+      mateName: mateAt.kind === "mate" ? mateAt.mate.name : "the Mate",
+      mateTint: mateAt.kind === "mate" ? mateAt.mate.tint : null,
       onOpenThread: (target) =>
         void navigate({
           to: "/$environmentId/$threadId",

@@ -164,7 +164,7 @@ const reportFields = {
       }),
   ),
   pictures: picturesField(
-    'With "done", the pictures that show your work or what you found: whoever reviews and judges it sees them. With "blocked", those your question is about. One your browser took goes by the name its result gives it, such as shot-12; any other by its file, in your copy in a folder git ignores. Put many small ones on one sheet.',
+    'With "done", the pictures that show your work or what you found: whoever reviews and judges it sees them. With "blocked", those your question is about. One your browser took, or you were given, goes by its name, such as shot-12; any other by its file, in your copy in a folder git ignores. Put many small ones on one sheet.',
   ),
 };
 const ReportInput = Schema.Struct(reportFields);

@@ -36,7 +36,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/crewPictures.ts | !words && new RegExp( → new RegExp(
-it("CM-OWNSHOT: A shot is a crewmate's own when a browser call in its record answers with it, in Claude's record as in Codex's, never when its words only mention one or its report names one; breaks: a reviewer's own screenshot is refused with its report, or another chat's goes along as its own", () => {
+it("CM-OWNSHOT: A shot is a crewmate's own when a browser call in its record answers with it, in Claude's record as in Codex's, or when a message brought it, never when its words only mention one or its report names one; breaks: a reviewer's own screenshot, or one its Mate gave it, is refused with its report, or another chat's goes along as its own", () => {
   const answer = JSON.stringify({ screenshot: { width: 1440, picture: "shot-89" } });
   const call = (shows: unknown) => ({
     text: JSON.stringify({ kind: "call", shows }),
@@ -50,9 +50,16 @@ it("CM-OWNSHOT: A shot is a crewmate's own when a browser call in its record ans
       text: JSON.stringify({ kind: "note", text: answer.replace("shot-89", "shot-8") }),
       words: true,
     },
+    {
+      text: JSON.stringify({
+        kind: "person",
+        text: "As asked.",
+        attachments: [{ name: "shot-5" }],
+      }),
+      words: true,
+    },
+    { text: "The whole answer names shot-6.", words: true, plain: true as const },
   ];
-  expect([...shotsInRecord(records, ["shot-89", "shot-91", "shot-7", "shot-8"])]).toEqual([
-    "shot-89",
-    "shot-91",
-  ]);
+  const named = ["shot-89", "shot-91", "shot-5", "shot-6", "shot-7", "shot-8"];
+  expect([...shotsInRecord(records, named)]).toEqual(["shot-89", "shot-91", "shot-5"]);
 });

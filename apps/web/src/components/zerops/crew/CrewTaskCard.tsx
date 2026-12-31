@@ -38,6 +38,7 @@ import {
   CheckIcon,
   CircleXIcon,
   PenLineIcon,
+  ReplyIcon,
   RotateCcwIcon,
   SaveIcon,
   UsersIcon,
@@ -54,9 +55,10 @@ import { SpeakerTurn } from "../../chat/SpeakerTurn";
 import { cn } from "~/lib/utils";
 import { ChapterHeading } from "../MateTaskCard";
 import { MateFace } from "../primitives";
-import type { CrewToldNote } from "~/zerops/crew/crewTold";
+import type { CrewTold, CrewToldNote } from "~/zerops/crew/crewTold";
 import { type CrewToldBy, type CrewToldHere, useCrewTold } from "~/zerops/crew/useCrewTold";
 import { useOpenReview } from "~/zerops/review";
+import type { MateTintId } from "@t3tools/shared/brand";
 import { countWords } from "@t3tools/shared/listWords";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
@@ -78,6 +80,8 @@ export interface CrewTimeline {
   readonly crewmates: ReadonlyArray<Crewmate> | null;
   /** The Mate whose crew it is, named where work goes into its code. */
   readonly mateName: string;
+  /** Its face's colour; `null` while the Mate is unread. */
+  readonly mateTint: MateTintId | null;
   readonly onOpenThread: (threadId: ThreadId) => void;
   /**
    * Saves its job's first line, written in place on its page: `null` once saved, else why not;
@@ -105,9 +109,15 @@ type CrewWrittenHere = CrewWritten & CrewToldHere;
 
 function useTold(card: CrewCard, environmentId: CrewToldHere["environmentId"] | null) {
   const crew = use(CrewTimelineContext);
+  const mateName = crew?.mateName ?? "the Mate";
+  const mate: CrewToldBy = {
+    name: mateName,
+    face: crew?.mateTint == null ? null : { tint: crew.mateTint },
+  };
   return {
     crew,
-    mateName: crew?.mateName ?? "the Mate",
+    mateName,
+    mate,
     ...useCrewTold(card, crew, environmentId),
   };
 }
@@ -166,7 +176,7 @@ function repeatsTitle(words: string, title: string): boolean {
 }
 
 function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
-  const { told, piece, named, mateName } = useTold(card, environmentId);
+  const { told, piece, named, mateName, mate } = useTold(card, environmentId);
   switch (told.kind) {
     case "piece":
       // The title already says a brief that only repeats it.
@@ -182,7 +192,9 @@ function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
     case "goal":
       return <Voice by={{ name: CREW_TOLD_WORDS.goal, face: null }} words={told.words} />;
     case "said": {
-      const by = told.by === null ? THE_CREW : named(told.by);
+      if (isPersonsAnswer(told))
+        return <Voice by={A_PERSONS_ANSWER} mark={ANSWER_MARK} words={told.words} />;
+      const by = sayerOf(told, named, mate);
       return told.did === "finished" ? (
         <Voice by={by} meta={CREW_TOLD_WORDS.finished} words={told.words} />
       ) : (
@@ -218,6 +230,19 @@ function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
 
 /** Where nobody by name wrote it. */
 const THE_CREW: CrewToldBy = { name: CREW_TOLD_WORDS.crew, face: null };
+
+/** A person's answer names nobody: its words stand under what they are, as work sent back does. */
+const isPersonsAnswer = (told: Extract<CrewTold, { readonly kind: "said" }>): boolean =>
+  told.did === "answered" && told.by === null && told.byMate !== true;
+const A_PERSONS_ANSWER: CrewToldBy = { name: CREW_TOLD_WORDS.answered, face: null };
+const ANSWER_MARK = <ReplyIcon className="text-muted-foreground" />;
+
+/** Whose words they are: a crewmate's, the Mate's, or the crew's own. */
+const sayerOf = (
+  told: Extract<CrewTold, { readonly kind: "said" }>,
+  named: (handle: string) => CrewToldBy,
+  mate: CrewToldBy,
+): CrewToldBy => (told.by !== null ? named(told.by) : told.byMate === true ? mate : THE_CREW);
 
 const CREW_MARK = <UsersIcon className="text-muted-foreground" />;
 
@@ -381,9 +406,13 @@ function noteAbout(note: CrewToldNote): ReactNode {
  * that went into the code it builds on, a note of the crew's, or somebody's words beside their face.
  */
 export function CrewToldMark({ card }: CrewWritten) {
-  const { told, named } = useTold(card, null);
-  const by = told.kind === "said" || told.kind === "sent-back" ? told.by : null;
-  const face = by === null ? null : named(by).face;
+  const { told, named, mate } = useTold(card, null);
+  const face =
+    told.kind === "said"
+      ? sayerOf(told, named, mate).face
+      : told.kind === "sent-back" && told.by !== null
+        ? named(told.by).face
+        : null;
   if (face !== null) return <MateFace size={20} state="idle" tint={face.tint} />;
   return (
     <span className="contents text-muted-foreground [&_svg]:size-3.5">
@@ -391,6 +420,8 @@ export function CrewToldMark({ card }: CrewWritten) {
         <CrewNoteMark note={told.note} />
       ) : told.kind === "landed" ? (
         <CheckIcon />
+      ) : told.kind === "said" && isPersonsAnswer(told) ? (
+        <ReplyIcon />
       ) : (
         <UsersIcon />
       )}
@@ -399,7 +430,7 @@ export function CrewToldMark({ card }: CrewWritten) {
 }
 
 export function CrewToldLine({ card }: CrewWritten) {
-  const { told, named, mateName } = useTold(card, null);
+  const { told, named, mateName, mate } = useTold(card, null);
   const wentIn = crewWentInOutcome(mateName);
   if (told.kind === "note")
     return (
@@ -428,8 +459,19 @@ export function CrewToldLine({ card }: CrewWritten) {
       </div>
     );
   }
-  const from = told.kind === "said" || told.kind === "sent-back" ? told.by : null;
-  const by = from === null ? THE_CREW : named(from);
+  if (told.kind === "said" && isPersonsAnswer(told))
+    return (
+      <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
+        <span className="me-1.5 font-medium">{CREW_TOLD_WORDS.answered}</span>
+        {told.words}
+      </p>
+    );
+  const by =
+    told.kind === "said"
+      ? sayerOf(told, named, mate)
+      : told.kind === "sent-back" && told.by !== null
+        ? named(told.by)
+        : THE_CREW;
   return (
     <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
       <span className="font-medium">{by.name}</span>

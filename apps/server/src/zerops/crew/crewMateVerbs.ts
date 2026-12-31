@@ -86,9 +86,6 @@ export interface CrewMateAsk {
   readonly taskId: string;
 }
 
-/** The Mate's answer as its crewmate reads it: what the Mate did or found for it. */
-const mateAnswered = (words: string): string => `From your Mate, to what you asked:\n\n${words}`;
-
 /** What the Mate tells the lead of itself, unasked or to the lead's own question: it redirects nothing. */
 const ownFact = (words: string): string =>
   `From your Mate itself, not from the person, so your goal and plan stand:\n\n${words}`;
@@ -208,7 +205,7 @@ const mateAnswer = (
       _tag: "answer",
       handle: asked.handle,
       taskId: asked.taskId,
-      text: mateAnswered(verb.words),
+      text: verb.words,
     },
     as: asker,
     done: `@${asked.handle} has your answer and goes on with piece ${asked.number}.`,
