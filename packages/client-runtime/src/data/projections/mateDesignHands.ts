@@ -3,10 +3,10 @@
  * or a crewmate's, or a subagent either started. A hand stands on the screen its writer last
  * touched: a file of the design its call changed, a command or a patch that names one, or a look at
  * a screen's address. Under its folder, or under the same `design/<name>` in another copy of the
- * code (a crewmate's or a lease's). A hand stands only on the design it works in (`handIsIn`); one
- * there whose calls named no screen yet (a shell write the call does not show) has no screen: the
- * canvas gives it the screen whose file changed while it ran. A hand leaves when its turn (or
- * subagent) ends. Read from what the account
+ * code (a crewmate's or a lease's). A hand stands only in a design its running turn works in: one
+ * of its own last calls touched it, or the design took something from its run, its face alone
+ * (`designWriters`); one there whose calls named no screen yet has no screen: the canvas gives it
+ * the screen whose file changed while it ran. A hand leaves when its turn (or subagent) ends. Read from what the account
  * already holds (the Mate's conversation rows, the items of runs it follows, HQ's crew digest),
  * never asked of the Mate: a conversation the account does not follow shows no hand.
  */
@@ -133,16 +133,12 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       listed.state === "known"
         ? (listed.value.designs.find((design) => design.path === path)?.writing ?? [])
         : [];
-    // The conversations whose copies' writes the Mate told as its texts: theirs, said, not guessed.
-    const design = read.fact("mateDesign", mateDesignId({ environmentId, path }));
-    const wroteHere = new Set<string>();
     // Its pages, for a call that names one by its bare name.
+    const design = read.fact("mateDesign", mateDesignId({ environmentId, path }));
     const pages = new Set<string>();
     if (design.kind === "known" && design.value.kind === "files")
-      for (const [name, file] of design.value.files) {
-        if (file.conversation !== undefined) wroteHere.add(file.conversation);
+      for (const name of design.value.files.keys())
         if (/\.html?$/iu.test(name) && !name.includes("/")) pages.add(name);
-      }
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
       if (row.kind !== "known") continue;
@@ -161,7 +157,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         path,
         root,
         writesNow: writingNow.includes(row.value.conversationId),
-        drewHere: drew.length > 0 || wroteHere.has(row.value.conversationId),
+        drewHere: drew.length > 0,
         pages,
       });
       if (writers.length === 0) continue;

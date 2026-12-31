@@ -86,54 +86,29 @@ export function designFoldersNamed(words: string): ReadonlyArray<string> {
   return named.toSorted((a, b) => a.at - b.at).map(({ folder }) => folder);
 }
 
-/** What says which design a hand works in, strongest first (`handIsIn`). */
-export interface HandClues {
-  /** The designs its own calls wrote in so far: only growing while it works. */
-  readonly wrote: ReadonlySet<string>;
-  /** The designs its own calls named so far, a read or a look too. */
-  readonly touched: ReadonlySet<string>;
-  /** The designs its turn's calls wrote in, whoever of the turn made them. */
-  readonly turnWrote: ReadonlySet<string>;
-  /** The designs its turn's calls named, a read or a look too, whoever of the turn made them. */
-  readonly turnTouched: ReadonlySet<string>;
-}
+/** How many of a writer's own last calls keep it in a design one of them touched. */
+const CALLS_KEPT = 8;
+
+/** A shell that writes a file: a redirect, `tee`, a copy, a move, a removal, an edit in place. */
+const SHELL_WRITES =
+  /(?:^|[\s;&|(])(?:tee|cp|mv|rm|mkdir|touch|perl\s+-\w*i\w*|sed\s+(?:-\S+\s+)*-i\S*)(?=\s)|(?:^|[^<>\d&=-])>{1,2}\s*[^\s&>=]/u;
+/** A script that writes a file: Python's `open(…, 'w')`, `write_text`, Node's `writeFile`, a stream's `.write(`. */
+const SCRIPT_WRITES =
+  /\bopen\([^)]*['"][wa]b?\+?['"]|\.write_text\(|\bwriteFile(?:Sync)?\(|\.write\(/u;
+/** A heredoc's body (to its end, or to where the words were cut): words given to a script, no shell. */
+const HEREDOC_BODY = /(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?(?:\n\2(?=\n|$)|$)/gu;
 
 /**
- * Whether a hand works in this design: the one answer every mark of it reads (pointer, plate, the
- * corner's face and its Stop), and only by its calls. Its own writes say, every design it wrote in
- * until it ends (a read elsewhere, a look at other designs, takes it out of none); before its first,
- * the one its own calls read or looked at, else the designs its turn wrote in, else those its turn
- * read or looked at: a subagent is at work from its start where its Mate's turn works. A turn none
- * of whose calls touched the design (a question asked beside it about something else, a task whose
- * words name it) works in no design a canvas shows.
+ * A call that writes in a design it names: a file change, or a command whose own words show a
+ * write (`SHELL_WRITES` outside its heredocs, `SCRIPT_WRITES` in its script). Where the words
+ * cannot tell, it reads: what it drew, the design's own record says (`RunSummary.drew`).
  */
-export function handIsIn(path: string, clues: HandClues): boolean {
-  const folder = designFolderOf(path);
-  if (folder === null) return false;
-  if (clues.wrote.size > 0) return clues.wrote.has(folder);
-  if (clues.touched.has(folder)) return true;
-  if (clues.turnWrote.size > 0) return clues.turnWrote.has(folder);
-  return clues.turnTouched.has(folder);
-}
-
-/** A shell command that writes: a redirect, a copy, a move, an edit in place, a script it runs. */
-const WRITES =
-  /(?:^|[\s;&|(])(?:tee|cp|mv|rm|mkdir|touch|python3?|node|perl\s+-i|sed\s+-i)\b|[^<>2&]>\s*[^\s&>]/u;
-
-/**
- * A call that writes in a design it names: a file change, or a command that writes (`WRITES`); a
- * read, a search, a look or a command that only reads does not.
- */
-const writesDesign = (item: Extract<Item, { kind: "call" }>): boolean =>
-  item.step === "edit" || (item.step === "command" && WRITES.test(callWords(item)));
-
-/** The designs a call wrote in, as far as it says: the files it changed, a writing command's folders. */
-export function designFoldersWritten(item: Extract<Item, { kind: "call" }>): ReadonlyArray<string> {
-  const changed = extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed);
-  if (item.step !== "command") return changed;
+const writesDesign = (item: Extract<Item, { kind: "call" }>): boolean => {
+  if (item.step === "edit") return true;
+  if (item.step !== "command") return false;
   const words = callWords(item);
-  return WRITES.test(words) ? [...changed, ...designFoldersNamed(words)] : changed;
-}
+  return SHELL_WRITES.test(words.replace(HEREDOC_BODY, "$1")) || SCRIPT_WRITES.test(words);
+};
 
 /**
  * A subagent's name on this design's canvas: a task that only says "Draw <design> <page>" is
@@ -252,8 +227,9 @@ export interface DesignWritersInput {
    */
   readonly writesNow?: boolean;
   /**
-   * The Mate saw this conversation's running turn change the design (`RunSummary.drew`), by a
-   * command or a script whose words name no file of it: its turn's writer is here.
+   * The design took something from this conversation's running turn (`RunSummary.drew`, the
+   * design's own record, never a command's words): its turn's writer's face stands in it, with its
+   * Stop, until the run ends; no pointer by it.
    */
   readonly drewHere?: boolean;
   /**
@@ -307,10 +283,14 @@ const placeWhileWrites = (item: Extract<Item, { kind: "call" }>): ReadPlace | nu
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * The conversation's writers in the design: the running turn's own, there from its start, and
+ * The conversation's writers in the design while its running turn works there: its own writer and
  * every subagent whose work is open, whichever run started it (a turn that ended left it at work in
- * the background, the next turn may run beside it), each until its work ends, on the screen it
- * last touched, and only where it works in this design (`handIsIn`).
+ * the background, the next turn may run beside it). A writer is in while one of its own last
+ * `CALLS_KEPT` calls touched the design (read or wrote it), on the page of its last touch; the
+ * turn's own writer also while the design took something from its run (`drewHere`), its face
+ * alone; any writer whose writing call the Mate says writes here now. Nothing of an earlier turn,
+ * no message's `Design:` line and no task's words put one in; a subagent before its first call is
+ * in through its Mate alone.
  */
 export function designWriters({
   row,
@@ -337,12 +317,6 @@ export function designWriters({
   };
   // A subagent that ended is no hand any more, though its turn runs on.
   const ended = new Set<string>();
-  // Which run each subagent serves.
-  const helperRun = new Map<string, string>();
-  for (const item of items) {
-    if (item.kind === "work" && item.workKind === "helper" && item.runId !== null)
-      helperRun.set(item.work, item.runId);
-  }
   // The ones their agent can stop alone, by the item that says so.
   const alone = new Map<string, string>();
   for (const item of items) {
@@ -368,13 +342,12 @@ export function designWriters({
       last.set(item.work, { item: null, screen: null, own: true, look: false, reading: null });
     }
   }
-  // The designs each writer's calls wrote in, and each run's (whoever of it wrote): only growing.
-  const wrote = new Map<string, Set<string>>();
-  const namedBy = new Map<string, Set<string>>();
+  // The designs each run's calls named, for a page named by its bare name.
   const runNamed = new Map<string, Set<string>>();
-  const runWrote = new Map<string, Set<string>>();
   const add = (sets: Map<string, Set<string>>, key: string, folder: string) =>
     sets.set(key, (sets.get(key) ?? new Set()).add(folder));
+  /** By writer, whether each of its own last `CALLS_KEPT` calls touched the design. */
+  const recent = new Map<string, Array<boolean>>();
   /** The call each writer runs now, the latest where several do. */
   const running = new Map<string, string>();
   /** The writer whose writing call began last of those running now: whom `writesNow` is of. */
@@ -403,23 +376,31 @@ export function designWriters({
       running.set(writer, reads ? (screens.at(-1)!.look ? "look" : "read") : item.step);
       if (writesDesign(item)) writesNowBy = writer;
     }
+    const folders = designFoldersNamed(words);
     if (item.runId !== null)
-      for (const folder of designFoldersWritten(item)) {
-        add(runWrote, item.runId, folder);
-        if (writer !== "" || item.runId === row.activeRunId) add(wrote, writer, folder);
-      }
-    for (const one of [
-      ...designFoldersNamed(words),
-      ...(named.length === 0 && screens.length > 0 && folder !== null ? [folder] : []),
-    ]) {
-      if (item.runId !== null) add(runNamed, item.runId, one);
-      if (writer !== "" || item.runId === row.activeRunId) add(namedBy, writer, one);
-    }
+      for (const one of [
+        ...folders,
+        ...(named.length === 0 && screens.length > 0 && folder !== null ? [folder] : []),
+      ])
+        add(runNamed, item.runId, one);
     if (writer !== "" && ended.has(writer)) continue;
     // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
     if (writer === "" && item.runId !== row.activeRunId) continue;
     if (!live && !last.has(writer)) continue;
-    for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
+    const changedFiles = extractChangedFiles({ data: item.shows ?? null });
+    const touchesHere =
+      screens.length > 0 ||
+      (folder !== null && folders.includes(folder)) ||
+      changedFiles.some(
+        (changed) =>
+          designScreenOf(changed, path, root) !== null ||
+          designScreenInCopy(changed, path) !== null,
+      );
+    const calls = recent.get(writer) ?? [];
+    calls.push(touchesHere);
+    if (calls.length > CALLS_KEPT) calls.shift();
+    recent.set(writer, calls);
+    for (const changed of changedFiles) {
       const own = designScreenOf(changed, path, root);
       const screen = own ?? designScreenInCopy(changed, path);
       if (screen !== null)
@@ -452,31 +433,23 @@ export function designWriters({
   const writers: Array<DesignWriter> = [];
   for (const [writer, { item, screen, own, look, reading }] of last) {
     const helper = writer === "" ? null : subagentOf(writer);
-    const run = writer === "" ? row.activeRunId : (helperRun.get(writer) ?? null);
     // The Mate says the conversation writes here now: its writer whose writing call runs.
     const writesHere = writesNow && writer === writesNowBy;
-    const here =
-      writesHere ||
-      (drewHere && writer === "") ||
-      handIsIn(path, {
-        wrote: wrote.get(writer) ?? NONE,
-        touched: namedBy.get(writer) ?? NONE,
-        turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
-        turnTouched: run === null ? NONE : (runNamed.get(run) ?? NONE),
-      });
-    if (!here) continue;
+    // Its own last calls touched the design: it is in, its pointer on its last touch's page.
+    const touching = (recent.get(writer) ?? []).includes(true);
+    if (!writesHere && !touching && !(drewHere && writer === "")) continue;
+    // In by what the design took from its run alone: its face, no place.
+    const placed = writesHere || touching;
+    const wrote = placed && item !== null && !look && writesDesign(item);
     writers.push({
       writer,
       helper,
-      screen,
-      looking: look,
-      reading,
+      screen: placed ? screen : null,
+      looking: placed && look,
+      reading: placed ? reading : null,
       copy: !own,
-      writing:
-        writesHere || (item !== null && item.state === "running" && !look && writesDesign(item)),
-      ...(item !== null && !look && writesDesign(item)
-        ? { wroteAt: item.state === "running" ? null : (item.endedAt ?? 0) }
-        : {}),
+      writing: writesHere || (wrote && item.state === "running"),
+      ...(wrote ? { wroteAt: item.state === "running" ? null : (item.endedAt ?? 0) } : {}),
       ...(running.has(writer) ? { step: running.get(writer)! } : {}),
       // Its run waits on them after its turn, or a subagent it started works now: the
       // subagents draw, not it.
