@@ -356,15 +356,20 @@ const READERS: Partial<Record<string, (payload: ItemLifecyclePayload) => FileUse
 
 /**
  * What a tool call did with files once it completed, or will do as it starts, from what it was
- * given (a call that cannot be read yet at its start is none there: its end says). Any other
- * event: none.
+ * given: at its start, or at an update that gives its input whole (Claude's and OpenCode's start
+ * has none yet). A call that cannot be read yet there is none: its end says. Any other event: none.
  */
 export const readFileUse = (event: ProviderRuntimeEvent): FileUseReadResult => {
-  if (event.type !== "item.completed" && event.type !== "item.started") return NONE;
+  if (
+    event.type !== "item.completed" &&
+    event.type !== "item.started" &&
+    event.type !== "item.updated"
+  )
+    return NONE;
   const reader = READERS[event.provider];
   const read =
     reader === undefined
       ? unread(event.payload, "no file-use reader for this driver")
       : reader(event.payload);
-  return event.type === "item.started" && read.kind === "unrecognized" ? NONE : read;
+  return event.type !== "item.completed" && read.kind === "unrecognized" ? NONE : read;
 };

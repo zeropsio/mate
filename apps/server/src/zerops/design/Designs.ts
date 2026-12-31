@@ -2657,14 +2657,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                   project.designs.turnBegan(one.conversation),
                   turnHolds(one.conversation),
                 )
-              : Effect.andThen(
-                  Effect.forEach(
-                    one.names,
-                    ({ name }) => project.designs.namedBy(name, one.conversation),
-                    { discard: true },
+              : one._tag === "running"
+                ? project.designs.callRuns(one.conversation, one.changes)
+                : Effect.andThen(
+                    Effect.forEach(
+                      one.names,
+                      ({ name }) => project.designs.namedBy(name, one.conversation),
+                      { discard: true },
+                    ),
+                    project.designs.callEnded(one.conversation, one.looks),
                   ),
-                  project.designs.callEnded(one.conversation, one.looks),
-                ),
         )
           .pipe(
             // One end that fails is said and left out: a conversation's later looks and turn ends
@@ -3215,7 +3217,16 @@ export type AgentCall =
     }
   | { readonly _tag: "turned"; readonly conversation: string }
   /** A turn begins, with words or without (a wake, a turn its agent starts itself). */
-  | { readonly _tag: "begun"; readonly conversation: string };
+  | { readonly _tag: "begun"; readonly conversation: string }
+  /**
+   * A call runs, its input known (at its start, or an update that gives it whole): by design, what
+   * it will change where it stands (`DesignLooks.changed`), so its write is taken as it comes.
+   */
+  | {
+      readonly _tag: "running";
+      readonly conversation: string;
+      readonly changes: ReadonlyMap<string, ReadonlyArray<string>>;
+    };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -3257,18 +3268,26 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       shells.delete(event.threadId);
       begun.delete(event.threadId);
     }
-    if (event.type !== "item.completed" && event.type !== "turn.started" && !ends) return [];
+    const runs = event.type === "item.started" || event.type === "item.updated";
+    if (event.type !== "item.completed" && event.type !== "turn.started" && !ends && !runs)
+      return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
     if (ends) return [{ _tag: "turned", conversation }];
     if (event.type === "turn.started") return [{ _tag: "begun", conversation }];
-    const { looks, leftIn } = designLooksIn(
-      event.fileUse,
-      shells.has(event.threadId)
-        ? (shells.get(event.threadId) ?? undefined)
-        : begun.get(event.threadId),
-      event.toolCall?.arguments,
-    );
+    const shell = shells.has(event.threadId)
+      ? (shells.get(event.threadId) ?? undefined)
+      : begun.get(event.threadId);
+    if (runs) {
+      if (event.fileUse === undefined) return [];
+      const changes = new Map(
+        [...designLooksIn(event.fileUse, shell, event.toolCall?.arguments).looks].flatMap(
+          ([name, one]) => ((one.changed?.length ?? 0) > 0 ? [[name, one.changed!] as const] : []),
+        ),
+      );
+      return changes.size === 0 ? [] : [{ _tag: "running", conversation, changes }];
+    }
+    const { looks, leftIn } = designLooksIn(event.fileUse, shell, event.toolCall?.arguments);
     if (event.fileUse?.carried === true) shells.set(event.threadId, leftIn ?? null);
     return [
       {

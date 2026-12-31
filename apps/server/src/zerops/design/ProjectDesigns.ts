@@ -1010,6 +1010,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * changed the page where it stood (its looks), else at their turn's end.
    */
   const folderOwed = new Map<string, ReadonlySet<string>>();
+  /**
+   * By conversation, what its calls running now change where it stands, by design, as their input
+   * says (`callRuns`): a write of theirs there is taken as it comes, on the page as it stood. Gone
+   * at a call's end, which says it again.
+   */
+  const running = new Map<string, Map<string, ReadonlySet<string>>>();
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -1171,6 +1177,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // again: on no page of the design, or said where a person's removal stands.
       const remake = final ? metRemoval(taken, conversation, held.files) : NO_NAMES;
       if (changed.length === 0 && remake.size === 0) return;
+      // A call running now that changes all of it in place, as its input said: taken now on that.
+      const live = running.get(conversation)?.get(name);
+      const runs =
+        inPlace.size === 0 && live !== undefined && changed.every((file) => live.has(file));
       yield* tell(
         name,
         yield* writesOf(name, taken, [...new Set([...changed, ...remake])], conversation),
@@ -1178,8 +1188,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* options.link.live,
         conversation,
         undefined,
-        decides,
-        inPlace,
+        decides || runs,
+        runs ? live : inPlace,
         remake,
       );
     });
@@ -5985,6 +5995,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const texts = changed.filter(isDesignTextFile);
           if (texts.length < changed.length) owe({ wrote: yield* Clock.currentTimeMillis });
           if (texts.length === 0) return;
+          // Calls of conversations at work running now that change all of it in place.
+          const live = new Set(
+            [...running].flatMap(([conversation, by]) =>
+              atWork.has(conversation) ? [...(by.get(name) ?? [])] : [],
+            ),
+          );
+          const runs = inPlace.size === 0 && live.size > 0 && texts.every((file) => live.has(file));
           yield* tell(
             name,
             yield* writesOf(name, record, texts),
@@ -5992,8 +6009,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* options.link.live,
             undefined,
             undefined,
-            decides,
-            inPlace,
+            decides || runs,
+            runs ? live : inPlace,
           );
           // What the take left as it was (being written, or waiting for its call to be heard) is
           // taken at the next call's start or end, else by the save.
@@ -6890,6 +6907,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // call changed where it stood.
           Effect.andThen(
             Effect.suspend(() => {
+              running.delete(conversation);
               const owedHere = [...folderOwed].flatMap(([name, by]) =>
                 by.has(conversation) ? [name] : [],
               );
@@ -6927,6 +6945,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.catchCause((cause) =>
             Effect.logWarning("What an agent's call was shown was not kept", { cause }),
           ),
+        ),
+      ),
+    /**
+     * A call of a conversation runs, its input saying what it changes in place, by design: kept
+     * until its end, and what it wrote already, its copy's or in the design's folder, taken on it.
+     */
+    callRuns: (conversation: string, changes: ReadonlyMap<string, ReadonlyArray<string>>) =>
+      Effect.gen(function* () {
+        const by = new Map(running.get(conversation) ?? []);
+        for (const [name, files] of changes)
+          if (isDesignName(name)) by.set(name, new Set([...(by.get(name) ?? []), ...files]));
+        running.set(conversation, by);
+        for (const name of changes.keys()) {
+          if (!isDesignName(name)) continue;
+          if (recorded.get(name)?.copies?.[conversation] !== undefined)
+            yield* disk.lockOf(folderOf(name)).withPermits(1)(takeCopy(conversation, name));
+          yield* takeWatched(name);
+        }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("What an agent's running call changes was not kept", { cause }),
         ),
       ),
     /** A conversation was archived: its copies go, what it wrote there taken first. */
@@ -6973,6 +7012,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* takeWatched(name, true);
           }
         atWork.delete(conversation);
+        running.delete(conversation);
         const now = yield* Clock.currentTimeMillis;
         // Its copies' writes are taken as they are given the design: still its turn's.
         yield* Effect.forEach(

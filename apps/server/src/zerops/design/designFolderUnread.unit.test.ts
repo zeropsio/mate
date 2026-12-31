@@ -477,7 +477,9 @@ const BEN = { kind: "person", id: "u-ben", name: "Ben" } as const;
  * then wraps the card's last word in a mark in its copy: `how` an edit in place (A83's act), or a
  * whole write from its head.
  */
-const wrapped = (how: "edit" | "whole", stamped = false) =>
+const cardOf = (text: string) => /<div class="card">([\s\S]*?)<\/div>/u.exec(text)?.[1];
+
+const wrapped = (how: "edit" | "whole", stamped = false, runs = false) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
@@ -522,6 +524,8 @@ const wrapped = (how: "edit" | "whole", stamped = false) =>
     );
     // An edit writes the file where it stands (on some systems no watch sees it before the call's
     // end); a whole write puts a new file in its place.
+    // Its call's input, heard as it runs: the edit changes q0.html where it stands.
+    if (runs) yield* mate.project.callRuns("c2", new Map([["shop", ["q0.html"]]]));
     if (how === "edit") {
       yield* fs.writeFileString(copy, marked);
       // A disk whose clock for file times runs behind (Linux's coarse one): the edit's time is
@@ -532,6 +536,7 @@ const wrapped = (how: "edit" | "whole", stamped = false) =>
       yield* fs.rename(`${copy}.new`, copy);
     }
     yield* Effect.sleep("900 millis");
+    const during = cardOf(yield* fs.readFileString(`${folder}/q0.html`));
     yield* mate.project.callEnded(
       "c2",
       designLooksIn(
@@ -546,10 +551,9 @@ const wrapped = (how: "edit" | "whole", stamped = false) =>
     yield* mate.project.turnEnded("c2");
     yield* Effect.sleep("1500 millis");
     const next = yield* mate.words("c2", "Go on with app-designs/design/shop", AS_ANA);
-    const card = /<div class="card">([\s\S]*?)<\/div>/u.exec(
-      yield* fs.readFileString(`${folder}/q0.html`),
-    )?.[1];
+    const card = cardOf(yield* fs.readFileString(`${folder}/q0.html`));
     return {
+      ...(runs ? { during } : {}),
       card,
       copyAlike:
         (yield* fs.readFileString(copy)) === (yield* fs.readFileString(`${folder}/q0.html`)),
@@ -666,6 +670,22 @@ it.live(
         [yield* inPlaceThenWhole("copy"), yield* inPlaceThenWhole("folder")],
         [wanted, wanted],
       );
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         inPlace.size === 0 && live !== undefined && changed.every((file) => live.has(file)); →         false;
+it.live(
+  "DG-TAKENWHILECALLRUNS: The same edit made by a call whose input, heard as it runs, says it changes the page in place: it goes in while the call still runs, his words with the agent's mark, so the call's own look at the saved page finds it; breaks: the edit waits for its call's end, a script that writes and then looks at the page in the same call finds nothing and tells the person it was not saved",
+  () =>
+    Effect.gen(function* () {
+      const marked = 'Swap your plants <span class="text-brand">here</span>';
+      assert.deepStrictEqual(yield* wrapped("edit", false, true), {
+        during: marked,
+        card: marked,
+        copyAlike: true,
+        agent: false,
+      });
     }).pipe(Effect.provide(layer)),
   60_000,
 );

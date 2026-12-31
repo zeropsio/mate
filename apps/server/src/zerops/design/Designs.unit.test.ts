@@ -826,6 +826,65 @@ it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, don
     assert.deepStrictEqual(of(event(type)), [], type);
 });
 
+// witness: apps/server/src/spi/fileUse.ts |     event.type !== "item.updated" →     true
+it("DG-CALLRUNS: Every driver's call that changes a page in place says so while it runs, from its input: Claude's and OpenCode's at the update that gives the input whole, Codex's, Grok's and Antigravity's at their start; a start without its input yet says nothing; breaks: a Claude agent's edit waits for its call's end, and a script that writes the page and then looks at the saved page in the same call finds its write missing", () => {
+  const D = "/var/www/app-designs/design/shop";
+  const H = `${D}/home.html`;
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  /** What one running call of `provider` says it changes in place in `shop`. */
+  const runs = (provider: string, type: string, itemType: string, data: unknown) => {
+    const event = {
+      type,
+      provider,
+      threadId: `t-${provider}`,
+      itemId: `i${++n}`,
+      payload: { itemType, status: "inProgress", data },
+    } as unknown as Parameters<typeof enrichedEvent>[0];
+    const [one] = of(enrichedEvent(event).event);
+    return one?._tag === "running" ? [...(one.changes.get("shop") ?? [])] : null;
+  };
+  assert.deepStrictEqual(
+    [
+      runs("claudeAgent", "item.started", "file_change", { toolName: "Edit", input: {} }),
+      runs("claudeAgent", "item.updated", "file_change", {
+        toolName: "Edit",
+        input: { file_path: H, old_string: "a", new_string: "b" },
+        inputComplete: true,
+      }),
+      runs("codex", "item.started", "command_execution", {
+        item: {
+          type: "commandExecution",
+          id: "x",
+          command: "/bin/zsh -lc 'sed -i s/a/b/ home.html'",
+          cwd: D,
+          commandActions: [],
+          status: "inProgress",
+        },
+      }),
+      runs("opencode", "item.updated", "file_change", {
+        tool: "edit",
+        state: { status: "running", input: { filePath: H, oldString: "a", newString: "b" } },
+      }),
+      runs("grok", "item.started", "file_change", {
+        toolCallId: "g3",
+        kind: "edit",
+        rawInput: { variant: "Edit", file_path: H, old_string: "a", new_string: "b" },
+      }),
+      runs("antigravity", "item.started", "file_change", {
+        toolCallId: "a4",
+        kind: "edit",
+        title: "replace_file_content",
+        rawInput: {
+          TargetFile: H,
+          ReplacementChunks: [{ TargetContent: "a", ReplacementContent: "b" }],
+        },
+      }),
+    ],
+    [null, ["home.html"], ["home.html"], ["home.html"], ["home.html"], ["home.html"]],
+  );
+});
+
 // witness: apps/server/src/spi/fileUse.ts |         shell: unwrapShell(command), →         shell: command,
 it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, patch and shell command show it to the designs alike, whole, in part, or taken and written back, an answer its driver cut in part, a command's relative names read in the folder its call began in or, where a driver keeps one shell per thread, where its last command left it, and in no folder not known; breaks: a Codex or Antigravity agent is never seen to look at a page, so all a person changed stands against its writes and the change she asks of it is dropped", () => {
   const D = "/var/www/app-designs/design/shop";
