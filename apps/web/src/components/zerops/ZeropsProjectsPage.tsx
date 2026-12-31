@@ -63,6 +63,7 @@ import {
   normalizeOrigin,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
+import { movedAwayProjects } from "@t3tools/client-runtime/zerops/movedAway";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { NOTHING_DEPLOYED, stopTone } from "@t3tools/client-runtime/zerops/flow";
@@ -834,6 +835,7 @@ export function ZeropsProjectsContent({
   // records of every kind, and what this tab is making. None while HQ's structure is not known, so
   // nothing is plain then.
   const knownStructure = hqStructure.structure;
+  const movedAway = useMemo(() => movedAwayProjects(knownStructure), [knownStructure]);
   const plainEvidence = useMemo(
     () =>
       plainEvidenceOf({
@@ -2019,11 +2021,13 @@ export function ZeropsProjectsContent({
       )}
       {/* A project the grant withholds says why in place of its rows: its name,
           tags and Mates are its content, so none of them is drawn (DESIGN §3.4). */}
-      {(project === undefined ? withheldProjectNotices(inventory) : NO_NOTICES).map((notice) => (
-        <Text render={<p />} variant="note" key={notice} role="status">
-          {notice}
-        </Text>
-      ))}
+      {(project === undefined ? withheldProjectNotices(inventory, movedAway) : NO_NOTICES).map(
+        (notice) => (
+          <Text render={<p />} variant="note" key={notice} role="status">
+            {notice}
+          </Text>
+        ),
+      )}
       {project === undefined && activeOrganization !== null ? (
         <ArrivalWelcome
           apps={arrivalApps}

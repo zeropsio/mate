@@ -108,7 +108,7 @@ it("PJ-NOCOMPUTER: A Mate with no computer says No computer and This Mate has no
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (movedAway === true) { → if (movedAway === true && noContainer !== true) {
-it("PJ-MOVEDMATE: A Mate whose project another organization has says Moved away, asks for nobody's attention and says its code stays, whatever it last read here; breaks: it reads No computer or Can't connect and offers Set up Mate", () => {
+it("PJ-MOVEDMATE: A Mate whose project another organization has says Moved away, asks for nobody's attention and says where it is, whatever it last read here; breaks: it reads No computer or Can't connect and offers Set up Mate", () => {
   const chip = mateStateChip({
     ...auto,
     running: false,
@@ -120,7 +120,7 @@ it("PJ-MOVEDMATE: A Mate whose project another organization has says Moved away,
   expect([chip.label, chip.kind, chip.row?.text, chip.needsAttention === true]).toEqual([
     "Moved away",
     "moved-away",
-    "In another organization now. Its code stays here.",
+    "In another organization now.",
     false,
   ]);
 });

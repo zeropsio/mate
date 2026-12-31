@@ -11,7 +11,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 import { inventoryReadAtom } from "~/state/zerops";
-import { useZeropsInventory } from "~/zerops/inventoryContext";
+import {
+  type Inventory,
+  useZeropsInventory,
+  withheldProjectNotices,
+} from "~/zerops/inventoryContext";
 import { accountFootLine } from "~/zerops/inventoryTrouble.logic";
 
 function Projects() {
@@ -58,6 +62,25 @@ it("MN171: Without a selected organization, the account inventory is null and a 
   const { registry, render } = seededInventory(false);
   expect(registry.get(inventoryReadAtom)).toBeNull();
   expect(render).toThrow();
+  registry.dispose();
+});
+
+// witness: apps/web/src/zerops/inventoryContext.ts | if (inventory.deleted.includes(projectId) || movedAway.has(projectId)) continue; → if (inventory.deleted.includes(projectId)) continue;
+it("MN-MOVEDNOTICE: Projects & Mates says nothing of the reader's access to a project another organization has now, and still says it of one they lost; breaks: home reads Your access to this project changed over a Production that moved.", () => {
+  const { registry } = seededInventory(true);
+  const read = registry.get(inventoryReadAtom)!;
+  const denied: Inventory = {
+    ...read,
+    authority: new Map(
+      [...read.authority.keys()].map(
+        (key) => [key, { kind: "withheld", reason: "access-denied", cause: null }] as const,
+      ),
+    ),
+  };
+  expect(withheldProjectNotices(denied, new Set())).toEqual([
+    "Your access to this project changed.",
+  ]);
+  expect(withheldProjectNotices(denied, new Set(["p1"]))).toEqual([]);
   registry.dispose();
 });
 
