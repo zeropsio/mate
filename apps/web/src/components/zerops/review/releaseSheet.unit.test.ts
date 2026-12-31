@@ -119,6 +119,7 @@ function rollbackMarkup(
 }
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | plan?.byHand ?? [] → plan?.byHand?.slice(0, 1) ?? []
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |       also={<ReleaseEffectsSaid effects={props.effects} />} →
 it("RV-HAND-LINE: Before the slide each service that runs a version put there by hand says which tag replaces it or that Roll back leaves it alone", () => {
   const api = { service: "api", serviceId: "a", activeVersionId: "v1" };
   const web = { service: "web", serviceId: "w", activeVersionId: "v2" };
@@ -150,7 +151,9 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
     state: "known",
     plan: { basis: "rb1.x", operations: [], containers: [], leftByHand: ["api"] },
   });
-  expect(rollback).toContain("Roll back leaves api on the version put there by hand.");
+  const leaves = rollback.indexOf("Roll back leaves api on the version put there by hand.");
+  expect(leaves).toBeGreaterThan(-1);
+  expect(leaves).toBeLessThan(rollback.indexOf("slide to roll back to"));
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)) → entries

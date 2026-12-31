@@ -2,7 +2,9 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
+import { rollbackPlanLink } from "../families/hqRollbackPlan.ts";
 import { rollbackPlan } from "../projections/hqRollbackPlan.ts";
+import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeRollbackPlans } from "./hqRollbackPlan.ts";
 
@@ -133,6 +135,44 @@ it("AD-RB-NEW-PLAN: Reopening the same target holds its old plan until HQ answer
     plans.again(key);
     await retried;
     expect(read()).toEqual({ state: "known", plan: empty });
+  } finally {
+    plans.close();
+    store.close();
+    registry.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqGitCredentialReads.ts |   return { outcome: "transient", message }; →   return { outcome: "definitive-refusal", message };
+it("AD-RB-RETURNS: A roll back held because HQ did not answer is ready by itself once HQ does; breaks: Production is broken and its roll back stands held until somebody presses Retry", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const key = { orgId: "org", appId: "app", tag: "v1.0.1" };
+  const plan = { operations: [], containers: [], basis: "rb1.plan" };
+  let attempt = 0;
+  const plans = makeRollbackPlans({
+    store,
+    api: {
+      rollbackPlan: async () => {
+        if (++attempt < 3)
+          throw new HqError({ kind: "unavailable", code: "network", message: "HQ is restarting" });
+        return plan;
+      },
+    },
+  });
+  const read = () => rollbackPlan.derive(readsOfState(store.state()), key);
+  try {
+    const known = new Promise<void>((resolve) => {
+      const stop = store.subscribe(() => {
+        const { phase } = streamOf(store.state(), rollbackPlanLink(key));
+        if (read().state !== "known" && phase !== "refused") return;
+        stop();
+        resolve();
+      });
+    });
+    plans.demand(key);
+    await known;
+    expect(read()).toEqual({ state: "known", plan });
+    expect(attempt).toBe(3);
   } finally {
     plans.close();
     store.close();

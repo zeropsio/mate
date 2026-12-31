@@ -2038,7 +2038,6 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
           again={{ label: "Retry", onPress: props.onRetryPlan }}
         />
       ) : null}
-      <ReleaseEffectsSaid effects={props.effects} />
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
       ) : null}
@@ -2069,6 +2068,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       project={props.project}
       seat={props.seat}
+      also={<ReleaseEffectsSaid effects={props.effects} />}
       foot={foot}
       onClose={props.onClose}
       onPress={(pressedOne) => {
