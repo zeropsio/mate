@@ -664,6 +664,8 @@ it.effect(
         WS_METHODS.subscribeTerminalMetadata,
         WS_METHODS.zeropsComputerPicture,
         WS_METHODS.enginePrepareSession,
+        WS_METHODS.designsMadeOffer,
+        WS_METHODS.designsPageFraming,
         WS_METHODS.subscribeEngineRows,
         WS_METHODS.projectsReadFile,
       ];

@@ -43,6 +43,8 @@ const PAGE_CALLS: ReadonlySet<string> = new Set([
   WS_METHODS.enginePrepareSession,
   WS_METHODS.serverRefreshProviders,
   WS_METHODS.terminalResize,
+  WS_METHODS.designsMadeOffer,
+  WS_METHODS.designsPageFraming,
 ] satisfies WsRpcMethod[]);
 /** The page's own variables (`projectScriptRuntimeEnv`): a shell started with another one could run code by it. */
 const PAGE_ENV = new Set(["T3CODE_PROJECT_ROOT", "T3CODE_WORKTREE_PATH"]);
