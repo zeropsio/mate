@@ -21,7 +21,7 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import { DEFAULT_INTAKE_LABEL } from "@t3tools/shared/hqIntake";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useId, useState } from "react";
 
 import { CodeBlock } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
@@ -32,7 +32,6 @@ import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Textarea } from "../../ui/textarea";
-import { TaskBrief } from "../TaskBrief";
 import { WaitLine } from "../WaitLine";
 import {
   NamedCopyLine,
@@ -67,6 +66,10 @@ type Controls<F extends AppSetting> = TaskSourceControls<F>;
 
 /** HQ's own label on an issue whose task waits for a person's answer: no form takes tasks by it. */
 const BLOCKED_LABEL = "mate:blocked";
+/** Its reader of markdown is heavy, and the first screen reaches these forms: it comes when a schedule is read. */
+const TaskBrief = lazy(() =>
+  import("../TaskBrief").then((module) => ({ default: module.TaskBrief })),
+);
 
 // ── GitHub issues ───────────────────────────────────────────────────────────────────────────
 
@@ -842,7 +845,15 @@ export function ScheduleDetails({
     <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
       <Text variant="label">{schedule.name}</Text>
       <Text variant="note">{scheduleLine(schedule.rule)}</Text>
-      <TaskBrief text={schedule.brief} />
+      <Suspense
+        fallback={
+          <Text className="whitespace-pre-wrap" variant="note">
+            {schedule.brief}
+          </Text>
+        }
+      >
+        <TaskBrief text={schedule.brief} />
+      </Suspense>
       <SourceReading reading={scheduleReading(schedule)} />
       {offer && (
         <Button
