@@ -3900,10 +3900,10 @@ export function createDesignSession(
         manifest: readManifest(text),
         open: openRow,
         now: Date.now(),
+        came: screens,
       });
-      const rows = Object.fromEntries(
-        Object.entries(arrived.rows).filter(([file]) => screens.has(file)),
-      );
+      // The new screens' rows, and those of screens that stood with none, where they stood.
+      const rows = arrived.rows;
       if (Object.keys(rows).length === 0) return null;
       openRow = arrived.open;
       const manifest = readManifest(text);

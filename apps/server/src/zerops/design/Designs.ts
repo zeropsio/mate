@@ -852,7 +852,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
        * with neither gets a row (`rowArrivals`): the row of its turn's screens, written as part
        * of that write, before the screen is told to anyone. Reading a design never writes it: a
        * screen that came from the project or another Mate without a row is laid out by the
-       * canvas from the file as it is, alike at every Mate. A version's place is derived from
+       * canvas from the file as it is, alike at every Mate, until a write of this Mate's brings a
+       * screen: then it is given the row it stands in (`rowArrivals`'s `came`), so nothing moves as
+       * the new one comes. A version's place is derived from
        * its screen's, never written. A design.json that does not read as JSON is being written:
        * it is left to its writer, and read again at its next change. `here`: the screens this
        * Mate's own write made.
@@ -886,9 +888,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             manifest,
             open: openRow,
             now: yield* Clock.currentTimeMillis,
+            came: here,
             order: (files) => inWayOrder(files, (file) => written.get(file)?.text ?? null),
           });
-          const made = placed(arrived.rows);
+          // What this write made, and what stood without a row before it, where it stood.
+          const made = arrived.rows;
           const again = placed(kept);
           if (Object.keys(made).length === 0 && Object.keys(again).length === 0) return NO_FILES;
           openRow = arrived.open;
@@ -1303,6 +1307,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               manifest: readManifest(manifestFile?.text ?? null),
               open: openRow,
               now: yield* Clock.currentTimeMillis,
+              came: new Set([file]),
             });
             return arrived.rows[file] ?? null;
           }),

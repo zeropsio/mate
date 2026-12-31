@@ -1139,14 +1139,18 @@ export const layDesign = (input: {
 /**
  * The rows the screens that arrived with neither place nor row get: one row per turn, going on
  * in `open` (the last row this writer began, and when its last screen came) while screens come
- * less than `ARRIVAL_ROW_MS` apart, else a row of its own begun `now`. Answers the rows to write
- * (none when nothing arrived) and the row now open.
+ * less than `ARRIVAL_ROW_MS` apart, else a row of its own begun `now`. A screen that stood with
+ * neither before them (`came` says which arrived now; one with no row stands in the last row,
+ * `layDesign`) is given that place as a row of its own first, so nothing moves as they come.
+ * Answers the rows to write (none when nothing arrived) and the row now open.
  */
 export const rowArrivals = (input: {
   readonly files: ReadonlyArray<string>;
   readonly manifest: DesignManifest;
   readonly open: { readonly at: number; readonly n: number; readonly last: number } | null;
   readonly now: number;
+  /** The screens this write brings; left out: every screen with neither place nor row. */
+  readonly came?: ReadonlySet<string>;
   /** The order of those that came at once; left out: the start page first, then as given. */
   readonly order?: (arrived: ReadonlyArray<string>) => ReadonlyArray<string>;
 }): {
@@ -1154,17 +1158,33 @@ export const rowArrivals = (input: {
   readonly open: { readonly at: number; readonly n: number; readonly last: number } | null;
 } => {
   const versions = versionRows(input.files, input.manifest);
-  const arrived = input.files.filter(
+  const unrowed = input.files.filter(
     (file) =>
       !versions.has(file) &&
       input.manifest.places[file] === undefined &&
       input.manifest.rows[file] === undefined,
   );
+  const spots = Object.values(input.manifest.rows);
+  const lastAt = spots.length === 0 ? null : Math.max(...spots.map((spot) => spot.at));
+  // Those that stood before in the last row keep it; with no row yet they come first in the new one.
+  const stood =
+    input.came === undefined || lastAt === null
+      ? []
+      : unrowed.filter((file) => !input.came!.has(file));
+  const arrived = unrowed.filter((file) => !stood.includes(file));
   if (arrived.length === 0) return { rows: {}, open: input.open };
+  const rows: Record<string, RowSpot> = {};
+  const inLast = spots.filter((spot) => spot.at === lastAt).map((spot) => spot.n);
+  let front = Math.min(0, ...inLast);
+  let back = Math.max(-1, ...inLast);
+  // As `layDesign` draws them: the start page at the row's front, the rest at its end.
+  for (const file of stood.filter(isStartPage).toReversed())
+    rows[file] = { at: lastAt!, n: --front };
+  for (const file of stood.filter((file) => !isStartPage(file)))
+    rows[file] = { at: lastAt!, n: ++back };
   const goesOn = input.open !== null && input.now - input.open.last < ARRIVAL_ROW_MS;
   const at = goesOn ? input.open!.at : input.now;
-  let n = goesOn ? input.open!.n : -1;
-  const rows: Record<string, RowSpot> = {};
+  let n = goesOn ? Math.max(input.open!.n, at === lastAt ? back : -1) : -1;
   const all = new Set(input.files);
   let opened = false;
   for (const file of withCompanions((input.order ?? startFirst)(arrived))) {

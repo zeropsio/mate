@@ -6,6 +6,7 @@ import {
   keepStanding,
   placeScreens,
   readManifest,
+  rowArrivals,
   SCREEN_GAP,
   withNotesOf,
   writeManifest,
@@ -242,4 +243,42 @@ it("DSG-STAND-STILL: What a person puts down stands where they put it and moves 
     "box.html",
   );
   expect(drawn.get("box.html")).toMatchObject({ x: -100, y: 1000 });
+});
+
+// witness: packages/shared/src/design/format.ts |       : unrowed.filter((file) => !input.came!.has(file)); →       : [];
+it("DSG-ROWS-STAY: A page that stood with no row, as Home the start page made before any row, is given the place it stands at as the next page comes, whoever writes it, so nothing moves as pages are added; with no row yet, it leads the new pages' row; breaks: Home jumps from the front of the canvas to the last row beside the newest page, away from its phone page", () => {
+  const head = (width: number) => ({ title: "", width, height: null });
+  const first = ["home-phone", "contact", "contact-phone", "tickets", "tickets-phone"];
+  const rows = Object.fromEntries(
+    first.map((name, n) => [`${name}.html`, { at: 3, n: name.endsWith("phone") ? n - 1 : n }]),
+  );
+  const manifest = { ...EMPTY_MANIFEST, rows };
+  const files = ["home.html", ...first.map((name) => `${name}.html`)];
+  const lay = (all: ReadonlyArray<string>, given: typeof manifest) =>
+    placeScreens({
+      screens: all.map((file) => ({ file, head: head(file.endsWith("phone.html") ? 390 : 1440) })),
+      manifest: given,
+    });
+  const before = lay(files, manifest);
+  // Fleet comes a minute later: a row of its own.
+  const withFleet = [...files, "fleet.html"];
+  const came = rowArrivals({
+    files: withFleet,
+    manifest,
+    open: null,
+    now: 60_003,
+    came: new Set(["fleet.html"]),
+  });
+  const after = lay(withFleet, { ...manifest, rows: { ...rows, ...came.rows } });
+  for (const file of files) expect(after.get(file), file).toEqual(before.get(file));
+  expect(after.get("fleet.html")!.y).toBeGreaterThan(before.get("home.html")!.y);
+  // A design with no row yet: Home leads the row the new pages open.
+  const fresh = rowArrivals({
+    files: ["home.html", "about.html"],
+    manifest: EMPTY_MANIFEST,
+    open: null,
+    now: 5,
+    came: new Set(["about.html"]),
+  });
+  expect(fresh.rows["home.html"]!.n).toBeLessThan(fresh.rows["about.html"]!.n);
 });
