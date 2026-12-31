@@ -95,17 +95,23 @@ it("CD-SENDINGOVER: A send nobody took leaves the conversation with its end, whe
   expect(crewSendingOf(thread, [])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/crewSending.ts | crewPieceRead(piece).discarded → false
-it("CD-SENDINGUNREAD: Words whose piece was taken off before its builder began it say in place that nobody read them, and words of another piece do not; breaks: they stand as sent until the page is reloaded, and then they are gone", () => {
+// witness: apps/web/src/components/chat/crewSending.ts | crewPieceRead(piece).discarded && piece.attempts === 0 → false
+it("CD-SENDINGUNREAD: Words whose piece was taken off before its builder began it say in place that nobody read them, and words of another piece do not, nor of one its builder began; breaks: they stand as sent until the page is reloaded, and then they are gone", () => {
   const thread = ref("unread");
-  for (const text of ["Fix the footer", "Make it red"]) press(thread, text, []).taken();
-  const piece = (text: string, state: CrewTask["state"]) => ({
-    ...{ id: `task:${text}`, state, pressId: `press:${text}` },
+  const texts = ["Fix the footer", "Make it red", "Say it shorter"];
+  for (const text of texts) press(thread, text, []).taken();
+  const piece = (text: string, state: CrewTask["state"], attempts = 0) => ({
+    ...{ id: `task:${text}`, state, attempts, pressId: `press:${text}` },
   });
   const shown = crewSendingOf(
     thread,
     [],
-    [piece("Fix the footer", "discarded"), piece("Make it red", "queued")],
+    [
+      piece("Fix the footer", "discarded"),
+      piece("Make it red", "queued"),
+      // Begun before it was taken off, its card in turns this page has not loaded.
+      piece("Say it shorter", "discarded", 1),
+    ],
   );
   const rows = deriveMessagesTimelineRows({
     timelineEntries: shown.map((message) => ({
@@ -129,7 +135,12 @@ it("CD-SENDINGEDITED: A piece's card takes the place of the message that opened 
   press(thread, "Fix the footer", []).taken();
   const card = { number: 1, title: "Footer", why: "Fix the header", doneWhen: null, links: [] };
   const drawn = item("m1", "", { crewCard: { kind: "task", taskId: "task-1", ...card } });
-  const piece = { id: "task-1", state: "working" as const, pressId: "press:Fix the footer" };
+  const piece = {
+    id: "task-1",
+    state: "working" as const,
+    attempts: 1,
+    pressId: "press:Fix the footer",
+  };
   expect(crewSendingOf(thread, [drawn], [])).toHaveLength(1);
   expect(crewSendingOf(thread, [drawn], [piece])).toEqual([]);
 });

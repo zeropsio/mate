@@ -110,7 +110,7 @@ export function deliveryWords(
     case "dropped":
       return {
         line: `Not read: ${speaker} never started it`,
-        why: `This message waited as a piece of its own, and that piece was taken off before ${speaker} started it, so ${speaker} never got it. Send it again if you still want it.`,
+        why: `This message waited as a piece of its own. The piece was dropped, or its run stopped, before ${speaker} started it, and nothing starts it now. Send it again if you still want it.`,
       };
     case "stopped":
       if (!delivery.mine && delivery.waits && delivery.by !== undefined)

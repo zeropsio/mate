@@ -26,7 +26,7 @@ interface CrewSending {
 }
 
 type Drawn = Pick<ChatMessage, "id" | "role" | "text" | "crewCard">;
-type Piece = Pick<CrewTask, "id" | "state" | "pressId">;
+type Piece = Pick<CrewTask, "id" | "state" | "attempts" | "pressId">;
 
 const NONE: ReadonlyArray<CrewSending> = [];
 const NO_PIECES: ReadonlyArray<Piece> = [];
@@ -120,22 +120,27 @@ function isDrawn({ message, before }: CrewSending, drawn: ReadonlyArray<Drawn>):
 const pieceOf = ({ message }: CrewSending, pieces: ReadonlyArray<Piece>) =>
   pieces.find(({ pressId }) => pressId === message.id);
 
-/** Whether the item came: the message's own words, or the card of the piece it opened. */
+/**
+ * Whether the item came: the message's own words, or the card of the piece it opened. A piece begun
+ * and then taken off has its card in turns this page may not have loaded.
+ */
 const isOver = (send: CrewSending, drawn: ReadonlyArray<Drawn>, pieces: ReadonlyArray<Piece>) => {
   const piece = pieceOf(send, pieces);
   return (
     isDrawn(send, drawn) ||
-    (piece !== undefined && drawn.some(({ crewCard }) => crewCard?.taskId === piece.id))
+    (piece !== undefined &&
+      (drawn.some(({ crewCard }) => crewCard?.taskId === piece.id) ||
+        (crewPieceRead(piece).discarded && piece.attempts > 0)))
   );
 };
 
-/** Its piece taken off with no item drawn, nobody read it and nobody will. */
+/** Its piece taken off before it began, nobody read it and nobody will. */
 const withFate = (send: CrewSending, pieces: ReadonlyArray<Piece>): CrewSending => {
   const { message } = send;
   const piece = pieceOf(send, pieces);
   if (piece === undefined || message.sending === true || message.notDelivered !== undefined)
     return send;
-  return crewPieceRead(piece).discarded
+  return crewPieceRead(piece).discarded && piece.attempts === 0
     ? { ...send, message: { ...message, notDelivered: { state: "dropped" } } }
     : send;
 };
