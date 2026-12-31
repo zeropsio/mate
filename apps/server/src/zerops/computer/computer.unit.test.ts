@@ -1390,8 +1390,12 @@ it.live(
         // A word given in the very moment the Mate started counts as from before it.
         yield* Effect.sleep("5 millis");
         expect(yield* press({ kind: "go-ahead", on: true })).toBeUndefined();
-        NodeFS.writeFileSync(paths.record(kept.id), "{");
-        const state = Option.getOrThrow(yield* Fiber.join(shown));
+        // A Mac's watch starts a moment late (fileWatch.ts), so the write goes on until it is seen.
+        const breaking = Effect.sync(() => NodeFS.writeFileSync(paths.record(kept.id), "{")).pipe(
+          Effect.andThen(Effect.sleep("50 millis")),
+          Effect.forever,
+        );
+        const state = Option.getOrThrow(yield* Effect.raceFirst(Fiber.join(shown), breaking));
         expect(state.computers).toMatchObject([{ id: kept.id, goAhead: {} }]);
         hears = false;
         const end = press({ kind: "go-ahead", on: false });

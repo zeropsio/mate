@@ -17,7 +17,7 @@ import { useAccountOrgId } from "../../zerops/accountData";
 import { usePersonComputersInWords } from "../../zerops/computersLinks";
 import { useHeldFor } from "../../zerops/useHeldFor";
 import { usePersonNames } from "../../zerops/useZeropsMateOwners";
-import { type ComputerActed, doorOf, type DoorStands } from "./computer.logic";
+import { type ComputerActed, doorStandsOf, type DoorStands } from "./computer.logic";
 
 export interface DoorPresses {
   /** This browser's own key: nothing while it is read, null where it keeps none. */
@@ -59,7 +59,7 @@ export function useComputerDoor(projectId: string | undefined): DoorPresses {
 const CHECKS_MS = 2_000;
 
 export function useDoorStands(one: ComputerView, door: DoorPresses | undefined): DoorStands {
-  const stands = doorOf(one.computer, door?.key);
+  const stands = doorStandsOf(one.computer, door?.key);
   const checked = useHeldFor(stands.is === "checking", CHECKS_MS);
   return stands.is === "checking" && !checked ? { is: "open" } : stands;
 }

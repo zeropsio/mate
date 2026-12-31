@@ -424,7 +424,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "DoorPresses",
       "useDoorStands",
       "DoorStands",
-      "doorOf",
+      "doorStandsOf",
       "doorWhy",
       "openComputerDoor",
       "useComputerCloses",

@@ -7,7 +7,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { MateEntriesLink } from "../settingsNext/mates/MateSettingsLink";
 import { Button } from "../ui/button";
 import { SpinnerOver } from "../ui/spinner";
-import { computerName, doorOf } from "../zerops/computer.logic";
+import { computerName, doorStandsOf } from "../zerops/computer.logic";
 import { type ComputerAct, THERE, useComputerPress } from "../zerops/computerPress";
 import { type ComputersInWords, openComputerDoor } from "../zerops/useComputerDoor";
 import { DoorWhy } from "../zerops/ZeropsComputerDoor";
@@ -33,7 +33,7 @@ export function useWantedDoor({
     one === undefined ? Promise.resolve({ took: false }) : onAct(one.id, press);
   const { busy, refused, run } = useComputerPress(act, `${mateName} did not answer. Try again.`);
   if (one === undefined) return null;
-  const stands = doorOf(one.computer, door.key);
+  const stands = doorStandsOf(one.computer, door.key);
   if (stands.is !== "closed" || stands.reasons.length === 0) return null;
   const { asked } = stands;
   return {

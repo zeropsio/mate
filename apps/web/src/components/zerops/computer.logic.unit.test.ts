@@ -16,7 +16,7 @@ import {
   shownComputer,
   type ComputerActed,
   type WindowRefusal,
-  doorOf,
+  doorStandsOf,
   givesWords,
   readAsked,
   updateNeededWords,
@@ -333,13 +333,13 @@ it("MN-DOOR: A closed computer offers its press only to a browser it knows, and 
     reasons: [],
     asked,
   };
-  expect(doorOf({ door }, "mine")).toMatchObject({ is: "closed", asked, stranger: false });
-  expect(doorOf({ door }, "another")).toMatchObject({ is: "closed", stranger: true });
-  expect(doorOf({ door }, "another")).toHaveProperty("asked", undefined);
-  expect(doorOf({ door }, null)).toMatchObject({ stranger: true });
-  expect(doorOf({ door: { ...door, inForce: false } }, "mine")).toEqual({ is: "open" });
-  expect(doorOf({ door: { ...door, state: "asking" } }, "mine")).toEqual({ is: "checking" });
-  expect(doorOf({}, "mine")).toEqual({ is: "open" });
+  expect(doorStandsOf({ door }, "mine")).toMatchObject({ is: "closed", asked, stranger: false });
+  expect(doorStandsOf({ door }, "another")).toMatchObject({ is: "closed", stranger: true });
+  expect(doorStandsOf({ door }, "another")).toHaveProperty("asked", undefined);
+  expect(doorStandsOf({ door }, null)).toMatchObject({ stranger: true });
+  expect(doorStandsOf({ door: { ...door, inForce: false } }, "mine")).toEqual({ is: "open" });
+  expect(doorStandsOf({ door: { ...door, state: "asking" } }, "mine")).toEqual({ is: "checking" });
+  expect(doorStandsOf({}, "mine")).toEqual({ is: "open" });
 });
 
 const cameIn = { number: 7, kind: "mate_entered", at: "2026-12-29T02:12:00Z" };
@@ -368,8 +368,8 @@ it("MN-DOORSIGNED: A person reads the reasons their press signs, not others the 
     ...closedBy(),
     reasons: [{ number: 7, kind: "mate_deployed", at: "2026-12-29T02:12:00Z" }],
   };
-  expect(doorOf({ door }, "mine")).toMatchObject({ reasons: [cameIn] });
-  expect(doorOf({ door: closedBy({ stopped: 5 }) }, "mine")).toMatchObject({ stopped: 5 });
+  expect(doorStandsOf({ door }, "mine")).toMatchObject({ reasons: [cameIn] });
+  expect(doorStandsOf({ door: closedBy({ stopped: 5 }) }, "mine")).toMatchObject({ stopped: 5 });
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (reasons.length !== asked.reasons.length || rights === undefined || end === undefined) → if (rights === undefined || end === undefined)
@@ -377,7 +377,7 @@ it("MN-DOORUNREAD: What this page can't read is said to be something, or isn't p
   const newer = { ...cameIn, visits: "many" };
   expect(readAsked(asksOf({ reasons: [newer] }))?.reasons).toMatchObject([{ kind: "unreadable" }]);
   for (const odd of [{ reasons: [cameIn, "?"] }, { rights: { level: "root" } }, { end: null }])
-    expect(doorOf({ door: closedBy(odd) }, "mine")).toMatchObject({
+    expect(doorStandsOf({ door: closedBy(odd) }, "mine")).toMatchObject({
       is: "closed",
       asked: undefined,
       stranger: false,
@@ -406,19 +406,24 @@ it("MN-STOPLIFTED: A Stop pressed on the page is lifted on the page, by the yes 
     state: "open",
     reasons: [],
   };
-  expect(doorOf({ door, stopped: 5 }, "mine")).toMatchObject({
+  expect(doorStandsOf({ door, stopped: 5 }, "mine")).toMatchObject({
     is: "closed",
     asked: { stopped: 5 },
     reasons: [],
   });
-  expect(doorOf({ door: { ...door, inForce: false }, stopped: 5 }, "mine")).toEqual({ is: "open" });
+  expect(doorStandsOf({ door: { ...door, inForce: false }, stopped: 5 }, "mine")).toEqual({
+    is: "open",
+  });
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | door.asked === undefined || stoppedHere === true ? undefined → door.asked === undefined ? undefined
 it("MN-STOPTHERE: A Stop pressed at the computer gets no press on the page; breaks: a person presses, and only then reads that it has to be there", () => {
   const computerThere = { door: closedBy({ stopped: 5 }), stopped: 5, stoppedHere: true as const };
-  expect(doorOf(computerThere, "mine")).toMatchObject({ asked: undefined, stranger: false });
-  expect(doorOf(computerThere, "another")).toMatchObject({ asked: undefined, stranger: false });
+  expect(doorStandsOf(computerThere, "mine")).toMatchObject({ asked: undefined, stranger: false });
+  expect(doorStandsOf(computerThere, "another")).toMatchObject({
+    asked: undefined,
+    stranger: false,
+  });
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | return runs.length === 1 && run !== undefined → return runs.length > 5 && run !== undefined

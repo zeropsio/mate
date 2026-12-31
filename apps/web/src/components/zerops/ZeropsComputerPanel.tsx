@@ -45,7 +45,7 @@ import {
   appPlainName,
   browserSystem,
   computerName,
-  doorOf,
+  doorStandsOf,
   shownComputer,
   type ComputerActed,
   type ComputerLevel,
@@ -243,7 +243,7 @@ function Presence({ one }: { readonly one: ComputerView }) {
 function Glance({ one }: { readonly one: ComputerView }) {
   if (one.presence !== "here") return systemWords(one);
   const { apps, settingUp, stopped } = one.computer;
-  const stands = doorOf(one.computer, undefined);
+  const stands = doorStandsOf(one.computer, undefined);
   if (stands.is === "closed" && stands.reasons.length > 0)
     return <StateWord tone="warning">Closed</StateWord>;
   if (one.updateNeeded === true) return <StateWord tone="warning">Needs an update</StateWord>;

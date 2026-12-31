@@ -179,7 +179,7 @@ export function updateNeededWords(
 }
 
 /** `key` is this browser's own: nothing while it is still read. */
-export function doorOf(
+export function doorStandsOf(
   {
     door,
     stopped,
