@@ -36,6 +36,7 @@ import { nextPageName } from "@t3tools/shared/design/format";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { COPY_ACT_IDS } from "../io/exportActs";
 import { actById, CANVAS_ACTS, runAct, type CanvasAct, type CanvasActHost } from "./canvasActs";
+import { rightPressActs } from "./rightPress";
 import { ShortcutSheet } from "./ShortcutSheet";
 
 export const CanvasMenus = memo(function CanvasMenus({
@@ -171,63 +172,6 @@ function CommandList_({
 
 // ── A right press ──────────────────────────────────────────────────────────────────────────────
 
-/** The acts under a right press, in sections: the first few stand on top, the rest under More. */
-const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["edit-words", "words-everywhere"],
-  ["duplicate", "delete"],
-  ["rename", "hide", "lock"],
-  ["group", "ungroup", "frame-selection", "make-component", "combine-variants", "flex-layout"],
-  ["reset-inner", "reset-instance"],
-  ["mask-make", "mask-release"],
-  ["front", "forward", "backward", "back", "place-freely"],
-  ["flip-x", "flip-y"],
-  ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"],
-  ["picture-crop", "picture-shapes", "picture-photo"],
-  ["library-take-in"],
-  ["zoom-selection", "ask"],
-];
-/**
- * What a right press offers first, the things everybody knows; everything else waits under More.
- * Of these, those the selection allows, in this order. Combining stands among them: it is offered
- * only where several components are chosen, and then it is what they were chosen for.
- */
-const FIRST_ACTS: ReadonlyArray<string> = [
-  "edit-words",
-  "words-everywhere",
-  "duplicate",
-  "delete",
-  "rename",
-  "group",
-  "combine-variants",
-  "play",
-  "ask",
-];
-const FIRST_COUNT = 5;
-/** Joining shapes, on top whenever the selection can be joined or is a joined shape. */
-const JOIN_ACTS: ReadonlyArray<string> = [
-  "join-unite",
-  "join-subtract",
-  "join-intersect",
-  "join-exclude",
-  "flatten",
-  "separate",
-];
-
-const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["duplicate", "rename", "delete"],
-  ["combine-variants"],
-  ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
-  ["distribute-x", "distribute-y", "tidy"],
-  ["play", "present"],
-  ["open-file", "copy-link"],
-  ["zoom-selection", "ask"],
-];
-
-const NOTHING_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["new-screen", "new-page", "design-duplicate"],
-  ["zoom-fit", "tidy", "layers"],
-];
-
 /** The selected screens onto another page of the design, or a new one. */
 function MoveToPage({ screens }: { readonly screens: ReadonlyArray<string> }) {
   const store = useDesignSessionStore();
@@ -267,34 +211,7 @@ function ContextMenu({
   const store = useDesignSessionStore();
   const run = useRun(host, stage);
   const session = store.getState();
-  const sections = (
-    session.selection.kind === "screens"
-      ? SCREEN_SECTIONS
-      : session.selection.kind === "nodes"
-        ? CONTEXT_SECTIONS
-        : NOTHING_SECTIONS
-  )
-    .map((ids) =>
-      ids.flatMap((id) => {
-        const act = actById(id);
-        return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
-      }),
-    )
-    .filter((acts) => acts.length > 0);
-  const offered = new Set(sections.flat().map((act) => act.id));
-  const first = FIRST_ACTS.filter((id) => offered.has(id))
-    .slice(0, FIRST_COUNT)
-    .map((id) => actById(id)!);
-  const firstIds = new Set(first.map((act) => act.id));
-  const more = sections
-    .map((acts) => acts.filter((act) => !firstIds.has(act.id)))
-    .filter((acts) => acts.length > 0);
-  // Shapes taken together, or a joined shape: the ways of joining stand on top, in a row of
-  // their own, as Flatten and Separate do for a joined shape.
-  const joins = JOIN_ACTS.flatMap((id) => {
-    const act = actById(id);
-    return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
-  });
+  const { first, joins, more } = rightPressActs(session, host);
   const copies = COPY_ACT_IDS.flatMap((id) => {
     const act = actById(id);
     return act && act.can(session) ? [act] : [];
