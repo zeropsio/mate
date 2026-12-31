@@ -349,3 +349,25 @@ it("DG-SCRIPTFORGOTTEN: A script file written any other way after its heredoc (`
     [[], [], HOME, [], []],
   );
 });
+
+// witness: apps/server/src/zerops/design/designLooks.ts |     const [verb, ...args] = commandOf(words); →     const [verb, ...args] = words;
+it("DG-PREFIXED: A command run under flock, env, timeout, nice, nohup, time or stdbuf, or after the shell's own NAME=value, reads and writes as it would alone, their options and values passed by: a script under flock that reads the page and writes it back changes it where it stands, a sed -i under timeout too, a cat under nice shows it whole; breaks: an agent's flock'd edit of a line a person typed is refused though it was made on the page as it stood", () => {
+  const script = py(
+    `p = "${D}/home.html"\ns = open(p, encoding="utf-8").read()\nopen(p, "w").write(s.replace("Hi", "Hello"))`,
+  );
+  assert.deepStrictEqual(
+    [
+      changedBy(`flock /tmp/pages.lock ${script}`),
+      changedBy(`flock -w 5 /tmp/l ${script}`),
+      changedBy(`env PYTHONIOENCODING=utf-8 ${script}`),
+      changedBy(`LANG=C.UTF-8 nohup ${script}`),
+      changedBy(`timeout -k 2 30 sed -i 's/Hi/Hello/' ${D}/home.html`),
+      changedBy(`nice -n 10 stdbuf -oL time sed -i 's/Hi/Hello/' ${D}/home.html`),
+    ],
+    [HOME, HOME, HOME, HOME, HOME, HOME],
+  );
+  assert.deepStrictEqual(shown("Bash", { command: `cd ${D} && nice cat home.html` }), {
+    whole: HOME,
+    part: HOME,
+  });
+});

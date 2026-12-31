@@ -360,9 +360,44 @@ const pipelines = (run: string): Array<Array<string>> => {
     .filter((stages) => stages[0] !== "");
 };
 
+/** The options of a prefix command that take the next word as their value. */
+const VALUED: Readonly<Record<string, RegExp>> = {
+  flock: /^(?:-w|-E|--wait|--timeout|--conflict-exit-code)$/u,
+  env: /^(?:-u|--unset|-S|--split-string)$/u,
+  timeout: /^(?:-s|-k|--signal|--kill-after)$/u,
+  nice: /^(?:-n|--adjustment)$/u,
+  stdbuf: /^(?:-i|-o|-e|--input|--output|--error)$/u,
+};
+
+/**
+ * The command a stage runs, under whatever runs it on its behalf: `flock <lock>`, `env [NAME=value…]`,
+ * `timeout <time>`, `nice`, `nohup`, `time`, `stdbuf`, and the shell's own `NAME=value` before it,
+ * each with its options. What they run reads and writes as it would alone.
+ */
+const commandOf = (words: ReadonlyArray<string>): ReadonlyArray<string> => {
+  let at = 0;
+  for (;;) {
+    const verb = words[at];
+    if (verb === undefined) return [];
+    if (/^[A-Za-z_]\w*=/u.test(verb)) {
+      at += 1;
+      continue;
+    }
+    if (!/^(?:flock|env|timeout|nice|nohup|time|stdbuf)$/u.test(verb)) return words.slice(at);
+    at += 1;
+    const valued = VALUED[verb];
+    while (words[at]?.startsWith("-") === true) {
+      at += valued?.test(words[at]!) === true ? 2 : 1;
+    }
+    // The lock's file, the time limit: one word before the command.
+    if (verb === "flock" || verb === "timeout") at += 1;
+    if (verb === "env") while (/^[A-Za-z_]\w*=/u.test(words[at] ?? "")) at += 1;
+  }
+};
+
 /** A stage that lets no line of what it is given through to the agent: a count, a sum, a file. */
 const silences = (stage: string) => {
-  const [verb, ...args] = wordsOf(stage);
+  const [verb, ...args] = commandOf(wordsOf(stage));
   return (
     /^(wc|md5sum|shasum|sha\d*sum|cksum|true|:)$/u.test(verb ?? "") ||
     (verb === "grep" && args.some((arg) => /^-[a-zA-Z]*[clLq]/u.test(arg))) ||
@@ -461,7 +496,7 @@ const shellLooks = (
   for (const { piece, reach: its } of pieces) {
     reach = its;
     const words = wordsOf(piece.trim().replace(/^(do|then|else)\s+/u, ""));
-    const [verb, ...args] = words;
+    const [verb, ...args] = commandOf(words);
     // Every word that is a path in a design names it, a redirect's file too: where it writes.
     for (const [at, word] of args.entries()) {
       // A heredoc's mark and the word after a bare `<<` name no file.
