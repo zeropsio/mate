@@ -23,7 +23,7 @@ const edited = (before: string, after: string) => {
 
 describe("a word wrapped in a mark", () => {
   // witness: packages/shared/src/design/ops.ts |       ops[at] = { ...op, to: named(runsOf(after, now, node), (one) => nowIds.get(one)) }; →       ops[at] = op;
-  it("DSG-OPS-MARKWORD: An agent wraps a word of a line in a mark (at its start, in the middle, at its end, two marks, a mark and a word changed): the line's words and the marks put in, the page laid exactly as written, every element before keeping its id; a mark inside a mark is known to say the line anew (a blank inside the outer mark); breaks: the line's words name the new mark by no id, the ops do not give the page, and the page is said anew with the heading twice", () => {
+  it("DSG-OPS-MARKWORD: An agent wraps a word of a line in a mark (at its start, in the middle, at its end, two marks, a mark and a word changed, a mark inside a mark): the line's words and the marks put in, the page laid exactly as written, every element before keeping its id; a mark inside a mark too; breaks: the line's words name the new mark by no id, the ops do not give the page, and the page is said anew with the heading twice", () => {
     const cases = [
       ["Plants near you", "<i>Plants</i> near you"],
       ["Plants near you now", "Plants <i>near</i> you now"],
@@ -38,7 +38,11 @@ describe("a word wrapped in a mark", () => {
       }),
     ).toEqual(cases.map(() => [["runs"], true, true]));
     const nested = edited(page("a b c"), page("a <i>b <b>c</b></i>"));
-    expect([nested.ops, nested.laid]).toEqual([["insert", "delete"], "a <i>b <b>c</b></i>"]);
+    expect([nested.ops, nested.laid, nested.keptAll]).toEqual([
+      ["runs", "insert"],
+      "a <i>b <b>c</b></i>",
+      true,
+    ]);
   });
 
   // witness: packages/shared/src/design/ops.ts |       ops[at] = { ...op, to: named(runsOf(after, now, node), (one) => nowIds.get(one)) }; →       ops[at] = op;
