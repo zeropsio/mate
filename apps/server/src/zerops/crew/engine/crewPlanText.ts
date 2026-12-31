@@ -6,6 +6,7 @@
  * @module crew/engine/crewPlanText
  */
 import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import {
   copyWaits,
@@ -39,6 +40,32 @@ const finishedLines = (finished: ReadonlyArray<TaskRecord>): ReadonlyArray<strin
   ];
 };
 
+/**
+ * What each plan the crewmates work on has left, who shares it and when it renews: who gets the next
+ * piece hangs on it. A plan that reports no usage is not named.
+ */
+const usageLines = (state: CrewState): ReadonlyArray<string> => {
+  const sharing = Map.groupBy(membersInOrder(state), (member) => member.login);
+  const lines = [...sharing].flatMap(([login, members]) => {
+    const fullest = state.usage[login]?.windows[0];
+    if (fullest === undefined) return [];
+    const renews =
+      fullest.resetsAt === null
+        ? ""
+        : `, renews ${DateTime.formatIso(DateTime.makeUnsafe(fullest.resetsAt))}`;
+    return [
+      `- ${members.map((member) => `@${member.handle}`).join(", ")}: ${Math.max(0, Math.round(100 - fullest.percent))}% left${renews}`,
+    ];
+  });
+  if (lines.length === 0) return [];
+  const stop = state.run?.options.stopAtUsagePercent ?? null;
+  return [
+    "",
+    `Plans they work on${stop === null ? "" : ` (the run holds whoever's has ${100 - stop}% left)`}:`,
+    ...lines,
+  ];
+};
+
 export const crewPlanText = (
   state: CrewState,
   applied: NonNullable<CrewState["applied"]>,
@@ -68,6 +95,7 @@ export const crewPlanText = (
     "",
     "Crewmates:",
     ...roster,
+    ...usageLines(state),
     "",
     "Pieces not finished:",
     ...(ahead.length === 0 ? ["- none"] : ahead),

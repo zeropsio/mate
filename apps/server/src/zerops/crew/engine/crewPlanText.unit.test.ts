@@ -62,3 +62,30 @@ it("CD-PLANWHOLE: crew_plan with a piece's number answers that piece whole, a fi
   }
   expect(crewPieceText(w.state, 2)).toBeUndefined();
 });
+
+// witness: apps/server/src/zerops/crew/engine/crewPlanText.ts | Math.round(100 - fullest.percent) → Math.round(fullest.percent)
+it("CD-PLANUSAGE: crew_plan names what each plan the crewmates work on has left, who shares it and when it renews, and leaves out one that reports nothing; breaks: a lead gives its next pieces to crewmates whose plan is nearly gone while others stand idle on a full one, and learns of it when the run stops", () => {
+  const w = new CrewWorld().apply(
+    home(
+      lead(),
+      writer("backend"),
+      writer("frontend", { login: "codex" }),
+      writer("painter", { login: "cursor" }),
+    ),
+  );
+  const renews = Date.parse("2027-01-06T02:00:00.000Z");
+  w.tell({
+    _tag: "Gauge",
+    login: "claudeAgent",
+    windows: [
+      { percent: 87.4, resetsAt: renews },
+      { percent: 20, resetsAt: null },
+    ],
+  });
+  w.tell({ _tag: "Gauge", login: "codex", windows: [{ percent: 38, resetsAt: null }] });
+  const plan = planOf(w);
+  expect(plan.split("\n").filter((line) => line.includes("% left"))).toEqual([
+    "- @lead, @backend: 13% left, renews 2027-01-06T02:00:00.000Z",
+    "- @frontend: 62% left",
+  ]);
+});
