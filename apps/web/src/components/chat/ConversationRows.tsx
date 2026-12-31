@@ -155,7 +155,7 @@ export function ElapsedSince({
 }
 
 /**
- * A message the Mate has not read yet: a small clock beside it, gone once the
+ * A message on its way, or one the Mate has not read yet: a small clock beside it, gone once the
  * Mate reads it. A read message carries nothing — reading is the normal case.
  */
 export function MessageReceipt({
@@ -165,7 +165,7 @@ export function MessageReceipt({
   unreported = false,
 }: {
   /** Queued behind the run, the message says so under its bubble instead (`QueuedMessageLine`). */
-  readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
+  readonly receipt: "sent" | "seen" | "held" | "unconfirmed" | "sending";
   readonly speaker: ConversationSpeaker;
   /** When a held message goes, as its line says it. */
   readonly held?: DeliveryWords | null;
@@ -178,9 +178,11 @@ export function MessageReceipt({
       ? (held?.line ?? "Sends when the limit resets")
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : unreported
-          ? "Sent during work"
-          : `Not read yet — ${speaker.name} reads it at its next step`;
+        : receipt === "sending"
+          ? "Sending…"
+          : unreported
+            ? "Sent during work"
+            : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -191,7 +193,8 @@ export function MessageReceipt({
             className={cn(
               "inline-flex size-6 items-center justify-center",
               // Said only of a message that waits: one read at once blinked it for 57 ms.
-              receipt === "sent" && "transition-opacity delay-500 duration-200 starting:opacity-0",
+              (receipt === "sent" || receipt === "sending") &&
+                "transition-opacity delay-500 duration-200 starting:opacity-0",
             )}
             data-message-receipt={receipt}
             role="img"

@@ -294,6 +294,7 @@ export type MessagesTimelineRowBody =
         | "held"
         | "queued"
         | "unconfirmed"
+        | "sending"
         | "stopped"
         | "undelivered"
         | null;

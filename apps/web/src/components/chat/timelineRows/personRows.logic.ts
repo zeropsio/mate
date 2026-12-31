@@ -231,13 +231,15 @@ export function personRowsOf(
           ? "stopped"
           : entry.message.unconfirmed === true
             ? "unconfirmed"
-            : entry.message.waitsFor !== undefined
-              ? entry.message.waitsFor.on === "limit"
-                ? "held"
-                : "queued"
-              : entry.message.queued === true && input.limit?.kind === "limited"
-                ? "held"
-                : messageReceipt(entry.message, structure, index),
+            : entry.message.sending === true
+              ? "sending"
+              : entry.message.waitsFor !== undefined
+                ? entry.message.waitsFor.on === "limit"
+                  ? "held"
+                  : "queued"
+                : entry.message.queued === true && input.limit?.kind === "limited"
+                  ? "held"
+                  : messageReceipt(entry.message, structure, index),
       aside,
       imageOnly: isImageOnlyPlaceholder(entry.message.text),
       showAssistantMeta: false,

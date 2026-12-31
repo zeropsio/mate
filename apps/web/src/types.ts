@@ -157,6 +157,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * (`UNCONFIRMED_SEND_AFTER_MS`): its send still waits for the answer.
    */
   readonly unconfirmed?: true | undefined;
+  /** This page's own message its crewmate's crew has not answered yet (`crewSending.ts`). */
+  readonly sending?: true | undefined;
 }
 
 export type Project = EnvironmentProject;

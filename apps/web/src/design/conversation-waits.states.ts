@@ -10,6 +10,11 @@ export default {
     { id: "limit-no-reset", label: "Held by a limit with no reset known", group: "Waits" },
     { id: "after-restart", label: "Goes again after the Mate restarted", group: "Waits" },
     { id: "sent-in", label: "Sent into the work, its agent reports no reading", group: "Sent" },
+    {
+      id: "crew-sending",
+      label: "A message to a crewmate on its way, its answer not here yet",
+      group: "Sent",
+    },
     { id: "stopping", label: "A Stop on its way", group: "Stopped" },
     { id: "stop-unanswered", label: "A Stop the agent did not answer", group: "Stopped" },
     { id: "stopped-by-other", label: "Unread when somebody else stopped", group: "Stopped" },

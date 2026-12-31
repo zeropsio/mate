@@ -1,0 +1,64 @@
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { expect, it } from "vite-plus/test";
+
+import type { ChatMessage } from "../../types";
+import { beginCrewSending, crewSendingOf } from "./crewSending";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+
+const ref = (name: string) => scopeThreadRef(EnvironmentId.make("mate"), ThreadId.make(name));
+const at = "2026-01-01T10:00:00.000Z";
+const item = (id: string, text: string, more: Partial<ChatMessage> = {}): ChatMessage => ({
+  ...{ id: MessageId.make(id), role: "user", text, turnId: null, streaming: false },
+  ...{ createdAt: at, updatedAt: at, ...more },
+});
+const press = (thread: ReturnType<typeof ref>, text: string, drawn: ReadonlyArray<ChatMessage>) =>
+  beginCrewSending(thread, {
+    ...{ messageId: MessageId.make(`press:${text}`), text, drawn },
+    ...{ images: [], files: [] },
+  });
+
+// witness: apps/web/src/components/chat/crewSending.ts | sends.filter((send) => !isDrawn(send, drawn)) → sends.filter(({ message }) => message.sending !== true)
+it("CD-SENDINGSHOWN: A message to a crewmate stands in the conversation as sending from its press until its answer, and as sent until the crew writes it there; breaks: its words are nowhere while a lost answer has it sent again for most of a minute", () => {
+  const thread = ref("shown");
+  const before = [item("m1", "Fix the footer")];
+  const send = press(thread, "Fix the footer", before);
+  const [shown] = crewSendingOf(thread, before);
+  expect(shown).toMatchObject({ text: "Fix the footer", role: "user", sending: true });
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [{ kind: "message", id: "press", createdAt: at, message: shown! }],
+    isWorking: false,
+    activeTurnStartedAt: null,
+    runCards: {},
+  });
+  expect(rows).toContainEqual(expect.objectContaining({ kind: "message", receipt: "sending" }));
+  send.taken();
+  send.end();
+  expect(crewSendingOf(thread, before)).toMatchObject([
+    { text: "Fix the footer", sending: undefined },
+  ]);
+  expect(crewSendingOf(thread, [...before, item("m2", "Fix the footer")])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text
+it("CD-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
+  const thread = ref("once");
+  press(thread, "Fix the footer", []);
+  const words = (drawn: ReadonlyArray<ChatMessage>) =>
+    crewSendingOf(thread, drawn).map(({ text }) => text);
+  expect(words([item("m1", "Another device's words")])).toEqual(["Fix the footer"]);
+  expect(words([item("m1", "Kept words\n\nFix the  footer")])).toEqual([]);
+  const why = "Fix the footer";
+  const card = { taskId: null, number: null, title: "Footer", why, doneWhen: null, links: [] };
+  expect(words([item("m1", "", { crewCard: { kind: "message", ...card } })])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/crewSending.ts | message.id !== id || message.sending !== true → message.id !== id || true
+it("CD-SENDINGOVER: A send nobody took leaves the conversation with its end, where its words stand elsewhere, and a repeat under the same id stands once; breaks: refused words stand both as sending and in the composer", () => {
+  const thread = ref("over");
+  press(thread, "Fix the footer", []);
+  const again = press(thread, "Fix the footer", []);
+  expect(crewSendingOf(thread, [])).toHaveLength(1);
+  again.end();
+  expect(crewSendingOf(thread, [])).toEqual([]);
+});

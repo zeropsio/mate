@@ -100,6 +100,7 @@ import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { useZeropsMate } from "../../zerops/useZeropsMates";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
+import { beginCrewSending } from "./crewSending";
 import { readComposerFileDataUrl } from "./ChatComposer";
 import {
   composerSendIds,
@@ -456,6 +457,13 @@ function LeftSendTo({
     const sendsBack = drafts.getComposerAimBack(target);
     const { messageId } = ids;
     const createdAt = new Date().toISOString();
+    const crewSending =
+      going.kind !== "crew"
+        ? null
+        : beginCrewSending(threadRef, {
+            ...{ messageId, text: going.command.text, drawn: thread.messages },
+            ...{ images: message.images, files: message.files },
+          });
     drafts.clearComposerContent(
       target,
       savedSendOf(message, messageId, savedPictures, { about, sendsBack }),
@@ -494,6 +502,8 @@ function LeftSendTo({
         environmentId,
         input: { ...going.command, attachments, pressId: messageId },
       });
+      if (result._tag === "Success") crewSending?.taken();
+      crewSending?.end();
       if (result._tag === "Success") {
         drafts.settleComposerSend(threadRef, messageId, "accepted");
         return releaseUploads();

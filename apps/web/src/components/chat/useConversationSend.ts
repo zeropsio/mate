@@ -79,6 +79,7 @@ import {
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
 import { openMessageBox, restoreQueuedMessages } from "../../zerops/restoreQueued";
+import { beginCrewSending } from "./crewSending";
 import { leftSendSettings, type PressSettings } from "./leftSend.logic";
 import { landAim, settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
@@ -628,6 +629,7 @@ export function useConversationSend(input: ConversationSendInput) {
     const releaseSend = sendFlights.begin(routeThreadKey);
     if (releaseSend === null) return declined("Its conversation could not send yet.");
     const atPress = draftNow();
+    let crewSending: ReturnType<typeof beginCrewSending> | undefined;
     try {
       // Every early return above leaves a queued message in the queue for a
       // later retry. From here on a failure hands it back held.
@@ -721,6 +723,18 @@ export function useConversationSend(input: ConversationSendInput) {
         return stands;
       };
       const messageIdForSend = attemptIds?.messageId ?? newMessageId();
+      const showCrewSending = () => {
+        if (route.kind !== "crew") return;
+        crewSending = beginCrewSending(routeThreadRef, {
+          messageId: messageIdForSend,
+          text: route.command.text,
+          images: composerImagesSnapshot,
+          files: composerFilesSnapshot,
+          drawn: activeThread.messages,
+        });
+      };
+      // Out of the queue already: its bubble is gone while its files upload again.
+      if (queuedMessage) showCrewSending();
       /** The composer's message as one of its own, to wait in the conversation. */
       const ownMessage = () => ({
         id: messageIdForSend,
@@ -801,8 +815,8 @@ export function useConversationSend(input: ConversationSendInput) {
       // A crewmate's chat never starts a turn of its own (`crewComposerSend.ts`):
       // the crew engine opens the task, admits the turn against the crewmate's
       // login and writes the message into this thread. So no title, no turn
-      // settings — the crewmate's *Runs on* owns model and effort — and no
-      // optimistic row, which only a turn's message id could reconcile.
+      // settings — the crewmate's *Runs on* owns model and effort — and its row
+      // here is one no message id reconciles (`crewSending.ts`).
       if (route.kind === "crew") {
         const crewAttachments = getUploadedAttachments({
           environmentId,
@@ -822,6 +836,7 @@ export function useConversationSend(input: ConversationSendInput) {
         if (!queuedMessage) {
           const savedPictures = await storablePictures();
           if (!accountStillOpen()) return declined(SEND_INTERRUPTED);
+          showCrewSending();
           saveAndClearComposer(savedPictures);
         }
         input.followSentMessage(sentBy);
@@ -834,6 +849,7 @@ export function useConversationSend(input: ConversationSendInput) {
           },
         });
         if (crewResult._tag === "Success") {
+          crewSending?.taken();
           if (queuedMessage && activeThreadKey) settleQueuedSend(activeThreadKey, null);
           settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
           releaseAttachmentUploads(composerImagesSnapshot);
@@ -1213,6 +1229,7 @@ export function useConversationSend(input: ConversationSendInput) {
       input.onTurnAccepted(messageIdForSend);
       return "sent";
     } finally {
+      crewSending?.end();
       releaseSend();
     }
   };

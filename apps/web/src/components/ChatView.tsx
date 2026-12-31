@@ -409,6 +409,7 @@ import { useAlsoWorkingHint } from "./chat/alsoWorking";
 import { answerOnce, releaseAnswered } from "./chat/answerOnce";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+import { useCrewSending } from "./chat/crewSending";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
@@ -1884,6 +1885,7 @@ function ConversationView(props: ChatViewProps) {
       ),
     );
   }, [projectServerMessagePreviews, serverAttachmentUrlById, serverMessages]);
+  const crewSending = useCrewSending(routeThreadRef, displayServerMessages);
   // A held local preview is drawn under the Mate's copy, and the picture that draws the copy
   // releases it once fully shown (`LocalPreviewRelease`); the rendered lazy images own the fetch.
   const timelineMessages = useMemo(() => {
@@ -1915,7 +1917,10 @@ function ConversationView(props: ChatViewProps) {
             });
           });
 
-    const localMessages = optimisticUserMessages;
+    const localMessages =
+      crewSending.length === 0
+        ? optimisticUserMessages
+        : [...optimisticUserMessages, ...crewSending];
     if (localMessages.length === 0) {
       return serverMessagesWithPreviewHandoff;
     }
@@ -1927,6 +1932,7 @@ function ConversationView(props: ChatViewProps) {
     return [...serverMessagesWithPreviewHandoff, ...pendingMessages];
   }, [
     attachmentPreviewHandoffByMessageId,
+    crewSending,
     displayServerMessages,
     optimisticUserMessages,
     projectHandoffMessagePreviews,

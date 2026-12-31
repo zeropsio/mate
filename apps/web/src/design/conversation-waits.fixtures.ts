@@ -180,6 +180,37 @@ const waitsAgain = (heldReason: string) => {
     },
   };
 };
+/** A message to a crewmate from the press until its crew answers: this page's own copy. */
+const sendingToCrew = () => {
+  const settled = waits({ runs: answered, items: inOrder(...answer), header: { waits: [] } });
+  const { timeline } = settled.props;
+  const at = new Date(s(90)).toISOString();
+  return {
+    ...settled,
+    props: {
+      ...settled.props,
+      timeline: {
+        ...timeline,
+        timeline: {
+          ...timeline.timeline,
+          timelineEntries: [
+            ...timeline.timeline.timelineEntries,
+            {
+              id: "crew-sending",
+              kind: "message" as const,
+              createdAt: at,
+              message: {
+                ...{ id: "crew-sending" as never, role: "user" as const, text: next },
+                ...{ turnId: null, createdAt: at, updatedAt: at },
+                ...{ streaming: false, sending: true as const },
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+};
 /** A message sent into the run just ended that its agent never got, and how it went. */
 const notDelivered = (delivery: object) =>
   waits({
@@ -274,6 +305,7 @@ export const waitsStates = {
     [],
     "codex",
   ),
+  "crew-sending": sendingToCrew(),
   stopping: waits({
     runs: [run(1, 0, null, { stopAsked: { at: s(39), by: me } })],
     items: inOrder(...atWork),
