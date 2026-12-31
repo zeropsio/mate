@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { EMPTY_RECORD, type DesignRecord, makeDesignRecords } from "./designRecord.ts";
-import { keptName, metRemoval } from "./designSteps.ts";
+import { goneWith, keptName, metRemoval } from "./designSteps.ts";
 
 const PAGE = "<!doctype html>\n<html><body><p>Our plans</p></body></html>\n";
 const ANA = { kind: "person" as const, id: "u-ana", name: "Ana" };
@@ -21,6 +21,8 @@ const world = (drop: {
   readonly heard: number;
   readonly by?: typeof ANA | typeof MIRA;
   readonly remade?: true;
+  /** The removal's seat: the fold lays a tie by it. */
+  readonly seat?: string;
 }): Pick<DesignRecord, "log" | "theirs" | "mine" | "folder" | "copies"> => {
   const step = (seat: string, clock: number, ops: OpStep["ops"]): OpStep => ({
     seat,
@@ -40,7 +42,9 @@ const world = (drop: {
         conversation: "c1",
       },
       {
-        step: step("id-Mira", drop.clock, [{ op: "drop", file: "plans.html", was: PAGE }]),
+        step: step(drop.seat ?? "id-Mira", drop.clock, [
+          { op: "drop", file: "plans.html", was: PAGE },
+        ]),
         at: drop.heard,
         by: drop.by ?? MIRA,
       },
@@ -68,7 +72,7 @@ const world = (drop: {
 };
 const held = new Map([["plans.html", "w"]]);
 
-// witness: apps/server/src/zerops/design/designSteps.ts |       return free && drop.step.clock < own.step.clock && (drop.at ?? 0) > (own.at ?? Infinity) → return free && drop.step.clock < own.step.clock
+// witness: apps/server/src/zerops/design/designSteps.ts |       return free && later(own.step, drop.step) && (drop.at ?? 0) > (own.at ?? Infinity) →       return free && later(own.step, drop.step)
 it("DG-METREMOVAL: Juno's agent's whole write of plans.html, taken while the page still stood here, met Mira's agent's or Ana's removal numbered before it that came in only afterwards: its copy's page is taken again at the next put-in, also with the name taken by a page made since; never for a removal that came in before the write was taken, one numbered after it (a page written long ago taken away), or once the copy no longer holds that write; breaks: the agent's page goes into no save and is lost without a word, or a page lawfully taken away comes back", () => {
   const met = (record: ReturnType<typeof world>, files = held) => [
     ...metRemoval(record, "c1", files),
@@ -118,3 +122,36 @@ it.effect(
       assert.deepStrictEqual([...metRemoval(read.record, "c1", held)], ["plans.html"]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       return free && later(own.step, drop.step) && (drop.at ?? 0) > (own.at ?? Infinity) →       return free && drop.step.clock < own.step.clock && (drop.at ?? 0) > (own.at ?? Infinity)
+it("DG-METREMOVALTIE: A removal and the whole write it met on the same counter are laid as the fold lays them, by seat: where the removal comes first (id-Ben before id-Juno) the write is taken again, where it comes after (id-Mira) the removal stands; breaks: two agents that never knew of each other draw the same counter and the writer's page goes into no save, said to nobody", () => {
+  assert.deepStrictEqual(
+    [
+      [...metRemoval(world({ clock: 27, heard: 200, seat: "id-Ben" }), "c1", held)],
+      [...metRemoval(world({ clock: 27, heard: 200, seat: "id-Mira" }), "c1", held)],
+    ],
+    [["plans.html"], []],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     const on = steps.filter((other) => other.step.file === step.file && later(step, other.step)); →     const on = steps.filter((other) => other.step.file === step.file && other.step.clock < step.clock);
+it("DG-GONEWITHTIE: A removal laid after an agent's change of the page, on the same counter by seat or numbered after it by an agent that never knew of the change, takes the page with the change, and the agent whose change went hears it, by the remover and the page; breaks: the page is gone with the agent's write in it and nobody tells it", () => {
+  const record = (clock: number) => world({ clock, heard: 200 });
+  const told = (clock: number) =>
+    goneWith(
+      [{ step: record(clock).log[2]!.step, at: 0, by: MIRA }],
+      record(clock).log,
+      "id-Juno",
+      () => "Mira's agent",
+      new Set(),
+      0,
+    ).map(({ conversation, word }) => [conversation, word.by, word.page, word.how]);
+  assert.deepStrictEqual(
+    [told(27), told(30), told(25)],
+    [
+      [["c1", "Mira's agent", "plans.html", "changed"]],
+      [["c1", "Mira's agent", "plans.html", "changed"]],
+      [],
+    ],
+  );
+});

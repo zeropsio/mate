@@ -2263,21 +2263,20 @@ export const goneWith = (
         other.ops.some((op) => op.op === "make" && op.text === drop.was),
     );
     if (moved) return [];
-    const on = steps.filter(
-      (other) => other.step.file === step.file && other.step.clock < step.clock,
-    );
-    const made = Math.max(
-      -1,
-      ...on.flatMap(({ step: other }) =>
-        other.ops.some((op) => op.op === "make") ? [other.clock] : [],
-      ),
-    );
+    // In the fold's own order (`later`: counter, then seat), before it, since the page was made.
+    const on = steps.filter((other) => other.step.file === step.file && later(step, other.step));
+    const made = on
+      .filter(({ step: other }) => other.ops.some((op) => op.op === "make"))
+      .reduce<OpStep | undefined>(
+        (last, { step: other }) => (last === undefined || later(other, last) ? other : last),
+        undefined,
+      );
     const byConversation = Map.groupBy(
       on.filter(
         (other) =>
           other.step.seat === mate &&
           other.conversation !== undefined &&
-          other.step.clock >= made &&
+          (made === undefined || !later(made, other.step)) &&
           !(one.conversation === other.conversation && step.seat === mate),
       ),
       (other) => other.conversation!,
@@ -2339,11 +2338,11 @@ export const remadeAfter = (
       .filter(
         (other) =>
           other.step.file === step.file &&
-          other.step.clock < step.clock &&
+          later(step, other.step) &&
           other.step.ops.some((op) => op.op === "drop"),
       )
       .reduce<(typeof steps)[number] | undefined>(
-        (last, other) => (last === undefined || last.step.clock < other.step.clock ? other : last),
+        (last, other) => (last === undefined || later(other.step, last.step) ? other : last),
         undefined,
       );
     const conversation = drop?.step.seat === mate ? drop.conversation : undefined;
@@ -2410,18 +2409,25 @@ export const metRemoval = (
       if (!["screen", "part"].includes(designFileKind(file))) return [];
       if (one.id === null || held.get(file) !== one.id || copy.read[file]?.id !== one.id) return [];
       const on = steps.filter(({ step }) => step.file === file);
-      const own = on.findLast(
-        ({ step, ...it }) =>
-          "conversation" in it && it.conversation === conversation && step.ops.length > 0,
+      // The last of each in the fold's own order.
+      const last = (of: ReadonlyArray<(typeof on)[number]>) =>
+        of.reduce<(typeof on)[number] | undefined>(
+          (was, one) => (was === undefined || later(one.step, was.step) ? one : was),
+          undefined,
+        );
+      const own = last(
+        on.filter(
+          ({ step, ...it }) =>
+            "conversation" in it && it.conversation === conversation && step.ops.length > 0,
+        ),
       );
-      const drop = on.findLast(({ step }) => step.ops.some((op) => op.op === "drop"));
+      const drop = last(on.filter(({ step }) => step.ops.some((op) => op.op === "drop")));
       if (own === undefined || drop === undefined) return [];
       const free =
         record.folder[file] === undefined ||
-        on.some(
-          ({ step }) => step.clock > drop.step.clock && step.ops.some((op) => op.op === "make"),
-        );
-      return free && drop.step.clock < own.step.clock && (drop.at ?? 0) > (own.at ?? Infinity)
+        on.some(({ step }) => later(step, drop.step) && step.ops.some((op) => op.op === "make"));
+      // Laid before the write in the fold's own order (`later`: counter, then seat), tie or not.
+      return free && later(own.step, drop.step) && (drop.at ?? 0) > (own.at ?? Infinity)
         ? [file]
         : [];
     }),
