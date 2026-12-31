@@ -4446,13 +4446,24 @@ export function knownFor(
   const named = new Set<Id>();
   // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
   // more than once, since a page made again starts from its make's text where the saves do not
-  // hold that make.
+  // hold that make. A saved drop an undo took back (and nothing took that undo back) dropped
+  // nothing (pSwIAJ: a page dropped and brought back read every saved step again at any act, and
+  // a bold went behind an italic beside it).
   const elsewhere = new Set<string>();
   const made = new Set<string>();
+  const undoneBy = new Map<string, Array<string>>();
+  for (const step of [...known, ...fresh])
+    for (const op of step.ops)
+      if (op.op === "undo")
+        undoneBy.set(stepKey(op.of), [...(undoneBy.get(stepKey(op.of)) ?? []), stepKey(step)]);
+  const takenBack = (key: string): boolean =>
+    (undoneBy.get(key) ?? []).some((undo) => !takenBack(undo));
   for (const steps of [known, fresh])
     for (const step of steps)
       for (const op of step.ops)
-        if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file);
+        if (op.op === "drop" && !(steps === known && takenBack(stepKey(step))))
+          elsewhere.add(step.file);
+        else if (op.op === "make" && made.has(step.file)) elsewhere.add(step.file);
         else if (op.op === "make") made.add(step.file);
   // A look is also work: what keeps a thing or a page taken back by its maker (`takingBackOf`) is
   // read whole.

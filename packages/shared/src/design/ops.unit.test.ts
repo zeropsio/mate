@@ -474,7 +474,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file); →         if (op.op === "make" && made.has(step.file)) elsewhere.add(step.file);
+  // witness: packages/shared/src/design/ops.ts |         if (op.op === "drop" && !(steps === known && takenBack(stepKey(step)))) →         if (false)
   it("DSG-OPS-ANEWSAVED: A page made again folds to the page the plain fold of all its steps gives, whatever its saves hold: from the project only where they hold that make and it stood in them, else from the make with every saved step; in every order and every cut of the saves; breaks: after a page went and an agent wrote it anew, a later save takes away its things or the looks set on them", () => {
     const P = "plans.html";
     const two = page("<p>p1</p>", "<p>p2</p>");
@@ -938,6 +938,53 @@ describe("a page put together of ops on its elements' ids", () => {
     expect([stands([ana]), stands([])]).toEqual([
       [false, false],
       [true, true],
+    ]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         if (op.op === "drop" && !(steps === known && takenBack(stepKey(step)))) →         if (op.op === "drop")
+  it("DSG-OPS-BROUGHTBACKATREST: On a page dropped and brought back, an act elsewhere leaves a line letter for letter as its save holds it: a bold typed before an italic, an italic before a bold, two bolds side by side, each by the last save; breaks: every saved step of the page is laid again at the act, and the blank between the two marks goes (pSwIAJ: the bold went behind the italic)", () => {
+    const line = (first: string, tag: string) => {
+      const base = `<!doctype html>\n<html>\n<body>\n  <p data-k="f5">Hello ${first}</p>\n  <div data-k="x">x</div>\n</body>\n</html>\n`;
+      const all = [...idsOf(base, "p0").values()];
+      const [f5, mark, x] = [all[0]!, all[1]!, all[2]!];
+      const made = "s:mira.ben:6:0";
+      const steps = [
+        step("juno.ana", 2, { op: "drop", file: FILE, was: base, ids: all }),
+        step("juno.ana", 3, { op: "undo", of: { seat: "juno.ana", clock: 2 } }),
+        step(
+          "mira.ben",
+          6,
+          { op: "insert", id: made, parent: f5, after: null, html: `<${tag}></${tag}>` },
+          {
+            op: "runs",
+            id: f5,
+            from: ["Hello ", { node: mark, runs: ["world"] }],
+            to: ["t29x ", { node: made, runs: ["b29"] }, " ", { node: mark, runs: ["world"] }],
+          },
+        ),
+      ];
+      const page = fileNow(FILE, project(base), steps).file!;
+      const act = step("zz.t", 99, { op: "attr", id: x, name: "data-zz", to: "1", from: null });
+      const put = designOps({
+        project: new Map([[FILE, page]]),
+        holds: new Map(),
+        known: steps,
+        seat: "zz",
+        mine: [act],
+        theirs: [],
+      });
+      const words = (text: string | undefined) =>
+        /<p data-k="f5">([\s\S]*?)<\/p>/u.exec(text ?? "")?.[1];
+      return [words(page.text), words(put.save.get(FILE)?.text)];
+    };
+    expect([
+      line(`<i data-k="i">world</i>`, "b"),
+      line(`<b data-k="b">world</b>`, "i"),
+      line(`<b data-k="b1">world</b>`, "b"),
+    ]).toEqual([
+      [`t29x <b>b29</b> <i data-k="i">world</i>`, `t29x <b>b29</b> <i data-k="i">world</i>`],
+      [`t29x <i>b29</i> <b data-k="b">world</b>`, `t29x <i>b29</i> <b data-k="b">world</b>`],
+      [`t29x <b>b29</b> <b data-k="b1">world</b>`, `t29x <b>b29</b> <b data-k="b1">world</b>`],
     ]);
   });
 
