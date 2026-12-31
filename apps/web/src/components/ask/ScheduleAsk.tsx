@@ -252,7 +252,7 @@ export function ScheduleAskCardView({
       : made === "created"
         ? { kind: "done", words: "Schedule created", told: null }
         : made !== null && made !== undefined
-          ? { kind: "done", words: "Made.", told: null }
+          ? { kind: "done", words: null, told: null }
           : setAside
             ? { kind: "notNow", words: "Not now" }
             : project === null
@@ -325,7 +325,8 @@ export function ScheduleAskCardView({
       }
       kind="schedule"
       state={state.kind}
-      title={ask.title}
+      // A name the person gave the schedule since is the one they know it by.
+      title={made && typeof made === "object" && made.name !== ask.name ? made.name : ask.title}
       where={named === undefined ? null : { scope: "project", detail: named }}
       why={live && ask.why !== undefined ? { who: name, words: ask.why } : null}
     >

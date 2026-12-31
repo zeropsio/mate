@@ -243,7 +243,7 @@ export const mateKeyRefusedLine = (name?: string, keyWithoutProject?: true): str
     : `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
 
 export const RESTORE_PROJECT_ACCESS =
-  "Give the key access to this project again. The Mate will reconnect on its own.";
+  "Give its key access to this project in Zerops again. The Mate reconnects on its own.";
 
 /**
  * The container is made, started or worked on by the platform, and does not run yet. A Mate's

@@ -574,12 +574,12 @@ it("TI-SCHEDULECLOSE: An answered schedule form closes by itself only when it ho
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/TaskSourcesPage.tsx | if (previous.current === open) return; → if (previous.current !== open) return;
-it("TI-SOURCEENTRY: Discord approval changed elsewhere reaches both the opened form and the list on return.", async () => {
-  let current: "all" | "none" = "none";
+it("TI-SOURCEENTRY: A Discord channel changed elsewhere reaches both the opened form and the list on return.", async () => {
+  let current = "help";
   const nothing = () => {};
   function Page({ open }: { open: boolean }) {
-    const [approval, setApproval] = useState(current);
-    const held = { channel: { appId: "app", channelId: "id", channel: "help", approval } };
+    const [name, setName] = useState(current);
+    const held = { channel: { appId: "app", channelId: "id", channel: name } };
     const sources = sourceRows({
       intake: null,
       discord: { state: "known", held, checking: false, stale: false },
@@ -594,7 +594,7 @@ it("TI-SOURCEENTRY: Discord approval changed elsewhere reaches both the opened f
       onBoard: nothing,
       admin: {
         onReadAgain: (kind) => {
-          if (kind === "discord") setApproval(current);
+          if (kind === "discord") setName(current);
         },
         onEdit: nothing,
         onOpenSettings: nothing,
@@ -614,12 +614,12 @@ it("TI-SOURCEENTRY: Discord approval changed elsewhere reaches both the opened f
   }
   await inPage(async (host, show) => {
     await show(createElement(Page, { open: false }));
-    expect(host.textContent).toContain("Team members’ asks start at once.");
-    current = "all";
+    expect(host.textContent).toContain("#help");
+    current = "ideas";
     await show(createElement(Page, { open: true }));
-    expect(host.textContent).toContain("Every ask waits for an Owner or Admin.");
-    current = "none";
+    expect(host.textContent).toContain("#ideas");
+    current = "bugs";
     await show(createElement(Page, { open: false }));
-    expect(host.textContent).toContain("Team members’ asks start at once.");
+    expect(host.textContent).toContain("#bugs");
   });
 });

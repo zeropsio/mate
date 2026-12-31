@@ -2,7 +2,7 @@
  * A project's Automation section, in words: its pool of automated Mates — each with what it is
  * on — and the sources its tasks come from, one row each, from what is read of them.
  */
-import { sourceReading } from "../../settings/automatedMatesSettings.logic";
+import { sourceReading, type SourceStanding } from "../../settings/automatedMatesSettings.logic";
 import type { SettingValue, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
@@ -66,7 +66,8 @@ export const SOURCES_WORDS = {
 /** What every source's row says. */
 interface SourceWords {
   readonly key: string;
-  readonly reading?: ReturnType<typeof sourceReading>;
+  /** How it stands; whose asks wait and its next run are in its form. */
+  readonly reading?: SourceStanding;
   readonly title: string;
   /** Where or when: its repository, "Slack", "Every Monday 09:00"; `null` where its title says all. */
   readonly detail: string | null;
@@ -136,6 +137,12 @@ export interface SourceReads {
 
 const NOT_YET = new Set(["unread", "reading"]);
 
+const onRow = (reading: SourceStanding): SourceStanding => ({
+  ...reading,
+  policy: null,
+  nextAt: null,
+});
+
 /**
  * The sources a project takes tasks from, one row each, whether any is still being read, and
  * whether any is refused to the reader (`withheld`): then what is shown is not every source. A
@@ -154,7 +161,7 @@ export function sourceRows(reads: SourceReads): {
       kind: "github",
       title: "GitHub issues labelled",
       label: intake.label,
-      reading: sourceReading(intake),
+      reading: onRow(sourceReading(intake)),
       detail: intake.repo,
       meta: "waiting" in intake && intake.waiting > 0 ? `${String(intake.waiting)} waiting` : null,
     });
@@ -180,11 +187,17 @@ export function sourceRows(reads: SourceReads): {
       detail: kind === "slack" ? "Slack" : "Discord",
       meta: null,
       disconnected: connected === false,
-      reading: sourceReading(
-        setting.held.channel,
-        "channel",
-        kind === "slack" ? reads.refusal : undefined,
-      ),
+      ...(connected === false
+        ? {}
+        : {
+            reading: onRow(
+              sourceReading(
+                setting.held.channel,
+                "channel",
+                kind === "slack" ? reads.refusal : undefined,
+              ),
+            ),
+          }),
     });
   };
   channel("slack", reads.slack, reads.slackConnected);
@@ -206,7 +219,7 @@ export function sourceRows(reads: SourceReads): {
         title: hook.name,
         detail: "Webhook",
         meta: null,
-        reading: sourceReading(hook, "webhook"),
+        reading: onRow(sourceReading(hook, "webhook")),
       });
   if (reads.schedules.state === "failed")
     rows.push({
@@ -225,7 +238,7 @@ export function sourceRows(reads: SourceReads): {
         id: schedule.id,
         title: schedule.name,
         detail: scheduleWhen(schedule.rule),
-        reading: scheduleReading(schedule),
+        reading: onRow(scheduleReading(schedule)),
         meta: null,
       });
   const reading =

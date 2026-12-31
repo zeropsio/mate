@@ -2,7 +2,7 @@
  * What Settings › Zerops › HQ says of automated Mates: the organization's API key — set or not,
  * never its value — and, per application, where its automated Mates take tasks from.
  */
-import { dayWords } from "@t3tools/shared/dateWords";
+import { clockWords, dayWords, type HourClock } from "@t3tools/shared/dateWords";
 import type { Says } from "@t3tools/shared/says";
 import type { HqAiKeyView, HqIntakeView, HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
@@ -25,58 +25,85 @@ export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "
   return intake.public === true ? `${line}, a public repository` : line;
 }
 
-type SourceDown = Pick<HqSourceHealth, "since" | "cause">;
-
-/** Why a source is down, as a sentence's tail; one place for every source's causes. */
-const HEALTH_CAUSE: Record<Extract<SourceDown["cause"], string>, string> = {
-  "access-lost": "Mate lost access to the repository",
-  "token-revoked": "Mate's token was revoked",
-  unreachable: "it was not reachable",
-  "bot-removed": "the bot was removed",
-  "channel-gone": "the channel is gone",
+/** Why a source is down; one place for every source's causes. */
+const HEALTH_CAUSE: Record<Extract<HqSourceHealth["cause"], string>, string> = {
+  "access-lost": "Mate lost access to the repository.",
+  "token-revoked": "Mate's token was revoked.",
+  unreachable: "It was not reachable.",
+  "bot-removed": "The bot was removed.",
+  "channel-gone": "The channel is gone.",
   "repository-archived":
-    "the repository is archived on GitHub. Unarchive it there and the intake takes issues again",
+    "The repository is archived on GitHub. Unarchive it there and the intake takes issues again.",
   "repository-gone":
-    "the repository is gone from GitHub or out of the app's reach. Connect another repository, or stop the intake",
+    "The repository is gone from GitHub or out of the app's reach. Connect another repository, or stop the intake.",
   disconnected:
-    "the repository's GitHub connection was removed. Connect it again under Repositories",
+    "The repository's GitHub connection was removed. Connect it again under Repositories.",
 };
 
+/** What a source's or a schedule's standing says; `readingWords` puts it in the reader's words. */
+export interface SourceStanding {
+  readonly word: string;
+  readonly label: string;
+  readonly line: string;
+  readonly tone: Says["tone"];
+  /** The moment it speaks of: heard last, ran last, down since. */
+  readonly since: string | null;
+  /** Whose asks start at once and whose wait: its form says it, a row does not. */
+  readonly policy: string | null;
+  readonly nextAt?: string | null;
+}
+
+/** The moment as the reader's clock has it, its year said once it is not this one. */
+function momentWords(at: string, clock: HourClock, now: number): string {
+  const year = (of: string | number) => dayWords(of, "dayYear").slice(-4);
+  return clockWords(at, year(at) === year(now) ? "dayTime" : "dayYearTime", clock);
+}
+
 /**
- * A down source as its settings say it, since when and why ("Down since Dec 8, 2026 — Mate lost
- * access to the repository."); a cause this client does not know, or none, says no why. Nothing
- * while it delivers; the next delivered message clears it.
+ * A standing in the reader's words and time. One that works, or was never heard, is one line with no
+ * label over it; what is wrong keeps its label and why.
  */
-export function sourceDownLine(
-  down: SourceDown | null,
-  day: (iso: string) => string,
-): string | null {
-  if (down === null) return null;
-  const why = typeof down.cause === "string" ? ` — ${HEALTH_CAUSE[down.cause]}` : "";
-  return `Down since ${day(down.since)}${why}.`;
+export function readingWords(
+  { word, label, line, tone, since }: SourceStanding,
+  clock: HourClock,
+  now: number = Date.now(),
+): { readonly label: string | null; readonly line: string } {
+  const at = since === null ? "" : momentWords(since, clock, now);
+  if (at !== "") {
+    if (word === "heard") return { label: null, line: `Last heard ${at}` };
+    if (word === "ran") return { label: null, line: `Last ran ${at}` };
+    if (word === "down") return { label: `Down since ${at}`, line };
+  }
+  return { label: tone === "warning" || tone === "danger" ? label : null, line };
 }
 
 export function sourceReading(
   source: Pick<HqIntakeView, "approval" | "stands"> & { readonly health?: HqSourceHealth | null },
   kind: "webhook" | "channel" | "github" = "github",
   refusal?: Pick<Says, "label" | "line" | "tone">,
-) {
+): SourceStanding {
   const { stands, approval, health } = source;
   const down = stands === undefined && health?.state === "down" ? health : null;
   const status =
     stands ??
-    refusal ??
-    (down === null
-      ? {
-          label: "Unknown",
-          line: "It is unknown whether anything has come from it.",
-          tone: "neutral" as const,
-        }
-      : {
-          label: "Down",
-          line: sourceDownLine(down, (iso) => dayWords(iso, "dayYear")),
-          tone: "warning" as const,
-        });
+    (refusal !== undefined
+      ? { ...refusal, word: "refused", since: null }
+      : down === null
+        ? {
+            word: "unknown",
+            label: "Unknown",
+            line: "It is unknown whether anything has come from it.",
+            tone: "neutral" as const,
+            since: null,
+          }
+        : {
+            word: "down",
+            label: "Down",
+            // A cause this client does not know says no why.
+            line: typeof down.cause === "string" ? HEALTH_CAUSE[down.cause] : "",
+            tone: "warning" as const,
+            since: down.since,
+          });
   const policy =
     approval === "all"
       ? "Every ask waits for an Owner or Admin."
@@ -87,7 +114,8 @@ export function sourceReading(
           : kind === "webhook"
             ? "Every ask starts at once."
             : "Team members’ asks start at once. Other asks are refused.";
-  return { label: status.label, line: status.line, tone: status.tone, policy };
+  const { word, label, line, tone, since } = status;
+  return { word, label, line, tone, since, policy };
 }
 
 /**

@@ -157,7 +157,8 @@ it("MN-KEYBIRTH: A refused birth and the live notice explain how restoring proje
     refusal: refusal(reason),
     nowMs: NOW,
   }).refused;
-  const repair = "Give the key access to this project again. The Mate will reconnect on its own.";
+  const repair =
+    "Give its key access to this project in Zerops again. The Mate reconnects on its own.";
   expect(shown?.line).toContain(repair);
   expect(shown?.details).toBeUndefined();
   const notice = hqKeyWords({ state: "refused", reason }, mate.name);

@@ -31,7 +31,7 @@ export const refused = {
 export const heard = {
   word: "heard",
   label: "Works",
-  line: "Heard last on 30 December at 14:06 UTC.",
+  line: "Something came from it.",
   tone: "success",
   moving: false,
   since: "2026-12-30T14:06:00.000Z",

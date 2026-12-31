@@ -307,7 +307,13 @@ export function AppChannelView({
               {pressWords(read.action, ["channel-stop"], "Stop")}
             </Button>
           </div>
-          <SourceReading reading={sourceReading(held, "channel", refusal)} />
+          <SourceReading
+            reading={{
+              ...sourceReading(held, "channel", refusal),
+              // Discord's choice under it says it.
+              ...(source === "discord" ? { policy: null } : {}),
+            }}
+          />
           {source === "discord" && held.approval !== undefined ? (
             <div className="grid w-full max-w-96 gap-1.5">
               <Label htmlFor={approvalId}>Tasks from outside the team</Label>
@@ -828,8 +834,11 @@ function TimeField({
 export function ScheduleDetails({
   schedule,
   controls,
+  named = false,
 }: {
   readonly schedule: HqScheduleView;
+  /** Its name over it, where nothing else says it. */
+  readonly named?: boolean;
   readonly controls: Controls<"hqAppSchedules">;
 }) {
   const { setting, action } = controls.read;
@@ -840,7 +849,7 @@ export function ScheduleDetails({
       : undefined;
   return (
     <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
-      <Text variant="label">{schedule.name}</Text>
+      {named && <Text variant="label">{schedule.name}</Text>}
       <Text variant="note">{scheduleLine(schedule.rule)}</Text>
       <TaskBrief text={schedule.brief} />
       <SourceReading reading={scheduleReading(schedule)} />
@@ -872,7 +881,7 @@ function ScheduleLine({
 }) {
   return (
     <li className="flex min-w-0 items-center gap-2">
-      <ScheduleDetails schedule={schedule} controls={controls} />
+      <ScheduleDetails named schedule={schedule} controls={controls} />
       <Button disabled={working(controls.read.action)} onClick={onDelete} size="sm" variant="ghost">
         Delete
       </Button>

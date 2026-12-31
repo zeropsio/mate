@@ -26,7 +26,8 @@ export type AskState =
       /** When the press began: the line counts up from it, so a long wait shows it is alive. */
       readonly since?: string;
     }
-  | { readonly kind: "done"; readonly words: string; readonly told: string | null }
+  /** `words: null`: what the card holds says it. */
+  | { readonly kind: "done"; readonly words: string | null; readonly told: string | null }
   | { readonly kind: "notNow"; readonly words: string }
   | { readonly kind: "failed"; readonly words: string }
   | { readonly kind: "othersToAnswer"; readonly words: string }

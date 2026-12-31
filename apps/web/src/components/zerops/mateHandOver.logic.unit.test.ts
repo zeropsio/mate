@@ -150,7 +150,8 @@ it("MN-KEYPROJECT: Restoring project access replaces both the hand-over prompt a
     const refused = { keyRefused: true, keyWithoutProject: true } as const;
     expect(mateKeyRefused(refused, "Test Mate", true, automated)).toEqual({
       headline: "This Mate's key has no access to its project.",
-      sentence: "Give the key access to this project again. The Mate will reconnect on its own.",
+      sentence:
+        "Give its key access to this project in Zerops again. The Mate reconnects on its own.",
       handOver: false,
     });
     const ordinary = mateKeyRefused({ keyRefused: true }, "", true, automated);

@@ -770,6 +770,7 @@ export const originSheetMark = (url: string) => originAddress(url).toLowerCase()
 /** What an answered card folds to: where the code is kept, who, when; `null` for any other state. */
 export function originKeptWords(state: AskState): string | null {
   return state.kind === "done" &&
+    state.words !== null &&
     (state.words.startsWith("Kept ") || originNotConnected(state.words))
     ? state.words
     : null;

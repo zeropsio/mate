@@ -255,12 +255,19 @@ export const waitsStates = {
     header: { session, waits: [] },
   }),
   "stop-unanswered": waits({
-    runs: [stoppedBy(me, { endSource: "stop-unanswered" })],
+    // The Stop went at once: its agent's 45 seconds to answer are the whole run.
+    runs: [
+      run(1, 0, 45, {
+        end: { kind: "stopped", by: me },
+        stopAsked: { at: s(0), by: me },
+        endSource: "stop-unanswered",
+      }),
+    ],
     items: inOrder(...atWork),
     header: { waits: [] },
   }),
   "never-arrived": waitsAgain("It never arrived. Send it again."),
-  "changed-on-way": waitsAgain("Not sent: this message changed on its way. Send it again."),
+  "changed-on-way": waitsAgain("This message changed on its way. Send it again."),
   "stopped-by-other": waits({
     runs: [stoppedBy(petra)],
     items: inOrder(...atWork, [

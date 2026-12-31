@@ -8,6 +8,7 @@ import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
 import { listWords } from "@t3tools/shared/listWords";
 import { scheduleDays } from "@t3tools/shared/scheduleWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import type { SourceStanding } from "./automatedMatesSettings.logic";
 import type {
   HqScheduleRule,
   HqScheduleRequest,
@@ -101,15 +102,19 @@ export function scheduleFormRequest(
   return { ...fields, card: initial?.card ?? null };
 }
 
-export function scheduleReading(schedule: HqScheduleView) {
+export function scheduleReading(schedule: HqScheduleView): SourceStanding {
   const status = schedule.stands?.line.trim()
     ? schedule.stands
     : {
+        word: "unknown",
         label: "Unknown",
         line: "The last run is unknown.",
         tone: "neutral" as const,
+        since: null,
       };
   return {
+    word: status.word,
+    since: status.since,
     label: status.label,
     line: status.line,
     tone: status.tone,

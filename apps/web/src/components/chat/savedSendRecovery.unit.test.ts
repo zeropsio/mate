@@ -71,7 +71,7 @@ it("E10.4: Words that never arrived, or changed on their way, come back after a 
   expect(said).toBeUndefined();
   expect(page.waiting().map(({ prompt, heldReason }) => [prompt, heldReason])).toEqual([
     ["One", "It never arrived. Send it again."],
-    ["Two", "Not sent: this message changed on its way. Send it again."],
+    ["Two", "This message changed on its way. Send it again."],
     ["Three", undefined],
   ]);
   const alone = ends.map((end) => {
@@ -81,7 +81,7 @@ it("E10.4: Words that never arrived, or changed on their way, come back after a 
   });
   expect(alone).toEqual([
     ["Fix the worker", "It never arrived. Send it again."],
-    ["Fix the worker", "Not sent: this message changed on its way. Send it again."],
+    ["Fix the worker", "This message changed on its way. Send it again."],
     ["Fix the worker", undefined],
   ]);
 });

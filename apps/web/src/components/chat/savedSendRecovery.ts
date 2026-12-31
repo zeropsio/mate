@@ -55,7 +55,7 @@ export const sendEndWords = (end: SentMessageEnd): string | undefined =>
   end === "never-arrived"
     ? "It never arrived. Send it again."
     : end === "other-words"
-      ? "Not sent: this message changed on its way. Send it again."
+      ? "This message changed on its way. Send it again."
       : undefined;
 
 /**

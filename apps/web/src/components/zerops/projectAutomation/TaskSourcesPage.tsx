@@ -20,6 +20,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } fr
 
 import { cn } from "~/lib/utils";
 
+import { useHourClock } from "../../../hooks/useHourClock";
+import { readingWords } from "../../settings/automatedMatesSettings.logic";
 import { SourceReading } from "../../settings/SourceReading";
 import { GitHubIcon } from "../../Icons";
 import { Button } from "../../ui/button";
@@ -271,7 +273,13 @@ function SourceRowView({
 }) {
   const failed = row.kind === "failed";
   const disconnected = (row.kind === "slack" || row.kind === "discord") && row.disconnected;
-  const line = [row.detail, row.meta].filter((said) => said !== null).join(" · ");
+  const clock = useHourClock();
+  const said = row.reading === undefined ? null : readingWords(row.reading, clock);
+  // What works is said on the row's one line; only what is wrong stands under it, with why.
+  const wrong = said !== null && said.label !== null;
+  const line = [row.detail, row.meta, wrong ? null : (said?.line.replace(/\.$/u, "") ?? null)]
+    .filter((part) => part !== null)
+    .join(" · ");
   const cells = (
     <>
       <span className={BOARD_ROW.lead}>
@@ -288,9 +296,9 @@ function SourceRowView({
         {disconnected ? (
           <span className={cn(BOARD_ROW.meta, "text-status-attention-text")}>Not connected</span>
         ) : line === "" ? null : (
-          <span className={BOARD_ROW.meta}>{line}</span>
+          <span className={cn(BOARD_ROW.meta, "whitespace-normal wrap-anywhere")}>{line}</span>
         )}
-        {row.reading && <SourceReading reading={row.reading} />}
+        {row.reading && wrong ? <SourceReading reading={row.reading} /> : null}
       </span>
       {admin === undefined || failed || disconnected ? null : (
         <ChevronRightIcon

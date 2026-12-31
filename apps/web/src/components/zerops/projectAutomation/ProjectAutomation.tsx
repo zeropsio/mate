@@ -56,7 +56,6 @@ import { usePutBackInLine } from "~/zerops/useComposerTask";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
-import { SourceReading } from "../../settings/SourceReading";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -658,10 +657,8 @@ function AdminSources({
   const form = (kind: SourceKind) => {
     const missing = connectionMissing(kind, connected);
     if (missing !== null) {
-      const reading = sources.rows.find((row) => row.kind === kind)?.reading;
       return (
         <div className="grid gap-3">
-          {reading && <SourceReading reading={reading} />}
           <p className="text-body text-foreground">{missing}</p>
           <div>
             <Button onClick={openSettings} size="sm" variant="secondary">
