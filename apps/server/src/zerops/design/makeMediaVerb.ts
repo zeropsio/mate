@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { type DesignMakesShape, madeName, PICTURE_WAIT } from "./designMakes.ts";
+import { madeSaid, wordsNeeded } from "./madePrompt.ts";
 
 const NAME = "make_media";
 
@@ -60,7 +61,11 @@ export const makeMediaTool = (deps: {
         description:
           "A picture's: new from words; another take, change by words, wider, or cutout of `from`.",
       },
-      words: { type: "string", description: "What is in it, or what happens in the video." },
+      words: {
+        type: "string",
+        description:
+          "What is in it, what changes, or what happens in the video; for another, wider and cutout only what should differ, if anything.",
+      },
       design: { type: "string", description: "The design's folder, as the guide names it." },
       from: {
         type: "string",
@@ -74,7 +79,7 @@ export const makeMediaTool = (deps: {
       seconds: { type: "number", description: "A video's length, as the price answer lists them." },
       price: { type: "number", description: "A video's price as the first call answered it." },
     },
-    required: ["kind", "words", "design"],
+    required: ["kind", "design"],
     additionalProperties: false,
   },
   run: (input) =>
@@ -82,14 +87,15 @@ export const makeMediaTool = (deps: {
       const kind = text(input, "kind");
       if (kind !== "picture" && kind !== "video") return answer("kind: picture or video.", true);
       const made: MadeKind = kind;
-      const words = text(input, "words");
-      if (words === undefined || words.length > 4000)
-        return answer("words: what is in it, 1 to 4,000 characters.", true);
       const design = text(input, "design");
       if (design === undefined) return answer("design: the design's folder.", true);
       const act = kind === "video" ? "video" : (text(input, "act") ?? "new");
       if (kind === "picture" && !PICTURE_ACTS.has(act))
         return answer("act: new, another, change, wider or cutout.", true);
+      // Another take, a wider one and a cutout are said by their act; their words are optional.
+      const words = text(input, "words") ?? "";
+      if ((words === "" && wordsNeeded(made, act)) || words.length > 4000)
+        return answer("words: what is in it, 1 to 4,000 characters.", true);
       const from = text(input, "from");
       if (act !== "new" && act !== "video" && from === undefined)
         return answer("from: the design's picture this act starts from.", true);
@@ -121,7 +127,7 @@ export const makeMediaTool = (deps: {
         return answer(
           `A ${seconds} s video on ${model.name} costs ${usdWords(price ?? 0)}. Call again with price ${price} to make it, after the person agreed where they asked for none.`,
         );
-      const name = madeName(words, made, yield* deps.newId);
+      const name = madeName(madeSaid(act, words, from), made, yield* deps.newId);
       const asked = yield* Effect.result(
         deps.makes.agentMake({
           path: design,
