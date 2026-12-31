@@ -140,6 +140,7 @@ import {
 } from "./designSave.ts";
 import { changedBy, type Standing, withSave } from "./designOneSave.ts";
 import {
+  dueAfterPass,
   nextInPass,
   nextPass,
   overdue,
@@ -993,6 +994,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let lookers = 0;
   let unsaved = false;
   let retryMs = retryWait(false, false, 0);
+  /** Designs whose last pass ran out of tries, every one lost to a race (`dueAfterPass`). */
+  const ranOut = new Set<string>();
   /** HQ was last asked in vain: it is asked at the even pace until it answers. */
   let unanswered = false;
   /** A look at HQ answered since the start (or the Mate is in no project). */
@@ -5552,11 +5555,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     }),
             }),
           );
-          if (yield* ended(name, outcome)) break;
+          if (yield* ended(name, outcome)) {
+            ranOut.delete(name);
+            break;
+          }
           if (tries === MERGE_TRIES) {
-            // Drawn on without a pause, here or elsewhere: the next look takes it up.
+            // Drawn on without a pause, here or elsewhere: due again in its own time, once; a
+            // second pass that runs out of tries waits for the retry, so HQ is not pushed at on.
             touchedNames.add(name);
-            waiting = true;
+            if (dueAfterPass("again", ranOut.has(name)) === "retry") waiting = true;
+            else {
+              ranOut.add(name);
+              owe({ wrote: yield* Clock.currentTimeMillis, since: unsavedSince(name) });
+            }
             break;
           }
           if (outcome._tag === "again" && outcome.look && remote._tag === "remote")

@@ -1,10 +1,12 @@
 import { assert, it } from "@effect/vitest";
 
 import {
+  dueAfterPass,
   nextInPass,
   nextPass,
   overdue,
   type Pace,
+  type PassEnd,
   retryWait,
   waitedFor,
   withWrite,
@@ -213,5 +215,27 @@ it("DG-PACEPICTURE: A new picture or font is saved a second after it came, whate
       ),
     ],
     [101_000, 101_800, 103_500],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts |         ? ranOutBefore →         ? true
+it("DG-PASSDUE: A pass that leaves what is drawn here unsaved leaves it due in its own time: somebody drawing, or every try lost to a race, once, the save then due a few seconds on, not after the half-minute retry; a second pass that runs out of tries, and HQ refusing or not answering, wait for the retry; steps waiting on another Mate's, a save, or nothing to save leave nothing due; breaks: a step whose save lost a race to another's push waits half a minute, saying saving", () => {
+  const ends: ReadonlyArray<readonly [PassEnd, boolean]> = [
+    ["drawing", false],
+    ["again", false],
+    ["again", true],
+    ["waiting", false],
+    ["saving", false],
+    ["saved", false],
+    ["nothing", false],
+  ];
+  // Owed again after every try was lost at 100 s, its oldest step taken at 95 s.
+  const owed = withWrite(null, 100_000, null, 95_000);
+  assert.deepStrictEqual(
+    [
+      ends.map(([end, ranOut]) => dueAfterPass(end, ranOut)),
+      nextPass({ ...quiet, lookedAt: 100_000, writing: owed }, 100_000)?.at,
+    ],
+    [["own", "own", "retry", "retry", "none", "none", "none"], 103_000],
   );
 });

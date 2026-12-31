@@ -110,6 +110,32 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
   return { at, looking, midway: looking && writing !== null && save > at };
 }
 
+/**
+ * How a pass over a design ended: `saved`, its own steps went to HQ; `drawing`, somebody draws on
+ * it (or a file of it is being written); `again`, every try lost a race (a push behind another's
+ * save, a write in its folder meanwhile); `waiting`, HQ refused or did not answer; `saving`, its own
+ * steps wait on another Mate's step not saved yet; `nothing`, nothing of its own to save.
+ */
+export type PassEnd = "saved" | "drawing" | "again" | "waiting" | "saving" | "nothing";
+
+/**
+ * What a pass over a design leaves due: its own time (`own`: due as its writes are, 1, 3 or 20
+ * seconds), the retry (HQ refused or did not answer, or a pass before this one ran out of tries as
+ * well), or nothing more (saved; nothing of its own; or its steps wait on another Mate's, which that
+ * Mate's save, HQ's word or the others' bound ends, `OTHERS_SAVE_WITHIN_MS`). Never only the retry
+ * for what is drawn here: a lost race is due again at once in its own time, once.
+ */
+export const dueAfterPass = (end: PassEnd, ranOutBefore: boolean): "own" | "retry" | "none" =>
+  end === "drawing"
+    ? "own"
+    : end === "waiting"
+      ? "retry"
+      : end === "again"
+        ? ranOutBefore
+          ? "retry"
+          : "own"
+        : "none";
+
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
 const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
