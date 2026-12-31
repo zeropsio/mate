@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { elementOrder, readScreen } from "./tree.ts";
 import { editOps } from "./editOps.ts";
+import { runsOf } from "./edit.ts";
 
 import {
   applyOps,
@@ -1075,6 +1076,31 @@ describe("a page put together of ops on its elements' ids", () => {
     expect([fold([hers, his], [back], []).line, fold([hers], [back], []).line]).toEqual([
       "Ben swaps all plants 5235",
       end,
+    ]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |   const named = new Set(namesIn(runs)); →   const named = new Set(keptIn(runs));
+  it("DSG-OPS-MARKINMARK: A mark inside a mark stays as it stood when the line's words change around them: “a <i>b <b>c</b></i>” with its first word retyped; breaks: a blank more inside the outer mark, “x <i>b <b>c</b> </i>”", () => {
+    const line = (inside: string) => {
+      const text = `<title>Home</title>\n<body>\n  <h1>${inside}</h1>\n</body>\n`;
+      const tree = readScreen(text);
+      const h1 = [...tree.nodes.values()].find((node) => node.tag === "h1")!;
+      const [first, ...rest] = runsOf(text, tree, h1.id);
+      const ops = editOps(
+        project(text),
+        { kind: "words", node: h1.id, runs: [`x${(first as string).slice(1)}`, ...rest] },
+        { seat: "juno.ana", clock: 2 },
+        () => null,
+        tree,
+      );
+      if (!Array.isArray(ops)) throw new Error("ids apart");
+      return /<h1>([\s\S]*?)<\/h1>/u.exec(
+        fileNow(FILE, project(text), [step("juno.ana", 2, ...ops)]).file!.text,
+      )?.[1];
+    };
+    expect([line("a <i>b <b>c</b></i>"), line("a <i>b <b>c</b></i> d")]).toEqual([
+      "x <i>b <b>c</b></i>",
+      "x <i>b <b>c</b></i> d",
     ]);
   });
 

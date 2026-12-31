@@ -1619,7 +1619,15 @@ function writeWords(doc: Doc, el: El, typed: ReadonlyArray<WordRun>): boolean {
   // Its line breaks are words: the words' own breaks are written anew, never kept beside them.
   for (const kid of elementsIn(el).toReversed())
     if (kid.tag === "br") cut(doc, elOf(doc, idOfKid(doc, kid))!);
-  const named = new Set(keptIn(runs));
+  // What the words name, and all an element kept whole holds: its own words are its own key's,
+  // and a mark inside it stays where it stands (it was taken out and laid back with a blank).
+  const namesIn = (list: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
+    list.flatMap((run) => {
+      if (typeof run === "string" || "break" in run) return [];
+      const whole = run.kept === true ? elOf(doc, run.node) : undefined;
+      return whole === undefined ? [run.node, ...namesIn(run.runs)] : idsIn(doc, whole);
+    });
+  const named = new Set(namesIn(runs));
   const later: Array<{ one: El; holder: Id; n: number; block: string; ids: ReadonlyArray<Id> }> =
     [];
   const look = (holder: El) =>
