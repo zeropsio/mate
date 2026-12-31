@@ -104,6 +104,7 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
     "chief-working": { chief: { ...CHIEF, dot: null, works: true } },
     "chief-setting-up": { chief: { ...CHIEF, dot: null, setup: "running" } },
     "chief-stopped": { chief: { ...CHIEF, dot: "attention", setup: "stopped" } },
+    "rings-off": { panel: { facts: { ...PANEL.facts, rings: false } } },
     "credit-low": {
       panel: {
         facts: {

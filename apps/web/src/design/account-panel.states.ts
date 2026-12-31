@@ -17,6 +17,7 @@ export default {
     { id: "chief-working", label: "The Chief works" },
     { id: "chief-setting-up", label: "The Chief is being set up" },
     { id: "chief-stopped", label: "The Chief's setup stopped" },
+    { id: "rings-off", label: "No notification is heard on this device" },
     { id: "credit-low", label: "Credit runs low" },
     { id: "credit-not-live", label: "A balance that is not live" },
     { id: "sign-out-failed", label: "Signing out failed" },
