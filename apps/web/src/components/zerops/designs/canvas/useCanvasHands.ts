@@ -74,6 +74,7 @@ import { drawMark } from "./drawMark";
 import { loosePageOf, loosePagesChosen } from "./loosePages";
 import { inheritedLook } from "@t3tools/shared/design/inherited";
 import { NEW_TEXT } from "./newText";
+import { textKeys } from "./textKeys";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
 import { actById, carriedPicked, pickCarried, rememberCopies, runAct } from "./canvasActs";
@@ -3881,35 +3882,47 @@ export function useCanvasHands(
       await insertAt(from, box, html, null, floating ? "floating" : "shape");
     };
 
-    // Letters typed between a text's press and its field taking the focus: they go into the field,
-    // never to the tools. Null while no text is being placed.
-    let typedEarly: string | null = null;
-    /** Escape while a text is being placed: it is made and chosen, its field not opened. */
-    let leaveText: (() => void) | null = null;
     const placeText = (world: Point, to: Point | null, awake: () => void = () => {}) => {
-      typedEarly = "";
+      // Every key from the press until the text's own frame takes the keys is the text's
+      // (`textKeys`), wherever the focus is meanwhile.
+      const keys = textKeys();
+      let aimed: string | null = null;
+      // Escape before any letter: the text is made and chosen, its field not opened.
       let left = false;
-      const leave = () => {
-        left = true;
+      const onKey = (event: KeyboardEvent) => {
+        const taken = keys.press({
+          key: event.key,
+          modified: event.metaKey || event.ctrlKey || event.altKey,
+          shift: event.shiftKey,
+          composing: event.isComposing,
+        });
+        if (taken === "not") return;
+        if (taken === "left") left = true;
+        if (taken !== "taken") stopTaking();
+        event.preventDefault();
+        event.stopImmediatePropagation();
       };
-      leaveText = leave;
-      const handOver = () => {
-        const words = typedEarly;
-        typedEarly = null;
+      /** Once its field is asked for, a frame that never takes the keys: they are its all the same. */
+      let giveUp: ReturnType<typeof setTimeout> | undefined;
+      const stopTaking = () => {
+        window.removeEventListener("keydown", onKey, true);
         document.removeEventListener("focusin", onFocus, true);
-        clearTimeout(giveUp);
-        return words;
+        if (giveUp !== undefined) clearTimeout(giveUp);
       };
-      // The text's frame takes the keys and chooses its words: what was typed replaces them.
+      // The text's own frame takes the keys itself from then on.
       const onFocus = (event: FocusEvent) => {
         const frame = event.target;
-        if (!(frame instanceof HTMLIFrameElement)) return;
-        const screen = frame.getAttribute("data-screen");
-        const words = handOver();
-        if (words && screen !== null) s().frame(screen)?.post({ kind: "text-insert", words });
+        if (frame instanceof HTMLIFrameElement && frame.getAttribute("data-screen") === aimed)
+          stopTaking();
       };
+      window.addEventListener("keydown", onKey, true);
       document.addEventListener("focusin", onFocus, true);
-      const giveUp = setTimeout(handOver, 2000);
+      /** Its field asked for: what was typed goes to its frame, and so does what comes. */
+      const aimAt = (screen: string) => {
+        aimed = screen;
+        keys.aim((message) => s().frame(screen)?.post(message), s().editingText?.element);
+        giveUp = setTimeout(stopTaking, 2000);
+      };
       const at = screenAt(world);
       const box = at && to ? boxBetween(inScreen(at.file, world), inScreen(at.file, to)) : null;
       // In a layout a pressed text hugs its words too, as it does where it stands free.
@@ -3940,15 +3953,14 @@ export function useCanvasHands(
           // The text and the words typed into it are one step: one undo takes both back.
           if (made && node && !left) {
             s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
+            aimAt(made.screen);
             return;
           }
-          handOver();
+          stopTaking();
           if (made && node) s().select({ kind: "nodes", screen: made.screen, nodes: [node] });
         })
-        .finally(() => {
-          if (leaveText === leave) leaveText = null;
-          awake();
-        });
+        .catch(stopTaking)
+        .finally(awake);
     };
 
     /**
@@ -4277,18 +4289,6 @@ export function useCanvasHands(
         return;
       }
       // Held keys lend a tool for as long as they are down.
-      // Escape before a text's field opens leaves the text: the keys after it are the canvas's.
-      if (code === "Escape" && leaveText !== null && typedEarly === "") {
-        stop();
-        leaveText();
-        typedEarly = null;
-        return;
-      }
-      if (typedEarly !== null && !meta && !event.altKey && event.key.length === 1) {
-        stop();
-        typedEarly += event.key;
-        return;
-      }
       const held = HELD_KEYS.find((each) => each.code === code)?.tool;
       if (held && !meta && !event.altKey && !event.shiftKey) {
         stop();

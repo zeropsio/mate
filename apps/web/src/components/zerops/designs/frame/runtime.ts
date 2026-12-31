@@ -3011,17 +3011,23 @@ function frameRuntime(
   document.addEventListener(
     "keydown",
     (event) => {
-      if (waitingField === null || event.isComposing) return;
-      if (
-        event.key === "Escape" ||
-        event.key === "Tab" ||
-        (event.key === "Enter" && !event.shiftKey)
-      )
-        typedWaiting.push(ENDS_FIELD);
-      else if (event.key === "Backspace") typedWaiting.push(BACK);
-      else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey)
-        typedWaiting.push(event.key);
-      else return;
+      if (event.isComposing) return;
+      const key =
+        event.key === "Escape" || event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)
+          ? ENDS_FIELD
+          : event.key === "Backspace"
+            ? BACK
+            : event.key.length === 1 && !event.metaKey && !event.ctrlKey
+              ? event.key
+              : null;
+      if (key === null) return;
+      if (waitingField !== null) typedWaiting.push(key);
+      // A field open while the page's keys stand elsewhere in it (the frame took the focus after
+      // the field opened, on its body): the key is the field's, and the field takes the keys again.
+      else if (editing && document.activeElement !== editing.element) {
+        editing.element.focus({ preventScroll: true });
+        typeKeys([key]);
+      } else return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -3038,13 +3044,17 @@ function frameRuntime(
     const { at, twins } = waitingField;
     waitingField = null;
     editText(node, at, twins);
+    typeKeys(typedWaiting.splice(0));
+  };
+  /** Keys kept for a field (`typedWaiting`, `earlyKeys`), typed into it in their order as it opens. */
+  const typeKeys = (keys: ReadonlyArray<string>) => {
     if (!editing) return;
     let words = "";
     const typeIn = () => {
       if (words !== "") document.execCommand("insertText", false, words);
       words = "";
     };
-    for (const key of typedWaiting.splice(0)) {
+    for (const key of keys) {
       if (key === ENDS_FIELD) {
         typeIn();
         sayTyped("key");
@@ -3057,6 +3067,23 @@ function frameRuntime(
     }
     typeIn();
   };
+  /**
+   * Keys the canvas took for a text before its field was asked here (a loose text's frame made
+   * while they were typed), by the design id of that text: its field takes them as it is asked.
+   */
+  let earlyKeys: { readonly id: string; readonly keys: string[] } | null = null;
+  /**
+   * Where keys typed for the text of `id` wait, none where its field is open (they are typed in
+   * now): its waiting field's, else kept for when it is asked. Keys for no text go to the field
+   * open, or wait with the field waiting.
+   */
+  const keptFor = (id: string | null): string[] | null => {
+    if (id === null) return waitingField !== null ? typedWaiting : null;
+    if (editing && editing.element.getAttribute("data-node-id") === id) return null;
+    if (waitingField?.id === id) return typedWaiting;
+    if (earlyKeys?.id !== id) earlyKeys = { id, keys: [] };
+    return earlyKeys.keys;
+  };
   /** A field asked for: on the element of `id` where it is given, waiting for it if it is not here. */
   const askField = (
     node: string | null,
@@ -3066,11 +3093,22 @@ function frameRuntime(
   ) => {
     waitingField = null;
     typedWaiting.length = 0;
-    if (node === null || id === null) return editText(node, at, twins);
+    const early = earlyKeys !== null && earlyKeys.id === id ? earlyKeys.keys : [];
+    if (node !== null) earlyKeys = null;
+    if (node === null || id === null) {
+      editText(node, at, twins);
+      if (node !== null) typeKeys(early);
+      return;
+    }
     const here = nodeOfId(id);
-    if (here !== null) return editText(here, at, twins);
+    if (here !== null) {
+      editText(here, at, twins);
+      typeKeys(early);
+      return;
+    }
     editText(null, null);
     waitingField = { id, at, twins };
+    typedWaiting.push(...early);
   };
   const editText = (
     node: string | null,
@@ -4283,19 +4321,31 @@ function frameRuntime(
           );
         }
         break;
-      case "text-insert":
-        if (editing && typeof message.words === "string") {
+      case "text-insert": {
+        if (typeof message.words !== "string") break;
+        const keys = [...message.words, ...(message.ends === true ? [ENDS_FIELD] : [])];
+        const kept = keptFor(typeof message.for === "string" ? message.for : null);
+        if (kept !== null) kept.push(...keys);
+        else if (editing) {
           editing.element.focus({ preventScroll: true });
-          document.execCommand("insertText", false, message.words);
+          if (message.words !== "") document.execCommand("insertText", false, message.words);
+          if (message.ends === true) sayTyped("key");
         }
         break;
-      case "text-delete":
-        if (editing) {
+      }
+      case "text-delete": {
+        const kept =
+          message.forward === true
+            ? null
+            : keptFor(typeof message.for === "string" ? message.for : null);
+        if (kept !== null) kept.push(BACK);
+        else if (editing) {
           editing.element.focus({ preventScroll: true });
           if (message.forward === true) document.execCommand("forwardDelete");
           else document.execCommand("delete");
         }
         break;
+      }
       case "text-point":
         pointAt(
           message.phase === "move" ? "move" : "down",

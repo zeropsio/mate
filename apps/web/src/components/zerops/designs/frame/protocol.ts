@@ -168,10 +168,21 @@ export type ToFrame =
       /** It lays her own look, pressed last: her ⌘Z and ⇧⌘Z go to the canvas until she types. */
       readonly mark?: true;
     }
-  /** Words typed before the element written in had the keys: they go in at its caret. */
-  | { readonly kind: "text-insert"; readonly words: string }
+  /**
+   * Words typed before the element written in had the keys: they go in at its caret; a field
+   * that waits for its element takes them as it opens. `ends`: an Escape (or Enter) came after
+   * them, which ends the writing as that key in the field does. `for`: the design id of the text
+   * they were typed for (from the Text tool's press, before its field stood): only its field
+   * takes them, kept until it is asked.
+   */
+  | {
+      readonly kind: "text-insert";
+      readonly words: string;
+      readonly ends?: true;
+      readonly for?: string;
+    }
   /** A ⌫ (or ⌦) that reached the canvas while a text was open: it acts in her words. */
-  | { readonly kind: "text-delete"; readonly forward: boolean }
+  | { readonly kind: "text-delete"; readonly forward: boolean; readonly for?: string }
   /** A press (or its drag) of the canvas's hand on the words written in: the caret goes there. */
   | {
       readonly kind: "text-point";
