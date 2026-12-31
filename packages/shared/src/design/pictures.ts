@@ -42,11 +42,16 @@ export function pictureTargetOf(node: ScreenNode): PictureTarget | null {
   return { kind: "box" };
 }
 
-/** A picture's file in a person's words: `assets/my-cake.jpg` → `my cake`. */
+/**
+ * A picture's file in a person's words: `assets/my-cake.jpg` → `my cake`. A made picture's file
+ * ends in its make's eight letters (`a-fern-1a2b3c4d.webp`, `madeName`): they are the file's, not
+ * words, and are left out.
+ */
 export const wordsOfPicture = (file: string): string =>
   file
     .replace(/^.*\//u, "")
     .replace(/\.[^.]+$/u, "")
+    .replace(/-[0-9a-f]{8}$/u, "")
     .replace(/[-_\s]+/gu, " ")
     .trim();
 
