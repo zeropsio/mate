@@ -35,6 +35,8 @@ const NO_ASSETS: ReadonlyMap<string, { readonly revision: string }> = new Map();
 
 /** Assets a copy takes in one call, as the Mate's server bounds it. */
 const COPY_AT_ONCE = 32;
+/** How often a rename is set again on a design.json somebody changed meanwhile. */
+const RENAME_TRIES = 3;
 
 export function DesignActDialog(props: {
   readonly environmentId: Parameters<typeof useCopyDesignFiles>[0];
@@ -83,14 +85,20 @@ export function DesignActDialog(props: {
     setRefusal(null);
     try {
       if (props.act === "rename") {
-        const manifest = files.get("design.json");
-        const text = manifest?.text ?? "{}\n";
-        const next = writeManifest(text, { ...readManifest(text), name: unique(name) });
-        const problem = said(
-          await props.write(props.path, [
+        // The name alone is hers: where somebody changed design.json meanwhile (a page added, a
+        // row moved), it is set again on design.json as it stands now, a few times at most.
+        let manifest = files.get("design.json");
+        let answer: DesignWriteAnswer | undefined;
+        for (let tries = 0; tries < RENAME_TRIES; tries += 1) {
+          const text = manifest?.text ?? "{}\n";
+          const next = writeManifest(text, { ...readManifest(text), name: unique(name) });
+          answer = await props.write(props.path, [
             { file: "design.json", base: manifest?.revision ?? null, text: next },
-          ]),
-        );
+          ]);
+          if (answer.kind !== "conflict") break;
+          manifest = answer.files.find(({ file }) => file === "design.json");
+        }
+        const problem = answer === undefined ? null : said(answer);
         if (problem !== null) return setRefusal(problem);
       } else if (props.act === "delete") {
         const problem = said(
