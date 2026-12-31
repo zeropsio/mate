@@ -1272,12 +1272,14 @@ const COLOR_WORDS = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch)\([^)]*\)/giu;
 const FONT_FAMILY = /font-family\s*:\s*([^;"}]+)/giu;
 
 /** The colours and font families a design's files write, most written first. */
-/** Each text's own counts of colours and fonts: a design's change rereads only what changed. */
-const countsByText = new Map<
+/**
+ * Each text's own counts of colours and fonts: a design's change rereads only what changed. Only
+ * the texts asked last are kept: a text a change left behind is never asked again.
+ */
+let countsByText = new Map<
   string,
   { readonly colors: ReadonlyMap<string, number>; readonly fonts: ReadonlyMap<string, number> }
 >();
-const COUNTS_HELD = 4096;
 function countsOf(text: string) {
   const known = countsByText.get(text);
   if (known) return known;
@@ -1291,7 +1293,6 @@ function countsOf(text: string) {
   };
   const counts = { colors: count(COLOR_WORDS, 0), fonts: count(FONT_FAMILY, 1) };
   countsByText.set(text, counts);
-  if (countsByText.size > COUNTS_HELD) countsByText.delete(countsByText.keys().next().value!);
   return counts;
 }
 
@@ -1305,7 +1306,9 @@ export function usedInDesign(texts: ReadonlyArray<string>): {
       for (const [value, n] of countsOf(text)[of]) counts.set(value, (counts.get(value) ?? 0) + n);
     return [...counts].toSorted((a, b) => b[1] - a[1]).map(([value]) => value);
   };
-  return { colors: sum("colors").slice(0, 16), fonts: sum("fonts").slice(0, 8) };
+  const used = { colors: sum("colors").slice(0, 16), fonts: sum("fonts").slice(0, 8) };
+  countsByText = new Map(texts.flatMap((text) => [[text, countsOf(text)] as const]));
+  return used;
 }
 
 /** A prop as its template writes it: its choices (`solid | ghost`), else its default. */

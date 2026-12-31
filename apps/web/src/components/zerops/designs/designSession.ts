@@ -1599,10 +1599,10 @@ const RUN_MS = 1000;
 const HISTORY_HELD = 200;
 /**
  * How many texts' whole readings (`ScreenSource`: the parsed document, its elements and ranges) the
- * session keeps for its edits; a held file's tree is kept with its text as long as that is held
- * (`treeOfFile`), however many pages the design has.
+ * session keeps for its edits: the texts one edit goes through; a held file's tree is kept with its
+ * text as long as that is held (`treeOfFile`), however many pages the design has.
  */
-const TREES_HELD = 64;
+const TREES_HELD = 8;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
@@ -3674,10 +3674,24 @@ export function createDesignSession(
       const { files } = get();
       const screens = [selection.screen, ...(selection.also ?? []).map((one) => one.screen)];
       return {
+        // Its text and ids alone, never the file itself: what the canvas keeps with a file (its
+        // tree, its ids by place) goes with it, not with every change on the stack.
         chosenOn: new Map(
           screens.flatMap((screen) => {
             const file = files.get(screen);
-            return file === undefined ? [] : [[screen, file] as const];
+            return file === undefined
+              ? []
+              : [
+                  [
+                    screen,
+                    {
+                      file: file.file,
+                      revision: file.revision,
+                      text: file.text,
+                      ...(file.ids === undefined ? {} : { ids: file.ids }),
+                    },
+                  ] as const,
+                ];
           }),
         ),
       };
@@ -4007,6 +4021,10 @@ export function createDesignSession(
                 !batch.includes(one) ||
                 (stillWaiting.has(one.step.file) && took.has(stampKey(one.step))),
             );
+            // A step no longer waiting needs no word of the page it was folded on: kept, that
+            // page (and all the canvas holds with it) would stand as long as the session.
+            const waiting = new Set(pending.map(({ step }) => stampKey(step)));
+            for (const key of everSent.keys()) if (!waiting.has(key)) everSent.delete(key);
             if (refused.length > 0) {
               say("Some of what you changed was not kept by your Mate.");
               // The others drew them as heard: the same stamps again with nothing in them.

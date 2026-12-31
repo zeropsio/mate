@@ -228,6 +228,11 @@ const recent = <T>(cache: Map<string, T>, key: string, read: () => T, size = 32)
 };
 
 const READS = new Map<string, Read>();
+/**
+ * Whole pages read and kept: a fold reads its base and the pages it lays on it, a few at a time;
+ * every one more holds a whole parsed page (megabytes on a page of thousands of things).
+ */
+const PAGES_READ = 8;
 const lineStartIn = (text: string, offset: number) => text.lastIndexOf("\n", offset - 1) + 1;
 const onOwnLines = (text: string, [from, to]: TextRange) => {
   const end = text.indexOf("\n", to);
@@ -240,31 +245,36 @@ const indentAt = (text: string, offset: number) =>
   /^[ \t]*/u.exec(text.slice(lineStartIn(text, offset)))![0];
 
 const readPage = (text: string): Read =>
-  recent(READS, text, () => {
-    const tree = readScreen(text);
-    const body = tree.nodes.get(tree.body)!;
-    // The file's own indentation step, as the canvas's writer finds it.
-    let unit = "  ";
-    for (const node of tree.nodes.values()) {
-      if (node.parent === null || !onOwnLines(text, node.range)) continue;
-      const parent = tree.nodes.get(node.parent)!;
-      if (parent.startTag[0] === parent.startTag[1]) continue;
-      const inner = indentAt(text, node.range[0]);
-      const outer = indentAt(text, parent.range[0]);
-      if (inner.length > outer.length && inner.startsWith(outer)) {
-        unit = inner.slice(outer.length);
-        break;
+  recent(
+    READS,
+    text,
+    () => {
+      const tree = readScreen(text);
+      const body = tree.nodes.get(tree.body)!;
+      // The file's own indentation step, as the canvas's writer finds it.
+      let unit = "  ";
+      for (const node of tree.nodes.values()) {
+        if (node.parent === null || !onOwnLines(text, node.range)) continue;
+        const parent = tree.nodes.get(node.parent)!;
+        if (parent.startTag[0] === parent.startTag[1]) continue;
+        const inner = indentAt(text, node.range[0]);
+        const outer = indentAt(text, parent.range[0]);
+        if (inner.length > outer.length && inner.startsWith(outer)) {
+          unit = inner.slice(outer.length);
+          break;
+        }
       }
-    }
-    return {
-      before: text.slice(0, body.startTag[0]),
-      ...shapesOf(text, tree, tree.body),
-      after: text.slice(body.endTag === null ? body.range[1] : body.endTag[1]),
-      width: tree.head.width,
-      unit,
-      tailwind: new Map(),
-    };
-  });
+      return {
+        before: text.slice(0, body.startTag[0]),
+        ...shapesOf(text, tree, tree.body),
+        after: text.slice(body.endTag === null ? body.range[1] : body.endTag[1]),
+        width: tree.head.width,
+        unit,
+        tailwind: new Map(),
+      };
+    },
+    PAGES_READ,
+  );
 
 const PLACES = new WeakMap<IdMap, ReadonlyMap<Id, number>>();
 /** A page as a model, its elements but the body taking `ids` in document order. */
