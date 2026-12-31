@@ -5607,9 +5607,15 @@ export function createDesignSession(
             const next = applyEdit(text, edit, theme, read);
             if (!next) return refused();
             done.push({ edit, on: text });
-            // A look changed: the page's reading is carried over, not read again (a held arrow).
+            // The new text's reading, never made twice: the one the edit made to find what it
+            // chose, or, for a look changed, the page's carried over (a held arrow).
             if (!trees.has(next.text)) {
-              const carried = carriedSource(read, text, next.text);
+              // Read plainly, a text that came to use a component names what it draws otherwise.
+              const own =
+                next.source?.words.reading.partHeading !== undefined || !/<x-/iu.test(next.text)
+                  ? next.source
+                  : undefined;
+              const carried = own ?? carriedSource(read, text, next.text);
               if (carried !== null) keepSource(next.text, carried);
             }
             text = next.text;
@@ -5637,6 +5643,7 @@ export function createDesignSession(
             let chosenIds: ReadonlyArray<string> | null = null;
             for (const [at, { edit, on }] of done.entries()) {
               const stamp = stampNow();
+              const after = done[at + 1]?.on ?? text;
               const ops = editOps(
                 page,
                 edit,
@@ -5645,12 +5652,13 @@ export function createDesignSession(
                 treeOf(page.text),
                 theme,
                 sourceOf(page.text),
+                // What the edit made of the page, read once: where its ops start from that page.
+                page.text === on ? { text: after, tree: treeOf(after) } : undefined,
               );
               if ("apart" in ops) {
                 apart = ops;
                 break;
               }
-              const after = done[at + 1]?.on ?? text;
               if (ops.length === 0) {
                 // Bytes written otherwise that read the same (classes in another order) say nothing.
                 if (meaningOf(after) === meaningOf(on)) continue;

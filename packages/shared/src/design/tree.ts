@@ -108,27 +108,20 @@ export interface ScreenSource {
 export const isElement = (node: ChildNode | ParentNode): node is Element => "tagName" in node;
 
 /**
- * The trees of the texts read last, plainly (no `reading`): one press reads the same page in several
- * places (the canvas's steps, the frame's names, the person's words), each a whole parse of it. A
- * tree is never changed once read, so the same text answers the same tree.
+ * The readings of the texts read last, plainly: one press reads the same page in several places
+ * (the canvas's steps, the fold, the frame's names, the person's words), each a whole parse of it.
+ * A reading is never changed once made, so the same text answers the same reading. A text that
+ * uses no component reads the same with a `reading` (which names only what a component draws)
+ * and is kept alike.
  */
-const lastRead = new Map<string, ScreenTree>();
+const lastRead = new Map<string, ScreenSource>();
 const LAST_READ = 8;
+/** A component in use: `<x-card>`. Only there does a `reading` change what a text reads as. */
+const USES_PART = /<x-/iu;
 
 /** Never throws: HTML has no wrong text. The same text always reads as the same ids. */
-export const readScreen = (text: string, reading: ScreenReading = {}): ScreenTree => {
-  if (reading.partHeading !== undefined) return readScreenSource(text, reading).tree;
-  const known = lastRead.get(text);
-  if (known !== undefined) {
-    lastRead.delete(text);
-    lastRead.set(text, known);
-    return known;
-  }
-  const { tree } = readScreenSource(text, reading);
-  lastRead.set(text, tree);
-  if (lastRead.size > LAST_READ) lastRead.delete(lastRead.keys().next().value!);
-  return tree;
-};
+export const readScreen = (text: string, reading: ScreenReading = {}): ScreenTree =>
+  readScreenSource(text, reading).tree;
 
 /** What a tree's names read beside the file: the headings its components in use draw. */
 export interface ScreenReading {
@@ -141,6 +134,23 @@ export interface ScreenReading {
  * children hang on the nearest ancestor that has one.
  */
 export const readScreenSource = (text: string, reading: ScreenReading = {}): ScreenSource => {
+  if (reading.partHeading !== undefined && USES_PART.test(text)) return readSource(text, reading);
+  const known = lastRead.get(text);
+  if (known !== undefined) {
+    lastRead.delete(text);
+    lastRead.set(text, known);
+    return known;
+  }
+  const read = readSource(text, {});
+  lastRead.set(text, read);
+  if (lastRead.size > LAST_READ) lastRead.delete(lastRead.keys().next().value!);
+  return read;
+};
+
+/** A reading of its own, nobody else's: for one that changes the document it reads (`compose`). */
+export const readScreenSourceAnew = (text: string): ScreenSource => readSource(text, {});
+
+const readSource = (text: string, reading: ScreenReading): ScreenSource => {
   const document = parse(text, { sourceCodeLocationInfo: true });
   const html = document.childNodes.find(isElement);
   const body = html?.childNodes.find(

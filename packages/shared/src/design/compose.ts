@@ -28,7 +28,7 @@ import { paintRuntimeScript } from "./shaders/runtime.ts";
 import { MASK_ATTRIBUTE } from "./naming.ts";
 import { readTokens, themeAxes, themedValue } from "./tokens.ts";
 import { looseThingOf } from "./loose.ts";
-import { isElement, readScreenSource, standsWide } from "./tree.ts";
+import { isElement, readScreenSourceAnew, standsWide } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -241,7 +241,8 @@ const DARK_VARIANT = /@custom-variant\s+dark\b/;
 const NAMESPACE_RESET = /--[a-z0-9-]*\*\s*:\s*initial\s*;?/giu;
 
 export const composeScreen = (input: ComposeInput): ComposedScreen => {
-  const source = readScreenSource(input.text);
+  // Its own reading: what the page draws is written into the parsed document.
+  const source = readScreenSourceAnew(input.text);
   // A layout grid is the drawing hand's: no page drawn, played or handed on carries it.
   for (const element of source.elements.values()) {
     element.attrs = element.attrs.filter((attribute) => attribute.name !== GRID_ATTRIBUTE);

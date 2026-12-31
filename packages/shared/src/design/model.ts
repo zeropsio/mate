@@ -4,6 +4,7 @@
  */
 
 import type { HoldsSaid } from "./holds.ts";
+import type { ScreenSource } from "./tree.ts";
 
 /** A text file of a design as it stands: `home.html`, `theme.css`, `parts/button.html`. */
 export interface DesignText {
@@ -447,6 +448,11 @@ export interface AppliedEdit {
    * the element beside it. None where the edit's text has no ids.
    */
   readonly ids?: ReadonlyArray<string>;
+  /**
+   * The new text as the edit read it to find what it chose, read as its page was (`reading`):
+   * handed on, so the one edit reads it once. Held by nobody past the edit.
+   */
+  readonly source?: ScreenSource;
 }
 
 /** A component of the design: `parts/button.html`, used as `<x-button>`. */

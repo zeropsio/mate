@@ -128,7 +128,9 @@ const structural = (context: Context, placed: Placed | null): AppliedEdit | null
   if (placed === null) return null;
   const applied = applySplices(context.text, placed.splices);
   if (!applied) return null;
-  const after = readScreenSource(applied.text).tree;
+  // Read as the page was read: the same reading the canvas makes of the new text, handed on.
+  const source = readScreenSource(applied.text, context.source.words.reading);
+  const after = source.tree;
   const selection: NodeId[] = [];
   for (const [index, parentId] of placed.selected) {
     const splice = placed.splices[index]!;
@@ -142,7 +144,7 @@ const structural = (context: Context, placed: Placed | null): AppliedEdit | null
     }
     selection.push(...top);
   }
-  return { text: applied.text, selection };
+  return { text: applied.text, selection, source };
 };
 
 /** Where an offset of the old text stands in the new one. */

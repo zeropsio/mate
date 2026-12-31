@@ -148,6 +148,8 @@ export function editOps(
   theme: string | null = null,
   /** The page as read for edits (`readScreenSource`), where the caller holds it. */
   reading?: ScreenSource,
+  /** The text this edit makes of the page, and its tree, where the caller made it already. */
+  written?: { readonly text: string; readonly tree: ScreenTree },
 ): ReadonlyArray<Op> | IdsApart {
   const tree = read;
   const order = elementOrder(tree);
@@ -542,7 +544,7 @@ export function editOps(
       }
     }
   })();
-  return withAmong(page, edit, step, ops.filter(changes));
+  return withAmong(page, edit, step, ops.filter(changes), written);
 }
 
 /**
@@ -579,11 +581,16 @@ function withAmong(
   edit: ScreenEdit,
   step: EditStep,
   ops: ReadonlyArray<Op>,
+  given?: { readonly text: string; readonly tree: ScreenTree },
 ): ReadonlyArray<Op> {
   if (!ops.some((op) => op.op === "insert" || op.op === "move")) return ops;
-  const written = applyEdit(page.text, edit, null);
+  // The edit made once: where the caller made it already, its text and tree are taken as given.
+  const made = given === undefined ? applyEdit(page.text, edit, null) : null;
+  const written =
+    given ??
+    (made === null ? null : { text: made.text, tree: made.source?.tree ?? readScreen(made.text) });
   if (written === null) return ops;
-  const tree = readScreen(written.text);
+  const { tree } = written;
   const order = elementOrder(tree);
   // Laid by the step's own stamp: a thing put in right before another person's new one, after
   // the same element, stands first, as every Mate lays it.
