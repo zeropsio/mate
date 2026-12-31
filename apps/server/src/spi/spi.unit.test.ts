@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 
 import { ProviderService } from "../provider/Services/ProviderService.ts";
 import { claudeThreadToolServers } from "./claudeThreadProfile.ts";
+import { judgeLine } from "./gatedMcpServer.ts";
 import { ProviderRuntimeEventBus, ProviderRuntimeEventBusLive } from "./ProviderRuntimeEventBus.ts";
 import { makeInstallSlot, type ThreadTool, type ThreadToolPolicy } from "./threadToolPolicy.ts";
 import { callPrinted } from "./callRecord.ts";
@@ -437,3 +438,60 @@ it("SP-PRINTED: What a command printed is kept whole whichever agent ran it, pas
   ).toBeNull();
   expect(printed("claudeAgent", "command_execution", claude("Bash", "12 passed\n"))).toBeNull();
 });
+
+// witness: apps/server/src/spi/gatedMcpServer.ts | if (message.method !== "tools/call") return → if (message.id !== 7) return
+it.effect(
+  "SP-GATEDMCP: Behind a thread's gate another program's MCP server hears a call the gate allows, as the gate wrote it, and never one it refuses or could not read, whose reason the agent reads as the call's result; every other message passes as it is; breaks: a crewmate on Codex deploys the project unasked, or is refused its browser with no word why",
+  () =>
+    Effect.gen(function* () {
+      const judge = judgeLine(({ name, input }) =>
+        Effect.succeed(
+          name === "zerops_browser"
+            ? { kind: "allow" as const, updatedInput: { ...input, named: true } }
+            : name === "zerops_logs"
+              ? { kind: "allow" as const }
+              : { kind: "deny" as const, reason: `${name} is not yours.` },
+        ),
+      );
+      const call = (name: string, id = 7) =>
+        JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
+      const list = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+      const said = [];
+      for (const line of [
+        list,
+        call("zerops_logs"),
+        call("zerops_browser"),
+        call("zerops_deploy", 8),
+        `[${call("zerops_deploy")}]`,
+      ]) {
+        const { to, line: words } = JSON.parse(yield* judge(line));
+        said.push([to, words === line ? "as it was" : JSON.parse(words)]);
+      }
+      expect(said).toEqual([
+        ["server", "as it was"],
+        ["server", "as it was"],
+        [
+          "server",
+          {
+            ...JSON.parse(call("zerops_browser")),
+            params: { name: "zerops_browser", arguments: { named: true } },
+          },
+        ],
+        [
+          "agent",
+          {
+            jsonrpc: "2.0",
+            id: 8,
+            result: {
+              content: [{ type: "text", text: "zerops_deploy is not yours." }],
+              isError: true,
+            },
+          },
+        ],
+        [
+          "agent",
+          { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } },
+        ],
+      ]);
+    }),
+);

@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
 import type { ThreadToolProfile } from "../../src/spi/threadToolPolicy.ts";
-import { crewWordAt, makeMate, type Mate } from "./mate.ts";
+import { crewWordAt, makeMate, type Mate, REVIEWED_APP } from "./mate.ts";
 import { type AgentProgram, type ModelRequest, SUMMARY } from "./scriptedModel.ts";
 
 /** All questions at this limit still fit the workflow step's own. */
@@ -111,6 +111,32 @@ const askTheTalk = Effect.fn("askTheTalk")(function* (program: AgentProgram, mat
         "the crew's instructions": instructionsOf(writer.profile),
         ...(claude ? { "the crew's word at the compaction": crewWordAt("compact") } : {}),
       });
+    }),
+  );
+
+  yield* ask(
+    "reader's browser",
+    "A reader's browser opens the app it reviews unasked, another address is refused in the crew's gate's words, and a tool the gate always refuses is not offered.",
+    Effect.gen(function* () {
+      const opens = (url: string) => ({ url, screenshot: true });
+      const elsewhere = opens("http://elsewhere:3001");
+      const step = (input: Record<string, unknown>) =>
+        claude
+          ? { tool: "mcp__zerops__zerops_browser", input }
+          : { mcp: "zerops", name: "zerops_browser", input };
+      const reader = yield* mate.open("browser", "reader");
+      const turn = yield* reader.ask([step(opens(REVIEWED_APP)), step(elsewhere)]);
+      yield* reader.close;
+      if (!/ZCP-WAS-CALLED.*appdev:3001/su.test(turn.result(0))) {
+        return `at the reviewed app the model read: ${oneLine(turn.result(0)) || "nothing"}`;
+      }
+      if (turn.requests[0]?.body.includes("zerops_delete") === true) {
+        return "the model is offered zerops_delete";
+      }
+      return cameInstead(
+        yield* refusalOf(reader.profile, "mcp__zerops__zerops_browser", elsewhere),
+        turn.result(1),
+      );
     }),
   );
 

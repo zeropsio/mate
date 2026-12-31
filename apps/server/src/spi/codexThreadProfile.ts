@@ -9,10 +9,11 @@
  * through the thread's hook (`codexGateHook`). A read-only thread
  * runs in Codex's read-only sandbox and asks only for what that sandbox would
  * not hold, so its plain commands read without asking and can write nothing
- * (`codexThreadSetup`). zcp's MCP server stays off, as
- * this file answers no MCP approval, and the profile's tools are served as
- * an MCP server of the thread's own, which Codex calls unasked: the crew
- * allows its own tools to every crewmate. A thread with no profile runs as
+ * (`codexThreadSetup`). zcp's MCP server starts behind the gate
+ * (`gatedMcpServer`), so each call of it is judged as any other driver's, and
+ * the profile's tools are served as an MCP server of the thread's own. Codex
+ * calls both unasked: the gate answers for the first, and the crew allows its
+ * own tools to every crewmate. A thread with no profile runs as
  * the person set it, plus the policy's tools for it, served the same way.
  *
  * @module codexThreadProfile
@@ -31,6 +32,7 @@ import {
   codexHookAnswer,
   codexPermissionHook,
 } from "./codexGateHook.ts";
+import { serveGatedMcp } from "./gatedMcpServer.ts";
 import { serveLoopbackLines } from "./loopbackLines.ts";
 import { THREAD_TOOLS_SERVER } from "./mcpToolTitle.ts";
 import {
@@ -109,28 +111,31 @@ interface GatedCall {
 const OTHER_FORM =
   "This is allowed, but only in the exact form your instructions give for it. Write it in that form and run it again.";
 
-/**
- * Why the gate refuses a call, or undefined when it may run as it is. A
- * failing or silent gate refuses, and so does an allow that rewrites the
- * call: Codex would run what it asked, not what the gate allowed.
- */
-const refusalOf = (
-  profile: ThreadToolProfile,
-  call: GatedCall,
-): Effect.Effect<string | undefined> =>
+/** The gate's answer to a call: a failing or silent gate refuses. */
+const decisionOf = (profile: ThreadToolProfile, call: GatedCall): Effect.Effect<ToolDecision> =>
   profile.decideTool(call).pipe(
     Effect.catchCause(() => Effect.succeed(deny("The tool gate failed."))),
     Effect.timeoutOrElse({
       duration: DECIDE_TOOL_TIMEOUT,
       orElse: () => Effect.succeed(deny("The tool gate gave no decision in time.")),
     }),
-    Effect.map((decision) => {
-      if (decision.kind === "deny") return decision.reason;
-      const { updatedInput } = decision;
-      if (updatedInput === undefined || sameInput(call.input, updatedInput)) return undefined;
-      return OTHER_FORM;
-    }),
   );
+
+/**
+ * Why the gate refuses a call Codex asks about, or undefined when it may run
+ * as it is. An allow that rewrites the call refuses too: Codex would run what
+ * it asked, not what the gate allowed.
+ */
+const refusalOf = (
+  profile: ThreadToolProfile,
+  call: GatedCall,
+): Effect.Effect<string | undefined> =>
+  Effect.map(decisionOf(profile, call), (decision) => {
+    if (decision.kind === "deny") return decision.reason;
+    const { updatedInput } = decision;
+    if (updatedInput === undefined || sameInput(call.input, updatedInput)) return undefined;
+    return OTHER_FORM;
+  });
 
 /**
  * The gate's answer to an approval request. The hook asked it first and told
@@ -327,11 +332,41 @@ const unaskedMcpServer = (
   [`mcp_servers.${server.name}.default_tools_approval_mode`]: "approve",
 });
 
+/** How zcp's tools are named to the gate, as every driver names them. */
+const ZCP_TOOL_PREFIX = `mcp__${ZCP_MCP_SERVER}__`;
+
+/** zcp's MCP server behind the thread's gate, for the session. */
+const serveGatedZcp = (profile: ThreadToolProfile) =>
+  serveGatedMcp(["zcp", "serve"], ({ name, input, id }) =>
+    decisionOf(profile, { toolName: `${ZCP_TOOL_PREFIX}${name}`, input, toolUseId: `zcp-${id}` }),
+  );
+
+/**
+ * That server over the one `zcp init` registers, whose variables and limits stay. The gate answers
+ * for its calls, so Codex asks none; what the gate always refuses is not listed.
+ */
+const gatedZcpServer = (
+  { command, args, env }: Effect.Success<ReturnType<typeof serveGatedZcp>>,
+  unlisted: ReadonlyArray<string>,
+) => {
+  const setting = `mcp_servers.${ZCP_MCP_SERVER}`;
+  return {
+    [`${setting}.enabled`]: true,
+    [`${setting}.command`]: command,
+    [`${setting}.args`]: [...args],
+    [`${setting}.env`]: { ...env },
+    [`${setting}.default_tools_approval_mode`]: "approve",
+    [`${setting}.disabled_tools`]: unlisted.flatMap((tool) =>
+      tool.startsWith(ZCP_TOOL_PREFIX) ? [tool.slice(ZCP_TOOL_PREFIX.length)] : [],
+    ),
+  };
+};
+
 /**
  * What a thread with this profile runs with on Codex: an approval policy
  * that sends commands and file changes to the gate (the reviewer stated,
  * since an omitted one stays as the thread last had it), zcp's MCP server
- * off, the profile's tools as served for this session, and the context
+ * behind it, the profile's tools as served for this session, and the context
  * window as the compaction limit, for this thread alone, the session
  * context as the thread's developer instructions, after the project's
  * guidance when Codex would not read it itself.
@@ -355,6 +390,7 @@ const unaskedMcpServer = (
 export function codexThreadSetup(
   profile: ThreadToolProfile,
   unheard: (words: string) => Effect.Effect<void>,
+  zcp: Effect.Success<ReturnType<typeof serveGatedZcp>>,
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
   hook?: CodexHookConfig,
@@ -369,7 +405,7 @@ export function codexThreadSetup(
         .filter(Boolean)
         .join("\n\n"),
       config: {
-        [`mcp_servers.${ZCP_MCP_SERVER}.enabled`]: false,
+        ...gatedZcpServer(zcp, profile.unlistedTools ?? []),
         ...(tools === undefined ? {} : unaskedMcpServer(tools)),
         ...hook,
         ...(profile.contextWindow === undefined
@@ -451,12 +487,14 @@ export const codexThreadStart = (
           yield* serveLoopbackLines((line) => codexHookAnswer(line, codexGateRefusal(profile))),
         ),
       );
+    const zcp = profile && (yield* serveGatedZcp(profile));
     return {
       setup:
-        profile && Option.isSome(policies)
+        profile && zcp && Option.isSome(policies)
           ? codexThreadSetup(
               profile,
               (words) => policies.value.unheard.note(thread.threadId, words),
+              zcp,
               guidance,
               tools,
               hook,

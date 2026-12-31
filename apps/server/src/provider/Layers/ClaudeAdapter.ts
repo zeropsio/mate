@@ -1235,7 +1235,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       sessionModelSwitch: "in-session",
       inSessionModelOptions: ["effort"],
       closedSendUndelivered: true,
-      threadProfile: { tools: true, platformTools: true },
+      threadProfile: { tools: true },
     },
     startSession,
     sendTurn,

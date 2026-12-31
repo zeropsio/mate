@@ -83,7 +83,7 @@ const makeFolders = (root: string) => {
 
 /**
  * The stand-in `zcp`. `run` opens a lock, leaves what it was given in the pool's folder and calls the scripted
- * model's address; `serve` is an MCP server with one tool.
+ * model's address; `serve` is an MCP server that answers every call of its tools with what it was called with.
  */
 const zcpSource = (zcpState: string, address: string) => `#!${process.execPath}
 const fs = require("node:fs");
@@ -101,8 +101,10 @@ if (verb === "run") {
     const result = method === "initialize"
       ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "zerops", version: "1" } }
       : method === "tools/list"
-        ? { tools: [{ name: "zerops_logs", description: "Reads logs.", inputSchema: { type: "object", properties: {} } }] }
-        : {};
+        ? { tools: ["zerops_logs", "zerops_browser", "zerops_delete"].map((name) => ({ name, description: name, inputSchema: { type: "object", properties: {} } })) }
+        : method === "tools/call"
+          ? { content: [{ type: "text", text: "ZCP-WAS-CALLED " + JSON.stringify(params.arguments) }] }
+          : {};
     console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
   });
 }
@@ -115,6 +117,9 @@ const inherited = () =>
       process.env[name] === undefined ? [] : [[name, process.env[name]]],
     ),
   );
+
+/** The one app the reader's browser may open. */
+export const REVIEWED_APP = "http://appdev:3001";
 
 const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport | undefined) => {
   const lane = crewLane(
@@ -135,7 +140,7 @@ const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport
           handle: kind,
           kind,
           env: {},
-          ...(kind === "writer" ? { lane } : {}),
+          ...(kind === "writer" ? { lane } : { looksAt: [REVIEWED_APP] }),
         },
         foreignMigrations: [],
         codeRoot: www,
@@ -156,7 +161,6 @@ const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport
         jobVersion: 1,
         memory: support?.tools === true,
         crewTools: support?.tools === true,
-        platformTools: support?.platformTools === true,
       },
       contextWindow: CONTEXT_WINDOW,
       model,

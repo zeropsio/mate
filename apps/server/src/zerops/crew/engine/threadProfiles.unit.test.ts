@@ -52,6 +52,17 @@ const CWD = "/var/www/.crew/backend";
 /** A refusal's words where a case does not read them. */
 const ignoreWords = () => Effect.void;
 
+/** zcp's server as Codex is given it: the pipe that asks the gate, laid over zcp's own entry. */
+const ZCP = { command: "/node", args: ["-e", "pipe", "zcp", "serve"], env: { PORT: "1" } };
+const ZCP_GATED = {
+  "mcp_servers.zerops.enabled": true,
+  "mcp_servers.zerops.command": ZCP.command,
+  "mcp_servers.zerops.args": ZCP.args,
+  "mcp_servers.zerops.env": ZCP.env,
+  "mcp_servers.zerops.default_tools_approval_mode": "approve",
+  "mcp_servers.zerops.disabled_tools": [],
+};
+
 type ToolCall = Parameters<ThreadToolProfile["decideTool"]>[0];
 
 const PROFILE: ThreadToolProfile = {
@@ -451,7 +462,7 @@ it.effect(
       ];
       for (const [decideTool, expected] of rows) {
         const { calls, profile } = recording(decideTool);
-        const decision = yield* codexThreadSetup(profile, ignoreWords)
+        const decision = yield* codexThreadSetup(profile, ignoreWords, ZCP)
           .decideCommand({ itemId: "call_exec_1", command: "npm test" })
           .pipe(Effect.forkChild);
         yield* TestClock.adjust("15 seconds");
@@ -462,7 +473,7 @@ it.effect(
       }
       const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
       expect(
-        yield* codexThreadSetup(profile, ignoreWords).decideCommand({
+        yield* codexThreadSetup(profile, ignoreWords, ZCP).decideCommand({
           itemId: "call_exec_1",
           command: null,
         }),
@@ -501,7 +512,7 @@ it.effect(
       ];
       for (const [command, gateSees] of rows) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
-        yield* codexThreadSetup(profile, ignoreWords).decideCommand({
+        yield* codexThreadSetup(profile, ignoreWords, ZCP).decideCommand({
           itemId: "call_exec_1",
           command,
         });
@@ -555,7 +566,7 @@ it.effect(
       for (const [changes, expected] of rows) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
         expect(
-          yield* codexThreadSetup(profile, ignoreWords).decideFileChange({
+          yield* codexThreadSetup(profile, ignoreWords, ZCP).decideFileChange({
             itemId: "call_patch_1",
             cwd: CWD,
             changes,
@@ -578,7 +589,7 @@ it.effect(
         ),
       );
       expect(
-        yield* codexThreadSetup(refused.profile, ignoreWords).decideFileChange({
+        yield* codexThreadSetup(refused.profile, ignoreWords, ZCP).decideFileChange({
           itemId: "call_patch_1",
           cwd: CWD,
           changes: [
@@ -593,7 +604,7 @@ it.effect(
       for (const changes of [undefined, []]) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
         expect(
-          yield* codexThreadSetup(profile, ignoreWords).decideFileChange({
+          yield* codexThreadSetup(profile, ignoreWords, ZCP).decideFileChange({
             itemId: "call_patch_1",
             cwd: CWD,
             changes,
@@ -605,15 +616,15 @@ it.effect(
 );
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | const approvalPolicy = profile.readOnly ? "on-request" : "untrusted"; → const approvalPolicy = "untrusted";
-it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, without zcp's MCP server and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox with the network on, asking the gate for every command, where of the project only the use marks and locks of zcp's pools are writable beside its own directory, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code, or a writer's command does not reach its leased container or can write the lease records", () => {
-  const setup = codexThreadSetup(PROFILE, ignoreWords);
+it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, with zcp's MCP server behind the gate and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox with the network on, asking the gate for every command, where of the project only the use marks and locks of zcp's pools are writable beside its own directory, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code, or a writer's command does not reach its leased container or can write the lease records", () => {
+  const setup = codexThreadSetup(PROFILE, ignoreWords, ZCP);
   expect(setup.thread).toEqual({
     approvalPolicy: "untrusted",
     approvalsReviewer: "user",
     sandbox: "workspace-write",
     developerInstructions: PROFILE.sessionContext,
     config: {
-      "mcp_servers.zerops.enabled": false,
+      ...ZCP_GATED,
       model_auto_compact_token_limit: PROFILE.contextWindow,
     },
   });
@@ -636,6 +647,7 @@ it("CD47: A crewmate's Codex thread and every turn run with the person as review
     const readOnlySetup = codexThreadSetup(
       { ...PROFILE, projectRoot: "/var/www", ...(readOnly === undefined ? {} : { readOnly }) },
       ignoreWords,
+      ZCP,
     );
     expect(readOnlySetup.thread.approvalPolicy).toBe(approvalPolicy);
     expect(readOnlySetup.thread.sandbox).toBe(sandbox);
@@ -726,8 +738,10 @@ it("CD-CODEXHOOK: A crewmate's Codex thread carries its one hook together with t
     },
   });
   const hook = codexPermissionHook("/tmp/cxt/hookp.sh");
-  expect(codexThreadSetup(PROFILE, ignoreWords, undefined, undefined, hook).thread.config).toEqual({
-    "mcp_servers.zerops.enabled": false,
+  expect(
+    codexThreadSetup(PROFILE, ignoreWords, ZCP, undefined, undefined, hook).thread.config,
+  ).toEqual({
+    ...ZCP_GATED,
     model_auto_compact_token_limit: PROFILE.contextWindow,
     ...hook,
   });
@@ -774,13 +788,14 @@ it.effect(
       for (const [projectRoot, expected] of rows) {
         const profile = { ...PROFILE, ...(projectRoot === undefined ? {} : { projectRoot }) };
         const guidance = yield* projectGuidanceFor(profile, { rules: false });
-        expect(codexThreadSetup(profile, ignoreWords, guidance).thread.developerInstructions).toBe(
-          expected,
-        );
+        expect(
+          codexThreadSetup(profile, ignoreWords, ZCP, guidance).thread.developerInstructions,
+        ).toBe(expected);
       }
       const exactCalls = codexThreadSetup(
         { ...PROFILE, exactCallsContext: "# Commands\n\nExactly so." },
         ignoreWords,
+        ZCP,
       );
       expect(exactCalls.thread.developerInstructions).toBe(
         `${PROFILE.sessionContext}\n\n# Commands\n\nExactly so.`,
@@ -844,17 +859,17 @@ it("CD-CREWWINDOW: A crewmate whose crew names no window compacts where its Mate
         "startup",
       ),
     ).settings,
-    codex: codexThreadSetup(profile, ignoreWords).thread.config,
+    codex: codexThreadSetup(profile, ignoreWords, ZCP).thread.config,
   }));
   expect(windows).toEqual([
     {
       claude: { autoCompactWindow: 400_000 },
-      codex: { "mcp_servers.zerops.enabled": false },
+      codex: ZCP_GATED,
     },
     {
       claude: { autoCompactWindow: contextWindow },
       codex: {
-        "mcp_servers.zerops.enabled": false,
+        ...ZCP_GATED,
         model_auto_compact_token_limit: contextWindow,
       },
     },

@@ -7,9 +7,9 @@
  * crewmate would otherwise invalidate every prompt), not pieces (they arrive as
  * cards), not memory (the state packet carries it). The rules name only what
  * is fixed after Apply — the handle, the kind, the copy, a pool copy's app
- * address, whether the app's database is shared and whether the agent has
- * a browser — so a rename or a model change never touches the prompt; the brief and job text change it
- * only through their versions.
+ * address and whether the app's database is shared — so a rename or a model
+ * change never touches the prompt; the brief and job text change it only
+ * through their versions.
  *
  * The rules are written as facts and name the writer's copy, since the prompt
  * stays in force after every compaction while the project guidance, re-read
@@ -59,8 +59,6 @@ export interface CrewPromptInput {
    * Codex crewmate has none in phase C, so its rules name none.
    */
   readonly crewTools?: boolean;
-  /** The crewmate's coding agent has the platform's tools, zcp's browser among them; true when absent. */
-  readonly platformTools?: boolean;
 }
 
 /** What is closed to a crewmate, or lacking in its copy, is its Mate's duty, never the person's. */
@@ -149,18 +147,12 @@ const writerRules = (
 
 /**
  * How a reviewer sees the app of the work it reviews: as a person does, at each width its piece
- * asks for, where its agent has a browser; else it says in its verdict what it could not look at.
+ * asks for.
  */
 const READER_LOOKS =
   '- Look at the app the crewmate you review runs from its copy as a person sees it, with zerops_browser at the address your piece\'s card names: one call for each width your piece asks for, with ["set","viewport","<width>","<height>"] among its commands and screenshot true. crew_open_app reads one of its pages\' status and markup. What has landed runs on the dev server\'s port of a builder\'s own container, where the crew has such containers: open it there for a piece about the whole product, never another builder\'s copy.';
-const READER_NO_BROWSER =
-  "- You have no browser: read the pages of the app the crewmate you review runs from its copy with crew_open_app, which gives a page's status and markup. In your verdict, name what only a look would show, such as its layout at a width, as not checked.";
 
-const readerRules = (
-  handle: string,
-  crewTools: boolean,
-  platformTools: boolean,
-): ReadonlyArray<string> => [
+const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> => [
   `You are @${handle}, a read-only crewmate of this Mate: you have no copy of the code and you never change files.`,
   "",
   ...(crewTools
@@ -169,7 +161,7 @@ const readerRules = (
         TELL_LEAD,
         MATE_GIVES_READER,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it. It holds for the version you read; when the piece changes, you are asked again.",
-        platformTools ? READER_LOOKS : READER_NO_BROWSER,
+        READER_LOOKS,
         "- Pictures the builder shows come with your card: check what they leave open, not again what they prove. Show a fault you saw the same way, in your report's pictures, by the name your browser gave its shot, such as shot-12.",
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, whose path your piece's card names; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
@@ -177,11 +169,11 @@ const readerRules = (
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),
 ];
 
-/** How the lead sees what it decides on, where its agent has a browser: its verdict is the last. */
+/** How the lead sees what it decides on: its verdict is the last. */
 const LEAD_LOOKS =
   "- Before your verdict on work one sees, look at it as a person does, with zerops_browser at the address its review card names and screenshot true. The pictures it shows come with that card. One it only names by its number (shot-12) you can't open: take your own.";
 
-const leadRules = (handle: string, platformTools: boolean): ReadonlyArray<string> => [
+const leadRules = (handle: string): ReadonlyArray<string> => [
   `You are @${handle}, the crew's lead: you plan and review, you have no copy of the code and you never change files.`,
   "",
   "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. They start as planned, unless the crew asks the person first: then nothing starts until the person accepts.",
@@ -200,7 +192,7 @@ const leadRules = (handle: string, platformTools: boolean): ReadonlyArray<string
   '- Only a question about what the person wants that the brief and their words leave open goes to the person, with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
   "- A crewmate's question for a file or a tool closed to it, or for what its copy lacks of the platform (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself. What is closed to you, or you need of the platform, goes to the Mate the same way, and its answer comes to you as a message.",
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review. A verdict holds for the version it names: a piece that changed since comes to you again.",
-  ...(platformTools ? [LEAD_LOOKS] : []),
+  LEAD_LOOKS,
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
   "- While the crew has a reader, every writer's piece you propose comes with a reader's piece in the same proposal that reviews it: crew_propose refuses a plan that leaves one unreviewed.",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Speak of the crew's work as its plan, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
@@ -247,8 +239,8 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
           member.runsApp,
         )
       : member.kind === "reader"
-        ? readerRules(member.handle, crewTools, input.platformTools ?? true)
-        : leadRules(member.handle, input.platformTools ?? true);
+        ? readerRules(member.handle, crewTools)
+        : leadRules(member.handle);
   return [
     "# Crew rules",
     "",

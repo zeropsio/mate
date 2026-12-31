@@ -1947,8 +1947,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           thread.modelSelection,
           options?.models ? yield* options.models : [],
         );
-        // On a Mate, zcp hears which HQ message the thread's turn serves; a crewmate's thread runs
-        // with zcp off.
+        // On a Mate, zcp hears which HQ message the thread's turn serves; a crewmate's serves none.
         const serving =
           thread.setup === undefined && serverConfig.zerops !== undefined
             ? yield* codexServingConfig(
@@ -2402,9 +2401,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     capabilities: {
       sessionModelSwitch: "in-session",
       inSessionModelOptions: ["reasoningEffort", "serviceTier", "fastMode"],
-      // zcp's MCP server stays off in a profiled thread: the gate answers no MCP approval
-      // (`codexThreadSetup`), so a crewmate here has no browser.
-      threadProfile: { tools: true, platformTools: false },
+      threadProfile: { tools: true },
     },
     startSession,
     sendTurn,
