@@ -246,6 +246,10 @@ export const GIVE_KEY_ACCESS =
   "Give its key access to this project in Zerops again and the Mate reconnects on its own.";
 /** HQ cannot tell a key that lost its project from one that was deleted: both ways back are said. */
 export const RESTORE_PROJECT_ACCESS = `${GIVE_KEY_ACCESS} If the key is gone, hand the Mate over: it gets a new one.`;
+/** The same of an automated Mate, which nobody can be handed. */
+export const RESTORE_AUTOMATED_ACCESS = `${GIVE_KEY_ACCESS} If the key is gone, delete the Mate in its settings and add another automated Mate.`;
+/** The same of an unfinished birth, which can only be continued or deleted. */
+export const RESTORE_BIRTH_ACCESS = `${GIVE_KEY_ACCESS} If the key is gone, delete the Mate and add it again.`;
 
 /**
  * The container is made, started or worked on by the platform, and does not run yet. A Mate's

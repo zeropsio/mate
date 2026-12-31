@@ -159,7 +159,10 @@ it("MN-KEYBIRTH: A refused birth and the live notice explain how restoring proje
   }).refused;
   const repair =
     "Give its key access to this project in Zerops again and the Mate reconnects on its own. If the key is gone, hand the Mate over: it gets a new one.";
-  expect(shown?.line).toContain(repair);
+  // An unfinished birth can't be handed over: its second way is Delete.
+  expect(shown?.line).toContain(
+    "Give its key access to this project in Zerops again and the Mate reconnects on its own. If the key is gone, delete the Mate and add it again.",
+  );
   expect(shown?.details).toBeUndefined();
   const notice = hqKeyWords({ state: "refused", reason }, mate.name);
   expect(notice.headline).toContain("no access to its project");

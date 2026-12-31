@@ -9,6 +9,7 @@ import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/d
 import {
   mateKeyRefusedLine,
   GIVE_KEY_ACCESS,
+  RESTORE_AUTOMATED_ACCESS,
   RESTORE_PROJECT_ACCESS,
 } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
@@ -152,7 +153,7 @@ export function mateKeyRefused(
     return {
       headline: mateKeyRefusedLine(undefined, true),
       sentence: automated
-        ? `${GIVE_KEY_ACCESS} If the key is gone, delete the Mate in its settings and add another automated Mate.`
+        ? RESTORE_AUTOMATED_ACCESS
         : handOver
           ? RESTORE_PROJECT_ACCESS
           : `${GIVE_KEY_ACCESS} If the key is gone, an owner or admin of the organization hands the Mate over: it gets a new one.`,
