@@ -6104,6 +6104,9 @@ function diffPage(
         : { ...run, node: name(run.node) ?? "", runs: named(run.runs, name) },
     );
   const lines = new Set<NodeId>();
+  /** Each line's words by its op's place: an element they hold that this write puts in has no id
+   * yet; named by the id its insert gives it once given (below). */
+  const wordsAt = new Map<number, NodeId>();
   for (const [old, node] of to) {
     const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
     if (a.children.length === 0 && b.children.length === 0) continue;
@@ -6123,6 +6126,7 @@ function diffPage(
     if (JSON.stringify(shallow(ra, both, kept)) === JSON.stringify(shallow(rb, both, kept)))
       continue;
     lines.add(node);
+    wordsAt.set(ops.length, node);
     ops.push({
       op: "runs",
       id: idOf(old),
@@ -6254,6 +6258,13 @@ function diffPage(
     // What changed on it, class by class, attribute by attribute, and its own words.
     changedOn(id, was.nodes.get(old)!.attributes, now.nodes.get(node)!.attributes);
     ownWords(id, old, node);
+  }
+  // A line's words name what this write put in among them by the id its insert gave it: laid as
+  // written, never as words without it and a piece placed beside them.
+  for (const [at, node] of wordsAt) {
+    const op = ops[at]!;
+    if (op.op === "runs")
+      ops[at] = { ...op, to: named(runsOf(after, now, node), (one) => nowIds.get(one)) };
   }
   // The body's own words too: an ungroup of its last box leaves it words alone, a group of what
   // stands beside them takes them away.
