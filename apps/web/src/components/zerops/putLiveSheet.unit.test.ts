@@ -23,12 +23,14 @@ import {
   nextReleaseDoor,
   firstFindingsOf,
   answersRead,
+  answersTheStop,
   firstReleaseOf,
   firstReviewWanted,
   putLiveAddressFollows,
   putLiveApproves,
   pressedRuns,
   putLiveChanges,
+  startBefore,
   startRefusalStands,
   type FirstRelease,
   type PutLiveStanding,
@@ -1401,4 +1403,37 @@ it("MN-PL-UNSENT: If HQ was busy or unavailable, the reader can try Put live aga
   expect(sheet.press).toEqual({ act: "put-live", label: "Try again", held: false });
   expect(sheet.lost).toBeDefined();
   expect(putLiveSheetOf({ ...input, offered: false }).press).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | : held?.stage === "unconfirmed" → : held?.stage === "applied"
+it("PL-NO-SETTLE: A sheet opened again after its start's answer was lost says it couldn't confirm it and offers the same start, and one still on its way stays under way; breaks: a start HQ took reads as never sent, or a second press stands beside the first", () => {
+  const none = { kind: "none" } as const;
+  const lost = { stage: "unconfirmed", taken: false } as const;
+  expect([
+    startBefore(lost, none),
+    startBefore({ stage: "sending" }, none),
+    startBefore({ stage: "applied" }, none),
+    startBefore({ stage: "refused", reason: null, taken: false }, none),
+    startBefore(null, none),
+    startBefore(lost, going),
+    startBefore(lost, failed),
+  ]).toEqual(["uncertain", "sending", "idle", "idle", "idle", "idle", "idle"]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | standing.kind === "failed" && standing.id === requestId; → standing.kind !== "failed" && requestId === "";
+it("PL-HIDDEN-END: Put live again over a stop whose own start's answer was lost starts the next run; breaks: HQ answers with the run that stopped and the sheet waits on it for good", () => {
+  const stopped = putLiveOf({
+    id: "live-1",
+    kind: "put_live",
+    phase: "project_requested",
+    acceptedAt: "2026-11-24T10:00:00Z",
+    at: "2026-11-24T10:00:00Z",
+    failure: {
+      step: "place",
+      code: "placed_or_production_taken",
+      origin: "hq",
+      at: "2026-11-24T10:00:00Z",
+    },
+  });
+  expect(["live-1", "live-2"].map((id) => answersTheStop(stopped, id))).toEqual([true, false]);
 });

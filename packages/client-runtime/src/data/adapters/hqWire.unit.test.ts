@@ -675,7 +675,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | prepared ? "?prepared=1" : "" → prepared ? "" : "?prepared=1"
+// witness: packages/client-runtime/src/zerops/hq/client.ts | prepared ? "prepared=1&" : "" → prepared ? "" : "prepared=1&"
 it.effect(
   "AD-REVIEW-WIRE: Only the read ahead accepts a prepared plan and both reads keep the time Production was read",
   () =>
@@ -710,7 +710,7 @@ it.effect(
         );
         expect(plan.readAt).toBe(readAt);
       }
-      expect(paths).toEqual(["?prepared=1", ""]);
+      expect(paths).toEqual(["?prepared=1&basis=1", "?basis=1"]);
     }),
 );
 

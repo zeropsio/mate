@@ -414,6 +414,7 @@ export {
   savedPress,
   changePressDrawn,
   isChangePress,
+  isSeenRelease,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { containerFailed } from "../zerops/platformStatus.ts";

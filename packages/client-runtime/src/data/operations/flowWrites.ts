@@ -75,6 +75,8 @@ declare module "../model.ts" {
       readonly groupHead: string;
       /** What the offer listed, each production service at its commit. */
       readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
+      /** HQ's name of the whole review the person saw: sent, it stands for every part below. */
+      readonly basis?: string;
       /** Exact server-stored production plan shown before approval. */
       readonly planHash?: string;
       /** The vault gaps that plan showed, by id. */
@@ -96,8 +98,10 @@ declare module "../model.ts" {
       readonly appId: string;
       /** The earlier release production goes back to. */
       readonly tag: string;
-      readonly groupHead: string;
-    };
+    } & (
+      | { /** The plan the person saw, by HQ's name of it. */ readonly basis: string }
+      | { readonly groupHead: string }
+    );
     readonly redeploy: {
       readonly orgId: string;
       readonly appId: string;
@@ -255,6 +259,10 @@ export function releaseRequestOf(
     ...(candidateKey !== undefined && plan !== undefined && plan.hash !== ""
       ? {
           planHash: plan.hash,
+          // The basis names its own tag: only the request it was reviewed under is sent by it.
+          ...(reviewed === undefined || offer.git !== undefined || plan.basis === undefined
+            ? {}
+            : { basis: plan.basis }),
           ...(plan.vault.state === "known"
             ? { shownGaps: plan.vault.gaps.map(({ id }) => id) }
             : {}),
@@ -273,22 +281,53 @@ const appDetail = (appId: string): DetailDemand => ({ family: "hqAppDetail", own
 /** A release HQ lists under the receipt's tag: its end, approved or refused in HQ's words. */
 function releaseListed(
   read: ProjectionReads,
-  appId: string,
+  intent: IntentOf<"release"> | IntentOf<"roll-back">,
   receipt: OperationReceipt,
 ): Settlement | null {
-  const listed = releasesOf(read, appId).find(({ tag }) => tag === receipt.operationId);
+  const { acceptance } = receipt;
+  // Settled with no release named: over once its Production is drawn as HQ wrote it.
+  if (acceptance.kind === "accepted" && acceptance.result === undefined && acceptance.committed)
+    return changePressDrawn(read, intent, acceptance.committed) ? { kind: "succeeded" } : null;
+  const listed = releasesOf(read, intent.appId).find(({ tag }) => tag === receipt.operationId);
   if (listed === undefined) return null;
   return listed.state === "approved"
     ? { kind: "succeeded" }
     : { kind: "failed", reason: listed.reason ?? "This release was refused." };
 }
 
+/** The release and rollback presses HQ keeps: those of a basis. */
+export type SeenReleaseIntent = (IntentOf<"release"> | IntentOf<"roll-back">) & {
+  readonly basis: string;
+};
+export const isSeenRelease = (intent: { readonly kind: string }): intent is SeenReleaseIntent =>
+  (intent.kind === "release" || intent.kind === "roll-back") &&
+  "basis" in intent &&
+  intent.basis !== undefined;
+
+const releasePress = (
+  intent: IntentOf<"release"> | IntentOf<"roll-back">,
+  requestId: string,
+  sentAt: number,
+): SavedPress | undefined =>
+  isSeenRelease(intent)
+    ? {
+        requestId,
+        orgId: intent.orgId,
+        kind: intent.kind,
+        appId: intent.appId,
+        tag: intent.tag,
+        sentAt,
+      }
+    : undefined;
+
 const releaseWrite: OperationKind<"release"> = {
   kind: "release",
   executor: "hq",
   replayByRequestId: true,
-  reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
-  settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
+  keptPress: releasePress,
+  answerByReplay: true,
+  reflected: (read, intent, receipt) => releaseListed(read, intent, receipt) !== null,
+  settledBy: releaseListed,
   observedIn: (intent) => appDetail(intent.appId),
 };
 
@@ -296,8 +335,10 @@ const rollBackWrite: OperationKind<"roll-back"> = {
   kind: "roll-back",
   executor: "hq",
   replayByRequestId: true,
-  reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
-  settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
+  keptPress: releasePress,
+  answerByReplay: true,
+  reflected: (read, intent, receipt) => releaseListed(read, intent, receipt) !== null,
+  settledBy: releaseListed,
   observedIn: (intent) => appDetail(intent.appId),
 };
 
@@ -382,20 +423,31 @@ const CHANGE_PRESS_KINDS = [
   "close-reviewed-change",
 ] as const;
 
-export const savedPress = Schema.Struct({
+const savedPressOf = {
   requestId: Schema.String.check(
     Schema.isPattern(/^[^\0]{1,256}$/u),
     Schema.makeFilter((id) => id.isWellFormed() && id !== "." && id !== ".."),
   ),
   orgId: Schema.NonEmptyString,
-  kind: Schema.Literals(CHANGE_PRESS_KINDS),
-  link: Schema.Struct({
-    appId: Schema.NonEmptyString,
-    number: Schema.Int.check(Schema.isGreaterThan(0)),
-  }),
   sentAt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  withNote: Schema.optionalKey(Schema.Literal(true)),
-});
+};
+export const savedPress = Schema.Union([
+  Schema.Struct({
+    ...savedPressOf,
+    kind: Schema.Literals(CHANGE_PRESS_KINDS),
+    link: Schema.Struct({
+      appId: Schema.NonEmptyString,
+      number: Schema.Int.check(Schema.isGreaterThan(0)),
+    }),
+    withNote: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    ...savedPressOf,
+    kind: Schema.Literals(["release", "roll-back"]),
+    appId: Schema.NonEmptyString,
+    tag: Schema.NonEmptyString,
+  }),
+]);
 
 function changePressKey(intent: ChangePressIntent, requestId: string, sentAt: number): SavedPress {
   const { orgId, kind, link } = intent;
@@ -434,10 +486,13 @@ function changeWorkReflected(
 
 export function changePressDrawn(
   read: ProjectionReads,
-  intent: ChangePressTarget,
+  intent: { readonly orgId: string } & (
+    | { readonly link: { readonly appId: string } }
+    | { readonly appId: string }
+  ),
   committed: Committed,
 ): boolean {
-  const { appId } = intent.link;
+  const { appId } = "link" in intent ? intent.link : intent;
   const followed = committed.filter(
     ({ scope }) =>
       (scope.kind === "app-work" || scope.kind === "app-detail") &&

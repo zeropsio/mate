@@ -14,6 +14,7 @@ import type {
   ReleaseReplaces,
   ReviewPress,
 } from "@t3tools/client-runtime/zerops";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import { deployStand, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import {
@@ -482,7 +483,7 @@ export function rollbackRefusal(answer: {
   readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
 }) {
   if (answer.code === "changed_since_seen") return "Production changed since you read this.";
-  if (answer.code === "nothing_to_change") return "Production runs these already.";
+  if (answer.code === "nothing_to_change") return CHANGE_PRESS_WORDS.runsAlready;
   const missing = answer.problems?.flatMap(({ code, where }) =>
     code === "release_rollback_service_missing" && where.service !== undefined
       ? [where.service]

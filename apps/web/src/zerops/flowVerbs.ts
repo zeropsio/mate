@@ -190,13 +190,15 @@ export function useFlowVerbs(): FlowVerbs {
             : progress.stage === "uncertain"
               ? HQ_WRITE_UNCERTAIN
               : null;
+      // A press of an earlier visit has no operation here whose end this verb could wait for.
+      const elsewhere = operations.readProgress(requestId).stage === "unknown";
       // Nothing was taken: nothing is on its way.
-      if (progress.stage === "refused" || progress.stage === "unsent") done();
+      if (progress.stage === "refused" || progress.stage === "unsent" || elsewhere) done();
       else void operations.untilEnd(requestId, orgId).then(done);
       if (reason !== null) {
         if (says) publish(board, { trouble: reason });
         // Its answer was lost, so it is said as unconfirmed only until HQ's records show it taken.
-        if (progress.stage === "uncertain")
+        if (progress.stage === "uncertain" && !elsewhere)
           void operations.untilApplied(requestId).then((applied) => {
             if (applied === "applied" && board.trouble === HQ_WRITE_UNCERTAIN)
               publish(board, { trouble: null });

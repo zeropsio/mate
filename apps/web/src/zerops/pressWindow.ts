@@ -30,6 +30,23 @@ type Pending = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
+/** What a press holds: its change, or the application's Production, which one press moves at a time. */
+export const pressSubject = (
+  press: { readonly link: { readonly appId: string; readonly number: number } } | { appId: string },
+) =>
+  JSON.stringify(
+    "link" in press ? [press.link.appId, press.link.number] : [press.appId, "release"],
+  );
+
+const undoneTitle = (press: SavedPress) =>
+  "link" in press
+    ? press.kind === "send-back-draft"
+      ? `#${press.link.number} wasn't sent back`
+      : `#${press.link.number}`
+    : press.kind === "release"
+      ? `${press.tag} wasn't released`
+      : `Production wasn't rolled back to ${press.tag}`;
+
 export type PressView = "sending" | "checking" | "waiting" | "unavailable";
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(savedPress));
 const readKept = (name: string) => storedValue(name, Schema.NullOr(savedPress), null).read();
@@ -59,11 +76,7 @@ export function observePresses(
     pending.delete(press.requestId);
     draw(press, null, recovered);
     for (const other of pending.values()) {
-      if (
-        other.press.link.appId === press.link.appId &&
-        other.press.link.number === press.link.number
-      )
-        publish(other);
+      if (pressSubject(other.press) === pressSubject(press)) publish(other);
     }
     try {
       accountLocalStorage.removeItem(key(press.requestId));
@@ -101,10 +114,7 @@ export function observePresses(
       const id = noticeDoor.add({
         ...noticeDoor.stacked({
           type: "error",
-          title:
-            press.kind === "send-back-draft"
-              ? `#${press.link.number} wasn't sent back`
-              : `#${press.link.number}`,
+          title: undoneTitle(press),
           description: event.message,
         }),
         timeout: 0,
@@ -236,10 +246,8 @@ export function observePresses(
     close,
     receive,
     wake,
-    held: (appId: string, number: number) =>
-      Array.from(pending.values()).find(
-        ({ press }) => press.link.appId === appId && press.link.number === number,
-      )?.press,
+    held: (subject: string) =>
+      Array.from(pending.values()).find(({ press }) => pressSubject(press) === subject)?.press,
     ask: (id: string) => {
       const entry = pending.get(id);
       if (!entry) return false;

@@ -11,6 +11,7 @@ import type { ReadTierFacts } from "@t3tools/shared/hqRecipe";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { OnlineLine } from "./productionPlan.logic";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
+import type { RepositoryPressRead } from "@t3tools/client-runtime/data/projections/project";
 import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -79,6 +80,8 @@ export type PutLiveStanding =
     }
   | {
       readonly kind: "failed";
+      /** HQ's operation, by the id its start named. */
+      readonly id?: string | undefined;
       /** Why it stopped, in HQ's words. */
       readonly line: string;
       /** HQ's failure, where its operation is read. */
@@ -140,6 +143,7 @@ export function putLiveStandingOf(facts: {
       return {
         kind: "failed",
         line: next.line,
+        id: next.operationId,
         failure: operation?.failure,
         ...(operation?.unplacedProjectId === undefined
           ? {}
@@ -934,6 +938,26 @@ export const startRefusalStands = (
   under: PutLiveStanding["kind"],
   standing: PutLiveStanding,
 ): boolean => under === standing.kind;
+
+/**
+ * A start pressed in this tab before the sheet was opened: on its way, or its answer lost. Nothing
+ * is sent for it here, and a run HQ shows says how it went.
+ */
+export const startBefore = (
+  held: RepositoryPressRead | null,
+  standing: PutLiveStanding,
+): "sending" | "uncertain" | "idle" =>
+  standing.kind !== "none"
+    ? "idle"
+    : held?.stage === "sending"
+      ? "sending"
+      : held?.stage === "unconfirmed"
+        ? "uncertain"
+        : "idle";
+
+/** The answer names the run that already stopped: it was lost then, and starts nothing now. */
+export const answersTheStop = (standing: PutLiveStanding, requestId: string): boolean =>
+  standing.kind === "failed" && standing.id === requestId;
 
 const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
 

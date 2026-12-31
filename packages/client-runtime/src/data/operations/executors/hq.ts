@@ -52,8 +52,10 @@ import {
   environmentHandle,
   FLOW_WRITE_KINDS,
   isChangePress,
+  isSeenRelease,
   type ChangePressIntent,
   type FlowWriteIntent,
+  type SeenReleaseIntent,
 } from "../flowWrites.ts";
 import type { VaultReceipt } from "./vaultWrites.ts";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -61,7 +63,9 @@ import { failureWords } from "@t3tools/shared/failureWords";
 /** The flow's writes HQ executes, as its client sends them. */
 type FlowWrites = Pick<
   HqApi,
+  | "releaseSeen"
   | "rollback"
+  | "rollbackSeen"
   | "redeploy"
   | "addService"
   | "pushTagAgain"
@@ -302,6 +306,7 @@ function flowWrite(
           ),
       );
     case "roll-back":
+      if ("basis" in intent) return seenRelease(requestId, api, intent);
       return Effect.map(
         write(() =>
           api.rollback(intent.appId, intent.tag, { requestId, groupHead: intent.groupHead }),
@@ -355,6 +360,20 @@ const mergePin = (intent: MergeChangePin): MergeChangePin =>
   "expectedVersion" in intent
     ? { expectedVersion: intent.expectedVersion }
     : { expectedHead: intent.expectedHead };
+
+/** HQ holds everything the person saw under the basis, so the press names nothing else. */
+const seenRelease = (requestId: string, api: FlowWrites, intent: SeenReleaseIntent) => {
+  const press = { requestId, basis: intent.basis };
+  return Effect.map(
+    write(() =>
+      intent.kind === "release"
+        ? api.releaseSeen(intent.appId, press)
+        : api.rollbackSeen(intent.appId, intent.tag, press),
+    ),
+    ({ did: { tag }, committed }) =>
+      receipt(requestId, tag, { tag, deploys: undefined }, PENDING, committed),
+  );
+};
 
 function changePress(
   requestId: string,
@@ -1166,7 +1185,7 @@ export function makeHqExecutor(ports: {
             outcome: "definitive-refusal",
             message: ACCOUNT_ENDED,
           });
-        if (isChangePress(intent)) {
+        if (isChangePress(intent) || isSeenRelease(intent)) {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1179,7 +1198,9 @@ export function makeHqExecutor(ports: {
             return yield* Effect.fail(HQ_PROTOCOL_MISMATCH);
           if (canSend?.() === false || ports.apiOf(intent.orgId) !== api)
             return yield* Effect.fail<StreamFault>({ outcome: "transient", message: HQ_NOT_OPEN });
-          return yield* changePress(requestId, api, intent);
+          return yield* isChangePress(intent)
+            ? changePress(requestId, api, intent)
+            : seenRelease(requestId, api, intent);
         }
         if (FLOW_KINDS.has(intent.kind)) {
           const flow = intent as FlowWriteIntent;

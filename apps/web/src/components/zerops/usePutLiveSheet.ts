@@ -13,7 +13,9 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useAtomValue } from "@effect/atom-react";
+import type { RepositoryPressRead } from "@t3tools/client-runtime/data/projections/project";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
+import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
@@ -33,6 +35,7 @@ import { usePutLiveStanding } from "~/zerops/putLive";
 import {
   firstFindingsOf,
   answersRead,
+  answersTheStop,
   firstReleaseOf,
   makerOf,
   mayStillOpen,
@@ -44,6 +47,7 @@ import {
   reviewMoved,
   putLiveCorePackage,
   putLiveSheetOf,
+  startBefore,
   startRefusalStands,
   type PutLiveShapeChoice,
   type PutLiveStanding,
@@ -112,6 +116,8 @@ type PutLivePress =
       readonly under: PutLiveStanding["kind"];
     };
 
+const NO_START = Atom.make<RepositoryPressRead | null>(null);
+
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
 export type ElsewhereRepositories = NonNullable<
   NonNullable<ReturnType<typeof useGitEnvironmentFormInputs>>["repos"]
@@ -133,8 +139,22 @@ export function usePutLiveSheet(groupId: string) {
     standing.kind === "waiting" ? standing.press : undefined,
   );
   const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
+  const before = startBefore(
+    useAtomValue(
+      orgId === null
+        ? NO_START
+        : operations.progressOf({ kind: "start-put-live", orgId, appId: groupId } as PutLiveIntent),
+    ),
+    standing,
+  );
   const press: PutLivePress =
-    "under" in pressed && !startRefusalStands(pressed.under, standing) ? { kind: "idle" } : pressed;
+    "under" in pressed && !startRefusalStands(pressed.under, standing)
+      ? { kind: "idle" }
+      : pressed.kind !== "idle"
+        ? pressed
+        : before === "uncertain"
+          ? { kind: "uncertain", under: standing.kind }
+          : { kind: before };
   // How production runs, as picked; until then Standard, the lower cost (Karel 12-20 19:24:
   // a press held for an unpicked answer reads as broken, never as a choice to make).
   const [picked, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
@@ -363,7 +383,13 @@ export function usePutLiveSheet(groupId: string) {
       at: Date.now(),
     });
     try {
-      const { progress, evidence } = await operations.press(startOf);
+      let answer = await operations.press(startOf);
+      if (
+        answersTheStop(standing, answer.requestId) &&
+        writeTrouble(answer.progress, answer.evidence) === null
+      )
+        answer = await operations.press(startOf);
+      const { progress, evidence } = answer;
       const trouble = writeTrouble(progress, evidence);
       setPress(
         trouble === null

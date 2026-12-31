@@ -34,7 +34,9 @@ export const flowAnswer: Projection<string, FlowWriteAnswer | null> = {
     const deploys = result?.deploys;
     const intent = record.intent;
     if (intent.kind === "release" || intent.kind === "roll-back") {
-      const tag = result?.tag ?? receipt.operationId;
+      const tag =
+        result?.tag ?? (receipt.operationId === requestId ? undefined : receipt.operationId);
+      if (tag === undefined) return { deploys };
       return { tag, deploys, rollout: { appId: intent.appId, cause: "release", ref: tag } };
     }
     return { deploys };

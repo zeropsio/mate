@@ -492,6 +492,8 @@ const SettingsOperation = Schema.Struct({
  * nothing: its `hash` is `""`, and its plan is never approved (S18a).
  */
 export const ReleaseServicePlan = Schema.Struct({
+  /** What a press approves instead of the plan's parts; absent from an older HQ and a first release. */
+  basis: Schema.optionalKey(Schema.String),
   byHand: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({

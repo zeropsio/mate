@@ -1740,10 +1740,91 @@ it.effect("OP-KEPTMERGE: Admission alone cannot identify a Merge's successful at
   }),
 );
 
+/** Every send of a release loses its answer; HQ settles it, and says at a later send what it made. */
+function releaseWindow(settled: object) {
+  const store = makeAccountStore(AtomRegistry.make());
+  const calls: string[] = [];
+  const bodies: unknown[] = [];
+  const events: PressEvent[] = [];
+  const operations = changeOperations(
+    store,
+    ({ path, body }) => {
+      calls.push(path);
+      if (path === "/api/presses/settle") return Response.json(settled);
+      bodies.push(body);
+      if (!calls.includes("/api/presses/settle")) throw new Error("Lost answer");
+      return Response.json({ did: { tag: "v0.1.3" }, committed: [] });
+    },
+    2,
+    (_press, event) => events.push(event),
+  );
+  return { store, calls, bodies, events, operations };
+}
+const seenRollback = {
+  kind: "roll-back",
+  orgId: ORG,
+  appId: "shop",
+  tag: "v1",
+  basis: "rb1.x",
+} as const;
+const rollbackPath = "/api/web/apps/shop/releases/v1/rollback";
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | registered.answerByReplay === true && → false &&
+it.effect(
+  "R-CLOSE: A roll back whose answer was cut after HQ committed it is found again under its own id with the release it made; breaks: a forgotten press, or a second release",
+  () =>
+    Effect.gen(function* () {
+      const p = releaseWindow({ became: "done", committed: [] });
+      const id = yield* afterResends(p.operations.submit(seenRollback));
+      expect(p.calls).toEqual([
+        ...Array(5).fill(rollbackPath),
+        "/api/presses/settle",
+        rollbackPath,
+      ]);
+      expect(p.bodies).toEqual(Array(6).fill({ requestId: id, basis: "rb1.x" }));
+      expect(p.store.state().operations.get(id)?.receipt).toMatchObject({
+        operationId: "v0.1.3",
+        acceptance: { kind: "accepted", result: { tag: "v0.1.3" } },
+      });
+      expect(p.events.at(-1)).toMatchObject({ became: "done" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | result.became === "done" && → result.became !== "never_arrived" &&
+it.effect(
+  "R-NO-STAYS: A release HQ refused stays refused once its lost answer is settled and nothing is sent after it; breaks: it goes through at the return",
+  () =>
+    Effect.gen(function* () {
+      const p = releaseWindow({
+        became: "refused",
+        code: "conflict",
+        reason: "nothing_to_change",
+      });
+      const id = yield* afterResends(p.operations.submit(seenRollback));
+      expect(p.calls.at(-1)).toBe("/api/presses/settle");
+      expect(operationProgress.derive(readsOfState(p.store.state()), id)).toMatchObject({
+        stage: "refused",
+        reason: "Production runs these already.",
+      });
+      const sends = p.calls.length;
+      yield* p.operations.resumePress({
+        kind: "roll-back",
+        orgId: ORG,
+        appId: "shop",
+        tag: "v1",
+        requestId: "reopened",
+        sentAt: 0,
+      });
+      expect(p.calls.slice(sends)).toEqual(["/api/presses/settle"]);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | keptPress: changePressKey, → keptPress: kind==="send-back-draft" ? undefined : changePressKey,
 it.effect("OP-KEPTACTS: Only the converted route variants can close an unanswered ID", () =>
   Effect.gen(function* () {
-    const kinds = OPERATION_KINDS.filter((k) => k.keptPress).map((k) => k.kind);
+    const kinds = OPERATION_KINDS.filter((k) => k.keptPress && !k.answerByReplay).map(
+      (k) => k.kind,
+    );
     expect(kinds.sort()).toEqual(
       [
         ...new Set([...Object.values(pressIntents).map((i) => i.kind), "close-reviewed-change"]),

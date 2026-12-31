@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
+import { noticeDoor } from "~/lib/notices";
 import { accountOperations } from "./accountOperations";
 import {
   accountLocalStorage,
@@ -19,13 +20,13 @@ const values = new Map<string, string>();
 const original = Object.getOwnPropertyDescriptor(globalThis, "window");
 const address = "https://hq.invalid:443/";
 const link = { appId: "app", number: 3 };
-const press: SavedPress = {
+const press = {
   kind: "accept-revision",
   orgId: "org",
   requestId: "one",
   sentAt: 1,
   link,
-};
+} as const satisfies SavedPress;
 const next = { kind: "merge-reviewed-change", orgId: "org", link, expectedVersion: 2 } as const;
 const key = (id: string) => "hq-press:https%3A%2F%2Fhq.invalid:org:" + id;
 const NOW = 1_800_000_000_000;
@@ -218,6 +219,55 @@ it("CDS-PRESSFULL: A press leaves under its own ID even when browser storage is 
     }
     page.stop();
   }
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | if (!("link" in press)) return answeredHere.has(press.requestId); → if (!("link" in press)) return true;
+it("CDS-RETURN-RELEASE: A reopened page asks how its release ended before another may leave, and says its no; breaks: Release pressed again on return makes a second release, or a refused one is never told", async () => {
+  const release = {
+    kind: "release",
+    orgId: "org",
+    appId: "app",
+    tag: "v2",
+    requestId: "one",
+    sentAt: 1,
+  } as const satisfies SavedPress;
+  accountLocalStorage.setItem(key("one"), JSON.stringify(release));
+  accountLocalStorage.setItem(key("two"), JSON.stringify({ ...release, basis: "r1.x" }));
+  const sent: string[] = [];
+  const { add, stacked } = noticeDoor;
+  const told: unknown[] = [];
+  Object.assign(noticeDoor, {
+    stacked: (notice: { title: unknown; description: unknown }) => {
+      told.push([notice.title, notice.description]);
+      return {};
+    },
+    add: () => "notice",
+  });
+  const page = tab("org", (id, intent) => {
+    sent.push(id);
+    return kitExecutors.hq.submit(id, intent);
+  });
+  await turn();
+  expect(page.asked).toEqual(["one"]);
+  const back = {
+    kind: "roll-back",
+    orgId: "org",
+    appId: "app",
+    tag: "v1",
+    basis: "rb1.x",
+  } as const;
+  expect(await page.ops.press(back)).toMatchObject({
+    requestId: "one",
+    progress: { stage: "uncertain" },
+  });
+  expect(sent).toEqual([]);
+  page.answers.get("one")?.("refused");
+  await turn();
+  Object.assign(noticeDoor, { add, stacked });
+  expect(told).toEqual([
+    ["v2 wasn't released", "It changed since you saw it, so nothing was done."],
+  ]);
+  expect(page.ops.pressId(back).requestId).not.toBe("one");
 });
 
 const letGo = (press: SavedPress) =>

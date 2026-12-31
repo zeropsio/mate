@@ -215,8 +215,10 @@ export function makeOperations(options: {
         ? CHANGE_PRESS_WORDS.notSent
         : code === "revision_moved"
           ? CHANGE_PRESS_WORDS.moved
-          : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
-            CHANGE_PRESS_WORDS.refused);
+          : code === "nothing_to_change"
+            ? CHANGE_PRESS_WORDS.runsAlready
+            : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
+              CHANGE_PRESS_WORDS.refused);
     options.onPress?.(press, { became: answer.became, message, code });
     if (record)
       store.dispatch({
@@ -251,11 +253,37 @@ export function makeOperations(options: {
         const remaining = press.sentAt + CHECK_AFTER_MS - (yield* Clock.currentTimeMillis);
         if (remaining > 0) yield* Effect.sleep(remaining);
         if (signal.aborted) return yield* unasked(requestId);
-        const result = yield* Effect.match(settle(press, signal), {
+        let result = yield* Effect.match(settle(press, signal), {
           onFailure: (failure) => failure,
           onSuccess: (answer) => answer,
         });
         if (signal.aborted) return yield* unasked(requestId);
+        const record = store.state().operations.get(requestId);
+        if (
+          typeof result === "object" &&
+          result.became === "done" &&
+          registered.answerByReplay === true &&
+          record !== undefined
+        ) {
+          const said = yield* Effect.match(
+            executorOf(record.intent).executor.submit(
+              requestId,
+              record.intent,
+              () => !signal.aborted,
+            ),
+            {
+              onFailure: (fault) =>
+                fault.outcome === "uncertain-acceptance" || fault.outcome === "transient"
+                  ? ("retry" as const)
+                  : null,
+              onSuccess: (answer) => answer,
+            },
+          );
+          if (signal.aborted) return yield* unasked(requestId);
+          if (typeof said === "object" && said !== null) return yield* admit(said, requestId);
+          // What it made can't be told to this person any more; that it was made still is.
+          if (said === "retry") result = said;
+        }
         if (typeof result === "string") {
           if (store.state().operations.has(requestId))
             store.dispatch({ kind: "operation-lookup-failed", requestId });

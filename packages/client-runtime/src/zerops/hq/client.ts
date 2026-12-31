@@ -129,6 +129,7 @@ import {
   type ProductionShape,
   RollbackPlan,
   type RollbackRequest,
+  ReleaseTag,
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
 import {
@@ -1807,6 +1808,10 @@ export interface HqApi {
     prepared?: boolean,
   ) => Promise<ReleaseServicePlan>;
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
+  /** The release its review's `basis` names, answered the same under its id. */
+  readonly releaseSeen: (appId: string, press: SeenPress) => Promise<ReleasePressed>;
+  /** Production back to `tag` as its plan's `basis` showed it, answered the same under its id. */
+  readonly rollbackSeen: (appId: string, tag: string, press: SeenPress) => Promise<ReleasePressed>;
   /**
    * Push tag again: one more create-only push of the release `tag`'s tag in `repo` to GitHub, as
    * the person; HQ answers the tag, now pending.
@@ -1829,6 +1834,14 @@ export interface HqApi {
     request: RollbackRequest,
   ) => Promise<Asked<Release>>;
 }
+
+interface SeenPress {
+  readonly requestId: string;
+  readonly basis: string;
+}
+
+const ReleasePressed = Schema.Struct({ did: Schema.Struct({ tag: ReleaseTag }) });
+type ReleasePressed = CommittedAnswer<typeof ReleasePressed.Type>;
 
 /** A socket the structure stream reads, opened by the host (`WebSocket` in a browser). */
 export interface HqSocket {
@@ -2351,6 +2364,7 @@ const readMergeAsks = decodeChangeWrite(MergeAsksReceipt, "a merge ask receipt")
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
 const readRelease = decodedAsked(Release, "a release");
+const readReleasePressed = decodeChangeWrite(ReleasePressed, "a release's receipt");
 const readDeploys = decoded(WithDeploys, "deploys");
 
 /** An application's environment, as HQ's paths name it. */
@@ -2359,6 +2373,8 @@ const environmentPath = (appId: string, environment: string) =>
 
 /** An application's releases' path at HQ's API. */
 const releasesPath = (appId: string): string => `/api/apps/${encodeURIComponent(appId)}/releases`;
+const webReleasesPath = (appId: string): string =>
+  `/api/web/apps/${encodeURIComponent(appId)}/releases`;
 
 /** A change's own path at HQ's API. */
 const changePath = ({ appId, number }: ChangeLink): string =>
@@ -2820,9 +2836,16 @@ export function makeHqApi(input: {
     request: ChangePressRequest<Pin>,
     readReceipt: (answer: HqAnswer) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
+  ): Promise<Answer> => keptPress(`${changePath(link)}/${action}`, request, readReceipt, method);
+
+  const keptPress = async <Answer>(
+    path: string,
+    request: object,
+    readReceipt: (answer: HqAnswer) => Promise<Answer>,
+    method: "POST" | "DELETE" = "POST",
   ): Promise<Answer> => {
     const response = await authorized(
-      `${changePath(link)}/${action}`,
+      path,
       { method, body: JSON.stringify(request) },
       true,
       false,
@@ -4563,7 +4586,7 @@ export function makeHqApi(input: {
         ReleaseServicePlan,
         "a release's plan",
       )(
-        await authorized(`${releasesPath(appId)}/review${prepared ? "?prepared=1" : ""}`, {
+        await authorized(`${releasesPath(appId)}/review?${prepared ? "prepared=1&" : ""}basis=1`, {
           ...(signal === undefined ? {} : { signal }),
           method: "POST",
           body: JSON.stringify(request),
@@ -4578,6 +4601,13 @@ export function makeHqApi(input: {
           { method: "POST", body: JSON.stringify(request) },
           true,
         ),
+      ),
+    releaseSeen: (appId, press) => keptPress(webReleasesPath(appId), press, readReleasePressed),
+    rollbackSeen: (appId, tag, press) =>
+      keptPress(
+        `${webReleasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
+        press,
+        readReleasePressed,
       ),
     // HQ makes the tag pending once; a repeat while it is pending is refused `tag_not_refused`.
     pushTagAgain: async (appId, tag, repo) => {

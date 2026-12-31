@@ -6,7 +6,7 @@ import {
   actState,
   shownHqNavigationAtom,
   isChangePress,
-  addressWriteMade,
+  isSeenRelease,
   creationSteps,
   makeOperations,
   readsOfState,
@@ -50,7 +50,7 @@ import { createContext, useContext } from "react";
 
 import { randomUUID } from "~/lib/utils";
 
-import { observePresses, type PressView } from "./pressWindow";
+import { observePresses, pressSubject, type PressView } from "./pressWindow";
 import { currentAccountEpoch } from "./accountLifetime";
 import { pressAttemptFor, type PressAttempt } from "./pressAttempt";
 
@@ -508,8 +508,10 @@ export function accountOperations(
       stage === "unresolved"
     );
   };
-  const changeKey = ({ orgId, link }: PressedChange) =>
-    JSON.stringify([currentAccountEpoch(), orgId, link.appId, link.number]);
+  const changeKey = (press: PressedChange | { readonly orgId: string; readonly appId: string }) =>
+    JSON.stringify([currentAccountEpoch(), press.orgId, pressSubject(press)]);
+  /** Releases whose press the surface it was made on answers itself, by their request ids. */
+  const answeredHere = new Set<string>();
   const changePresses = Atom.family((change: string) =>
     Atom.make<ChangePressed | null>(null).pipe(
       Atom.keepAlive,
@@ -518,9 +520,10 @@ export function accountOperations(
   );
   const heldChange = (intent: PressIntent) => {
     const body = bodyOf(intent);
-    if (isChangePress(body) && body.orgId === windowPresses?.orgId)
-      return windowPresses.held(body.link.appId, body.link.number);
-    return undefined;
+    return (isChangePress(body) || body.kind === "release" || body.kind === "roll-back") &&
+      body.orgId === windowPresses?.orgId
+      ? windowPresses.held(pressSubject(body))
+      : undefined;
   };
   const pressId: AccountOperations["pressId"] = (intent) => {
     const pending = heldChange(intent);
@@ -578,6 +581,7 @@ export function accountOperations(
           });
         },
         (press, answer) => {
+          if (!("link" in press)) return answeredHere.has(press.requestId);
           const listeners = surfaces.get(changeKey(press));
           const hear = listeners && Array.from(listeners).at(-1);
           if (!hear) return false;
@@ -625,16 +629,19 @@ export function accountOperations(
           // Another press holds the change: this one was not sent and can go after it. A press this
           // page did not send says nothing of the version it was for, and a Send back is for one.
           progress:
-            held.kind === body.kind &&
-            (attempt?.id === held.requestId
-              ? attempt.body === JSON.stringify(body)
-              : body.kind !== "send-back-draft")
+            !("link" in held) ||
+            (held.kind === body.kind &&
+              (attempt?.id === held.requestId
+                ? attempt.body === JSON.stringify(body)
+                : body.kind !== "send-back-draft"))
               ? { stage: "uncertain", next: "asking-owner" }
               : { stage: "unsent", next: "send-again" },
           evidence: null,
         };
       }
       const { requestId } = pressId(intent);
+      const released = isSeenRelease(bodyOf(intent));
+      if (released) answeredHere.add(requestId);
       if (stageOf(requestId) === "unknown")
         await Effect.runPromise(
           operations.submit(typeof intent === "function" ? intent(requestId) : intent, requestId),
@@ -652,7 +659,10 @@ export function accountOperations(
         if (shown?.requestId === requestId && shown.recovered)
           return { ...answerOf(requestId), recovered: true };
       }
-      return answerOf(requestId);
+      const answer = answerOf(requestId);
+      // An answer still to come finds nobody waiting for it.
+      if (released && answer.progress.stage !== "refused") answeredHere.delete(requestId);
+      return answer;
     },
     progressOf: (intent) => progressOf(subjectOf(intent)),
     actOf: (intent, end = "applied") => {
