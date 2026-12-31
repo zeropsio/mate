@@ -649,7 +649,10 @@ export function releaseRow(
     ? "Live"
     : (release.became?.label ?? labels[unanswered ? "not_known" : release.standing]);
   const line = confirmed
-    ? `Production runs ${release.tag}.`
+    ? [
+        `Production runs ${release.tag}.`,
+        ...(release.became?.tone === "warning" ? [release.became.line] : []),
+      ].join(" ")
     : (release.became?.line ??
       (pushed && releaseWentLive(standing)
         ? "The repository's pipeline decides what happens next."
