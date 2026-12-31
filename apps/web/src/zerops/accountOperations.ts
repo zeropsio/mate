@@ -28,6 +28,7 @@ import {
   waitForOperationApplied,
   repositoryPress,
   type RepositoryPressRead,
+  type SavedPress,
   type ActEnd,
   type ActState,
   type AccountStore,
@@ -61,6 +62,12 @@ import { pressAttemptFor, type PressAttempt } from "./pressAttempt";
 export type PressIntent = OperationIntent | ((requestId: string) => OperationIntent);
 
 type OperationIntent = Parameters<Operations["submit"]>[0];
+
+const PRODUCTION_HELD = "Another release or roll back isn't confirmed yet. Try again once it is.";
+
+/** Whether the held press is this one: a release and a roll back also by the version they name. */
+const samePress = (held: SavedPress, body: OperationIntent) =>
+  held.kind === body.kind && ("link" in held || ("tag" in body && held.tag === body.tag));
 
 /** How long until a project's processes that could not be read are asked for again. */
 const PROCESSES_AGAIN_MS = [10_000, 60_000, 300_000];
@@ -626,16 +633,21 @@ export function accountOperations(
         const attempt = registry.get(attempts(subjectOf(intent)));
         return {
           requestId: held.requestId,
-          // Another press holds the change: this one was not sent and can go after it. A press this
-          // page did not send says nothing of the version it was for, and a Send back is for one.
+          // Another press holds the change or Production: this one was not sent and can go after it. A
+          // press of a change this page did not send says nothing of the version it was for, and a
+          // Send back is for one.
           progress:
-            !("link" in held) ||
-            (held.kind === body.kind &&
+            samePress(held, body) &&
+            (!("link" in held) ||
               (attempt?.id === held.requestId
                 ? attempt.body === JSON.stringify(body)
                 : body.kind !== "send-back-draft"))
               ? { stage: "uncertain", next: "asking-owner" }
-              : { stage: "unsent", next: "send-again" },
+              : {
+                  stage: "unsent",
+                  next: "send-again",
+                  ...("link" in held ? {} : { reason: PRODUCTION_HELD }),
+                },
           evidence: null,
         };
       }

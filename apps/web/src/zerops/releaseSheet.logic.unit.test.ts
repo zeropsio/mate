@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   givenMeanwhile,
+  keptByHand,
   releasePlanFailure,
   releasePressState,
   releaseRun,
@@ -282,4 +283,19 @@ it("CDS-RB-NO-READ: Roll back waits for a plan even when the read fails or HQ gi
     plan: { ...plan, basis: "rb1.plan", leftByHand: ["worker", "api"] },
   });
   expect(kept.lines.map(({ words }) => words).join(" ")).toMatch(/worker.*api/);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | word === "left_out" && row?.entries → word === "live" && row?.entries
+it("R-HAND-FOLLOWED: A roll back opened while it runs says which service it leaves by hand, though its plan is no longer read; breaks: the sheet promises a service goes back that HQ leaves as it is", () => {
+  const part = (service: string, word: string) => ({ service, word, why: null, job: null });
+  const row = {
+    entries: [
+      { service: "web", commit: "a".repeat(40) },
+      { service: "api", commit: "b".repeat(40) },
+    ],
+    parts: [part("web", "deploying"), part("api", "left_out"), part("mail", "left_out")],
+  };
+  expect(keptByHand(undefined, row)).toEqual(["api"]);
+  expect(keptByHand({ leftByHand: ["web"] }, row)).toEqual(["web"]);
+  expect(keptByHand(undefined, undefined)).toEqual([]);
 });

@@ -52,7 +52,6 @@ import {
   rollbackOnItsWay,
   rollbackReads,
   rollbackServices,
-  rollBackTags,
   rollBackTarget,
   shortCommit,
   type CompareRead,
@@ -156,6 +155,7 @@ import {
   valueWriteOf,
   type ValueWriteHeld,
   rollbackEffectsSaid,
+  keptByHand,
   rollbackPlanAsked,
   rollbackRefusal,
 } from "./releaseSheet.logic";
@@ -1566,8 +1566,7 @@ export function useRollbackSheetData({
   const orgId = useAccountOrgId();
   const live = flow.releases.find(recordedLive)?.tag;
   const earlier = flow.releases.find((entry) => entry.tag === tag);
-  const allowed =
-    rollBackTags(flow.releases).includes(tag) && flow.release.rollback.permission?.allowed;
+  const { allowed } = flow.release.rollback.permission ?? {};
   const { plan, retry } = useRollbackPlan(
     useMemo(
       () =>
@@ -1686,7 +1685,10 @@ export function useRollbackSheetData({
     projectId: flow.groupId,
     groupId: flow.groupId,
   });
-  const keptServices = effects.plan?.leftByHand;
+  const keptServices = keptByHand(
+    effects.plan,
+    flow.releases.find((release) => release.tag === followed),
+  );
   const rollBack = async () => {
     const basis = effects.plan?.basis;
     if (basis === undefined || asked !== undefined || followed !== undefined) return;

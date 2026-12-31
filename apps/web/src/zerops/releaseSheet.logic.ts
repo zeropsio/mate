@@ -453,6 +453,16 @@ export function rollbackPlanAsked(input: {
     : null;
 }
 
+/** The services a roll back leaves by hand: by its plan, or by HQ's row of it once it is followed. */
+export const keptByHand = (
+  plan: { readonly leftByHand?: ReadonlyArray<string> | undefined } | undefined,
+  row: Pick<FlowRelease, "entries" | "parts"> | undefined,
+): ReadonlyArray<string> =>
+  plan?.leftByHand ??
+  (row?.parts ?? []).flatMap(({ service, word }) =>
+    word === "left_out" && row?.entries.some((entry) => entry.service === service) ? [service] : [],
+  );
+
 export function rollbackEffectsSaid(read: RollbackPlanRead, entries?: ReadonlyArray<ReleaseEntry>) {
   const plan = read.state === "known" ? read.plan : undefined;
   const effects = releaseEffectsSaid({ plan });
