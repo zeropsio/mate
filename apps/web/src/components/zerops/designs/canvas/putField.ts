@@ -13,7 +13,7 @@ import { readTokens } from "@t3tools/shared/design/tokens";
 import { followNodes } from "@t3tools/shared/design/tree";
 import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
 
-import { screenBox, type DesignSession, type DesignSessionStore } from "../designSession";
+import { chosenIn, screenBox, type DesignSession, type DesignSessionStore } from "../designSession";
 import { toWorld } from "./geometry";
 
 export const FIELD_KINDS = ["text", "check", "choice", "list", "button"] as const;
@@ -158,8 +158,10 @@ export function putField(store: DesignSessionStore, kind: FieldKind, keep = fals
   const applied = session.edit(place.screen, edit);
   if (!applied) return;
   if (!keep) {
-    if (applied.selection.length > 0)
-      store.getState().select({ kind: "nodes", screen: place.screen, nodes: applied.selection });
+    // What it put, by its ids on the page as it stands now (`chosenIn`), never by its place.
+    const put = chosenIn(store.getState().files.get(place.screen), applied);
+    if (put.length > 0)
+      store.getState().select({ kind: "nodes", screen: place.screen, nodes: put });
     return;
   }
   // What was selected stays so, under the names the page now gives it.

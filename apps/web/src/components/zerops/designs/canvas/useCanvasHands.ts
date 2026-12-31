@@ -28,6 +28,7 @@ import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { focusNowhere, takeKeys } from "~/lib/surfaceKeys";
 
 import {
+  chosenIn,
   NOTHING_SELECTED,
   screenBox,
   toggledAcrossPages,
@@ -3928,7 +3929,11 @@ export function useCanvasHands(
             : looseText(world, to, face),
         )
         .then((made) => {
-          const node = made?.applied?.selection[0];
+          // The text it made, by its id on the page as it stands now: another person's step heard
+          // meanwhile moves every place name after it on by one (`chosenIn`).
+          const node = made?.applied
+            ? chosenIn(s().files.get(made.screen), made.applied)[0]
+            : undefined;
           // The text and the words typed into it are one step: one undo takes both back.
           if (made && node && !left) {
             s().setEditingText({ screen: made.screen, node }, { joinsLast: true });

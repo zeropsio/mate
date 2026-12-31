@@ -76,6 +76,7 @@ import {
   carriedSource,
   elementOrder,
   followNodes,
+  readScreen,
   readScreenSource,
   type ScreenSource,
 } from "@t3tools/shared/design/tree";
@@ -1425,6 +1426,25 @@ const sameSteps = (a: ReadonlyArray<OpStep>, b: ReadonlyArray<OpStep>) =>
 /** A file's ids by their place, read once per text object. */
 const idMaps = new WeakMap<DesignText, IdMap>();
 /** A file as ops name it: its text and its elements' ids (those its Mate named). */
+/**
+ * What an edit chose, in a file as it stands now: by the ids of what it chose; by its names only on
+ * the very text it was named in. One the file does not hold is not chosen.
+ */
+export function chosenIn(
+  file: DesignText | undefined,
+  applied: AppliedEdit,
+): ReadonlyArray<NodeId> {
+  if (file === undefined) return [];
+  if (file.text === applied.text) return applied.selection;
+  if (applied.ids === undefined || file.ids === undefined) return [];
+  const order = elementOrder(readScreen(file.text));
+  if (order.length !== file.ids.length) return [];
+  return applied.ids.flatMap((id) => {
+    const at = file.ids!.indexOf(id);
+    return at < 0 ? [] : [order[at]!];
+  });
+}
+
 const idText = (file: DesignText): IdText => {
   let ids = idMaps.get(file);
   if (ids === undefined) {
@@ -3794,7 +3814,13 @@ export function createDesignSession(
       return writeManifest(text, { ...manifest, rows: { ...manifest.rows, ...rows } });
     };
     /** The person's new steps, shown at once, kept in the browser and sent. */
-    const queue = (made: ReadonlyArray<PendingStep>, extra: Parameters<typeof show>[1] = {}) => {
+    const queue = (
+      made: ReadonlyArray<PendingStep>,
+      /** What goes with the step, said of the files as they stand with it laid where it depends on them. */
+      extra:
+        | Parameters<typeof show>[1]
+        | ((files: ReadonlyMap<string, DesignText>) => Parameters<typeof show>[1]) = {},
+    ) => {
       const from = pending.length;
       workedOn =
         made.find(({ step }) => designFileKind(step.file) === "screen")?.step.file ?? workedOn;
@@ -3842,7 +3868,7 @@ export function createDesignSession(
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
-      show(files, { ...extra, ownTexts }, true);
+      show(files, { ...(typeof extra === "function" ? extra(files) : extra), ownTexts }, true);
       const told = pending.slice(from).map(({ step }) => step);
       for (const listener of stepEars) listener(told);
       keepUnsent();
@@ -5604,6 +5630,13 @@ export function createDesignSession(
                 after: text,
               };
             }
+            // What the edit chose, by the ids its ops give it: handed on by them, never by its place.
+            if (page.text === text) {
+              const order = elementOrder(treeOf(text));
+              const ids = selection.map((node) => page.ids.get(order.indexOf(node)));
+              if (ids.every((id): id is string => id !== undefined))
+                applied = { text, selection, ids };
+            }
           }
         }
         for (const change of files) {
@@ -5682,11 +5715,16 @@ export function createDesignSession(
           })),
           screen === undefined || applied === null || setsScreen || keepsChoice || history === false
             ? {}
-            : {
-                selection:
-                  applied.selection.length > 0
-                    ? { kind: "nodes", screen: screen.file, nodes: applied.selection }
-                    : NOTHING_SELECTED,
+            : // On the page as it stands with this step laid, which may hold another person's step
+              // laid before it: what it chose by its ids there, never by its place.
+              (shown) => {
+                const nodes = chosenIn(shown.get(screen.file), applied!);
+                return {
+                  selection:
+                    nodes.length > 0
+                      ? { kind: "nodes", screen: screen.file, nodes }
+                      : NOTHING_SELECTED,
+                };
               },
         );
         return applied;

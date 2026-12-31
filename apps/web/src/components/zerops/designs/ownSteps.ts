@@ -885,13 +885,15 @@ export function followByIds(
   nodes: ReadonlyArray<NodeId>,
 ): ReadonlyMap<NodeId, NodeId> | null {
   if (was.ids === undefined || now.ids === undefined) return null;
+  // Ids that do not name every element of their text (a text read before its ids were known)
+  // name none: an element would be followed by its place, onto another.
+  const [before, after] = [elementOrder(was.tree), elementOrder(now.tree)];
+  if (before.length !== was.ids.length || after.length !== now.ids.length) return null;
   // The same elements in the same order (a look changed): each stands where it stood.
   if (was.ids.length === now.ids.length && was.ids.every((id, at) => now.ids![at] === id))
     return new Map(
       nodes.flatMap((node) => (now.tree.nodes.has(node.split("/")[0]!) ? [[node, node]] : [])),
     );
-  const [before, after] = [elementOrder(was.tree), elementOrder(now.tree)];
-  if (before.length !== was.ids.length || after.length !== now.ids.length) return null;
   const followed = new Map<NodeId, NodeId>();
   for (const node of nodes) {
     const [own, ...inside] = node.split("/");

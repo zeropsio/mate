@@ -88,3 +88,21 @@ it("FRM-SAMEBYTES: What is said of a box and of Ana's text, before she cuts the 
     [{ kind: "watch", nodes: ["n3"] }],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |   if (before.length !== was.ids.length || after.length !== now.ids.length) return null; →   if (before.length < 0) return null;
+it("FRM-STALEIDS: Ana places a text right before Ben's while the canvas still holds the page's ids from before her text came, so they name one element too few: a field asked for on her text is opened on nothing in the frame's page, never on Ben's text that stood at its place; breaks: her words go into Ben's text, and her new text stays empty", () => {
+  const BENS = ["s:ben:7:0", "<p>ben one</p>"] as const;
+  const before = page(BOX_A, BENS, BOX_B);
+  const placed = page(BOX_A, HERS, BENS, BOX_B);
+  const names = frameNames({
+    now: () => ({ text: placed.text, ids: before.ids }),
+    sent: () => before,
+    ended: () => false,
+    waits: () => {},
+    later: () => {},
+  });
+  expect(names.translated({ kind: "text-edit", node: "n2" })).toEqual({
+    kind: "text-edit",
+    node: null,
+  });
+});

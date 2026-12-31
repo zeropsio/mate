@@ -31,6 +31,7 @@ import {
 } from "@t3tools/shared/design/tree";
 
 import {
+  chosenIn,
   NOTHING_SELECTED,
   screenBox,
   type DesignSession,
@@ -554,10 +555,12 @@ export function order(
   const done = session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index }, run);
   // A copy moved past the twin it was made from leaves the page's words as they were: what is
   // chosen still goes where it went, so the next arrow moves it on.
-  if (done && done.selection.length > 0 && done.text === session.files.get(nodes.screen)?.text) {
-    session.select({ kind: "nodes", screen: nodes.screen, nodes: done.selection });
-  }
-  if (done) pickCarried(store, nodes.screen, done.selection, nodes.depths);
+  if (!done) return;
+  // By the ids of what it moved, on the page as it stands now (`chosenIn`).
+  const chosen = chosenIn(store.getState().files.get(nodes.screen), done);
+  if (chosen.length > 0 && done.text === session.files.get(nodes.screen)?.text)
+    session.select({ kind: "nodes", screen: nodes.screen, nodes: chosen });
+  pickCarried(store, nodes.screen, chosen, nodes.depths);
 }
 
 /** Presses that came while the page was asked where the selected stand: they go with its answer. */

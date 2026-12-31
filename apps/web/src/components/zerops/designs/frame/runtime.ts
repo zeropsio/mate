@@ -1419,6 +1419,8 @@ function frameRuntime(
     // frame out of view gets no animation frames, so this goes on a timer.
     setTimeout(() => {
       groundPage();
+      // A field that waited for an element this change brings opens on it now.
+      openWaiting();
       // Held, what the change starts runs in, and what moves for good stands then.
       if (asleep) runInFor(true);
       post({ kind: "drawn" });
@@ -2947,6 +2949,83 @@ function frameRuntime(
     document.documentElement.append(field);
     return field;
   };
+  /**
+   * A field asked for by the design id of its element where this page holds none yet (the change
+   * that brings it not drawn here): it waits for it, never opening on what stands at its place,
+   * and what is typed meanwhile is kept and typed into it as it opens.
+   */
+  let waitingField: {
+    readonly id: string;
+    readonly at: { x: number; y: number } | null;
+    readonly twins: ReadonlyArray<string>;
+  } | null = null;
+  const typedWaiting: string[] = [];
+  const ENDS_FIELD = "\u0000end";
+  const BACK = "\u0000back";
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (waitingField === null || event.isComposing) return;
+      if (
+        event.key === "Escape" ||
+        event.key === "Tab" ||
+        (event.key === "Enter" && !event.shiftKey)
+      )
+        typedWaiting.push(ENDS_FIELD);
+      else if (event.key === "Backspace") typedWaiting.push(BACK);
+      else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey)
+        typedWaiting.push(event.key);
+      else return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  /** The element of a design id, by its name in this page; none where the page holds none. */
+  const nodeOfId = (id: string) =>
+    document.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.getAttribute("data-node") ?? null;
+  /** The field that waited opens once its element is here, what was typed meanwhile typed in. */
+  const openWaiting = () => {
+    if (waitingField === null) return;
+    const node = nodeOfId(waitingField.id);
+    if (node === null) return;
+    const { at, twins } = waitingField;
+    waitingField = null;
+    editText(node, at, twins);
+    if (!editing) return;
+    let words = "";
+    const typeIn = () => {
+      if (words !== "") document.execCommand("insertText", false, words);
+      words = "";
+    };
+    for (const key of typedWaiting.splice(0)) {
+      if (key === ENDS_FIELD) {
+        typeIn();
+        sayTyped("key");
+        return;
+      }
+      if (key === BACK) {
+        typeIn();
+        document.execCommand("delete");
+      } else words += key;
+    }
+    typeIn();
+  };
+  /** A field asked for: on the element of `id` where it is given, waiting for it if it is not here. */
+  const askField = (
+    node: string | null,
+    id: string | null,
+    at: { x: number; y: number } | null,
+    twins: ReadonlyArray<string>,
+  ) => {
+    waitingField = null;
+    typedWaiting.length = 0;
+    if (node === null || id === null) return editText(node, at, twins);
+    const here = nodeOfId(id);
+    if (here !== null) return editText(here, at, twins);
+    editText(null, null);
+    waitingField = { id, at, twins };
+  };
   const editText = (
     node: string | null,
     at: { x: number; y: number } | null,
@@ -4106,8 +4185,9 @@ function frameRuntime(
         break;
       case "text-edit": {
         const at = message.at as { x?: unknown; y?: unknown } | undefined;
-        editText(
+        askField(
           message.node as string | null,
+          typeof message.id === "string" ? message.id : null,
           at && typeof at.x === "number" && typeof at.y === "number" ? { x: at.x, y: at.y } : null,
           Array.isArray(message.twins)
             ? message.twins.filter((twin): twin is string => typeof twin === "string")

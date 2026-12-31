@@ -140,6 +140,12 @@ export type ToFrame =
   | {
       readonly kind: "text-edit";
       readonly node: NodeId | null;
+      /**
+       * The design id of the element the canvas means: written in only where the page holds an
+       * element of that id, never in one standing at its place; until it holds one, the field
+       * waits, and what is typed meanwhile is kept for it.
+       */
+      readonly id?: string;
       readonly at?: Point;
       /** Copies of its words drawn for effect (`twins.ts`): their words follow what is typed. */
       readonly twins?: ReadonlyArray<NodeId>;

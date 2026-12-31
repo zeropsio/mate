@@ -439,8 +439,14 @@ export type WordRun =
 
 export interface AppliedEdit {
   readonly text: string;
-  /** What stands selected after it, named in the new text. */
+  /** What stands selected after it, named in the new text: names of that very text alone. */
   readonly selection: ReadonlyArray<NodeId>;
+  /**
+   * The design ids of what stands selected after it, in its order: what it made or chose is handed
+   * on by them, never by its place, which in a page another person's step came into since names
+   * the element beside it. None where the edit's text has no ids.
+   */
+  readonly ids?: ReadonlyArray<string>;
 }
 
 /** A component of the design: `parts/button.html`, used as `<x-button>`. */

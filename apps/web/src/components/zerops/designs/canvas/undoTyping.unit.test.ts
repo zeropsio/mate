@@ -10,7 +10,7 @@ const HOME = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n`;
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | show(files, { ...extra, ownTexts }, true); → show(files, { ...extra, ownTexts });
+// witness: apps/web/src/components/zerops/designs/designSession.ts | show(files, { ...(typeof extra === "function" ? extra(files) : extra), ownTexts }, true); → show(files, { ...(typeof extra === "function" ? extra(files) : extra), ownTexts });
 it("CNV-UNDOTYPING: My own undo taking away the line I am writing in ends the writing in silence; somebody else taking it away is said; breaks: my own undo is told to me as somebody else's deletion", () => {
   const told = mateNamedFiles();
   const source = (text: string): DesignSource => ({

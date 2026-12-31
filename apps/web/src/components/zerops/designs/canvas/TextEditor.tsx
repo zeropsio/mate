@@ -10,6 +10,7 @@
  * taken into it as it comes (`layWords`), the caret at the letter it stood at; the element
  * deleted under it, the field stands until it is left.
  */
+import { idIn } from "../frame/frameNames";
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 
 import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
@@ -891,6 +892,14 @@ function Field({ editing }: { readonly editing: EditingText }) {
 
   // The element is written in where it stands; what it holds comes back at every change.
   const [first] = useState(node);
+  /**
+   * The design id of the element the field opened on: the frame opens the field only on the
+   * element of that id, never on one that stands at its place in another page (`frame/protocol.ts`).
+   */
+  const [meant] = useState(() => {
+    const file = store.getState().files.get(screen);
+    return file === undefined ? undefined : idIn({ text: file.text, ids: file.ids }, node);
+  });
   useEffect(() => {
     const session = store.getState();
     const port = session.frame(screen);
@@ -1011,6 +1020,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
     port.post({
       kind: "text-edit",
       node: first,
+      ...(meant === undefined ? {} : { id: meant }),
       ...(at === null ? {} : { at }),
       ...(twins.length === 0 ? {} : { twins }),
     });
