@@ -316,6 +316,9 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
   if (failure.origin === "hq") {
     if (failure.code === "grant_lost" && kind === "projects")
       return "Zerops still didn't show the change after it was made several times. Check their access and change it again.";
+    // An invitation goes out without a role where its projects are limited: the role follows them.
+    if (failure.code === "grant_lost" && (kind === "invite" || kind === "resend"))
+      return "The invitation was sent, but Zerops still didn't show its project access after it was given several times. Check their role and access and change them there.";
     const busy = BUSY.get(kind)?.get(failure.code);
     if (busy !== undefined) return busy;
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);

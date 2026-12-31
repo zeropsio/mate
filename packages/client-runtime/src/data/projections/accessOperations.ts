@@ -130,7 +130,9 @@ const phaseWords = (kind: ChangeKind, operation: Operation | null): string => {
   if (operation.retrying === "grant_lost" && operation.failure === undefined)
     return kind === "projects"
       ? "Changing their project access again: Zerops didn't show the change after it was made"
-      : "Giving the read access again: Zerops didn't show it after it was given";
+      : kind === "invite" || kind === "resend"
+        ? "Giving their project access again: Zerops didn't show it after it was given"
+        : "Giving the read access again: Zerops didn't show it after it was given";
   if (operation.phase === "removal_requested" && kind === "resend")
     return "Withdrawing the earlier invitation";
   return PHASE_WORDS[operation.phase] ?? KIND_WORDS[kind];

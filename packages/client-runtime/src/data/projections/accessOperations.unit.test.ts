@@ -184,4 +184,9 @@ it("PJ-GRANTLOST: A retry names the grant HQ is changing and only a read request
     grant({ failure: { step: "grants", code: "grant_lost", at, origin: "hq" } }, "projects")
       .failure,
   ).toContain("Check their access and change it again.");
+  for (const kind of ["invite", "resend"]) {
+    expect(grant({ retrying: "grant_lost" }, kind).phase).toContain("Giving their project access");
+    const lost = { step: "grants", code: "grant_lost", at, origin: "hq" };
+    expect(grant({ failure: lost }, kind).failure).toMatch(/invitation was sent.*Check their role/);
+  }
 });

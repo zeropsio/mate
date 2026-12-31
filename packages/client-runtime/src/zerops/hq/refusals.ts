@@ -390,7 +390,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   mate_not_found: "There is no such Mate.",
   // A Stage's removal (mate-hq structure lifecycle, start admission).
   mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
-  stage_rollout_running: "A deploy to this Stage is running. Remove it once the deploy ends.",
+  stage_rollout_running:
+    "A deploy or another change to this Stage is running. Remove it once that ends.",
   // A change whose branch shares no history with main (mate-hq changes).
   unrelated_history: "This branch shares no history with main, so it can't be merged into it.",
   // Push tag again, said by its own words wherever it reaches a person (`PUSH_TAG_WORDS`).
