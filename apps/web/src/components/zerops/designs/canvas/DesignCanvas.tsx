@@ -135,6 +135,7 @@ import { StageCanvas } from "../stage/StageCanvas";
 import { PageStillsContext } from "../stage/stillsContext";
 import { useLiveScreens } from "../stage/useLiveScreens";
 import { sayingTakesPresses } from "./sayingLayers";
+import { writtenGivesWay } from "./writtenInSight";
 
 export interface DesignCanvasProps {
   readonly source: DesignSource;
@@ -2321,8 +2322,36 @@ function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
         by = cardEdge - EDGE_IN_SIGHT - left;
       }
       if (state.keysHeld || state.editingText !== null) {
-        // Written under the keys or the sheet: the line being written stands above them.
-        if (bottom > foot) down = Math.max(foot - bottom, CORNER_CLEAR - top);
+        // Written where the sheet, the keys or the tools cover it, by their own rectangles: the
+        // line being written stands above them (`writtenGivesWay`).
+        const stageBox = stage.getBoundingClientRect();
+        const toolsBox = stage
+          .querySelector<HTMLElement>("[data-canvas-tools]")
+          ?.getBoundingClientRect();
+        const covers = [
+          ...(insetBottom > 0
+            ? [
+                {
+                  left: 0,
+                  right: viewport.width,
+                  top: viewport.height - insetBottom,
+                  bottom: viewport.height,
+                },
+              ]
+            : []),
+          ...(toolsBox && toolsBox.width > 0
+            ? [
+                {
+                  left: toolsBox.left - stageBox.left,
+                  right: toolsBox.right - stageBox.left,
+                  top: toolsBox.top - stageBox.top,
+                  bottom: toolsBox.bottom - stageBox.top,
+                },
+              ]
+            : []),
+        ];
+        const clear = writtenGivesWay({ left, right, top, bottom }, covers, CORNER_CLEAR);
+        if (clear !== 0) down = clear;
       } else if (!finger && insetBottom > 0 && top > foot - EDGE_IN_SIGHT) {
         down = foot - EDGE_IN_SIGHT - top;
       }
