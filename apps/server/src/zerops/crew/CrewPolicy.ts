@@ -1520,9 +1520,16 @@ const decideZerops = (
   }
 };
 
+/**
+ * What a turn is told once its conversation is the crewmate's no more: taken off the crew, or moved
+ * to another account while it ran. Its crewmate goes on elsewhere, so it has nothing to tell.
+ */
+export const CREW_RETIRED =
+  "This conversation is closed, and the crew's work goes on without it: end your turn now and write nothing more.";
+
 export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecision => {
   if (ctx.kind === "deny-all") {
-    return deny("This crew conversation is retired; nothing runs in it.");
+    return deny(CREW_RETIRED);
   }
   const { toolName, input } = call;
   const args = isRecord(input) ? input : {};

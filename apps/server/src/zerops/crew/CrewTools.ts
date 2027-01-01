@@ -36,6 +36,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { TEXT_MAX } from "./CrewMemory.ts";
+import { CREW_RETIRED } from "./CrewPolicy.ts";
 import type {
   CrewMateHost,
   CrewMateVerb,
@@ -528,9 +529,6 @@ const memory = (
       : host.memory(member, op.op);
   },
 });
-
-/** What a crew thread without a live stint is told, as the gate's deny-all says it. */
-export const CREW_RETIRED = "This crew conversation is retired; nothing runs in it.";
 
 const RETIRED: CrewToolText = { text: CREW_RETIRED, isError: true };
 

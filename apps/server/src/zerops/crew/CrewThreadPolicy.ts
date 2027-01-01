@@ -35,6 +35,7 @@ import * as Option from "effect/Option";
 
 import { type ThreadToolProfile, ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
+  CREW_RETIRED,
   crewExactCommandRule,
   crewUnlistedTools,
   decideCrewTool,
@@ -49,7 +50,7 @@ import {
   type CrewThreadMember,
   CrewToolHost,
 } from "./crewSeams.ts";
-import { CREW_RETIRED, crewMateTools, crewThreadTools } from "./CrewTools.ts";
+import { crewMateTools, crewThreadTools } from "./CrewTools.ts";
 
 const DENY_ALL = { kind: "deny-all" } as const;
 
