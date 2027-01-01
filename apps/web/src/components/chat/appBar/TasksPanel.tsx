@@ -42,7 +42,7 @@ import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { BacklogEmpty, NoNumberMark } from "~/components/zerops/projectAutomation/BoardList";
-import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
+import type { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { PressAnswer } from "~/components/zerops/process/ChangeCard";
 import type { PressSaid } from "~/components/zerops/process/ChangeSeat";
@@ -85,9 +85,10 @@ export interface TasksPanelContent {
   /** Opens the whole Board. */
   readonly onBoard: () => void;
   /**
-   * The Board's New task where it stands (`NewBoardTask`): the empty Backlog's one press.
+   * The Board's New task (`useNewBoardTask`): its press is the empty Backlog's one press, its
+   * dialog the panel's own, so the Backlog filling up leaves it open.
    */
-  readonly newTask: (at: NewTaskAt) => ReactNode;
+  readonly newTask: NewBoardTask;
 }
 
 /** What the release's card is handed where it stands. */
@@ -715,7 +716,7 @@ export function TasksList({
                       mateName={mateName}
                       newTask={
                         <div className="grid justify-items-center gap-3">
-                          {content.newTask("backlog")}
+                          {content.newTask.press("backlog")}
                           {openBoard}
                         </div>
                       }
@@ -790,6 +791,7 @@ export function TasksPanel({
         opensOn={opensOn}
         titleId={titleId}
       />
+      {list.content.newTask.dialog}
     </ZeropsReviewDialog>
   );
 }

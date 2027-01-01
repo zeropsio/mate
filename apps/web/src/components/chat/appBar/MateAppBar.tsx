@@ -101,7 +101,7 @@ import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
 import { TaskPress, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
-import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { useNewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
@@ -429,7 +429,7 @@ const NO_PANEL: TasksPanelContent = {
   places: () => null,
   onPlace: () => {},
   onBoard: () => {},
-  newTask: () => null,
+  newTask: { press: () => null, dialog: null },
 };
 
 /** The places main and other branches build, read while the panel's drawing stands. */
@@ -586,6 +586,7 @@ export function MateAppBar({
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const projectParts = useProjectParts(groupId);
+  const newTask = useNewBoardTask(groupId);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const crews = useCrewsOfMate(environmentId);
@@ -905,8 +906,7 @@ export function MateAppBar({
             groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
           onPlace: projectParts.onPlace,
           onBoard: projectParts.onBoard,
-          newTask: (at) =>
-            groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
+          newTask,
           hold:
             bar.hold === undefined || groupId === null
               ? undefined

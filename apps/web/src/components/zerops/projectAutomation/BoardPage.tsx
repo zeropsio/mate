@@ -44,7 +44,7 @@ import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { NewBoardTask } from "./NewBoardTask";
+import { useNewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
@@ -88,6 +88,7 @@ export function BoardPage({
   readonly onSources: (next: SourcesAt) => void;
 }) {
   const toggle = sourcesToggle(sources);
+  const newTask = useNewBoardTask(groupId);
   const name = useProjectName(groupId);
   const closeBoard = useCloseBoard(groupId);
   const appIds = useMemo(() => [groupId], [groupId]);
@@ -288,8 +289,7 @@ export function BoardPage({
               />
             )}
             name={name}
-            // Keyed by the application: no draft follows the person to another one.
-            newTask={(at) => <NewBoardTask appId={groupId} at={at} key={groupId} />}
+            newTask={newTask.press}
             onGithub={onGithub}
             sourcesPage={
               sources === null
@@ -319,6 +319,7 @@ export function BoardPage({
           onWork(null);
         }}
       />
+      {newTask.dialog}
     </ZeropsHostedFrame>
   );
 }

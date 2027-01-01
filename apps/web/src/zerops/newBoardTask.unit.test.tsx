@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { BoardOffers } from "@t3tools/client-runtime/data";
+import type { MateBarRow } from "@t3tools/client-runtime/zerops/mateBar";
 import { EnvironmentId } from "@t3tools/contracts";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,6 +26,10 @@ vi.mock("~/zerops/accountEnvironments", async (original) => ({
   ...(await original<object>()),
   useMateOfEnvironment: () => ({ projectId: "mate" }),
 }));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+  useLocation: () => false,
+}));
 vi.mock("~/components/ComposerPromptEditor", () => ({ ComposerPromptEditor: () => null }));
 vi.mock("~/components/chat/useComposerPictures", async (original) => {
   const real = await original<typeof import("~/components/chat/useComposerPictures")>();
@@ -41,10 +46,62 @@ import { DraftId } from "~/composerDraftId";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useCrewGiving } from "~/zerops/crew/useCrewGiving";
 
+import { TasksPanel } from "~/components/chat/appBar/TasksPanel";
+import { tasksPanelView } from "~/components/chat/appBar/tasksPanel.logic";
 import {
-  NewBoardTask,
   NewBoardTaskDialog,
+  useNewBoardTask,
 } from "~/components/zerops/projectAutomation/NewBoardTask";
+
+const reading = { backlog: 1, panel: true };
+
+/** The Board's page: New task stands at the Backlog's head, or in its empty state. */
+function BoardPlace() {
+  const newTask = useNewBoardTask("app");
+  return (
+    <>
+      {reading.backlog === 0 ? <div>{newTask.press("backlog")}</div> : newTask.press("lane")}
+      {newTask.dialog}
+    </>
+  );
+}
+
+/** The Mate's panel over its conversation, its Backlog unfolded by the test. */
+function PanelPlace() {
+  const newTask = useNewBoardTask("app");
+  const row = {
+    key: "t:held",
+    title: "Held",
+    stop: 0,
+    open: { kind: "task", taskId: "held" },
+  } as unknown as MateBarRow;
+  const backlog = reading.backlog === 0 ? [] : [row];
+  return (
+    <TasksPanel
+      content={{
+        rowOf: (each) => ({ ...each, said: null, onOpen: () => {} }),
+        press: () => null,
+        assign: () => null,
+        detail: () => null,
+        places: () => null,
+        onPlace: () => {},
+        onBoard: () => {},
+        newTask,
+      }}
+      face={() => null}
+      from={null}
+      mateName="Mate"
+      onOpenChange={() => {}}
+      open={reading.panel}
+      release={null}
+      view={tasksPanelView({
+        ...{ inProgress: [], inReview: [], backlog, others: [], merged: [], live: [] },
+        unread: undefined,
+      })}
+      working={false}
+    />
+  );
+}
 
 function CrewPlace() {
   const { giving, newTask } = useCrewGiving({
@@ -76,6 +133,30 @@ const pictures = () =>
     .getComposerDraft(DraftId.make(reads.draft))
     ?.images.map((image) => image.id);
 
+/** A title and a picture written in the dialog on screen. */
+async function written() {
+  const title = titleOf();
+  expect(title === null ? "no dialog" : "a dialog").toBe("a dialog");
+  if (title === null) return;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      title,
+      "Mend the door",
+    );
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const file = new File(["pasted"], "shot.png", { type: "image/png" });
+  await act(async () => {
+    const store = useComposerDraftStore.getState();
+    store.addImages(DraftId.make(reads.draft), [
+      {
+        ...{ type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 6 },
+        ...{ previewUrl: "data:,1", file },
+      },
+    ]);
+  });
+}
+
 async function opened(place: () => ReactElement) {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.body.appendChild(document.createElement("div"));
@@ -93,11 +174,11 @@ async function opened(place: () => ReactElement) {
 }
 
 const PLACES = [
-  ["the Board", () => <NewBoardTask appId="app" at="lane" />, "Put on board"],
+  ["the Board", () => <BoardPlace />, "Put on board"],
   ["a crew", () => <CrewPlace />, "Give to Crew"],
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | {mayPut === true ? ( → {mayPut !== false ? (
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx |       mayPut === true ? ( →       mayPut !== false ? (
 // witness: apps/web/src/zerops/crew/useCrewGiving.ts | onNewTask: newTask === null || mayPut !== true ? null → onNewTask: newTask === null ? null
 it.each(PLACES)(
   "PJ-PUTUNREAD: New task is offered once HQ says the reader may put, on the Board and in a crew; breaks: a Reader is offered a press that vanishes as the answer lands (%s)",
@@ -123,25 +204,7 @@ it.each(PLACES)(
     const read = await opened(place);
     await read(true);
     await act(async () => pressOf("New task")?.click());
-    const title = titleOf();
-    if (title === null) throw new Error("New task opened no dialog");
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-        title,
-        "Mend the door",
-      );
-      title.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const file = new File(["pasted"], "shot.png", { type: "image/png" });
-    await act(async () => {
-      const store = useComposerDraftStore.getState();
-      store.addImages(DraftId.make(reads.draft), [
-        {
-          ...{ type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 6 },
-          ...{ previewUrl: "data:,1", file },
-        },
-      ]);
-    });
+    await written();
     for (const [put, waits] of [
       [true, false],
       [undefined, true],
@@ -176,5 +239,47 @@ it.each(PLACES)(
       const said = [reading, refused].filter((words) => document.body.textContent?.includes(words));
       expect([said, pressOf(putWords)?.disabled]).toEqual([why, why.length > 0]);
     }
+  },
+);
+
+const BACKLOGS = [
+  ["the Board", () => <BoardPlace />],
+  ["the Mate's panel", () => <PanelPlace />],
+] as const;
+
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | const held = useNewTaskDraft(appId); → const held = { ...useNewTaskDraft(appId), draft: freshDraft() };
+// witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | {list.content.newTask.dialog} → {null}
+it.each(BACKLOGS)(
+  "PJ-PUTSTAYS: A task being written stays, words and pictures, while the Backlog fills and empties under it, and waits closed for the next New task; breaks: a teammate's task landing closes the dialog and throws away what the person wrote (%s)",
+  async (_, place) => {
+    const read = await opened(place);
+    onTestFinished(() => void Object.assign(reading, { backlog: 1, panel: true }));
+    reading.backlog = 0;
+    const unfold = () =>
+      act(async () => document.querySelector<HTMLElement>('[data-board-fold="queued"]')?.click());
+    const press = () => act(async () => pressOf("Add task to backlog")?.click());
+    const stands = () => [titleOf()?.value, pictures()];
+    const draft = ["Mend the door", ["shot"]];
+    await read(true);
+    await unfold();
+    await press();
+    await written();
+    for (const backlog of [1, 0]) {
+      reading.backlog = backlog;
+      await read(true);
+      expect([backlog, stands()]).toEqual([backlog, draft]);
+    }
+    await act(async () =>
+      titleOf()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    expect(titleOf()).toBeNull();
+    // Closed, it waits through the Backlog's turns, and through the panel's own close.
+    for (const turn of [{ backlog: 1 }, { panel: false }, { backlog: 0, panel: true }]) {
+      Object.assign(reading, turn);
+      await read(true);
+    }
+    if (pressOf("Add task to backlog") === undefined) await unfold();
+    await press();
+    expect(stands()).toEqual(draft);
   },
 );

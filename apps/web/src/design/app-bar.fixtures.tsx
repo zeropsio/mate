@@ -660,7 +660,7 @@ const tasksOf = (
   places: (draw) => draw(WAY_PLACES),
   onPlace: nothing,
   onBoard: nothing,
-  newTask: NEW_TASK,
+  newTask: { press: NEW_TASK, dialog: null },
 });
 
 /** The Board's New task where the panel draws it: its dialog is the Board's. */

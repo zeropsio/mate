@@ -245,6 +245,8 @@ import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
   cardAfterPut,
+  CHECKING_ACCESS,
+  composerStanding,
   draftStands,
   putAtItem,
   taskModeExit,
@@ -1366,9 +1368,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const modeRoomHeld = boardTaskReading || (props.threadDetailLoading && props.boardTask === null);
   const boardTask = props.boardTask === "reading" ? null : (props.boardTask ?? null);
   const boardOffered = boardTask !== null;
-  // A question waiting on the person takes the composer: its answer is never a task.
-  const composerMode: ComposerMode =
-    boardOffered && activePendingProgress === null ? chosenMode : "chat";
+  const { mode: composerMode, held: taskHeld } = composerStanding({
+    chose: chosenMode,
+    offered: boardOffered,
+    reading: modeRoomHeld,
+    answers: activePendingProgress !== null,
+  });
   const [taskChoice, setTaskChoice] = useState<ComposerTaskChoice>(ANY_MATE_NORMAL);
   const [taskRefusal, setTaskRefusal] = useState<string | null>(null);
   // The card a manual put is recorded and sent under: one per task, so a second press or a Try
@@ -2196,7 +2201,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...(mentionCrewmates ?? []).map(({ handle }) => handle),
       ...(mentionMates ?? []).map(({ name }) => name),
     ],
-    taken: composerMode !== "chat",
+    taken: composerMode !== "chat" || taskHeld,
     settings: pressSettings,
     onStop: onInterrupt,
     onAnswer: props.onAnswerFromCall ?? (async () => false),
@@ -3392,8 +3397,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   }, [onInterrupt]);
   // Send by the composer's mode: Chat sends; a task Moss writes goes as `/board <words>`, the
   // same send `/board` makes, and the composer is back in Chat; a manual task is put through HQ.
+  // A task held while the right to put it is read goes nowhere: its words stay.
   const submitInMode = useCallback(
     (event?: { preventDefault: () => void }, intent?: ComposerSubmissionIntent) => {
+      if (taskHeld) {
+        event?.preventDefault();
+        return;
+      }
       if (composerMode === "manual") {
         event?.preventDefault();
         void putManualTask();
@@ -3410,7 +3420,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       submitComposer(event, intent);
     },
-    [applyPromptReplacement, composerMode, leaveTaskMode, promptRef, putManualTask, submitComposer],
+    [
+      applyPromptReplacement,
+      composerMode,
+      leaveTaskMode,
+      promptRef,
+      putManualTask,
+      submitComposer,
+      taskHeld,
+    ],
   );
   const scheduleComposerCollapseCheck = useCallback(() => {
     const folds = (focusWithin: boolean) =>
@@ -3911,7 +3929,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       : null
                   }
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
-                  onSend={submitComposer}
+                  onSend={submitInMode}
                 />
               ) : null}
 
@@ -4096,7 +4114,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <ComposerPromptLengthValidation
                 message={providerInputSubmissionError ?? composerSubmissionError}
               />
-              {composerMode === "manual" && alreadyMade !== null ? (
+              {taskHeld ? (
+                <Text
+                  className="mx-3 mb-2 sm:mx-4"
+                  render={<p />}
+                  role="status"
+                  variant="description"
+                >
+                  {CHECKING_ACCESS}
+                </Text>
+              ) : composerMode === "manual" && alreadyMade !== null ? (
                 <Text
                   className="mx-3 mb-2 sm:mx-4"
                   render={<p />}

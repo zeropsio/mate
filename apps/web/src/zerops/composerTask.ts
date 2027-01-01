@@ -27,6 +27,26 @@ export const ONLY_PICTURES_GO = "Only pictures go with a task.";
 
 export type ComposerMode = "chat" | "auto" | "manual";
 
+/** Said where a task waits for HQ's word on whether the reader may put it. */
+export const CHECKING_ACCESS = "Checking your access…";
+
+/**
+ * The mode the composer stands in, from the one the person `chose`: theirs where a task may be
+ * put, Chat elsewhere and while a question waits on them (`answers`: its answer is never a task).
+ * `held`: they chose a task and whether it may be put is still read, so nothing goes, least of all
+ * as a message.
+ */
+export function composerStanding(input: {
+  readonly chose: ComposerMode;
+  readonly offered: boolean;
+  readonly reading: boolean;
+  readonly answers: boolean;
+}): { readonly mode: ComposerMode; readonly held: boolean } {
+  const mode = input.offered && !input.answers ? input.chose : "chat";
+  const held = input.reading && !input.answers && input.chose !== "chat";
+  return { mode, held };
+}
+
 /** Who takes a manual task and whether it goes first: the menu's lower part. */
 export interface ComposerTaskChoice {
   /** The Mate that takes it, by project id; `null`: any Mate. */

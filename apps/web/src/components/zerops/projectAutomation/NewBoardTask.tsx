@@ -8,7 +8,8 @@
  * A crew's *Give it a task* opens the same dialog written for the crew (`NewTaskFor`): its task is
  * the crew's Mate's alone, its press says it goes to the crew, and its put takes it for the crew.
  *
- * The draft lives while its dialog's place is drawn, its press offered or not, and nowhere else: each
+ * The draft lives over the places its press stands at, its press offered or not (`useNewBoardTask`):
+ * the Backlog filling or emptying, or the Mate's panel closing, leaves it. Each
  * draft has the card its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after a lost
  * answer is the same put and HQ makes one task; where HQ says the card made its task before, the
  * draft stays under a new card, beside the way to that task. Its pictures wait in the composer's
@@ -25,14 +26,19 @@ import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePr
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
 import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
-import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerops/composerTask";
+import {
+  ANY_MATE_NORMAL,
+  CHECKING_ACCESS,
+  manualTaskPut,
+  type ComposerTaskChoice,
+} from "~/zerops/composerTask";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import {
   type ManualPutAnswer,
@@ -111,41 +117,75 @@ export function NewTaskPress({
   );
 }
 
+/** A draft and the way to change it, held where its dialog may come and go under it. */
+export interface NewTaskDraft {
+  readonly draft: Draft;
+  readonly setDraft: (next: (now: Draft) => Draft) => void;
+}
+
+/** A draft held while its holder is drawn, let go with its pictures: one draft per `appId`. */
+function useNewTaskDraft(appId: string | null): NewTaskDraft {
+  const [held, setHeld] = useState(() => ({ appId, draft: freshDraft() }));
+  // No draft follows the person to another application; one being read again is the same one.
+  if (appId !== null && held.appId !== appId) setHeld({ appId, draft: freshDraft() });
+  const { draft } = held;
+  // A draft's pictures go with it — put, dropped, or its holder left: none waits in the store.
+  useEffect(() => () => dropPictures(draft.id), [draft.id]);
+  const setDraft = useCallback(
+    (next: (now: Draft) => Draft) => setHeld((now) => ({ ...now, draft: next(now.draft) })),
+    [],
+  );
+  return { draft, setDraft };
+}
+
+/** The Board's New task: its press at each of its places, and its dialog, drawn once. */
+export interface NewBoardTask {
+  readonly press: (at: NewTaskAt) => ReactNode;
+  readonly dialog: ReactNode;
+}
+
 /**
- * The Board's New task for application `appId`, standing `at` a place: keyed by the application
- * where it is drawn, so no draft follows the person to another one. Its press stands once HQ says
- * they may put; what they write stays while that is read again.
+ * The Board's New task for application `appId`, held over every place its press stands at: the
+ * press moves as the Backlog fills and empties, while its one dialog and its draft stay. `dialog`
+ * is drawn where nothing of the Backlog takes it away. Its press stands once HQ says they may put;
+ * what they write stays while that is read again.
  */
-export function NewBoardTask({ appId, at }: { readonly appId: string; readonly at: NewTaskAt }) {
-  const offers = useBoardOffers(appId);
-  const [open, setOpen] = useState(false);
+export function useNewBoardTask(appId: string | null): NewBoardTask {
+  const mayPut = useBoardOffers(appId)?.put;
+  const held = useNewTaskDraft(appId);
+  // The application it is open over: another one's Board never opens with it.
+  const [openOver, setOpenOver] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const mayPut = offers?.put;
-  return (
-    <>
-      {mayPut === true ? (
+  return {
+    press: (at) =>
+      mayPut === true ? (
         <NewTaskPress
           at={at}
           onClick={() => {
             setSaid("");
-            setOpen(true);
+            setOpenOver(appId);
           }}
         />
-      ) : null}
-      <span aria-live="polite" className="sr-only">
-        {said}
-      </span>
-      <NewBoardTaskDialog
-        appId={appId}
-        mayPut={mayPut}
-        onOpenChange={setOpen}
-        onPut={() => {
-          setSaid(PUT_SAID);
-        }}
-        open={open}
-      />
-    </>
-  );
+      ) : null,
+    dialog:
+      appId === null ? null : (
+        <>
+          <span aria-live="polite" className="sr-only">
+            {said}
+          </span>
+          <DraftDialog
+            appId={appId}
+            held={held}
+            mayPut={mayPut}
+            onOpenChange={(open) => setOpenOver(open ? appId : null)}
+            onPut={() => {
+              setSaid(PUT_SAID);
+            }}
+            open={openOver === appId}
+          />
+        </>
+      ),
+  };
 }
 
 /** Who a New task is written for, where it is not the Board at large: a crew. */
@@ -157,13 +197,19 @@ export interface NewTaskFor {
   readonly take: () => NonNullable<ManualTaskDraft["take"]>;
 }
 
+/** The New task dialog with a draft of its own, living while this is drawn (`DraftDialog`). */
+export function NewBoardTaskDialog(props: Omit<Parameters<typeof DraftDialog>[0], "held">) {
+  return <DraftDialog {...props} held={useNewTaskDraft(props.appId)} />;
+}
+
 /**
- * The New task dialog over application `appId`, open while `open`. Its draft lives while this is
- * drawn: Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
+ * The New task dialog over application `appId`, open while `open`, writing the draft it is handed:
+ * Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
  * read after HQ's answer holds the task, the dialog closes and starts a fresh draft.
  */
-export function NewBoardTaskDialog({
+function DraftDialog({
   appId,
+  held: { draft, setDraft },
   mayPut,
   open,
   onOpenChange,
@@ -171,6 +217,7 @@ export function NewBoardTaskDialog({
   for: forCrew,
 }: {
   readonly appId: string;
+  readonly held: NewTaskDraft;
   /**
    * HQ says the reader may put; `undefined` while that is read. Until they may, the draft stays and
    * its press waits, saying why.
@@ -181,14 +228,11 @@ export function NewBoardTaskDialog({
   readonly onPut?: () => void;
   readonly for?: NewTaskFor | undefined;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => freshDraft());
   const openReview = useOpenReview();
   const manual = useManualTaskPut(appId, draft.card);
   const { put } = manual;
-  // A draft's pictures go with it — put, dropped, or the dialog left: none waits in the store.
-  useEffect(() => () => dropPictures(draft.id), [draft.id]);
   const putDone = useEffectEvent(() => {
-    setDraft(freshDraft());
+    setDraft(freshDraft);
     onOpenChange(false);
     onPut?.();
   });
@@ -203,7 +247,7 @@ export function NewBoardTaskDialog({
   };
   const cancel = () => {
     if (putting) return;
-    setDraft(freshDraft());
+    setDraft(freshDraft);
     onOpenChange(false);
   };
   const choice: ComposerTaskChoice =
@@ -280,7 +324,7 @@ export function NewBoardTaskDialog({
 /** Why the reader cannot put a task now: their right to is read, or is not theirs; `null`: they can. */
 function putWaits(mayPut: boolean | undefined): string | null {
   if (mayPut === true) return null;
-  return mayPut === false ? "Only developers here can put tasks." : "Checking your access…";
+  return mayPut === false ? "Only developers here can put tasks." : CHECKING_ACCESS;
 }
 
 /**
