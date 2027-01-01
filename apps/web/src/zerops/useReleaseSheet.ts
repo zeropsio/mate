@@ -121,6 +121,7 @@ import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqNavigation } from "~/zerops/useHqOffers";
+import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
@@ -439,8 +440,12 @@ export async function releaseValueRefused(
   return { kind: "failed", words: refusal.message ?? "Zerops did not take it" };
 }
 
+/** HQ answers a confirmed press by its tag alone: its deploys are read by their event. */
+const BY_EVENT: HqDeployAnswer = { jobs: [], note: null, planned: false };
+
 function answeredDeploys(press: ReviewPress) {
-  if (press.kind !== "done" || press.deploys === undefined) return undefined;
+  if (press.kind !== "done") return undefined;
+  if (press.deploys === undefined) return press.rollout === undefined ? undefined : BY_EVENT;
   const { jobs, note, planned } = press.deploys;
   return jobs.length > 0 || deployNoteSaid(note) !== undefined || planned === false
     ? press.deploys
@@ -448,10 +453,10 @@ function answeredDeploys(press: ReviewPress) {
 }
 
 function useReviewDeploys(press: ReviewPress) {
-  return useHandedOverAnswer(
-    answeredDeploys(press),
-    press.kind === "done" ? press.rollout : undefined,
-  );
+  const answered = answeredDeploys(press);
+  const followed = useHandedOverAnswer(answered, press.kind === "done" ? press.rollout : undefined);
+  const unplanned = answered === BY_EVENT && followed?.jobs.length === 0;
+  return followed === undefined || unplanned ? undefined : followed;
 }
 
 /**
