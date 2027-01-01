@@ -861,7 +861,9 @@ export function deriveConversationStructure(given: {
         ? spans.find((candidate) => candidate.openerIndex === index)
         : ((input.runCards !== undefined && card != null && input.runCards[card] !== undefined
             ? spanByTurnId.get(card)
-            : undefined) ?? ownerOf(index));
+            : undefined) ??
+          // No agent read it: it is no turn's, though an older turn's work may have ended after it.
+          (entry.message.stoppedUnread === undefined ? ownerOf(index) : undefined));
     } else {
       const turnId = turnIdOf(entry);
       span = turnId === null ? ownerOf(index) : spanByTurnId.get(turnId);

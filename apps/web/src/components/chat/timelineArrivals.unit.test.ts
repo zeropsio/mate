@@ -413,6 +413,42 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
     expect(`${each.line} ${each.why}`).not.toMatch(/reads it|next step|may not have/iu);
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | (entry.message.stoppedUnread === undefined ? ownerOf(index) : undefined) → ownerOf(index)
+it("CS-STOPPED-UNREAD-OLDERWORK: A message a Stop left unread stands by itself as not read though a command an older turn left running ended after it; breaks: it stands inside the older answer as sent during that work, with no Send again and no Take it back", () => {
+  const turn = (n: number) => TurnId.make(`thread-ada/r/${n}`);
+  const ran = (id: string, time: string, n: number): TimelineEntry => ({
+    id,
+    kind: "work",
+    createdAt: at(time),
+    entry: { id, createdAt: at(time), label: "Ran the build", tone: "tool", turnId: turn(n) },
+  });
+  const asked = (id: string, time: string, over: object): TimelineEntry => {
+    const entry = message(id, time);
+    return { ...entry, message: { ...(entry as { message: object }).message, ...over } } as never;
+  };
+  const timelineEntries = [
+    asked("first", "10:00", { turnId: turn(1) }),
+    ran("build", "10:01", 1),
+    asked("second", "10:02", { turnId: turn(2) }),
+    ran("essay", "10:03", 2),
+    asked("docs", "10:04", {
+      turnId: null,
+      stoppedUnread: { runId: turn(2), itemId: "thread-ada/r/2/i/4", waits: true },
+    }),
+    ran("build-ended", "10:05", 1),
+  ];
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries, false),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    runningTurnId: null,
+    timelineEntries,
+  });
+  expect(
+    rows.flatMap((row) => (row.kind === "message" && row.id === "docs" ? [row.receipt] : [])),
+  ).toEqual(["stopped"]);
+});
+
 // witness: apps/web/src/components/chat/timelineRows/reading.logic.ts |   if (!input.moved || input.loading || !input.towardTop || input.line === null) return false; →   if (input.loading || !input.towardTop || input.line === null) return false;
 it("CS-EARLIERREACHED: Scrolling up toward the line of earlier turns loads them by itself once it is within a screen above the view, once per move of the person's, never while a page is on its way and never on a scroll down; breaks: a page that lands leaving the line in sight asks for the next one by itself, and the conversation loads its whole history in a loop", () => {
   const view = { top: 100, bottom: 900 };
