@@ -228,6 +228,42 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | return !discarded || (leftByStop && run === null); → return !discarded;
+it("CM-LEFTPIECES: The plan of a stopped crew names the agreed pieces nobody had started, and none of them once another run is on, nor one the person dropped; breaks: the Mate tells its person that nothing is left", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "backend", "Page");
+  newTask(w, "backend", "Footer");
+  w.press({ _tag: "discard", taskId: w.task(3).id });
+  const later = () =>
+    crewPlanWords(
+      crewSnapshotOf(w.state, {
+        crews: [],
+        nowMs: w.now,
+        epoch: 1,
+        logins: {},
+        devHosts: {},
+        memory: {},
+        context: {},
+      }),
+    )
+      .split("\n")
+      .filter((line) => /^- Piece [23] /u.test(line));
+  w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
+  w.quiet();
+  const stopped = later();
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  expect([stopped, later()]).toEqual([
+    ["- Piece 2 “Page”: Backend, not started when its run stopped"],
+    [],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | : ["Calls refused in this run:", ...crewRefusedLines(engine.refused)]), → : []),
 it("CM-PLANCHECK: The Mate reads each builder's check and the calls refused in the run beside the plan; breaks: the Mate cannot say why a piece stopped, or changes a check it never saw", () => {
   const w = new CrewWorld();

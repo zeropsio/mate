@@ -417,8 +417,13 @@ export const crewPlanWords = (
             : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until a run starts: draw the crew run crew_card gives you, whose press starts it.`
           : `The run is ${phase.replaceAll("-", " ")}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
-    .filter((task) => !crewPieceRead(task).discarded)
+    .filter((task) => {
+      const { discarded, leftByStop } = crewPieceRead(task);
+      return !discarded || (leftByStop && run === null);
+    })
     .map((task) => {
+      if (crewPieceRead(task).leftByStop)
+        return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, not started when its run stopped`;
       const waits = task.dependsOn
         .map((id) => byId.get(id))
         .filter((dependency) => dependency !== undefined)
