@@ -12,6 +12,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { useKeptOpen, useKeptPlace } from "../chat/keptOpens";
+import { useCalmLine } from "../chat/useCalmLine";
 import { Swap } from "../Swap";
 import { Button } from "../ui/button";
 import { Dot } from "../ui/dot";
@@ -112,7 +113,9 @@ export function CrewRowLine({
     | { readonly press: CrewCardPress; readonly onPress: CrewCardActions["onPress"] }
     | undefined;
 }) {
-  const { piece, rests, says, time, title, works } = row;
+  const { piece, rests, time, title, works } = row;
+  // Its steps come several in a second at times: one stands long enough to be read.
+  const says = useCalmLine(row.says, row.says ?? "", !works);
   const over = piece !== null && (piece.done || piece.dropped);
   const why = stop === undefined ? null : (piece?.words ?? stop.press.about ?? null);
   const body = (

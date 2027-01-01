@@ -33,6 +33,7 @@ import {
   ProviderUserInputAnswers,
   RuntimeMode,
   ThreadLease,
+  ThreadLiveStep,
   UserInputAttachments,
   ProviderApprovalOption,
 } from "./orchestration.ts";
@@ -1540,6 +1541,12 @@ export const ConversationRow = Schema.Struct({
    * archived though nobody holds it. Absent while it is not, and from an older server.
    */
   archived: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * What a crewmate's run on is on this moment, which its crew's rows say beside its piece: the call
+   * it makes, or thinking between two. On a crewmate's row alone, while its run is on; absent on any
+   * other, and from an older server.
+   */
+  liveStep: ForwardCompatibleOptional(ThreadLiveStep),
 });
 export type ConversationRow = typeof ConversationRow.Type;
 

@@ -89,6 +89,8 @@ interface ViewCall {
   readonly step: string;
   readonly tool: string;
   readonly words: string | null;
+  /** The facts its row shows (`callFields.shows`). */
+  readonly shows?: Readonly<Record<string, unknown>>;
   readonly at: number;
 }
 
@@ -638,7 +640,13 @@ export const readConversationView = (conversationId: ConversationId) =>
       lastAgent: yield* textOf(yield* item({ kind: "note", open: false, by: "mate" })),
       liveCall:
         callBody?.kind === "call" && call !== undefined
-          ? { step: callBody.step, tool: callBody.tool.name, words: callBody.words, at: call.at }
+          ? {
+              step: callBody.step,
+              tool: callBody.tool.name,
+              words: callBody.words,
+              ...(callBody.shows === undefined ? {} : { shows: callBody.shows }),
+              at: call.at,
+            }
           : null,
       background: alive.length === 0 ? null : named.length === 0 ? "monitoring" : "working",
       ...(named.length === 0 ? {} : { work: named }),

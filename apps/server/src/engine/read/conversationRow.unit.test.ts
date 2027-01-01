@@ -200,6 +200,64 @@ it("RS5: A row's snippet is the agent's latest words with their credentials mask
   expect(masked).not.toContain(token);
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts |     ...(liveStep === undefined ? {} : { liveStep }), →     ...(liveStep === undefined ? {} : {}),
+it("RS-CREWSTEP: A crewmate's row says what its run on does this moment: the call it makes, by its tool and the file, search or command it names with credentials masked, or thinking between two; no row of the person's own conversations says it, nor one with no run on; breaks: a crew's card says for an hour that five of it are building and nothing of what they do", () => {
+  const at = "1970-01-01T00:00:00.300Z";
+  const crewmate = {
+    instanceId: "claudeAgent",
+    driver: "claudeAgent",
+    model: "m1",
+    profile: { kind: "crewmate", id: "pip", name: "Pip" },
+  } as const;
+  const edits = {
+    step: "edit",
+    tool: "Edit",
+    words: null,
+    shows: { toolName: "Edit", input: { file_path: "src/swing.ts", old_string: "a" } },
+    at: 300,
+  };
+  const step = (patch: Partial<ConversationView>) =>
+    conversationRowOf(view(patch), revision).liveStep;
+  const on = { agent: crewmate, activeRun: run(1) };
+  expect([
+    step({ ...on, liveCall: edits }),
+    step({
+      ...on,
+      liveCall: {
+        ...edits,
+        step: "command",
+        tool: "shell",
+        shows: { item: { command: `deploy ${token}` } },
+      },
+    }),
+    step({ ...on, liveCall: null })?.kind,
+    step({ activeRun: run(1), liveCall: edits }),
+    step({ agent: crewmate, activeRun: null, liveCall: null }),
+  ]).toEqual([
+    {
+      kind: "calls",
+      since: at,
+      calls: [
+        {
+          id: `${run(1).id}.call`,
+          activityKind: "tool.updated",
+          itemType: "file_change",
+          title: "Edit",
+          toolName: "Edit",
+          input: { file_path: "src/swing.ts" },
+          startedAt: at,
+        },
+      ],
+    },
+    expect.objectContaining({
+      calls: [expect.objectContaining({ command: expect.not.stringContaining(token) })],
+    }),
+    "thinking",
+    undefined,
+    undefined,
+  ]);
+});
+
 // witness: apps/server/src/engine/read/conversationRow.ts | snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))), → snippet: rowText(answer?.text),
 it("RS30: A conversation row quotes an answer as plain words before cutting it to fit", () => {
   const path = `/home/zerops/${"project/".repeat(40)}checkout.png`;

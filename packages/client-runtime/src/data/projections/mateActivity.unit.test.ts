@@ -218,6 +218,22 @@ it("PJ247: A Mate whose run a restart cut and left waiting for its person reads 
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     ...(row.liveStep === undefined ? {} : { liveStep: row.liveStep }), →     ...(row.liveStep === undefined ? {} : {}),
+it("PJ-CREWSTEP: A crewmate's conversation reads as on the step its engine row names while its run is on; breaks: the row of a crew's card that should say what a crewmate does says only that it works", () => {
+  const row: ConversationRow = {
+    ...engineRow,
+    runStatus: "running",
+    latestRun: { id: RunId.make("run"), end: null, endedAt: null, turnState: "running" },
+    liveStep: { kind: "thinking", since: startedAt },
+  };
+  const thread = overlayEngineRow(chat as unknown as OrchestrationThreadShell, row);
+  const activity = threadAgentActivity({ ...thread, environmentId }, undefined, {
+    nowMs: since,
+    liveStepWords: (step) => ({ words: step.kind }),
+  });
+  expect([activity.kind, activity.liveStep]).toEqual(["working", { words: "thinking" }]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |   if (turn.turnId === held.latestRunId) return ended(turn) > ended(held.latestTurn); →   if (turn.turnId === held.latestRunId) return false;
 it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run ended and its helpers work on reads as waiting on them while its own records still say the run is on; breaks: between the row and the records the menu row read the Mate's reply again, its clock restarted (Lux 12-12, event order: row before records)", () => {
   const onItsOwn: ConversationRow = {

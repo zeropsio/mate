@@ -2876,6 +2876,7 @@ export function overlayEngineRow(
     ...thread,
     runtimeMode,
     leases: row.leases ?? [],
+    ...(row.liveStep === undefined ? {} : { liveStep: row.liveStep }),
     ...(row.agent === null
       ? {}
       : {

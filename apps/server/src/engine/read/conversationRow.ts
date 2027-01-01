@@ -8,6 +8,7 @@
  * @module engine/read/conversationRow
  */
 import {
+  STEP_ITEM_KINDS,
   isCardAsk,
   type ItemTaskSource,
   isRefusedAttempt,
@@ -24,6 +25,8 @@ import {
 import { askQuestion } from "@t3tools/shared/askWords";
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
+
+import * as DateTime from "effect/DateTime";
 
 import { runStatusOf, turnStateOf } from "./runState.ts";
 
@@ -351,6 +354,75 @@ export const pauseOf = (view: ConversationView): ConversationRow["pause"] =>
         resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil,
       };
 
+/** How much of one fact of a call a row carries: its words are one short line. */
+const STEP_FACT_MAX = 300;
+
+/** How many files of a call a row names: its words name one, or how many. */
+const STEP_FILES_MAX = 8;
+
+/** What a call names as its target, under the keys a client phrases its step from (`ThreadLiveCall`). */
+const STEP_INPUTS = ["description", "file_path", "path", "pattern", "glob", "url", "query"];
+
+const stepFact = (value: unknown): string | undefined => {
+  const text = typeof value === "string" ? maskSecrets(value).trim().slice(0, STEP_FACT_MAX) : "";
+  return text === "" ? undefined : text;
+};
+
+const isFacts = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * What a crewmate does this moment (`ConversationRow.liveStep`), in the facts its card phrases a step
+ * from. A person's conversation says it in its own run's card, which its reader has open.
+ */
+const liveStepOf = ({
+  activeRun,
+  agent,
+  liveCall,
+}: ConversationView): ConversationRow["liveStep"] => {
+  if (agent?.profile.kind !== "crewmate" || activeRun?.state !== "running") return undefined;
+  const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
+  if (liveCall === null)
+    return { kind: "thinking", since: iso(activeRun.startedAt ?? activeRun.queuedAt) };
+  const { shows = {}, step, tool, words, at } = liveCall;
+  // An agent that wraps its call in an item (Codex) has the same facts one level down.
+  const wrapped = isFacts(shows.item) ? shows.item : {};
+  const given = [wrapped.input, shows.input].reduce(
+    (facts: Readonly<Record<string, unknown>>, each) =>
+      isFacts(each) ? { ...facts, ...each } : facts,
+    {},
+  );
+  const input = Object.fromEntries(
+    STEP_INPUTS.flatMap((key) => {
+      const fact = stepFact(given[key]);
+      return fact === undefined ? [] : [[key, fact] as const];
+    }),
+  );
+  const command = stepFact(shows.command ?? wrapped.command);
+  const changes = shows.changes ?? wrapped.changes;
+  const files = (Array.isArray(changes) ? changes : []).flatMap((change: unknown) => {
+    const file = isFacts(change) ? stepFact(change.path) : undefined;
+    return file === undefined ? [] : [file];
+  });
+  return {
+    kind: "calls",
+    since: iso(at),
+    calls: [
+      {
+        id: `${activeRun.id}.call`,
+        activityKind: "tool.updated",
+        itemType: STEP_ITEM_KINDS[step] ?? "dynamic_tool_call",
+        title: stepFact(words) ?? tool,
+        toolName: tool,
+        ...(command === undefined ? {} : { command }),
+        ...(Object.keys(input).length === 0 ? {} : { input }),
+        ...(files.length === 0 ? {} : { files: files.slice(0, STEP_FILES_MAX) }),
+        startedAt: iso(at),
+      },
+    ],
+  };
+};
+
 /** The menu row of a conversation, at the revision its environment and epoch give it. */
 export const conversationRowOf = (
   view: ConversationView,
@@ -364,6 +436,7 @@ export const conversationRowOf = (
   const said = view.latestAsk;
   const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
+  const liveStep = liveStepOf(view);
   return {
     conversationId: view.conversationId,
     agent: view.agent,
@@ -408,5 +481,6 @@ export const conversationRowOf = (
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
     ...(view.leases.length === 0 ? {} : { leases: view.leases }),
     ...(view.archived ? { archived: true as const } : {}),
+    ...(liveStep === undefined ? {} : { liveStep }),
   };
 };
