@@ -62,7 +62,7 @@ export type HqOperationStanding =
 const NONE: HqOperationStanding = { kind: "none" };
 
 /** Whether HQ still holds the target for it: it runs, or waits for a person. */
-export const standsOpen = (standing: HqOperationStanding | undefined): boolean =>
+export const operationStandsOpen = (standing: HqOperationStanding | undefined): boolean =>
   standing?.kind === "going" || standing?.kind === "waiting";
 
 /** How the operation of `kind` that HQ shows on a target stands, for the person HQ read it for. */

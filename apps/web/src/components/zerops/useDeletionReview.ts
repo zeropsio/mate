@@ -9,8 +9,8 @@ import {
   deletionHoldPasses,
   deletionReviewFor,
   deletionUnanswered,
-  type DeletionProject,
   type DeletionReview,
+  type RecordedSteps,
 } from "./deletion.logic";
 
 /** How soon HQ is asked again about a hold that passes. */
@@ -25,7 +25,7 @@ export function useDeletionReview(
   appId: string,
   form: string | undefined,
   facts: string,
-  recorded: DeletionProject["steps"],
+  recorded: RecordedSteps | undefined,
 ) {
   const api = useOfficialHq()?.api;
   const [held, setHeld] = useState<DeletionReview>();

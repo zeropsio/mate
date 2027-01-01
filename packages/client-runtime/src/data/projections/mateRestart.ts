@@ -13,7 +13,7 @@ import type { Projection } from "../store.ts";
 import { containerFailed } from "../../zerops/platformStatus.ts";
 import { hqWritesAway } from "./hqLink.ts";
 import { placedMate, projectContainers } from "./mate/mateContainers.ts";
-import { hqOperationOf, standsOpen, type HqOperationStanding } from "./hqOperation.ts";
+import { hqOperationOf, operationStandsOpen, type HqOperationStanding } from "./hqOperation.ts";
 import { mateProjectChangeOf } from "./mateProjectChange.ts";
 
 const MATE_RESTART = "mate_restart";
@@ -29,8 +29,8 @@ export function mateRestartOf(project: {
 
 /** Whether HQ has the Mate's computer in hand, so nothing else may start it again. */
 export const hqHoldsRestart = (operation: HqOperation | undefined): boolean =>
-  standsOpen(mateRestartOf({ hq: { operation } })) ||
-  standsOpen(mateProjectChangeOf(operation)?.standing);
+  operationStandsOpen(mateRestartOf({ hq: { operation } })) ||
+  operationStandsOpen(mateProjectChangeOf(operation)?.standing);
 
 /**
  * Whether HQ is known to hold no Mate for the project, so its restart goes to Zerops past

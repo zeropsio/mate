@@ -344,6 +344,16 @@ export function applicationHoldings(
   };
 }
 
+/** What a recorded deletion was to take, step by step (`DeletionProject.steps`). */
+export type RecordedSteps = ReadonlyArray<{
+  readonly part: string;
+  readonly state?: string;
+  readonly projectId?: string | undefined;
+  readonly deleteRepos?: ReadonlyArray<string> | undefined;
+  readonly deleteEnvironments?: ReadonlyArray<string> | undefined;
+  readonly nothingStays?: boolean | undefined;
+}>;
+
 /** The deletion as the person reviews it: what they set, and HQ's plan of exactly that. */
 export interface DeletionReview {
   /** The form it belongs to: another project's, or the one after a failed deletion, starts anew. */
@@ -365,7 +375,7 @@ export interface DeletionReview {
   readonly slid: Readonly<Record<string, string>>;
   readonly projectName: string;
   /** What the deletion that stopped was to do, until HQ's first plan says it as choices. */
-  readonly recorded?: DeletionProject["steps"] | undefined;
+  readonly recorded?: RecordedSteps | undefined;
 }
 
 /** The review the page holds now: the same one, asked again where the project's facts changed. */
@@ -374,7 +384,7 @@ export function deletionReviewFor(
   form: string,
   facts: string,
   /** The steps of the deletion that stopped, where this form asks for it again. */
-  recorded?: DeletionProject["steps"],
+  recorded?: RecordedSteps,
 ): DeletionReview {
   if (held === undefined || held.form !== form)
     return {
@@ -410,10 +420,7 @@ const CODE_PARTS: ReadonlySet<string> = new Set(["repo", "environment"]);
  * The choices of a deletion that stopped, over what HQ offers now: a project it named goes or is
  * let go as it was to, and everything it did not name stays.
  */
-function choicesAgain(
-  plan: HqDeletionPlan,
-  steps: NonNullable<DeletionProject["steps"]>,
-): ReadonlyArray<HqDeletionChoice> {
+function choicesAgain(plan: HqDeletionPlan, steps: RecordedSteps): ReadonlyArray<HqDeletionChoice> {
   const code = steps.find(({ part }) => part === "code");
   return plan.parts.flatMap(({ part, id, may }): ReadonlyArray<HqDeletionChoice> => {
     if (id === undefined) return [];

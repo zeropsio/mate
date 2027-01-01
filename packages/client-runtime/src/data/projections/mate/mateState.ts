@@ -26,7 +26,7 @@ import type { MateVisibility } from "../../../zerops/mateAccess.ts";
 import { hasMate, PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 import { readZeropsMembership } from "../../../zerops/groups.ts";
 import { projectPress, type ProjectPress } from "../../../zerops/hq/projectPress.ts";
-import { standsOpen } from "../hqOperation.ts";
+import { operationStandsOpen } from "../hqOperation.ts";
 import { mateProjectChangeOf } from "../mateProjectChange.ts";
 import { hqHoldsRestart, mateRestartOf } from "../mateRestart.ts";
 import type { HqVerb, MateState, MateStopStanding, MateVerbs } from "./index.ts";
@@ -276,9 +276,9 @@ export function mateState(facts: MateFacts): MateState {
   const operation = candidate.project.hq?.operation;
   const restart = mateRestartOf(candidate.project);
   const turning =
-    standsOpen(restart) ||
+    operationStandsOpen(restart) ||
     (operation?.kind === "mate_stop" &&
-      standsOpen(mateProjectChangeOf(operation)?.standing) &&
+      operationStandsOpen(mateProjectChangeOf(operation)?.standing) &&
       power.word !== "stopped");
   return state("verbs", {
     start:
