@@ -70,6 +70,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/mateUpdateDatabase.unit.test.ts": [],
   "apps/server/src/zerops/zeropsApi.unit.test.ts": ["apps/server/src/**/*.{ts,tsx}"],
   "apps/server/src/zerops/zcp/zcpPictures.unit.test.ts": [],
+  "apps/server/src/zerops/zeropsTasks.unit.test.ts": [],
   "apps/server/src/zerops/zcp/zcpStatus.unit.test.ts": [],
   "apps/web/src/lib/packAssets.unit.test.ts": [],
   "apps/web/src/styles/foundation.unit.test.ts": [
