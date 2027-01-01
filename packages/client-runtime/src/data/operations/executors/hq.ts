@@ -86,6 +86,7 @@ type FlowWrites = Pick<
 /** The writes HQ executes, as its client sends them. */
 export type HqWrites = Pick<
   HqApi,
+  | "settlePress"
   | "answerKeptGit"
   | "createBirth"
   | "continueOperation"
@@ -447,7 +448,7 @@ function changePress(
   }
 }
 
-function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAcceptance {
+function faultOf(cause: unknown, keepCode = false): SubmissionFault {
   const message = failureWords(cause, String(cause));
   if (!(cause instanceof HqError) || cause.kind === "uncertain")
     return { outcome: "uncertain-acceptance", message };
@@ -459,6 +460,10 @@ function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAccep
       ...(cause.change === undefined ? {} : { change: cause.change }),
       ...(cause.recipe === undefined ? {} : { recipe: cause.recipe }),
       ...(keepCode ? { code: cause.reason ?? cause.code } : {}),
+      ...(cause.status === 410 && cause.code === "never_arrived" && cause.reason === "never_arrived"
+        ? { closed: true as const }
+        : {}),
+      ...(cause.status === 409 && cause.reason !== "request_reused" ? { kept: true as const } : {}),
     };
   return { outcome: "transient", message };
 }
@@ -1105,9 +1110,24 @@ export function makeHqExecutor(ports: {
           }),
         });
       }),
+    settlePress: (press, signal) =>
+      Effect.tryPromise({
+        try: async () => {
+          const api = ports.apiOf(press.orgId);
+          if (!api || ports.active?.() === false) throw new Error(HQ_NOT_OPEN);
+          const answer = await api.settlePress(press.requestId, signal);
+          if (ports.apiOf(press.orgId) !== api || ports.active?.() === false)
+            throw new Error(HQ_NOT_OPEN);
+          return answer;
+        },
+        catch: (cause) =>
+          cause instanceof HqError && cause.status === 404
+            ? ("missing" as const)
+            : ("retry" as const),
+      }),
     isCurrent: (intent) =>
       (!isHqGitTargetIntent(intent) || gitCurrent(intent)) && ports.active?.() !== false,
-    submit: (requestId, intent: OperationIntent) =>
+    submit: (requestId, intent: OperationIntent, canSend) =>
       Effect.gen(function* () {
         if ("orgId" in intent) {
           const refusal = hqWriteRefusal(intent.orgId);
@@ -1130,6 +1150,8 @@ export function makeHqExecutor(ports: {
             ports.store === undefined ? null : yield* declaredCore(ports.store, intent.orgId);
           if (core === null || !supportsHqCore(core))
             return yield* Effect.fail(HQ_PROTOCOL_MISMATCH);
+          if (canSend?.() === false || ports.apiOf(intent.orgId) !== api)
+            return yield* Effect.fail<StreamFault>({ outcome: "transient", message: HQ_NOT_OPEN });
           return yield* changePress(requestId, api, intent);
         }
         if (FLOW_KINDS.has(intent.kind)) {

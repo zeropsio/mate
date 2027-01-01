@@ -43,7 +43,10 @@ import * as Schema from "effect/Schema";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
-import { committedReached, hqDeliveryKey } from "./committed.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppWorkScope } from "../families/hqAppWork.ts";
+import type { SavedPress } from "./kind.ts";
+import { committedReached, type Committed, hqDeliveryKey } from "./committed.ts";
 import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { knownAppChanges } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
@@ -379,6 +382,33 @@ const CHANGE_PRESS_KINDS = [
   "close-reviewed-change",
 ] as const;
 
+export const savedPress = Schema.Struct({
+  requestId: Schema.String.check(
+    Schema.isPattern(/^[^\0]{1,256}$/u),
+    Schema.makeFilter((id) => id.isWellFormed() && id !== "." && id !== ".."),
+  ),
+  orgId: Schema.NonEmptyString,
+  kind: Schema.Literals(CHANGE_PRESS_KINDS),
+  link: Schema.Struct({
+    appId: Schema.NonEmptyString,
+    number: Schema.Int.check(Schema.isGreaterThan(0)),
+  }),
+  sentAt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  withNote: Schema.optionalKey(Schema.Literal(true)),
+});
+
+function changePressKey(intent: ChangePressIntent, requestId: string, sentAt: number): SavedPress {
+  const { orgId, kind, link } = intent;
+  const saved = {
+    requestId,
+    orgId,
+    kind,
+    link: { appId: link.appId, number: link.number },
+    sentAt,
+  };
+  return "note" in intent && intent.note ? { ...saved, withNote: true } : saved;
+}
+
 type ChangePressKind = (typeof CHANGE_PRESS_KINDS)[number];
 export type ChangePressIntent = IntentOf<ChangePressKind>;
 export const isChangePress = (intent: { readonly kind: string }): intent is ChangePressIntent =>
@@ -399,12 +429,23 @@ function changeWorkReflected(
   receipt: OperationReceipt,
 ): boolean {
   if (receipt.acceptance.kind !== "accepted") return false;
+  return changePressDrawn(read, intent, receipt.acceptance.committed ?? []);
+}
+
+export function changePressDrawn(
+  read: ProjectionReads,
+  intent: ChangePressTarget,
+  committed: Committed,
+): boolean {
   const { appId } = intent.link;
-  const followed = (receipt.acceptance.committed ?? []).filter(
+  const followed = committed.filter(
     ({ scope }) =>
       (scope.kind === "app-work" || scope.kind === "app-detail") &&
       scope.appId === appId &&
-      read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
+      (read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined ||
+        read.demanded(
+          (scope.kind === "app-work" ? hqAppWorkScope : hqAppDetailScope)(intent.orgId, appId),
+        )),
   );
   return committedReached(read, intent.orgId, followed);
 }
@@ -413,6 +454,7 @@ const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKi
   kind,
   executor: "hq",
   replayByRequestId: true,
+  keptPress: changePressKey,
   ...(kind === "merge-reviewed-change"
     ? { reflected: () => false, observedIn: mergeObservedIn, settledBy: mergeSettled }
     : { reflected: changeWorkReflected, endsReflected: true as const }),

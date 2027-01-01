@@ -1059,6 +1059,11 @@ export function PressAnswer({
     >
       {said.failed ? <Dot tone="danger" /> : null}
       <span>{said.line}</span>
+      {said.onAskAgain === undefined ? null : (
+        <Button onClick={said.onAskAgain} size="xs" variant="secondary">
+          Try again
+        </Button>
+      )}
     </Text>
   );
 }
@@ -1231,8 +1236,11 @@ function OpenCard({
   // Where it last ran stands while its room leaves.
   const { links, last: place } = useWhereItRuns(model);
   const seated = !leads && (model.press !== undefined || presses.length > 0);
-  // Too long for the card's one line, an answer stands whole under its presses.
-  const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
+  // Too long for the card's one line, or with a press of its own, an answer stands whole under its presses.
+  const longAnswer =
+    !leads &&
+    pressSaid !== undefined &&
+    (pressSaid.line.length > LINE_HOLDS || pressSaid.onAskAgain !== undefined);
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
   const { mergeNow } = model;
   // Before the crew has the task, what its press started stands where the press stood; after, its row.

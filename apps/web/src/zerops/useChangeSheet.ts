@@ -197,7 +197,7 @@ export function useChangeSheetRead(target: ChangeSheetTarget, initialVersion: nu
   const link = { appId: target.groupId, number: target.number };
   const review = useChangeReviewRead(link, version, undefined, repo);
   const { read, readAgain, openChanges } = review;
-  const operation = useChangeReviewPress(read);
+  const operation = useChangeReviewPress(link, read);
   const reread = operation.reread;
   const select = (next: number | undefined) => {
     if (operation.changing) return;
@@ -633,7 +633,9 @@ export function useChangeAskPress(
   /** Why it cannot be sent now: HQ's link, no longer offered, or HQ's reason; pressed, it says so. */
   readonly held: string | undefined;
   /** What came of the last press here, until the next one. */
-  readonly said: ReturnType<typeof changePressSaid> | undefined;
+  readonly said:
+    | (ReturnType<typeof changePressSaid> & { readonly onAskAgain?: (() => void) | undefined })
+    | undefined;
   readonly press: () => void;
 } {
   const { pressRead: read, readAfresh } = useChangeReviewRead(link);
@@ -643,14 +645,17 @@ export function useChangeAskPress(
     const current = work === undefined ? read.detail.change : { ...read.detail.change, work };
     return changeReviewActions(current, changeReviewLook(current, undefined));
   }, [read, work]);
-  const operation = useChangeReviewPress(read, { offers, readAfresh });
+  const operation = useChangeReviewPress(link, read, { offers, readAfresh, ask: true });
   const presses = useMemo(() => (press === "review" ? [] : [press]), [press]);
   const state = operation.stateOfAct(presses);
   return {
     ready: state.kind === "ready" || state.kind === "awaits-record",
     pending: state.kind === "on-its-way",
     held: state.kind === "held" ? state.why : undefined,
-    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
+    said:
+      operation.outcome === undefined
+        ? undefined
+        : { ...changePressSaid(operation.outcome), onAskAgain: operation.askHqAgain },
     press: () => operation.act(presses),
   };
 }

@@ -5,6 +5,8 @@ export default {
   states: [
     { id: "ready", label: "Ready: Accept, and Merge for who may merge" },
     { id: "ready-no-merge", label: "Ready for who may not merge: Accept only" },
+    { id: "press-checking", label: "A press lost its answer: Mate asks HQ what happened" },
+    { id: "press-unanswered", label: "A press with no answer: Try again asks once more" },
     { id: "ready-long-name", label: "Ready, a long Mate name: Ask to change on its own line" },
     {
       id: "crew-draft",

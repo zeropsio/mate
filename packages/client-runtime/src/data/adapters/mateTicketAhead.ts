@@ -1,3 +1,4 @@
+import { hqRequest } from "../../zerops/hq/request.ts";
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
 /**
  * The Mate's ticket of the conversation a signed-in reload opens, asked for while the app's code
@@ -153,11 +154,14 @@ export function makeMateTicketAhead(
     opened = { url, madeAtMs: host.nowMs(), made: host.openSocket(url) };
   };
   const answer = host
-    .fetch(`${address}/api/mates/${encodeURIComponent(projectId)}/ticket`, {
-      method: "POST",
-      headers: { Accept: "application/json", Authorization: `Bearer ${held.session}` },
-      signal: asking.signal,
-    })
+    .fetch(
+      `${address}/api/mates/${encodeURIComponent(projectId)}/ticket`,
+      hqRequest({
+        method: "POST",
+        headers: { Accept: "application/json", Authorization: `Bearer ${held.session}` },
+        signal: asking.signal,
+      }),
+    )
     // A refusal or a failure is the client's own request's to hear: it asks again.
     .then(
       async (response) => {

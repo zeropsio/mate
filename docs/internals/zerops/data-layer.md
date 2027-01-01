@@ -586,7 +586,11 @@ service's restart in the display states of `zerops/underway.ts` from Zerops' pro
 person sees one restart; the pressing tab's operation speaks only until its process is read, by its
 handles and never a clock, and keeps a refusal's words. A further owner's record gets an adapter there.
 
-Resolve a lost answer by its original request identity, handle or uniquely attributable owner
+A converted change press (`keptPress`) is saved in the browser under its request ID before it leaves.
+Its lost answer is asked for with `settlePress`, ten seconds after the first send at the earliest, also
+after a reload, and never sent as another press.
+
+Resolve any other lost answer by its original request identity or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A write its owner answers again
 under the same id (`replayByRequestId`: HQ's starts, change presses, releases, Run again) is sent
 again by the coordinator itself for up to a minute; the person is told it isn't confirmed only after that. A disappearing process or an

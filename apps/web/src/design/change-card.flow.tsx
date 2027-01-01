@@ -15,6 +15,8 @@ import {
   ChangeOnCanvas,
 } from "~/components/zerops/designs/review/ChangeOnCanvas";
 import { ReviewCanvas } from "~/components/zerops/designs/review/ReviewCanvas";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
+import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
@@ -59,6 +61,8 @@ interface CardState {
   readonly picked?: boolean;
   /** Its presses cannot be sent yet: HQ's record of it is still read. */
   readonly held?: boolean;
+  /** What its last press came to, where it says something. */
+  readonly said?: ChangeCardProps["said"];
   /** Its title, where it is not the usual one. */
   readonly title?: string;
   /** Ask pressed, the composer under it aimed at the change. */
@@ -305,9 +309,16 @@ function cardProps({
   picked = false,
   held = false,
   title = TITLE,
+  said,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
-    standingOf: held ? () => ({ held: "Reconnecting…" }) : undefined,
+    said,
+    // Its last press waits for HQ's answer: every act of the change waits with it.
+    standingOf: held
+      ? () => ({ held: "Reconnecting…" })
+      : said === undefined
+        ? undefined
+        : () => "waits",
     facts: given,
     knownBy: making?.knownBy,
     pictures: making?.pictures,
@@ -506,6 +517,14 @@ export default defineFlow(states, {
     ready: { process: ready },
     "ready-no-merge": {
       process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
+    },
+    "press-checking": {
+      process: ready,
+      said: { line: CHANGE_PRESS_WORDS.checking, failed: false },
+    },
+    "press-unanswered": {
+      process: ready,
+      said: { line: HQ_UNFOLLOWED, failed: true, onAskAgain: nothing },
     },
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": {

@@ -160,7 +160,7 @@ it.effect("OP2: A request id cannot be reused to act on another Mate", () =>
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | onSuccess: (answer) => admit(answer, requestId), → onSuccess: (answer) => admit("outcome" in answer ? { ...answer, handles: [answer.operationId] } : answer, requestId),
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | receipt: { ...answer, requestId } → receipt: { ...answer, requestId, handles: [answer.operationId] }
 it.effect(
   "OP3: An accepted operation is reflected and then done only when its owner says it ended, never by a clock",
   () =>
@@ -223,13 +223,17 @@ it.effect(
                 submitted.push(id);
                 return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
               },
-              lookupHandle: () =>
-                Effect.fail({ outcome: "transient", message: "Zerops could not be reached." }),
             },
           });
           for (const id of before) processRow(store, id, "RUNNING", 1);
-          for (const handle of claimed)
-            yield* operations.resume(`held-${handle}`, RESTART, [handle]);
+          for (const handle of claimed) {
+            const requestId = `held-${handle}`;
+            store.dispatch({ kind: "operation-recorded", requestId, intent: RESTART });
+            store.dispatch({
+              kind: "operation-receipt",
+              receipt: { ...receipt(requestId), executor: "zerops", handles: [handle] },
+            });
+          }
           const requestId = yield* operations.submit(RESTART);
           for (const id of after) if (!before.includes(id)) processRow(store, id, "RUNNING", 1);
           yield* operations.retry(requestId);

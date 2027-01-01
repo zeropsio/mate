@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
+import { hqRequest } from "../../zerops/hq/request.ts";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { makePlatformSignals, type PageEvent } from "../../zerops/knowledge/signals.ts";
@@ -711,3 +712,78 @@ it.effect(
       expect(paths).toEqual(["?prepared=1", ""]);
     }),
 );
+
+// Written by hand from the settlement contract until the recorded answers arrive.
+const settlements = [
+  { became: "done", committed: [{ scope: { kind: "app-work", appId: "app" }, cursor: "12" }] },
+  { became: "done" },
+  { became: "refused", code: "conflict", reason: "revision_moved" },
+  { became: "refused", code: "conflict" },
+  { became: "never_arrived", code: "never_arrived", reason: "never_arrived" },
+];
+
+// witness: packages/shared/src/hqStream.ts | code === "never_arrived" && reason === "never_arrived" → code === "never_arrived"
+it("AD-SETTLE: A settlement keeps positions and safe refusal words and requires a complete closure", async () => {
+  const signal = new AbortController().signal;
+  for (const body of settlements) {
+    const requests: unknown[] = [];
+    const api = hqAnswering(200, body, (url, init) =>
+      requests.push([url, init?.method, init?.body]),
+    );
+    expect(await api.settlePress("a/b", signal)).toEqual(body);
+    expect(requests).toEqual([
+      ["https://hq.invalid/api/presses/settle", "POST", JSON.stringify({ requestId: "a/b" })],
+    ]);
+  }
+  for (const body of [
+    { became: "never_arrived", code: "never_arrived" },
+    { became: "later" },
+    { became: "done", committed: [{ scope: { kind: "navigation" }, cursor: "-1" }] },
+    { became: "refused" },
+  ])
+    await expect(hqAnswering(200, body).settlePress("id", signal)).rejects.toBeInstanceOf(HqError);
+  await expect(hqSending(200, '{"became":"done"').settlePress("id", signal)).rejects.toBeInstanceOf(
+    HqError,
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (response.ok) return answerOf(response, write); → if (response.ok || response.status === 404) return answerOf(response.status === 404 ? new Response(response.body) : response, write);
+it("AD-SETTLEOLD: A missing settlement route gives no outcome", async () => {
+  await expect(
+    hqAnswering(404, settlements.at(-1)).settlePress("id", new AbortController().signal),
+  ).rejects.toMatchObject({ status: 404 });
+});
+
+// witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(HQ_WIRE_NUMBER)); → headers.append("X-HQ-Wire", String(HQ_WIRE_NUMBER));
+it("AD-HQWIRE: Each ordinary HQ request says this build's number once across renewal, retry and upload", async () => {
+  const asks: RequestInit[] = [];
+  const api = makeHqApi({
+    address: "https://hq.invalid",
+    orgId: "org",
+    now: () => 0,
+    reloadRequired: () => {},
+    openSocket: () => {
+      throw new Error("No socket");
+    },
+    accessToken: async () => ({ token: "a", expiresAt: "2099-01-01T00:00:00Z" }),
+    fetch: async (url, init) => {
+      asks.push(init!);
+      if (url.endsWith("/door"))
+        return Response.json({ session: "s", expiresAt: "2099-01-01T00:00:00Z" });
+      if (asks.length === 3) return Response.json({ code: "session_required" }, { status: 401 });
+      return Response.json({ became: "done" });
+    },
+  });
+  const signal = new AbortController().signal;
+  await api.settlePress("1", signal);
+  await api.settlePress("2", signal);
+  await api.publishArtifact("app", { files: [] }).catch(() => undefined);
+  expect(asks.at(-1)?.body).toBeInstanceOf(FormData);
+  expect(asks.map((init) => new Headers(init.headers).get("X-HQ-Wire"))).toEqual(
+    Array(6).fill("17"),
+  );
+  expect(asks.every((init) => init.redirect === "error")).toBe(true);
+  expect(
+    new Headers(hqRequest({ headers: new Headers({ "x-hq-wire": "1" }) }).headers).get("X-HQ-Wire"),
+  ).toBe("17");
+});

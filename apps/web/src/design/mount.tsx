@@ -577,6 +577,9 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       compare: noAccountOperation,
     };
     registry.set(accountReadsAtom, account);
+    // A change's press is sent only while its organization's presses are observed.
+    // A drawing without a browser sends none.
+    if (typeof window !== "undefined") operations.observePresses(orgId, "https://hq.invalid");
     // Keep the binding through the routed state's first render, which can follow this turn.
     registry.mount(accountReadsAtom);
     registry.set(mateFeedReadsAtom, {

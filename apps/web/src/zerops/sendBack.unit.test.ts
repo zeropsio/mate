@@ -50,7 +50,7 @@ it("CDS-SENDBACK: A change goes back once HQ can be written to, again while HQ h
   expect(pressed).toBe(false);
 });
 
-// witness: apps/web/src/zerops/sendBack.ts | const OVER = new Set(["revision_moved", "draft_not_ready"]); → const OVER = new Set<string>();
+// witness: apps/web/src/zerops/sendBack.ts | draftMoved(progress.code) → false
 it("CDS-SENDBACKOVER: A change that moved on or was sent back already says nothing; breaks: a change sent back already is said to have failed", async () => {
   const said = [];
   for (const code of ["revision_moved", "draft_not_ready"])
@@ -110,4 +110,19 @@ it("CDS-SENDBACKOF: What a message keeps of the offer is the Send back of the re
   expect(sendBackOf(back, null)).toBeUndefined();
   const drop = { press: "drop", write: { kind: "close-reviewed-change", link, ...pin } } as const;
   expect(sendBackOf(drop, "org-1")).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/sendBack.ts | progress.stage !== "unsent" && receipt.kind !== "not-sent" → receipt.kind !== "retry" && receipt.kind !== "not-sent"
+it("CDS-SENDBACKLOST: A lost Send back cannot become another message or a new press", async () => {
+  let sends = 0;
+  await sendBackUntilAnswered({
+    open: () => sends < 2,
+    ready: () => true,
+    pause: async () => {},
+    press: async () => {
+      sends++;
+      return { progress: { stage: "uncertain", next: "ask-owner-again" } };
+    },
+  });
+  expect(sends).toBe(1);
 });

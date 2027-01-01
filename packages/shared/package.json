@@ -51,6 +51,10 @@
       "types": "./src/hqOperationFailure.ts",
       "import": "./src/hqOperationFailure.ts"
     },
+    "./hqWire": {
+      "types": "./src/hqWire.ts",
+      "import": "./src/hqWire.ts"
+    },
     "./hqStream": {
       "types": "./src/hqStream.ts",
       "import": "./src/hqStream.ts"

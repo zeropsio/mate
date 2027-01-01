@@ -1,3 +1,4 @@
+import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import {
   actState,
   operationEnd,
@@ -20,6 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
+  CHANGE_PRESS_WORDS,
   changePressAwaited,
   changePressOutcomeStands,
   changePressResolved,
@@ -32,10 +34,14 @@ import {
 import { changeEnding } from "@t3tools/client-runtime/zerops/work/workStep";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAccountDataOptional, useProjection } from "./accountData";
-import { useAccountOperationsOptional, type ChangePressed } from "./accountOperations";
+import {
+  HQ_UNFOLLOWED,
+  useAccountOperationsOptional,
+  type ChangePressed,
+} from "./accountOperations";
 import { sendBackAnswer } from "./sendBack";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
@@ -51,6 +57,7 @@ type WritePress = ReviewWriteAction["press"];
  * record of the change can lag behind: the writes that record offers now, and a fresh read of it.
  */
 export interface ChangePressesDrawn {
+  readonly ask?: true;
   readonly offers: ReadonlyArray<ReviewAction> | undefined;
   readonly readAfresh: (options: ReadAfreshOptions) => Promise<ReadAfresh>;
 }
@@ -70,7 +77,11 @@ export interface ChangePressesDrawn {
  * the record offers it, made on a record still read it shows on its way and goes once the record
  * is read again (`changePressAwaited`), held it says why.
  */
-export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePressesDrawn) {
+export function useChangeReviewPress(
+  link: ChangeLink,
+  read: HqChangeMetadata,
+  drawn?: ChangePressesDrawn,
+) {
   const operations = useAccountOperationsOptional();
   // HQ's stream lost: a write now would be answered at once, unsent, so the press waits for it.
   const hqAway = useAtomValue(shownHqNavigationAtom, (read) => read.writesHeld);
@@ -105,16 +116,35 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const lastPress = useAtomValue(
     useMemo(
       () =>
-        operations === null || orgId == null || change === undefined
+        operations === null || orgId == null
           ? NO_PRESS
           : operations.lastChangePressOf({
               orgId,
-              link: { appId: change.appId, number: change.number },
+              link: { appId: link.appId, number: link.number },
             }),
-      [change?.appId, change?.number, operations, orgId],
+      [link.appId, link.number, operations, orgId],
     ),
   );
-  const elsewhereId = request === null ? (lastPress?.requestId ?? null) : null;
+  const view = lastPress?.view;
+  const recovered = lastPress?.recovered === true && lastPress.requestId === request?.id;
+  // A row hears the answer only to its own press: the change's card says the rest.
+  const asked = request !== null;
+  useLayoutEffect(() => {
+    if (!operations || !orgId || !change || (drawn?.ask && !asked)) return;
+    return operations.onPressAnswer(
+      { orgId, link: { appId: change.appId, number: change.number } },
+      (line) => {
+        setLast({ outcome: { kind: "answer", line }, press: undefined });
+      },
+    );
+  }, [operations, orgId, change?.appId, change?.number, drawn?.ask, asked]);
+  useEffect(() => {
+    if (!recovered) return;
+    sending.current = false;
+    setRequest(null);
+  }, [recovered]);
+  const elsewhereId =
+    request === null && !lastPress?.recovered ? (lastPress?.requestId ?? null) : null;
   const elsewhereMerges = lastPress?.kind === "merge-reviewed-change";
   const elsewhereProgress = useProjection(operationProgress, elsewhereId, UNPRESSED);
   const elsewhereMerge = useProjection(
@@ -153,7 +183,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   );
   const receipt =
     request === null || merging ? null : changeReviewReceipt(progress, end?.stage === "unobserved");
-  const answer = receipt?.kind;
+  const answer = recovered ? undefined : receipt?.kind;
   const answerReason = receipt !== null && "reason" in receipt ? receipt.reason : undefined;
   const pressed = request?.action.press;
   // HQ's last word on a press ends it: refused, moved under it, or never answered. The press is
@@ -181,7 +211,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   // A Merge's own attempt ended: merged, Merge runs in place until the change's record, read
   // again, holds it (the sheet draws that record, which lags HQ's merge by a read); otherwise what
   // it came to (`mergeAttemptOutcome`).
-  const mergeStage = merging ? merge.stage : undefined;
+  const mergeStage = merging && !recovered ? merge.stage : undefined;
   const mergeSaid = merging ? mergeAttemptOutcome(merge) : undefined;
   useEffect(() => {
     if (!merging || mergeStage === undefined || mergeStage === "working") return;
@@ -251,7 +281,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   // a press HQ may not have received stands free for its own act, so pressing it again asks again.
   const sent: ChangePressesSent = {
     sent: request === null ? null : { press: request.action.press, askAgain: answer === "retry" },
-    elsewhere: pressedElsewhere,
+    elsewhere: pressedElsewhere || view !== undefined,
     settling: starting || readingFrom !== undefined || awaiting !== null,
   };
   const connected = operations !== null && orgId != null;
@@ -270,12 +300,13 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       (action): action is ReviewWriteAction => "write" in action && presses.includes(action.press),
     );
 
-  // A press whose answer was lost, once the record shows where the change stands
-  // (`changePressResolved`): it is over, and the acts the record offers are free.
+  // A changed offer can hide a warning. Only the receipt frees a saved press.
   const unconfirmed =
     answer === "retry" ? pressed : last?.outcome.kind === "unanswered" ? last.press : undefined;
   const resolved =
-    unconfirmed !== undefined && changePressResolved(read, offerAmong([unconfirmed]) !== undefined);
+    view === undefined &&
+    unconfirmed !== undefined &&
+    changePressResolved(read, offerAmong([unconfirmed]) !== undefined);
   useEffect(() => {
     if (!resolved) return;
     sending.current = false;
@@ -304,7 +335,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
 
   // Sends one write; `sending` only holds a second press in the frame before the first one draws.
   const send = async (next: ReviewWriteAction) => {
-    if (operations === null || orgId == null || sending.current) return;
+    if (operations === null || orgId == null || sending.current || view !== undefined) return;
     sending.current = true;
     if (next.press === "merge") {
       const intent = { ...next.write, orgId };
@@ -419,12 +450,21 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const hold = changePressState(read, { connected, hqAway, underWay: false, offered: true });
   const lastOffered = last?.press !== undefined && offerAmong([last.press]) !== undefined;
   const outcome: ChangePressOutcome | undefined =
-    last !== undefined && changePressOutcomeStands(last.outcome, hold, lastOffered)
-      ? last.outcome
-      : answer === "retry"
-        ? { kind: "unanswered", reason: answerReason }
-        : undefined;
+    view === "checking"
+      ? { kind: "checking", line: CHANGE_PRESS_WORDS.checking }
+      : view === "unavailable"
+        ? { kind: "answer", line: HQ_UNFOLLOWED }
+        : last !== undefined && changePressOutcomeStands(last.outcome, hold, lastOffered)
+          ? last.outcome
+          : answer === "retry"
+            ? { kind: "unanswered", reason: answerReason }
+            : undefined;
   const moved = last?.outcome.kind === "moved";
+  // Every act of the change waits on HQ's answer, so the person can ask for it now.
+  const askHqAgain =
+    view === "unavailable" && operations && lastPress
+      ? () => void operations.askAgain(lastPress.requestId)
+      : undefined;
 
   return {
     acknowledged,
@@ -461,6 +501,8 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       (last?.outcome.kind === "moved" || last?.outcome.kind === "unanswered" || read.unavailable)
         ? () => setReadingFrom(read.generation)
         : undefined,
-    retry: answer === "retry" && !starting ? retry : undefined,
+    askHqAgain,
+    retry:
+      askHqAgain !== undefined ? askHqAgain : answer === "retry" && !starting ? retry : undefined,
   };
 }

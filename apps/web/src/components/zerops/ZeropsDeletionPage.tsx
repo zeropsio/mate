@@ -31,6 +31,7 @@ import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMatesListingSettled } from "~/zerops/fixMates";
+import { refusedStart } from "~/zerops/pressAttempt";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
@@ -605,6 +606,11 @@ export function ZeropsDeletionPageContainer({
   }, [acceptedReview, appId, deletion.kind, navigate, orgId, structure]);
   const submit = (intent: Parameters<typeof operations.submit>[0]) =>
     operations.submit(intent).then(({ requestId, progress, evidence }) => {
+      if (
+        (intent.kind === "start-app-deletion" || intent.kind === "start-mate-deletion") &&
+        refusedStart(progress, intent.id, startId.current?.start.id)
+      )
+        startId.current = null;
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
       return requestId;

@@ -1,6 +1,12 @@
+import { publicKey } from "../../zerops/hq/browserKey.ts";
+import { endIssuedSession } from "./issuedSessions.ts";
+import { makeMateTicketAhead } from "./mateTicketAhead.ts";
 import { expect, it } from "vite-plus/test";
 
 import {
+  openHqStreamAhead,
+  hqStreamAhead,
+  releaseHqStreamAhead,
   applicationAhead,
   keptHqSession,
   keptOwner,
@@ -263,4 +269,87 @@ it("AD-APPAHEAD: An address that names an application says whose detail the page
   expect(applicationAhead({ getItem }, `/group/${app}/settings`, "v3")).toBe(app);
   expect(applicationAhead({ getItem }, `/change/${app}/r/1`, "v3")).toBe(app);
   expect(applicationAhead({ getItem }, "/zerops", "v3")).toBeNull();
+});
+
+// witness: packages/client-runtime/src/data/adapters/issuedSessions.ts | end.method === "DELETE" → end.method === "POST"
+it("AD-WIREBOUNDARY: The structure socket keeps its generation and a Mate logout receives no HQ header", () => {
+  const before = globalThis.fetch;
+  const wires: Array<string | null> = [];
+  try {
+    globalThis.fetch = async (_, init) => {
+      wires.push(new Headers(init?.headers).get("X-HQ-Wire"));
+      return new Response();
+    };
+    endIssuedSession({
+      url: "https://mate.invalid/api/auth/logout",
+      method: "POST",
+      token: SESSION,
+    });
+    expect(wires).toEqual([null]);
+    expect(new URL(openedAhead().asked().url).searchParams.get("wire")).toBe("16");
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | hqRequest({ → ({
+it("AD-AHEADWIRE: The early ticket and HQ session end carry the same number as the door and withdrawal", async () => {
+  const before = globalThis.fetch;
+  const wires: Array<string | null> = [];
+  try {
+    globalThis.fetch = async (_, init) => {
+      wires.push(new Headers(init?.headers).get("X-HQ-Wire"));
+      return Response.json({ ticket: "t", expiresIn: 60 });
+    };
+    const key = await publicKey();
+    const storage = browser({
+      ...selected("v4"),
+      "mate:account:v3:hq-sessions.v1": {},
+      "mate:account:v3:hq-browsers.v1": {
+        [ADDRESS]: { id: "old", known: true, key, at: Number.MAX_SAFE_INTEGER },
+      },
+    });
+    const ticket = globalThis.fetch;
+    globalThis.fetch = async (_, init) => {
+      wires.push(new Headers(init?.headers).get("X-HQ-Wire"));
+      return Response.json({ ...DOOR, browser: { id: "new" } });
+    };
+    openHqStreamAhead(
+      {
+        hqOrigin: ADDRESS,
+        browserName: "browser",
+        storage,
+        pathname: "/",
+        addressed: "v4",
+        names: null,
+        appVersion: "1",
+        hosted: true,
+      },
+      "v3",
+      { accessToken: "a", expiresAt: DOOR.expiresAt },
+    );
+    await hqStreamAhead(ADDRESS, "v4", "v3")?.enter?.("v4");
+    releaseHqStreamAhead("v3");
+    globalThis.fetch = ticket;
+    const ahead = makeMateTicketAhead(
+      ADDRESS,
+      { userId: "v3", orgId: "v4", session: SESSION },
+      {
+        storage: browser(),
+        pathname: "/mate/v5",
+        nowMs: () => NOW,
+        setTimeout: () => undefined,
+        fetch: globalThis.fetch,
+        socketUrl: (origin) => origin,
+        openSocket: () => {
+          throw new Error("No socket");
+        },
+      },
+    );
+    await ahead?.ticket.take("v5", SESSION);
+    endIssuedSession({ url: ADDRESS + "/api/session", method: "DELETE", token: SESSION });
+    expect(wires).toEqual(["17", "17", "17", "17"]);
+  } finally {
+    globalThis.fetch = before;
+  }
 });

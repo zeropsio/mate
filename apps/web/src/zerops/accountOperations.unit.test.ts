@@ -5,6 +5,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
 import { accessChangePress } from "~/zerops/accessChangePress";
+import { forgetRemoval, removalKey } from "./pressAttempt";
 import { accountOperations } from "~/zerops/accountOperations";
 
 /** The press and the four times it is sent again by itself. */
@@ -533,4 +534,16 @@ it("CDS-SHOWNLATE: A save's own restart over before HQ shows the save as running
     shows(null);
     expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
   });
+});
+
+// witness: apps/web/src/zerops/pressAttempt.ts | `${target}:${String(deleteProject)}` → `${String(deleteProject)}`
+it("CDS-STAGEREFUSED: A refused Stage removal takes a new ID without confusing two environments of one name", () => {
+  const ids = new Map([
+    [removalKey("a", true), "first"],
+    [removalKey("b", true), "second"],
+    [removalKey("a", false), "keep"],
+  ]);
+  expect(ids.get(removalKey("a", true))).toBe("first");
+  forgetRemoval(ids, "a", true, "first", { stage: "refused", reason: "Moved" });
+  expect([...ids.values()]).toEqual(["second", "keep"]);
 });

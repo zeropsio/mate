@@ -4,6 +4,8 @@
  */
 import {
   actState,
+  shownHqNavigationAtom,
+  isChangePress,
   creationSteps,
   makeOperations,
   readsOfState,
@@ -47,6 +49,7 @@ import { createContext, useContext } from "react";
 
 import { randomUUID } from "~/lib/utils";
 
+import { observePresses, type PressView } from "./pressWindow";
 import { currentAccountEpoch } from "./accountLifetime";
 import { pressAttemptFor, type PressAttempt } from "./pressAttempt";
 
@@ -71,10 +74,13 @@ interface PressedChange {
 export interface ChangePressed {
   readonly requestId: string;
   readonly kind: OperationIntent["kind"];
+  readonly view?: PressView;
+  readonly recovered?: boolean;
 }
 
 /** What an owner answered a press, or a submit: where it stands and what it said of its end. */
 interface PressAnswer {
+  readonly recovered?: true;
   readonly requestId: string;
   readonly progress: OperationProgress;
   /** What the owner said of how it ended, once it has; `null` before. */
@@ -92,6 +98,8 @@ export interface AccountOperationExecutors {
 }
 
 export interface AccountOperations {
+  readonly observePresses: (orgId: string, address: string) => () => void;
+  readonly onPressAnswer: (change: PressedChange, hear: (message: string) => void) => () => void;
   readonly sendBaseRepair: AccountOperationExecutors["hq"]["sendBaseRepair"];
   /** Records and sends one intent; resolves with where it stands once its owner has answered. */
   readonly submit: (
@@ -231,7 +239,12 @@ export function accountOperations(
   executors: AccountOperationExecutors,
 ): AccountOperations {
   const hqExecutor = executors.hq;
+  let windowPresses: ReturnType<typeof observePresses> | undefined;
+  const surfaces = new Map<string, Set<(message: string) => void>>();
+  const inactive = AbortSignal.abort();
   const operations = makeOperations({
+    pressSignal: (orgId) => (windowPresses?.orgId === orgId ? windowPresses.signal : inactive),
+    onPress: (press, event) => windowPresses?.receive(press, event),
     store,
     executors,
     makeId: randomUUID,
@@ -504,7 +517,15 @@ export function accountOperations(
       Atom.withLabel(`change-press:${change}`),
     ),
   );
+  const heldChange = (intent: PressIntent) => {
+    const body = bodyOf(intent);
+    if (isChangePress(body) && body.orgId === windowPresses?.orgId)
+      return windowPresses.held(body.link.appId, body.link.number);
+    return undefined;
+  };
   const pressId: AccountOperations["pressId"] = (intent) => {
+    const pending = heldChange(intent);
+    if (pending) return { requestId: pending.requestId };
     const slot = attempts(subjectOf(intent));
     const held = registry.get(slot);
     const body = bodyOf(intent) as OperationIntent & Partial<PressedChange>;
@@ -538,9 +559,79 @@ export function accountOperations(
     }),
   );
   return {
+    observePresses: (orgId, address) => {
+      windowPresses?.close();
+      const pane: ReturnType<typeof observePresses> = observePresses(
+        orgId,
+        address,
+        store,
+        async (press) => {
+          await Promise.resolve();
+          if (windowPresses === pane && !pane.signal.aborted)
+            await Effect.runPromise(operations.resumePress(press));
+        },
+        (press, view, recovered) => {
+          registry.set(changePresses(changeKey(press)), {
+            requestId: press.requestId,
+            kind: press.kind,
+            ...(view === null ? {} : { view }),
+            ...(recovered ? { recovered: true } : {}),
+          });
+        },
+        (press, answer) => {
+          const listeners = surfaces.get(changeKey(press));
+          const hear = listeners && Array.from(listeners).at(-1);
+          if (!hear) return false;
+          hear(answer.message);
+          return true;
+        },
+      );
+      windowPresses = pane;
+      let live = false;
+      const stop = registry.subscribe(
+        shownHqNavigationAtom,
+        (read) => {
+          const connected = read.orgId === orgId && read.link.kind === "live";
+          if (connected && !live) pane.wake(true);
+          live = connected;
+        },
+        { immediate: true },
+      );
+      return () => {
+        stop();
+        pane.close();
+      };
+    },
+    onPressAnswer: (change, hear) => {
+      const key = changeKey(change);
+      const listeners = surfaces.get(key) ?? new Set();
+      listeners.add(hear);
+      surfaces.set(key, listeners);
+      return () => {
+        listeners.delete(hear);
+        if (!listeners.size) surfaces.delete(key);
+      };
+    },
     pressId,
     lastChangePressOf: (change) => changePresses(changeKey(change)),
     press: async (intent) => {
+      const held = heldChange(intent);
+      if (held) {
+        // Nothing of the change can go before HQ answers for it, so the press asks.
+        windowPresses?.ask(held.requestId);
+        const body = bodyOf(intent);
+        const attempt = registry.get(attempts(subjectOf(intent)));
+        return {
+          requestId: held.requestId,
+          // Another press holds the change: this one was not sent and can go after it.
+          progress:
+            held.kind === body.kind &&
+            (attempt?.id !== held.requestId || attempt.body === JSON.stringify(body))
+              ? { stage: "uncertain", next: "asking-owner" }
+              : { stage: "unsent", next: "send-again" },
+          evidence: null,
+        };
+      }
       const { requestId } = pressId(intent);
       if (stageOf(requestId) === "unknown")
         await Effect.runPromise(
@@ -553,11 +644,29 @@ export function accountOperations(
         if (asked && stageOf(requestId) === "unsent")
           await Effect.runPromise(operations.retry(requestId));
       }
+      const body = bodyOf(intent);
+      if (isChangePress(body)) {
+        const shown = registry.get(changePresses(changeKey(body)));
+        if (shown?.requestId === requestId && shown.recovered)
+          return { ...answerOf(requestId), recovered: true };
+      }
       return answerOf(requestId);
     },
     progressOf: (intent) => progressOf(subjectOf(intent)),
-    actOf: (intent, end = "applied") =>
-      actOf(JSON.stringify([subjectOf(intent), JSON.stringify(bodyOf(intent)), end])),
+    actOf: (intent, end = "applied") => {
+      const body = bodyOf(intent);
+      const act = actOf(JSON.stringify([subjectOf(intent), JSON.stringify(body), end]));
+      if (!isChangePress(body)) return act;
+      return Atom.make((get) => {
+        const press = get(changePresses(changeKey(body)));
+        if (press?.view === "unavailable")
+          return { stage: "unconfirmed" as const, taken: false, next: null };
+        const own = press?.recovered ? null : get(act);
+        if (press?.view)
+          return own?.stage === "working" ? own : { stage: "working" as const, sinceMs: null };
+        return own;
+      });
+    },
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilApplied: (requestId) => waitForOperationApplied(store, requestId),
@@ -610,7 +719,10 @@ export function accountOperations(
         connected: operationResult(state.operations.get(requestId), "connect-assistant"),
       };
     },
-    askAgain: (requestId) => Effect.runPromise(operations.retry(requestId)),
+    askAgain: (requestId) =>
+      windowPresses?.ask(requestId)
+        ? Promise.resolve()
+        : Effect.runPromise(operations.retry(requestId)),
     dismiss: (requestId) => store.dispatch({ kind: "operation-dismissed", requestId }),
     submit: async (intent, named) =>
       answerOf(await Effect.runPromise(operations.submit(intent, named))),

@@ -1,6 +1,7 @@
 import type { MediaProvider } from "@t3tools/contracts";
 import { HqMadeUsage } from "@t3tools/shared/hqMade";
 import type { HqMediaKeyChange, HqMediaKeyRequest } from "@t3tools/shared/hqMediaKeys";
+import { hqRequest } from "./request.ts";
 import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
@@ -124,6 +125,7 @@ import type { HqOffers } from "@t3tools/shared/hqOffers";
 import {
   HQ_STREAM_RELOAD_CLOSE,
   HqWriteCommit,
+  HqPressSettlement,
   type HqCurrentWork,
   type HqHiddenEnvironment,
   type HqMateOpenWork,
@@ -963,6 +965,7 @@ export interface HqAppTasksRead {
 }
 
 export interface HqApi {
+  readonly settlePress: (requestId: string, signal: AbortSignal) => Promise<HqPressSettlement>;
   readonly browsers: (signal?: AbortSignal) => Promise<HqBrowsers>;
   readonly confirmBrowser: (
     id: string,
@@ -2077,22 +2080,21 @@ async function send(
   write = false,
 ): Promise<HqAnswer> {
   const signal = init.signal ?? AbortSignal.timeout(write ? WRITE_TIMEOUT_MS : CALL_TIMEOUT_MS);
-  const headers = {
-    Accept: "application/json",
-    // A form names its own type with its boundary: the browser writes it.
-    ...(init.body === undefined || init.body instanceof FormData
-      ? {}
-      : { "Content-Type": "application/json" }),
-    ...init.headers,
-  };
+  const headers = new Headers(init.headers);
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type"))
+    headers.set("Content-Type", "application/json");
   let response: Response;
   try {
-    response = await fetch(url, {
-      ...init,
-      signal,
-      headers,
-      ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
-    });
+    response = await fetch(
+      url,
+      hqRequest({
+        ...init,
+        signal,
+        headers,
+        ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
+      }),
+    );
   } catch (cause) {
     throw lostAnswer(write, cause);
   }
@@ -2716,16 +2718,13 @@ export function makeHqApi(input: {
       try {
         init.signal?.throwIfAborted();
         // The HQ session alone: Git browsing names it in its own header.
-        const headers: Record<string, string> = browse
+        const auth: Record<string, string> = browse
           ? { "X-HQ-Session": token }
           : { Authorization: `Bearer ${token}` };
+        const headers = new Headers(init.headers);
+        for (const [key, value] of Object.entries(auth)) headers.set(key, value);
         if ((write || browse) && input.isCurrent?.() === false) throw hqAccountChanged();
-        const response = await send(
-          input.fetch,
-          `${origin}${path}`,
-          { ...init, headers: { ...init.headers, ...headers } },
-          write,
-        );
+        const response = await send(input.fetch, `${origin}${path}`, { ...init, headers }, write);
         if (sessionPolicy !== "existing-once") accepted(held, token);
         else unproven.delete(held);
         return response;
@@ -2894,6 +2893,16 @@ export function makeHqApi(input: {
   };
   return {
     ...makeChiefCalls({ authorized, decoded }),
+    settlePress: async (requestId, signal) => {
+      const response = await authorized("/api/presses/settle", {
+        method: "POST",
+        body: JSON.stringify({ requestId }),
+        ...detailReadInit(signal),
+      });
+      const what = "the answer to this press";
+      if (response.status !== 200) throw unreadable(what)();
+      return decoded(HqPressSettlement, what)(response);
+    },
     thisBrowser,
     onBrowserChange: (listener) => {
       listeners.add(listener);

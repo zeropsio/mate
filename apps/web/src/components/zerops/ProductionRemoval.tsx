@@ -10,6 +10,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { forgetRemoval, removalKey } from "~/zerops/pressAttempt";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -308,6 +309,8 @@ function ZeropsProductionRemoval({
     setNotice(undefined);
     try {
       const { progress, evidence } = await operations.submit(intent);
+      if (intent.kind === "start-production-removal")
+        forgetRemoval(starts.current, intent.projectId, intent.deleteProject, intent.id, progress);
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
       return true;
@@ -324,10 +327,10 @@ function ZeropsProductionRemoval({
     !going && !waiting && allowed && (removal.kind !== "failed" || removal.again === true);
   if (!going && !waiting && !allowed) return null;
   const end = removal.kind === "waiting" ? endOperationIntent(removal, orgId, appId) : undefined;
-  const attempt = `${target.projectId}:${String(deleteProject)}`;
+  const attempt = removalKey(target.projectId, deleteProject);
   const remove = async () => {
-    const id =
-      (removal.kind === "failed" ? undefined : starts.current.get(attempt)) ?? randomUUID();
+    const held = starts.current.get(attempt);
+    const id = held && (removal.kind !== "failed" || removal.id !== held) ? held : randomUUID();
     starts.current.set(attempt, id);
     const started = await submit({
       kind: "start-production-removal",

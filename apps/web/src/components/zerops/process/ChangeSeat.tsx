@@ -47,7 +47,12 @@ import {
 } from "./PathPresses";
 
 /** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
-export type PressSaid = { readonly line: string; readonly failed: boolean };
+export type PressSaid = {
+  readonly line: string;
+  readonly failed: boolean;
+  /** Asks HQ again what came of it, where every act waits on that answer. */
+  readonly onAskAgain?: (() => void) | undefined;
+};
 
 /**
  * What ends the row when it has room: the ▾, the ask, Open. Its room opens and closes beside the

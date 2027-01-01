@@ -26,6 +26,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { HeldTaskPress } from "~/components/chat/appBar/__fixtures__/heldTaskPress";
+import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
@@ -1314,6 +1315,21 @@ const HELD_TASKS: TasksPanelContent = {
       <HeldTaskPress label="Assign to Lark" />
     ),
 };
+/** Every press lost its answer: its row says so and can ask again. */
+const UNANSWERED_TASKS: TasksPanelContent = {
+  ...DEMO_TASKS,
+  press: (row) =>
+    row.act === undefined ? null : (
+      <TaskPress
+        busyLabel="Accepting…"
+        held={undefined}
+        label={row.act.word}
+        onPress={nothing}
+        pending
+        said={{ line: HQ_UNFOLLOWED, failed: true, onAskAgain: nothing }}
+      />
+    ),
+};
 
 const WIDE_FIXTURES = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),
@@ -1323,6 +1339,7 @@ const WIDE_FIXTURES = {
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p133-github-hold-list": draftsStage(GITHUB_HOLD_BAR, DRAFTS_WORDS, true),
   "p148-held-list": stage(WIDE, HELD_BAR, { tasks: HELD_TASKS, open: "tasks" }),
+  "p163-unanswered-list": stage(WIDE, HELD_BAR, { tasks: UNANSWERED_TASKS, open: "tasks" }),
   "p134-conflict-list": draftsStage(CONFLICT_BAR, CONFLICT_WORDS, true),
   "p132-unread-changes-list": draftsStage(
     {
@@ -1466,6 +1483,7 @@ const WIDE_FIXTURES = {
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
   "p149-390-held": stage(onPhone(390), HELD_BAR, { tasks: HELD_TASKS, open: "tasks" }),
+  "p164-390-unanswered": stage(onPhone(390), HELD_BAR, { tasks: UNANSWERED_TASKS, open: "tasks" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "tasks" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "tasks" }),
   "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),

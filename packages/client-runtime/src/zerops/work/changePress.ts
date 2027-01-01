@@ -60,6 +60,7 @@ export type ChangePressState =
 
 /** What came of the last press, until the next one. */
 export type ChangePressOutcome =
+  | { readonly kind: "checking" | "answer"; readonly line: string }
   /** HQ refused it, with its reason where it gave one. */
   | { readonly kind: "refused"; readonly reason: string | undefined }
   /** The change moved under the press: nothing was done. */
@@ -96,7 +97,11 @@ export function changePressResolved(read: ChangePressRead, offered: boolean): bo
   return read.kind === "read" && !read.refreshing && !read.unavailable && !offered;
 }
 
+export const draftMoved = (code?: string) =>
+  code === "revision_moved" || code === "draft_not_ready";
+
 export const CHANGE_PRESS_WORDS = {
+  checking: "Mate is checking what happened.",
   connecting: "Connecting to your account…",
   reading: "Reading it…",
   reconnecting: "Reconnecting…",
@@ -269,6 +274,9 @@ export function changePressFailure(
         what: CHANGE_PRESS_WORDS.unanswered,
         reason: outcome.reason ?? CHANGE_PRESS_WORDS.readAgain,
       };
+    case "answer":
+      return { what: outcome.line, reason: "" };
+    case "checking":
     case "moved":
     case "held":
       return undefined;
@@ -281,6 +289,9 @@ export function changePressSaid(outcome: ChangePressOutcome): {
   readonly failed: boolean;
 } {
   switch (outcome.kind) {
+    case "checking":
+    case "answer":
+      return { line: outcome.line, failed: outcome.kind === "answer" };
     case "moved":
       return { line: CHANGE_PRESS_WORDS.moved, failed: false };
     case "held":

@@ -24,7 +24,10 @@ import { readsOfState, type AccountStore, type ProjectionReads } from "../store.
 import type { StreamFault } from "../streamMachine.ts";
 import { sameValue } from "../projections/equal.ts";
 import { lostAnswerEffect } from "../projections/lostAnswer.ts";
-import type { RegisteredOperationKind } from "./kind.ts";
+import type { HqPressSettlement } from "@t3tools/shared/hqStream";
+import { knownRefusalWords } from "../../zerops/hq/refusals.ts";
+import { CHANGE_PRESS_WORDS } from "../../zerops/work/changePress.ts";
+import type { RegisteredOperationKind, SavedPress } from "./kind.ts";
 import { OPERATION_KINDS, operationKind } from "./kinds.ts";
 import { adoptedProcessReceipt } from "./processEnd.ts";
 
@@ -50,12 +53,18 @@ export interface UncertainAcceptance {
 
 /** A submission's failure can carry proof that the target write itself was refused. */
 export type SubmissionFault =
-  | (StreamFault & { readonly synchronousRefusal?: true; readonly writeNotSent?: true })
+  | (StreamFault & {
+      readonly closed?: true;
+      /** The owner keeps this refusal under the request's ID: sending it again says the same. */
+      readonly kept?: true;
+      readonly synchronousRefusal?: true;
+      readonly writeNotSent?: true;
+    })
   | UncertainAcceptance;
 
 /**
  * The operation's owner. A lost answer is resolved by what the owner can be asked: by the request
- * id where it keeps one (HQ), by an external handle where one is known (a Zerops process), or else
+ * id where it keeps one (HQ), or else
  * by the intended effect in the owner's facts (the kind's `effectHandles`), read afresh where the
  * owner offers it (`holdEffects`) — never by sending again.
  */
@@ -65,6 +74,7 @@ export interface OperationExecutor {
   readonly submit: (
     requestId: string,
     intent: OperationIntent,
+    canSend?: () => boolean,
   ) => Effect.Effect<OperationReceipt | OwnerUnobservable, SubmissionFault>;
   /** The receipt the owner holds for this request id; `null` when it never took it. */
   readonly lookup?: (
@@ -73,8 +83,10 @@ export interface OperationExecutor {
   ) => Effect.Effect<OwnerAnswer, StreamFault>;
   /** Kinds for which this owner retains the original request id; other kinds use their source effects. */
   readonly lookupKinds?: ReadonlySet<string>;
-  /** The receipt behind an external handle; `null` when the owner holds none for it. */
-  readonly lookupHandle?: (handle: string) => Effect.Effect<OwnerAnswer, StreamFault>;
+  readonly settlePress?: (
+    press: SavedPress,
+    signal: AbortSignal,
+  ) => Effect.Effect<HqPressSettlement, "missing" | "retry">;
   /**
    * Reads afresh, and holds until released, the owner's facts the kind's `effectHandles` reads:
    * `absent` is what the person is told when they show no effect. `null` for a kind it has no
@@ -96,18 +108,29 @@ export interface Operations {
    * whose owner keeps the first answer. Ask after an uncertain request whose owner cannot replay it.
    */
   readonly retry: (requestId: string) => Effect.Effect<void>;
-  /**
-   * Picks up a request this account sent before — after a restart — by its original id, or by the
-   * external handles it was accepted with where they are known.
-   */
-  readonly resume: (
-    requestId: string,
-    intent: OperationIntent,
-    handles?: ReadonlyArray<string>,
-    /** The owner's effects saved before the original send; never recaptured on reload. */
-    before?: ReadonlyArray<string>,
-  ) => Effect.Effect<void>;
+  readonly resumePress: (press: SavedPress) => Effect.Effect<void>;
 }
+
+export type PressEvent =
+  | "save"
+  | "lost"
+  | "forget"
+  | "checking"
+  | "missing"
+  | "retry"
+  | {
+      readonly became: "done";
+      readonly recovered?: true;
+      readonly committed: NonNullable<HqPressSettlement["committed"]>;
+    }
+  | {
+      readonly became: "refused" | "never_arrived";
+      readonly message: string;
+      readonly code: string;
+    };
+
+/** The original words never leave a returning page. */
+export const CHECK_AFTER_MS = 10_000;
 
 /** How long after each lost answer the same request leaves again, to an owner that answers it once. */
 const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000];
@@ -121,6 +144,8 @@ const notSent = (fault: SubmissionFault): boolean =>
 
 export function makeOperations(options: {
   readonly store: AccountStore;
+  readonly onPress?: (press: SavedPress, event: PressEvent) => void;
+  readonly pressSignal?: (orgId: string) => AbortSignal;
   /** Each owner's executor; an intent goes to the one its kind names. */
   readonly executors: Partial<Readonly<Record<Authority, OperationExecutor>>>;
   /** The operation kinds it submits; the account's registry unless a test brings its own. */
@@ -153,8 +178,96 @@ export function makeOperations(options: {
   const baselineOf = (intent: OperationIntent) =>
     Effect.map(Clock.currentTimeMillis, (sentAt) => {
       const before = kindOf(intent).effectHandles?.(readsOfState(store.state()), intent, sentAt);
-      return { sentAt, ...(before == null ? {} : { before }) };
+      return {
+        sentAt,
+        ...(before == null ? {} : { before }),
+      };
     });
+
+  const checking = new Map<string, AbortSignal>();
+  const signalOf = (press: SavedPress) =>
+    options.pressSignal?.(press.orgId) ?? new AbortController().signal;
+  const recovered = (press: SavedPress, answer: HqPressSettlement) => {
+    const { requestId } = press;
+    const record = store.state().operations.get(requestId);
+    if (answer.became === "done") {
+      const committed = answer.committed ?? [];
+      const admitted = { kind: "pending" } as const;
+      if (record)
+        store.dispatch({
+          kind: "operation-receipt",
+          receipt: {
+            requestId,
+            operationId: requestId,
+            executor: "hq",
+            affected: [],
+            handles: [],
+            acceptance: { kind: "accepted", committed },
+            outcome: admitted,
+          },
+        });
+      options.onPress?.(press, { became: "done", committed, recovered: true });
+      return;
+    }
+    const code = answer.reason ?? answer.code ?? "";
+    const message =
+      answer.became === "never_arrived"
+        ? CHANGE_PRESS_WORDS.notSent
+        : code === "revision_moved"
+          ? CHANGE_PRESS_WORDS.moved
+          : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
+            CHANGE_PRESS_WORDS.refused);
+    options.onPress?.(press, { became: answer.became, message, code });
+    if (record)
+      store.dispatch({
+        kind: "operation-receipt",
+        receipt: {
+          requestId,
+          operationId: requestId,
+          executor: "hq",
+          affected: [],
+          handles: [],
+          acceptance: { kind: "refused", reason: message, code },
+          outcome: { kind: "pending" },
+        },
+      });
+  };
+
+  const resumePress = (press: SavedPress) =>
+    Effect.gen(function* () {
+      const { requestId } = press;
+      const registered = (options.kinds ?? OPERATION_KINDS).find((k) => k.kind === press.kind);
+      const settle = registered?.keptPress && options.executors[registered.executor]?.settlePress;
+      if (!settle) return;
+      const signal = signalOf(press);
+      if (signal.aborted || checking.get(requestId)?.aborted === false) return;
+      checking.set(requestId, signal);
+      options.onPress?.(press, "checking");
+      try {
+        const remaining = press.sentAt + CHECK_AFTER_MS - (yield* Clock.currentTimeMillis);
+        if (remaining > 0) yield* Effect.sleep(remaining);
+        if (signal.aborted) return;
+        const result = yield* Effect.match(settle(press, signal), {
+          onFailure: (failure) => failure,
+          onSuccess: (answer) => answer,
+        });
+        if (signal.aborted) return;
+        if (typeof result === "string") {
+          if (store.state().operations.has(requestId))
+            store.dispatch({ kind: "operation-lookup-failed", requestId });
+          options.onPress?.(press, result);
+        } else recovered(press, result);
+      } finally {
+        if (checking.get(requestId) === signal) checking.delete(requestId);
+      }
+    });
+
+  const saved = (requestId: string, intent: OperationIntent) =>
+    kindOf(intent).keptPress?.(
+      intent,
+      requestId,
+      store.state().operations.get(requestId)?.sentAt ?? 0,
+    );
 
   /** `lost`: an earlier send of this request may have been taken. */
   const send = (
@@ -163,18 +276,45 @@ export function makeOperations(options: {
     resend: boolean,
     lost = false,
   ): Effect.Effect<void> =>
-    Effect.matchEffect(executorOf(intent).executor.submit(requestId, intent), {
-      onSuccess: (answer) => admit(answer, requestId),
-      onFailure: (fault) => {
-        if (fault.outcome === "uncertain-acceptance") {
-          store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
-          return kindOf(intent).replayByRequestId === true
-            ? sendAgain(requestId, intent)
-            : reconcile(requestId, intent, resend, false);
-        }
-        if (lost && notSent(fault)) return admit(null, requestId);
-        return settleFault(fault, requestId, intent);
-      },
+    Effect.suspend(() => {
+      const press = saved(requestId, intent);
+      const signal = press && signalOf(press);
+      if (signal?.aborted) return Effect.void;
+      if (press) options.onPress?.(press, "save");
+      return Effect.matchEffect(
+        executorOf(intent).executor.submit(
+          requestId,
+          intent,
+          press ? () => !signal?.aborted : undefined,
+        ),
+        {
+          onSuccess: (answer) => {
+            if (signal?.aborted) return Effect.void;
+            return admit(answer, requestId);
+          },
+          onFailure: (fault) => {
+            if (signal?.aborted) return Effect.void;
+            if (fault.outcome === "uncertain-acceptance") {
+              if (press) options.onPress?.(press, "lost");
+              store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
+              return kindOf(intent).replayByRequestId === true
+                ? sendAgain(requestId, intent)
+                : reconcile(requestId, intent, resend, false);
+            }
+            if (press && fault.closed)
+              return Effect.sync(() =>
+                recovered(press, {
+                  became: "never_arrived",
+                  code: "never_arrived",
+                  reason: "never_arrived",
+                }),
+              );
+            if (press) options.onPress?.(press, "forget");
+            if (lost && notSent(fault)) return admit(null, requestId);
+            return settleFault(fault, requestId, intent);
+          },
+        },
+      );
     });
 
   /**
@@ -185,26 +325,57 @@ export function makeOperations(options: {
   const sendAgain = (requestId: string, intent: OperationIntent): Effect.Effect<void> =>
     Effect.gen(function* () {
       const { owner, executor } = executorOf(intent);
-      const lostAt = yield* Clock.currentTimeMillis;
+      const press = saved(requestId, intent);
+      const signal = press && signalOf(press);
+      const clock = yield* Clock.Clock;
+      const lostAt = press?.sentAt ?? (yield* Clock.currentTimeMillis);
       for (const wait of RESEND_AFTER_MS) {
-        if ((yield* Clock.currentTimeMillis) - lostAt + wait > RESEND_WITHIN_MS) break;
+        if ((yield* Clock.currentTimeMillis) - lostAt + wait >= RESEND_WITHIN_MS) break;
         yield* Effect.sleep(wait);
-        // A laptop that slept wakes here hours later: the press is the person's to repeat by then.
+        // A laptop can wake hours after the delay ended.
         if ((yield* Clock.currentTimeMillis) - lostAt > RESEND_WITHIN_MS) break;
         if (store.state().operations.get(requestId)?.receipt !== null) return;
+        if (signal?.aborted) return;
         if (executor.isCurrent?.(intent) === false) break;
         const adopted = adoptable(requestId, intent, false);
         if (adopted !== null && adopted !== "none")
           return yield* admit(adoptedReceipt(requestId, intent, owner, adopted), requestId);
-        const settled = yield* Effect.matchEffect(executor.submit(requestId, intent), {
-          onSuccess: (answer) => Effect.as(admit(answer, requestId), true),
-          onFailure: (fault) =>
-            (fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial") &&
-            !notSent(fault)
+        const canSend = press
+          ? () => !signal?.aborted && clock.currentTimeMillisUnsafe() - lostAt < RESEND_WITHIN_MS
+          : undefined;
+        const settled = yield* Effect.matchEffect(executor.submit(requestId, intent, canSend), {
+          onSuccess: (answer) => {
+            if (signal?.aborted) return Effect.succeed(true);
+            return Effect.as(admit(answer, requestId), true);
+          },
+          onFailure: (fault) => {
+            if (signal?.aborted) return Effect.succeed(true);
+            if (press && fault.outcome !== "uncertain-acceptance" && fault.closed) {
+              recovered(press, {
+                became: "never_arrived",
+                code: "never_arrived",
+                reason: "never_arrived",
+              });
+              return Effect.succeed(true);
+            }
+            // The owner keeps this answer under the ID: a later settle would say the same.
+            const kept = fault.outcome === "definitive-refusal" && fault.kept === true;
+            if (press && kept) options.onPress?.(press, "forget");
+            return (!press || kept) &&
+              (fault.outcome === "definitive-refusal" ||
+                fault.outcome === "authoritative-denial") &&
+              !notSent(fault)
               ? Effect.as(settleFault(fault, requestId, intent), true)
-              : Effect.succeed(false),
+              : Effect.succeed(false);
+          },
         });
         if (settled) return;
+      }
+      if (press) {
+        const left = lostAt + RESEND_WITHIN_MS - (yield* Clock.currentTimeMillis);
+        if (left > 0) yield* Effect.sleep(left);
+        if (!signal?.aborted) yield* resumePress(press);
+        return;
       }
       yield* reconcile(requestId, intent, false, false);
     });
@@ -303,6 +474,15 @@ export function makeOperations(options: {
   /** Files the owner's answer under this account's request id, whatever id the owner knows. */
   const admit = (answer: OwnerAnswer, requestId: string) =>
     Effect.sync(() => {
+      if (answer && "acceptance" in answer && answer.acceptance.kind === "accepted") {
+        const record = store.state().operations.get(requestId);
+        const press = record && saved(requestId, record.intent);
+        if (press)
+          options.onPress?.(press, {
+            became: "done",
+            committed: answer.acceptance.committed ?? [],
+          });
+      }
       if (answer !== null && "unobservable" in answer && answer.receipt !== undefined)
         store.dispatch({ kind: "operation-receipt", receipt: { ...answer.receipt, requestId } });
       store.dispatch(
@@ -330,7 +510,7 @@ export function makeOperations(options: {
     });
 
   /**
-   * Resolves a lost answer. By a known handle; else by the request id, sending again — once, under
+   * Resolves a lost answer. By the request id, sending again — once, under
    * that id — only to an owner that holds none; else by the intended effect in the owner's facts,
    * read afresh where the owner offers it: facts so read on the person's own ask (`asked`) that
    * show no effect end it as not taken; read in the send's own reconcile they only adopt, since the
@@ -364,13 +544,6 @@ export function makeOperations(options: {
         requestId,
       );
     }
-    // Every ask goes by the handles the record holds first, whoever learned them.
-    const handle = store.state().operations.get(requestId)?.handles[0];
-    if (handle !== undefined && executor.lookupHandle !== undefined)
-      return Effect.matchEffect(executor.lookupHandle(handle), {
-        onSuccess: (receipt) => admit(receipt, requestId),
-        onFailure: () => admit(null, requestId),
-      });
     if (executor.lookup === undefined || executor.lookupKinds?.has(intent.kind) === false) {
       const held = executor.holdEffects?.(intent) ?? null;
       if (held === null) {
@@ -430,7 +603,11 @@ export function makeOperations(options: {
         if (held !== undefined) {
           // Only a definitively unsent step can be sent by another deliberate press.
           if (held.receipt === null && held.submission === "unsent") {
-            store.dispatch({ kind: "operation-absent", requestId, ...(yield* baselineOf(intent)) });
+            store.dispatch({
+              kind: "operation-absent",
+              requestId,
+              ...(yield* baselineOf(intent)),
+            });
             yield* send(requestId, intent, true);
           }
           return requestId;
@@ -448,6 +625,9 @@ export function makeOperations(options: {
       Effect.suspend(() => {
         const record = store.state().operations.get(requestId);
         if (record === undefined || record.receipt !== null) return Effect.void;
+        const press = saved(requestId, record.intent);
+        if (press && record.submission !== "unsent")
+          return record.submission === "uncertain-unasked" ? resumePress(press) : Effect.void;
         const replayed =
           record.submission === "uncertain-unasked" &&
           kindOf(record.intent).replayByRequestId === true;
@@ -467,22 +647,6 @@ export function makeOperations(options: {
           return reconcile(requestId, record.intent, true, true);
         return Effect.void;
       }),
-    resume: (requestId, intent, handles, before) =>
-      Effect.gen(function* () {
-        const held = heldRequest(requestId, intent);
-        if (
-          held?.receipt?.acceptance.kind === "refused" ||
-          (held !== undefined && ended(readsOfState(store.state()), held))
-        )
-          return;
-        store.dispatch({
-          kind: "operation-recorded",
-          requestId,
-          intent,
-          ...(handles === undefined ? {} : { handles }),
-          ...(before === undefined ? {} : { before }),
-        });
-        yield* reconcile(requestId, intent, true, false);
-      }),
+    resumePress,
   };
 }

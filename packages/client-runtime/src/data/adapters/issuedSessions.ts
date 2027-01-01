@@ -1,3 +1,4 @@
+import { hqRequest } from "../../zerops/hq/request.ts";
 /**
  * The end of a session where it was issued — a Mate's (`POST …/api/auth/logout`) or an HQ's
  * (`DELETE …/api/session`) — presented with its own bearer. Nothing waits on the answer: an issuer
@@ -11,9 +12,10 @@ export function endIssuedSession(end: {
   readonly token: string;
 }): void {
   const send = globalThis.fetch.bind(globalThis);
-  void send(end.url, {
+  const init = {
     method: end.method,
     headers: { Authorization: `Bearer ${end.token}` },
     keepalive: true,
-  }).catch(() => undefined);
+  };
+  void send(end.url, end.method === "DELETE" ? hqRequest(init) : init).catch(() => undefined);
 }

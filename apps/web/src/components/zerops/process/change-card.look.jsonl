@@ -18,3 +18,7 @@
 ["/design-change-card.html?state=checking-mate-stopped",".logs/look/change-card-checking-mate-stopped-390.png","--width","390","--touch"]
 ["/design-change-card.html?state=checks-merge-now",".logs/look/change-card-checks-merge-now-1440.png","--viewport","1440x1000","--click","button[aria-label=\"More\"]"]
 ["/design-change-card.html?state=checks-merge-now",".logs/look/change-card-checks-merge-now-390.png","--width","390","--touch","--click","button[aria-label=\"More\"]"]
+["/design-change-card.html?state=press-checking",".logs/look/change-card-press-checking-1440.png","--viewport","1440x1000"]
+["/design-change-card.html?state=press-checking",".logs/look/change-card-press-checking-390.png","--width","390","--touch"]
+["/design-change-card.html?state=press-unanswered",".logs/look/change-card-press-unanswered-1440.png","--viewport","1440x1000"]
+["/design-change-card.html?state=press-unanswered",".logs/look/change-card-press-unanswered-390.png","--width","390","--touch"]

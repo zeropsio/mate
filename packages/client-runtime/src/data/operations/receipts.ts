@@ -13,11 +13,9 @@ export type OperationInput =
       readonly kind: "operation-recorded";
       readonly requestId: string;
       readonly intent: OperationIntent;
-      /** Handles already known for it: a request resumed after a restart. */
-      readonly handles?: ReadonlyArray<string>;
       /** The effect handles the owner's facts showed just before the send. */
       readonly before?: ReadonlyArray<string>;
-      /** When it was recorded for sending, by the account's clock; absent on resume. */
+      /** When it was recorded for sending, by the account's clock. */
       readonly sentAt?: number;
     }
   /** The request went out and its answer was lost: whether the owner took it is unknown. */
@@ -83,12 +81,12 @@ export function reduceOperation(
           intent: input.intent,
           submission: "recorded",
           receipt: null,
-          handles: input.handles ?? [],
+          handles: [],
           before: input.before ?? null,
           ...(input.sentAt === undefined ? {} : { sentAt: input.sentAt }),
           unresolved: null,
         }
-      : withHandles(record, input.handles ?? []);
+      : record;
   if (record === undefined) return undefined;
   switch (input.kind) {
     case "operation-uncertain":

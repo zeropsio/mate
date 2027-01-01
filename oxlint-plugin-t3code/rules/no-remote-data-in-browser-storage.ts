@@ -114,6 +114,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/composerWordsBack.ts",
   // Which drafts' Send was pressed as their page went, for a minute: a press, never the words.
   "apps/web/src/composerHeldSends.ts",
+  // Which presses on a change this browser sent and has no answer to, by id and the change: what
+  // the person did here, never their words nor HQ's answer.
+  "apps/web/src/zerops/pressWindow.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
   // Which Mates' conversations this browser opened last, by id: what the person did here.

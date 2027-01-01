@@ -30,6 +30,7 @@ import {
   stageSaid,
 } from "./stage.logic";
 import { useEnvironmentOffers } from "./useAddEnvironment";
+import { forgetRemoval, removalKey } from "~/zerops/pressAttempt";
 import { writeTrouble } from "./zeropsWrite";
 
 const NO_PROJECT = Atom.make(null);
@@ -106,16 +107,18 @@ export function useStageRemoval(
     stands.failed === undefined
       ? undefined
       : operationFailureWords(stands.failed.failure, "stage_removal");
-  const attempt = `${environmentId}:${String(deleteProject)}`;
+  const attempt = removalKey(environmentId, deleteProject);
   const remove = () => {
     if (sending || stands.going) return;
-    const id = (failed === undefined ? ids.current.get(attempt) : undefined) ?? randomUUID();
+    const held = ids.current.get(attempt);
+    const id = held && held !== stands.failed?.id ? held : randomUUID();
     ids.current.set(attempt, id);
     setSending(true);
     setRefused(undefined);
     void operations
       .submit({ kind: "start-stage-removal", orgId, appId, name, id, deleteProject, environmentId })
       .then(({ progress, evidence }) => {
+        forgetRemoval(ids.current, environmentId, deleteProject, id, progress);
         const trouble = writeTrouble(progress, evidence);
         if (trouble === null) setStarted(id);
         else setRefused(trouble);

@@ -7,7 +7,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { shownHqNavigationAtom, type OperationProgress } from "@t3tools/client-runtime/data";
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
-import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
+import { CHANGE_PRESS_WORDS, draftMoved } from "@t3tools/client-runtime/zerops/work/changePress";
 import { useCallback, useContext, useEffect, useRef } from "react";
 import { create } from "zustand";
 
@@ -66,16 +66,16 @@ export function sendBackAnswer(offer: OfferedBack, orgId: string | null | undefi
   };
 }
 
-/** The change moved on, or was sent back already (from another tab, before a reload): nothing to say. */
-const OVER = new Set(["revision_moved", "draft_not_ready"]);
-
-/** Sends one change back until HQ answers; answers why HQ refused it, where the person should know. */
+/** Sends one change back until HQ answers or its press is saved to be asked about; answers why HQ refused it, where the person should know. */
 export async function sendBackUntilAnswered(input: {
   /** Whether the account it is sent for is still open. */
   readonly open: () => boolean;
   /** Whether HQ can be written to now. */
   readonly ready: () => boolean;
-  readonly press: () => Promise<{ readonly progress: OperationProgress }>;
+  readonly press: () => Promise<{
+    readonly recovered?: true;
+    readonly progress: OperationProgress;
+  }>;
   readonly pause: (ms: number) => Promise<void>;
 }): Promise<string | undefined> {
   while (input.open()) {
@@ -83,14 +83,14 @@ export async function sendBackUntilAnswered(input: {
       await input.pause(1_000);
       continue;
     }
-    const { progress } = await input.press();
+    const { progress, recovered } = await input.press();
+    if (recovered || !input.open()) return undefined;
     const receipt = changeReviewReceipt(progress);
     if (receipt.kind === "refused") {
-      if (progress.stage === "refused" && OVER.has(progress.code ?? "")) return undefined;
+      if (progress.stage === "refused" && draftMoved(progress.code)) return undefined;
       return receipt.reason ?? CHANGE_PRESS_WORDS.noReason;
     }
-    if (receipt.kind === "moved" || receipt.kind === "read" || progress.stage === "accepted")
-      return undefined;
+    if (progress.stage !== "unsent" && receipt.kind !== "not-sent") return undefined;
     await input.pause(5_000);
   }
   return undefined;

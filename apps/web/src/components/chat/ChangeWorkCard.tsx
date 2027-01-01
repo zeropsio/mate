@@ -268,7 +268,7 @@ function useChangePresses({
     return changeReviewActions(current, changeReviewLook(current, undefined));
   }, [detail, work]);
   // Its presses are drawn from the change's Work: they go once HQ's record offers them.
-  const operation = useChangeReviewPress(review.pressRead, {
+  const operation = useChangeReviewPress(link, review.pressRead, {
     offers: actions,
     readAfresh: review.readAfresh,
   });
@@ -365,7 +365,9 @@ function useChangePresses({
     standingOf,
     said:
       checkGithub.said ??
-      (operation.outcome === undefined ? undefined : changePressSaid(operation.outcome)),
+      (operation.outcome === undefined
+        ? undefined
+        : { ...changePressSaid(operation.outcome), onAskAgain: operation.askHqAgain }),
     // Who merged here last is offered first to be asked.
     lastMerger: detail?.lastMerger,
     // HQ offers the reader Drop.

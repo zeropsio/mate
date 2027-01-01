@@ -1,3 +1,4 @@
+import { hqRequest } from "../../zerops/hq/request.ts";
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
 /**
  * HQ's connection, opened while the app's code still loads. The web page's boot entry
@@ -514,26 +515,29 @@ export function openHqStreamAhead(
   const check = browserToCheck(standing);
   const door = (check === null ? prove(accessToken, opening.browserName) : Promise.resolve({}))
     .then(async (browser) => {
-      const response = await fetch(`${address}/api/door`, {
-        method: "POST",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accessToken,
-          expiresAt,
-          browser,
-          ...(orgId === null ? {} : { orgId }),
-          ...(names === null ? {} : { names }),
-          ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
+      const response = await fetch(
+        `${address}/api/door`,
+        hqRequest({
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accessToken,
+            expiresAt,
+            browser,
+            ...(orgId === null ? {} : { orgId }),
+            ...(names === null ? {} : { names }),
+            ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
+          }),
+          signal,
         }),
-        signal,
-      });
+      );
       chooses = response.status === DOOR_CHOOSES;
       if (!response.ok) return null;
       const answer = (await response.json()) as DoorAhead;
       const proofKey =
         "key" in browser && typeof browser.key === "string" ? browser.key : undefined;
       const withdrawal = replacementWithdrawal(standing, answer, proofKey, Date.now(), address);
-      if (withdrawal) void fetch(withdrawal.url, withdrawal.init).catch(() => undefined);
+      if (withdrawal) void fetch(withdrawal.url, hqRequest(withdrawal.init)).catch(() => undefined);
       return { ...answer, proofKey, withdrawn: withdrawal !== null };
     })
     .then(

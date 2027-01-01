@@ -128,17 +128,21 @@ export function TaskPress({
 }) {
   const way = use(RowWayContext);
   useEffect(() => way?.onPending(pending), [pending, way]);
+  const answer = said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />;
   if (pending)
     return (
-      <Text
-        className="inline-flex h-6 shrink-0 items-center gap-1.5 px-2"
-        render={<span />}
-        role="status"
-        variant="meta"
-      >
-        <Spinner aria-hidden="true" size="xs" tone="busy" />
-        {busyLabel}
-      </Text>
+      <>
+        <Text
+          className="inline-flex h-6 shrink-0 items-center gap-1.5 px-2"
+          render={<span />}
+          role="status"
+          variant="meta"
+        >
+          <Spinner aria-hidden="true" size="xs" tone="busy" />
+          {busyLabel}
+        </Text>
+        {answer}
+      </>
     );
   const button = (
     <Button
@@ -166,7 +170,7 @@ export function TaskPress({
           </Tooltip>
         )}
       </span>
-      {said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />}
+      {answer}
     </>
   );
 }

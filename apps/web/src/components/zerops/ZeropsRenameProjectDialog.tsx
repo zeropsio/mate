@@ -21,6 +21,7 @@ import { useZeropsInventory } from "~/zerops/inventoryContext";
 import { useProjectNames } from "~/zerops/useProjectNames";
 import { useRenameGroup } from "~/zerops/useRenameGroup";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { refusedStart } from "~/zerops/pressAttempt";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
@@ -126,8 +127,13 @@ export function ZeropsRenameProjectDialog({
     setTaken(null);
     const after = standing.kind === "failed" ? operation?.id : undefined;
     start.current = renameAttemptFor(start.current, name, after, randomUUID);
+    const { id } = start.current;
     settle(
-      rename(groupId, name, start.current.id),
+      rename(groupId, name, id).then(({ progress, evidence }) => {
+        if (refusedStart(progress, id, start.current?.id)) start.current = null;
+        const trouble = writeTrouble(progress, evidence);
+        if (trouble !== null) throw new Error(trouble);
+      }),
       () => {
         start.current = null;
         setTaken(name);

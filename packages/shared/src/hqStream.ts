@@ -181,6 +181,22 @@ export const HqWriteCommit = Schema.Struct({
 });
 export type HqWriteCommit = typeof HqWriteCommit.Type;
 
+export const HqPressSettlement = Schema.Struct({
+  became: Schema.Literals(["done", "refused", "never_arrived"]),
+  committed: Schema.optionalKey(HqWriteCommit.fields.committed),
+  code: Schema.optionalKey(Schema.NonEmptyString),
+  reason: Schema.optionalKey(Schema.NonEmptyString),
+}).check(
+  Schema.makeFilter(({ became, committed, code, reason }) => {
+    if (became === "done") return code === undefined && reason === undefined;
+    if (committed !== undefined) return false;
+    return became === "refused"
+      ? code !== undefined && code !== "never_arrived"
+      : code === "never_arrived" && reason === "never_arrived";
+  }),
+);
+export type HqPressSettlement = typeof HqPressSettlement.Type;
+
 export const HqRemoval = Schema.Struct({
   key: Schema.String,
   reason: Schema.Literal("no-access"),

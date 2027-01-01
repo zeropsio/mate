@@ -23,7 +23,8 @@ import {
   type MenuTreeState,
 } from "@t3tools/client-runtime/data";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { useEffect, useMemo } from "react";
+import { useAccountOperationsOptional } from "./accountOperations";
+import { useEffect, useMemo, useLayoutEffect } from "react";
 
 import { formatDayAwareTimestamp } from "../timestampFormat";
 import { useAccessGivenNotice } from "./accessGiven";
@@ -138,11 +139,16 @@ export function ZeropsHqNavigation(): null {
     [api],
   );
   // The account's operations write to the HQ it observes, and to none once it observes none.
-  useEffect(
-    () =>
-      organizationId === undefined || api === null ? undefined : holdHqWrites(organizationId, api),
-    [api, organizationId],
-  );
+  const operations = useAccountOperationsOptional();
+  useLayoutEffect(() => {
+    if (organizationId === undefined || api === null) return;
+    const release = holdHqWrites(organizationId, api);
+    const stop = operations?.observePresses(organizationId, hq.address);
+    return () => {
+      stop?.();
+      release();
+    };
+  }, [api, organizationId, operations, hq.address]);
   // The device its person rings on stays theirs at HQ; one HQ did not hear of now is told next load.
   useEffect(() => {
     if (api !== null) void keepRingingHere(api).catch(() => undefined);

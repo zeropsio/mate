@@ -400,6 +400,8 @@ export {
   makeOperations,
   type OperationExecutor,
   type Operations,
+  type PressEvent,
+  CHECK_AFTER_MS,
 } from "./operations/coordinator.ts";
 export type { OperationInput } from "./operations/receipts.ts";
 export { makeHqExecutor, type HqWrites } from "./operations/executors/hq.ts";
@@ -408,6 +410,9 @@ export {
   releaseRequestOf,
   UNREVIEWED_CANDIDATE,
   type FlowWriteIntent,
+  savedPress,
+  changePressDrawn,
+  isChangePress,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { mateRestartIntent, restartWay } from "./operations/mateRestart.ts";
@@ -1039,3 +1044,5 @@ export { mateSignIn } from "./projections/mate/mateSignIn.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";
 export { browserRead, browsersView, openBrowsers } from "./projections/hqBrowsers.ts";
 export type { BrowserPress } from "./adapters/hqBrowsers.ts";
+
+export type { SavedPress } from "./operations/kind.ts";

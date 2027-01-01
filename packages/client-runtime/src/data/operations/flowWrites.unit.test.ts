@@ -35,9 +35,11 @@ import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { hqDeliveryKey } from "./applied.ts";
-import { makeOperations } from "./coordinator.ts";
+import { OPERATION_KINDS, operationKind } from "./kinds.ts";
+import type { SavedPress } from "./kind.ts";
+import { makeOperations, type PressEvent } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
-import { releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
+import { changePressDrawn, releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 let revision = 0;
@@ -457,6 +459,7 @@ function changeOperations(
   store: AccountStore,
   respond: (request: { method?: string; path: string; body: unknown }) => Response,
   protocol: number | null = 2,
+  onPress?: (press: SavedPress, event: PressEvent) => void,
 ) {
   if (protocol !== null) declareProtocol(store, protocol);
   const expiresAt = "2026-11-29T10:00:00Z";
@@ -483,6 +486,7 @@ function changeOperations(
   let requests = 0;
   return makeOperations({
     store,
+    ...(onPress ? { onPress } : {}),
     makeId: () => "press-" + String(++requests),
     executors: { hq: makeHqExecutor({ apiOf: () => api, store }) },
   });
@@ -1453,8 +1457,9 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (write && response.status >= 500 && response.status !== 503) { → if (write && response.status >= 500) {
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | return Effect.andThen(baselineOf(record.intent), (baseline) => { → return Effect.andThen(Effect.map(baselineOf(record.intent), (b) => ({ ...b, sentAt: record.sentAt })), (baseline) => {
 it.effect(
-  "OP123: A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome",
+  "OP123: A 503 leaves a change press unsent and retryable under the same id, from its new sending on; breaks: HQ's outage shows a completed press or a lost outcome, or the next one gets no second try",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -1466,13 +1471,321 @@ it.effect(
           ? Response.json(HQ_STANDING_UNAVAILABLE.body, { status: HQ_STANDING_UNAVAILABLE.status })
           : Response.json(example.body, { status: example.status });
       });
-      const requestId = yield* operations.submit(pressIntents.accept);
+      const requestId = yield* afterResends(operations.submit(pressIntents.accept));
       expect(store.state().operations.get(requestId)?.submission).toBe("unsent");
+      const first = store.state().operations.get(requestId)?.sentAt ?? 0;
+      yield* TestClock.adjust(1_000);
       yield* operations.retry(requestId);
+      expect(store.state().operations.get(requestId)?.sentAt).toBeGreaterThan(first);
       expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
         kind: "accepted",
         result: example.body,
       });
       expect(writes).toEqual([1, 2].map(() => ({ requestId, ...example.pin })));
     }),
+);
+
+const saved: SavedPress = { ...reviewed, requestId: "press-1", kind: "accept-revision", sentAt: 0 };
+
+// Written by hand until the settlement recordings arrive.
+function windowPress(
+  answer: () => Response = () => Response.json({ became: "done" }),
+  later?: () => Response,
+) {
+  const store = makeAccountStore(AtomRegistry.make());
+  const calls: string[] = [];
+  const events: PressEvent[] = [];
+  const operations = changeOperations(
+    store,
+    ({ path, body }) => {
+      if (path === "/api/presses/settle") {
+        calls.push("settle:" + (body as { requestId: string }).requestId);
+        return answer();
+      }
+      calls.push((body as { requestId: string }).requestId);
+      if (calls.length > 2 && later) return later();
+      throw new Error("Lost answer");
+    },
+    2,
+    (press, event) => {
+      events.push(event);
+      if (event === "save") calls.push("save:" + press.requestId);
+    },
+  );
+  return { store, calls, events, operations };
+}
+const settlePath = "settle:press-1";
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (press) options.onPress?.(press, "save"); → if(press && lost)options.onPress?.(press,"save");
+it.effect("OP-KEPTBEFORE: A converted press attempts to save its ID before the first send", () =>
+  Effect.gen(function* () {
+    const p = windowPress();
+    yield* Effect.forkChild(p.operations.submit(pressIntents.accept));
+    yield* TestClock.adjust(1);
+    expect(p.calls.slice(0, 2)).toEqual(["save:press-1", "press-1"]);
+  }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (!signal?.aborted) yield* resumePress(press); → if(!signal?.aborted) yield* reconcile(requestId,intent,false,false);
+it.effect(
+  "OP-KEPTEND: A lost converted press settles after its resend minute under its original ID",
+  () =>
+    Effect.gen(function* () {
+      const p = windowPress();
+      yield* afterResends(p.operations.submit(pressIntents.accept));
+      expect(p.calls.at(-1)).toBe(settlePath);
+      yield* p.operations.retry("press-1");
+      expect(p.calls).toEqual(["save:press-1", ...Array(5).fill("press-1"), settlePath]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | press?.sentAt ?? (yield* Clock.currentTimeMillis) → yield* Clock.currentTimeMillis
+it.effect(
+  "OP-KEPTSLEEP: A press asleep during its first call wakes after an hour and asks only for its end",
+  () =>
+    Effect.gen(function* () {
+      const calls: string[] = [];
+      const operations = makeOperations({
+        store: makeAccountStore(AtomRegistry.make()),
+        makeId: () => saved.requestId,
+        executors: {
+          hq: {
+            submit: () =>
+              Effect.gen(function* () {
+                calls.push("post");
+                yield* Effect.sleep(3600000);
+                return yield* Effect.fail({
+                  outcome: "uncertain-acceptance",
+                  message: "Lost",
+                } as const);
+              }),
+            settlePress: () =>
+              Effect.sync(() => {
+                calls.push("settle");
+                return { became: "done" as const };
+              }),
+          },
+        },
+      });
+      yield* Effect.forkChild(operations.submit(pressIntents.accept));
+      yield* TestClock.adjust(3601000);
+      expect(calls).toEqual(["post", "settle"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | const CHECK_AFTER_MS = 10_000; → const CHECK_AFTER_MS = 1_000;
+it.effect(
+  "OP-KEPTRELOAD: A returning page settles ten seconds after the original send or immediately if later without its original words",
+  () =>
+    Effect.gen(function* () {
+      const p = windowPress();
+      yield* TestClock.adjust(2000);
+      yield* Effect.forkChild(p.operations.resumePress(saved));
+      yield* TestClock.adjust(7999);
+      expect(p.calls).toEqual([]);
+      yield* TestClock.adjust(1);
+      yield* p.operations.resumePress({ ...saved, requestId: "second" });
+      expect(p.calls).toEqual([settlePath, "settle:second"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (checking.get(requestId) === signal) checking.delete(requestId); → if(signal.aborted)checking.delete(requestId);
+it.effect("OP-KEPTAGAIN: An interrupted settlement retries only settlement", () =>
+  Effect.gen(function* () {
+    let lost = true;
+    const answer = () => {
+      if (lost) throw new Error("Lost");
+      return Response.json({ became: "done" });
+    };
+    const p = windowPress(answer);
+    yield* TestClock.adjust(12000);
+    yield* p.operations.resumePress(saved);
+    lost = false;
+    yield* p.operations.resumePress(saved);
+    expect(p.calls).toEqual([settlePath, settlePath]);
+    expect(p.events.at(-1)).toMatchObject({ became: "done" });
+
+    lost = true;
+    const original = windowPress(answer);
+    const id = yield* afterResends(original.operations.submit(pressIntents.accept));
+    lost = false;
+    yield* original.operations.retry(id);
+    expect(original.calls.slice(-2)).toEqual([settlePath, settlePath]);
+  }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | return (!press || kept) && → return true &&
+it.effect("OP-KEPTDENIED: A later denial cannot erase an earlier unanswered send", () =>
+  Effect.gen(function* () {
+    for (const status of [403, 404]) {
+      const p = windowPress(undefined, () => Response.json({ code: "forbidden" }, { status }));
+      const id = yield* afterResends(p.operations.submit(pressIntents.accept));
+      expect(p.store.state().operations.get(id)?.receipt?.acceptance.kind).toBe("accepted");
+    }
+  }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | return (!press || kept) && → return !press &&
+it.effect(
+  "OP-KEPTANSWERED: A refusal HQ kept ends a lost press at its next send; breaks: a changed Draft is said to have changed a minute later",
+  () =>
+    Effect.gen(function* () {
+      const p = windowPress(undefined, () =>
+        Response.json({ code: "conflict", reason: "revision_moved" }, { status: 409 }),
+      );
+      const id = yield* afterResends(p.operations.submit(pressIntents.accept));
+      expect(p.calls).toEqual(["save:press-1", "press-1", "press-1"]);
+      expect(p.events.at(-1)).toBe("forget");
+      expect(p.store.state().operations.get(id)?.receipt?.acceptance).toMatchObject({
+        kind: "refused",
+        code: "revision_moved",
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | cause.status === 410 && cause.code === "never_arrived" → cause.status === 409 && cause.code === "never_arrived"
+it.effect(
+  "OP-KEPTCLOSED: A late resend under a closed ID agrees with the returning page's settlement",
+  () =>
+    Effect.gen(function* () {
+      const p = windowPress(undefined, () =>
+        Response.json({ code: "never_arrived", reason: "never_arrived" }, { status: 410 }),
+      );
+      yield* afterResends(p.operations.submit(pressIntents.accept));
+      expect(p.calls).toEqual(["save:press-1", "press-1", "press-1"]);
+      expect(p.events.at(-1)).toMatchObject({
+        became: "never_arrived",
+        message: "It didn't go through.",
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | code === "revision_moved" → code === "revision"
+it.effect(
+  "OP-KEPTREFUSED: A recovered refusal gives its own reason and frees the next intention",
+  () =>
+    Effect.gen(function* () {
+      const p = windowPress(() =>
+        Response.json({ became: "refused", code: "revision_moved", reason: "revision_moved" }),
+      );
+      const id = yield* afterResends(p.operations.submit(pressIntents.accept));
+      expect(operationProgress.derive(readsOfState(p.store.state()), id)).toMatchObject({
+        stage: "refused",
+        code: "revision_moved",
+        reason: "It changed since you saw it, so nothing was done.",
+      });
+      expect(yield* afterResends(p.operations.submit(pressIntents.accept))).not.toBe(id);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | read.demanded( → false && read.demanded(
+plainIt(
+  "OP-KEPTDRAWN: A recovered success waits for every followed position and owes no wait for an omitted empty list",
+  () => {
+    const store = makeAccountStore(AtomRegistry.make());
+    const press = { orgId: ORG, link: { appId: "shop", number: 1 } };
+    const positions = [
+      { scope: { kind: "app-work", appId: "shop" }, cursor: "8" },
+      { scope: { kind: "app-detail", appId: "shop" }, cursor: "9" },
+    ] as const;
+    const drawn = () => changePressDrawn(readsOfState(store.state()), press, positions);
+    store.dispatch({
+      kind: "stream",
+      key: hqAppWorkScope(ORG, "shop"),
+      now: 0,
+      event: { kind: "demand", demanded: true },
+    });
+    detailAt(store, "9");
+    expect(drawn()).toBe(false);
+    expect(changePressDrawn(readsOfState(store.state()), press, [])).toBe(true);
+    workAt(store, "7");
+    expect(drawn()).toBe(false);
+    workAt(store, "8");
+    expect(drawn()).toBe(true);
+  },
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | outcome: admitted, → outcome: {kind:"succeeded",evidence:"Admitted"},
+it.effect("OP-KEPTMERGE: Admission alone cannot identify a Merge's successful attempt", () =>
+  Effect.gen(function* () {
+    const p = windowPress();
+    const id = yield* afterResends(p.operations.submit(pressIntents.merge));
+    const { merge } = yield* decodeMerge(CHANGE_PRESSES.merge.body);
+    detail(p.store, {
+      changes: {
+        kind: "changes",
+        value: [{ ...draftChange, merge: { ...merge, id: "later", state: "merged" } }],
+        unread: 0,
+      },
+    });
+    expect(operationProgress.derive(readsOfState(p.store.state()), id)).toEqual({
+      stage: "accepted",
+      operationId: id,
+    });
+  }),
+);
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | keptPress: changePressKey, → keptPress: kind==="send-back-draft" ? undefined : changePressKey,
+it.effect("OP-KEPTACTS: Only the converted route variants can close an unanswered ID", () =>
+  Effect.gen(function* () {
+    const kinds = OPERATION_KINDS.filter((k) => k.keptPress).map((k) => k.kind);
+    expect(kinds.sort()).toEqual(
+      [
+        ...new Set([...Object.values(pressIntents).map((i) => i.kind), "close-reviewed-change"]),
+      ].sort(),
+    );
+    for (const intent of Object.values(pressIntents)) {
+      expect(operationKind(OPERATION_KINDS, intent).keptPress?.(intent, "id", 1)).toEqual({
+        kind: intent.kind,
+        link: intent.link,
+        orgId: ORG,
+        requestId: "id",
+        sentAt: 1,
+        // That the person's words went with it, never the words.
+        ...("note" in intent && { withNote: true }),
+      });
+    }
+
+    const calls: string[] = [];
+    const operations = makeOperations({
+      store: makeAccountStore(AtomRegistry.make()),
+      makeId: () => String(calls.length),
+      executors: {
+        hq: {
+          submit: (_, intent) => {
+            calls.push(intent.kind);
+            return Effect.fail({ outcome: "uncertain-acceptance", message: "Lost" });
+          },
+          settlePress: () => {
+            calls.push("settle");
+            return Effect.succeed({
+              became: "never_arrived",
+              code: "never_arrived",
+              reason: "never_arrived",
+            });
+          },
+        },
+      },
+    });
+    yield* afterResends(
+      operations.submit({
+        kind: "release",
+        orgId: ORG,
+        appId: "app",
+        tag: "v1",
+        groupHead: HEAD,
+        entries: [],
+      }),
+    );
+    yield* afterResends(
+      operations.submit({
+        kind: "start-mate-handover",
+        orgId: ORG,
+        projectId: "project",
+        id: "id",
+        ownerUserId: "owner",
+      }),
+    );
+    expect(calls).not.toContain("settle");
+  }),
 );

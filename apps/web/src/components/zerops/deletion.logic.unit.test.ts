@@ -9,6 +9,8 @@ import type { RepositoryRole } from "@t3tools/client-runtime/data/projections/pr
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
+import { refusedStart, forgetRemoval, removalKey } from "~/zerops/pressAttempt";
+import { renameAttemptFor } from "./ZeropsRenameProjectDialog.logic";
 import { landingAfterProjectDelete } from "./ZeropsDeleteMateDialog.logic.ts";
 import {
   applicationHoldings,
@@ -2573,4 +2575,40 @@ it("MN-MOVEDPARTS: An application's deletion lets a moved Production go with no 
     "Goes from this organization. Nothing is deleted in the organization that has it now.",
   ]);
   expect(start).toMatchObject({ kind: "start-app-deletion", productions: ["Z_LIVE"] });
+});
+
+const refused = { stage: "refused", reason: "Moved" } as const;
+const lost = { stage: "uncertain", next: "ask-owner-again" } as const;
+
+// witness: apps/web/src/zerops/pressAttempt.ts | progress.stage === "refused" → progress.stage==="unsent"
+it("MN-DELREFUSED: A refused application or Mate deletion takes a fresh ID while a lost answer keeps its ID", () => {
+  for (const id of ["application", "mate"]) {
+    expect(refusedStart(refused, id, id)).toBe(true);
+    expect(refusedStart(lost, id, id)).toBe(false);
+    expect(refusedStart(refused, id, "next")).toBe(false);
+  }
+});
+
+// witness: apps/web/src/zerops/pressAttempt.ts | if (refusedStart(progress, id, ids.get(key))) ids.delete(key); → if(progress.stage==="done")ids.delete(key);
+it("MN-PRODREFUSED: A refused Production removal takes a new ID for the next press", () => {
+  const key = removalKey("project", true);
+  const ids = new Map([[key, "first"]]);
+  forgetRemoval(ids, "project", true, "first", lost);
+  forgetRemoval(ids, "project", true, "other", refused);
+  expect(ids.get(key)).toBe("first");
+  forgetRemoval(ids, "project", true, "first", refused);
+  expect(ids.get(key) ?? "next").toBe("next");
+});
+
+// witness: apps/web/src/zerops/pressAttempt.ts | held === id → held!==id
+it("MN-RENAMEREFUSED: A refused rename can be tried again under a fresh ID with the same name", () => {
+  const first = renameAttemptFor(null, "name", undefined, () => "first");
+  const next = (progress: typeof lost | typeof refused) =>
+    renameAttemptFor(
+      refusedStart(progress, first.id, first.id) ? null : first,
+      "name",
+      undefined,
+      () => "next",
+    ).id;
+  expect([next(lost), next(refused)]).toEqual(["first", "next"]);
 });

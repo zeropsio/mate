@@ -17,6 +17,19 @@ import type {
 import type { DetailDemand } from "../demand.ts";
 import type { ProjectionReads } from "../store.ts";
 
+import type { ChangeLink } from "@t3tools/shared/hqChanges";
+import type { ChangePressIntent } from "./flowWrites.ts";
+
+export type SavedPress = {
+  readonly requestId: string;
+  readonly orgId: string;
+  readonly kind: ChangePressIntent["kind"];
+  readonly link: ChangeLink;
+  readonly sentAt: number;
+  /** A Send back that carried the person's own words, which are never kept. */
+  readonly withNote?: true;
+};
+
 export type IntentOf<Kind extends keyof OperationIntents & string> = Extract<
   OperationIntent,
   { readonly kind: Kind }
@@ -27,6 +40,7 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
   readonly executor: Authority;
   /** The owner admits this exact request again by request id or as a PUT of the same value. */
   readonly replayByRequestId?: true;
+  keptPress?(intent: IntentOf<Kind>, requestId: string, sentAt: number): SavedPress | undefined;
   /**
    * Whether the scope the intent changes shows it now — read with the owner's receipt, whose
    * handles (a Zerops process id) name what to look for: its reflection, never its outcome.
@@ -112,6 +126,7 @@ export interface RegisteredOperationKind {
   readonly kind: string;
   readonly executor: Authority;
   readonly replayByRequestId?: true;
+  keptPress?(intent: OperationIntent, requestId: string, sentAt: number): SavedPress | undefined;
   readonly endsReflected?: true;
   readonly followsProcess?: true;
   // Methods, not properties: each kind narrows the intent it is called with to its own.
