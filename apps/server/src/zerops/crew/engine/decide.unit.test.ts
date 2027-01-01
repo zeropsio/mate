@@ -9082,7 +9082,7 @@ it("CD167: Once such a piece landed with no run on, the Mate's main conversation
   expect([handed(undefined, false).length, handed("mate-main", true).length]).toEqual([0, 0]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | if (handovers.has(member.host)) continue; → if (handovers.has(member.handle)) continue;
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | !handovers.has(member.host) → !handovers.has(member.handle)
 it("CD-COPYDRAFT: A builder keeps its pool copy until the landing from a direct message reaches the remote, then gives it back", () => {
   const w = new CrewWorld().apply(home(writer("backend", { pool: "apppool", host: "apppool-1" })));
   toBuilder(w, "backend", "Show the pot size.", "main");

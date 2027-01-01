@@ -312,7 +312,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/engine/domain/decide.send.ts | b.envelope.wokenHelper === true || → b.envelope.wokenHelper === false ||
+// witness: apps/server/src/engine/domain/decide.send.ts | b.envelope?.wokenHelper === true || → b.envelope?.wokenHelper === false ||
 it.effect(
   "YC-HELPER-WOKEN-END: Stop and process exit end a helper that woke after completion",
   () =>

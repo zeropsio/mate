@@ -671,7 +671,7 @@ it("PJ168: A message whose own run started waits no more though its delivery sti
   expect(message?.createdAt).toBe("2025-10-09T08:53:20.500Z");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | && run.admittedAt === null)) && → )) &&
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | || run.end.by.kind === "mate") && run.admittedAt === null)); → || run.end.by.kind === "mate")));
 it("PJ-WITHDRAWN: A message taken back while it waited draws no message and no card, the turn before stays the latest, and its words go back to the composer; one stopped once admitted stays", () => {
   const run2 = "thread-ada/r/2";
   const stopped = {

@@ -661,7 +661,7 @@ const keyLogins = (hold: "save" | "remove") =>
     };
   });
 
-// witness: apps/server/src/zerops/ZeropsLogins.ts | yield* signIns.save(id, { by }); → yield* sync(next); yield* signIns.save(id, { by });
+// witness: apps/server/src/zerops/ZeropsLogins.ts | yield* signIns.save(id, { by }).pipe( → yield* sync(next); yield* signIns.save(id, { by }).pipe(
 it.effect(
   "RH-KEY-REUSE: A key appears only with its signer, whoever adds another under the same label meanwhile",
   () =>

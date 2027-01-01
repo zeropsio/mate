@@ -2867,7 +2867,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* heard.after; → yield* inTaskLane(heard.after);
 it.effect(
-  "RH-STOP-WAITER: A follow-up that waits for another task's run lets a stop be worked and acknowledged at once, and is itself heard and acknowledged once that run ended; breaks: a stop waits behind a message for as long as another task works",
+  "HL-STOPWAITER: A follow-up that waits for another task's run lets a stop be worked and acknowledged at once, and is itself heard and acknowledged once that run ended; breaks: a stop waits behind a message for as long as another task works",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2940,7 +2940,7 @@ const stuckMate = (stuck: ReadonlyArray<number>) => {
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(Fiber.interrupt(working)), → Effect.andThen(Effect.never),
 it.effect(
-  "RH-STOP-BRIEF: A stop, or a later giving of the same task, ends the brief at work before its own turn, and what follows is worked; breaks: a brief that waits for HQ or its pictures holds every later stop and task",
+  "HL-STOPBRIEF: A stop, or a later giving of the same task, ends the brief at work before its own turn, and what follows is worked; breaks: a brief that waits for HQ or its pictures holds every later stop and task",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2968,7 +2968,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (brief === undefined || (take !== undefined && brief.take !== take)) → if (brief === undefined)
 it.effect(
-  "RH-STOP-LATE: A late stop of an earlier giving leaves the brief of the later one waiting for its next try; breaks: a task given again never starts",
+  "HL-STOPLATE: A late stop of an earlier giving leaves the brief of the later one waiting for its next try; breaks: a task given again never starts",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

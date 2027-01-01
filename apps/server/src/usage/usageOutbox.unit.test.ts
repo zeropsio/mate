@@ -31,7 +31,7 @@ const turnsOf = (frame: UsageLinkUp | undefined) => frame?.facts.map((fact) => f
 
 // witness: apps/server/src/usage/UsageOutbox.ts | WHERE org_id=${validated.orgId} ORDER BY rowid → WHERE false
 it.effect(
-  "USE-MOVED: The turns a project took in one organization are not in another's first batch and go out once, refused ones too, when it is back; a bind to another project is refused; breaks: usage of the old organization counts in the new one, or is lost or counted twice when the project returns",
+  "UL-MOVED: The turns a project took in one organization are not in another's first batch and go out once, refused ones too, when it is back; a bind to another project is refused; breaks: usage of the old organization counts in the new one, or is lost or counted twice when the project returns",
   () =>
     Effect.gen(function* () {
       const outbox = yield* makeUsageOutbox;

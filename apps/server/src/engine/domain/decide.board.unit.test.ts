@@ -970,7 +970,7 @@ it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds
   expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | trigger.kind === "person" && run.taskId === taskId → trigger.kind === "person" && run.taskId !== taskId
+// witness: apps/server/src/engine/domain/decide.send.ts | (startsForPerson(trigger) && run.taskId === taskId) → (startsForPerson(trigger) && run.taskId !== taskId)
 it("ED-RELEASERETRY: Putting a task back stops the Try again that works on its refused brief, queued, at work or gone on after a second refusal, and leaves a run of other words alone; breaks: the Mate works on a task the person took from it", () => {
   const chat = ConversationId.make("chat");
   const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };
@@ -1229,7 +1229,7 @@ it("ED-LOGIN-REFUSED: Try again after the sign-in failed the brief once more sti
   expect(JSON.stringify(sent)).toContain("Also the footer.");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | run.sendAttempts > 0 → false
+// witness: apps/server/src/engine/domain/decide.runs.ts | : run.sendAttempts > 0 → : false
 it("ED-LOGIN-CUT: A brief started after a sign-in and cut by a restart before its agent read it goes again on the same login; breaks: the task stops and nobody is told", () => {
   const { state, effects } = play(loginChat, [
     ...expired,

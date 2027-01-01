@@ -240,9 +240,8 @@ it.effect(
 );
 
 // witness: apps/server/src/usage/UsageLink.ts | !undecodable && !senderRefused → !undecodable
-it.effect.each(["credential_revoked", "mate_retired"] as const)(
-  "UL-SENDER: A refusal of the Mate itself keeps every turn for its next link (%s)",
-  (code) =>
+it.effect("UL-SENDER: A refusal of the Mate itself keeps every turn for its next link", () =>
+  Effect.forEach(["credential_revoked", "mate_retired"] as const, (code) =>
     Effect.gen(function* () {
       const { record, open } = yield* start;
       yield* record("1", "2");
@@ -255,11 +254,12 @@ it.effect.each(["credential_revoked", "mate_retired"] as const)(
       const next = yield* open("m1");
       yield* next.take("1", "2");
     }).pipe(Effect.provide(memory)),
+  ),
 );
 
 // witness: apps/server/src/usage/UsageLink.ts | usage.orgId ?? → undefined ??
 it.effect(
-  "USE-HQORG: A turn is reported for the organization HQ's welcome names, though the Mate's own Zerops read still names the last one; breaks: a moved project's usage counts in the organization it left, or is never sent",
+  "UL-HQORG: A turn is reported for the organization HQ's welcome names, though the Mate's own Zerops read still names the last one; breaks: a moved project's usage counts in the organization it left, or is never sent",
   () =>
     Effect.gen(function* () {
       const { record, open } = yield* start;

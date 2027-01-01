@@ -107,7 +107,7 @@ const runCycle = (n: number): ReadonlyArray<Command> => [
   ended(n),
 ];
 
-// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE json_extract(later.trigger_json, '$.kind') = 'person' →
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE (json_extract(later.trigger_json, '$.kind') = 'person' → WHERE (1 = 1
 it.effect(
   "ES-BRIEFWAKES: An agent that opens its own turn after a refused brief leaves the task unstarted when HQ repeats it",
   () =>

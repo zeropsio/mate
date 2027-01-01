@@ -3459,7 +3459,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     // HQ's finished answer: a window draws its words and derives nothing from them.
     concept: "where a thing stands, in HQ's words",
-    owner: [`${SHARED}/says.ts`],
+    owner: ["packages/contracts/src/says.ts"],
     answer: ["Says"],
     derive: [],
   },

@@ -1021,7 +1021,7 @@ it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't ta
   ]).toEqual([once, once, once, once, once, ["Go on"], ["Go on"], ["Go on"], ["Go on"], ["Go on"]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = takenAt !== undefined || → const taken = event._tag === "ItemClosed" || takenAt !== undefined ||
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (takenAt === undefined && active.stopped === true) { → if (active.stopped === true && false) {
 it("CD-STEERCLOSED: When the crew stops a builder, it flags messages that closed without confirmed pickup and never resends them automatically; breaks: the builder can miss the last instruction without anyone knowing", () => {
   for (const [delivery, warnings] of [
     [{}, ["Use blue"]],

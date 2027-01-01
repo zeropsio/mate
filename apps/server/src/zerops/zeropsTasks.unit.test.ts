@@ -591,7 +591,6 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTasks.ts | if (told === undefined || unkeptRefusal(told) !== undefined) { → if (told === undefined) {
 // witness: apps/server/src/zerops/ZeropsTasks.ts | ((ended.endedAt ?? 0) >= bootAt || ended.id === due) && → (ended.endedAt ?? 0) >= bootAt &&
 it.live(
   "RH-DELIVER-AGAIN: The word to deliver a task's work, refused while the Mate drains for an update, is told again by the updated Mate, once; breaks: work an update interrupted at its end stays undelivered and nobody tells the agent",
