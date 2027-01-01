@@ -663,6 +663,41 @@ it("PJ-WORDSBACK-TAKEN: A message whose words came back names its run and item, 
   expect(back({ ...kept, takenBack: true })).toMatchObject([{ ...said, ...ids, taken: true }]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | text: item.own?.text ?? item.text, → text: item.text,
+it("PJ-WORDSBACK-OWN: A message its crew sent something along with goes back to its author as they wrote it, while the conversation shows the whole; breaks: the author's box fills with a teammate's words, and sending them says those twice", () => {
+  const picture = (id: string) =>
+    ({ type: "image", id, name: `${id}.png`, mimeType: "image/png", sizeBytes: 3 }) as const;
+  const whole = "Ada asked: which colour?\n\nBlue";
+  const state = (patch: object) =>
+    held({
+      runs: [
+        engineRun("thread-ada", 1, {
+          startedAt: null,
+          end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+        }),
+      ],
+      items: [
+        personItem(run1, 1, whole, {
+          attachments: [picture("theirs"), picture("mine")],
+          own: { text: "Blue", attachments: [picture("mine")] },
+          ...patch,
+        } as never),
+      ],
+    });
+  expect(
+    engineWordsBack.derive(
+      readsOfState(
+        state({
+          delivery: { state: "refused", at: null },
+          back: { why: "refused", by: null, at: 1 },
+        }),
+      ),
+      key,
+    ),
+  ).toMatchObject([{ text: "Blue", attachments: [{ id: "mine" }] }]);
+  expect(thread(state({}))?.messages.map(({ text }) => text)).toContain(whole);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;
 it("PJ-STEER-RETRIED: A message its agent never took while the turn ran stays marked not delivered when a Try again goes on with that turn, for the retry says only the turn's own message and those folded into it; breaks: the mark goes and nobody learns the agent never read those words", () => {
   const run2 = "thread-ada/r/2";

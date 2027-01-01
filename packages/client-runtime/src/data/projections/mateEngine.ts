@@ -2474,7 +2474,8 @@ export function wordsBackOf(
       const entry = (withdrawn: boolean): EngineWordsBack => ({
         messageId: personMessageId(item),
         ...(sent === item ? {} : { sentId: personMessageId(sent) }),
-        text: item.text,
+        // What its crew sent along is the crew's to say again (`own`).
+        text: item.own?.text ?? item.text,
         withdrawn,
         ...(item.back === undefined
           ? {}
@@ -2485,7 +2486,7 @@ export function wordsBackOf(
               ...(item.takenBack === true ? { taken: true as const } : {}),
             }),
         ...(board ? { forBoard: true as const } : {}),
-        attachments: item.attachments,
+        attachments: item.own?.attachments ?? item.attachments,
         ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
           ? { about: item.from.about }
           : {}),
