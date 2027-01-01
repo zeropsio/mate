@@ -769,6 +769,7 @@ function ConversationView(props: ChatViewProps) {
     routeThreadRef,
     savedSends,
     serverThread?.messages,
+    threadShell?.crew != null,
   );
   const loadingServerThread = useMemo(
     () => (threadDetailLoading && threadShell ? buildLoadingThreadFromShell(threadShell) : null),
@@ -2663,11 +2664,11 @@ function ConversationView(props: ChatViewProps) {
     if (activeThreadRef === null) return;
     const { by, back } = sendAgainBy(message, sendAgainFrom);
     if (by === "none" || by === "waits") return;
-    const inBox = promptRef.current;
+    if (by === "box") return focusComposer();
     // What its crew sent along is the crew's to say again.
     const { text, attachments } = message.own ?? message;
-    if (by === "box" || (text.length > 0 && inBox.includes(text))) return focusComposer();
-    const composerHeld = composerHasPrompt || composerHasNonPromptContent || inBox.length > 0;
+    const composerHeld =
+      composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
     if (back !== undefined) {
       putOfferInBox([back], !composerHeld);
       if (composerHeld) focusComposer();
@@ -2678,6 +2679,7 @@ function ConversationView(props: ChatViewProps) {
       environmentId: activeThreadRef.environmentId,
       messages: [
         {
+          messageId: message.id,
           text,
           attachments: (attachments ?? []).filter(isStoredAttachment),
           ...(message.forBoard === true ? { forBoard: true as const } : {}),

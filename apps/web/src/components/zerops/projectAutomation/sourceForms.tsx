@@ -706,8 +706,10 @@ function ScheduleForm({
   const own = useOwnWrite(action);
   const busy = writeUnderWay(action);
   const typed = JSON.stringify([title, brief, every, day, at, timeZone]);
-  const [sent, setSent] = useState(typed);
-  const nothingUnsent = answeredBy !== undefined && typed === sent;
+  // What HQ has or never lacked: the form as it opened, then as HQ accepted it from here. What it
+  // refused, as when another admin answered first, stays here to copy.
+  const [held, setHeld] = useState(typed);
+  const nothingUnsent = answeredBy !== undefined && typed === held;
   const answered = useEffectEvent(() => onAnswered?.());
   useEffect(() => {
     if (nothingUnsent) answered();
@@ -725,12 +727,11 @@ function ScheduleForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
-        setSent(typed);
-        if (!initial?.card)
-          own.send(() => {
-            setTitle(emptied(title));
-            setBrief(emptied(brief));
-          });
+        own.send(() => {
+          if (initial?.card) return setHeld(typed);
+          setTitle(emptied(title));
+          setBrief(emptied(brief));
+        });
         onMake(
           scheduleFormRequest(
             {

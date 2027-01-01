@@ -266,6 +266,22 @@ it("RP-TAKE-UNSTORED: Words in the box that the browser's storage has no room fo
   expect(next.box()).toBe("Fix the footer");
 });
 
+// witness: apps/web/src/composerTakeBack.ts |   if (/^\[(Picture|File) \d+\]$/m.test(draft.prompt)) return false; →
+it("RP-TAKE-UNREAD: A picture that could not be read is asked for again after a reload; breaks: its name alone stays in the box for good, though the Mate has it again", async () => {
+  const { answers } = mate();
+  const page = openPage();
+  await page.press([look], answers);
+  await page.read([look], answers);
+  await landWordsBack(useWordsBackReadStore.getState().reads[0]!, null, null);
+  page.saved();
+  await reload();
+  const next = openPage();
+  expect(next.box()).toBe("Look\n[Picture 1]");
+  await next.read([look], answers);
+  await landPicture();
+  expect(next.box()).toBe(`Look\n${INLINE_PICTURE_PLACEHOLDER}`);
+});
+
 // witness: apps/web/src/composerTakeBack.ts | const ready = inBoxes().filter(({ target }) => storable(target)); → const ready = inBoxes();
 it("RP-TAKE-PICTURE: A picture that came back is read again into its place after a reload, whether it was still read or had landed and the browser did not have it yet; breaks: the words stand in the box without their picture, and the Mate gave it away", async () => {
   const { asked, answers } = mate();

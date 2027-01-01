@@ -12,7 +12,7 @@ import { mateEngineHostAtom, type SentMessageEnd } from "@t3tools/client-runtime
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import {
   composerDraftHasUserContent,
@@ -30,6 +30,7 @@ import {
   useQueuedMessages,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import { CREW_SEND_UNSURE } from "../../zerops/crew/useCrewCommand";
 import { aimAgain } from "../../zerops/restoreQueued";
 import { useSendBack } from "../../zerops/sendBack";
 
@@ -59,7 +60,11 @@ export function settleRecoveredSends(
   threadRef: ScopedThreadRef,
   ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd }>,
   sendBack: ReturnType<typeof useSendBack>,
+  /** A crew's conversation: its engine took the words under an id of its own, so no answer about
+   * this one says whether they arrived. */
+  crew = false,
 ): string | undefined {
+  const endWords = (end: SentMessageEnd) => (crew ? CREW_SEND_UNSURE : sendEndWords(end));
   const drafts = useComposerDraftStore.getState();
   const back = ended.filter(({ end }) => end !== "taken");
   for (const { send, end } of ended) {
@@ -75,7 +80,7 @@ export function settleRecoveredSends(
   ) {
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
     aimAgain(threadRef, only.send);
-    return sendEndWords(only.end);
+    return endWords(only.end);
   }
   for (const { send, end } of back.toReversed()) {
     const { messageId, content, about, sendsBack } = send;
@@ -95,7 +100,7 @@ export function settleRecoveredSends(
         submissionIntent: "foreground",
         createdAt: new Date().toISOString(),
       },
-      sendEndWords(end),
+      endWords(end),
     );
   }
   return undefined;
@@ -188,6 +193,7 @@ export function useSavedSendRecovery(
   threadRef: ScopedThreadRef,
   sends: ReadonlyArray<SavedSend> | undefined,
   drawn: ReadonlyArray<{ readonly id: string }> | undefined,
+  crew: boolean,
 ): { readonly newestTaken: string | null; readonly back: { readonly why: string } | null } {
   const held = useQueuedMessages(scopedThreadKey(threadRef));
   const sendBack = useSendBack();
@@ -197,6 +203,10 @@ export function useSavedSendRecovery(
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
   const [back, setBack] = useState<{ readonly why: string } | null>(null);
   const operations = useAtomValue(mateEngineHostAtom)?.operations;
+  // Whose conversation it is, as the page knows it once the Mate answered.
+  const settle = useEffectEvent((ended: Parameters<typeof settleRecoveredSends>[1]) =>
+    settleRecoveredSends(threadRef, ended, sendBack, crew),
+  );
   useEffect(() => {
     const recovering = sends?.filter(({ phase }) => phase === "recovering") ?? [];
     if (operations === undefined || recovering.length === 0) return;
@@ -215,7 +225,7 @@ export function useSavedSendRecovery(
     ).then(
       (ended) => {
         if (asked.signal.aborted) return;
-        const why = settleRecoveredSends(threadRef, ended, sendBack);
+        const why = settle(ended);
         if (why !== undefined) setBack({ why });
         const taken = ended.findLast(({ end }) => end === "taken");
         if (taken !== undefined) setNewestTaken(taken.send.messageId);
@@ -223,6 +233,6 @@ export function useSavedSendRecovery(
       () => undefined,
     );
     return () => asked.abort();
-  }, [operations, sendBack, sends, threadRef]);
+  }, [operations, sends, threadRef]);
   return { newestTaken, back };
 }

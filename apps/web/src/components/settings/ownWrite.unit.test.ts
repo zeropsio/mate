@@ -543,7 +543,7 @@ it("TI-SCHEDULEANSWER: An answered schedule keeps the edited brief for copying a
     });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | answeredBy !== undefined && typed === sent → answeredBy !== undefined
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | if (initial?.card) return setHeld(typed); → if (initial?.card) return;
 it("TI-SCHEDULECLOSE: An answered schedule form closes by itself only when it holds nothing unsent.", async () => {
   for (const edited of [false, true])
     await inPage(async (host, show) => {
@@ -570,6 +570,42 @@ it("TI-SCHEDULECLOSE: An answered schedule form closes by itself only when it ho
       if (edited) await type(fieldOf(host, "Brief")!, "Review every change");
       await show(page("You", done));
       expect(closed).toBe(edited ? 0 : 1);
+    });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | answeredBy !== undefined && typed === held → answeredBy !== undefined
+it("TI-SCHEDULELOST: Of two admins who edit one proposal and both press Add schedule, the one HQ refuses keeps the edited brief to copy, whichever arrives first, its refusal or the other's approval, and one who changed nothing has nothing to keep; breaks: the sheet closes and the brief its admin wrote is nowhere", async () => {
+  for (const [edited, refusedFirst] of [
+    [true, true],
+    [true, false],
+    [false, true],
+  ] as const)
+    await inPage(async (host, show) => {
+      let closed = 0;
+      const page = (answeredBy?: string, action: Action = { kind: "idle" }) =>
+        createElement(AppSchedulesView, {
+          name: "App",
+          initial: {
+            card: "schedule:p:t:k",
+            name: "Updates",
+            brief: "Check updates",
+            rule: { every: "day", at: "09:00", timeZone: "UTC" },
+          },
+          answeredBy,
+          onAnswered: () => {
+            closed++;
+          },
+          controls: controls([], action, () => {}),
+        });
+      const refused = { kind: "failed", words: "It was decided already." } as unknown as Action;
+      await show(page());
+      if (edited) await type(fieldOf(host, "Brief")!, "Review open changes");
+      await act(async () => host.querySelector("form")!.requestSubmit());
+      await show(page(undefined, working));
+      await show(refusedFirst ? page(undefined, refused) : page("Ada", working));
+      await show(page("Ada", refused));
+      expect(closed).toBe(edited ? 0 : 1);
+      expect(fieldOf(host, "Brief")?.value).toBe(edited ? "Review open changes" : "Check updates");
     });
 });
 

@@ -59,7 +59,7 @@ it("CS-RELOAD-TAKEN: A message its Mate took before the reload is done with, and
   expect(sentIn("env-ada:taken").delete("Fix the worker")).toBe(true);
 });
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | sendEndWords(end), → undefined,
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | endWords(end), → undefined,
 it("CS-LOST-BACK: Words that never arrived, or changed on their way, come back after a reload saying so: beside a newer draft each on its own, alone into the composer; an older Mate's plain no says nothing; breaks: a message lost on its way stands there as if its person had never pressed Send", () => {
   const ends = ["never-arrived", "other-words", "refused"] as const;
   const page = reloaded("e10-beside", "Newer words", ["One", "Two", "Three"]);
@@ -84,6 +84,23 @@ it("CS-LOST-BACK: Words that never arrived, or changed on their way, come back a
     ["Fix the worker", "This message changed on its way. Send it again."],
     ["Fix the worker", undefined],
   ]);
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | crew ? CREW_SEND_UNSURE : sendEndWords(end) → sendEndWords(end)
+it("CS-LOST-CREW: A message to a crewmate that a reload brings back says it may have arrived, alone in the composer or beside a newer draft; breaks: the crew has it, the page says it never arrived, and the work is asked for twice", () => {
+  const unsure = "It may have arrived: look in the conversation before you send it again.";
+  const settle = (name: string, draft: string) => {
+    const page = reloaded(name, draft, ["Fix the worker"]);
+    const why = settleRecoveredSends(
+      page.thread,
+      [{ send: page.sends[0]!, end: "never-arrived" }],
+      untold,
+      true,
+    );
+    return [why, page.waiting().map(({ heldReason }) => heldReason)];
+  };
+  expect(settle("crew-alone", "")).toEqual([unsure, []]);
+  expect(settle("crew-beside", "Newer words")).toEqual([undefined, [unsure]]);
 });
 
 // witness: apps/web/src/composerDraftStore.ts | const { messageKey: _, ...words } = send; → const words = send;

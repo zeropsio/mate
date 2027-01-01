@@ -32,6 +32,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "./composerDraftStore";
+import { tellSendOutcome } from "./hooks/useComposerSendRequests";
 import { INLINE_FILE_PLACEHOLDER, type ComposerFileAttachment } from "./lib/composerFiles";
 import {
   fullPictureCrop,
@@ -672,7 +673,16 @@ export async function landWordsBack(
   original: File | null,
 ): Promise<void> {
   try {
-    if (file === null) return;
+    if (file === null) {
+      // Its label stays for the person to see; a send asked for meanwhile would go without it.
+      const asked = useComposerDraftStore.getState().takeSendRequest(read.target);
+      if (asked?.ids !== undefined)
+        tellSendOutcome(asked.ids.messageId, {
+          kind: "waits",
+          why: "A picture or file in it could not be read.",
+        });
+      return;
+    }
     const picture =
       read.kind === "picture" && original !== null
         ? await pictureWithOriginal(file, original)

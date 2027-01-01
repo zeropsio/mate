@@ -209,6 +209,21 @@ it("RP-WORDS-REQUEST: A send asked for while a taken-back picture is read waits 
   useComposerDraftStore.getState().takeSendRequest(target);
 });
 
+// witness: apps/web/src/composerWordsBack.ts | takeSendRequest(read.target) → getComposerDraft(read.target) && null
+it('RP-WORDS-REQUEST-LOST: Send again on a message whose picture can no longer be read sends nothing: the words stay in the box with the picture\'s label; breaks: the agent gets "[Picture 1]" and no picture', async () => {
+  const target = conversation();
+  const prompt = putWordsBack({
+    target,
+    environmentId,
+    messages: [{ text: "Fix it\n[Picture 1]", attachments: stored(image("t-gone")) }],
+  });
+  useComposerDraftStore.getState().requestSend(target, prompt);
+  await landWordsBack(readOf(target, 1), null, null);
+  expect(wordsBackReading(useWordsBackReadStore.getState().reads, target)).toBe(false);
+  expect(useComposerDraftStore.getState().takeSendRequest(target)).toBeNull();
+  expect(draftOf(target)?.prompt).toBe("Fix it\n[Picture 1]");
+});
+
 // witness: apps/web/src/composerWordsBack.ts | pictures: highest(/^\[Picture (\d+)\]$/) → pictures: 0
 it("RP-WORDS-TWICE: A second Stop while the first one's pictures are still read puts its words after the first's, its picture numbered after theirs, and each picture lands in its own place, oldest first; breaks: the second Stop's [Picture 1] takes the first one's picture", async () => {
   const target = conversation();

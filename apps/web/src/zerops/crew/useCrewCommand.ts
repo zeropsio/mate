@@ -52,6 +52,10 @@ const NO_ANSWER: ReadonlySet<unknown> = new Set([
   "TimeoutException",
 ]);
 
+/** A message the crew may have: only its conversation shows whether it does. */
+export const CREW_SEND_UNSURE =
+  "It may have arrived: look in the conversation before you send it again.";
+
 /**
  * Why a message to a crewmate did not go, and whether that is known at all: a link that went under
  * it, or a wait that ran out, leaves it in doubt. The crew takes the same words twice, so the
@@ -65,9 +69,7 @@ export function crewSendFailure(failed: {
   const unsure =
     interrupted ||
     (typeof cause === "object" && cause !== null && "_tag" in cause && NO_ANSWER.has(cause._tag));
-  return unsure
-    ? { why: "It may have arrived: look in the conversation before you send it again.", unsure }
-    : { why: crewFailureSentence(cause), unsure };
+  return unsure ? { why: CREW_SEND_UNSURE, unsure } : { why: crewFailureSentence(cause), unsure };
 }
 
 /**
