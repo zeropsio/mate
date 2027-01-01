@@ -1455,6 +1455,7 @@ function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] 
               target: "acme/shop",
               via: "app",
               appName: "Acme Mate",
+              keptAt: null,
             },
           }
         : { kind: "none" },

@@ -236,6 +236,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
     target: null,
     via: null,
     appName: null,
+    keptAt: null,
   } as const;
   // `storage-near` holds 4.71 GiB of its 5 GiB limit, billed the whole 5 GiB.
   const near = kind === "storage-near";
@@ -447,6 +448,7 @@ const PRESS = {
   target: "octo-dev/tea-shop",
   via: "app",
   appName: OCTO_MATE.name,
+  keptAt: null,
 } as const;
 /** The same organization as a member sees it: GitHub's own install page, never HQ's trip. */
 const AS_MEMBER: GitMirrorApps =

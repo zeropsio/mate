@@ -615,6 +615,7 @@ it("MN-PICKERREFUSED: Another repository picked after a refused connect offers i
       target: `${app.owner}/shop`,
       via: "app",
       appName: app.name,
+      keptAt: null,
     },
     words: "GitHub refused it.",
   } as const;

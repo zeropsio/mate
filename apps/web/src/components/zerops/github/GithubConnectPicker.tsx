@@ -234,6 +234,7 @@ export function GithubConnectPicker({
                   target: repository,
                   via: "app",
                   appName: app.name,
+                  keptAt: entry?.remote?.keptAt ?? null,
                 };
                 holdPress(orgId, project, repo, held);
                 try {
@@ -259,6 +260,7 @@ export function GithubConnectPicker({
                   target: `${installation.account}/${name}`,
                   via: "app",
                   appName: app.name,
+                  keptAt: entry?.remote?.keptAt ?? null,
                 };
                 holdPress(orgId, project, repo, held);
                 try {
@@ -280,6 +282,7 @@ export function GithubConnectPicker({
                   target: url,
                   via: "token",
                   appName: null,
+                  keptAt: entry?.remote?.keptAt ?? null,
                 };
                 holdPress(orgId, project, repo, held);
                 try {
@@ -580,6 +583,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
         target: target.target,
         via: target.app === null ? "token" : "app",
         appName: null,
+        keptAt: null,
       },
       entry,
     );

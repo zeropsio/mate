@@ -28,6 +28,8 @@ export interface HeldPress {
   readonly via: "app" | "token" | null;
   /** The app a connect goes through, as its steps name it. */
   readonly appName: string | null;
+  /** The connection the record showed when it was pressed (the remote's `keptAt`); `null`: none. */
+  readonly keptAt: string | null;
 }
 
 const presses = new Map<string, HeldPress>();
@@ -81,12 +83,20 @@ export type PressState =
 
 const SENDING = Atom.make<RepositoryPressRead>({ stage: "sending" });
 
-/** Whether the repository's record shows the press's outcome. */
-export function pressShown(press: HeldPress, entry: RepoListEntry | undefined): boolean {
+/**
+ * Whether the repository's record shows the press's outcome. The address alone is no outcome where
+ * the record already showed it at the press: a connection made since is, or the press's own end.
+ */
+export function pressShown(
+  press: HeldPress,
+  entry: RepoListEntry | undefined,
+  done = false,
+): boolean {
   if (entry === undefined) return false;
   const remote = entry.remote;
   if (press.kind === "disconnect") return remote == null;
   if (remote == null || press.target === null) return false;
+  if (!done && Date.parse(remote.keptAt ?? "") === Date.parse(press.keptAt ?? "")) return false;
   // An app's connect is shown by an app remote to that repository, never a token's to the same one.
   return press.via === "app"
     ? remote.via === "app" && githubName(remote.url)?.toLowerCase() === press.target.toLowerCase()
@@ -121,7 +131,8 @@ export function useRepoPress(
     orgId !== null && requestId !== null ? { requestId, orgId } : null,
     SENDING,
   );
-  const shown = press !== null && pressShown(press, entry);
+  const done = progress.stage === "applied" || (progress.stage === "unconfirmed" && progress.taken);
+  const shown = press !== null && pressShown(press, entry, done);
   // Shown in the record, the press is done: the record says the rest.
   useEffect(() => {
     if (press !== null && shown) dropPress(orgId, project, repo, press);

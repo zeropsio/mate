@@ -265,6 +265,7 @@ function AskCard({
                       github.apps?.kind === "ready"
                         ? (github.apps.apps.find((app) => app.appId === githubAppId)?.name ?? null)
                         : null,
+                    keptAt: repos?.find((each) => each.name === repo)?.remote?.keptAt ?? null,
                   };
                   holdPress(target.orgId, appId, repo, held);
                   try {

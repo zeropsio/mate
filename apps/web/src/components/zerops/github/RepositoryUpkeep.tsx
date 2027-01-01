@@ -308,6 +308,7 @@ function useRepositoryUpkeepSlots(
       target: null,
       via: null,
       appName: null,
+      keptAt: entry.remote?.keptAt ?? null,
     };
     holdPress(orgId, project, entry.name, held);
     sent.catch((cause: unknown) => {
