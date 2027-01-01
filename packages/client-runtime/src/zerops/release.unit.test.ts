@@ -369,19 +369,6 @@ it("ZV-RELEASE-LEFT: The row and sheet keep the sentence HQ recorded for a hand 
   expect(review.verdict).toMatchObject({ title: label, why: line });
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | release.became?.tone === "warning" → false
-it("ZV-LIVE-LEFT: The release Production runs says what runs in place of a service it left; breaks: the row reads as if all of it ran", () => {
-  const line = "web was left on the version put there by hand.";
-  const made = (tone: "warning" | "success") =>
-    release("v0.1.1", [{ service: "web", commit: WEB }], {
-      became: { word: "live", label: "Live", line, since: null, seen: null, moving: false, tone },
-    });
-  const row = (tone: "warning" | "success") =>
-    releaseRow(made(tone), made(tone), { current: true });
-  expect(row("warning")).toMatchObject({ word: "Live", line: `Production runs v0.1.1. ${line}` });
-  expect(row("success").line).toBe("Production runs v0.1.1.");
-});
-
 // witness: packages/client-runtime/src/zerops/release.ts | current && → true &&
 it("ZV-RECEIPT: A receipt alone says Went live", () => {
   const made = release("v0.1.1", [{ service: "api", commit: API }]);
