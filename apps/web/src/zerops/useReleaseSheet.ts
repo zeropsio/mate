@@ -67,6 +67,7 @@ import {
   deployLogTarget,
   deployNoteSaid,
   hqRefusalWords,
+  type AppDeployRollout,
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -123,7 +124,13 @@ import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqNavigation } from "~/zerops/useHqOffers";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
-import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
+import {
+  useAppsEnvironments,
+  useEveryAppId,
+  useMateNames,
+  useProjectFlows,
+  type ZeropsProjectFlow,
+} from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import {
   useReleasePlanWait,
@@ -440,23 +447,41 @@ export async function releaseValueRefused(
   return { kind: "failed", words: refusal.message ?? "Zerops did not take it" };
 }
 
-/** HQ answers a confirmed press by its tag alone: its deploys are read by their event. */
-const BY_EVENT: HqDeployAnswer = { jobs: [], note: null, planned: false };
-
 function answeredDeploys(press: ReviewPress) {
-  if (press.kind !== "done") return undefined;
-  if (press.deploys === undefined) return press.rollout === undefined ? undefined : BY_EVENT;
+  if (press.kind !== "done" || press.deploys === undefined) return undefined;
   const { jobs, note, planned } = press.deploys;
   return jobs.length > 0 || deployNoteSaid(note) !== undefined || planned === false
     ? press.deploys
     : undefined;
 }
 
+/**
+ * HQ answers a confirmed press by its tag alone. Its deploys are read by that event, and HQ's note by
+ * the id the environment gives the release; each tag has an answer of its own.
+ */
+function useAnswerByEvent(rollout: AppDeployRollout | undefined): HqDeployAnswer | undefined {
+  const environments = useAppsEnvironments(useEveryAppId());
+  const ref = rollout?.ref;
+  const id =
+    rollout === undefined
+      ? undefined
+      : environments[rollout.appId]?.environments?.find(({ release }) => release?.tag === ref)
+          ?.release?.id;
+  return useMemo(
+    () =>
+      ref === undefined
+        ? undefined
+        : { jobs: [], note: null, planned: false, ...(id == null ? {} : { rollout: id }) },
+    [ref, id],
+  );
+}
+
 function useReviewDeploys(press: ReviewPress) {
-  const answered = answeredDeploys(press);
-  const followed = useHandedOverAnswer(answered, press.kind === "done" ? press.rollout : undefined);
-  const unplanned = answered === BY_EVENT && followed?.jobs.length === 0;
-  return followed === undefined || unplanned ? undefined : followed;
+  const rollout = press.kind === "done" ? press.rollout : undefined;
+  const byTag = press.kind === "done" && press.deploys === undefined;
+  const byEvent = useAnswerByEvent(byTag ? rollout : undefined);
+  const followed = useHandedOverAnswer(byEvent ?? answeredDeploys(press), rollout);
+  return byEvent !== undefined && followed?.planned === false ? undefined : followed;
 }
 
 /**
