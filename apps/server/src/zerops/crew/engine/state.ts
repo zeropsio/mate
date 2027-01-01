@@ -727,6 +727,8 @@ export interface LeadRecord {
   readonly heard: ReadonlyArray<HeardAnswer>;
   /** Where a run in no Draft lands, which the lead's next turn tells once; `null` once told. */
   readonly landsOn: string | null;
+  /** Its last turn broke off: one more that does stops its run, as a builder's second stops its piece. */
+  readonly broke?: boolean;
 }
 
 /** A crewmate's question on its piece, as the person answered it. */

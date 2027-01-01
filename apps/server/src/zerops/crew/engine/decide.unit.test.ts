@@ -1865,6 +1865,31 @@ it("CD-PLANWAKE: A running run whose lead ends its turn with no piece planned, n
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts |   const again = broke && b.state.lead.broke === true; →   const again = false;
+it("CD-LEADBROKE: A run whose lead's turn breaks off twice in a row stops with the agent's own reason, and goes on with the person's Resume; breaks: the run says Planning for an hour while every turn of its lead fails to start and nobody is told", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "apply", start: { options: OPTIONS } }, OTHER, home(lead(), writer("backend")));
+  w.quiet();
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  const cannotStart = { kind: "failed", reason: "bwrap: Can't create file", next: null } as const;
+  const standing = () => [w.state.run?.state, w.state.run?.reason, w.state.run?.reasonDetail];
+  w.start("lead");
+  w.end("lead", cannotStart);
+  const once = standing();
+  later(w);
+  w.start("lead");
+  w.end("lead", cannotStart);
+  const twice = standing();
+  const turns = w.turns("lead").length;
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  expect([once, twice, standing()[0], w.turns("lead").length > turns]).toEqual([
+    ["running", null, null],
+    ["paused", "refused", "bwrap: Can't create file"],
+    "running",
+    true,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts | text: note === "" ? null : note, → text: null,
 it("CD-PLANNEDNOTHING: A lead woken to plan its run that again ends its turn with nothing planned is not woken for it again: the run waits on the person, whose Needs you holds one row on the lead with its last words, until the person's words to the lead start its next turn; breaks: the run sits on with nothing happening and the person never sees why", () => {
   const { w } = plansNothing();

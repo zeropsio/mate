@@ -823,7 +823,7 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
   }
 
   // The lead's turn serves a task it was woken about, which stays its crewmate's.
-  if (member.kind === "lead") return;
+  if (member.kind === "lead") return leadTurnEnded(b, ending);
   // A builder may leave its app running on its crew port for whoever reviews it: read whether it does.
   if (member.kind === "writer") probeApp(b, b.state.members[member.handle]!);
   const task =
@@ -835,6 +835,21 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
     return;
   }
   turnEnded(b, task, ending);
+};
+
+/**
+ * A lead's second turn in a row that broke off stops its run with why, in its agent's words: woken
+ * again and again into the same failure, it would plan for ever and nobody would be told.
+ */
+const leadTurnEnded = (b: Builder, ending: Ending): void => {
+  const broke = ending.kind === "infrastructure";
+  const again = broke && b.state.lead.broke === true;
+  if ((b.state.lead.broke === true) !== (broke && !again)) {
+    b.emit({ _tag: "LeadUpdated", set: { broke: broke && !again } });
+  }
+  if (!again || runningRun(b.state) === undefined) return;
+  const why = brokeOffReason(ending.detail).trim();
+  pauseRun(b, "refused", why === "" ? null : why);
 };
 
 /**
