@@ -4,7 +4,6 @@
  */
 import {
   asSentence,
-  hqOperationOf,
   operationFailureDetails,
   operationFailureWords,
   type AppEnvironmentsRead,
@@ -468,7 +467,8 @@ export function deletionAnswered(
   plan: HqDeletionPlan,
 ): DeletionReview {
   if (ask !== held.ask) return held;
-  if (held.recorded !== undefined && !isUnread(plan)) {
+  // A plan HQ stopped short (unread, or a missing right) names no code yet: all of it would go.
+  if (held.recorded !== undefined && plan.parts.some(({ part }) => part === "setup")) {
     const choices = choicesAgain(plan, held.recorded);
     const first = { ...held, recorded: undefined };
     return choices.length === 0

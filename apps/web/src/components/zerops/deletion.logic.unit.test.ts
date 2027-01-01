@@ -1081,7 +1081,7 @@ it("MN-PLAN-KEPT: A repository the person kept stays kept when they change a pro
   expect(chooseDeletionFate(back, live, "goes").choices).toEqual([kept, gone]);
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | if (held.recorded !== undefined && !isUnread(plan)) { → if (!isUnread(plan) && false) {
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (held.recorded !== undefined && plan.parts.some(({ part }) => part === "setup")) { → if (held.recorded !== undefined) {
 it("MN-PLAN-AGAIN: A deletion that stopped is reviewed again with what its person chose: a Stage and a repository they kept stay, a Production they chose goes, and HQ is asked about exactly that; breaks: Delete again takes what the first press kept", () => {
   const steps = [
     { part: "mate", projectId: "Z_RYE", state: "gone" },
@@ -1090,7 +1090,10 @@ it("MN-PLAN-AGAIN: A deletion that stopped is reviewed again with what its perso
   ];
   const asks = deletionReviewFor(undefined, "bakery:op-1", "facts", steps);
   const api = { ...PARTS[3]!, id: "api", name: "api" };
-  const read = deletionAnswered(asks, asks.ask, planOf({ parts: [...PARTS, api] }));
+  // HQ names the setup last, and only where it read the whole project.
+  const setup = { part: "setup", fate: "stays", may: [], line: "Setup files stay." } as const;
+  const whole = (parts = PARTS) => planOf({ parts: [...parts, setup] });
+  const read = deletionAnswered(asks, asks.ask, whole([...PARTS, api]));
   expect(read.choices).toEqual([
     { part: "stage", id: "Z_STAGE", fate: "stays" },
     { part: "production", id: "Z_LIVE", fate: "goes" },
@@ -1098,18 +1101,21 @@ it("MN-PLAN-AGAIN: A deletion that stopped is reviewed again with what its perso
   ]);
   expect([read.ask, read.answered, read.moved]).toEqual([asks.ask + 1, asks.ask, false]);
   expect(view({ ...read, projectName: "bakery" }).start).toBeUndefined();
-  const once = deletionAnswered(read, read.ask, planOf({ parts: [...PARTS, api] }));
+  const once = deletionAnswered(read, read.ask, whole([...PARTS, api]));
   expect([once.choices, once.ask]).toEqual([read.choices, read.ask]);
 
   const unread = { act: "app_deletion", not: "unread", line: "HQ is still reading." } as const;
   const waits = deletionAnswered(asks, asks.ask, planOf({ parts: [], may: unread }));
-  expect(deletionAnswered(waits, waits.ask, planOf()).choices).toHaveLength(3);
+  expect(deletionAnswered(waits, waits.ask, whole()).choices).toHaveLength(3);
+  const right = { act: "app_deletion", not: "not_project_admin", line: "Ask an Admin." } as const;
+  const held = deletionAnswered(asks, asks.ask, planOf({ parts: PARTS.slice(0, 1), may: right }));
+  expect(deletionAnswered(held, held.ask, whole()).choices).toHaveLength(3);
 
   const kept = deletionReviewFor(undefined, "bakery:op-2", "facts", [
     { part: "kept_production", projectId: "Z_LIVE", state: "deleting" },
   ]);
   const choices = (may: HqDeletionPart["may"]) =>
-    deletionAnswered(kept, kept.ask, planOf({ parts: partsWith({ Z_LIVE: { may } }) })).choices;
+    deletionAnswered(kept, kept.ask, whole(partsWith({ Z_LIVE: { may } }))).choices;
   const live = (fate: string) => ({ part: "production", id: "Z_LIVE", fate });
   expect(choices(["stays", "let_go"])).toContainEqual(live("let_go"));
   expect(choices(["stays", "goes"])).not.toContainEqual(live("goes"));

@@ -72,7 +72,7 @@ it("CS-SENDINGWORDLESS: A message that is only a picture stands until the crew's
   expect(crewSendingOf(thread, [item("m1", "[Picture 1]")])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text
+// witness: apps/web/src/components/chat/crewSending.ts | `${text}\n\n${crewCard?.why ?? ""}` → text
 it("CS-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
   const thread = ref("once");
   press(thread, "Fix the footer", []);
