@@ -60,6 +60,7 @@ import { crewLacks, picturesOfCrewCard } from "@t3tools/shared/agentCards";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
+import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 import {
   CREW_HOME_FILE,
   CREWMATES_FILE,
@@ -750,7 +751,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const agentId = mateLogin?.agent ?? agentIdForDriverKind(agent?.driver);
             return {
               id: login,
-              label: mateLogin?.label ?? agent?.displayName ?? login,
+              // A Mate login its person gave no name goes by its agent's.
+              label:
+                mateLogin === undefined
+                  ? (agent?.displayName ?? login)
+                  : mateLogin.label || zeropsLoginTitle(mateLogin),
               ...(agentId === undefined ? {} : { agent: agentId }),
             } satisfies CrewLogin;
           });

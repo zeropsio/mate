@@ -10,6 +10,7 @@
  * crew's presses. Each part draws its answer and decides nothing; what a press does is the caller's.
  */
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewRunsSaid } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronDownIcon } from "lucide-react";
@@ -126,7 +127,7 @@ export function CrewSeated({
         does={(handle) => crew.doing[handle]?.words ?? undefined}
         onFace={(handle) => faceOpens?.(handle)?.()}
         pressable={(handle) => (faceOpens?.(handle) ?? null) !== null}
-        runsOn={(handle) => runsOn(handle)?.words}
+        runsOn={(handle) => crewRunsSaid([runsOn(handle)], false)[0]?.words}
         seats={people}
         size={32}
         you={crew.you}
