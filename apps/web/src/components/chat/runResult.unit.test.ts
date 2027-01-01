@@ -1,14 +1,15 @@
+import { handOffers, now } from "@t3tools/shared/__fixtures__/changeOffers";
 import { baseNote, baseNoteSummary } from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
   changeDetailLiteral,
   changeNoticeLiterals,
-  navigationStandingLiteral,
+  navigationStandingLiteral as navigationLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
-import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
+import { changeButtons } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -22,7 +23,7 @@ import { drawsChangeCard } from "./drawnWork";
 import { DEV_SERVER_RUNS, type OutcomeModel } from "./conversation.logic";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
-  changeRow,
+  resultRow,
   chatStandingRow,
   replyPictures,
   resultReading,
@@ -51,13 +52,13 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
   };
   const rowOf = (detail: HqChange) => {
     const changes = handedOf([], [detail]);
-    return changeRow({ number: detail.number }, changes) !== null;
+    return resultRow({ number: detail.number }, changes) !== null;
   };
   expect([rowOf({ ...merged, task }), rowOf(merged)]).toEqual([true, true]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |         : step.state === "ended" →         : step.state === "merged"
-it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the ended row, saying Dropped, while a merged one keeps its card on the ladder; breaks: a dropped Draft leaves nothing in its conversation, whose last words still call it ready to accept", () => {
+it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the ended row, saying how it ended, while a merged one keeps its card on the ladder; breaks: a dropped Draft leaves nothing in its conversation, whose last words still call it ready to accept", () => {
   const closed = changeNoticeLiterals.closedOnGitHub;
   const merged = changeNoticeLiterals.merged;
   const dropped = {
@@ -65,13 +66,13 @@ it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the 
     work: { key: "change:4", title: "Footer", state: "ended", stands: null },
   };
   const rowOf = (detail: HqChange) =>
-    changeRow({ number: detail.number }, handedOf([], [detail]))?.change;
+    resultRow({ number: detail.number }, handedOf([], [detail]))?.change;
   const drawn = [rowOf(dropped as HqChange), rowOf(merged)].map((change) => [
     change?.ended,
     change?.status.word,
   ]);
   expect(drawn).toEqual([
-    [{ word: "Dropped", opens: closed.number }, "Dropped"],
+    [{ word: "Closed on GitHub", opens: closed.number }, "Closed on GitHub"],
     [undefined, "not live yet"],
   ]);
 });
@@ -91,7 +92,7 @@ function handedOf(rows: ReadonlyArray<HqNavigationChange>, ended?: ReadonlyArray
 
 /** Where a change's card in the conversation stands for Ada: its stop and its name; null: none. */
 function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) {
-  const work = changeRow({ number }, changes)?.change?.work;
+  const work = resultRow({ number }, changes)?.change?.work;
   if (work === undefined) throw new Error("no change row");
   const process = work.process;
   if (process === null) return null;
@@ -100,6 +101,11 @@ function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) 
 }
 
 /** Rolo's accepted Draft #3 as navigation lists it (no Work verdict), and its detail record. */
+function navigationStandingLiteral(...args: Parameters<typeof navigationLiteral>) {
+  const change = navigationLiteral(...args);
+  return change;
+}
+
 const acceptedDraft = navigationStandingLiteral(
   3,
   "Watchlist UI",
@@ -113,8 +119,28 @@ function setupChange(
   answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
 ): HqNavigationChange & Pick<HqChange, "work"> {
   const title = "Production for the shop: adds the api part";
+  const move = answer.next?.move;
+  const word =
+    move === "wait-core"
+      ? "judging"
+      : move === "describe"
+        ? "refused-mate"
+        : move === "merge-main"
+          ? "clash-mate"
+          : move === "merge"
+            ? "setup-mergeable"
+            : move === "wait-setup"
+              ? "waits-setup"
+              : answer.next?.who === null
+                ? "nobody-merges"
+                : "refused-people";
   return {
     ...navigationStandingLiteral(9, title, answer),
+    said: {
+      ...handOffers(...(answer.may ?? []).filter((act) => act !== "end-task")),
+      now: { ...now, word },
+      facts: { side: "setup", ...(word === "waits-setup" && { related: 12 }) },
+    },
     repos: [{ repo: RECIPE_REPO, hasHead: true }],
     work: { key: "c:9", title, state, stands: null, ask: null },
   };
@@ -126,10 +152,13 @@ const offersOf = ({ press }: ChangeCardModel) =>
 
 /** Where the card of a setup change stands for Ada: its stop, its steps, its presses, its tiles. */
 function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArray<HqChange>) {
-  const process = changeRow({ number: 9 }, handedOf(rows, details))?.change?.work.process;
+  const work = resultRow({ number: 9 }, handedOf(rows, details))?.change?.work;
+  const process = work?.process;
   if (process == null) return null;
   const ada = { person: { id: "ada", name: "Ada" }, now: 0, clock: reader.clock };
   const card = changeCard(process, ada);
+  const drop = work?.actions?.some((action) => action.press === "drop" && "write" in action);
+  expect(drop).toBe(rows[0]?.may?.includes("drop") ?? false);
   const steps = processSteps(process, ada).steps;
   const last = steps.at(-1);
   return {
@@ -329,38 +358,38 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
     {
       stop: "Pull request",
       steps: ["build:done", "merge:you"],
-      presses: ["merge", "drop"],
+      presses: ["merge"],
       tiles: false,
     },
     {
       stop: "Draft",
       steps: ["build:done", "merge:waiting"],
-      presses: ["drop"],
+      presses: [],
       tiles: false,
     },
     { stop: "Pull request", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
     {
       stop: "Pull request",
       steps: ["build:done", "merge:you"],
-      presses: ["merge", "drop"],
+      presses: ["merge"],
       tiles: false,
     },
     {
       stop: "Draft",
       steps: ["build:done", "merge:waiting"],
-      presses: ["drop"],
+      presses: [],
       tiles: false,
     },
     {
       stop: "Pull request",
       steps: ["build:done", "merge:you"],
-      presses: ["merge", "drop"],
+      presses: ["merge"],
       tiles: false,
     },
     {
       stop: "Pull request",
       steps: ["build:done", "merge:waiting"],
-      presses: ["drop"],
+      presses: [],
       tiles: false,
       remark: "Nobody here may merge it",
     },
@@ -384,7 +413,7 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |         : detail?.state === "open" →         : detail?.state === "never"
 it("CS-ENDING: A checked change navigation stops listing while its detail record still says it is open stays on its card, its Merge running in place until the record says how it ended; breaks: the card leaves the conversation for a moment as Merge lands, or shows Merge again, and the turn jumps under the reader", () => {
   const changes = handedOf([], [changeDetailLiteral(acceptedDraft)]);
-  const work = changeRow({ number: 3 }, changes)?.change?.work;
+  const work = resultRow({ number: 3 }, changes)?.change?.work;
   const process = work?.process;
   expect(process?.at).toBe("checked");
   expect(process?.at === "checked" ? process.merging : undefined).toBe(true);
@@ -438,7 +467,7 @@ it("CS-HELDCARD: A Draft another open Draft holds keeps its card in the conversa
     [combinedDraft, held],
     [changeDetailLiteral(combinedDraft), changeDetailLiteral(held)],
   );
-  const change = changeRow({ number: held.number }, changes)?.change;
+  const change = resultRow({ number: held.number }, changes)?.change;
   expect({
     drawn: change === undefined ? false : drawsChangeCard(change),
     ended: change?.ended,
@@ -460,8 +489,8 @@ it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it
     closedAt: "2026-12-16T10:01:00Z",
     landedWith: 8,
   } satisfies HqChange;
-  const settled = changeRow({ number: 7 }, handedOf([], [closed, holder]))?.change;
-  const unsettled = changeRow(
+  const settled = resultRow({ number: 7 }, handedOf([], [closed, holder]))?.change;
+  const unsettled = resultRow(
     { number: 7 },
     handedOf([{ ...draft, heldBy: 8 }], [changeDetailLiteral({ ...draft, heldBy: 8 }), holder]),
   )?.change;
@@ -482,7 +511,7 @@ it("CS-CARRIERGONE: A change whose carrier HQ no longer lists keeps its row at M
     closedAt: "2026-12-16T10:01:00Z",
     landedWith: 8,
   } satisfies HqChange;
-  const ended = changeRow({ number: 7 }, handedOf([], [closed]))?.change?.ended;
+  const ended = resultRow({ number: 7 }, handedOf([], [closed]))?.change?.ended;
   expect([ended?.stop, ended?.opens]).toEqual([3, 7]);
 });
 
@@ -500,8 +529,8 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)), → .sort(() => 0),
-it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, in the sheet's words, its main press the nearest stop (Accept) and Accept and merge under its ▾, whatever order HQ gives them; breaks: a reader whose mode merges by itself gets Accept and merge as the card's main press, sending work to main they meant only to check", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | label: accept.label, → label: "Accept",
+it("CS31: The card and sheet keep the order and labels of the offered Accepts.", () => {
   /** The Accepts Ada's card and her sheet offer on one HQ record: the card's main press first. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
     const record = { ...navigationStandingLiteral(32, "Phone taps", answer), authorUserId: "ada" };
@@ -517,8 +546,11 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
       ...changeDetailLiteral(record),
       revision: { heads: { web: "b".repeat(40) }, text: "phone taps", state: "ready" as const },
     };
-    const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
-      mateName: "Opal",
+    const sheet = changeButtons(detail, changeReviewLook(detail, undefined), {
+      mate: reader.mateName,
+      reader: reader.userId,
+      person: reader.person,
+      now: 0,
     }).writes.filter(({ press }) => press === "accept" || press === "accept-merge");
     const sheetWords = Object.fromEntries(sheet.map(({ press, label }) => [press, label]));
     return {
@@ -539,15 +571,28 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     sameWords: same(stepByStep.words) && same(mergesByItself.words),
   }).toEqual({
     stepByStep: ["accept-draft", "accept-merge"],
-    mergesByItself: ["accept-draft", "accept-merge"],
+    mergesByItself: ["accept-merge", "accept-draft"],
     sameWords: true,
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const failed = step.tone === "failed" && step.cell !== "D7"; →   const failed = step.tone === "failed";
-it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: its card says the rule stopped it and keeps the Accept HQ offers the reader, with Let it try again; breaks: the card says the check failed and offers only to ask its Mate to fix it", () => {
+// witness: packages/client-runtime/src/zerops/changeWords.ts | case "rule-stopped": → case "rule-paused":
+it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: its card says the rule stopped it, with no cross, and keeps the Accept HQ offers the reader, with Let it try again; breaks: the card says the check failed and offers only to ask its Mate to fix it", () => {
+  const stopped = navigationStandingLiteral(
+    33,
+    "Rule stop",
+    standingLiterals.ruleStoppedWithResume,
+  );
   const record = {
-    ...navigationStandingLiteral(33, "Rule stop", standingLiterals.ruleStoppedWithResume),
+    ...stopped,
+    said: {
+      ...standingLiterals.ruleStoppedWithResume.said,
+      now: {
+        ...standingLiterals.ruleStoppedWithResume.said.now,
+        word: "rule-stopped",
+        label: "Rule stopped",
+      },
+    },
     authorUserId: "ada",
   };
   const work = chatStandingRow(record, "app", reader)?.change?.work;
@@ -556,7 +601,10 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
   if (process === null) throw new Error("no moment");
   const card = changeCard(process, { person: work.reader, now: 0, clock: () => "15:19" });
   expect({ status: card.status, presses: offersOf(card).map(({ act }) => act) }).toEqual({
-    status: { says: "Its rule didn’t accept it" },
+    status: {
+      says: "Rule stopped.",
+      short: { says: "Rule stopped" },
+    },
     presses: ["accept-draft", "try-again"],
   });
 });
@@ -664,28 +712,30 @@ it("CS-REPORTDETAIL: A run's report that recorded a change reads until HQ's deta
   ]).toEqual([true, false]);
 });
 
+/** A builder's run that worked its crew's piece 1. */
+const CREW_RUN: OutcomeModel = {
+  key: "run-1",
+  turnKey: "turn-1",
+  live: [],
+  landed: [],
+  checks: null,
+  pictures: [],
+  created: [],
+  notDone: [],
+  planLeft: [],
+  changes: [],
+  crewTask: { number: 1, title: "Gift wrap" },
+  activity: [],
+  later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+};
+
 // witness: apps/web/src/components/chat/runResult.logic.ts |       ? { tryIt: { environmentId: crew.environmentId, crewId: crew.crewId, handle: now.owner } } →       ? { tryIt: { environmentId: crew.environmentId, crewId: "", handle: now.owner } }
 it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Review and Try it on the crew that holds it, by name; breaks: on a Mate with several crews, Try it and the sheet's Accept reach the Mate's first crew, which has no such crewmate or piece, and refuse", () => {
-  const outcome: OutcomeModel = {
-    key: "run-1",
-    turnKey: "turn-1",
-    live: [],
-    landed: [],
-    checks: null,
-    pictures: [],
-    created: [],
-    notDone: [],
-    planLeft: [],
-    changes: [],
-    crewTask: { number: 1, title: "Gift wrap" },
-    activity: [],
-    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
-  };
-  const [row] = resultRows(outcome, {
+  const [row] = resultRows(CREW_RUN, {
     crew: {
       environmentId: EnvironmentId.make("env-opal"),
       crewId: "docs",
-      tasks: new Map([[1, { id: "task-1", state: "ready", owner: "theo" }]]),
+      tasks: new Map([[1, { id: "task-1", state: "ready", yours: true, owner: "theo" }]]),
     },
   });
   expect([
@@ -694,6 +744,19 @@ it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Revi
       : null,
     row?.tryIt?.crewId,
   ]).toEqual(["docs", "docs"]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | if (!now.yours) return null; → if (false) return null;
+it("CS-CREWPIECEGOESIN: A builder's finished piece that its run or an earlier Accept lands by itself is no row of its run's result; breaks: it stands there as Ready to land, among what waits for the person, while they have nothing to press", () => {
+  const rows = (yours: boolean) =>
+    resultRows(CREW_RUN, {
+      crew: {
+        environmentId: EnvironmentId.make("env-opal"),
+        crewId: "docs",
+        tasks: new Map([[1, { id: "task-1", state: "ready", yours, owner: "theo" }]]),
+      },
+    }).map(({ words }) => words);
+  expect([rows(true), rows(false)]).toEqual([["Ready to land"], []]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && (stands === "stopped" || stands === "stopping")) { →   if (false) {

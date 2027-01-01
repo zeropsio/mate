@@ -19,11 +19,7 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import {
-  changeNextWords,
-  type ChangeStatus,
-  type LiveVersion,
-} from "@t3tools/client-runtime/zerops";
+import type { ChangeStatus, LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -45,6 +41,7 @@ import {
   type BoardChangeRow,
 } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import { changeWorkPeople } from "@t3tools/client-runtime/zerops/work/workCard";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import { changeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type {
   BoardChangesView,
@@ -543,6 +540,7 @@ function board(
             ),
           viewerId: ME,
           personName: (userId) => PEOPLE[userId],
+          viewerName: PEOPLE[ME],
           mateName: (projectId) => OWN_MATES[projectId]?.name,
           takenConversation: (taskId) =>
             more.queued?.includes(taskId) === true
@@ -1383,6 +1381,8 @@ const STATES: ReadonlyArray<{
       "pictures-too-long",
       "picture-refused",
       "for-crew",
+      "already",
+      "checking",
     ] as const
   ).map((state) => ({
     id: `new-task-${state}`,
@@ -1399,6 +1399,8 @@ const STATES: ReadonlyArray<{
       "picture-refused": "New task whose second picture was not kept: said in place, nothing put",
       "for-crew":
         "New task from a crew's Give it a task: the same dialog, its press gives it to the crew",
+      already: "New task pressed again after its task was made: the draft stays, Open task beside",
+      checking: "New task whose answer was lost: Mate asks what became of it",
     }[state],
     view: <NewTask state={state} />,
   })),
@@ -1587,6 +1589,26 @@ const STATES: ReadonlyArray<{
               ? { kind: "working", words: "Taking it…" }
               : id === STALE.id
                 ? { kind: "asking" }
+                : { kind: "idle" },
+        })}
+      />
+    ),
+  },
+  {
+    id: "board-press-checking",
+    title: "A Take whose answer was lost, and a Try again pressed after the task failed anew",
+    view: (
+      <Automation
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          pressOf: (id) =>
+            id === GIFT_WRAP.id
+              ? { kind: "working", words: CHANGE_PRESS_WORDS.checking }
+              : id === STALE.id
+                ? {
+                    kind: "refused",
+                    words: "This task failed again. Check the latest failure.",
+                  }
                 : { kind: "idle" },
         })}
       />
@@ -1959,7 +1981,6 @@ const waitingChange = (
     word: short,
     sentence: `${title} · ${PLACES[place]} · ${short}`,
   },
-  next: undefined,
   button: "Review",
   tone: stuck ? "failed" : "your-turn",
   ...(move === undefined ? {} : { move }),
@@ -2148,14 +2169,6 @@ const grammarChange = (input: {
       word: input.word,
       sentence: `${input.title} · ${PLACES[input.place]} · ${input.word}`,
     },
-    next:
-      input.asks === undefined
-        ? changeNextWords(
-            { next: input.next },
-            { userId: ME, person: (id) => PEOPLE[id], mateName: faceOf(input.mate)?.name ?? "" },
-            input.who,
-          )
-        : undefined,
     button: input.asks === undefined ? undefined : "Review",
     tone:
       input.stuck === true
@@ -2709,6 +2722,39 @@ function BoardLoadPage() {
  * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
  * or on a need that broke; what ended; a Stop asked; and as a member reads it.
  */
+const RETRY_WAITS = [
+  [
+    "page-retry-asked",
+    "asked to try again, its Mate not at it yet",
+    {
+      stands: {
+        word: "retry-asked",
+        label: "Waits for its Mate",
+        line: "Sol was asked to try it again and has not begun.",
+        tone: "neutral",
+        moving: false,
+        since: null,
+        seen: null,
+      },
+    },
+  ],
+  [
+    "page-retry-budget",
+    "asked to try again in a month whose budget is spent",
+    {
+      repair: "limit",
+      stands: {
+        word: "month-spent",
+        label: "Waits for budget",
+        line: "This month's budget for automated work is spent.",
+        tone: "warning",
+        moving: false,
+        since: null,
+        seen: null,
+      },
+    },
+  ],
+] as const;
 const PAGE_STATES: ReadonlyArray<{
   readonly id: string;
   readonly title: string;
@@ -2730,6 +2776,20 @@ const PAGE_STATES: ReadonlyArray<{
     title: `The Board's page, ${what}`,
     view: (
       <BoardPageAt open={open} view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })} />
+    ),
+  })),
+  ...RETRY_WAITS.map(([id, what, said]) => ({
+    id,
+    title: `The Board's page, a failed task ${what}`,
+    view: (
+      <BoardPageAt
+        open={CATALOGUE.id}
+        view={board(
+          BOARD_TASKS.map((each) => (each.id === CATALOGUE.id ? { ...each, ...said } : each)),
+          "$50.00 of $50",
+          { live: BOARD_LIVE },
+        )}
+      />
     ),
   })),
   {
@@ -2892,7 +2952,15 @@ const PAGE_STATES: ReadonlyArray<{
         view={board(
           BOARD_TASKS.map((each) =>
             each.id === WISHLIST.id
-              ? { ...each, messageRefusal: "The Mate could not take your message." }
+              ? {
+                  ...each,
+                  link: "https://mate.zerops.io/mate/p-quill",
+                  messageRefusal: "Quill couldn't take your message.",
+                  refusedMessage: {
+                    text: "Keep the heart on the card too, not only on the plant's own page.",
+                    author: "Mara",
+                  },
+                }
               : each,
           ),
           "$9.12 of $50",
@@ -3437,7 +3505,9 @@ type NewTaskState =
   | "pictures"
   | "pictures-too-long"
   | "picture-refused"
-  | "for-crew";
+  | "for-crew"
+  | "already"
+  | "checking";
 const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
   "pictures",
   "pictures-too-long",
@@ -3473,17 +3543,20 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
           givesTo={state === "for-crew" ? "Docs crew" : undefined}
           onBrief={setBrief}
           onCancel={nothing}
+          onOpenMade={state === "already" ? nothing : undefined}
           onPut={nothing}
           onTitle={setTitle}
           pictures={draft}
           put={
             state === "putting"
               ? { kind: "working", verb: "task-put" }
-              : state === "refused"
-                ? { kind: "failed", words: "No answer right now." }
-                : state === "picture-refused"
-                  ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
-                  : { kind: "idle" }
+              : state === "checking"
+                ? { kind: "working", verb: "task-put", checking: true }
+                : state === "refused"
+                  ? { kind: "failed", words: "No answer right now." }
+                  : state === "picture-refused"
+                    ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
+                    : { kind: "idle" }
           }
           title={title}
         />

@@ -372,6 +372,8 @@ export interface BoardTask {
     | { readonly kind: "person"; readonly userId: string; readonly mateProjectId: string }
     | null;
   readonly forMate: string | null;
+  /** It failed, and a Try again of it waits to begin: Stop withdraws it. */
+  readonly retrying?: boolean;
 }
 
 /**
@@ -466,13 +468,16 @@ export function doneTaskPermission(facts: PermissionFacts, task: BoardTask): Dec
   return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
 }
 
-/** Stopping a task still on the Board (`stop_task`): an owner or admin, its putter, or its taker. */
+/**
+ * Stopping a task still on the Board, or withdrawing a failed one's Try again that has not begun
+ * (`stop_task`): an owner or admin, its putter, or its taker.
+ */
 export function stopTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
   if (!writer(member) && !puts(member, task) && !takes(member, task))
     return refuse("not_task_stopper");
-  return LIVE_TASK.has(task.stored) ? ALLOW : refuse("task_not_live");
+  return LIVE_TASK.has(task.stored) || task.retrying === true ? ALLOW : refuse("task_not_live");
 }
 
 /**

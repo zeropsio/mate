@@ -1,3 +1,4 @@
+import { ChangeFields } from "./hqChangeSaid.ts";
 import { forwardCompatibleLiterals, MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqActivityActor } from "./hqActivity.ts";
@@ -46,7 +47,6 @@ import {
   RepoListEntry,
   RepoName,
   Sha,
-  withoutUnknownStandingOffers,
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
 import { Says } from "./says.ts";
@@ -183,6 +183,7 @@ export const HqWriteCommit = Schema.Struct({
 export type HqWriteCommit = typeof HqWriteCommit.Type;
 
 export const HqPressSettlement = Schema.Struct({
+  line: added(Schema.String),
   became: Schema.Literals(["done", "refused", "never_arrived"]),
   committed: Schema.optionalKey(HqWriteCommit.fields.committed),
   code: Schema.optionalKey(Schema.NonEmptyString),
@@ -582,8 +583,8 @@ export const HqNavigationMateTask = Schema.Struct({
    */
   done: Schema.optionalKey(Schema.Literal(true)),
   /** The visible change’s Preview build and whether its checks need a person. */
-  previewBuild: HqChange.from.fields.previewBuild,
-  checksGivenUp: HqChange.from.fields.checksGivenUp,
+  previewBuild: HqChange.fields.previewBuild,
+  checksGivenUp: HqChange.fields.checksGivenUp,
   /** The pull request its change is mirrored to on GitHub; absent where none. */
   pullRequest: Schema.optionalKey(HqPullRequest),
   /**
@@ -632,7 +633,7 @@ const HqMateWork = Schema.Struct({
       ),
       writes: Schema.optionalKey(Schema.String),
       at: Schema.String,
-      change: Schema.optionalKey(HqChange.from.fields.number),
+      change: Schema.optionalKey(HqChange.fields.number),
     }),
   ),
 });
@@ -641,6 +642,7 @@ export type HqMateWork = typeof HqMateWork.Type;
 export const HqCurrentWork = Schema.Struct({
   key: Schema.String,
   state: Schema.String,
+  ...ChangeFields,
   standing: Schema.NullOr(HqChangeStanding),
   title: Schema.String,
   liveTag: Schema.NullOr(Schema.String),
@@ -872,7 +874,7 @@ export const HqNavigationJob = Schema.Struct({
    * a direct-delivery job, and read as `null`.
    */
   change: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ number: HqChange.from.fields.number, title: Schema.String })),
+    Schema.NullOr(Schema.Struct({ number: HqChange.fields.number, title: Schema.String })),
   ),
 });
 export type HqNavigationJob = typeof HqNavigationJob.Type;
@@ -1000,7 +1002,7 @@ const NavigationChangeRecord = Schema.Struct({
    * (`accept_first`), or nothing as it holds several code repositories. Absent on any other.
    */
   startPlace: Schema.optionalKey(Schema.Literals(["accepted", "accept_first", "multi_repository"])),
-  number: HqChange.from.fields.number,
+  number: HqChange.fields.number,
   /**
    * Each repository the change touches, in its merge order: whether the selected visible revision
    * holds a head there, its pull request there, and on an open change where it merges there.
@@ -1013,14 +1015,14 @@ const NavigationChangeRecord = Schema.Struct({
       mergeRoute: HqChangeRepo.fields.mergeRoute,
     }),
   ),
-  mateProjectId: HqChange.from.fields.mateProjectId,
-  mateGone: HqChange.from.fields.mateGone,
-  title: HqChange.from.fields.title,
-  state: HqChange.from.fields.state,
-  updatedAt: HqChange.from.fields.updatedAt,
+  mateProjectId: HqChange.fields.mateProjectId,
+  mateGone: HqChange.fields.mateGone,
+  title: HqChange.fields.title,
+  state: HqChange.fields.state,
+  updatedAt: HqChange.fields.updatedAt,
   /** The newest comment a person left on it; absent while it has none. */
-  lastComment: HqChange.from.fields.lastComment,
-  checksGivenUp: HqChange.from.fields.checksGivenUp,
+  lastComment: HqChange.fields.lastComment,
+  checksGivenUp: HqChange.fields.checksGivenUp,
 });
 /** One application's repositories as the `repositories` scope says them, in name order. */
 export const HqAppRepositories = Schema.Struct({
@@ -1080,15 +1082,7 @@ export const HqOpenBrowser = Schema.Struct({
   openedAt: Schema.String,
 });
 export type HqOpenBrowser = typeof HqOpenBrowser.Type;
-export const HqNavigationChange = NavigationChangeRecord.pipe(
-  Schema.decodeTo(
-    Schema.toType(NavigationChangeRecord),
-    SchemaTransformation.transform({
-      decode: withoutUnknownStandingOffers,
-      encode: (change) => change,
-    }),
-  ),
-);
+export const HqNavigationChange = NavigationChangeRecord;
 export type HqNavigationChange = typeof HqNavigationChange.Type;
 export const HqNavigationChanges = Schema.Array(HqNavigationChange);
 /**
@@ -1107,6 +1101,9 @@ export const HqNavigationAsk = Schema.Struct({
   by: Schema.optionalKey(Schema.String),
   /** The task whose ask it is, by id, where it stands under a change's key: its question, its Take. */
   task: Schema.optionalKey(Schema.String),
+  /** The task's own marks as this ask was listed (`HqAppTask`): its press says them back. */
+  basis: Schema.optionalKey(Schema.String),
+  wordsMark: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationAsk = typeof HqNavigationAsk.Type;
 const AskEntries = Schema.Record(Schema.String, Schema.Unknown);
@@ -1118,7 +1115,10 @@ const readAsk = Schema.decodeUnknownOption(HqNavigationAsk);
 export const HqNavigationAsks = AskEntries.pipe(
   Schema.decodeTo(
     Schema.Record(Schema.String, HqNavigationAsk),
-    SchemaTransformation.transform({
+    SchemaTransformation.transform<
+      Readonly<Record<string, typeof HqNavigationAsk.Encoded>>,
+      Readonly<Record<string, unknown>>
+    >({
       decode: (entries) =>
         Object.fromEntries(
           Object.entries(entries).flatMap(([key, raw]) => {

@@ -112,8 +112,12 @@ export function productionRowParts(
   // at any width (Karel 12-20 15:01): on a card under the row's words, on the page beside them, on a
   // phone under them, the words staying on their own first line.
   const held = slot.kind === "offer" || (slot.kind === "again" && slot.may) ? slot.held : undefined;
+  // Held, or offered again after a late refusal: the one line beside the press.
+  const said =
+    held ??
+    (slot.kind === "offer" || (slot.kind === "again" && slot.may) ? slot.refused : undefined);
   const why =
-    held !== undefined ||
+    said !== undefined ||
     slot.kind === "who-can" ||
     slot.kind === "nothing-yet" ||
     slot.kind === "review" ||
@@ -128,12 +132,12 @@ export function productionRowParts(
   );
   const view = rowParts(slot, page, {
     putLive: () =>
-      held === undefined ? (
+      said === undefined ? (
         press(WORDS.putLiveOpen, onOpen)
       ) : (
         <>
-          {quiet(held)}
-          {press(WORDS.putLiveOpen, onOpen, true)}
+          {quiet(said)}
+          {press(WORDS.putLiveOpen, onOpen, held !== undefined)}
         </>
       ),
     // Where it cannot put it live here, the press stays in its seat: it opens the dialog where its
@@ -142,12 +146,12 @@ export function productionRowParts(
     // Nothing to put live yet: the window holds the steps to it, so its press is never a dead one.
     putLiveAhead: () => press(WORDS.putLiveOpen, onOpen),
     again: () =>
-      held === undefined ? (
+      said === undefined ? (
         press(WORDS.againOpen, onOpen)
       ) : (
         <>
-          {quiet(held)}
-          {press(WORDS.againOpen, onOpen, true)}
+          {quiet(said)}
+          {press(WORDS.againOpen, onOpen, held !== undefined)}
         </>
       ),
     review: () => press(WORDS.reviewPress, onReview),

@@ -252,6 +252,16 @@ export default {
     },
     { id: "not-now", group: "Ended", label: "Put off: Not now" },
     {
+      id: "taken-again",
+      group: "Ended",
+      label: "Its task given back and taken again: how this take ended, and no press",
+    },
+    {
+      id: "taken-again-unstarted",
+      group: "Ended",
+      label: "Nobody started it before its task was taken again",
+    },
+    {
       id: "settled",
       group: "Ended",
       label: "Settled by its report: its crew took another task since",

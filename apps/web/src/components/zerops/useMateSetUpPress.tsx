@@ -2,6 +2,7 @@ import { createElement, useState } from "react";
 import { projectNameInApp } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { Failure } from "../ui/failure";
+import { Text } from "../ui/text";
 import { useMateEnable } from "./useMateEnable";
 import { setUpMateEffect } from "./ZeropsProjectRow.logic";
 import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
@@ -18,14 +19,21 @@ export function useMateSetUpPress(
 ) {
   const enabling = useMateEnable(projectId);
   const [confirming, setConfirming] = useState(false);
-  const { enable } = enabling;
+  const { enable, held, refusal } = enabling;
   return {
     press: enable === undefined ? undefined : () => setConfirming(true),
     busy: enabling.enabling,
+    /** An earlier press nobody has answered yet holds it. */
+    held: held !== undefined,
     /** HQ has not said yet whether this person may set it up: offer nothing rather than another way. */
     waiting: !enabling.known,
-    /** Why its Create was refused, said where the press stands. */
-    failure: enabling.refusal === null ? null : createElement(Failure, { cause: enabling.refusal }),
+    /** Why its Create was refused, or what holds it, said where the press stands. */
+    failure:
+      held !== undefined
+        ? createElement(Text, { variant: "description" }, held)
+        : refusal === null
+          ? null
+          : createElement(Failure, { cause: refusal }),
     dialog:
       !confirming || enable === undefined || candidate === undefined
         ? null

@@ -34,6 +34,8 @@ import { useAccountOperationsOptional, type AccountOperations } from "~/zerops/a
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { invitedNames } from "~/zerops/invitationMemory";
 import { useGroupsHere } from "~/zerops/movedAway";
+import { useOrgRight } from "~/zerops/useHqOffers";
+import { accessRole } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -153,6 +155,7 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   const viewerUserId = session?.user?.id ?? null;
   const account = useAccountDataOptional();
   const viewer = account?.viewer;
+  const viewerRole = accessRole(viewer?.roleCode, useOrgRight("access"));
   const retryDetail = account?.retryDetail;
   /** The person's *Try again* on one person's grants, once that read failed. */
   const retryGrants = useCallback(
@@ -199,10 +202,10 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
             ? undefined
             : {
                 membershipId: viewer.membershipId,
-                ...(viewer.roleCode === undefined ? {} : { roleCode: viewer.roleCode }),
+                ...(viewerRole === undefined ? {} : { roleCode: viewerRole }),
               },
       }),
-    [clientId, grants, hqProjectPeople, members, places, viewer, viewerUserId],
+    [clientId, grants, hqProjectPeople, members, places, viewer, viewerRole, viewerUserId],
   );
 
   const owners = useProjection(orgMateOwners, orgId, NO_MATE_OWNERS);
@@ -300,7 +303,7 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     grants,
     clientId,
     organizationName,
-    viewerRole: viewer?.roleCode,
+    viewerRole,
     projects,
     invitable,
     viewerUserId,

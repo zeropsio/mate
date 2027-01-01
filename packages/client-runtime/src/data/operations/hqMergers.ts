@@ -16,6 +16,8 @@ declare module "../model.ts" {
     readonly "set-mergers": {
       readonly orgId: string;
       readonly appId: string;
+      /** Who it named when the person began to edit: HQ keeps another choice made since. */
+      readonly seen: MergersPeople;
       /** Zerops user ids named beside the organization's Owner and Admins; `null` lifts the limit. */
       readonly people: ReadonlyArray<string> | null;
     };
@@ -51,18 +53,6 @@ export function sameMergers(
   if (a === null || b === null) return a === b;
   const named = new Set(a);
   return named.size === new Set(b).size && b.every((userId) => named.has(userId));
-}
-
-/**
- * What the page shows of who merges: HQ's navigation, under this page's own write once HQ answered
- * it — its answer is the limit as it stands, until the navigation says anything else than it said
- * at the answer.
- */
-export function shownMergers(
-  held: MergersPeople,
-  answer: { readonly over: MergersPeople; readonly now: MergersPeople } | null,
-): MergersPeople {
-  return answer !== null && sameMergers(held, answer.over) ? answer.now : held;
 }
 
 export const setMergers: OperationKind<"set-mergers"> = {

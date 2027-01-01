@@ -39,7 +39,7 @@ export interface BoardVerbs {
   readonly onApprove: (taskId: string, wordsMark?: string) => void;
   /** Dismisses a task held for approval: it ends stopped (`dismissAppTask`). */
   readonly onDismiss: (taskId: string) => void;
-  /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */
+  /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask. */
   readonly onRetry: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;

@@ -16,6 +16,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { DetailDemand } from "./demand.ts";
 import { familySpec } from "./families/index.ts";
+import { withHeldPresses } from "./heldPresses.ts";
 import {
   emptyAccount,
   factKey,
@@ -230,6 +231,21 @@ function publicRead<T>(fact: Fact<T> | undefined, family?: Family): PublicRead<T
   }
 }
 
+const told = new WeakMap<object, { readonly value: unknown; readonly fact: Fact<unknown> }>();
+
+/** A fact as every reader gets it: the presses of this window whose answer was lost laid over it. */
+function factAt(state: AccountState, key: FactKey): Fact<unknown> | undefined {
+  const fact = state.facts.get(key);
+  if (fact?.content.kind !== "value") return fact;
+  const value = withHeldPresses(state, key, fact.content.value);
+  if (value === fact.content.value) return fact;
+  const kept = told.get(fact);
+  if (kept !== undefined && kept.value === value) return kept.fact;
+  const made = { ...fact, content: { ...fact.content, value } };
+  told.set(fact, { value, fact: made });
+  return made;
+}
+
 /** The value a read key holds in `state`. */
 function valueOf(state: AccountState, key: ReadKey): unknown {
   const at = key.indexOf(":");
@@ -268,7 +284,7 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
     case "unanswered":
       return unansweredScopes(state, rest as LinkKey);
     default:
-      return publicRead(state.facts.get(key as FactKey), head as Family);
+      return publicRead(factAt(state, key as FactKey), head as Family);
   }
 }
 
@@ -377,7 +393,7 @@ function entryOf(state: AccountState, key: ReadKey): unknown {
     case "unanswered":
       return state.streams;
     default:
-      return state.facts.get(key as FactKey);
+      return factAt(state, key as FactKey);
   }
 }
 

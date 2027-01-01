@@ -1,3 +1,5 @@
+import { changeUsesClock } from "@t3tools/client-runtime/zerops";
+import { useNowMs } from "~/zerops/useNowMs";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { flowChange } from "@t3tools/client-runtime/zerops";
@@ -126,6 +128,7 @@ export function useAppChanges(
   const reading =
     (detail.read !== "read" && detail.failure === null) ||
     (work.answer === undefined && !work.unavailable);
+  const now = useNowMs(changes?.some(changeUsesClock) === true);
   const read = useMemo(
     () =>
       reading
@@ -145,6 +148,7 @@ export function useAppChanges(
               mateOf,
               ladder: placement.ladder,
               reader: {
+                now,
                 userId: user?.id,
                 person,
                 clock: (at) => formatShortTimestamp(at, timestampFormat),
@@ -153,6 +157,7 @@ export function useAppChanges(
           },
     [
       address,
+      now,
       changes,
       folds,
       mateOf,

@@ -1,3 +1,4 @@
+import { handCheck } from "./acceptingPreviewBuild.ts";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
@@ -34,6 +35,7 @@ export const failedTryOnMain = {
   previewBuild: {
     ...stoppedAcceptBuild,
     id: "try-on-main",
+    check: handCheck("failed", "reported", false, "The test expected a newer API response"),
     number: changes.laterVersion.number,
     repos: changes.laterVersion.acceptedVersion.repos.map(({ repo, head }) => ({ repo, head })),
     origin: "rebuild",

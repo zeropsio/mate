@@ -12,7 +12,12 @@ import { BoardAskCardView } from "../zerops/board/BoardAskCard";
 import { BoardPlanCardView } from "../zerops/board/BoardPlanCard";
 import { BoardTaskFields } from "../zerops/board/BoardTaskFields";
 import { AnswerField } from "../zerops/board/BoardTaskRow";
-import { boardAnswerState } from "../zerops/board/boardAsk.logic";
+import {
+  boardAnswerState,
+  boardAskState,
+  boardPlanState,
+  workAlreadyThere,
+} from "../zerops/board/boardAsk.logic";
 import { taskLife } from "../zerops/board/taskLife.logic";
 import { TaskSourcesView } from "../zerops/projectAutomation/TaskSourcesPage";
 import { sourceRows } from "../zerops/projectAutomation/projectAutomation.logic";
@@ -166,18 +171,18 @@ it("TI-KEPT-TYPED: Every form of tasks and automation keeps what a person typed 
 });
 
 // witness: apps/web/src/components/settings/useOwnWrite.ts | (now === sent ? "" : now) → ""
-it("TI-KEPT-NEXT: What a person types while an earlier write is under way stays when that write is accepted; breaks: the next webhook's name is wiped under their hands", async () => {
-  const { page } = forms[1]!;
-  await inPage(async (host, show) => {
-    const name = () => fieldOf(host, "Shop's new webhook")!;
-    await show(page({ kind: "idle" }, () => {}));
-    await type(name(), "alerts");
-    await act(async () => host.querySelector("form")?.requestSubmit());
-    await show(page(working, () => {}));
-    await type(name(), "billing");
-    await show(page(done, () => {}));
-    expect(name().value).toBe("billing");
-  });
+it("TI-KEPT-NEXT: What a person types while an earlier write is under way stays when that write is accepted; breaks: the next webhook's name or schedule's brief is wiped under their hands", async () => {
+  for (const { page, typed } of forms.slice(0, 2))
+    await inPage(async (host, show) => {
+      const last = () => fieldOf(host, Object.keys(typed).at(-1)!)!;
+      await show(page({ kind: "idle" }, () => {}));
+      for (const [name, words] of Object.entries(typed)) await type(fieldOf(host, name)!, words);
+      await act(async () => host.querySelector("form")?.requestSubmit());
+      await show(page(working, () => {}));
+      await type(last(), "billing");
+      await show(page(done, () => {}));
+      expect(last().value).toBe("billing");
+    });
 });
 
 const ASKED = "2026-12-30T01:00:00Z";
@@ -402,6 +407,135 @@ it("TI-TASK-HOLD: A single proposal whose title or brief is past what HQ takes h
   });
 });
 
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts | return { kind: "already", words: alreadyWords("task", input.edited === true) }; → return { kind: "failed", words: alreadyWords("task", input.edited === true) };
+it("TI-USEDCARD: A card whose work is already on the Board, whoever put it, says so without an error, opens that work and keeps what the reader changed; breaks: the changed words vanish as if they went, or Put on board stands though it can put nothing", async () => {
+  await inPage(async (host, show) => {
+    const opened: string[] = [];
+    const at = {
+      state: "put" as const,
+      put: { kind: "done" as const, verb: "task-put" as const },
+      already: true,
+      edited: true,
+      refusal: null,
+      by: null,
+      at: null,
+    };
+    const quiet = { onTitle: () => {}, onBrief: () => {}, onPut: () => {}, onNotNow: () => {} };
+    const presses = () => [...host.querySelectorAll("button")].map((one) => one.textContent);
+    const press = (words: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")].find((one) => one.textContent === words)?.click(),
+      );
+    await show(
+      createElement(BoardAskCardView, {
+        ...quiet,
+        requestId: "one",
+        title: "Sell gift cards",
+        brief: "My changed brief",
+        state: boardAskState(at),
+        already: true,
+        editable: true,
+        ready: false,
+        life: taskLife({ proposal: null, row: null, holder: null, mood: null }),
+        mark: null,
+        putBy: null,
+        question: null,
+        press: null,
+        onOpenTask: () => void opened.push("task"),
+      }),
+    );
+    expect(host.textContent).toContain(
+      "This task is already on the Board. What you wrote here isn't in it.",
+    );
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(presses()).not.toContain("Put on board");
+    expect(fieldOf(host, "Title")?.value).toBe("Sell gift cards");
+    expect(presses()).not.toContain("Try again");
+    await press("Open task");
+    expect(opened).toEqual(["task"]);
+
+    await show(
+      createElement(BoardPlanCardView, {
+        ...quiet,
+        requestId: "plan",
+        appName: "Store",
+        mateName: "Lark",
+        tasks: ["Model them", "Sell my way"].map((title, index) => ({
+          key: String(index),
+          title,
+          brief: "Do it.",
+          after: null,
+          task: null,
+        })),
+        state: boardPlanState({ ...at, tasks: [null, null] }),
+        already: true,
+        editable: true,
+        ready: true,
+        put: true,
+      }),
+    );
+    expect(host.textContent).toContain(
+      "These tasks are already on the Board. What you wrote here isn't in them.",
+    );
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    // Their names stand in the fields alone.
+    expect(host.textContent).not.toContain("Sell my way");
+    await press("Open tasks");
+    expect(fieldOf(host, "Title of task 2")).toBeFalsy();
+    await press("Back to my draft");
+    expect(fieldOf(host, "Title of task 2")?.value).toBe("Sell my way");
+    expect(boardAskState({ ...at, edited: false })).toEqual({
+      kind: "already",
+      words: "This task is already on the Board.",
+    });
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts | return input.edited && (input.put.kind === "idle" || input.put.kind === "failed"); → return false;
+it("TI-PUTELSEWHERE: A card put in another window while this one holds changed words keeps them and says the task is there, under that task's own title; breaks: what the reader wrote vanishes without a word, or the heading gives the task a title it does not have", async () => {
+  const verb = "task-put" as const;
+  const at = { recorded: "put" as const, answered: null, edited: true };
+  expect(workAlreadyThere({ ...at, put: { kind: "idle" } })).toBe(true);
+  expect(workAlreadyThere({ ...at, put: { kind: "failed", words: "No.", verb } })).toBe(true);
+  // This window's own press may be what put it.
+  expect(workAlreadyThere({ ...at, put: { kind: "working", verb } })).toBe(false);
+  expect(workAlreadyThere({ ...at, put: { kind: "done", verb } })).toBe(false);
+  expect(workAlreadyThere({ ...at, answered: "made", put: { kind: "idle" } })).toBe(false);
+  expect(workAlreadyThere({ ...at, answered: "found", put: { kind: "done", verb } })).toBe(true);
+  // Nothing changed here, so nothing is lost: the card follows the task as anywhere.
+  expect(workAlreadyThere({ ...at, edited: false, put: { kind: "idle" } })).toBe(false);
+  expect(workAlreadyThere({ ...at, recorded: "open", put: { kind: "idle" } })).toBe(false);
+
+  await inPage(async (host, show) => {
+    await show(
+      createElement(BoardAskCardView, {
+        requestId: "one",
+        title: "Sell gift cards my way",
+        taskTitle: "Sell gift cards",
+        brief: "My changed brief",
+        state: { kind: "already", words: "This task is already on the Board." },
+        already: true,
+        editable: true,
+        ready: false,
+        life: taskLife({ proposal: null, row: null, holder: null, mood: null }),
+        mark: null,
+        putBy: null,
+        question: null,
+        press: null,
+        onTitle: () => {},
+        onBrief: () => {},
+        onPut: () => {},
+        onNotNow: () => {},
+        onOpenTask: () => {},
+      }),
+    );
+    expect(host.querySelector('[aria-label^="Open task"]')?.getAttribute("aria-label")).toBe(
+      "Open task Sell gift cards",
+    );
+    expect(fieldOf(host, "Title")?.value).toBe("Sell gift cards my way");
+  });
+});
+
 // witness: apps/web/src/components/zerops/board/boardAsk.logic.ts | write.askedAt !== at → false
 it("TI-ANSWER-ITS-QUESTION: A Mate's next question opens with its own empty answer, whatever became of the last one or of another write; breaks: a new question reads as answered, or as refused for a stop that failed", () => {
   const verb = "task-message" as const;
@@ -536,8 +670,10 @@ it("TI-SCHEDULEANSWER: An answered schedule keeps the edited brief for copying a
       await show(page(by, by === "You" ? done : { kind: "idle" }));
       expect(fieldOf(host, "App's new schedule")?.value).toBe(initial.name);
       expect(fieldOf(host, "Brief")?.value).toBe("Review open changes");
-      expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-      expect(host.textContent).toContain(`${by} approved this schedule.`);
+      expect(host.querySelector('button[type="submit"]')).toBeNull();
+      expect(host.textContent).toContain(
+        `${by} already added this schedule. Your changes aren't in it.`,
+      );
       await act(async () => host.querySelector("form")!.requestSubmit());
       expect(writes).toBe(by === "You" ? 1 : 0);
     });

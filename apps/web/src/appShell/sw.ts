@@ -18,7 +18,7 @@
 import { BUILD_MESSAGE, KEEP_MESSAGE, outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
 import { installStaticRoutes, makeAppShellWorker } from "./appShellWorker";
 import { inTime } from "./appShellClient";
-import { openMessage, ringOf, seesMessage } from "./bell.logic";
+import { openMessage, ringOf, seenAsk, seesMessage } from "./bell.logic";
 
 interface ExtendableEvent extends Event {
   waitUntil(work: Promise<unknown>): void;
@@ -134,19 +134,16 @@ async function openPages(): Promise<readonly PageClient[]> {
   return pages.toSorted((a, b) => nearness(b) - nearness(a));
 }
 
-/**
- * Whether the person sees `conversation` in the page in front, which alone knows what lies over it.
- * A page with that address that gives no answer is older than the question: it counts as seen.
- */
-async function sees(front: PageClient | undefined, conversation: string): Promise<boolean> {
-  if (front?.focused !== true || !new URL(front.url).pathname.endsWith(`/${conversation}`))
-    return false;
+/** Whether the person sees what `tag` speaks of in the page in front, which alone knows what lies over it. */
+async function sees(front: PageClient | undefined, tag: string): Promise<boolean> {
+  const ask = front?.focused === true ? seenAsk(tag, new URL(front.url).pathname) : null;
+  if (front === undefined || ask === null) return false;
   const { port1, port2 } = new MessageChannel();
   const answer = new Promise<boolean>((resolve) => {
     port1.onmessage = ({ data }: MessageEvent<unknown>) => resolve(data === true);
   });
-  front.postMessage(seesMessage(conversation), [port2]);
-  return (await inTime(answer, 1_000)) ?? true;
+  front.postMessage(seesMessage(ask.conversation), [port2]);
+  return (await inTime(answer, 1_000)) ?? ask.unanswered;
 }
 
 // HQ rings (mate-hq `spec/bell.md`). Every push shows a notification: a browser takes the permission
@@ -162,7 +159,7 @@ worker.addEventListener("push", (event) => {
   const { title, body, tag, path } = ringOf(payload);
   const show = async () => {
     const [front] = await openPages();
-    const read = await sees(front, tag.replace(":", "/"));
+    const read = await sees(front, tag);
     // `renotify` is not in the DOM library's options: a second ring of one tag sounds too.
     const options: NotificationOptions & { readonly renotify: boolean } = {
       body,

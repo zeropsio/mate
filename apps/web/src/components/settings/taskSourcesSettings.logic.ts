@@ -111,8 +111,8 @@ export function scheduleReading(schedule: SettingHeld<"hqAppSchedules">[number])
     ? schedule.stands
     : {
         word: "unknown",
-        label: "Unknown",
-        line: "The last run is unknown.",
+        label: "",
+        line: "",
         tone: "neutral" as const,
         since: null,
       };

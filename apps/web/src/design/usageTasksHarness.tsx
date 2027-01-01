@@ -52,6 +52,22 @@ const LISTED = Array.from({ length: 20 }, (_, at) =>
   task(at, at === 1 || at === 4 || at === 9 ? "tea-raya" : "tea-nova"),
 );
 const known = { state: "known" as const, held: LISTED, stale: false, checking: false };
+/** Nova's tasks today: at work, asking the person who put it, failed twice over, stopped. */
+const TODAY: ReadonlyArray<HqAppTask> = [
+  { state: "working", endedAt: null },
+  { state: "waiting", endedAt: null },
+  {
+    state: "failed",
+    detail: "The import file has no price column, so no tea could be read from it.",
+    response: { kind: "retry", since: "2026-10-17T11:00:00.000Z", askedOf: "owners-admins" },
+  },
+  { state: "stopped", detail: "The issue was closed." },
+].map((patch, at) => ({
+  ...task(at, "tea-nova"),
+  ...patch,
+  id: `today-${String(at)}`,
+})) as ReadonlyArray<HqAppTask>;
+const today = { ...known, held: TODAY };
 const UNTIL = "2026-10-18T00:00:00.000Z";
 
 function MateRow({ name, cost }: { readonly name: string; readonly cost: string }) {
@@ -78,6 +94,17 @@ function Harness() {
   return (
     <div className="min-h-screen bg-background px-8 py-10 text-foreground">
       <div className="mx-auto flex max-w-4xl flex-col gap-10">
+        <Case title="Today: at work, asking, failed and stopped">
+          <MateRow cost="$2.10" name="Nova" />
+          <UsageMateTaskRowsView
+            again={nothing}
+            mateProjectId="tea-nova"
+            nested={1}
+            setting={today}
+            since="2026-10-16T00:00:00.000Z"
+            until={UNTIL}
+          />
+        </Case>
         <Case title="This month: older than the 20 listed, Raya's three among them">
           <MateRow cost="$14.20" name="Raya" />
           <UsageMateTaskRowsView

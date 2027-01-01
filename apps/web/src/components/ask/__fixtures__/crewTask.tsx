@@ -78,6 +78,8 @@ export interface CrewTaskCardState {
   readonly short?: { readonly handle: string; readonly words: string | null };
   readonly removed?: boolean;
   readonly putOff?: string;
+  /** The task was taken again since: the card is of an earlier take. */
+  readonly takenAgain?: boolean;
   /** When its run ended, as its report came. */
   readonly endedWhen?: string;
   readonly change?: CrewTaskChange;
@@ -195,6 +197,7 @@ export function stillCrew(state: CrewTaskCardState, frame: CrewTaskFrame): CrewO
     upNext: state.upNext ?? null,
     missed: state.missed ?? false,
     putOff: state.putOff ?? null,
+    takenAgain: state.takenAgain,
     pick: state.pick,
     endedWhen: state.endedWhen ?? null,
     mateName: frame.mate.name,

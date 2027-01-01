@@ -17,7 +17,7 @@ import { MateFace, STATUS_BADGE_TONE } from "./primitives";
  */
 export function ZeropsGitChangeRow({
   appId,
-  change: { pull, standing: told },
+  change: { pull },
   title,
   held,
   onOpen,
@@ -36,7 +36,7 @@ export function ZeropsGitChangeRow({
     pull.updatedAt === undefined
       ? undefined
       : agoWords(pull.updatedAt, Date.now(), { style: "compact" });
-  const standing = useMarkedLine(appId, told);
+  const standing = useMarkedLine(appId, pull);
   // Its step says GitHub holds it (`step.github`): the repository's row says that for all of them.
   const words =
     standing?.words === undefined || (held && standing.step.github !== undefined)

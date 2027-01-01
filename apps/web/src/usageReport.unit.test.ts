@@ -4,9 +4,15 @@ import type { ModelTotals } from "@t3tools/shared/usageMerge";
 import { useOpenModel } from "./components/usage/useOpenModel";
 import { expect, it } from "vite-plus/test";
 
+import { metricsOffered } from "./components/usage/usageShortcuts";
 import type { AgentUsageRead } from "@t3tools/client-runtime/data";
 import type { UsageReport } from "@t3tools/contracts";
-import { usageReadsShown, usageTokensKnown, type UsageReads } from "./state/usage.logic";
+import {
+  usagePageHidesCosts,
+  usageReadsShown,
+  usageTokensKnown,
+  type UsageReads,
+} from "./state/usage.logic";
 
 const totals = (tokens: string, records: string, unknownComponents: string) => ({
   tokens,
@@ -60,6 +66,27 @@ it("RP-TURNKEPT: The usage reports kept through a reported turn are let go when 
     primary: { stale: true, report: { generation: { accounting: "1" } } },
     models: { kind: "read" },
   });
+});
+
+// witness: apps/web/src/state/usage.logic.ts | return roleCode !== undefined && !mayReadBilling(roleCode); → return false;
+it("RP-COSTTAB: Usage opened on Limits, Voice or Pictures offers no Cost to a Developer before any report is read, while an Owner, an Admin and a reader of unknown role keep it until a report says; breaks: a Developer is offered Cost that turns into Tokens", () => {
+  expect(usagePageHidesCosts(null, "BASIC_USER")).toBe(true);
+  expect(usagePageHidesCosts(null, "READ_ONLY")).toBe(true);
+  expect(usagePageHidesCosts(null, "ADMIN")).toBe(false);
+  expect(usagePageHidesCosts(null, "OWNER")).toBe(false);
+  expect(usagePageHidesCosts(null, undefined)).toBe(false);
+  const read = readAt("1");
+  if (read.kind !== "read") throw new Error("Missing usage report");
+  const priced = { ...read.report, nativeCosts: { USD: "9" } };
+  expect(usagePageHidesCosts(read.report, "ADMIN")).toBe(true);
+  expect(usagePageHidesCosts(priced, "BASIC_USER")).toBe(false);
+});
+
+// witness: apps/web/src/components/usage/usageShortcuts.ts | !(costsHidden && option.value === "cost") → true
+it("RP-COSTKEY: A reader whose costs are hidden is offered no Cost, neither its tab nor its letter, and keeps every other metric; breaks: a Developer on Limits presses C and lands on Tokens", () => {
+  const values = (hidden: boolean) => metricsOffered(hidden).map((option) => option.value);
+  expect(values(true)).toEqual(["tokens", "voice", "made", "limits"]);
+  expect(values(false)).toEqual(["cost", "tokens", "voice", "made", "limits"]);
 });
 
 // witness: apps/web/src/state/usage.logic.ts | usageCostsHidden(read.report) === hidden → true

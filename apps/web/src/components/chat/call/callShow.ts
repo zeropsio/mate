@@ -13,12 +13,7 @@ import {
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import {
-  changeEnding,
-  previewCheckRuns,
-  previewFailureKept,
-} from "@t3tools/client-runtime/zerops/work/workStep";
-
+import { changeCheck, changeOutcome } from "@t3tools/client-runtime/zerops";
 import { listWords } from "@t3tools/shared/listWords";
 
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
@@ -39,8 +34,8 @@ export interface PanelPage {
 }
 
 /** A change as this needs it: whose it is, its title, and what its state is read from. */
-export type ShowChange = Parameters<typeof changeEnding>[0] &
-  Parameters<typeof previewCheckRuns>[0] & {
+export type ShowChange = Parameters<typeof changeOutcome>[0] &
+  Parameters<typeof changeCheck>[0] & {
     readonly number: number;
     readonly branch?: string;
     readonly title: string;
@@ -171,6 +166,7 @@ function standing(now: ShowNow, change: ShowChange): Standing {
     case "target":
     case "asleep": {
       const { target } = view;
+      const check = changeCheck(change);
       const drafted = target.kind !== "main" && target.kind !== "preview";
       return {
         where: WHERE[target.kind],
@@ -178,10 +174,10 @@ function standing(now: ShowNow, change: ShowChange): Standing {
         notes: [
           ...siteNotes(target),
           drafted &&
-            previewCheckRuns(change) &&
+            check?.active === true &&
             "it is being checked, and its Draft stands there until its Preview runs",
           drafted &&
-            previewFailureKept(change) &&
+            check?.failure === true &&
             "it did not pass its check, and its Draft stands there",
         ],
         ...(view.kind === "asleep" ? { wakes: target.url } : {}),
@@ -207,7 +203,7 @@ const othersOf = (now: ShowNow, changes: ReadonlyArray<ShowChange>): ReadonlyArr
     where: standing(now, each).where,
   }));
 
-const isOpen = (change: ShowChange) => changeEnding(change) === undefined;
+const isOpen = (change: ShowChange) => changeOutcome(change) === undefined;
 
 function showChange(
   now: ShowNow,
@@ -240,7 +236,7 @@ function fitting(among: ReadonlyArray<ShowChange>, which: string) {
   const words = plain(which).split(/\s+/u);
   const named = among.filter(({ title }) => words.every((word) => plain(title).includes(word)));
   return [undefined, "merged", "ended"]
-    .map((ending) => named.filter((each) => changeEnding(each) === ending))
+    .map((ending) => named.filter((each) => changeOutcome(each) === ending))
     .find(({ length }) => length > 0);
 }
 
@@ -287,7 +283,7 @@ export function changeInWork(
     worked !== undefined && isOpen(worked)
       ? worked
       : (held ??
-        (worked !== undefined && changeEnding(worked) === "merged" && !now.working
+        (worked !== undefined && changeOutcome(worked) === "merged" && !now.working
           ? worked
           : undefined));
   if (change !== undefined) return { is: "change", change };

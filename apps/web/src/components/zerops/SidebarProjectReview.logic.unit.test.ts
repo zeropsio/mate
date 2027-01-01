@@ -39,7 +39,8 @@ it("MN215: An open Draft gives the HQ reader their turn and shows its ready word
   const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
   const line = selectedWorkLine([colleague]);
   expect(line).toMatchObject({ asks: false });
-  expect(selectedWorkLine([author])?.word).toBe(`${line?.word} · your turn`);
+  expect(selectedWorkLine([author])?.word).toBe(line?.word);
+  expect(selectedWorkLine([author])).toMatchObject({ asks: true });
   expect(mateDot(line, false)).toBeUndefined();
 });
 

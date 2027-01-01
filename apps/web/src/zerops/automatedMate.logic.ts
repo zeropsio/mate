@@ -131,6 +131,25 @@ export function conversationTasks(
   return [...byKey.values()];
 }
 
+/** By task: the take its newest brief here came with, queued too; absent where that names none. */
+export function conversationTakes(
+  messages: ReadonlyArray<{
+    readonly role: string;
+    readonly task?: MateTaskSource | undefined;
+    readonly taskId?: string | undefined;
+    readonly taskTake?: number | undefined;
+  }>,
+): Readonly<Record<string, number>> {
+  const takes: Record<string, number> = {};
+  for (const message of messages) {
+    if (message.role !== "user" || message.task === undefined || message.taskId === undefined)
+      continue;
+    if (message.taskTake === undefined) delete takes[message.taskId];
+    else takes[message.taskId] = message.taskTake;
+  }
+  return takes;
+}
+
 /**
  * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it,
  * after its repository's name ("api PR #14") where a change has one in several. One place, so the

@@ -7,9 +7,11 @@ import { appPermission } from "@t3tools/shared/zeropsPermissions";
 import { appLinksId, appLinksScope, type AppLinksKey } from "../families/hqArtifacts.ts";
 import { hqAppsScope, knownStructure, placementsScope } from "../families/hqNavigation.ts";
 import { ARTIFACT_UNRESOLVED } from "../operations/hqArtifacts.ts";
+import { rightDecision } from "../../zerops/hq/projectPress.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
+import { lastOrganizationMay, mayOf } from "./hqRights.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
 /** A press on a link. */
@@ -44,11 +46,13 @@ export interface AppLinksRead {
   readonly actions: Readonly<Record<string, LinkPressed>>;
 }
 
-/** Whether the reader may write the application's links, by the verb rule over their Zerops roles. */
+/** Whether the reader may write the application's links, as HQ says it (`push_repo`). */
 function linkWrites(read: ProjectionReads, { orgId, appId }: AppLinksKey): boolean | undefined {
   if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
   const structure = knownStructure(read, appId);
   if (structure === undefined) return undefined;
+  const may = mayOf(lastOrganizationMay(read, orgId), structure.may);
+  if (may !== undefined) return rightDecision(may, "push_repo")?.allow;
   const projectIds =
     structure.projectIds ??
     read.members(placementsScope(orgId)).ids.filter((projectId) => {

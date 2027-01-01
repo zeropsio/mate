@@ -71,7 +71,7 @@ export function useTaskTake(
     takeMenuOf,
     onTake: (taskId, mateProjectId) => {
       crewGive.forget(taskId);
-      void writes?.take(taskId, mateProjectId);
+      void writes?.take(taskId, mateProjectId, offers?.tasks?.[taskId]?.wordsMark);
     },
     onGive: (taskId, mateProjectId, crewId) => {
       const menu = takeMenuOf(taskId);

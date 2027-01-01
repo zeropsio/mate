@@ -1,9 +1,9 @@
-import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useState } from "react";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useCreateMateBirth } from "~/zerops/useCreateMateBirth";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useSharedBirths } from "~/zerops/sharedBirths";
+import { pressTrouble } from "~/zerops/zeropsWrite";
 import { useMateWriteAccess } from "./useMateRecoveryAction";
 
 /**
@@ -24,6 +24,8 @@ export function useMateEnable(projectId: string | null): {
   readonly enable: (() => void) | undefined;
   readonly enabling: boolean;
   readonly refusal: string | null;
+  /** An earlier press nobody has answered yet: its words, while no other may be made. */
+  readonly held: string | undefined;
   /** HQ has said what this person may do here: until then no `enable` is no answer yet. */
   readonly known: boolean;
 } {
@@ -40,6 +42,7 @@ export function useMateEnable(projectId: string | null): {
     if (press.kind === "sent" && open) setPress({ project: press.project, kind: "following" });
     if (press.kind === "following" && !open) setPress(null);
   }
+  const held = candidate?.project.hq?.setUpHeld;
   const enable =
     !writes || candidate === undefined
       ? undefined
@@ -55,9 +58,11 @@ export function useMateEnable(projectId: string | null): {
               if (!sent) release(null);
             },
             (cause: unknown) => {
+              // A lost answer is told by the press itself, in its place.
+              const message = pressTrouble(cause);
               release(
-                isCurrent()
-                  ? { project: pressed, kind: "refused", message: zeropsErrorMessage(cause) }
+                isCurrent() && message !== null
+                  ? { project: pressed, kind: "refused", message }
                   : null,
               );
             },
@@ -69,7 +74,8 @@ export function useMateEnable(projectId: string | null): {
     // Said, and where it writes, its project held too: `enable` needs both.
     known: said && (!writes || candidate !== undefined),
     enabling: ours !== null && ours.kind !== "refused",
-    refusal: ours?.kind === "refused" ? ours.message : null,
+    held,
+    refusal: ours?.kind === "refused" ? ours.message : (candidate?.project.hq?.setUpNote ?? null),
   };
 }
 

@@ -394,6 +394,8 @@ export interface CrewRunHere {
   readonly crewId: string;
   /** The Board task it works, whose chapter holds its card; `null` for a run for no task. */
   readonly taskId: string | null;
+  /** The take of the task its start named; `null` where it named none (an older Mate's). */
+  readonly take: number | null;
   /** The crew's brief's title: the card's name while its Board task is unread or for a run for none. */
   readonly title: string;
   /** When it started. */
@@ -441,6 +443,7 @@ export function crewRunsIn(
         runId: run.id,
         crewId,
         taskId: run.from.task ?? null,
+        take: run.from.take ?? null,
         title: snapshot.crew?.briefTitle ?? "",
         startedAt: run.startedAt,
         live: crewRunRead(snapshot).active !== null,

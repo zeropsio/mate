@@ -16,10 +16,11 @@ import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
+import { HQ_MERGERS_MAX, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import { activeMember } from "@t3tools/shared/zeropsRoles";
 
 import { githubName, hqMirrors } from "@t3tools/client-runtime/zerops/repoState";
+import type { MergersSaved, MergingPress, StandingMergers } from "~/zerops/useAppMergers";
 
 /** What the section is called, above its card and as its choice's name. */
 export const MERGING_TITLE = "Who can merge and release";
@@ -179,6 +180,120 @@ export function draftPicked(draft: MergingDraft, userId: string, picked: boolean
   const others = draft.people.filter((candidate) => candidate !== userId);
   return { ...draft, people: picked ? [...others, userId] : others };
 }
+
+const peopleNamed = (standing: StandingMergers): MergersPeople => standing?.people ?? null;
+
+const sameStanding = (a: StandingMergers, b: StandingMergers): boolean =>
+  a?.setAt === b?.setAt && sameMergers(peopleNamed(a), peopleNamed(b));
+
+/** A choice being edited: what it began from, which Save names to HQ whatever comes later. */
+interface MergingEdit {
+  readonly from: StandingMergers;
+  readonly draft: MergingDraft;
+  /** HQ's answer, shown until its navigation says it. */
+  readonly saved: boolean;
+  /** What HQ's navigation said last. */
+  readonly at: StandingMergers;
+  /** The navigation moved while Save was under way: it is read from then on, not the answer. */
+  readonly moved: boolean;
+}
+
+/** One project's edit of who merges; another project's or organization's starts with none. */
+export interface MergingEditing {
+  readonly target: string;
+  readonly edit: MergingEdit | null;
+  readonly press: MergingPress;
+}
+
+export const mergingUnedited = (target: string): MergingEditing => ({
+  target,
+  edit: null,
+  press: { kind: "idle" },
+});
+
+/** The edit over what HQ's navigation says now; the same value where nothing changes. */
+export function mergingFollowed(now: MergingEditing, held: StandingMergers): MergingEditing {
+  const { edit } = now;
+  if (edit === null || sameStanding(edit.at, held)) return now;
+  if (now.press.kind === "saving") return { ...now, edit: { ...edit, at: held, moved: true } };
+  const sends = draftSends(edit.draft);
+  // Nothing of the person's own is left to save: the list follows HQ again.
+  if (
+    edit.saved ||
+    sameMergers(sends, peopleNamed(held)) ||
+    sameMergers(sends, peopleNamed(edit.from))
+  )
+    return mergingUnedited(now.target);
+  return { ...now, edit: { ...edit, at: held } };
+}
+
+/** The person's pick: the first one keeps the list it began from. */
+export function mergingEdited(
+  now: MergingEditing,
+  held: StandingMergers,
+  draft: MergingDraft,
+): MergingEditing {
+  const { from, at } = now.edit ?? { from: held, at: held };
+  return {
+    target: now.target,
+    edit: { from, draft, saved: false, at, moved: false },
+    press: { kind: "idle" },
+  };
+}
+
+/** Save pressed: what it sends is settled, and only its own answer ends it. */
+export const mergingPressed = (now: MergingEditing, sinceMs: number): MergingEditing => ({
+  ...now,
+  edit: now.edit === null ? null : { ...now.edit, moved: false },
+  press: { kind: "saving", sinceMs },
+});
+
+/**
+ * HQ's answer to one Save; an answer that comes back to anything else than that Save under way
+ * changes nothing. Taken, it stands in until HQ's navigation says anything else than at the press.
+ * Refused, the draft stays, except over another choice than it began from: the person starts from
+ * that one.
+ */
+export function mergingAnswered(
+  now: MergingEditing,
+  press: MergingPress,
+  answer: MergersSaved,
+): MergingEditing {
+  const { target, edit } = now;
+  if (now.press !== press || edit === null) return now;
+  // The navigation already says it: the list as they left it, also where the answer was lost.
+  const landed = edit.moved && sameMergers(draftSends(edit.draft), peopleNamed(edit.at));
+  if (answer.kind === "refused")
+    return landed
+      ? mergingUnedited(target)
+      : {
+          target,
+          edit: answer.code === "changed_since_seen" ? null : edit,
+          press: { kind: "refused", words: answer.words },
+        };
+  if (edit.moved) return mergingUnedited(target);
+  const draft = mergingDraft(peopleNamed(answer.mergers));
+  return {
+    target,
+    edit: { ...edit, from: answer.mergers, draft, saved: true },
+    press: { kind: "idle" },
+  };
+}
+
+/** What the section draws of it: who merges as it stands, and the draft over it. */
+export function mergingShown(
+  { edit }: MergingEditing,
+  held: StandingMergers,
+): { readonly people: MergersPeople; readonly draft: MergingDraft } {
+  const people = peopleNamed(edit?.saved === true ? edit.from : held);
+  return { people, draft: edit?.draft ?? mergingDraft(people) };
+}
+
+/** What Save sends: the draft over the list it began from; `null` where nothing is edited. */
+export const mergingRequest = ({ edit }: MergingEditing): HqMergersRequest | null =>
+  edit === null || edit.saved
+    ? null
+    : { seen: peopleNamed(edit.from), people: draftSends(edit.draft) };
 
 /** Who merges where the project limits it: the Owner and Admins, and whoever it names. */
 export const mergingNow = (

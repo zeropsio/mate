@@ -21,7 +21,7 @@ const message = (
   id: string,
   time: string,
   fields: {
-    readonly task?: { readonly id: string; readonly title: string };
+    readonly task?: { readonly id: string; readonly title: string; readonly take?: number };
     readonly turn?: string;
   },
 ): TimelineEntry => ({
@@ -41,6 +41,7 @@ const message = (
       : {
           task: { kind: "board", putBy: "u-rhea", title: fields.task.title },
           taskId: fields.task.id,
+          ...(fields.task.take === undefined ? {} : { taskTake: fields.task.take }),
         }),
   },
 });
@@ -391,4 +392,123 @@ it("CS-CREWCHAPTER: In a taken Board task's chapter, the Mate's answer holding a
     "t-tips:heading",
     "answer-tips:",
   ]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | if (past.has(index)) continue; → if (false) continue;
+it("CS-CARDTAKENAGAIN: The crew's card in the Mate's answer stands for the take its answer was written in; once the task is taken again, in the same chat or by a newer crew's run, that take's heading or card stands for it and this card is of an earlier one; breaks: after Put back and a new take, the old card's Mark done ends the new work", () => {
+  const words =
+    'Catalogue crew can take it.\n\n```crew-run\n{"title":"Opening hours","goal":"Show opening hours"}\n```';
+  const brief = (id: string, time: string, take?: number) =>
+    message(id, time, { task: take === undefined ? hours : { ...hours, take } });
+  const drawn = (
+    first: number | undefined,
+    later: ReadonlyArray<TimelineEntry>,
+    run?: Parameters<typeof crewRunsIn>[0][number],
+  ) => {
+    const timelineEntries = [
+      brief("brief-first", "10:00", first),
+      answer("answer-first", "10:05", "turn-first", words),
+      ...later,
+    ];
+    return deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      timelineEntries,
+      ...(run === undefined ? {} : { crewRuns: crewRunsIn([run], "main") }),
+    }).flatMap((row) =>
+      row.kind === "task-ask"
+        ? [`heading:${row.crewCard === true ? "none" : "stands"}`]
+        : row.kind === "message" && row.id === "answer-first"
+          ? [
+              `card:${row.chapterTask?.takenAgain === true ? "past" : "stands"}:${rowCardAnchors(row).join(",")}`,
+            ]
+          : [],
+    );
+  };
+  const given = crew("main", hours.id);
+  const newer = {
+    ...given,
+    run: { ...given.run!, from: { conversationId: "main", task: hours.id, take: 42 } },
+  };
+  const stands = ["heading:none", "card:stands:task:t-hours"];
+  const past = ["heading:stands", "card:past:"];
+  expect({
+    itsOwn: drawn(41, []),
+    unnumbered: drawn(undefined, []),
+    again: drawn(41, [brief("brief-again", "11:00", 42)]),
+    firstUnnumbered: drawn(undefined, [brief("brief-again", "11:00", 42)]),
+    newerCrew: drawn(41, [], { crewId: "crew2", snapshot: newer }),
+    unnumberedNewerCrew: drawn(undefined, [], { crewId: "crew2", snapshot: newer }),
+  }).toEqual({
+    itsOwn: stands,
+    unnumbered: stands,
+    again: past,
+    firstUnnumbered: past,
+    // The newer crew's own card stands for it.
+    newerCrew: ["heading:none", "card:past:"],
+    unnumberedNewerCrew: ["heading:none", "card:past:"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | take: run.from.take ?? null, → take: null,
+it("CS-RUNTAKE: A crew's run keeps the take of the task it was started for, and none where an older Mate named none; breaks: Put back on its card puts back a take made since", () => {
+  const given = crew("main", hours.id);
+  const from = { conversationId: "main", task: hours.id, take: 41 };
+  const numbered = { ...given, run: { ...given.run!, from } };
+  const takes = [given, numbered].flatMap((snapshot) =>
+    crewRunsIn([{ crewId: "", snapshot }], "main").map(({ take }) => take),
+  );
+  expect(takes).toEqual([null, 41]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | if (take !== null && take < (newest.get(taskId) ?? 0)) → if (false)
+it("CS-TAKENAGAIN: A task given to a crew and later taken again, by its person's Mate or a newer crew, is headed by that newest take; the earlier run's card stands for the task no more and carries none of its presses; breaks: the person's own work has no heading, and every press on the old card is refused", () => {
+  const given = (runId: string, take: number, time: string) => {
+    const made = crew("main", hours.id);
+    return {
+      ...made,
+      run: {
+        ...made.run!,
+        id: runId,
+        state: "stopped" as const,
+        startedAt: at(time),
+        from: { conversationId: "main", task: hours.id, take, itemId: "asked" },
+      },
+    };
+  };
+  const drawn = (briefTake: number | null, runs: ReadonlyArray<ReturnType<typeof given>>) => {
+    const timelineEntries =
+      briefTake === null
+        ? [message("asked", "10:00", { turn: "turn-early" })]
+        : [message("brief-hours", "11:00", { task: { ...hours, take: briefTake } })];
+    return deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      timelineEntries,
+      crewRuns: crewRunsIn(
+        runs.map((snapshot, index) => ({ crewId: `crew${String(index)}`, snapshot })),
+        "main",
+      ),
+    }).flatMap((row) =>
+      row.kind === "task-ask"
+        ? [`heading:${row.crewCard === true ? "none" : "stands"}`]
+        : row.kind === "crew-run"
+          ? [`${row.run.runId}:${row.takenAgain === true ? "past" : "stands"}`]
+          : [],
+    );
+  };
+  const first = given("first", 41, "10:02");
+  expect({
+    itsOwn: drawn(41, [first]).toSorted(),
+    again: drawn(42, [first]).toSorted(),
+    newerCrew: drawn(null, [first, given("second", 42, "10:30")]).toSorted(),
+  }).toEqual({
+    itsOwn: ["first:stands", "heading:none"],
+    again: ["first:past", "heading:stands"],
+    newerCrew: ["first:past", "second:stands"],
+  });
 });

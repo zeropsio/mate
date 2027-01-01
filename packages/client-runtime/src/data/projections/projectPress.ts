@@ -1,6 +1,7 @@
 import {
   mayWithin,
   projectPress,
+  rightDecision,
   UNREAD_PRESS,
   type ProjectPress,
 } from "../../zerops/hq/projectPress.ts";
@@ -14,7 +15,9 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqWritesAway } from "./hqLink.ts";
+import { mayOf } from "./hqRights.ts";
 import { mateRestartsAtZerops } from "./mateRestart.ts";
+import { projectOperator } from "./permissionFacts.ts";
 
 export function currentScope(read: ProjectionReads, scope: Parameters<typeof scopeFreshness>[1]) {
   const freshness = scopeFreshness(read, scope);
@@ -29,6 +32,27 @@ export function organizationMay(read: ProjectionReads, orgId: string) {
     ? org.value.may
     : undefined;
 }
+
+/**
+ * Whether HQ takes the reader's acts on a Mate: what it proposes, asks another Mate and observes.
+ * An HQ that sends no list leaves that to the reader's role in the Mate's project. Opening a Mate
+ * and the presses that go to Zerops itself read the role alone (`projectOperator`).
+ */
+export const mateOperator = {
+  name: "mateOperator",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  equals: (a, b) => a === b,
+  derive: (read, key) => {
+    const org = organizationMay(read, key.orgId);
+    if (org === undefined) return read.derived(projectOperator, key);
+    const row = read.fact("placement", key.projectId);
+    // HQ places no Mate its reader may not see: then Zerops's own no is the one that says it.
+    if (row.kind !== "known" || row.scope !== placementsScope(key.orgId))
+      return read.derived(projectOperator, key) === false ? false : undefined;
+    if (!currentScope(read, row.scope)) return undefined;
+    return rightDecision(mayOf(org, row.value.may), "observe_mate")?.allow;
+  },
+} satisfies Projection<{ readonly orgId: string; readonly projectId: string }, boolean | undefined>;
 
 type Key = { readonly orgId: string } & (
   | { readonly appId: string; readonly act: "app_rename" | "app_deletion" }
@@ -80,7 +104,7 @@ export const pressOn: Projection<Key, ProjectPress> = {
       if (key.act === "project_move" || key.act === "detach")
         return projectPress(row.value, key.act);
       return projectPress(
-        { may: mayWithin(row.value.mate?.may, organizationMay(read, key.orgId)) },
+        row.value.mate && { may: mayOf(organizationMay(read, key.orgId), row.value.mate.may) },
         key.act,
       );
     }

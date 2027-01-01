@@ -15,10 +15,9 @@
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useCheckGithub } from "~/zerops/useCheckGithub";
+import { askingPeople } from "@t3tools/client-runtime/zerops";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeCardFacts } from "@t3tools/client-runtime/data/projections/changeCardOf";
-import { changeReviewActions } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
@@ -259,15 +258,12 @@ function useChangePresses({
   const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
-  const work = useWorkChange(link.appId, link);
   const checkGithub = useCheckGithub(link.appId);
   const detail = review.pressRead.kind === "read" ? review.pressRead.detail.change : undefined;
-  const actions = useMemo(() => {
-    if (detail === undefined) return undefined;
-    const current = work === undefined ? detail : { ...detail, work };
-    return changeReviewActions(current, changeReviewLook(current, undefined));
-  }, [detail, work]);
-  // Its presses are drawn from the change's Work: they go once HQ's record offers them.
+  const actions = change.work.actions;
+  const drop = actions?.find((action) => action.press === "drop" && "write" in action);
+  const onDrop =
+    drop && "write" in drop ? () => openReview(target, { confirmDrop: drop }) : undefined;
   const operation = useChangeReviewPress(link, review.pressRead, {
     offers: actions,
     readAfresh: review.readAfresh,
@@ -321,13 +317,23 @@ function useChangePresses({
     const route = pressRoute(press, { hold, repo: change.repository });
     switch (route.to) {
       case "hq":
+        if (press.askOffer) {
+          const picked = askingPeople(press.askOffer, route.people);
+          if (picked) void operation.press(picked);
+          return;
+        }
         return operation.act([route.press], route.people);
       case "mate": {
         // HQ's Send back of the version on screen goes once the person's words are out.
-        return askAbout(route.ask, route.sendsBack ? sendBack : undefined);
+        if (
+          !route.sendsBack ||
+          !actions?.some((item) => item.press === "send-back" && "held" in item)
+        )
+          return askAbout(route.ask, route.sendsBack ? sendBack : undefined);
+        return;
       }
       case "drop":
-        return openReview(target, { confirmDrop: true });
+        return onDrop?.();
       // Its way to its users: Put live while the application has no production, else its release.
       case "release":
         return openNextRelease();
@@ -375,7 +381,7 @@ function useChangePresses({
     // Who merged here last is offered first to be asked.
     lastMerger: detail?.lastMerger,
     // HQ offers the reader Drop.
-    mayDrop: actions?.some((action) => action.press === "drop") === true,
+    onDrop,
     onAct,
     askNotes,
   };
@@ -599,7 +605,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, standingOf, said, aimed, lastMerger, mayDrop, onAct, askNotes } =
+  const { pressing, busy, standingOf, said, aimed, lastMerger, onDrop, onAct, askNotes } =
     useChangePresses({ card, change, mateProjectId });
   const cardFacts = useMemo(
     () => (lastMerger === undefined ? facts : { ...facts, lastMerger }),
@@ -625,7 +631,7 @@ function PressingChatChangeCard({
         facts={cardFacts}
         minimised={minimised}
         number={link.number}
-        onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
+        onDrop={onDrop}
         onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
         onMinimised={onMinimised}
         onOpen={() => openReview(target)}

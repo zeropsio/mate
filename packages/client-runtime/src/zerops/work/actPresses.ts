@@ -26,6 +26,8 @@ const ACT_PRESSES = {
   merge: "merge",
   "ask-merge": "ask",
   "take-back-ask": "take-back",
+  "not-now": "not-now",
+  "decline-ask": "decline-ask",
   "stop-check": "stop",
   "try-again": "try-again",
   "update-preview": "rebuild",
@@ -141,7 +143,7 @@ export function pressRoute(
   change: {
     /** What holds it, where its work says. */
     readonly hold: FixedHold | undefined;
-    /** The repository its GitHub hold is about (`changeHoldRepo`). */
+    /** The repository its GitHub hold is about (`heldRepositoryOf`). */
     readonly repo: string | undefined;
   },
 ): PressRoute {

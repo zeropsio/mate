@@ -202,6 +202,8 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly key: string;
         readonly label: string;
         readonly disabled: boolean;
+        /** What stands beside it: what holds it, or what became of the last press. */
+        readonly why?: string | undefined;
         readonly onPress: () => void;
       }>)
     | undefined;

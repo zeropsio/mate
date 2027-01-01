@@ -51,6 +51,8 @@ export type FlowPullRequestKind = "code" | "recipe";
 type ChangeStandingRecord = {
   readonly [
     Field in
+      | "said"
+      | "mateWork"
       | "standing"
       | "may"
       | "asks"
@@ -269,6 +271,8 @@ export const isDesignChange = (change: {
 function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecord {
   const {
     standing,
+    said,
+    mateWork,
     may,
     asks,
     next,
@@ -283,6 +287,8 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
   } = change;
   return {
     standing,
+    said,
+    mateWork,
     may,
     asks,
     next,

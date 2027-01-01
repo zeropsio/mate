@@ -46,3 +46,12 @@ describe("why a question to another Mate waits, on its card (Karel 12-21 23:50)"
     );
   });
 });
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (proposal.kind === "access.set" && !givesAccess) → if (false)
+it("RA-RIGHT-APPROVE: A Mate's ask to change who reaches a project is approved only by whom HQ lets change access; breaks: a Developer who works in the Mate presses an Approve HQ refuses", () => {
+  const change = { ...ASK, kind: "access.set" } as unknown as ZeropsProposal;
+  expect(approveAuthority(change, true, true, undefined, false)).toBe(
+    "Only an owner or admin of the organization can approve this.",
+  );
+  expect(approveAuthority(change, true, true, undefined, true)).toBeUndefined();
+});

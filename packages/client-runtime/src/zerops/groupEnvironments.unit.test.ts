@@ -37,7 +37,7 @@ it("ZV164: A stage of an application whose environment operation is open is not 
 const noProduction = { stages: 0, production: false };
 const offeredBoth = { stage: true, production: true };
 
-// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops) return { kind: "offered" }; →   if (false) return { kind: "offered" };
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops) return { kind: "offered", →   if (false) return { kind: "offered",
 it("ZV-PRODUCTION-OFFER: Production's slot offers Put live exactly where HQ's Put live verdict allows the reader, beside a production outside Mate too; it says who can, in HQ's words, where HQ refuses, and nothing where production is held or HQ has not said; breaks: a reader HQ allows reads nothing, or one HQ refuses is pressed into a sheet that cannot start", () => {
   const offer = (input: Partial<Parameters<typeof productionOffer>[0]>) =>
     productionOffer({ held: noProduction, offered: offeredBoth, ...input });
@@ -74,7 +74,7 @@ it("ZV-PUT-LIVE-HELD: Put live stays in its slot, held with its reason, while so
   expect(productionOffer({ held: { stages: 0, production: true }, offered }).kind).toBe("none");
 });
 
-// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops) return { kind: "offered" }; →   if (zerops || input.offered.git === true) return { kind: "offered" };
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops) return { kind: "offered", →   if (zerops || input.offered.git === true) return { kind: "offered",
 it("ZV-PUT-LIVE-ALLOW-ONLY: Where HQ refuses an Owner Put live because production's setup files hold no production, production's slot says HQ's sentence and offers no Put live, though HQ offers them a branch of their repository; breaks: the Owner presses Put live and lands on Already live elsewhere, or on a start HQ refuses", () => {
   const absent = {
     reason: "This project's setup has no production tier.",

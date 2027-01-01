@@ -11,6 +11,7 @@ export interface StandingReader {
   readonly person: (userId: string) => string | undefined;
   /** The platform's picture of somebody `person` names; none where they have none or it is unread. */
   readonly picture?: ((userId: string) => string | null | undefined) | undefined;
+  readonly now?: number;
   readonly clock: (iso: string) => string;
   /** Another change of the application, by its number alone. */
   readonly relatedChange?: (

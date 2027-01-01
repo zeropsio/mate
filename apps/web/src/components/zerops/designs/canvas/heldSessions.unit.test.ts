@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { designMates } from "@t3tools/client-runtime/data/fixtures";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { readScreen } from "@t3tools/shared/design/tree";
 
-import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
+import { accountBrowser } from "~/zerops/accountBrowser.testing";
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 import { useRightPanelStore } from "~/rightPanelStore";
 
@@ -18,30 +18,7 @@ const PATH = "app/design/shop";
 const PAGE = `<title>Home</title>\n<body>\n  <h1>Hello</h1>\n</body>\n`;
 
 /** The browser's storage, for the account the person is signed in to: one page's, kept. */
-const kept = new Map<string, string>();
-const original = Object.getOwnPropertyDescriptor(globalThis, "window");
-beforeEach(() => {
-  kept.clear();
-  const localStorage = {
-    get length() {
-      return kept.size;
-    },
-    key: (at: number) => [...kept.keys()][at] ?? null,
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => void kept.set(key, value),
-    removeItem: (key: string) => void kept.delete(key),
-  };
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: Object.assign(new EventTarget(), { localStorage, CustomEvent }),
-  });
-  openAccountLifetime("ana");
-});
-afterEach(async () => {
-  await closeAccountLifetime();
-  if (original) Object.defineProperty(globalThis, "window", original);
-  else Reflect.deleteProperty(globalThis, "window");
-});
+accountBrowser("ana");
 const turns = async () => {
   for (let turn = 0; turn < 60; turn += 1) await Promise.resolve();
 };

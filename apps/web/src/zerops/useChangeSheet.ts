@@ -40,7 +40,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
-import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
+import { changePressSaid, changePressShown } from "@t3tools/client-runtime/zerops/work/changePress";
 import { repoUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -55,7 +55,6 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
-import { useWorkChange } from "~/zerops/useAppWork";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
@@ -98,7 +97,6 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   links: undefined,
   copyAt: undefined,
   pausedRepos: [],
-  dropDeletesBranch: false,
   related: [],
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
@@ -151,7 +149,6 @@ export function useChangeReadingShape(target: ChangeSheetTarget): ChangeReadingS
       asksMate: false,
       asksChange: false,
       canViewBase: false,
-      writeRefused: false,
       moved: false,
       merging: false,
       builtMs: undefined,
@@ -336,9 +333,9 @@ export function useChangeSheetSide({
   const confirmed =
     acknowledged?.kind === "merge-reviewed-change" &&
     change.standing?.change?.kind === "merged" &&
-    ("expectedVersion" in acknowledged
-      ? change.acceptedVersion?.number === acknowledged.expectedVersion
-      : change.repos.some(({ landedHead }) => landedHead === acknowledged.expectedHead))
+    (acknowledged.variant === "code"
+      ? change.acceptedVersion?.number === acknowledged.version
+      : change.repos.some(({ landedHead }) => landedHead === acknowledged.head))
       ? "merged"
       : acknowledged?.kind === "ask-version-merge" &&
           acknowledged.userIds.some((asked) =>
@@ -554,8 +551,12 @@ export function useChangeReviewRead(
     [owner, readAfreshOf],
   );
   // What a press acts on: the change as the application's detail lists it, its review read or not.
-  // Never a review kept drawn through a move: its revision may be from before.
-  const pressRead = useMemo(() => changePressRecord(answered, listed), [answered, listed]);
+  // Never a review kept drawn through a move: its revision may be from before. A chosen version acts
+  // on its own answer.
+  const pressRead = useMemo(
+    () => (version === undefined ? changePressRecord(answered, listed) : answered),
+    [answered, listed, version],
+  );
   return {
     read,
     /** The repository the read names; none reads the change's first. */
@@ -626,8 +627,8 @@ export function useChangeAskPress(
   link: { readonly appId: string; readonly number: number },
   press: HqChangePress,
 ): {
-  /** It can be pressed now: sent at once, or once HQ's record of the change is read (`changePressState`). */
-  readonly ready: boolean;
+  /** Whether its row draws it: until the change is read, and while HQ offers it. */
+  readonly visible: boolean;
   /** A press of the change is on its way, wherever it was pressed. */
   readonly pending: boolean;
   /** Why it cannot be sent now: HQ's link, no longer offered, or HQ's reason; pressed, it says so. */
@@ -639,17 +640,43 @@ export function useChangeAskPress(
   readonly press: () => void;
 } {
   const { pressRead: read, readAfresh } = useChangeReviewRead(link);
-  const work = useWorkChange(link.appId, link);
+  const orgId = useAccountDataOptional()?.orgId;
+  const session = useZeropsSessionOptional();
+  const viewer = session?.activeOrganization ?? undefined;
+  const reader = session?.user?.id ?? "";
+  const change = read.kind === "read" ? read.detail.change : undefined;
+  const key = useMemo(
+    () =>
+      orgId == null || !change
+        ? null
+        : {
+            orgId,
+            appId: change.appId,
+            number: change.number,
+            mateProjectId: change.mateProjectId,
+            viewer,
+          },
+    [orgId, change, viewer],
+  );
+  const sources = useProjection(changeSheet, key, UNREAD_SHEET);
+  const clock = useSheetClock();
   const offers = useMemo(() => {
-    if (read.kind !== "read") return undefined;
-    const current = work === undefined ? read.detail.change : { ...read.detail.change, work };
-    return changeReviewActions(current, changeReviewLook(current, undefined));
-  }, [read, work]);
+    if (!change) return undefined;
+    return changeReviewActions(change, changeReviewLook(change, undefined), {
+      reader,
+      mate: sources.mate.name,
+      person: (id) => sources.people[id],
+      time: clock,
+      now: Date.now(),
+      atWork: sources.atWork,
+      crewActive: sources.crew?.run !== undefined,
+    });
+  }, [change, sources, reader, clock]);
   const operation = useChangeReviewPress(link, read, { offers, readAfresh, ask: true });
   const presses = useMemo(() => (press === "review" ? [] : [press]), [press]);
   const state = operation.stateOfAct(presses);
   return {
-    ready: state.kind === "ready" || state.kind === "awaits-record",
+    visible: changePressShown(offers, press),
     pending: state.kind === "on-its-way",
     held: state.kind === "held" ? state.why : undefined,
     said:

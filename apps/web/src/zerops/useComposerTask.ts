@@ -6,10 +6,11 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import type { HqPutTaskRequest, HqTaskPut } from "@t3tools/shared/hqIntake";
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import { briefOfDraft, briefOverBy } from "./boardBrief";
+import { composerDraftWords, useComposerDraftStore } from "~/composerDraftStore";
 import { randomUUID } from "~/lib/utils";
 
 import {
@@ -63,6 +64,19 @@ export function useComposerBoardTask(
     };
   }, [app, mateProjectId, putFrom, faces, reading]);
 }
+
+/** Whether conversation `target`'s draft still reads `prompt`; never where no prompt was held. */
+export function useDraftStillReads(
+  target: Parameters<typeof composerDraftWords>[1],
+  prompt: string | undefined,
+): boolean {
+  return useComposerDraftStore(
+    (store) => prompt !== undefined && composerDraftWords(store, target) === prompt,
+  );
+}
+
+/** What HQ answered a manual task's put. */
+export type ManualPutAnswer = HqTaskPut;
 
 type DraftPictures = Parameters<typeof briefOfDraft>[1];
 
@@ -172,7 +186,7 @@ export function usePutBackInLine(
         setPressed({ taskId, card, made: pressed?.card === card ? pressed.made : null, onPut });
         void writes.put(card, request).then((answered) => {
           if (answered !== null)
-            setPressed((now) => (now?.card === card ? { ...now, made: answered.id } : now));
+            setPressed((now) => (now?.card === card ? { ...now, made: answered.taskId } : now));
         });
       },
     }),

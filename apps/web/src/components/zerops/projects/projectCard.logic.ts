@@ -1,3 +1,4 @@
+import { namedWorkRow, workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import { STAGE_BEING_REMOVED } from "~/zerops/useStageRemoval";
 /**
  * What a project's card on the overview says: its Mates, what each was asked over its answer, and
@@ -13,7 +14,7 @@ import {
   addressComing,
   STAGE_MADE_STEPS,
   STAGE_SETTING_UP,
-  flowWorkStep,
+  unnamedStandingReader,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -562,7 +563,7 @@ function mateOpenChange(
   mateProjectId: string,
 ): FlowPullRequest | undefined {
   return flow.pullRequests.find(({ pull }) => {
-    const step = flowWorkStep(pull);
+    const step = workStep(namedWorkRow(pull), unnamedStandingReader);
     return (
       pull.kind === "code" &&
       pull.mateProjectId === mateProjectId &&

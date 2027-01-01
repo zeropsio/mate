@@ -812,6 +812,8 @@ export const ItemFrom = forwardCompatibleUnion({
        * above the conversation's first run. Absent: the ask had no text, or its Mate predates it.
        */
       ask: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX))),
+      /** The take of the task it is the brief of: what its card's Mark done and Put back name. */
+      take: Schema.optionalKey(TakeNumber),
       /** The Take named a crew that did not take it, so this Mate does it alone: its card says why. */
       crewRefused: Schema.optionalKey(CrewTakeRefused),
     }),

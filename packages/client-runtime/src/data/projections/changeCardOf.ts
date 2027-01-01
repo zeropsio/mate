@@ -8,7 +8,7 @@
 import { reviewedRepo } from "../../zerops/work/changeRepos.ts";
 import type { CardFacts } from "../../zerops/work/changeCard.ts";
 import type { ProcessMate, WorkProcess } from "../../zerops/work/processSteps.ts";
-import { previewFailureKept } from "../../zerops/work/workStep.ts";
+import { changeCheck } from "../../zerops/work/checkWords.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { workReference } from "./appWork.ts";
@@ -20,7 +20,6 @@ import {
   type DraftMark,
   draftMarks,
   previewCheckUsual,
-  type WorkChange,
   workReading,
 } from "./work/index.ts";
 import { changeMomentOf } from "./work/changeMoment.ts";
@@ -111,17 +110,6 @@ export interface ChangeCardRead {
 
 type ReaderPerson = NonNullable<ReturnType<typeof changeMomentOf>>["line"]["people"]["reader"];
 
-/** A failure its Mate has already been sent back with, and a build it could not judge, are no end. */
-function endedCheck(change: WorkChange, process: WorkProcess): ChangeCardRead["check"] {
-  const build = change.previewBuild;
-  if (build === undefined) return undefined;
-  if (previewFailureKept(change)) return { id: build.id, passed: false };
-  const judged = !(process.at === "checked" && process.checkNotPassed !== undefined);
-  if (build.state !== "passed" || !judged) return undefined;
-  const runs = build.parts?.some(({ outcome }) => outcome === "ok") === true;
-  return { id: build.id, passed: true, ...(runs ? { runs } : {}) };
-}
-
 /**
  * A change by its number alone, merged and live ones too; none until HQ lists the application's
  * changes, or where it lists it nowhere.
@@ -135,7 +123,18 @@ export const changeCardOf: Projection<ChangeCardKey, ChangeCardRead | undefined>
     const moment = reading === undefined ? undefined : changeMomentOf(reading, key.number);
     if (reading === undefined || moment === undefined) return undefined;
     const { change, line, process } = moment;
-    const check = endedCheck(change, process);
+    const selected = changeCheck(change);
+    const check =
+      selected?.says.word === "passed"
+        ? {
+            id: selected.id,
+            passed: true,
+            ...(selected.parts?.some((part) => part.outcome === "ok") && { runs: true as const }),
+          }
+        : selected?.failure &&
+            /^(recheck-)?failed-(mate|people)$/u.test(change.said?.now.word ?? "")
+          ? { id: selected.id, passed: false }
+          : undefined;
     return {
       number: change.number,
       ...(check === undefined ? {} : { check }),

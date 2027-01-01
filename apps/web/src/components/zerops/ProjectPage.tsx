@@ -11,16 +11,15 @@ import {
   releaseMoment,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useMemo, useState, type ComponentProps } from "react";
 import { Settings2Icon } from "lucide-react";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useProjection } from "~/zerops/accountData";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
-import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
   useFlowNavigation,
@@ -159,7 +158,7 @@ function ProjectPage<T>({
   // *Add a Mate* asks which kind: one door for both, read from the first frame.
   const addAutomatedMates = useAddAutomatedMates();
   // Settings › Automation, for an Owner or Admin: what automated Mates may spend, their model.
-  const { automation } = viewerOffers(useZeropsSession());
+  const automation = useOrgRight("structure");
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const facts = {

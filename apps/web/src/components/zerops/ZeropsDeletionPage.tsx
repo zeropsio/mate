@@ -11,6 +11,9 @@ import {
   hqOperationOf,
   shownHqMateIdentitiesAtom,
   type AppEnvironmentsRead,
+  pressNote,
+  projectPressRefused,
+  PRESS_UNCONFIRMED,
 } from "@t3tools/client-runtime/data";
 import {
   projectRepositories,
@@ -19,7 +22,6 @@ import {
 import { Atom } from "effect/reactivity";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
@@ -29,7 +31,7 @@ import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { writeTrouble } from "~/zerops/zeropsWrite";
+import { pressTrouble, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { ProjectPagePill } from "./ProjectPagePill";
@@ -126,6 +128,7 @@ export function ZeropsDeletionPage({
   pending,
   error,
   held,
+  note,
   waiting,
   canGoBack,
   onReturn,
@@ -156,6 +159,8 @@ export function ZeropsDeletionPage({
   readonly error: string | null;
   /** HQ's reason for holding Delete. */
   readonly held?: string | undefined;
+  /** What Delete also does, in HQ's words, while it is offered. */
+  readonly note?: string | undefined;
   readonly waiting?:
     | {
         /** Whom it waits for, as `deletionWaitingPerson` says it. */
@@ -371,9 +376,9 @@ export function ZeropsDeletionPage({
   return (
     <div className="contents" data-zerops-surface="delete-page-form">
       <PageHeader line={page.line} title={page.title} trail={back} />
-      {held === undefined ? null : (
+      {held === undefined && note === undefined ? null : (
         <Text data-zerops-surface="delete-held" render={<p />} role="status" variant="remark">
-          {held}
+          {held ?? note}
         </Text>
       )}
       {failed === undefined ? null : (
@@ -481,6 +486,8 @@ export function ZeropsDeletionPage({
   );
 }
 
+const DELETION_UNSEEN = "The deletion has started. Its progress has not arrived.";
+
 /** Reads the page's facts and writes only the operation the person presses. */
 export function ZeropsDeletionPageContainer({
   appId,
@@ -509,7 +516,6 @@ export function ZeropsDeletionPageContainer({
     orgId === undefined ? null : { orgId, appId, act: "app_deletion" },
     UNANSWERED,
   );
-  const held = pressWhy(answer);
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
@@ -572,6 +578,17 @@ export function ZeropsDeletionPageContainer({
     JSON.stringify([project, all?.map(({ name, role }) => [name, role]), openChanges]),
     state.kind === "form" ? state.recorded : undefined,
   );
+  // The last Mate's deletion is that Mate's press: its lost or late answer stands with the Mate.
+  const mateAnswer = useProjection(
+    pressOn,
+    orgId === undefined || review?.plan?.act !== "mate_deletion" || !review.plan.projectId
+      ? null
+      : { orgId, projectId: review.plan.projectId, act: "mate_deletion" },
+    UNANSWERED,
+  );
+  const held =
+    pressWhy(answer) ??
+    (pressWhy(mateAnswer) === PRESS_UNCONFIRMED ? PRESS_UNCONFIRMED : undefined);
   const active = useRef(true);
   const landed = useRef(false);
   const [acceptedReview, setAcceptedReview] = useState<
@@ -582,6 +599,15 @@ export function ZeropsDeletionPageContainer({
       }
     | undefined
   >();
+  // Taken, and not shown by HQ's navigation yet: said until it is, then landed as any other.
+  const [unseen, setUnseen] = useState<{
+    readonly mate: boolean;
+    readonly review: NonNullable<typeof acceptedReview>;
+  }>();
+  if (unseen !== undefined && deletion.kind !== "none") {
+    setUnseen(undefined);
+    if (!unseen.mate) setAcceptedReview(unseen.review);
+  }
   const [pressing, setPressing] = useState(false);
   const pressingRef = useRef(false);
   const [acceptedForm, setAcceptedForm] = useState<{
@@ -635,13 +661,13 @@ export function ZeropsDeletionPageContainer({
         pressingRef.current = false;
         if (!active.current) return;
         setPressing(false);
-        setError(zeropsErrorMessage(cause));
+        setError(pressTrouble(cause));
       },
     );
   };
   const confirm = ({ plan, start, becomes }: DeletionPress) => {
     if (
-      answer.kind !== "offered" ||
+      held !== undefined ||
       orgId === undefined ||
       state.kind !== "form" ||
       pressingRef.current ||
@@ -674,7 +700,10 @@ export function ZeropsDeletionPageContainer({
           const application = await operations.untilApplied(requestId);
           if (!active.current) return;
           if (application === "unconfirmed") {
-            setError("The deletion has started. Its progress has not arrived.");
+            setUnseen({
+              mate: intent.kind === "start-mate-deletion",
+              review: { orgId, project: state.project, becomes },
+            });
             return;
           }
           if (intent.kind === "start-mate-deletion") {
@@ -737,8 +766,9 @@ export function ZeropsDeletionPageContainer({
         review={review}
         onReview={onReview}
         pending={pressing || (state.kind === "form" && formAccepted)}
-        error={error}
+        error={error ?? projectPressRefused(answer) ?? projectPressRefused(mateAnswer) ?? null}
         held={held}
+        note={unseen === undefined ? pressNote(answer) : DELETION_UNSEEN}
         waiting={waiting}
         canGoBack={canGoBack}
         onReturn={goTo}

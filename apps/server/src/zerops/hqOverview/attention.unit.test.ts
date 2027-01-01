@@ -147,7 +147,7 @@ it("HO31: The attention's main chat is the one the person spoke to, and its last
   assert.strictEqual(stamped.lastThreadId, "b");
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | truncated: [results, questions, sends, repos, schedules, releases].some( → truncated: [results].some(
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | [results, questions, sends, repos, schedules, releases, proposals].some( → [results].some(
 it("HO32: Each attention list holds at most its bound of entries and the value is marked cut when either list is longer, while the waiting count counts every one", () => {
   const rows: ReadonlyArray<readonly [number, number, boolean]> = [
     [MATE_ATTENTION_IDS_MAX, 0, false],
@@ -202,6 +202,47 @@ it("HO-PROPOSED: The attention lists the schedules its chats propose, and each p
   assert.deepStrictEqual(schedules, [
     { id: "k1", threadId: ThreadId.make("proposes"), name: "Nightly", rule, since: minute(1) },
   ]);
+});
+
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | (proposals.length === 0 && chats.some((chat) => chat.proposals === undefined) → (false
+it("HO-PROPOSALFIT: The attention lists the newest fifty changes the person's chats propose, marks the list cut over that or over one frame, and says none only once every chat's cards were read; breaks: HQ takes a card off Needs you because the Mate could not read its record, or the link closes over a long list", () => {
+  const card = (id: string, minutes: number) => ({
+    id,
+    itemId: `i-${id}`,
+    kind: "service.restart" as const,
+    projectId: "shop",
+    serviceId: "api",
+    since: minute(minutes),
+  });
+  const cards = (count: number, pad = "") =>
+    Array.from({ length: count }, (_, n) => card(`p-${n}${pad}`, n));
+  const many = attentionOf([{ ...chat("asks"), proposals: cards(MATE_ATTENTION_IDS_MAX + 1) }]);
+  assert.deepStrictEqual(many.proposals?.[0], {
+    ...card(`p-${MATE_ATTENTION_IDS_MAX}`, MATE_ATTENTION_IDS_MAX),
+    threadId: ThreadId.make("asks"),
+  });
+  assert.deepStrictEqual(
+    [many.proposals?.length, many.proposals?.at(-1)?.id, many.truncated],
+    [MATE_ATTENTION_IDS_MAX, "p-1", true],
+  );
+
+  const wide = attentionOf([{ ...chat("wide"), proposals: cards(50, "x".repeat(2_000)) }]);
+  const frame = JSON.stringify({ type: "attention", attention: wide });
+  assert.deepStrictEqual(
+    [linkFrameBytes(frame) <= MATE_LINK_FRAME_MAX, wide.truncated],
+    [true, true],
+  );
+  assert.strictEqual(wide.proposals?.[0]?.id, `p-49${"x".repeat(2_000)}`);
+
+  const unread = chat("unread");
+  const none = { ...chat("none"), proposals: [] };
+  const one = { ...chat("one"), proposals: [card("p", 1)] };
+  assert.deepStrictEqual(
+    [[none], [none, unread], [one, unread]].map((chats) =>
+      attentionOf(chats).proposals?.map(({ id }) => id),
+    ),
+    [[], undefined, ["p"]],
+  );
 });
 
 // witness: apps/server/src/zerops/zeropsAttentionValue.ts | releases.push({ ...chat.release, threadId: thread.id }) → releases.push({ ...chat.release, threadId: chats[0]!.shell.id })

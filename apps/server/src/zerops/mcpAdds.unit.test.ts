@@ -4,12 +4,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { MateEngine } from "../engine/MateEngine.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { McpLive } from "../spi/mcpLive.ts";
 import * as McpServers from "./mcp/McpServers.ts";
 import { makeMcpAdds, type McpAddsFile } from "./mcp/mcpAdds.ts";
+import { makeMcpSetUp } from "./mcp/mcpSetUp.ts";
 
 const CARD = "3f2b1c9e-8a4d-4e6f-9b1a-2c3d4e5f6a7b";
 const OTHER_CARD = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
@@ -149,6 +151,105 @@ it.effect(
           message: "The Mate restarted before it was added.",
         },
       });
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | if (options.setUp !== undefined || adds.cut()) { → if (adds.cut()) {
+it.effect(
+  "RH-MCPSETUPBOOT: A Mate that starts knows the servers its agents already have before anybody opens their list; breaks: after every restart Needs you asks again to connect a server that works",
+  () =>
+    Effect.gen(function* () {
+      const live = yield* McpLive.pipe(
+        Effect.provide(
+          Layer.mock(McpLive)({
+            installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
+            status: () => Effect.succeed(undefined),
+            statusAll: Effect.succeed([]),
+          }),
+        ),
+      );
+      const setUp = yield* makeMcpSetUp;
+      yield* McpServers.make({
+        files: {
+          read: (path) =>
+            Effect.succeed(
+              path === "/home/.codex/config.toml"
+                ? '[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n'
+                : undefined,
+            ),
+          write: () => Effect.die("nothing is written here"),
+          locked: (_paths, effect) => effect,
+        },
+        live,
+        adds: fileOf(),
+        setUp,
+        signInPage: "https://mate.example/mcp/oauth/callback",
+        relay: () => Effect.void,
+        newId: Effect.succeed("flow-1"),
+        paths: Effect.succeed({
+          cwd: "/work",
+          claudeConfigs: ["/home/.claude.json"],
+          codexConfigs: ["/home/.codex/config.toml"],
+          grokConfig: "/home/.grok/config.toml",
+          antigravityConfig: "/home/.gemini/config/mcp_config.json",
+          openCodeConfig: "/home/.config/opencode/opencode.json",
+        }),
+      }).pipe(Effect.provide(Layer.succeed(MateEngine, inertMateEngine)));
+      for (let turn = 0; turn < 100; turn += 1) yield* Effect.yieldNow;
+      expect([...(yield* SubscriptionRef.get(setUp)).servers]).toEqual(["linear"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | const servers = mergeMcpServers(agents, liveState, running); → const servers = mergeMcpServers(agents, liveState, running); if (options.setUp !== undefined) yield* tellMcpSetUp(options.setUp, servers, []);
+it.effect(
+  "RH-MCPSETUPREAD: A server set up while an agent answers slowly stays known as set up; breaks: Needs you asks again to connect a server that was just added",
+  () =>
+    Effect.gen(function* () {
+      const held = yield* Deferred.make<void>();
+      let config = "";
+      let slow = true;
+      const live = yield* McpLive.pipe(
+        Effect.provide(
+          Layer.mock(McpLive)({
+            installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
+            status: () => Effect.succeed(undefined),
+            statusAll: Effect.suspend(() => (slow ? Deferred.await(held) : Effect.void)).pipe(
+              Effect.as([]),
+            ),
+          }),
+        ),
+      );
+      const setUp = yield* makeMcpSetUp;
+      const servers = yield* McpServers.make({
+        files: {
+          read: (path) => Effect.succeed(path === "/home/.codex/config.toml" ? config : undefined),
+          write: () => Effect.die("nothing is written here"),
+          locked: (_paths, effect) => effect,
+        },
+        live,
+        adds: fileOf(),
+        setUp,
+        signInPage: "https://mate.example/mcp/oauth/callback",
+        relay: () => Effect.void,
+        newId: Effect.succeed("flow-1"),
+        paths: Effect.succeed({
+          cwd: "/work",
+          claudeConfigs: ["/home/.claude.json"],
+          codexConfigs: ["/home/.codex/config.toml"],
+          grokConfig: "/home/.grok/config.toml",
+          antigravityConfig: "/home/.gemini/config/mcp_config.json",
+          openCodeConfig: "/home/.config/opencode/opencode.json",
+        }),
+      }).pipe(Effect.provide(Layer.succeed(MateEngine, inertMateEngine)));
+      const known = Effect.map(SubscriptionRef.get(setUp), (now) => [...now.servers]);
+      for (let turn = 0; turn < 100; turn += 1) yield* Effect.yieldNow;
+      slow = false;
+      config = '[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n';
+      yield* servers.list({});
+      expect(yield* known).toEqual(["linear"]);
+      yield* Deferred.succeed(held, undefined);
+      for (let turn = 0; turn < 100; turn += 1) yield* Effect.yieldNow;
+      expect(yield* known).toEqual(["linear"]);
     }),
 );
 

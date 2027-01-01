@@ -6,8 +6,7 @@
 import { hasMate } from "./mateEnvironments.ts";
 import { projectNameInApp, type ZeropsGroupPendingMember } from "./groups.ts";
 import { isRecipeProposal, type FlowPullRequest } from "./projectFlow.ts";
-import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep } from "./work/workStep.ts";
+
 import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
 import { mateMovedAwaySince } from "./movedAway.ts";
 import { crewPossessive } from "./crew/phrases.ts";
@@ -19,12 +18,12 @@ import { crewPossessive } from "./crew/phrases.ts";
  * its push — and only a person lands it; one whose Mate is gone nobody redoes.
  */
 function recipeProposalRedone(
-  pull: Pick<FlowPullRequest, "kind" | "title" | "repos" | "number" | "standing" | "mateGone">,
+  pull: Pick<FlowPullRequest, "kind" | "title" | "repos" | "number" | "said" | "mateGone">,
 ): boolean {
   return (
     isRecipeProposal(pull) &&
     pull.mateGone !== true &&
-    changeWorkStep(pull, unnamedStandingReader).cell === "C8"
+    pull.said?.now.word.startsWith("clash-") === true
   );
 }
 

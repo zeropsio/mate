@@ -28,9 +28,9 @@ export function sendBackOf(
   if (orgId == null || offer === undefined || !("write" in offer)) return undefined;
   const { write } = offer;
   if (write.kind !== "send-back-draft") return undefined;
-  const { kind, link, expectedHeads, expectedText } = write;
+  const { kind, link, basis } = write;
   const { appId, number } = link;
-  return { kind, orgId, link: { appId, number }, expectedHeads, expectedText };
+  return { kind, orgId, link: { appId, number }, basis };
 }
 
 export const useSendBackNotes = create<ReadonlyMap<string, { readonly text: string }>>(
@@ -41,9 +41,9 @@ onAccountLifetimeClose(() => useSendBackNotes.setState(new Map(), true));
 export function sendBackNoteKey(offer: OfferedBack | undefined, orgId: string | null) {
   if (offer === undefined || !("write" in offer) || offer.write.kind !== "send-back-draft")
     return undefined;
-  const { link, expectedHeads, expectedText } = offer.write;
-  const heads = Object.entries(expectedHeads).sort(([a], [b]) => a.localeCompare(b));
-  return JSON.stringify([orgId, link.appId, link.number, heads, expectedText]);
+  // Its basis is HQ's name for the version's heads and text, the ones the words were written about.
+  const { link, basis } = offer.write;
+  return JSON.stringify([orgId, link.appId, link.number, basis]);
 }
 
 export function setSendBackNote(key: string, text: string) {

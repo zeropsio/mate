@@ -24,6 +24,7 @@ import {
   streamMode,
   takesOverAhead,
 } from "./families/index.ts";
+import { heldPressFact } from "./heldPresses.ts";
 import { sameValue } from "./projections/equal.ts";
 
 import { scopeOf, type FamilyIndex, type RowSource } from "./families/spec.ts";
@@ -36,6 +37,7 @@ import {
   type FactKey,
   type Family,
   type FamilyValues,
+  type AccountPress,
   type HqDeliveryPosition,
   type Membership,
   type MemberState,
@@ -147,6 +149,12 @@ export type AccountInput =
    * facts are forgotten unless its family keeps them (`scope.released`).
    */
   | { readonly kind: "release"; readonly scopes: ReadonlyArray<ScopeKey>; readonly now: number }
+  /** A press whose answer was lost is held, or let go of (`null`). */
+  | {
+      readonly kind: "held-press";
+      readonly requestId: string;
+      readonly press: AccountPress | null;
+    }
   /** HQ's catchup of these scopes ended: what they list is the whole. */
   | { readonly kind: "hq-ready"; readonly scopes: ReadonlyArray<DeliveryScope> }
   | {
@@ -1018,6 +1026,19 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
       changed,
       directives: [],
     };
+  }
+  if (input.kind === "held-press") {
+    const { requestId, press } = input;
+    const before = state.heldPresses.get(requestId);
+    if (sameValue(before ?? null, press)) return { state, changed, directives: [] };
+    const heldPresses = new Map(state.heldPresses);
+    if (press === null) heldPresses.delete(requestId);
+    else heldPresses.set(requestId, press);
+    for (const held of [before, press]) {
+      const key = held == null ? null : heldPressFact(held);
+      if (key !== null) changed.add(key);
+    }
+    return { state: { ...state, heldPresses }, changed, directives: [] };
   }
   if (input.kind === "delivery" || input.kind === "hq-ready") {
     if (!current(state, input.scopes)) return { state, changed, directives: [] };

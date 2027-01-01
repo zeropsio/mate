@@ -38,12 +38,12 @@ import {
   HqNavigationUngroupedMate,
   HqWait,
 } from "@t3tools/shared/hqStream";
-import { withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
 import { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { MateHealth } from "@t3tools/contracts";
 import { HqMateStage, readHqMateSummary } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -78,7 +78,8 @@ const Viewer = Schema.Struct({
  * Mates no application lists, their own Chief marked (`HqNavigationUngroupedMate`).
  */
 const Organization = Schema.Struct({
-  may: Schema.optionalKey(HqProjectMay),
+  // One this build can't read says nothing: an empty list, never that HQ sends none (`hqRights`).
+  may: Schema.optionalKey(HqProjectMay.pipe(Schema.catchDecoding(() => Effect.succeedSome([])))),
   build: Schema.String,
   viewer: Viewer,
   /** Absent from an HQ whose navigation does not list them yet ("when installed"). */
@@ -291,9 +292,8 @@ const decodeAppDeploysRecord = Schema.decodeUnknownOption(AppDeploys);
 const decodeAppTasks = Schema.decodeUnknownOption(AppTasks);
 const decodeAppDesigns = Schema.decodeUnknownOption(AppDesigns);
 const changeName = (change: { readonly number: number }) => String(change.number);
-const readChanges = readEach(HqNavigationChange.from.fields, {
+const readChanges = readEach(HqNavigationChange.fields, {
   list: "changes",
-  finish: withoutUnknownStandingOffers,
   nameOf: changeName,
 });
 const idOfSent = (row: unknown): unknown =>

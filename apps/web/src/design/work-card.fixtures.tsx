@@ -11,6 +11,7 @@ import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 import { UpNextRow } from "~/components/zerops/process/UpNextRow";
 
+import { exampleProcess } from "@t3tools/client-runtime/zerops/work/__fixtures__/exampleWork";
 import { at, crew, dana, hqStep, lark, pax, readerAt } from "./work.fixtures";
 
 /** One state's column: the chapter heads, cards and folded rows it stands, top to bottom. */
@@ -43,7 +44,7 @@ function card(key: string, input: WorkCardInput, knownBy?: "task" | "request") {
         onMinimised={nothing}
         onOpen={nothing}
         onPress={nothing}
-        process={input.process}
+        process={exampleProcess(input.process)}
         reader={reader}
         title={input.title}
         waits={"step" in input.process && input.process.step.waits}
@@ -91,7 +92,7 @@ function folded(key: string, input: WorkCardInput) {
         onMinimised={nothing}
         onOpen={nothing}
         onPress={nothing}
-        process={input.process}
+        process={exampleProcess(input.process)}
         reader={reader}
         title={input.title}
         waits={"step" in input.process && input.process.step.waits}
@@ -313,8 +314,7 @@ export const workCardStates = {
           }),
           at: "checked",
           accepted: { by: dana, at: at("13:20") },
-          checkTookMs: 160_000,
-          checkParts: 3,
+
           merger: { kind: "person", person: dana },
           mayMerge: true,
         },

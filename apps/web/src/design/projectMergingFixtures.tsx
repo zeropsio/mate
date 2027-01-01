@@ -3,7 +3,7 @@
  * automation harness (`/design-project-automation.html?merging=<state>`). Made-up people only.
  *
  * `?merging=` takes `all` (every state, one under another) or one of `everyone`, `limited`,
- * `saving`, `refused`, `member`, `member-everyone`, `member-unseen`, `reading`, `left`,
+ * `saving`, `refused`, `changed`, `member`, `member-everyone`, `member-unseen`, `reading`, `left`,
  * `open-main`, `open-main-permission`. A state an Owner or Admin can edit is
  * live: the choice and the picks change, and Save rests where it would.
  *
@@ -131,6 +131,16 @@ const MERGING_STATES = {
       kind: "refused",
       words:
         "Someone you picked is no longer an active member of this organization. Uncheck them and save again.",
+    },
+  },
+  changed: {
+    title: "HQ refused: somebody else saved the choice meanwhile; what stands now is shown",
+    current: TWO_NAMED,
+    editable: true,
+    press: {
+      kind: "refused",
+      words:
+        "Who can merge changed while you were choosing, so nothing was saved. This is the choice now.",
     },
   },
   member: {

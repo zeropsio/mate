@@ -1,5 +1,9 @@
 import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
-import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
+import {
+  acceptingPreviewBuild,
+  handCheck,
+} from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -14,9 +18,8 @@ const readyDraft = {
   repos: [{ repo: "web", hasHead: true }],
   mateProjectId: "mate",
   state: "open",
-  standing: { draft: { kind: "ready" }, change: null },
+  ...standingLiterals.ready,
   may: ["accept", "drop"],
-  asks: true,
   open: null,
 } satisfies Omit<HqNavigationChange, "number" | "title" | "updatedAt">;
 
@@ -100,9 +103,7 @@ const previewBuild = {
 
 export const previewBuildingReport = previewBuildReport("preview-building", {
   ...previewChange,
-  standing: { draft: { kind: "accepting", reason: "building" }, change: null },
-  may: ["stop", "drop"],
-  asks: false,
+  ...standingLiterals.acceptingBuilding,
   revision: {
     heads: { web: acceptingPreviewBuild.repos[0].head },
     text: "Colours",
@@ -113,11 +114,12 @@ export const previewBuildingReport = previewBuildReport("preview-building", {
 
 export const previewFailedReport = previewBuildReport("preview-failed", {
   ...previewChange,
-  standing: { draft: { kind: "failed", notice: "taken" }, change: null },
+  ...standingLiterals.failed,
   previewBuild: {
     ...previewBuild,
     origin: "accept",
     state: "failed",
+    check: handCheck("failed", "deploy", false, "Check failed"),
     parts: [
       {
         repo: "web",
@@ -138,6 +140,7 @@ const acceptedNavigation = {
   title: automaticAccept.title,
   number: automaticAccept.number,
   updatedAt: automaticAccept.updatedAt,
+  said: standingLiterals.mergeableWithRule.said,
   standing: automaticAccept.standing,
   acceptedVersion: automaticAccept.versions[0],
   may: automaticAccept.may,
@@ -312,6 +315,15 @@ const SETUP_CHANGE = {
   number: 1,
   title: "Add the docs site's setup files",
   updatedAt: minutesAgo(4),
+  said: {
+    ...standingLiterals.mergeableAuthor.said,
+    now: {
+      ...standingLiterals.mergeableAuthor.said.now,
+      word: "setup-mergeable",
+      line: "This setup needs someone to merge it.",
+    },
+    facts: { side: "setup" },
+  },
   standing: { draft: null, change: { kind: "mergeable" } },
   may: ["review", "merge"],
 } satisfies HqNavigationChange;

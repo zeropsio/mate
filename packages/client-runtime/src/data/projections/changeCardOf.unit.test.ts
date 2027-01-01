@@ -1,12 +1,12 @@
+import {
+  handCheck,
+  acceptingPreviewBuild,
+} from "../../zerops/__fixtures__/acceptingPreviewBuild.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { automaticChangeRecords } from "../../zerops/__fixtures__/changeNotices.ts";
-import {
-  cutoverPreviewBuild,
-  navigationStandingLiteral,
-  standingLiterals,
-} from "../../zerops/standingLiterals.ts";
+import { navigationStandingLiteral, standingLiterals } from "../../zerops/standingLiterals.ts";
 import { changeCard } from "../../zerops/work/changeCard.ts";
 import { ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -54,6 +54,10 @@ it("PJ-CARDOF: By its number alone a change reads as its card says it, an open D
       [appId]: [
         {
           ...navigationStandingLiteral(3, "Pay by card", standingLiterals.failed),
+          said: {
+            ...standingLiterals.failed.said,
+            now: { ...standingLiterals.failed.said.now, word: "failed-mate" },
+          },
           mateProjectId: WREN,
         },
       ],
@@ -114,7 +118,7 @@ it("PJ-MERGESALONE: Only a change asked to merge or to go live merges by itself,
     ...navigationStandingLiteral(number, `Change ${number}`, standingLiterals.failed),
     mateProjectId: WREN,
     acceptWish,
-    previewBuild: { ...cutoverPreviewBuild, ...previewBuild },
+    previewBuild: { ...acceptingPreviewBuild, ...previewBuild },
   });
   const part = { repo: "web", part: "web", setup: "web", role: "changed", outcome: "ok" };
   seedHqNavigation(store, ORG, {
@@ -130,9 +134,9 @@ it("PJ-MERGESALONE: Only a change asked to merge or to go live merges by itself,
     },
     changes: {
       [appId]: [
-        row(3, "change", { state: "failed" }),
-        row(4, "merge", { state: "passed", parts: [] }),
-        row(5, "live", { state: "passed", parts: [part] }),
+        row(3, "change", { check: handCheck("failed", "build"), state: "failed" }),
+        row(4, "merge", { check: handCheck("passed", "passed"), state: "passed", parts: [] }),
+        row(5, "live", { check: handCheck("passed", "passed"), state: "passed", parts: [part] }),
       ] as never,
     },
   });

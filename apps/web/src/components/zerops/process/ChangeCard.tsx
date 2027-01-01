@@ -112,14 +112,7 @@ import {
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
 import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "../review/workSheetDock";
-import {
-  CardWords,
-  ChangeSeat,
-  type PressSaid,
-  RunSeat,
-  seatSaysWork,
-  StopName,
-} from "./ChangeSeat";
+import { CardWords, ChangeSeat, type PressSaid, RunSeat, seatLeaves, StopName } from "./ChangeSeat";
 import {
   CardPresses,
   type DrawnPress,
@@ -208,7 +201,7 @@ function drawnPresses(model: ChangeCardModel): ReadonlyArray<DrawnPress> {
     look:
       offer.act === "drop"
         ? "quiet"
-        : index > 0 || offer.act === "open-release"
+        : index > 0 || offer.act === "open-release" || offer.act === "force-merge"
           ? "secondary"
           : "primary",
   }));
@@ -280,20 +273,25 @@ function useMergeAskList(
   onPress: (press: CardPress) => void,
   opened = false,
 ): MergeAskList {
-  const [order, setOrder] = useState<ReadonlyArray<string> | null>(null);
+  const [openedAsk, setOpenedAsk] = useState<ProcessMergeAsk | null>(null);
+  const order = useMemo(() => openedAsk?.choices.map(({ id }) => id) ?? null, [openedAsk]);
   const [opens, setOpens] = useState(opened);
-  const open = () => setOrder(ask?.choices.map(({ id }) => id) ?? null);
+  const open = () => setOpenedAsk(ask ?? null);
   if (opens && ask !== undefined) {
     setOpens(false);
     if (ask.choices.length > 1) open();
   }
   // Merged, gone or asked of everyone while it stood open: nobody is left to pick.
-  if (order !== null && (ask?.choices.length ?? 0) === 0) setOrder(null);
-  const close = useCallback(() => setOrder(null), []);
+  if (order !== null && (ask?.choices.length ?? 0) === 0) setOpenedAsk(null);
+  const close = useCallback(() => setOpenedAsk(null), []);
   return {
     order,
     press: (press) =>
-      press.act === "ask-merge" && press.people === undefined ? open() : onPress(press),
+      press.act !== "ask-merge"
+        ? onPress(press)
+        : press.people === undefined
+          ? open()
+          : onPress({ ...press, askOffer: (openedAsk ?? ask)?.offer }),
     close,
   };
 }
@@ -762,13 +760,7 @@ function workerOf(
   return moves || pressing ? "faceless" : undefined;
 }
 
-/** HQ's ask shows while nobody is at it: not while its Mate has it, nor while a press runs. */
-const mayWait = ({ now }: ChangeCardModel): boolean =>
-  now.is !== "worked-on" &&
-  now.is !== "asks" &&
-  now.is !== "paused" &&
-  now.is !== "told" &&
-  now.is !== "pressed";
+const mayWait = ({ moves }: ChangeCardModel): boolean => !moves;
 
 /**
  * The card folded to one row: its stop with who works on it (`StopAtWork`, the reader's
@@ -1116,7 +1108,8 @@ function useWhereItRuns(model: ChangeCardModel): {
 }
 
 /** Whether its card or its sheet says what is wrong in words. */
-const saysWrong = ({ status }: ChangeCardModel): boolean => status?.wrong !== undefined;
+const saysWrong = ({ status }: ChangeCardModel): boolean =>
+  status?.wrong !== undefined || status?.reason !== undefined || status?.fails === true;
 
 /** Opens where a change runs, among the presses of its card and its sheet alike (`OpenApp`). */
 function ChangeOpens({
@@ -1271,7 +1264,7 @@ function OpenCard({
       model={model}
       onRelated={onRelated}
       said={longAnswer ? undefined : pressSaid}
-      seated={beside && seatSaysWork(model, movePresses) !== undefined}
+      seated={beside ? seatLeaves(model, movePresses) : undefined}
     />
   );
   return (
@@ -1331,6 +1324,10 @@ function OpenCard({
             ...(takeBack === undefined
               ? []
               : [{ label: takeBack.label, onPress: () => list.press(takeBack) }]),
+            ...(model.menu ?? []).map((item) => ({
+              label: item.label,
+              onPress: () => list.press(item),
+            })),
             ...(mergeNow === undefined
               ? []
               : [{ label: mergeNow.label, onPress: () => list.press(mergeNow) }]),
@@ -1374,6 +1371,11 @@ function OpenCard({
             <XIcon aria-hidden="true" className="size-3.5 text-status-failed" />
           </span>
           <span className="min-w-0 text-pretty wrap-anywhere">{model.status.reason}</span>
+        </Text>
+      )}
+      {leads || model.status?.aside === undefined ? null : (
+        <Text className="mt-1.5 ps-(--card-words)" render={<p />} variant="remark">
+          {model.status.aside}
         </Text>
       )}
       {/* Who does it, where solo work shows its Mate: the crew as every place draws it. */}
@@ -1667,7 +1669,11 @@ export function ChangeCardExpanded({
   const offered = seatPresses(model, mate, number, listed);
   const dock = useWorkSheetDock();
   const crewLeads = leads || process.crew?.run !== undefined;
-  const footed = dock !== null && !crewLeads && model.press !== undefined;
+  // A setup change that is not the reader's to merge has no press but the ask.
+  const footed =
+    dock !== null &&
+    !crewLeads &&
+    (model.press !== undefined || mergeAskPresses(model.mergeAsking, false).length > 0);
   const presses =
     dock !== null || (offered.length === 0 && !listed) ? null : (
       <>
@@ -1770,6 +1776,7 @@ function SheetSeat({
 }) {
   const why = heldWhy(presses, standingOf);
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
+  const seated = presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask");
   return (
     <div className="grid min-w-0 flex-1 gap-2">
       <ChangeSeat
@@ -1780,12 +1787,13 @@ function SheetSeat({
         nowMs={undefined}
         onHover={onHover}
         onPress={list.press}
-        open
+        // Only an ask to take back: no seat stands empty over it.
+        open={model.press !== undefined || seated.length > 0}
         opened={links !== undefined}
         opens={
           links === undefined ? undefined : <ChangeOpens links={links} said={saysWrong(model)} />
         }
-        presses={presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask")}
+        presses={seated}
         pressing={pressing}
         standingOf={standingOf}
       />

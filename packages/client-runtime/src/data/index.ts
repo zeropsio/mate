@@ -308,13 +308,21 @@ export {
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
 export {
+  ownTrouble,
+  pressNote,
+  projectPressRefused,
+  pressSaid,
+  PRESS_UNCONFIRMED,
+  PROJECT_REFUSED,
+  setUpOffer,
+  UNCONFIRMED,
   pressRight,
   pressWhy,
   projectPress,
   UNREAD_PRESS,
   type ProjectPress,
 } from "../zerops/hq/projectPress.ts";
-export { pressOn } from "./projections/projectPress.ts";
+export { mateOperator, pressOn } from "./projections/projectPress.ts";
 export {
   appBeingDeleted,
   deployKeyOperation,
@@ -519,7 +527,6 @@ export {
   platformCapabilities,
   platformViewer,
   projectRoleOffers,
-  teamOffers,
 } from "./projections/platformCapabilities.ts";
 export { readsOfState } from "./store.ts";
 export { streamOf } from "./reducer.ts";
@@ -712,7 +719,7 @@ export { linkSubject, type AppLinksKey } from "./families/hqArtifacts.ts";
 export { followSettings, type FollowRead } from "./projections/hqFollow.ts";
 export type { FollowKey } from "./families/hqFollow.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";
-export { sameMergers, shownMergers, type MergersPeople } from "./operations/hqMergers.ts";
+export { sameMergers, type MergersPeople } from "./operations/hqMergers.ts";
 export {
   appOutsideProduction,
   sameOutsideProduction,
@@ -725,7 +732,20 @@ export {
   type AutomationAction,
   type OrgAiKeysRead,
 } from "./projections/hqAutomation.ts";
-export type { AppSetting, OrgSetting, RepoSetting } from "./families/hqTaskSources.ts";
+export {
+  letTaskPressGo,
+  returnTaskPress,
+  showTaskWrites,
+  taskWritesShown,
+} from "./adapters/hqTaskSources.ts";
+export {
+  settingId,
+  settingScope,
+  type AppSetting,
+  type OrgSetting,
+  type RepoSetting,
+} from "./families/hqTaskSources.ts";
+export type { PressPort } from "./operations/coordinator.ts";
 export type { TaskSourceWrite } from "./operations/hqTaskSources.ts";
 export {
   appTaskPut,
@@ -1031,6 +1051,7 @@ export {
 export {
   organizationOffer,
   organizationOfferStates,
+  organizationRight,
   projectOperator,
   type OrganizationOffersRead,
 } from "./projections/permissionFacts.ts";
@@ -1049,4 +1070,15 @@ export { hqDetailTarget } from "./projections/hqDetailTarget.ts";
 export { browserRead, browsersView, openBrowsers } from "./projections/hqBrowsers.ts";
 export type { BrowserPress } from "./adapters/hqBrowsers.ts";
 
-export type { SavedPress } from "./operations/kind.ts";
+export type { SavedChangePress, SavedPress } from "./operations/kind.ts";
+export {
+  asProjectPress,
+  isProjectPress,
+  isSavedProjectPress,
+  keptProjectPress,
+  projectPressId,
+  projectRecordOf,
+  type ProjectPressIntent,
+  type SavedProjectPress,
+} from "./operations/projectPress.ts";
+export { committedReached, hqDeliveryKey } from "./operations/committed.ts";

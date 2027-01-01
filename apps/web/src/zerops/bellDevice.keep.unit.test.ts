@@ -5,7 +5,13 @@ import { afterEach, expect, it } from "vite-plus/test";
 import { createMemoryStorage } from "../lib/storage";
 import { startAppShellWorker } from "../appShell/appShellClient";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
-import { keepRingingHere, ringHere, ringHereAsAllowed, stopRingingHere } from "./bellDevice";
+import {
+  keepRingingHere,
+  ringHere,
+  ringHereAsAllowed,
+  ringsNow,
+  stopRingingHere,
+} from "./bellDevice";
 import { ringer } from "./bellRingers";
 import { endKeptSessionsOf } from "./keptSessions";
 
@@ -282,6 +288,27 @@ it("CDS-BELL-OFF-STAYS: What the person pressed last stands whatever a load was 
     await closeAccountLifetime();
     await expect.poll(() => here.on).toBe(false);
   }
+});
+
+// witness: apps/web/src/zerops/bellDevice.ts | devices.some(({ id }) => id === ids) → true
+it("CDS-BELL-SILENT-PAGE: A page behind leaves its sound to HQ only while this device takes pushes and HQ lists it; breaks: after Turn off on another device, or a permission taken and given back, a crew's question is heard by nobody until the next load.", async () => {
+  const { api, here } = phone();
+  openAccountLifetime("ana");
+  await ringHere(api, "app.example");
+  const said: Record<string, boolean> = { "it rings": await ringsNow(api) };
+  here.on = false;
+  said["it takes no pushes"] = await ringsNow(api);
+  here.on = true;
+  const failing = { bell: () => Promise.reject(new Error("no answer")) } as unknown as HqApi;
+  said["HQ does not answer"] = await ringsNow(failing);
+  here.devices = [];
+  said["turned off on another device"] = await ringsNow(api);
+  expect(said).toEqual({
+    "it rings": true,
+    "it takes no pushes": false,
+    "HQ does not answer": false,
+    "turned off on another device": false,
+  });
 });
 
 // witness: apps/web/src/zerops/bellDevice.ts | if (told && here.madeFor === null) return; → if (told) return;

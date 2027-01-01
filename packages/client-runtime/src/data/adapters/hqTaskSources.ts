@@ -13,11 +13,14 @@ import type { HqGithubManifestRequest, HqGithubManifestView } from "@t3tools/sha
 import type {
   HqAppTask,
   HqEditTaskRequest,
+  HqPlanPut,
   HqPlanTasksRequest,
   HqPutTaskRequest,
   HqTakeTaskRequest,
+  HqTaskPut,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { HqApi } from "../../zerops/hq/client.ts";
 import {
@@ -43,17 +46,31 @@ import {
   type SettingKeyOf,
   type TaskSourceSetting,
 } from "../families/hqTaskSources.ts";
-import { makeOperations } from "../operations/coordinator.ts";
+import { makeOperations, type PressPort } from "../operations/coordinator.ts";
 import {
   makeTaskSourceExecutor,
   type TaskSourceWrites,
   type TypedSecrets,
 } from "../operations/executors/hqTaskSources.ts";
-import { taskSourceWriteSetting, type TaskSourceWrite } from "../operations/hqTaskSources.ts";
-import { taskSourceWriteAction, taskWriteAnswer } from "../projections/hqTaskSources.ts";
+import {
+  isReplayedWrite,
+  keptTaskWrite,
+  taskSourceWriteSetting,
+  type SavedTaskPress,
+  type TaskPressWrite,
+  type TaskSourceWrite,
+} from "../operations/hqTaskSources.ts";
+import {
+  taskSourceWriteAction,
+  taskWriteAnswer,
+  type TaskWriteAnswer,
+} from "../projections/hqTaskSources.ts";
 import { hqAwayAnswer, hqLineOf } from "../projections/hqLink.ts";
-import type { ScopeKey } from "../model.ts";
+import { zeropsPeople, zeropsViewerId } from "../projections/zeropsPeople.ts";
+import type { OperationRecord, ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
+import { CHANGE_PRESS_WORDS } from "../../zerops/work/changePress.ts";
+import { sameValue } from "../projections/equal.ts";
 import { streamOf } from "../reducer.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
 import { boardVersion, namedTasksAsk, orgTasksSignature } from "./hqTaskBoardRefresh.ts";
@@ -112,6 +129,107 @@ function requestRecordOf(
   return { id: settingRequestId(family, key), scope: settingRequestScope(family, key) };
 }
 
+/**
+ * The task press this browser kept before a reload, or one of another tab, as this account's own
+ * latest write to its task: every surface says it is being checked. One pressed here since stands.
+ */
+export function returnTaskPress(store: AccountStore, press: SavedTaskPress): void {
+  const { requestId, orgId, appId, write, sentAt } = press;
+  const { operations } = store.state();
+  if (!operations.has(requestId)) {
+    store.dispatch({
+      kind: "operation-recorded",
+      requestId,
+      intent: { kind: "task-source", orgId, appId, write },
+      sentAt,
+    });
+    store.dispatch({ kind: "operation-uncertain", requestId });
+  }
+  const { id, scope } = requestRecordOf({ orgId, appId }, write, "hqAppTasks");
+  const latest = readsOfState(store.state()).fact("hqTaskSourceRequest", id);
+  if (latest.kind === "known") {
+    if (latest.value.requestId === requestId) return;
+    const held = operations.get(latest.value.requestId);
+    if (held !== undefined && (held.sentAt ?? 0) >= sentAt) return;
+  }
+  commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: false });
+}
+
+/** The open screens saying where tasks' writes stand, by account. */
+const shownWrites = new WeakMap<AccountStore, Set<(press: SavedTaskPress) => boolean>>();
+
+/**
+ * A screen says where the writes to these tasks stand, every kind of them or the one it `says`,
+ * until the returned release: a refusal that comes back late is read there.
+ */
+export function showTaskWrites(
+  store: AccountStore,
+  key: AppSettingKey,
+  taskIds: ReadonlyArray<string>,
+  says: "every" | TaskPressWrite["kind"] = "every",
+): () => void {
+  const screens = shownWrites.get(store) ?? new Set();
+  shownWrites.set(store, screens);
+  const screen = ({ orgId, appId, write }: SavedTaskPress) =>
+    orgId === key.orgId &&
+    appId === key.appId &&
+    taskIds.includes(write.taskId) &&
+    (says === "every" || says === write.kind);
+  screens.add(screen);
+  return () => void screens.delete(screen);
+}
+
+/** Whether an open screen says where the press stands (`showTaskWrites`). */
+export const taskWritesShown = (store: AccountStore, press: SavedTaskPress): boolean =>
+  [...(shownWrites.get(store) ?? [])].some((screen) => screen(press));
+
+/** A press `returnTaskPress` brought here is another window's to end: unanswered, it holds its task no more. */
+export function letTaskPressGo(store: AccountStore, press: SavedTaskPress): void {
+  const { requestId, orgId, appId, write } = press;
+  const { id, scope } = requestRecordOf({ orgId, appId }, write, "hqAppTasks");
+  const read = readsOfState(store.state());
+  const latest = read.fact("hqTaskSourceRequest", id);
+  if (latest.kind !== "known" || latest.value.requestId !== requestId) return;
+  const held = read.operation(requestId);
+  if (held?.receipt !== null) return;
+  if (held.submission !== "uncertain" && held.submission !== "uncertain-unasked") return;
+  commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId: "", refreshed: true });
+}
+
+/** A press on a task HQ has not answered yet as this account knows it: sent, on its way or lost. */
+const awaitsAnswer = ({ intent, receipt, submission }: OperationRecord): boolean =>
+  intent.kind === "task-source" &&
+  keptTaskWrite(intent.write) !== undefined &&
+  receipt === null &&
+  submission !== "unsent";
+
+/** What a press asks of its task, whatever it saw there: two such presses are one intention. */
+const askedOf = (write: TaskSourceWrite) => ({ ...write, basis: undefined, wordsMark: undefined });
+
+/** A write's words, without where its conversation stood as it was pressed. */
+const unplaced = (write: TaskSourceWrite): object =>
+  write.kind === "task-put" && write.request.from !== undefined
+    ? {
+        ...write,
+        request: { ...write.request, from: { ...write.request.from, itemId: undefined } },
+      }
+    : write;
+
+/** Whether two writes ask the same; pictures are the same files, not files that look alike. */
+const sameWrite = (held: TaskSourceWrite, next: TaskSourceWrite): boolean => {
+  const pictures = (write: TaskSourceWrite) =>
+    write.kind === "task-put" ? (write.pictures ?? []) : [];
+  const files = pictures(next);
+  return (
+    pictures(held).length === files.length &&
+    pictures(held).every((file, index) => file === files[index]) &&
+    sameValue(
+      { ...unplaced(held), pictures: undefined },
+      { ...unplaced(next), pictures: undefined },
+    )
+  );
+};
+
 /** A webhook's answer as a list holds it: never its secret. */
 const withoutSecret = ({ secret: _secret, ...view }: HqWebhookView): HqWebhookView => view;
 
@@ -119,6 +237,12 @@ export function makeTaskSourceSettings(options: {
   readonly store: AccountStore;
   readonly api: TaskSourceApi;
   readonly makeId: () => string;
+  /** The organization these writes go to; absent: whichever a write names. */
+  readonly orgId?: string;
+  /** Keeps a task press until its answer is read, past a reload; absent: this page alone. */
+  readonly presses?: PressPort;
+  /** What a write sent again waits by; absent: the machine's. */
+  readonly clock?: Clock.Clock;
 }) {
   const { store, api } = options;
   let closed = false;
@@ -299,20 +423,58 @@ export function makeTaskSourceSettings(options: {
   };
 
   // ── the writes ────────────────────────────────────────────────────────────────────────────
-  type TaskResult = HqAppTask & { readonly sentBrief?: string };
   const secrets = new Map<string, TypedSecrets>();
   /** HQ's manifest for the GitHub app, by the request that asked: taken by that request alone. */
   const manifests = new Map<string, HqGithubManifestView>();
   /** HQ's install link, by the request that asked: taken by that request alone. */
   const links = new Map<string, string>();
-  /** The task as HQ answered a write to it, by the request that asked: taken by that request alone. */
-  const tasks = new Map<string, TaskResult>();
-  const taskWrites = new Set<string>();
-  /** The task writes under way when the person's access moved: their answers show no price. */
-  const unpriced = new Set<string>();
-  /** A plan's tasks as HQ answered them, by the request that asked: taken by that request alone. */
-  const plans = new Map<string, ReadonlyArray<HqAppTask>>();
+  /** The task each put's card stands for as HQ answered, by the put's request. */
+  const tasks = new Map<string, HqTaskPut>();
+  /** The same of each plan's tasks. */
+  const plans = new Map<string, HqPlanPut>();
+  /** Moves with the person's access: a task read before it may carry a price they no longer see. */
+  let access = 0;
+  /**
+   * The task a write changed, as HQ answers it, in the Board as held, unless a Board read begun
+   * since is there already; the Board's own read after it follows, also where this one fails.
+   */
+  const standAnswered = async (
+    key: AppSettingKey,
+    kind: "task-take" | "task-edit",
+    taskId: string,
+  ): Promise<void> => {
+    const board = specOf("hqAppTasks", key);
+    const since = reads.started(board);
+    const asked = access;
+    let task: Awaited<ReturnType<typeof api.appTask>>;
+    try {
+      task = await api.appTask(key.appId, taskId);
+    } catch {
+      // The Board read answers in its place.
+      return;
+    }
+    if (closed || asked !== access || task === null) return;
+    const held = readsOfState(store.state()).fact("hqAppTasks", board.id);
+    if (held.kind !== "known") return;
+    const before = held.value.tasks.find((row) => row.id === task.id);
+    if (before === undefined || (kind === "task-take" && before.state !== "queued")) return;
+    // A write answers only its task. Needs and history come from the Board read.
+    const answered = {
+      ...(before.needs === undefined ? {} : { needs: before.needs }),
+      ...(before.history === undefined ? {} : { history: before.history }),
+      ...task,
+    };
+    reads.answered(
+      board,
+      {
+        ...held.value,
+        tasks: held.value.tasks.map((row) => (row === before ? answered : row)),
+      },
+      since,
+    );
+  };
   const operations = makeOperations({
+    ...options.presses,
     store,
     makeId: options.makeId,
     executors: {
@@ -339,61 +501,49 @@ export function makeTaskSourceSettings(options: {
         linked: (requestId, url) => {
           if (!closed) links.set(requestId, url);
         },
-        answeredTask: (requestId, task, sentBrief) => {
-          if (closed || !taskWrites.has(requestId)) return;
-          const result = sentBrief === undefined ? task : { ...task, sentBrief };
-          if (unpriced.has(requestId)) {
-            // The Board's read after the write follows with what they may see now.
-            tasks.set(requestId, { ...result, spentUsd: null });
-            return;
-          }
-          tasks.set(requestId, result);
-          const intent = store.state().operations.get(requestId)?.intent;
-          // A Take's row and an edit's words stand at once: the Board's read after it follows.
-          if (
-            intent?.kind !== "task-source" ||
-            (intent.write.kind !== "task-take" && intent.write.kind !== "task-edit") ||
-            intent.appId === null
-          )
-            return;
-          const board = specOf("hqAppTasks", { orgId: intent.orgId, appId: intent.appId });
-          const held = readsOfState(store.state()).fact("hqAppTasks", board.id);
-          if (held.kind !== "known") return;
-          const before = held.value.tasks.find((row) => row.id === task.id);
-          if (
-            before === undefined ||
-            (intent.write.kind === "task-take" && before.state !== "queued")
-          )
-            return;
-          // A write answers only its task. Needs and history come from the Board read.
-          const answered = {
-            ...(before.needs === undefined ? {} : { needs: before.needs }),
-            ...(before.history === undefined ? {} : { history: before.history }),
-            ...task,
-          };
-          reads.answered(board, {
-            ...held.value,
-            tasks: held.value.tasks.map((row) => (row === before ? answered : row)),
-          });
+        answeredTask: (requestId, put) => {
+          if (!closed) tasks.set(requestId, put);
         },
-        answeredPlan: (requestId, answered) => {
-          if (closed || !taskWrites.has(requestId)) return;
-          plans.set(
-            requestId,
-            unpriced.has(requestId)
-              ? answered.map((task) => ({ ...task, spentUsd: null }))
-              : answered,
-          );
+        answeredPlan: (requestId, put) => {
+          if (!closed) plans.set(requestId, put);
         },
         away: (orgId) => hqAwayAnswer(hqLineOf(readsOfState(store.state()), orgId)),
+        called: (orgId, userId) => {
+          const read = readsOfState(store.state());
+          return userId === zeropsViewerId(read, orgId)
+            ? undefined
+            : zeropsPeople(read, orgId).get(userId)?.called;
+        },
       }),
     },
   });
+
+  /** The sends on their way, by request: whoever presses the same again waits for the same answer. */
+  const sending = new Map<string, Promise<unknown>>();
+  /**
+   * The request that already asks HQ for `change` and has no answer yet: on its way, or one HQ was
+   * asked about in vain, which the same press sends again under its own id.
+   */
+  const openRequest = (recordId: string, change: TaskSourceWrite): string | null => {
+    if (!isReplayedWrite(change)) return null;
+    const read = readsOfState(store.state());
+    const latest = read.fact("hqTaskSourceRequest", recordId);
+    if (latest.kind !== "known") return null;
+    const { requestId } = latest.value;
+    const record = read.operation(requestId);
+    return record?.intent.kind === "task-source" &&
+      record.receipt === null &&
+      record.submission !== "unsent" &&
+      sameWrite(record.intent.write, change)
+      ? requestId
+      : null;
+  };
 
   const write = async (
     key: OrgSettingKey | AppSettingKey,
     change: TaskSourceWrite,
     typed?: TypedSecrets,
+    newId = options.makeId(),
   ): Promise<string> => {
     const family = taskSourceWriteSetting(change);
     // A write to one task is recorded by its task, a put by its card; every other write by the
@@ -416,36 +566,48 @@ export function makeTaskSourceSettings(options: {
           return latest.value.requestId;
       }
     }
-    const requestId = options.makeId();
-    if (family === "hqAppTasks") taskWrites.add(requestId);
+    const open = openRequest(id, change);
+    const requestId = open ?? newId;
+    if (change.kind === "webhook-make" && "appId" in key)
+      revealedFor.set(requestId, { key, epoch: epochs.get(settingId(key)) ?? 0 });
+    const onItsWay = open === null ? undefined : sending.get(open);
+    if (onItsWay !== undefined) {
+      await onItsWay;
+      return requestId;
+    }
     const spec = specOf(family, key as never);
     if (typed !== undefined) secrets.set(requestId, typed);
     commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: false });
-    if (change.kind === "webhook-make" && "appId" in key) {
-      revealedFor.set(requestId, { key, epoch: epochs.get(settingId(key)) ?? 0 });
-      publish(key, requestId, null);
-    }
+    if (change.kind === "webhook-make" && "appId" in key) publish(key, requestId, null);
     try {
-      await Effect.runPromise(
-        operations.submit(
-          {
-            kind: "task-source",
-            orgId: key.orgId,
-            appId: "appId" in key ? key.appId : null,
-            write: change,
-          },
-          requestId,
-        ),
+      const submission = Effect.asVoid(
+        open === null
+          ? operations.submit(
+              {
+                kind: "task-source",
+                orgId: key.orgId,
+                appId: "appId" in key ? key.appId : null,
+                write: change,
+              },
+              requestId,
+            )
+          : operations.retry(requestId),
       );
+      const sent = Effect.runPromise(
+        options.clock === undefined
+          ? submission
+          : Effect.provideService(submission, Clock.Clock, options.clock),
+      );
+      if (isReplayedWrite(change)) sending.set(requestId, sent);
+      await sent;
       return requestId;
     } finally {
-      taskWrites.delete(requestId);
-      unpriced.delete(requestId);
+      if (isReplayedWrite(change)) sending.delete(requestId);
       secrets.delete(requestId);
       revealedFor.delete(requestId);
-      if (!closed && change.kind !== "task-message") {
+      // A kept press's Board is read once its answer is known (`readAnswered`), whoever learns it.
+      if (!closed && change.kind !== "task-message" && keptTaskWrite(change) === undefined) {
         reads.readAfterWrite(spec, () => {
-          if (change.kind === "task-take") return;
           const latest = readsOfState(store.state()).fact("hqTaskSourceRequest", id);
           if (latest.kind === "known" && latest.value.requestId === requestId)
             commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: true });
@@ -460,6 +622,73 @@ export function makeTaskSourceSettings(options: {
         }
       }
     }
+  };
+
+  /** The answered presses whose Board is being read again. */
+  const reading = new Set<string>();
+  let scanned: ReadonlyMap<string, OperationRecord> | null = null;
+  /** Reads the Board once after HQ's answer to a task's latest press, however that answer came. */
+  const readAnswered = () => {
+    const held = store.state().operations;
+    if (closed || held === scanned) return;
+    scanned = held;
+    for (const [requestId, { intent, receipt }] of held) {
+      if (receipt === null || reading.has(requestId)) continue;
+      if (intent.kind !== "task-source" || intent.appId === null) continue;
+      if (keptTaskWrite(intent.write) === undefined) continue;
+      if (options.orgId !== undefined && options.orgId !== intent.orgId) continue;
+      const key = { orgId: intent.orgId, appId: intent.appId };
+      const { id, scope } = requestRecordOf(key, intent.write, "hqAppTasks");
+      const unread = () => {
+        const latest = readsOfState(store.state()).fact("hqTaskSourceRequest", id);
+        return (
+          latest.kind === "known" && latest.value.requestId === requestId && !latest.value.refreshed
+        );
+      };
+      if (!unread()) continue;
+      reading.add(requestId);
+      reads.readAfterWrite(specOf("hqAppTasks", key), () => {
+        reading.delete(requestId);
+        if (!closed && unread())
+          commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: true });
+      });
+    }
+  };
+  const stopReading = store.subscribe(readAnswered);
+  readAnswered();
+
+  /**
+   * A person's press on a task under its own request id, by how HQ answered it. While the task's
+   * last press waits for its answer nothing new is sent: the same act shares that press, and
+   * another act says so.
+   */
+  const pressTask = async (
+    key: AppSettingKey,
+    change: TaskPressWrite,
+  ): Promise<TaskWriteAnswer> => {
+    const read = readsOfState(store.state());
+    const latest = read.fact("hqTaskSourceRequest", taskWriteRequestId(key, change.taskId));
+    let requestId: string | undefined;
+    if (latest.kind === "known") {
+      const held = read.operation(latest.value.requestId);
+      if (held?.intent.kind === "task-source" && awaitsAnswer(held)) {
+        if (!sameValue(askedOf(held.intent.write), askedOf(change)))
+          return { kind: "refused", words: CHANGE_PRESS_WORDS.checking };
+        requestId = latest.value.requestId;
+        await sending.get(requestId);
+      }
+    }
+    if (requestId === undefined) {
+      requestId = options.makeId();
+      const sent = write(key, change, undefined, requestId);
+      sending.set(requestId, sent);
+      try {
+        await sent;
+      } finally {
+        sending.delete(requestId);
+      }
+    }
+    return taskWriteAnswer(readsOfState(store.state()).operation(requestId));
   };
 
   /**
@@ -493,75 +722,42 @@ export function makeTaskSourceSettings(options: {
     return url;
   };
 
-  /**
-   * A write to a task on the Board whose answer is the task as it stands: that task, for the surface
-   * that pressed (a put's card answers its agent with the task's id), or `null` where HQ refused or
-   * did not answer — its words are the write's action.
-   */
-  const taskWrite = async (
+  /** A write to a task by how HQ answered it. */
+  const answerOf = async (
     key: AppSettingKey,
-    change: Extract<
-      TaskSourceWrite,
-      {
-        readonly kind:
-          | "task-put"
-          | "task-done"
-          | "task-approve"
-          | "task-dismiss"
-          | "task-need-drop"
-          | "task-edit";
-      }
-    >,
-  ): Promise<TaskResult | null> => {
+    change: Extract<TaskSourceWrite, { readonly kind: "task-need-drop" | "task-edit" }>,
+  ): Promise<TaskWriteAnswer> => {
     const requestId = await write(key, change);
-    const task = tasks.get(requestId) ?? null;
-    tasks.delete(requestId);
-    return task;
-  };
-
-  /**
-   * A write to a task whose press acts on how HQ answered it (`taskWriteAnswer`): a crew that
-   * holds the task lets it go only once HQ took it back, or refused to give it.
-   */
-  const taskAnswer = async (
-    key: AppSettingKey,
-    change: Extract<TaskSourceWrite, { readonly kind: "task-take" | "task-release" }>,
-  ) => {
-    const requestId = await write(key, change);
-    const answered = tasks.delete(requestId);
-    return taskWriteAnswer(readsOfState(store.state()).operation(requestId), answered);
+    return taskWriteAnswer(readsOfState(store.state()).operation(requestId));
   };
 
   return {
     accessChanged: () => {
-      for (const requestId of taskWrites) unpriced.add(requestId);
-      for (const [requestId, task] of tasks) tasks.set(requestId, { ...task, spentUsd: null });
-      for (const [requestId, answered] of plans)
-        plans.set(
-          requestId,
-          answered.map((task) => ({ ...task, spentUsd: null })),
-        );
+      access += 1;
       for (const family of ["hqTaskLimits", "hqAppTasks", "hqAppNamedTasks"] as const)
         reads.againEvery(family, () => true);
     },
     githubManifest,
     githubInstall,
     /**
-     * Puts work on the Board, pressed on `card`: the task queued, or `null`. A New task's
-     * `pictures` go first, each named in the brief where its label stands.
+     * Puts work on the Board, pressed on `card`: the task the card stands for, or `null` where HQ
+     * refused or did not answer. A New task's `pictures` go first, each named in the brief where its
+     * label stands.
      */
-    putTask: (
+    putTask: async (
       key: AppSettingKey,
       card: string,
       request: HqPutTaskRequest,
       pictures?: ReadonlyArray<Blob>,
-    ) =>
-      taskWrite(key, {
+    ): Promise<HqTaskPut | null> => {
+      const requestId = await write(key, {
         kind: "task-put",
         card,
         request,
         ...(pictures === undefined || pictures.length === 0 ? {} : { pictures }),
-      }),
+      });
+      return tasks.get(requestId) ?? null;
+    },
     /**
      * Puts a plan on the Board from a conversation, pressed on `card`, all or nothing: its tasks in
      * the plan's order, or `null` where HQ refused or did not answer.
@@ -570,43 +766,61 @@ export function makeTaskSourceSettings(options: {
       key: AppSettingKey,
       card: string,
       request: Omit<HqPlanTasksRequest, "requestId">,
-    ): Promise<ReadonlyArray<HqAppTask> | null> => {
+    ): Promise<HqPlanPut | null> => {
       const requestId = await write(key, { kind: "task-plan", card, request });
-      const answered = plans.get(requestId) ?? null;
-      plans.delete(requestId);
-      return answered;
+      return plans.get(requestId) ?? null;
     },
-    /** Drops one of a held task's needs: the task as it stands, or `null`. */
-    dropNeed: (key: AppSettingKey, taskId: string, neededId: string) =>
-      taskWrite(key, { kind: "task-need-drop", taskId, neededId }),
-    /** Changes a person's put's title or brief: the task with its new words, or `null`. */
-    editTask: (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) =>
-      taskWrite(key, { kind: "task-edit", taskId, request }),
-    /** Takes a queued task for one of the person's own Mates, or onto its `crew`: how HQ answered. */
-    takeTask: (
+    /** Drops one of a held task's needs, as the task marked `wordsMark` stood. */
+    dropNeed: (
+      key: AppSettingKey,
+      taskId: string,
+      neededId: string,
+      wordsMark: string | undefined,
+    ) => answerOf(key, { kind: "task-need-drop", taskId, neededId, wordsMark }),
+    /**
+     * Changes a person's put's title or brief: how HQ answered. The task HQ then holds stands on the
+     * Board before its whole read; no one waits for it, as the words' fields open again meanwhile.
+     */
+    editTask: async (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) => {
+      const answer = await answerOf(key, { kind: "task-edit", taskId, request });
+      if (answer.kind === "done") void standAnswered(key, "task-edit", taskId);
+      return answer;
+    },
+    /**
+     * Takes a queued task for one of the person's own Mates, or onto its `crew`, in the words marked
+     * `wordsMark`: how HQ answered. The task HQ then holds stands on the Board before its whole read.
+     */
+    takeTask: async (
       key: AppSettingKey,
       taskId: string,
       mateProjectId: string,
+      wordsMark: string | undefined,
       crew?: HqTakeTaskRequest["crew"],
-    ) =>
-      taskAnswer(key, {
+    ) => {
+      const answer = await pressTask(key, {
         kind: "task-take",
         taskId,
         mateProjectId,
+        wordsMark,
         ...(crew === undefined ? {} : { crew }),
-      }),
+      });
+      if (answer.kind === "done") void standAnswered(key, "task-take", taskId);
+      return answer;
+    },
     /** Puts a taken task back on the Board's queue: how HQ answered. */
-    releaseTask: (key: AppSettingKey, taskId: string) =>
-      taskAnswer(key, { kind: "task-release", taskId }),
-    doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
-    /** Accepts a task held for approval, in the words marked `wordsMark`: it queued, or `null`. */
-    approveTask: (key: AppSettingKey, taskId: string, wordsMark?: string) =>
-      taskWrite(key, { kind: "task-approve", taskId, wordsMark }),
-    /** Dismisses a task held for approval: the task stopped, or `null`. */
-    dismissTask: (key: AppSettingKey, taskId: string) =>
-      taskWrite(key, { kind: "task-dismiss", taskId }),
+    releaseTask: (key: AppSettingKey, taskId: string, basis: string | undefined) =>
+      pressTask(key, { kind: "task-release", taskId, basis }),
+    doneTask: (key: AppSettingKey, taskId: string, basis: string | undefined) =>
+      pressTask(key, { kind: "task-done", taskId, basis }),
+    /** Accepts a task held for approval, in the words marked `wordsMark`. */
+    approveTask: (key: AppSettingKey, taskId: string, wordsMark: string | undefined) =>
+      pressTask(key, { kind: "task-approve", taskId, wordsMark }),
+    /** Dismisses a task held for approval. */
+    dismissTask: (key: AppSettingKey, taskId: string, wordsMark: string | undefined) =>
+      pressTask(key, { kind: "task-dismiss", taskId, wordsMark }),
     /** Asks a failed standalone task's Mate to try it again: HQ keeps the retry, or refuses it. */
-    retryTask: (key: AppSettingKey, taskId: string) => write(key, { kind: "task-retry", taskId }),
+    retryTask: (key: AppSettingKey, taskId: string, basis: string | undefined) =>
+      pressTask(key, { kind: "task-retry", taskId, basis }),
     /** Stops a task and returns this stop's receipt. */
     stopTask: async (key: AppSettingKey, taskId: string) => {
       const requestId = await write(key, { kind: "task-stop", taskId });
@@ -648,6 +862,8 @@ export function makeTaskSourceSettings(options: {
         forget({ orgId, appId });
       }
       closed = true;
+      stopReading();
+      sending.clear();
       for (const entry of following.values()) entry.stop();
       following.clear();
       named.clear();

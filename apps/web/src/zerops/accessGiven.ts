@@ -59,6 +59,15 @@ export function keepAccessShown(
   if (shown !== null) registry.set(pressedAtom, new Map(registry.get(pressedAtom)).set(id, shown));
 }
 
+/** A creation asked for again under another id shows its maker the same people. */
+export function carryAccessShown(
+  registry: AtomRegistry.AtomRegistry,
+  from: string,
+  to: string,
+): void {
+  keepAccessShown(registry, to, registry.get(pressedAtom).get(from) ?? null);
+}
+
 /** The first creation pressed here whose people HQ has settled. */
 const settledAtom = Atom.make((get) => {
   const pressed = get(pressedAtom);

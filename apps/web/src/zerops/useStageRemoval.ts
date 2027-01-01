@@ -12,6 +12,7 @@ import {
   listedProject,
   operationFailureWords,
   type AppEnvironmentsRead,
+  ownTrouble,
 } from "@t3tools/client-runtime/data";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { pressOn, UNREAD_PRESS, type ProjectPress } from "@t3tools/client-runtime/data";
@@ -117,10 +118,10 @@ export function useStageRemoval(
         forgetRemoval(ids.current, environmentId, deleteProject, id, progress);
         const trouble = writeTrouble(progress, evidence);
         if (trouble === null) setStarted(id);
-        else setRefused(trouble);
+        else setRefused(ownTrouble(trouble));
       })
       .catch((cause: unknown) => {
-        setRefused(failureWords(cause, String(cause)));
+        setRefused(ownTrouble(failureWords(cause, String(cause))));
       })
       .finally(() => {
         setSending(false);

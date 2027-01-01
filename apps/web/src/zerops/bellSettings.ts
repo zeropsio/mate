@@ -23,8 +23,8 @@ import {
 } from "../threadNotifications";
 import { accountHqApi, configuredHq, useOfficialHq } from "./accountHq";
 import { inShell } from "../shell";
-import { ringHere, ringHereAsAllowed, stopRingingHere, useRingsHere } from "./bellDevice";
-import { ringHeard } from "./bellDevice.logic";
+import { ringHere, ringHereAsAllowed, ringsNow, stopRingingHere, useRingsHere } from "./bellDevice";
+import { deviceBell, ringHeard } from "./bellDevice.logic";
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
 import { bellAbility, handheld, ringer, type BellAbility } from "./bellRingers";
 import { useTabShown } from "./browserSignals";
@@ -101,10 +101,38 @@ export function useBellDeviceOffered(wanted: boolean) {
   return useBellDeviceRead(inShell() && wanted).offered;
 }
 
+/** This device's notifications as they stand now, and what they stand on. */
+function useDeviceBell() {
+  const read = useBellDeviceRead(true);
+  const [ability, setAbility] = useState<BellAbility>(bellAbility);
+  // Again each time the page is shown: only the device's settings take a refusal back.
+  const shown = useTabShown();
+  useEffect(() => {
+    if (shown) void ringer().ability().then(setAbility);
+  }, [shown]);
+  const alerts = useClientSettings((settings) =>
+    hasDesktopNotifications(settings.notificationMode),
+  );
+  const permission = useNotificationPermission();
+  const heard = useRingHeardHere();
+  const stands = deviceBell({
+    ability,
+    permission: typeof Notification === "undefined" ? null : permission,
+    alerts,
+    heard,
+  });
+  return { ...read, ...stands, ability, setAbility, alerts };
+}
+
+/** Whether this device's notifications are on, as its switch in Settings says. */
+export const useBellOn = (): boolean => useDeviceBell().on;
+
 /** This device's row, as `ThisDeviceView` draws it, and the person's other devices that ring. */
 export function useBellDevices() {
   const api = useOfficialHq()?.api ?? null;
-  const { host, at, bell, ringsHere, key, offered, heard } = useBellDeviceRead(true);
+  const stands = useDeviceBell();
+  const { host, at, bell, ringsHere, key, offered, ability, setAbility } = stands;
+  const { alerts, byWindow, on, stopped } = stands;
   const read = useCallback(async () => {
     if (host !== null && at !== null) await host.readNow(at).catch(() => host.again(at));
   }, [host, at]);
@@ -132,30 +160,18 @@ export function useBellDevices() {
 
   const mode = useClientSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateClientSettings();
-  const [ability, setAbility] = useState<BellAbility>(bellAbility);
   const [turning, setTurning] = useState<"on" | "off" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const device = handheld();
   const own = inShell();
-  // Again each time the page is shown: only the device's settings take a refusal back.
-  const shown = useTabShown();
-  useEffect(() => {
-    if (shown) void ringer().ability().then(setAbility);
-  }, [shown]);
-  // A window with no worker (the desktop app) rings by itself, for as long as it is open.
-  const byWindow = ability === "none" && typeof Notification !== "undefined";
-  const alerts = hasDesktopNotifications(mode);
-  const permission = useNotificationPermission();
   const blocked =
-    ability === "blocked" || (byWindow && permission === "denied")
+    stopped === "blocked"
       ? device === null
         ? "Allow notifications for Mate in your browser’s site settings, then come back here."
         : blockedOnIPhone(own ? "Mate" : "Zerops Mate")
-      : ability === "none" && !byWindow
+      : stopped === "unable"
         ? "This browser can’t receive notifications. Open Mate in another browser to turn them on."
         : null;
-  // The browser shows nothing it was refused, whatever HQ still lists.
-  const on = blocked === null && (heard || alerts);
 
   const set = async (wanted: boolean) => {
     setTurning(wanted ? "on" : "off");
@@ -282,6 +298,12 @@ export function useBellHere(): boolean {
     );
   }, [hq, mode, updateSettings]);
   return useRingHeardHere();
+}
+
+/** Asks whether HQ's ring comes to this device now. */
+export function useRingsNow(): () => Promise<boolean> {
+  const api = useOfficialHq()?.api ?? null;
+  return useCallback(() => ringsNow(api), [api]);
 }
 
 /** What an open Mate does about a chat the person is not looking at. */

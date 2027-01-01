@@ -9,10 +9,12 @@ import {
   EnvironmentId,
   LeaseAlias,
   ItemId,
+  McpServerName,
   RequestId,
   runId,
   ThreadId,
   TurnId,
+  type McpServerAdd,
   type RunEnd,
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
@@ -29,6 +31,7 @@ import {
   ViewUnreadable,
   type ConversationView,
   type MateEngineService,
+  type ProposalCards,
   type ViewRequest,
   type ViewRun,
 } from "../../engine/MateEngine.ts";
@@ -40,6 +43,7 @@ import {
   engineChatOf,
   type EngineChat,
 } from "../engineOverview.ts";
+import { makeMcpSetUp, tellMcpSetUp } from "../mcp/mcpSetUp.ts";
 import { TASKS_CONVERSATION_ID, taskConversationId } from "../ZeropsTasks.ts";
 import { mateAttentionOf } from "../zeropsAttentionValue.ts";
 import { mateOverviewOf } from "./zeropsHqOverview.ts";
@@ -674,6 +678,58 @@ it.effect(
         ["p-1"],
       );
       assert.strictEqual(Option.getOrUndefined(later)?.release?.id, "r-1");
+    }),
+);
+
+// witness: apps/server/src/zerops/engineOverview.ts | setUp?.servers.has(server) || →
+it.effect(
+  "HO-PROPOSALS: The attention keeps a conversation's proposed changes across reads that fail, and leaves out a server to add once this Mate has it, reading its conversation again then; breaks: a card with nothing left to press asks the person for 14 days",
+  () =>
+    Effect.gen(function* () {
+      const since = "2026-10-07T10:05:00.000Z";
+      const card = (id: string) => ({ id, itemId: `i-${id}`, projectId: "shop", since });
+      const cards: ProposalCards = {
+        cards: new Map([
+          ["i-1", { ask: { ...card("p-1"), kind: "env.set" as const } }],
+          ["i-2", { ask: { ...card("p-2"), kind: "mcp.add" as const }, server: "linear" }],
+          ["i-3", { ask: { ...card("p-3"), kind: "mcp.add" as const }, server: "figma" }],
+        ]),
+        upTo: 5,
+      };
+      let readable: ProposalCards | undefined = undefined;
+      const mcp = yield* makeMcpSetUp;
+      const reads = engineAttentionReads(
+        {
+          ...liveEngine([view()]),
+          changes: Stream.empty,
+          proposalCards: (_id, held) => Effect.succeed(readable ?? held),
+        },
+        mcp,
+      );
+      const ids = Effect.map(reads.thread(thread), (chat) =>
+        Option.getOrUndefined(chat)?.proposals?.map(({ id }) => id),
+      );
+      assert.isUndefined(yield* ids);
+      readable = cards;
+      assert.deepStrictEqual(yield* ids, ["p-1", "p-2", "p-3"]);
+      readable = undefined;
+      yield* tellMcpSetUp(
+        mcp,
+        [{ name: McpServerName.make("linear") }],
+        [
+          {
+            proposal: "p-3",
+            name: McpServerName.make("figma"),
+            state: "added",
+          } as McpServerAdd,
+        ],
+      );
+      const moved = yield* Stream.runCollect(Stream.take(reads.domainEvents, 1));
+      assert.deepStrictEqual(
+        [...moved].map(({ aggregateId }) => aggregateId),
+        [thread],
+      );
+      assert.deepStrictEqual(yield* ids, ["p-1"]);
     }),
 );
 

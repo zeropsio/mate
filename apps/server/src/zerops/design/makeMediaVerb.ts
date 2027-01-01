@@ -52,7 +52,7 @@ export const makeMediaTool = (deps: {
 }): ThreadTool => ({
   name: NAME,
   description:
-    "Make a picture or a video on the key the organisation or the person pays HQ with, into a design's assets/ folder. Every call costs money: make one at a time, only when the person asked for a picture or video or the page needs one, and say what it cost. A picture's call waits for the file and answers its path. A video's first call answers its price: call again with that `price` to make it; the path is answered at once and the file comes there in a few minutes. Put the file in the page yourself (`<img src>`, or `<video src autoplay muted loop playsinline>`). Use your own image tool instead where you have one.",
+    "Make a picture or a video on the key the organization or the person pays HQ with, into a design's assets/ folder. Every call costs money: make one at a time, only when the person asked for a picture or video or the page needs one, and say what it cost. A picture's call waits for the file and answers its path. A video's first call answers its price: call again with that `price` to make it; the path is answered at once and the file comes there in a few minutes. Put the file in the page yourself (`<img src>`, or `<video src autoplay muted loop playsinline>`). Use your own image tool instead where you have one.",
   inputSchema: {
     type: "object",
     properties: {

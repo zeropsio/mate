@@ -53,6 +53,8 @@ import {
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { useOrgRight } from "~/zerops/useHqOffers";
+import { accessRole } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -149,6 +151,7 @@ function useAccessReads(projects: AccessProjects, grantsRead = projectsGrants) {
   const hqProjectPeople = useAtomValue(shownHqProjectPeopleAtom);
   const viewerUserId = session?.user?.id ?? null;
   const viewer = useAccountDataOptional()?.viewer;
+  const viewerRole = accessRole(viewer?.roleCode, useOrgRight("access"));
 
   const base = useMemo(
     () => ({
@@ -174,10 +177,10 @@ function useAccessReads(projects: AccessProjects, grantsRead = projectsGrants) {
           ? undefined
           : {
               membershipId: viewer.membershipId,
-              ...(viewer.roleCode === undefined ? {} : { roleCode: viewer.roleCode }),
+              ...(viewerRole === undefined ? {} : { roleCode: viewerRole }),
             },
     }),
-    [grants, hqProjectPeople, members, projects, viewer, viewerUserId],
+    [grants, hqProjectPeople, members, projects, viewer, viewerRole, viewerUserId],
   );
   return { base, clientId };
 }

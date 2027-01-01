@@ -1,15 +1,5 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
-import { buildProgress } from "./buildProgress.ts";
-import type { BuildState, PreviewBuildOrigin } from "./buildWords.ts";
-import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep, previewFailureReason } from "./work/workStep.ts";
-
-type FailedBuild = Extract<BuildState, { kind: "failed" }>;
-
-interface PreviewFailure {
-  readonly origin: PreviewBuildOrigin;
-  readonly state: FailedBuild;
-}
+import { changeOutcome } from "./work/workStep.ts";
 
 /** A list of files after a colon, the change card's line to show: "apps/web/a.tsx, b.tsx". */
 const FILE_LIST = /^[^\s,]+[./][^\s,]*(?:, [^\s,]+[./][^\s,]*)*$/u;
@@ -27,25 +17,6 @@ export function reasonLead(reason: string | null | undefined): string | undefine
       ? reason.slice(0, colon)
       : reason;
   return lead.replace(/\.$/u, "");
-}
-
-/** The failure evidence of a Preview build, as the repair notice that tells it reads it. */
-export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>): PreviewFailure {
-  const part = build.parts?.find((result) => result.outcome === "failed");
-  const step = part ?? buildProgress(build.steps).find((result) => result.state === "failed");
-  const reason = previewFailureReason(build);
-  return {
-    origin: build.origin,
-    state: {
-      kind: "failed",
-      ...(step === undefined
-        ? {}
-        : {
-            step: { part: step.part, ...(step.phase === undefined ? {} : { phase: step.phase }) },
-          }),
-      ...(reason === undefined ? {} : { reason }),
-    },
-  };
 }
 
 type NoticePhrase =
@@ -93,13 +64,16 @@ export function changeNoticeRows(
       });
     }
 
-    if (!standing || standing.draft?.kind === "unknown" || standing.change?.kind === "unknown")
+    if (
+      !change.said &&
+      (!standing || standing.draft?.kind === "unknown" || standing.change?.kind === "unknown")
+    )
       continue;
     const mergedAt = change.mergedAt ?? change.closedAt;
-    if (standing.change?.kind === "merged" && mergedAt !== null) {
+    if (changeOutcome(change) === "merged" && mergedAt !== null) {
       put("merged", mergedAt, { phraseKey: "merged" });
     }
-    if (changeWorkStep(change, unnamedStandingReader).cell === "C12" && change.closedAt !== null) {
+    if (changeOutcome(change) === "ended" && change.closedAt !== null) {
       put("closed", change.closedAt, { phraseKey: "dropped" });
     }
   }

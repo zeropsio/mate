@@ -33,6 +33,8 @@ export const HqDecision = Schema.Union([
     allow: Schema.Literal(false),
     reason: Schema.String,
     code: Schema.optionalKey(Schema.String),
+    /** HQ's own sentence, where `reason` is a code this build has no words for. */
+    line: Schema.optionalKey(Schema.String),
   }),
 ]);
 export type HqDecision = typeof HqDecision.Type;
@@ -85,8 +87,15 @@ export const HQ_FOLLOW_VERB = "follow_repository" satisfies HqApplicationVerb;
  * `refused` is a no.
  */
 export type HqOfferState =
-  | { readonly kind: "allowed" }
-  | { readonly kind: "refused"; readonly reason: string }
+  /** `refused`: why the last press was not taken, where its answer came late. */
+  | { readonly kind: "allowed"; readonly refused?: string }
+  /** `passing`: no missing right, it is offered again once that is over. */
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      readonly passing?: true;
+      readonly line?: string;
+    }
   | { readonly kind: "unknown" }
   | { readonly kind: "unreadable"; readonly source: string };
 
@@ -95,7 +104,9 @@ export function hqDecisionState(
   decision: HqDecision | undefined,
 ): Exclude<HqOfferState, { readonly kind: "unreadable" }> {
   if (decision === undefined) return { kind: "unknown" };
-  return decision.allow ? { kind: "allowed" } : { kind: "refused", reason: decision.reason };
+  if (decision.allow) return { kind: "allowed" };
+  const { reason, line } = decision;
+  return { kind: "refused", reason, ...(line === undefined ? {} : { line }) };
 }
 
 /** One verb's state, from its `can` record as last read. */

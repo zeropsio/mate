@@ -1,10 +1,20 @@
 // @vitest-environment happy-dom
 
-import { act } from "react";
+import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
+import { sentences } from "@t3tools/client-runtime/zerops/work/__fixtures__/cardSentences";
+import {
+  type ExampleWork,
+  exampleProcess,
+} from "@t3tools/client-runtime/zerops/work/__fixtures__/exampleWork";
+import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
+
+import { ChangeCard, ChangeCardExpanded } from "~/components/zerops/process/ChangeCard";
+import { seatLeaves, seatSaysWork } from "~/components/zerops/process/ChangeSeat";
+import { WorkSheetDockProvider } from "~/components/zerops/review/workSheetDock";
 import appBarFlow from "~/design/app-bar.flow";
 import changeCardFlow from "~/design/change-card.flow";
 import { stateElement } from "~/design/mount";
@@ -120,7 +130,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
 
 // witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | status?.reason === undefined ? status?.wrong : undefined → status?.wrong
 it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says it after one cross, whole under its path, and nowhere else: not beside its presses, not on Open's corner, and with no list of Open's where its one part did not build; breaks: one failed check is told four times on one card", () => {
-  const told = (state: "try-fixing-why" | "try-fixing") => {
+  const told = (state: "try-fixing-why" | "failed-why" | "failed-told" | "try-fixing") => {
     const card = document.createElement("div");
     card.innerHTML = renderToStaticMarkup(stateElement(changeCardFlow, state));
     return {
@@ -131,10 +141,16 @@ it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says
       presses: card.querySelectorAll("[data-open-app] button").length,
     };
   };
-  const { dots, presses } = told("try-fixing");
-  expect({ long: told("try-fixing-why"), short: { dots, presses } }).toEqual({
+  expect({
+    long: told("try-fixing-why"),
+    asked: told("failed-why"),
+    short: told("failed-told"),
+    listed: told("try-fixing").presses,
+  }).toEqual({
     long: { crossed: [true], dots: 0, presses: 1 },
-    short: { dots: 0, presses: 2 },
+    asked: { crossed: [true], dots: 0, presses: 1 },
+    short: { crossed: [], dots: 0, presses: 1 },
+    listed: 2,
   });
 });
 
@@ -191,4 +207,116 @@ it("MN-ONEBOX: A card that folds, as a request sent after it folds it, and opens
     await act(() => root.unmount());
     container.remove();
   }
+});
+
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx | (model.press !== undefined || mergeAskPresses(model.mergeAsking, false).length > 0) → model.press !== undefined
+it("MN-SETUPASK: The open sheet of a setup change whose reader may not merge it offers at its foot to ask for its merge, and to take back what they asked; breaks: with no press of their own the foot stays empty and the sheet offers no way on, while the card beside it does", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const dock = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const ada = { id: "ada", name: "Ada Lind" };
+  const jana = {
+    id: "jana",
+    name: "Jana Dvorak",
+    picture: null,
+    last: false,
+    declined: false,
+  };
+  const foot = async (asked: boolean) => {
+    const process = exampleProcess({
+      process: "work",
+      mate: { id: "wren", name: "Wren", tint: "violet" },
+      owner: ada,
+      step: { state: "checked", word: "", tone: "quiet", waits: false },
+      at: "setup",
+      by: "merger",
+      merger: { kind: "person", person: jana },
+      mergeAsking: asked
+        ? { choices: [], asked: [jana], mine: true }
+        : { choices: [jana], asked: [] },
+    });
+    await act(() =>
+      root.render(
+        createElement(
+          WorkSheetDockProvider,
+          { value: dock },
+          createElement(ChangeCardExpanded, {
+            process,
+            reader: { person: ada, now: 0, clock: () => "15:19" },
+            number: 2,
+            onPress: () => undefined,
+            steps: () => null,
+          }),
+        ),
+      ),
+    );
+    return [...dock.querySelectorAll("button")]
+      .filter((press) => press.closest("[inert]") === null)
+      .map((press) => press.textContent.trim());
+  };
+  try {
+    expect([await foot(false), await foot(true)]).toEqual([["Ask Jana to merge"], ["Take back"]]);
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    dock.remove();
+  }
+});
+
+const ada = { id: "ada", name: "Ada Lind" };
+const wren = { id: "wren", name: "Wren", tint: "violet" } as const;
+const quietStep = { state: "checked", word: "", tone: "quiet", waits: false } as const;
+const adas = { process: "work", mate: wren, owner: ada, step: quietStep } as const;
+const aDraft: ExampleWork = { ...adas, at: "draft", draft: 2 };
+const accepted: ExampleWork = {
+  ...adas,
+  at: "checked",
+  accepted: { by: ada, at: "2026-12-06T16:31:00Z" },
+  merger: { kind: "person", person: ada },
+};
+
+// witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | onClick={() => onRelated?.(number)} → onClick={() => undefined}
+it("MN-NAMEDOPENS: The change a card's sentence names is a press that opens it, once; breaks: a card that waits for #7 says so and nothing leads to #7", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const opened: number[] = [];
+  try {
+    await act(() =>
+      root.render(
+        createElement(ChangeCard, {
+          process: exampleProcess({ ...accepted, waitsOn: { number: 7 } }),
+          reader: { person: ada, now: 0, clock: () => "15:19" },
+          nowMs: 0,
+          number: 2,
+          title: "Opening hours",
+          minimised: false,
+          onMinimised: () => undefined,
+          onOpen: () => undefined,
+          onPress: () => undefined,
+          onRelated: (number: number) => void opened.push(number),
+        }),
+      ),
+    );
+    const named = [...document.querySelectorAll("button")].filter((press) =>
+      press.textContent.includes("#7"),
+    );
+    await act(() => named[0]?.click());
+    expect({ presses: named.length > 0, opened }).toEqual({ presses: true, opened: [7] });
+    expect(document.body.textContent).toContain("Waits for");
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | label === undefined ? rest : pastLabel(label, rest) → rest
+it("MN-SAIDONCE: No card says beside its seat or its cross what the seat or the cross already says; breaks: the seat reads Lark is changing it and the line beside it begins with the same words", () => {
+  const twice = sentences(aDraft, accepted).flatMap((process) => {
+    const card = changeCard(process, { person: ada, now: 0, clock: () => "15:19" });
+    const runs = card.press && "runs" in card.press ? card.press.runs : undefined;
+    const label = card.status?.wrong ?? runs ?? seatSaysWork(card, []);
+    const left = (seatLeaves(card, []) ?? card.status?.says ?? "").toLowerCase();
+    return label !== undefined && left.startsWith(label.toLowerCase()) ? [[label, left]] : [];
+  });
+  expect(twice).toEqual([]);
 });

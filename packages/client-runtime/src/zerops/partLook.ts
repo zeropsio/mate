@@ -1,5 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
+import { checkWords } from "./work/checkWords.ts";
+import type { BuildProgressStep } from "./buildProgress.ts";
 import { buildReasonWords } from "./buildWords.ts";
 import { partName } from "./recipeTier.ts";
 
@@ -26,15 +27,8 @@ export function previewBuildParts(
     parts.set(hostname, part);
     return part;
   };
-  for (const step of buildProgress(build?.steps)) {
-    const active = build?.state === "building" || build?.state === "queued";
-    // HQ retains the last progress report when a build ends. It no longer describes active work.
-    partOf(step.part).steps.push(
-      active || step.state !== "started"
-        ? step
-        : { ...step, state: build?.state === "stopped" ? "stopped" : "unfinished" },
-    );
-  }
+  const check = checkWords(build);
+  for (const step of check?.steps ?? build?.steps ?? []) partOf(step.part).steps.push(step);
   // Its reason as the person reads it (`buildReasonWords`), as its name is.
   for (const result of build?.parts ?? [])
     partOf(result.part).result =
@@ -70,7 +64,12 @@ export function previewCheckUsualMs(
     .flatMap((change) => {
       const build = change.previewBuild;
       // A build covering several repositories paces each of them.
-      if (build?.state !== "passed" || !build.repos.some((entry) => entry.repo === repo)) return [];
+      if (
+        build === undefined ||
+        checkWords(build)?.says.word !== "passed" ||
+        !build.repos.some((entry) => entry.repo === repo)
+      )
+        return [];
       const start = Date.parse(build.at);
       const probed = (build.parts ?? []).flatMap((part) =>
         part.probe === undefined ? [] : [Date.parse(part.probe.at)],

@@ -9,6 +9,8 @@ import {
   type MateDeletion,
   operationFailureDetails,
   type AppEnvironmentsRead,
+  pressNote,
+  projectPressRefused,
 } from "@t3tools/client-runtime/data";
 import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
@@ -147,7 +149,7 @@ import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { mateStageWrite } from "~/zerops/useMainPreviewUpdate";
-import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
+import { pressTrouble, submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { appBirthsOf, sharedBirthsAtom } from "@t3tools/client-runtime/data";
@@ -158,6 +160,7 @@ import { mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
 import { noticeDoor } from "~/lib/notices";
 import {
   pressOn,
+  ownTrouble,
   pressWhy,
   hqWritesAway,
   UNREAD_PRESS,
@@ -403,6 +406,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   const [endingBirth, setEndingBirth] = useState<
     Extract<MateMenuIntent, { kind: "end-birth" }>["birth"] | null
   >(null);
+  // What became of the press of its Delete stands in the dialog still open.
+  const deletingNow = births.find((birth) => birth.id === deletingBirth?.birthId);
   // A dialog holds its Mate's project as it opened: it closes once the grant withholds it.
   // Another organization's is lost to Zerops here for good, and its deletion is HQ's alone.
   const [dialog, setDialog, captureDialogReply] = useProjectDialog((open: MateDialog) =>
@@ -437,6 +442,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     UNANSWERED,
   );
   const dialogHeld = pressWhy(dialogAnswer);
+  // Refused after its answer was lost: the dialog still open says so.
+  const dialogNote = projectPressRefused(dialogAnswer) ?? null;
   const detach = useProjection(
     pressOn,
     !activeOrganization || dialog?.kind !== "move"
@@ -616,7 +623,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       } catch (cause) {
         if (isCurrent()) {
           const reason = zeropsErrorMessage(cause);
-          setTrouble(reason);
+          setTrouble(ownTrouble(reason) ?? null);
           refused?.(reason, cause);
         }
       } finally {
@@ -682,7 +689,10 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         candidate.key,
         () => pressProject(candidate.project.id, { kind: "start-mate-stop" }),
         () => replyToDialog(null),
-        (reason) => replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason })),
+        (reason) =>
+          replyToDialog.ifCurrent(() =>
+            setPress({ pending: false, error: ownTrouble(reason) ?? null }),
+          ),
       );
     },
     [activeOrganization, pressProject, write, captureDialogReply],
@@ -709,7 +719,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         (cause: unknown) => {
           // Receipt guidance belongs to the retained recovery outcome, including after close.
           if (!(cause instanceof MateRestartError) && isCurrent())
-            setPress({ pending: false, error: zeropsErrorMessage(cause) });
+            setPress({ pending: false, error: pressTrouble(cause) });
         },
       );
     },
@@ -738,7 +748,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         },
         (reason) => {
           if (fromDialog)
-            replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason }));
+            replyToDialog.ifCurrent(() =>
+              setPress({ pending: false, error: ownTrouble(reason) ?? null }),
+            );
         },
       );
     },
@@ -769,11 +781,11 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           ({ progress, evidence }) => {
             if (!isCurrent()) return;
             const trouble = writeTrouble(progress, evidence);
-            if (trouble !== null) setPress({ pending: false, error: trouble });
+            if (trouble !== null) setPress({ pending: false, error: ownTrouble(trouble) ?? null });
             else replyToDialog(null);
           },
           (cause: unknown) => {
-            if (isCurrent()) setPress({ pending: false, error: zeropsErrorMessage(cause) });
+            if (isCurrent()) setPress({ pending: false, error: pressTrouble(cause) });
           },
         )
         .finally(() => {
@@ -850,7 +862,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         },
         (reason, cause) => {
           replyToDialog.ifCurrent(() => {
-            setPress({ pending: false, error: reason });
+            setPress({ pending: false, error: ownTrouble(reason) ?? null });
             // HQ holds it elsewhere than reviewed: read where it stands and may go again.
             if (isCurrent() && cause instanceof MoveHeldChanged) {
               refresh();
@@ -1002,7 +1014,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           },
           (cause: unknown) => {
             if (!isCurrent()) return;
-            setPress({ pending: false, error: zeropsErrorMessage(cause) });
+            setPress({ pending: false, error: pressTrouble(cause) });
           },
         );
     },
@@ -1466,7 +1478,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             dialog.retryRead ? () => askMove(movingCandidate, dialog.heldChanged) : undefined
           }
           pending={press.pending}
-          error={press.error}
+          error={press.error ?? dialogNote}
           key={`move:${dialog.candidate.key}:${dialog.moveTo === undefined ? "reading" : "read"}:${movingAppId}:${movingRole}`}
           onCancel={close}
           onOpenChange={(open) => {
@@ -1481,7 +1493,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "delete" ? (
         <ZeropsDeleteDialog
-          error={press.error}
+          error={press.error ?? dialogNote}
           held={
             dialog.birth
               ? births.some(
@@ -1492,6 +1504,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
                 : UNREAD_PRESS.why
               : dialogHeld
           }
+          note={dialog.birth ? undefined : pressNote(dialogAnswer)}
           subject="Mate"
           failed={failedDeletion}
           key={`delete:${dialog.candidate.key}`}
@@ -1530,7 +1543,11 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {deletingBirth === null ? null : (
         <ZeropsDeleteDialog
-          error={press.error}
+          error={
+            press.error ??
+            (deletingNow?.deletes === "birth" ? (deletingNow.deleteSaid ?? null) : null)
+          }
+          held={deletingNow?.deletes === "held" ? deletingNow.deleteSaid : undefined}
           subject="Mate"
           key={`delete-birth:${deletingBirth.birthId}`}
           name={deletingBirth.name}
@@ -1561,7 +1578,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
                 }
               },
               (cause: unknown) => {
-                if (isCurrent()) setPress({ pending: false, error: zeropsErrorMessage(cause) });
+                if (isCurrent()) setPress({ pending: false, error: pressTrouble(cause) });
               },
             );
           }}

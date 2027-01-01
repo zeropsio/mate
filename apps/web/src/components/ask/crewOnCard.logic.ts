@@ -177,6 +177,8 @@ export interface CrewOnCardInput {
    * settles to its row and offers nothing.
    */
   readonly putOff?: string | null | undefined;
+  /** The task was taken again since: the card is of an earlier take, which starts nothing more. */
+  readonly takenAgain?: boolean | undefined;
   /** When its run ended, as the reader's clock says it; `null` before its report. */
   readonly endedWhen: string | null;
   readonly mateName: string;
@@ -736,7 +738,7 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
         you: seat,
       };
   const { task } = input;
-  if (task === undefined) return seated;
+  if (task === undefined || input.takenAgain === true) return seated;
   // Its task's Mark done is a press only where the work is done by hand and the card offers
   // nothing else; its task's ways stand behind ··· after the crew's. A run that finished with
   // nothing to add leaves its task done by hand, as its Mate's reply without a change does.
@@ -811,6 +813,18 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       draft: over ? run.draft : null,
     };
   }
+  // No run took it yet: what stands on it is an offer, or a start that waits or was refused.
+  const unstarted = run === null || run.phase === "proposed" || run.phase === "refused";
+  const settled = (words: string): CrewOnCard => ({
+    ...base(proposal?.name ?? ""),
+    leads: false,
+    gone: true,
+    over: words,
+    ended: words,
+    word: words,
+  });
+  if (input.takenAgain === true && unstarted && copies === null)
+    return settled(CREW_TASK_WORDS.takenAgain);
   // Its start waits up next: nobody works it yet, and nothing spins; it says behind whom it waits.
   if (input.upNext != null) {
     const seats = proposal?.seats ?? [];
@@ -839,8 +853,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   }
   // A start the Mate has to clear first (a dev service off main, the crew's last work in no
   // Draft): the crew's words, and one press that asks the Mate from here. Nothing else starts it.
-  const heldBack = run === null || run.phase === "proposed" || run.phase === "refused";
-  if (input.held != null && heldBack && copies === null && !input.pressed) {
+  if (input.held != null && unstarted && copies === null && !input.pressed) {
     // The held words say where it stands: no second line of where it would build.
     const offer = proposal === null ? null : proposed({ ...proposal, where: null }, false);
     const { held } = input;
@@ -897,16 +910,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     };
   }
   const started = run !== null && run.phase !== "proposed";
-  if (!started && copies === null && input.putOff != null) {
-    return {
-      ...base(proposal?.name ?? ""),
-      leads: false,
-      gone: true,
-      over: input.putOff,
-      ended: input.putOff,
-      word: input.putOff,
-    };
-  }
+  if (!started && copies === null && input.putOff != null) return settled(input.putOff);
   if (!started && copies === null) {
     if (proposal === null) return null;
     return proposed(proposal, input.pressed);

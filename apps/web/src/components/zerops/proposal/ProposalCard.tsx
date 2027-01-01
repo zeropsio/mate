@@ -68,8 +68,8 @@ export interface ProposalCardProps {
   readonly onApprove: () => void;
   readonly onDecline: () => void;
   /**
-   * The reader may put this ask away and read what it asks though another must send it: a waiting
-   * ask of another Mate, read by one who works in this Mate but not in the asked one's project.
+   * The reader may put this ask away and read what it asks though another must approve it: whoever
+   * works in this Mate, whatever its approval needs (HQ takes their Not now).
    */
   readonly declines?: boolean | undefined;
   /** Running, HQ's operation waits for the approver's fresh sign-in: theirs to continue. */
@@ -242,7 +242,7 @@ export function ProposalCard(props: ProposalCardProps) {
         details={body ?? undefined}
         kind={proposal.kind}
         readerPresses={readerPresses}
-        mayWithdraw={readerPresses}
+        mayWithdraw={readerPresses || props.declines === true}
         state={state.kind}
         title={title}
         where={where}

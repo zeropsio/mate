@@ -20,8 +20,8 @@ import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
 import { localAlert } from "../zerops/bellDevice.logic";
 import { useMateBells } from "../zerops/bellMates";
-import { useBellHere } from "../zerops/bellSettings";
-import { askInFront } from "../zerops/inFront";
+import { useBellHere, useRingsNow } from "../zerops/bellSettings";
+import { askInFront, crewsAskIn } from "../zerops/inFront";
 import { NO_MATE_ROWS, rowFace, rowName } from "../zerops/mateRowFallback";
 import { crewWaitingNeed } from "../zerops/waiting.logic";
 import { crewAskWords } from "../zerops/waitingKinds";
@@ -122,6 +122,17 @@ export function ThreadNotificationCoordinator() {
     }
     return mates;
   }, [attention, crewAsks, mateRows, projectIds, told]);
+  useEffect(
+    () =>
+      crewsAskIn(
+        new Map(
+          [...watched].flatMap(([projectId, { environmentId, mainThreadId }]) =>
+            mainThreadId === null ? [] : [[projectId, `${environmentId}/${mainThreadId}`]],
+          ),
+        ),
+      ),
+    [watched],
+  );
   const mode = useClientSettings((settings) => settings.notificationMode);
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
@@ -198,6 +209,7 @@ function MatesNotifications({
     (settings) => settings.inAppNotificationsEnabled,
   );
   const navigate = useNavigate();
+  const ringsNow = useRingsNow();
   const { environmentId: activeEnvironmentId, threadId: activeThreadId } = useParams({
     strict: false,
   });
@@ -271,11 +283,15 @@ function MatesNotifications({
         permitted: typeof Notification !== "undefined" && Notification.permission === "granted",
         sound: hasNotificationSound(mode),
       });
-      if (local.sound) {
+      const play = () =>
         void playNotificationSound(notice.sound, () =>
           hasNotificationSound(getClientSettings().notificationMode),
         );
-      }
+      if (local.sound === "unlessRung")
+        void ringsNow().then((rung) => {
+          if (!rung) play();
+        });
+      else if (local.sound) play();
       if (local.notice === "inApp") {
         const { Icon } = notice;
         const toastId = noticeDoor.add({
@@ -334,6 +350,7 @@ function MatesNotifications({
     navigate,
     onNotification,
     ringsHere,
+    ringsNow,
   ]);
 
   return null;

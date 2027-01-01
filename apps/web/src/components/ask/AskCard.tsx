@@ -847,6 +847,7 @@ function Line({ state }: { readonly state: AskState }) {
     case "notNow":
     case "replaced":
     case "othersToAnswer":
+    case "already":
       return state.words === null ? null : (
         <Text render={<p />} variant="remark">
           {state.words}

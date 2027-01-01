@@ -532,6 +532,145 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsTasks.ts | const raised = message.id.startsWith(RETRY_MESSAGE) ? limits : undefined; → const raised = undefined;
+it.effect(
+  "RH-RAISED: Try again on a task its minutes stopped is refused while the limits it comes with are still behind it, and goes on once they are raised, and a comment never brings limits; breaks: an Owner raises the limit, presses Try again, and it fails again",
+  () =>
+    Effect.gen(function* () {
+      const ended = endedView(41, 5);
+      const desk = deskAt({
+        ...ended,
+        lastEnded: { ...ended.lastEnded, endedAt: 2 * 60 * 60_000 },
+      } as ConversationView);
+      const { link, rig } = yield* tasks(undefined, engineAt(desk));
+      const retry = (id: string): MateTaskMessage => ({ ...comment(id), id: `task-retry:${id}` });
+      const hear = (message: MateTaskMessage, minutes: number) =>
+        link.message("task-1", message, change, 41, { minutes, costUsd: null });
+      const counted = () => desk.sent.filter((id) => id.startsWith("task-message:"));
+      // Its two hours are counted as its first word is heard.
+      yield* hear(comment("6"), 60);
+      desk.sent.length = 0;
+      yield* hear(retry("1"), 60);
+      assert.deepStrictEqual(counted(), []);
+      assert.strictEqual(rig.reports.at(-1)?.detail?.includes("60"), true);
+      yield* hear(comment("7"), 180);
+      assert.deepStrictEqual(counted(), []);
+      yield* hear(retry("2"), 90);
+      assert.deepStrictEqual(counted(), []);
+      assert.strictEqual(rig.reports.at(-1)?.detail?.includes("90"), true);
+      yield* hear(retry("3"), 180);
+      assert.deepStrictEqual(counted(), ["task-message:task-retry:3"]);
+      assert.notInclude(JSON.stringify(rig.reports.at(-1)), "90");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | (raised ? undefined : kept.limitHit) ?? → kept.limitHit ??
+it.effect(
+  "RH-RAISED-UNSTARTED: Try again on a task given anew that its spent minutes kept from starting is refused while the limits it comes with are still behind it, and starts its brief once they are raised; breaks: an Owner raises the limit, presses Try again, and it fails again",
+  () =>
+    Effect.gen(function* () {
+      const ended = endedView(41, 5);
+      const desk = deskAt({
+        ...ended,
+        lastEnded: { ...ended.lastEnded, endedAt: 2 * 60 * 60_000 },
+      } as ConversationView);
+      const { link, rig, hear } = yield* tasks(undefined, engineAt(desk));
+      rig.claim = "claimed";
+      // Its two hours are counted as its first word is heard.
+      yield* hear("6");
+      yield* link.receive({ ...assignment, id: "task-1" }, 42);
+      assert.strictEqual(rig.reports.at(-1)?.detail?.includes("60"), true);
+      desk.sent.length = 0;
+      const retry = (id: string, minutes: number) =>
+        link.message("task-1", { ...comment(id), id: `task-retry:${id}` }, change, 42, {
+          minutes,
+          costUsd: null,
+        });
+      const briefs = () => desk.sent.filter((id) => id.startsWith("task:"));
+      yield* retry("1", 90);
+      assert.deepStrictEqual(briefs(), []);
+      assert.strictEqual(rig.reports.at(-1)?.detail?.includes("90"), true);
+      yield* retry("2", 180);
+      assert.deepStrictEqual(briefs(), ["task:task-1:take:42:task-retry:2"]);
+      assert.strictEqual(rig.reports.at(-1)?.state, "accepted");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (run === undefined && number !== undefined && message.id.startsWith(RETRY_MESSAGE)) → if (false)
+it.effect(
+  "RH-RETRY-UNKNOWN: Try again on a task this Mate knows nothing of is refused with the reason, and a comment on it is left alone; breaks: HQ waits for its answer for ever, and the schedule the task came of makes no run",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(41, 5));
+      const { link, rig } = yield* tasks(undefined, engineAt(desk));
+      assert.strictEqual(yield* link.message("task-9", comment("7"), undefined, 41), "recorded");
+      assert.deepStrictEqual(rig.reports, []);
+      const retry = { ...comment("8"), id: "task-retry:8" };
+      assert.strictEqual(yield* link.message("task-9", retry, undefined, 41), "recorded");
+      assert.deepStrictEqual(desk.sent, []);
+      assert.deepStrictEqual(rig.reports, [
+        {
+          taskId: "task-9",
+          take: 41,
+          state: "failed",
+          detail: "It has nothing left of this task to go on with.",
+          messages: [{ id: "task-retry:8", outcome: "refused" }],
+        },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (held !== undefined && run !== undefined && takeOf(run.principal) === number) { → if (false) {
+it.effect(
+  "RH-RETRY-CUT: Try again whose brief the agent got as the Mate went down, before its answer was kept, is answered by that start when HQ tells it again, and a later one is heard as its own; breaks: the agent is told to try the task again while it works it",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      const sent: string[] = [];
+      let cut = "";
+      const live: MateEngine["Service"] = {
+        ...engine,
+        deliver: (conversation, command, commandId, principal) =>
+          Effect.gen(function* () {
+            if (command._tag !== "Send")
+              return yield* engine.deliver(conversation, command, commandId, principal);
+            sent.push(commandId);
+            const result = yield* engine.deliver(conversation, command, commandId, principal);
+            if (cut === "") return result;
+            // The Mate dies here: nothing after the agent's Send is kept.
+            return yield* Effect.die(cut);
+          }),
+      };
+      const first = yield* tasks(undefined, live);
+      assert.strictEqual(yield* first.link.receive(assignment, 41), "retry");
+      first.rig.claim = "claimed";
+      first.rig.settled = false;
+      yield* first.link.receive(assignment, 41);
+      first.rig.settled = true;
+      assert.deepStrictEqual(sent, []);
+      const retry = (link: typeof first.link, id: string) =>
+        link.message(
+          assignment.id,
+          { id: `task-retry:${id}`, from: "comment", author: null, text: "Again." },
+          undefined,
+          41,
+        );
+      cut = "down";
+      yield* Effect.exit(retry(first.link, "1"));
+      cut = "";
+      const { rig, link } = yield* tasks(undefined, live, first.baseDir);
+      const brief = ["task:task-3:take:41:task-retry:1"];
+      assert.strictEqual(yield* retry(link, "1"), "recorded");
+      assert.deepStrictEqual(sent, brief);
+      assert.notStrictEqual(rig.reports.at(-1)?.messages?.[0]?.outcome, "refused");
+      yield* retry(link, "2");
+      assert.deepStrictEqual(sent, [...brief, "task-message:task-retry:2"]);
+      yield* world.kill;
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsTasks.ts | if (!recorded) → if (false)
 it.effect(
   "RH-ANSWERKEPT: A follow-up whose answer the Mate could not keep on its disk is left owed, and is recorded when HQ tells it again; breaks: HQ drops a message whose answer the Mate forgets at its next restart",

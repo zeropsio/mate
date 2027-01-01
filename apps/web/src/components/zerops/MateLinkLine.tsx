@@ -122,12 +122,19 @@ export function MateLinkLine({
   return (
     <>
       {recovery.feedback}
-      {enabling.refusal === null ? null : <Failure cause={enabling.refusal} />}
+      {!voice.actions.includes("enable") ? null : enabling.held !== undefined ? (
+        <Text role="status" variant="description">
+          {enabling.held}
+        </Text>
+      ) : enabling.refusal === null ? null : (
+        <Failure cause={enabling.refusal} />
+      )}
       <MateLinkLineView
         containerActions={containerActions}
         busy={recovery.busy}
         onEnable={enabling.enable}
         enabling={enabling.enabling}
+        enableHeld={enabling.held !== undefined}
         onTryNow={onTryNow}
         processes={
           voice.processes && projectId !== null ? (
@@ -154,12 +161,15 @@ export function MateLinkLineView({
   busy,
   onEnable,
   enabling,
+  enableHeld,
   inBar = false,
 }: {
   readonly containerActions?: MatePresses | undefined;
   readonly busy?: boolean | undefined;
   readonly onEnable?: (() => void) | undefined;
   readonly enabling?: boolean | undefined;
+  /** An earlier Enable nobody has answered yet: the press stands grey. */
+  readonly enableHeld?: boolean | undefined;
   readonly voice: Spoken;
   readonly processes: ReactNode;
   readonly projects: ReactElement;
@@ -177,6 +187,7 @@ export function MateLinkLineView({
         busy={busy}
         onEnable={onEnable}
         enabling={enabling}
+        enableHeld={enableHeld}
         onTryNow={onTryNow}
         phrase={{ text: voice.text, actions: voice.actions }}
         details={voice.details}
@@ -205,6 +216,7 @@ export function MateOpeningLine({
   busy,
   onEnable,
   enabling = false,
+  enableHeld = false,
   inBar = false,
 }: {
   /** Its presses alone, small, on one line, beside words said elsewhere. */
@@ -215,6 +227,8 @@ export function MateOpeningLine({
   /** Sends its Create where its flag reads off; absent for a viewer who may not. */
   readonly onEnable?: (() => void) | undefined;
   readonly enabling?: boolean | undefined;
+  /** An earlier Enable nobody has answered yet: the press stands grey. */
+  readonly enableHeld?: boolean | undefined;
   readonly phrase: RouteGatePhrase;
   readonly details?: string | undefined;
   /** Its project in Zerops, for "Open in Zerops". */
@@ -273,7 +287,12 @@ export function MateOpeningLine({
       pressContainer !== undefined ? (
         <div className={inBar ? "flex items-center gap-1" : ARRIVAL_ACTS_CLASS}>
           {enable === undefined ? null : (
-            <Button disabled={enabling} onClick={enable} size={size} variant={variantOf("enable")}>
+            <Button
+              disabled={enabling || enableHeld}
+              onClick={enable}
+              size={size}
+              variant={variantOf("enable")}
+            >
               {enabling ? "Enabling…" : "Enable Zerops Mate"}
             </Button>
           )}

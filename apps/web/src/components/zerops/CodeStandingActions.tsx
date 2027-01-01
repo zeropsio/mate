@@ -1,3 +1,4 @@
+import { pressSaid } from "@t3tools/client-runtime/data";
 import type { ReactNode } from "react";
 import { Card } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
@@ -23,6 +24,8 @@ export function CodeStandingActions({
   readonly emphasis?: boolean;
 }) {
   const { standing, offers, addMateWhy } = view;
+  const deleteSaid =
+    offers.delete === "offered" || offers.delete === "waits" ? pressSaid(view.deletion) : undefined;
   const deleteLabel = `Delete ${name}${standing.kind === "kept" && standing.holds === "code" ? " and its code" : ""}…`;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -30,6 +33,11 @@ export function CodeStandingActions({
       {offers.addMate === "off" && addMateWhy !== undefined ? (
         <Text variant="meta">{addMateWhy}</Text>
       ) : null}
+      {/* One reason that holds both presses is said once. */}
+      {deleteSaid === undefined ||
+      (offers.addMate === "off" && addMateWhy === deleteSaid) ? null : (
+        <Text variant="meta">{deleteSaid}</Text>
+      )}
       {offers.delete === "owner" ? (
         <Text variant="meta">An Owner or Admin can delete it.</Text>
       ) : null}

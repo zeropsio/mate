@@ -6,9 +6,9 @@
  * so the picker reads installations, each naming its app.
  */
 import { appName, type HqGithubReach, installationStanding } from "@t3tools/shared/hqGithub";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { postManifest } from "./githubManifestPost";
+import { useOrgRight } from "./useHqOffers";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
 import { useGithubApp, useRepoTaskSource } from "./useTaskSourceSettings";
 
@@ -118,7 +118,7 @@ export interface GitMirror {
 export function useGitMirrorApps(shown = true): GitMirror {
   const { read, again, install, manifest } = useGithubApp(shown);
   const session = useZeropsSessionOptional();
-  const { connectGithub } = viewerOffers(session);
+  const connectGithub = useOrgRight("structure");
   const action = read.action;
   const installing: GitMirrorInstallAction =
     action.kind === "working" &&

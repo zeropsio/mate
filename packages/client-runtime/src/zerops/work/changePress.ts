@@ -283,6 +283,12 @@ export function changePressFailure(
   }
 }
 
+/** Whether a row HQ asks the reader by draws its press: until the change is read, and while HQ offers it. */
+export const changePressShown = (
+  offers: ReadonlyArray<{ readonly press: string }> | undefined,
+  press: string,
+): boolean => offers === undefined || offers.some((offer) => offer.press === press);
+
 /** What a surface says of a press's outcome: its line, and whether it says something failed. */
 export function changePressSaid(outcome: ChangePressOutcome): {
   readonly line: string;

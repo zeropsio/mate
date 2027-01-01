@@ -1,3 +1,5 @@
+import { changeUsesClock } from "@t3tools/client-runtime/zerops";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useShownPages } from "../zerops/designs/app/shownPages";
 import {
   chatDraftlessWork,
@@ -6,6 +8,9 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { NOT_READ_VAULT, VAULT_ASK_ACTIVITY_KIND, vaultAtom } from "@t3tools/client-runtime/data";
 import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
+import { crewPieceStands } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
+import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -40,6 +45,7 @@ function readRunResultFacts(input: {
       readonly id: string;
       readonly number: number;
       readonly state: string;
+      readonly yours: boolean;
       readonly owner: string;
     }>;
   } | null;
@@ -73,7 +79,7 @@ function readRunResultFacts(input: {
             tasks: new Map(
               input.crew.tasks.map((task) => [
                 task.number,
-                { id: task.id, state: task.state, owner: task.owner },
+                { id: task.id, state: task.state, yours: task.yours, owner: task.owner },
               ]),
             ),
           },
@@ -149,8 +155,20 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     (outcome?.crewTask ?? null) === null ? null : environmentId,
     crewOfThread(row?.threadRef?.threadId ?? "") ?? "",
   );
-  const tasks = crew.snapshot?.board.tasks;
-  const crewId = crew.snapshot?.crewId;
+  const { snapshot, view, current, relayed } = crew;
+  const tasks = useMemo(() => {
+    if (snapshot === null) return undefined;
+    const by = {
+      needs: snapshot.attention,
+      run: crewRunRead(snapshot),
+      working: crewAtWorkNow({ snapshot, view, current, relayed }),
+    };
+    return snapshot.board.tasks.map((task) => ({
+      ...task,
+      yours: crewPieceStands(task, by) === "review",
+    }));
+  }, [current, relayed, snapshot, view]);
+  const crewId = snapshot?.crewId;
   // The asks' records and the vault only for a run that asked the person for a value.
   const asked = (outcome?.asks?.length ?? 0) > 0;
   const askProject = asked ? (projectId ?? null) : null;
@@ -196,12 +214,13 @@ function useChangeFacts(
 ): ResultFacts["changes"] {
   const reading = useMateWork(groupId, projectId, asked);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const now = useNowMs(reading?.changes.some(changeUsesClock) === true);
   return useMemo<ResultFacts["changes"]>(
     () =>
       groupId === undefined || reading === undefined
         ? undefined
-        : { groupId, reading, clock: (at) => formatShortTimestamp(at, timestampFormat) },
-    [groupId, reading, timestampFormat],
+        : { groupId, reading, now, clock: (at) => formatShortTimestamp(at, timestampFormat) },
+    [groupId, reading, now, timestampFormat],
   );
 }
 

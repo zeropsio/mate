@@ -21,6 +21,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useOwnChief } from "~/zerops/ownChief";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useMergingMembers } from "~/zerops/useAppMergers";
 import {
   useHqProjectPerson,
@@ -96,6 +97,7 @@ export function useVoiceStanding(namesTeam = true): {
 } | null {
   const voice = useHqVoice();
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
+  const admin = useOrgRight("structure");
   const nameOf = usePersonNames(organization?.id);
   const members = useMergingMembers(namesTeam);
   const clock = useHourClock();
@@ -115,7 +117,7 @@ export function useVoiceStanding(namesTeam = true): {
       standing: {
         organization: organization.name,
         admins: admins.length === 0 ? [ADMINS] : admins,
-        admin: roleAtLeast(organization.roleCode, "ADMIN"),
+        admin,
         alone: active.length === 1,
         own:
           own === null
@@ -145,7 +147,7 @@ export function useVoiceStanding(namesTeam = true): {
               },
       language: voice.language ?? guessedLanguage(),
     };
-  }, [clock, members.members, nameOf, organization, voice]);
+  }, [admin, clock, members.members, nameOf, organization, voice]);
 }
 
 /** Why a key was not kept or a call not opened, in words. */

@@ -8,7 +8,8 @@
  * landing did, else its own.
  */
 import type { OpenReview } from "../../zerops/review";
-import { changeCardId, showAskInConversation } from "../ask/askReveal";
+import { showAskInConversation } from "../ask/askPress";
+import { changeCardId } from "../ask/askReveal";
 import { changeAnchor } from "./cardAnchors";
 
 export function pressDraft(input: {

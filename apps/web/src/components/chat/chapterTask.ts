@@ -14,6 +14,11 @@ export interface ChapterTask {
   readonly title: string;
   /** Where it came from: its chapter's head reads its ways (Mark done, Open on the Board) by it. */
   readonly source: TaskHeadOf["task"];
+  /**
+   * The task was taken again since a crew's card in these words (`crewCardTasks`): the card is of an
+   * earlier take and has none of the task's presses.
+   */
+  readonly takenAgain?: true;
 }
 
 /** `null`: words in no task's chapter, or outside a conversation's timeline. */

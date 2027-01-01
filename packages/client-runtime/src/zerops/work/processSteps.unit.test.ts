@@ -1,3 +1,6 @@
+import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
+import { checkWords } from "./checkWords.ts";
+import { handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -268,7 +271,6 @@ it('WSA172: A checked change\'s Merge step names who merges only where HQ names 
     step: { state: "checked", word: "", tone: "quiet", waits: false },
     at: "checked",
     accepted: { by: dana, at: minutesAgo(30) },
-    checkParts: 1,
     merger,
   });
   const mergeActor = (work: WorkProcess) => {
@@ -288,12 +290,19 @@ it("WSA-MERGEASK: The Merge somebody else makes holds the card's presses in its 
     mergeAsking?: ProcessMergeAsk,
   ): WorkProcess => ({
     process: "work",
+    offered: {
+      reading: handOffers("send-back"),
+      order: ["send-back"],
+      waits: false,
+      check: undefined,
+      accepts: [],
+      mergeAsking,
+    },
     mate: lark,
     owner: dana,
     step: { state: "checked", word: "", tone: "quiet", waits: false },
     at: "checked",
     accepted: { by: dana, at: minutesAgo(30) },
-    checkParts: 1,
     maySendBack: true,
     merger,
     mergeAsking,
@@ -328,10 +337,17 @@ it("WSA-WAITSFOR: A line waits for a colleague only where the step under way is 
     step: { state: "checked", word: "", tone: "quiet", waits: false },
     at: "checked",
     accepted: { by: dana, at: minutesAgo(30) },
-    checkParts: 1,
     merger: { kind: "person", person: merger },
   });
   const checking: WorkProcess = {
+    offered: {
+      reading: handOffers(),
+      order: [],
+      accepts: [],
+      waits: false,
+      mergeAsking: undefined,
+      check: checkWords(acceptingPreviewBuild),
+    },
     process: "work",
     mate: lark,
     owner: rhea,
@@ -357,7 +373,6 @@ it("WSA-SIGNIN: A hold whose press asks the work's Mate offers Sign in in its pl
     step: { state: "checked", word: "", tone: "failed", waits: true },
     at: "checked",
     accepted: { by: dana, at: minutesAgo(30) },
-    checkParts: 1,
     checkNotPassed: true,
     merger: { kind: "person", person: dana },
     hold: {

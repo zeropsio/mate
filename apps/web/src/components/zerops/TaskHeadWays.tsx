@@ -46,6 +46,7 @@ export function useTaskActs(
   environmentId: EnvironmentId,
   conversationId: string,
   announce = false,
+  take?: number | null,
 ): { readonly session: TaskSession; readonly appId: string | null; readonly acts: TaskActs } {
   const watching = use(ConversationWatchContext);
   const { session, appId, stop, done, release } = useTaskSession(
@@ -54,6 +55,7 @@ export function useTaskActs(
     conversationId,
     task.taskId,
     !watching && announce,
+    take,
   );
   return {
     session,
@@ -166,11 +168,19 @@ export interface TaskHeadOf {
   readonly taskId: string | null;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
+  /** The take the card shows; `null`: it names none. Left out: its newest brief's here. */
+  readonly take?: number | null;
 }
 
 /** What a task's head says and offers: its session, where it stands, its presses, where it came from. */
-export function useTaskHead({ task, taskId, environmentId, conversationId }: TaskHeadOf) {
-  const { session, acts } = useTaskActs({ source: task, taskId }, environmentId, conversationId);
+export function useTaskHead({ task, taskId, environmentId, conversationId, take }: TaskHeadOf) {
+  const { session, acts } = useTaskActs(
+    { source: task, taskId },
+    environmentId,
+    conversationId,
+    false,
+    take,
+  );
   const origin = usePutOrigin(task);
   return { session, acts, origin };
 }

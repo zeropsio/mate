@@ -3,7 +3,6 @@ import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useAtomValue } from "@effect/atom-react";
-import { usageCostsHidden } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, UsageSummaryInput } from "@t3tools/contracts";
 import { RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -19,7 +18,7 @@ import { useEscapeToGoBack } from "../../hooks/useNavigateBack";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAgentUsage } from "../../state/usage";
-import { usageNativeCosts } from "../../state/usage.logic";
+import { usageNativeCosts, usagePageHidesCosts } from "../../state/usage.logic";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   isAutomatedMatesOwner,
@@ -70,6 +69,7 @@ import { UsageProviderChart } from "./UsageProviderChart";
 import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
+  metricsOffered,
   resolveUsageShortcut,
   type UsageMetric,
 } from "./usageShortcuts";
@@ -182,7 +182,9 @@ export function UsagePage({
       preferences.metric !== "made",
   );
   // Costs HQ hides from this reader are not offered: Cost then shows tokens, and no cost reads $0.
-  const costsHidden = usageCostsHidden(report);
+  const session = useZeropsSessionOptional();
+  const costsHidden = usagePageHidesCosts(report, session?.activeOrganization?.roleCode);
+  const metricOptions = metricsOffered(costsHidden);
   const metric = costsHidden && preferences.metric === "cost" ? "tokens" : preferences.metric;
   const showingLimits = metric === "limits";
   const showingVoice = metric === "voice";
@@ -263,7 +265,7 @@ export function UsagePage({
   });
 
   const nativeCosts = usageNativeCosts(report);
-  const viewerUserId = useZeropsSessionOptional()?.user?.id ?? null;
+  const viewerUserId = session?.user?.id ?? null;
   const state = usagePageState({ read, scope, projects, viewerUserId });
   const settling = state.kind === "reading";
   const noTotals =
@@ -328,7 +330,7 @@ export function UsagePage({
     )
       return;
     const command = resolveUsageShortcut(event, keybindings);
-    const metricOption = METRIC_OPTIONS.find((option) => option.command === command);
+    const metricOption = metricOptions.find((option) => option.command === command);
     const periodOption = WINDOW_OPTIONS.find((option) => option.command === command);
     if (!metricOption && !periodOption) return;
     event.preventDefault();
@@ -444,16 +446,14 @@ export function UsagePage({
           label="Usage metric"
           onChange={selectMetric}
           value={metric}
-          views={METRIC_OPTIONS.filter((option) => !(costsHidden && option.value === "cost")).map(
-            (option) => ({
-              value: option.value,
-              label: (
-                <ShortcutHint shortcut={shortcutOf(option)}>
-                  <span>{option.label}</span>
-                </ShortcutHint>
-              ),
-            }),
-          )}
+          views={metricOptions.map((option) => ({
+            value: option.value,
+            label: (
+              <ShortcutHint shortcut={shortcutOf(option)}>
+                <span>{option.label}</span>
+              </ShortcutHint>
+            ),
+          }))}
         >
           {showingLimits || showingMonth ? null : (
             <UsageScopeFilters

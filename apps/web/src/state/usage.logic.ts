@@ -2,6 +2,7 @@ import { formatUsageCurrency } from "@t3tools/shared/usageFormat";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { usageCostsHidden, type AgentUsageRead } from "@t3tools/client-runtime/data";
+import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import type { UsageReport, UsageReportQuery, UsageSummaryInput } from "@t3tools/contracts";
 import type { UsageScope } from "../components/usage/usageDimensions";
 
@@ -35,6 +36,18 @@ export interface UsageReads {
 }
 
 const READING: AgentUsageRead = { kind: "reading" };
+
+/**
+ * Whether the page offers no costs: as the report says it, and before one is read (Limits, Voice and
+ * Pictures read none) as the reader's role does, since HQ prices reports for Owners and Admins alone.
+ */
+export function usagePageHidesCosts(
+  report: UsageReport | null,
+  roleCode: string | undefined,
+): boolean {
+  if (report !== null) return usageCostsHidden(report);
+  return roleCode !== undefined && !mayReadBilling(roleCode);
+}
 
 const sameGeneration = (left: UsageReport, right: UsageReport) =>
   left.generation.accounting === right.generation.accounting &&

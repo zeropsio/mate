@@ -83,7 +83,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { PageStandIn } from "../RoutePending";
 import { SidebarInset } from "../ui/sidebar";
-import { accessShownNow, keepAccessShown } from "~/zerops/accessGiven";
+import { accessShownNow, carryAccessShown, keepAccessShown } from "~/zerops/accessGiven";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { CreditForecastLine } from "./ZeropsCreditForecast";
 import { ZeropsNewProjectPage } from "./NewProjectStage";
@@ -194,10 +194,13 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const failed = creation?.failed ?? null;
   const way = failed === null ? null : createRefusalWay(failed);
   const names = useProjectNames();
-  const accepted = creation?.intent === birthId || births.some((birth) => birth.id === birthId);
+  // An earlier Create of the same project whose answer was lost is the one HQ answers with.
+  const accepted =
+    creation?.intent ?? (births.some((birth) => birth.id === birthId) ? birthId : null);
   useEffect(() => {
-    if (!accepted) return;
-    void navigate(newProjectView(birthId));
+    if (accepted === null) return;
+    if (accepted !== birthId) dismissCreation(birthId);
+    void navigate(newProjectView(accepted));
   }, [accepted, birthId, navigate]);
 
   const account = useAccountDataOptional();
@@ -308,6 +311,14 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     });
   };
 
+  const tryAgain = () => {
+    if (creation === undefined) return;
+    const again = tryCreationAgain(creation);
+    if (again === undefined) return;
+    carryAccessShown(registry, birthId, again);
+    setBirthId(again);
+  };
+
   return {
     kind: "form",
     opens,
@@ -330,11 +341,12 @@ export function useNewProjectAnswer(): NewProjectAnswer {
         closedWords === undefined || creation !== undefined
           ? undefined
           : { reason: closedWords, browse: () => void navigate({ to: "/zerops" }) },
+      said: createApp.kind === "open" ? createApp.note : undefined,
       creating,
       names,
       retry:
         creation !== undefined && failed !== null && (way === "try-again" || way === "add-credit")
-          ? { reason: failed.reason, send: () => tryCreationAgain(creation) }
+          ? { reason: failed.reason, send: tryAgain }
           : undefined,
       refusal:
         creation !== undefined && failed !== null && way === "edit"

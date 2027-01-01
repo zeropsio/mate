@@ -3,6 +3,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewAtWorkLastSaid,
   crewAtWorkNow,
   crewFacesAtWork,
   crewPulsePieces,
@@ -396,6 +397,17 @@ it("CA-WHORELAYED: While a page's own link to a Mate is lost, whoever of its cre
     [[], [false]],
     [[], [false]],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | crewAtWorkNow({ ...read, current: read.current || read.relayed == null }) → crewAtWorkNow({ ...read, current: true })
+it("CA-WHOLASTSAID: While a page's own link to a Mate is lost, a builder's piece and its run's card both say who HQ says works, and keep the last frame's word only where HQ has none; breaks: the builder's conversation says it is building the piece minutes after its turn ended, while the crew's card says it waits", () => {
+  const fixture = crewSnapshotFixture();
+  const { owner } = fixture.board.tasks[0]!;
+  const snapshot = { ...fixture, pulse: pulse("works", { who: [owner] }) };
+  const who = (current: boolean, relayed: ReadonlyArray<string> | null) => [
+    ...crewAtWorkLastSaid({ snapshot, view: null, current, relayed }),
+  ];
+  expect([who(true, []), who(false, []), who(false, null)]).toEqual([[owner], [], [owner]]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     ...[...working].filter((handle) => !upNextOnly(placed, handle)), →     ...working,

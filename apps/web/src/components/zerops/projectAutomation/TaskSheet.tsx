@@ -40,6 +40,7 @@ import {
 } from "react";
 
 import { type CrewOnTaskSheetHeld, useCrewOnTaskSheet } from "~/zerops/crew/useBoardCrewGive";
+import { useAccountOrgId } from "~/zerops/accountData";
 import { useOpenReview } from "~/zerops/review";
 
 import { Button } from "../../ui/button";
@@ -88,11 +89,11 @@ import {
   TAKEN_TASK_PRESSES,
   LANES,
   taskSheetChange,
-  type OpenedWords,
   type TaskVerb,
   type WordsPress,
   wordsEdit,
 } from "./taskBoard.logic";
+import { useKeptWords, wordsDraftOf } from "./wordsDraft";
 
 const RESTS: RowPress = { kind: "idle" };
 const WHAT_CHANGED = PROCESS_PRESS_WORDS.whatChanged.label;
@@ -152,9 +153,9 @@ export function TaskSheet({
   // A crew of its Mate that works it: who it is, and what of its run waits on the reader.
   const crewOn = useCrewOnTaskSheet(row);
   const asker = holder ?? "Its Mate";
-  const question = row.asks === null ? null : row.question;
+  const question = row.asks === null && row.answer === undefined ? null : row.question;
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
-  const draft = useWordsDraft(row, editing);
+  const draft = useWordsDraft(row);
   const changed = useReviewFold(true);
   // Nobody has it yet: its brief is what it says, open.
   const briefFold = useReviewFold(row.holder === null);
@@ -164,11 +165,15 @@ export function TaskSheet({
   const holderProject = row.holder?.projectId;
   const primary = can.primary === "answer" ? null : can.primary;
   const editable = verbs !== undefined && offer?.words === "edit";
+  const cancel = () => {
+    draft.drop();
+    verbs?.onWordsClose();
+  };
   const save = () => {
     if (!editing || words.saving || !draft.ready) return;
     const request = draft.request();
     // Nothing changed: the words close as they were.
-    if (request === null) verbs.onWordsClose();
+    if (request === null) cancel();
     else verbs.onSaveWords(row.id, request);
   };
   const pressesShown =
@@ -183,6 +188,7 @@ export function TaskSheet({
         editable && !editing ? (
           <Button
             onClick={() => {
+              draft.open();
               verbs.onWords(row.id, "editing");
             }}
             size="sm"
@@ -237,7 +243,7 @@ export function TaskSheet({
         disabled={words.saving}
         onChange={(event) => draft.setBrief(event.target.value)}
         onKeyDown={(event) => {
-          draft.keys(event, () => verbs.onWordsClose(), save);
+          draft.keys(event, cancel, save);
         }}
         value={draft.brief}
       />
@@ -251,7 +257,7 @@ export function TaskSheet({
         <Text className="me-auto" render={<p />} variant="remark">
           ⌘Enter saves · Esc cancels
         </Text>
-        <Button disabled={words.saving} onClick={verbs.onWordsClose} size="sm" variant="ghost">
+        <Button disabled={words.saving} onClick={cancel} size="sm" variant="ghost">
           Cancel
         </Button>
         <Button disabled={words.saving || !draft.ready} onClick={save} size="sm" variant="primary">
@@ -284,12 +290,14 @@ export function TaskSheet({
             ? [{ label: "Stop…", destructive: true, onPress: () => verbs.onAsk(row.id) }]
             : []),
         ];
+  const { asked } = row.repair ?? row.response ?? {};
   // Under its path: where it stands where the path does not say it, and its facts.
   const note = (
     <div className="grid min-w-0 gap-2">
       {life.outcome !== null ? (
         <TaskOutcomeLine outcome={life.outcome} />
-      ) : (life.phase === 0 && life.reason === null) || row.status === "failed" ? (
+      ) : (life.phase === 0 && life.reason === null) ||
+        (row.status === "failed" && row.stands === undefined) ? (
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
         </Text>
@@ -299,14 +307,40 @@ export function TaskSheet({
             {life.words}
           </Text>
           <Text render={<p />} variant="description">
-            {life.reason}
+            {/* Who ends the wait is said under it (`asked`). */}
+            {row.status === "failed" ? life.fact : life.reason}
           </Text>
         </div>
       ) : null}
-      {row.messageRefusal === undefined ? null : (
-        <Text className="text-foreground" render={<p />} variant="description">
-          {row.messageRefusal}
+      {asked === undefined ? null : (
+        <Text render={<p />} variant="description">
+          {asked}
         </Text>
+      )}
+      {row.refused === undefined ? null : (
+        <div className="grid min-w-0 justify-items-start gap-1.5">
+          <Text className="text-foreground" render={<p />} variant="description">
+            {row.refused.words}
+          </Text>
+          {row.refused.text === null ? null : (
+            <Text
+              className="line-clamp-6 wrap-anywhere whitespace-pre-wrap"
+              render={<blockquote />}
+              variant="description"
+            >
+              “{row.refused.text}”
+            </Text>
+          )}
+          {row.route === null ? null : (
+            <OpenPress
+              href={row.route}
+              label="Open chat"
+              onOpen={board.onOpen}
+              size="sm"
+              variant="secondary"
+            />
+          )}
+        </div>
       )}
       <div className="flex min-w-0 items-center gap-2.5">
         <TaskSheetFacts board={board} crew={crew} row={row} />
@@ -404,7 +438,7 @@ export function TaskSheet({
             disabled={words.saving}
             onChange={(event) => draft.setTitle(event.target.value)}
             onKeyDown={(event) => {
-              draft.keys(event, () => verbs.onWordsClose(), save);
+              draft.keys(event, cancel, save);
             }}
             size="lg"
             value={draft.title}
@@ -660,39 +694,30 @@ function TaskSheetBesideView({
 }
 
 /**
- * The words being edited, from the task's as they stood when its fields opened; none kept once they
- * close. `request` is what changed, trimmed (`null`: nothing); `over` says a field past what HQ keeps.
+ * The words being edited (`useKeptWords`): kept until they are saved or cancelled. `request` is what
+ * changed, trimmed (`null`: nothing); `over` says a field past what HQ keeps.
  */
-function useWordsDraft(row: BoardRow, open: boolean) {
-  const [draft, setDraft] = useState<{
-    readonly opened: OpenedWords;
-    readonly title: string;
-    readonly brief: string;
-  } | null>(null);
-  if (open && draft === null)
-    setDraft({
-      opened: { title: row.title, brief: row.brief, wordsMark: row.wordsMark },
-      title: row.title,
-      brief: row.brief ?? "",
-    });
-  if (!open && draft !== null) setDraft(null);
-  const title = (draft?.title ?? row.title).trim();
-  const brief = (draft?.brief ?? row.brief ?? "").trim();
+function useWordsDraft(row: BoardRow) {
+  const words = useKeptWords(wordsDraftOf(useAccountOrgId(), row.id), row);
+  const title = words.title.trim();
+  const brief = words.brief.trim();
   const over = taskPastLimitWords(title, brief);
   return {
-    title: draft?.title ?? row.title,
-    brief: draft?.brief ?? row.brief ?? "",
+    title: words.title,
+    brief: words.brief,
     over,
     // A task read without its brief has only its title to edit.
     ready: title !== "" && (brief !== "" || row.brief === null) && over === null,
+    open: words.open,
+    drop: words.drop,
     setTitle: (next: string) => {
-      setDraft((now) => (now === null ? now : { ...now, title: next }));
+      words.type({ title: next });
     },
     setBrief: (next: string) => {
-      setDraft((now) => (now === null ? now : { ...now, brief: next }));
+      words.type({ brief: next });
     },
     request: (): HqEditTaskRequest | null =>
-      draft === null ? null : wordsEdit(draft.opened, draft),
+      words.kept === null ? null : wordsEdit(words.kept.opened, words.kept),
     /** Esc cancels; ⌘Enter or Ctrl+Enter saves, and Enter in the title's one line. */
     keys: (
       event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -740,7 +765,8 @@ function TaskSheetFacts({
         // HQ says a crew works it where this reader reads none of its Mate's crews: named still.
         { mate: face?.name ?? null, crew: crew?.name ?? (row.crew === null ? null : "A crew") },
       )}
-      onOpen={board.onOpen}
+      // A refused message has its own press to the chat above.
+      onOpen={row.refused !== undefined && row.route !== null ? undefined : board.onOpen}
     />
   );
 }
@@ -918,6 +944,7 @@ function PressWords({ press }: { readonly press: RowPress }) {
 function stopQuestion(row: BoardRow, holder: string | null): string {
   if (row.lane === "queued" || row.status === "held")
     return "Stop this task? Nobody has taken it yet.";
+  if (row.status === "failed") return "Stop this task? It won't be tried again.";
   if (row.holder?.kind === "person") return "Stop this task? It moves to Stopped.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
 }

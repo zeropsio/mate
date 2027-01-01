@@ -213,6 +213,10 @@ export interface EnvironmentOffers {
   readonly held?:
     | { readonly stage?: string | undefined; readonly production?: string | undefined }
     | undefined;
+  /** Why the last press of each was not taken, where its answer came late: it is offered again. */
+  readonly refused?:
+    | { readonly stage?: string | undefined; readonly production?: string | undefined }
+    | undefined;
 }
 
 /**
@@ -255,7 +259,9 @@ export interface ApplicationEnvironmentFacts {
  * Put live replaces.
  */
 export type ProductionOffer =
-  | { readonly kind: "offered" | "none" }
+  | { readonly kind: "none" }
+  /** `refused`: why the last press was not taken. */
+  | { readonly kind: "offered"; readonly refused?: string }
   | { readonly kind: "held" | "refused" | "nothing-yet"; readonly reason: string };
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
@@ -268,6 +274,8 @@ interface ApplicationEnvironments {
   readonly stageAddable: boolean;
   /** What holds adding one now, in the reader's words. */
   readonly stageHeld?: string | undefined;
+  /** Why the last one was not added, while it is offered again. */
+  readonly stageRefused?: string | undefined;
   /** What production's slot offers (`ProductionOffer`): *Put live* is how production is added. */
   readonly production: ProductionOffer;
   /** What an absent stage's slot says: not added, or waiting for the recipe to hold it. */
@@ -354,6 +362,7 @@ export function applicationEnvironments(
     tiers,
     stageAddable,
     stageHeld: offered?.held?.stage,
+    stageRefused: offered?.refused?.stage,
     production: productionOffer({ held: tiers, offered }),
     stageAbsentLine:
       offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes("stage")
@@ -390,7 +399,8 @@ export function productionOffer(input: {
   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason };
   const held = input.offered.held?.production;
   if (zerops && held !== undefined) return { kind: "held", reason: held };
-  if (zerops) return { kind: "offered" };
+  const refused = input.offered.refused?.production;
+  if (zerops) return { kind: "offered", ...(refused === undefined ? {} : { refused }) };
   return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason };
 }
 

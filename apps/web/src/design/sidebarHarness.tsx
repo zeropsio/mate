@@ -2693,6 +2693,7 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             name: "Mosaic",
             tint: "olive",
             shape: "hexagon",
+            appId: "tea",
             taskId: "k-12",
             title: "Fix the invoice total on refunds",
             url: null,

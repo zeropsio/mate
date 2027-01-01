@@ -409,7 +409,6 @@ const queuedRow = {
   },
   holder: null,
   position: queuedTask.position,
-  state: null,
   asks: null,
   who: "5m",
   time: "5m",

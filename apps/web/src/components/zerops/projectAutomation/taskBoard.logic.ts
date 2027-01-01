@@ -20,7 +20,7 @@ import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { taskInHand, taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
   sameHold,
-  changeHoldRepo,
+  heldRepositoryOf,
   sharedHold,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -34,9 +34,9 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
   nextOnItsMate,
-  notBegunSays,
-  queuedSays,
+  taskSays,
   type HqAppTask,
+  type HqTaskResponse,
   type HqEditTaskRequest,
   type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
@@ -47,6 +47,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import type { TaskAnswer } from "~/zerops/waiting.logic";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type {
   BoardTaskOffer,
@@ -68,6 +69,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import {
   releasedStatus,
+  responseRecipient,
   taskStatusWords,
   taskWorkChange,
   workedWords,
@@ -81,12 +83,8 @@ import type { BoardChangeOverview, BoardChangeRow, WorkRows } from "./boardChang
 import type { BoardView } from "./boardView";
 import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import type { RowPress } from "./projectAutomation.logic";
-import {
-  pullRequestLink,
-  type SheetFacts,
-  type TaskLife,
-  type WaitsOn,
-} from "../board/taskLife.logic";
+import { pullRequestLink, type SheetFacts, type TaskLife } from "../board/taskLife.logic";
+import { quoted, type WaitsOn } from "@t3tools/client-runtime/zerops/work/taskStanding";
 
 /** A Work ask HQ makes of the reader, by the press that answers it. */
 type WorkAskKind = keyof typeof WORK_ASK_PRESSES;
@@ -251,8 +249,6 @@ export interface BoardRow {
   readonly holder: BoardHolder | null;
   /** Its place in the queue while queued. */
   readonly position: number | null;
-  /** Its state in words where the lane does not say it ("Taken by Ana", "Failed"); `null`: none. */
-  readonly state: string | null;
   /**
    * Whom its Mate asks while it waits on a person: "you", or the person who put it; "you" too where
    * HQ asks the reader, who took it, to mark it done (`answered`).
@@ -326,10 +322,14 @@ export interface BoardRow {
   /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
   readonly question: string | null;
   /**
-   * Its putter answers it here, in its row: a task put on the Board itself, which has no chat. A
-   * task put from a conversation is answered on its card in that chat, never here.
+   * Where the reader answers it here: HQ asks them, or the task has no putter and they may help
+   * (`response`).
    */
   readonly answer?: TaskAnswer | undefined;
+  /** What a webhook's or a schedule's task waits for, whoever it is asked of. */
+  readonly response?: BoardResponse | undefined;
+  /** What is repaired before a Try again on it can succeed (`HqAppTask.repair`). */
+  readonly repair?: BoardRepair | undefined;
   /** The tasks it needs, each with where that need stands; none for most. */
   readonly needs: ReadonlyArray<BoardNeed>;
   /** Its needs that broke: what Drop the need offers to drop. */
@@ -347,8 +347,8 @@ export interface BoardRow {
   readonly wordsMark?: string | undefined;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
   readonly result: string | null;
-  /** That its Mate refused the latest message sent it, as HQ says it; absent: it did not. */
-  readonly messageRefusal?: string | undefined;
+  /** That its Mate could not take the latest message, and that message; absent: it took it. */
+  readonly refused?: { readonly words: string; readonly text: string | null } | undefined;
   /** What happened to it so far, oldest first (`historyOf`). */
   readonly history: ReadonlyArray<BoardEvent>;
   /**
@@ -411,9 +411,13 @@ export function taskConversationRoute(
  * where it made no change in Mate, and its own sheet stands.
  */
 export const taskSheetChange = (
-  row: Pick<BoardRow, "change" | "lane" | "status">,
+  row: Pick<BoardRow, "change" | "lane" | "status" | "answer">,
 ): { readonly number: number } | undefined =>
-  row.lane === "stopped" || row.lane === "done" || row.status === "failed"
+  row.lane === "stopped" ||
+  row.lane === "done" ||
+  row.status === "failed" ||
+  // The reader answers its Mate's question on the task's own sheet, also once a Draft exists.
+  (row.status === "waiting" && row.answer !== undefined)
     ? undefined
     : row.change?.work;
 
@@ -454,6 +458,34 @@ function liveStatus(
   return releasedStatus(status, released?.(task) ?? "merged") ?? status;
 }
 
+/** What a task without a putter waits for. */
+export interface BoardResponse {
+  readonly kind: "answer" | "retry";
+  /** Who can give it, to a reader it is not asked of ("Waits for an Owner or Admin."). */
+  readonly asked?: string | undefined;
+  /** Whether the reader may give it, asked or not. */
+  readonly may: boolean;
+}
+
+/** What is repaired in Settings before a failed task can be tried again. */
+export interface BoardRepair {
+  readonly kind: "key" | "limit";
+  /** Who repairs it, to a reader who cannot; absent: the reader can. */
+  readonly asked?: string | undefined;
+}
+
+/** The press that leads to a repair, and who makes it where the reader cannot. */
+export const REPAIR_WORDS = {
+  key: {
+    press: "Replace API key",
+    asked: "An Owner or Admin replaces the key in Settings › Automation.",
+  },
+  limit: {
+    press: "Raise the limit",
+    asked: "An Owner or Admin raises the limit in Settings › Automation.",
+  },
+} as const;
+
 /** What the Board reads besides HQ's tasks: the names it says and what HQ's navigation says now. */
 export interface BoardContext {
   readonly appId?: string;
@@ -476,11 +508,17 @@ export interface BoardContext {
   readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
   readonly answers?: ReadonlyMap<string, TaskAnswer> | undefined;
+  /** Whether the reader may put a task on the application (`BoardOffers.put`), so may help one. */
+  readonly puts?: boolean | undefined;
+  /** Whether the reader is an Owner or Admin, who sets the keys and limits of automated Mates. */
+  readonly repairs?: boolean | undefined;
   readonly waitingTasks?: ReadonlySet<string> | undefined;
   /** HQ's Work asks of the reader, by Work key: a task's is its own Work's key's. */
   readonly asks?: ReadonlyMap<string, { readonly kind: WorkAskKind }> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
+  /** The reader's whole name, as HQ keeps it of who wrote a message. */
+  readonly viewerName?: string | undefined;
   /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
   readonly mateName?: (projectId: string) => string | undefined;
   /** Whether a Mate works now, as the menu draws its face: a person's Mate at work on its task. */
@@ -607,50 +645,24 @@ function holderOf(task: HqAppTask, context: BoardContext): BoardHolder | null {
 const whoWords = (name: string | null, time: string): string =>
   [name, time === "—" ? null : time].filter((part) => part !== null).join(" · ");
 
-/** "Taken by you", "Taken by Ana": a taken task's state, beside its Mate and how long it is held. */
-const takenWords = (holder: BoardHolder | null): string =>
-  holder?.kind === "person" ? `Taken by ${holder.name}` : taskStatusWords("taken");
+/** What its Mate could not take, as HQ says it to its author; to anyone else, whose message it was. */
+function refusedOf(task: HqAppTask, words: string, context: BoardContext): BoardRow["refused"] {
+  const { text = null, author = null } = task.refusedMessage ?? {};
+  return author === null || author === context.viewerName
+    ? { words, text }
+    : { words: `${task.mate?.name || "The Mate"} couldn't take ${author}'s message.`, text };
+}
 
-/**
- * A row's state in words, where its lane does not already say it: a pool task's start or stop, who
- * took it, or Up next while its Mate has not started it (`nextOnItsMate`), as its panel's head says,
- * or HQ's word where HQ says why (`stands`);
- * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
- * does), nor does a queued task unless HQ says why it waits.
- */
-function stateOf(
-  status: TaskStatus,
-  holder: BoardHolder | null,
-  briefQueued: boolean,
-  stands: Says | undefined,
-  word: string,
-): string | null {
-  switch (status) {
-    case "taken":
-      return stands?.label ?? (briefQueued ? WORK_CARD_WORDS.upNext : takenWords(holder));
-    case "starting":
-    case "stopping":
-    case "waiting":
-      return word;
-    case "review":
-      return holder?.kind === "person" ? takenWords(holder) : null;
-    case "merged":
-    case "unreleased":
-    case "live":
-    case "final":
-    case "closed":
-    case "done":
-    case "failed":
-    case "stopped":
-      return word;
-    case "approval":
-      return word;
-    case "queued":
-      return stands?.label ?? null;
-    case "held":
-    case "working":
-      return null;
-  }
+/** Whom a response waits for: a failed task says it only to a reader who cannot try it again. */
+function askedWords(
+  response: HqTaskResponse | undefined,
+  may: boolean,
+  context: BoardContext,
+): string | undefined {
+  const who = responseRecipient(response, context.personName);
+  if (who === undefined || response === undefined) return undefined;
+  if (response.kind === "answer") return `Waits for ${who.replace(/,$/, "")}.`;
+  return may ? undefined : `${who.charAt(0).toUpperCase()}${who.slice(1)} can try again.`;
 }
 
 /**
@@ -700,7 +712,9 @@ export function boardOf(
       holder?.kind === "person" &&
       context.working !== undefined &&
       !context.working(holder.projectId);
-    const stands = status === "queued" ? queuedSays(task) : notBegunSays(task);
+    // Navigation's newer stop or question outruns the words HQ gave with the older record.
+    const newer = (status === "stopping" || status === "waiting") && status !== recordStatus(task);
+    const stands = newer ? undefined : taskSays(task);
     const briefQueued = nextOnItsMate(task) && (stands !== undefined || !free);
     const atWork =
       holder?.kind === "pool"
@@ -720,6 +734,26 @@ export function boardOf(
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
     // HQ's ask of the task's own Work: its change's once a Draft of it exists.
     const need = context.asks?.get(task.work.key)?.kind;
+    const { response } = task;
+    const repair =
+      status === "failed" && (task.repair === "key" || task.repair === "limit")
+        ? task.repair
+        : undefined;
+    const may = context.puts === true;
+    const mine =
+      waits ||
+      need === response?.kind ||
+      (response?.maker !== undefined && response.maker === context.viewerId);
+    const asked = mine ? undefined : askedWords(response, may, context);
+    const asksMe = context.answers?.get(task.id);
+    // The question shown is this read's, so its answer names this read's mark. What waits on the
+    // reader under another mark is another question: its words, or its ask, are still to come.
+    const later = asksMe?.basis !== undefined && asksMe.basis !== task.basis;
+    const answer =
+      (asksMe && !later ? { ...asksMe, basis: task.basis } : undefined) ??
+      (may && !later && response?.kind === "answer" && context.appId !== undefined
+        ? { appId: context.appId, taskId: task.id, at: response.since, basis: task.basis }
+        : undefined);
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change.number, ...(task.changes ?? [])]
     ).map((number) => lineChangeKey({ number }));
@@ -752,23 +786,8 @@ export function boardOf(
       holder,
       position:
         lane === "queued" && status === "queued"
-          ? (task.position ?? (context.inLine === false ? null : lanes.queued.length + 1))
+          ? (task.position ?? (context.inLine === true ? lanes.queued.length + 1 : null))
           : null,
-      // Its putter drops the need or stops it (an owner or admin may too).
-      state:
-        broken.length > 0
-          ? task.source?.kind === "conversation"
-            ? `Waits on ${personWords(task.source.putBy, context)}`
-            : "Waits on a person"
-          : answered
-            ? WORK_CARD_WORDS.replied
-            : stateOf(
-                status,
-                holder,
-                briefQueued,
-                stands,
-                step.word.replace(/^./u, (first) => first.toUpperCase()),
-              ),
       asks: waits || answered ? "you" : null,
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
@@ -800,7 +819,18 @@ export function boardOf(
           : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: status === "waiting" ? task.detail : null,
-      answer: context.answers?.get(task.id),
+      answer,
+      ...(response === undefined
+        ? {}
+        : { response: { kind: response.kind, may, ...(asked === undefined ? {} : { asked }) } }),
+      ...(repair === undefined
+        ? {}
+        : {
+            repair: {
+              kind: repair,
+              ...(context.repairs === true ? {} : { asked: REPAIR_WORDS[repair].asked }),
+            },
+          }),
       ...(need === undefined ? {} : { need }),
       needs,
       broken,
@@ -808,7 +838,9 @@ export function boardOf(
       brief: task.brief ?? null,
       ...(task.wordsMark === undefined ? {} : { wordsMark: task.wordsMark }),
       result: task.result ?? null,
-      ...(task.messageRefusal === undefined ? {} : { messageRefusal: task.messageRefusal }),
+      ...(task.messageRefusal === undefined
+        ? {}
+        : { refused: refusedOf(task, task.messageRefusal, context) }),
       history: historyOf(task, status, holder, holderName, nowMs, context),
       crew:
         holder?.kind === "person" && task.progress != null
@@ -883,7 +915,7 @@ const waitsOnSomeone = (item: BoardItem): boolean =>
 const holdOf = (item: BoardItem): SharedHold | undefined => {
   if (item.kind !== "change" || !waitsOnSomeone(item) || item.change.need === undefined)
     return undefined;
-  const repo = changeHoldRepo(item.change.pull);
+  const repo = heldRepositoryOf(item.change.pull);
   return repo === undefined ? undefined : sharedHold(item.change.need, repo);
 };
 
@@ -1363,6 +1395,8 @@ export function taskStageWords(
 interface RowWord {
   readonly text: string;
   readonly tone: "failed" | "quiet";
+  /** A sentence: it wraps where a word would be cut. */
+  readonly wraps?: true;
 }
 
 /** Another person a row waits on, by their face and the words that name them. */
@@ -1477,7 +1511,6 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const failedTask = item.task?.status === "failed" ? item.task : null;
     const failed = failedTask !== null || (status.kind !== "not-known" && change.tone === "failed");
     const landed = item.work === "merged" || item.work === "live";
-    const ongoing = status.kind === "building" || status.kind === "waiting";
     // A lead that already is the person it waits on says them once: its end draws no face, and
     // says where the work stands while they hold it, never words that name them again.
     const lead = changeLead(item);
@@ -1493,11 +1526,13 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
           ? BOARD_ROW_WORDS.outsideRelease
           : item.heldOnBoard === true || (landed && item.stage === undefined && !failed)
             ? null
-            : failed
-              ? capitalized(workWordWithoutTurn(status.word))
-              : (readerMoveStanding(change.need) ??
-                (ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
-                standingWord(status));
+            : status.display
+              ? standingWord(status)
+              : failed
+                ? capitalized(workWordWithoutTurn(status.word))
+                : (readerMoveStanding(change.need) ??
+                  (ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
+                  standingWord(status));
     return {
       phase,
       asks: change.need !== undefined || (holder.kind === "person" && holder.name === "you"),
@@ -1526,7 +1561,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
         change.numberLabel,
         failedTask === null ? status.word : FAILED_WORD,
         failedTask?.why,
-        ongoing ? null : change.next,
+        status.display?.line,
         input.age,
       ]),
     };
@@ -1540,7 +1575,11 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     press.kind === "refused"
       ? { text: press.words, tone: "failed" }
       : press.kind === "working"
-        ? { text: press.words ?? "…", tone: "quiet" }
+        ? {
+            text: press.words ?? "…",
+            tone: "quiet",
+            ...(press.words === CHANGE_PRESS_WORDS.checking ? { wraps: true } : {}),
+          }
         : null;
   // Whom it waits on is a mark at the row's end, never words; where it stands follows it.
   const word: RowWord | null =
@@ -1548,7 +1587,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     (input.stage?.failed === true
       ? { text: input.stage.words, tone: "failed" }
       : life.tone === "danger"
-        ? { text: life.words, tone: "failed" }
+        ? { text: life.standing ?? life.words, tone: "failed" }
         : input.stage != null
           ? { text: input.stage.words, tone: "quiet" }
           : life.outcome?.glyph === "stopped"
@@ -1635,12 +1674,21 @@ export const TAKEN_TASK_PRESSES = {
 } as const;
 
 /** A press the reader makes on a task. */
-export type TaskVerb = "approve" | "drop" | "take" | "review" | "done" | "answer" | "retry";
+export type TaskVerb =
+  | "approve"
+  | "drop"
+  | "take"
+  | "review"
+  | "done"
+  | "answer"
+  | "retry"
+  | "repair";
 
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
  * their next act (`primary`) — Accept a task held for approval where HQ asks the reader that (and
- * beside it in the panel, Dismiss), Let its Mate try a failed run again where HQ asks the reader that,
+ * beside it in the panel, Dismiss), Let its Mate try a failed run again where HQ asks the reader that
+ * (or, while that would fail again, the repair it waits for, to whoever can make it),
  * Drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
  * the panel, the rest the rules let them: Put back, Mark done, Stop, and on a task that ended
  * stopped or dropped, Put back in line. A write under way offers nothing until it lands.
@@ -1695,19 +1743,24 @@ export function taskVerbs(input: {
   const approves = row.status === "approval" && row.need === "approve";
   const primary: TaskVerb | null = approves
     ? "approve"
-    : row.status === "failed" && row.need === "retry"
-      ? "retry"
-      : offer.dropNeed && row.broken.length > 0
-        ? "drop"
-        : offer.takeInto.length > 0
-          ? "take"
-          : row.status === "review" && row.change !== null
-            ? "review"
-            : offer.done && row.answered
-              ? "done"
-              : answersOnBoard
-                ? "answer"
-                : null;
+    : row.status === "failed" && row.repair !== undefined
+      ? row.repair.asked === undefined
+        ? "repair"
+        : null
+      : row.status === "failed" &&
+          (row.need === "retry" || (row.response?.kind === "retry" && row.response.may))
+        ? "retry"
+        : offer.dropNeed && row.broken.length > 0
+          ? "drop"
+          : offer.takeInto.length > 0
+            ? "take"
+            : row.status === "review" && row.change !== null
+              ? "review"
+              : offer.done && row.answered
+                ? "done"
+                : answersOnBoard
+                  ? "answer"
+                  : null;
   return {
     press,
     primary,
@@ -1825,9 +1878,6 @@ function historyOf(
   return [...events].sort((a, b) => a.ms - b.ms).map(({ event }) => event);
 }
 
-/** “Set up the database”, or “a task that ended” where the read no longer holds it. */
-const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
-
 /** What a write to a task under way says in its row. */
 const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-stop": "Stopping…",
@@ -1858,7 +1908,11 @@ export function taskRowPress(input: {
     input.action?.kind === "working" && input.action.verb === "task-edit"
       ? undefined
       : input.action;
-  if (action?.kind === "working") return { kind: "working", words: UNDER_WAY[action.verb] ?? "…" };
+  if (action?.kind === "working")
+    return {
+      kind: "working",
+      words: action.checking ? CHANGE_PRESS_WORDS.checking : (UNDER_WAY[action.verb] ?? "…"),
+    };
   if (action?.kind === "failed" || action?.kind === "unresolved")
     return { kind: "refused", words: action.words };
   return { kind: "idle" };
@@ -1955,11 +2009,12 @@ export function taskWordsPress(input: {
   const { open, action } = input;
   if (open === null || open.taskId !== input.taskId) return { kind: "reading" };
   if (open.kind === "telling") return { kind: "telling" };
-  // Since its save was sent, the task's latest write is that save.
+  // Since its save was sent, the task's latest write is that save. One sent before the fields
+  // opened again is still under way, and a second save over it waits.
   const edit = open.sent ? action : undefined;
   return {
     kind: "editing",
-    saving: edit?.kind === "working" && edit.verb === "task-edit",
+    saving: action?.kind === "working" && action.verb === "task-edit",
     refused: edit?.kind === "failed" || edit?.kind === "unresolved" ? edit.words : null,
   };
 }

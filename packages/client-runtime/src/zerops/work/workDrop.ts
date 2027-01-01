@@ -31,56 +31,18 @@ const aftermathKept = (
     : `${mateName} keeps its code.`;
 };
 
-/**
- * The application's Stages as a Drop meets them: `none` that a merge feeds, `follows` where one
- * takes each merge by itself, `by-hand` where a person updates every one.
- */
-export type DropStage = "none" | "follows" | "by-hand";
-
-/**
- * Whether HQ held a Stage back for the rest of a Merge in Mate, so the Drop's end brings it what
- * landed (`zeropsio/mate-hq:spec/changes.md`, Drop and outside merge). A landing on GitHub outside
- * Mate reached the Stage as it merged.
- */
-const stageWaitsForRest = (change: Pick<HqChange, "repos">) =>
-  change.repos.some(
-    ({ mergedSha, landedOutside }) =>
-      mergedSha !== null && mergedSha !== undefined && landedOutside !== true,
-  );
-
-/**
- * The consequences of dropping the pinned change the reader has open: where it never goes, Stage
- * named only where the application has one, and that its Mate keeps its code; its task, where the
- * Drop ends it too, can be put back in line (`BoardTaskOffer.putBack`).
- */
-export function workDropConfirmation({
-  action,
-  change,
-  title,
-  mateName,
-  waitingTitle,
-  deletesBranch,
-  stage,
-}: {
-  readonly action: ChangeWrite;
-  readonly change: Pick<HqChange, "repos" | "may">;
-  readonly title: string;
-  readonly mateName: string;
-  readonly waitingTitle?: string;
-  /** The application's setting: a person's Drop also deletes the GitHub branch. */
-  readonly deletesBranch: boolean;
-  readonly stage: DropStage;
-}) {
-  const endTask = change.may.includes("end-task");
-  const openPullRequests = change.repos.filter(
-    ({ pullRequest }) => pullRequest?.state === "open",
-  ).length;
-  const landed = partlyLanded(change);
-  const reaches =
-    stage === "none" ? "the merged code or Production" : "the merged code, Stage or Production";
-  const goes = stage === "follows" && stageWaitsForRest(change) ? " and now goes to Stage" : "";
+export function workDropConfirmation(action: ChangeWrite, mateName: string) {
+  const { write } = action;
+  if (write.kind !== "close-reviewed-change") return;
+  const { picture, title, landed: repos } = write;
+  const { endTask, deletes: deletesBranch, stage, pulls } = picture;
+  const openPullRequests = pulls === "none" ? 0 : pulls === "one" ? 1 : 2;
+  const landed =
+    repos.length === 0 ? undefined : `What merged into ${listWords(repos)} stays merged`;
+  const reaches = !stage ? "the merged code or Production" : "the merged code, Stage or Production";
+  const goes = picture.goes ? " and now goes to Stage" : "";
   return {
-    action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
+    action,
     question: `Drop “${title}”?`,
     consequences: [
       `${landed === undefined ? `Nothing of it reaches ${reaches}` : `${landed}${goes}; the rest never reaches ${reaches}`}. ${mateName} keeps its code. You can’t undo this.`,
@@ -93,7 +55,6 @@ export function workDropConfirmation({
               `Its pull requests on GitHub close, and their branches there ${deletesBranch ? "are deleted" : "stay"}.`,
             ),
           ]),
-      ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
       ...(endTask ? ["The task stops too; you can put it back in line."] : []),
     ],
   };

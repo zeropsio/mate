@@ -18,9 +18,9 @@ import {
   standingLiterals,
 } from "./standingLiterals.ts";
 import { changeNoticeRows } from "./changeNotices.ts";
-import { standingFacts } from "./standingTable.ts";
+import { changeRow } from "./standingTable.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep } from "./work/workStep.ts";
+import { namedWorkRow, workStep } from "./work/workStep.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | ...detail, → ...detail, work: undefined,
@@ -71,11 +71,18 @@ it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered 
     closedAt: now,
     updatedAt: now,
     standing: { draft: null, change: null },
+    said: {
+      ...record.said!,
+      facts: { side: "draft" },
+      now: { ...record.said!.now, word: "dropped" },
+      may: [],
+      seat: null,
+    },
     may: [],
     asks: false,
   } as const;
-  expect(changeWorkStep(closed, unnamedStandingReader).cell).toBe("C12");
-  expect(standingFacts(closed)).toMatchObject({
+  expect(workStep(namedWorkRow(closed), unnamedStandingReader).cell).toBe("dropped");
+  expect(changeRow(closed)).toMatchObject({
     workKind: "draft",
     presses: [],
   });
@@ -84,7 +91,7 @@ it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | const droppedDraft = item === null && value.state === "closed" && !accepted; → const droppedDraft = item === null && value.state === "closed" && value.closedByMate === true && !accepted;
+// witness: packages/client-runtime/src/zerops/standingTable.ts | draft && !value.acceptedVersion → false
 it("ZV398: A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change", () => {
   const {
     acceptedVersion: _version,
@@ -96,11 +103,18 @@ it("ZV398: A Draft a person dropped reads Dropped, as one its Mate dropped; brea
     state: "closed",
     closedAt: "2026-01-15T08:15:01.000Z",
     standing: { draft: null, change: null },
+    said: {
+      ...record.said!,
+      facts: { side: "draft" },
+      now: { ...record.said!.now, word: "dropped" },
+      may: [],
+      seat: null,
+    },
     may: [],
     asks: false,
   } as const;
-  expect(changeWorkStep(dropped, unnamedStandingReader).cell).toBe("C12");
-  expect(standingFacts(dropped)).toMatchObject({
+  expect(workStep(namedWorkRow(dropped), unnamedStandingReader).cell).toBe("dropped");
+  expect(changeRow(dropped)).toMatchObject({
     workKind: "draft",
     presses: [],
   });

@@ -9,6 +9,7 @@ import { boardAnswerState, pastLimitWords } from "./boardAsk.logic";
  */
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
+import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import { ArrowUpIcon } from "lucide-react";
 import { useEffect, type ReactNode, type Ref } from "react";
 
@@ -38,6 +39,7 @@ export function BoardTaskRowView({
   answer,
   onOpen,
   after = null,
+  crewOn,
 }: {
   readonly row: BoardRow;
   /** The face of the Mate that has it, where the reader's list holds it. */
@@ -50,8 +52,10 @@ export function BoardTaskRowView({
   readonly onOpen?: (() => void) | undefined;
   /** What it waits for in its plan's own numbers ("After task 1"), said as its wait (`planTaskLife`). */
   readonly after?: string | null;
+  /** The crew of its Mate that holds it, where the reader reads that Mate's crews. */
+  readonly crewOn?: CrewOnTask | null | undefined;
 }) {
-  const told = useTaskLife(row, face, null);
+  const told = useTaskLife(row, face, null, undefined, crewOn);
   const { holder } = told;
   const life = planTaskLife(told.life, after, row);
   return (
@@ -73,7 +77,7 @@ export function BoardTaskRowView({
             </InlineButton>
           )}
         </p>
-        <span className="flex h-5 min-w-0 items-center">
+        <span className="flex min-h-5 min-w-0 items-center">
           <TaskRowState
             life={life}
             number={row.change?.work === undefined ? undefined : row.change.said}

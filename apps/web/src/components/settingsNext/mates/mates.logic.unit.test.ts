@@ -63,7 +63,7 @@ const reachOf = (entry: "operates" | "watches", role: string) => ({
   conversation: mateConversationOffers(entry),
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "live") return live(); → if (state === "live" && draft == null) return live();
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "live") return live(); → if (state === "live") return merged();
 it("SNM15: A Live change keeps its proved release tag even with an older ready standing.", () => {
   const live = currentWorkLine(
     { work: { ...readyDraft, state: "live", liveTag: "v1.2.0" } },

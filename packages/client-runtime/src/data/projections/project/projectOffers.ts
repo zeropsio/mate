@@ -1,6 +1,6 @@
 /**
  * What the reader may do on an application's page, as HQ's `can` says it: the application's own
- * offers and the organization's, decided once (`applicationCan`, `organizationOffers`) and named
+ * offers and the organization's, read once (`applicationOffersOf`, `organizationOfferStates`) and named
  * here for the page's presses. The one home of `project.offers`.
  *
  * @module data/projections/project/projectOffers
@@ -19,7 +19,7 @@ import {
 } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { applicationCan, applicationPlacements } from "../hqNavigation.ts";
+import { applicationOffersOf, applicationPlacements } from "../hqNavigation.ts";
 import {
   applicationFacts,
   livePermissionFacts,
@@ -35,7 +35,7 @@ export interface ProjectOffersRead {
   readonly org: HqOffers | undefined;
   /** View: Add a Stage (`addStagePress`). */
   readonly addStage: ProjectPress;
-  /** View: the reader decides who reaches the project (the organization's `structure`). */
+  /** View: the reader decides who reaches the project (the organization's `access`). */
   readonly editAccess: boolean | undefined;
   /** View: the project's rename, which General draws. */
   readonly rename: ProjectPress;
@@ -97,9 +97,10 @@ export const offersOfProject = {
     const facts = livePermissionFacts(read, orgId);
     const organization = read.derived(organizationOfferStates, orgId);
     const structure = knownStructure(read, appId);
-    const subject = currentScope(read, hqStructuresScope(orgId))
-      ? { may: mayWithin(structure?.may, organizationMay(read, orgId)) }
-      : undefined;
+    const subject =
+      structure !== undefined && currentScope(read, hqStructuresScope(orgId))
+        ? { may: mayWithin(structure.may, organizationMay(read, orgId)) }
+        : undefined;
     const org = organization.kind === "known" ? organization.can : undefined;
     const app = read.fact("hqApp", appId);
     let can: HqOffers | undefined;
@@ -111,7 +112,9 @@ export const offersOfProject = {
         }),
       );
       const projects = applicationPlacements(appId, structure, placements);
-      can = applicationCan(
+      can = applicationOffersOf(
+        read,
+        orgId,
         facts,
         structure,
         applicationFacts(
@@ -132,7 +135,7 @@ export const offersOfProject = {
       app: can,
       org,
       addStage: addStagePress(subject, can),
-      editAccess: org === undefined ? undefined : hqOffer(org, "structure").kind === "allowed",
+      editAccess: org?.access?.allow,
     };
   },
   equals: sameValue,

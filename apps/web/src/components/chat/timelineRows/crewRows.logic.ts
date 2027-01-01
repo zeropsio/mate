@@ -2,6 +2,8 @@ import type { CrewSeam } from "@t3tools/contracts";
 import { cardsDrawn } from "@t3tools/shared/agentCards";
 import type { WorkLogEntry } from "../../../session-logic";
 import { crewToldHoldsWords, crewToldOf } from "../../../zerops/crew/crewTold";
+import { conversationTakes } from "../../../zerops/automatedMate.logic";
+import type { ChatMessage } from "../../../types";
 import type { ChapterTask } from "../chapterTask";
 import type { MessagesTimelineRow } from "./row";
 
@@ -18,27 +20,59 @@ export function crewSeamRow(
 const holdsCrewCard = (words: string): boolean =>
   cardsDrawn(words).some(({ kind, why }) => why === null && kind.startsWith("crew-"));
 
+/** The take the Mate had the task by when it said `messageId`; a brief still queued is not it yet. */
+function takeWhenSaid(
+  messages: ReadonlyArray<ChatMessage>,
+  messageId: string,
+  taskId: string,
+): number | undefined {
+  const said = messages.findIndex(({ id }) => id === messageId);
+  const before = messages.slice(0, said === -1 ? undefined : said);
+  return conversationTakes(before.filter(({ queued }) => queued !== true))[taskId];
+}
+
 /**
  * Which taken Board tasks a crew's card stands for in the conversation, decided from its rows so
  * it holds after the run ended: a task whose chapter holds the Mate's words with a crew fence
  * (those rows: `cards`), or whose crew run stands as its own row here. That card is the task's
- * one card, titled by it; its chapter's heading and its Board card draw nothing.
+ * one card, titled by it; its chapter's heading and its Board card draw nothing. A card or a run of
+ * a take older than the task's newest here (of its briefs, and the runs' own) stands for it no
+ * more (`past`): the task was taken again since.
  */
 export function crewCardTasks(
   rows: ReadonlyArray<MessagesTimelineRow>,
   chapters: ReadonlyMap<number, ChapterTask>,
-): { readonly tasks: ReadonlySet<string>; readonly cards: ReadonlySet<number> } {
+  messages: ReadonlyArray<ChatMessage>,
+): {
+  readonly tasks: ReadonlySet<string>;
+  readonly cards: ReadonlySet<number>;
+  readonly past: ReadonlySet<number>;
+} {
   const tasks = new Set<string>();
   const cards = new Set<number>();
-  for (const [index, chapter] of chapters) {
+  const past = new Set<number>();
+  const newest = new Map(Object.entries(conversationTakes(messages)));
+  for (const row of rows) {
+    if (row.kind !== "crew-run" || row.run.taskId === null) continue;
+    newest.set(row.run.taskId, Math.max(newest.get(row.run.taskId) ?? 0, row.run.take ?? 0));
+  }
+  for (const [index, { taskId }] of chapters) {
     const row = rows[index];
     if (row?.kind !== "message" || !holdsCrewCard(row.message.text)) continue;
-    tasks.add(chapter.taskId);
+    const own = takeWhenSaid(messages, row.message.id, taskId);
+    // One whose brief names no take is of an earlier one only once a later brief or run names one.
+    if ((own ?? 0) < (newest.get(taskId) ?? 0)) past.add(index);
+    if (past.has(index)) continue;
+    tasks.add(taskId);
     cards.add(index);
   }
-  for (const row of rows)
-    if (row.kind === "crew-run" && row.run.taskId !== null) tasks.add(row.run.taskId);
-  return { tasks, cards };
+  rows.forEach((row, index) => {
+    if (row.kind !== "crew-run" || row.run.taskId === null) return;
+    const { take, taskId } = row.run;
+    if (take !== null && take < (newest.get(taskId) ?? 0)) past.add(index);
+    else tasks.add(taskId);
+  });
+  return { tasks, cards, past };
 }
 
 /** A run's end report, as a crew card carries it. */

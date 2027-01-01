@@ -23,6 +23,9 @@ import {
   MERGED_TASK,
   READY_TASK,
   REPLIED_TASK,
+  SCHEDULE_ASKS_TASK,
+  WEBHOOK_FAILED_TASK,
+  WEBHOOK_RETRY_TASK,
   SKETCH_TASK,
   workBeside,
   workBoard,
@@ -157,6 +160,11 @@ function crewFeedRead(
   };
 }
 
+/** The Board as a signed-in account holds it, whose answer can be written. */
+function answerable(board: EvidenceFixture<ProjectBoardProps>): EvidenceFixture<ProjectBoardProps> {
+  return { ...board, evidence: { ...board.evidence, boardPresses: true } };
+}
+
 export const workSheetFixtures = {
   "p4-draft-ready": change(SHEET_READY, LARK_DRAFT),
   "p4-draft-ready-no-drop": change(SHEET_READY_NO_DROP, LARK_DRAFT),
@@ -243,6 +251,10 @@ export const workSheetFixtures = {
   "board-draftless-picked": workBoard(LANES_TASKS, WORKING_TASK),
   "taken-replied": workBoard([REPLIED_TASK], REPLIED_TASK),
   "board-replied-picked": workBoard([...LANES_TASKS, REPLIED_TASK], REPLIED_TASK),
+  "board-outside-asks": workBoard([...LANES_TASKS, SCHEDULE_ASKS_TASK, WEBHOOK_FAILED_TASK]),
+  "schedule-asks": answerable(workBoard([SCHEDULE_ASKS_TASK], SCHEDULE_ASKS_TASK)),
+  "webhook-failed": workBoard([WEBHOOK_FAILED_TASK], WEBHOOK_FAILED_TASK),
+  "webhook-retry": workBoard([WEBHOOK_RETRY_TASK], WEBHOOK_RETRY_TASK),
 } satisfies Record<
   (typeof states.states)[number]["id"],
   | WorkSheetStateProps

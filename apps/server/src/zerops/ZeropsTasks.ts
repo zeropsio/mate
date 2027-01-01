@@ -105,9 +105,11 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 
 import { askQuestion } from "@t3tools/shared/askWords";
 import type { TaskStopAckUp, TaskStopDown } from "@t3tools/shared/mateLink";
+import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { TASK_QUESTION_MARK, taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { isAgentWithoutSignInReady } from "@t3tools/shared/zeropsAgentAuth";
 
@@ -387,6 +389,8 @@ const failureOf = (run: {
     case "completed":
       return undefined;
     case "failed":
+      if (openCodeKeyRefused(end.reason)?.whose === "organization")
+        return "The organization's API key was refused.";
       return end.admission === undefined
         ? "The agent could not finish the run."
         : "The Mate could not start its agent.";
@@ -660,6 +664,8 @@ export interface TaskLink {
     message: MateTaskMessage,
     change?: TaskChange,
     take?: number,
+    /** The limits of now, which a Try again comes with: they stand in for the ones it was given. */
+    limits?: MateTaskLimits,
   ) => Effect.Effect<TaskMessageHeard>;
   /**
    * HQ's `task-stop` frame releases a person's take, withdraws a queued brief and has the Mate's
@@ -1211,11 +1217,12 @@ export const make = Effect.gen(function* () {
   /**
    * Starts a task, claiming a numbered one of HQ first. One this Mate already claimed is started
    * again for the follow-up `askedBy`, under ids of its own: the engine answers an id it refused
-   * once with the same refusal for good. The link may interrupt it, a stop having come: only while
+   * once with the same refusal for good. `raised`: `task` brings the limits of now, which alone
+   * judge it. The link may interrupt it, a stop having come: only while
    * it waits, and last just before its brief is sent, so a task stopped by then starts nothing. A
    * step on the working copies and the brief's Send with its record run whole.
    */
-  const start = (task: MateTask, number?: number, askedBy?: string) =>
+  const start = (task: MateTask, number?: number, askedBy?: string, raised = false) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(task.id);
       const kept = yield* ledger.entry(task.id);
@@ -1293,7 +1300,7 @@ export const make = Effect.gen(function* () {
       if (held !== undefined && kept !== undefined && (yield* ranIn(task.id, held))) {
         const { limits } = task;
         const reached =
-          kept.limitHit ??
+          (raised ? undefined : kept.limitHit) ??
           reachedLimit(
             task.id,
             { ...kept, limits },
@@ -1347,7 +1354,8 @@ export const make = Effect.gen(function* () {
       }
       // Its limits kept before its first run can start, so the run is held to them from the start.
       const { limits } = task;
-      yield* ledger.update(task.id, (entry) => {
+      yield* ledger.update(task.id, ({ limitHit: hit, ...kept }) => {
+        const entry = raised || hit === undefined ? kept : { ...kept, limitHit: hit };
         if (entry.take === number) return { ...entry, limits };
         const {
           take: _previous,
@@ -1434,7 +1442,9 @@ export const make = Effect.gen(function* () {
           current = task.id;
           yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
         }
-        yield* ledger.update(task.id, ({ unstarted: _started, ...kept }) => kept);
+        // A Try again's start keeps it until its answer is kept (`startUnstarted`).
+        if (askedBy?.startsWith(RETRY_MESSAGE) !== true)
+          yield* ledger.update(task.id, ({ unstarted: _started, ...kept }) => kept);
         if (number === undefined && again !== undefined)
           yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
         yield* Effect.logInfo("zerops tasks: a task was taken", { conversationId });
@@ -1531,7 +1541,12 @@ export const make = Effect.gen(function* () {
    * (`undefined`: the follow-up goes on to `hear`). Not started again, the message is refused with
    * the reason, so HQ offers Try again once more.
    */
-  const startUnstarted = (taskId: string, message: MateTaskMessage, number?: number) =>
+  const startUnstarted = (
+    taskId: string,
+    message: MateTaskMessage,
+    number?: number,
+    raised?: MateTaskLimits,
+  ) =>
     Effect.gen(function* () {
       const unstarted = (yield* ledger.entry(taskId))?.unstarted;
       if (number === undefined || unstarted?.take !== number) return undefined;
@@ -1539,8 +1554,15 @@ export const make = Effect.gen(function* () {
       const giving = { taskId, take: number, conversationId };
       const run =
         held && (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
-      // Its brief was recorded as the server died: it did start.
-      if (run !== undefined && takeOf(run.principal) === number) return undefined;
+      const retried = message.id.startsWith(RETRY_MESSAGE);
+      const started = ledger.update(taskId, ({ unstarted: _started, ...kept }) => kept);
+      // Its brief was recorded as the server died: it did start, which is a Try again's answer.
+      if (held !== undefined && run !== undefined && takeOf(run.principal) === number) {
+        if (retried) yield* keepAnswer(giving, message.id, { seq: held.seq });
+        yield* started;
+        if (!retried) return undefined;
+        return Option.fromUndefinedOr(yield* reportFor(taskId, held));
+      }
       const failed = (detail: string | undefined) =>
         Effect.map(ledger.entry(taskId), (entry) => {
           const report = { taskId, take: number, state: "failed" as const };
@@ -1554,7 +1576,12 @@ export const make = Effect.gen(function* () {
       if (heard?.some(({ id, take }) => id === message.id && take === number))
         return yield* failed(unstarted.detail);
       if (held !== undefined && anotherTaskAt(taskId, held)) return "after another task" as const;
-      const result = yield* start(unstarted.task, number, message.id);
+      const result = yield* start(
+        raised === undefined ? unstarted.task : { ...unstarted.task, limits: raised },
+        number,
+        message.id,
+        raised !== undefined,
+      );
       if (result === "over" || Option.isNone(result))
         return yield* new DeliveryUnrecorded({
           conversationId,
@@ -1569,9 +1596,10 @@ export const make = Effect.gen(function* () {
         yield* keepAnswer(giving, message.id, { refused: true });
         return yield* failed(detail);
       }
-      if (!message.id.startsWith(RETRY_MESSAGE)) return undefined;
+      if (!retried) return undefined;
       const now = yield* engine.conversation(conversationId);
       yield* keepAnswer(giving, message.id, { seq: now?.seq ?? 0 });
+      yield* started;
       return Option.some<MateTaskReport>({ ...result.value, take: number });
     });
 
@@ -1583,9 +1611,16 @@ export const make = Effect.gen(function* () {
    * starts as its own run. A task people stopped, or past its limits, starts nothing; how it stands
    * is said. What became of it is kept by its id before the frame is answered (`answersOf`).
    */
-  const hear = (taskId: string, message: MateTaskMessage, change?: TaskChange, number?: number) =>
+  const hear = (
+    taskId: string,
+    message: MateTaskMessage,
+    change?: TaskChange,
+    number?: number,
+    limits?: MateTaskLimits,
+  ) =>
     Effect.gen(function* () {
-      const began = yield* startUnstarted(taskId, message, number);
+      const raised = message.id.startsWith(RETRY_MESSAGE) ? limits : undefined;
+      const began = yield* startUnstarted(taskId, message, number, raised);
       if (began !== undefined) return began;
       const { conversationId, held } = yield* placeOf(taskId);
       const entry = yield* ledger.entry(taskId);
@@ -1602,6 +1637,15 @@ export const make = Effect.gen(function* () {
             conversationId,
             message: "its assignment has not started",
           });
+        // Nothing of the task is here to try again: HQ holds its work item until it hears so.
+        if (run === undefined && number !== undefined && message.id.startsWith(RETRY_MESSAGE))
+          return Option.some<MateTaskReport>({
+            taskId,
+            take: number,
+            state: "failed",
+            detail: "It has nothing left of this task to go on with.",
+            messages: [{ id: message.id, outcome: "refused" }],
+          });
         // Not a task this Mate took: nothing to steer.
         return Option.none<MateTaskReport>();
       }
@@ -1617,22 +1661,28 @@ export const make = Effect.gen(function* () {
       let asItWas: string | undefined;
       let onItsChange = false;
       if (known !== true && entry?.stopped === undefined && !droppedIn(entry)) {
+        const given = raised === undefined ? {} : { limits: raised };
         const reached =
-          entry?.limitHit ??
+          (raised === undefined ? entry?.limitHit : undefined) ??
           reachedLimit(
             taskId,
-            entry,
+            entry && { ...entry, ...given },
             held,
             yield* Clock.currentTimeMillis,
             inFlightOf(taskId, entry, "now"),
           ).reached;
         if (reached !== undefined) {
-          yield* ledger.update(taskId, (kept) => ({ ...kept, limitHit: reached }));
+          yield* ledger.update(taskId, (kept) => ({ ...kept, ...given, limitHit: reached }));
           yield* became({ refused: true });
         } else if (anotherTaskAt(taskId, held)) {
           return "after another task" as const;
         } else {
           const words = followUpOf(message);
+          if (raised !== undefined)
+            yield* ledger.update(taskId, (kept) => ({
+              ...Struct.omit(kept, ["limitHit"]),
+              ...given,
+            }));
           // Another task was worked since: the agent's session starts afresh for this one, so it
           // hears the task's brief again with the words.
           const brief =
@@ -1829,8 +1879,8 @@ export const make = Effect.gen(function* () {
           }),
         receiveTaken: taken.receive,
         letGoEnded: taken.letGoEnded,
-        message: (taskId, message, change, number) =>
-          hear(taskId, message, change, number).pipe(
+        message: (taskId, message, change, number, limits) =>
+          hear(taskId, message, change, number, limits).pipe(
             Effect.flatMap((heard): Effect.Effect<TaskMessageHeard> =>
               heard === "after another task"
                 ? Effect.succeed({

@@ -2,6 +2,7 @@ import type { MediaProvider } from "@t3tools/contracts";
 import { HqMadeUsage } from "@t3tools/shared/hqMade";
 import type { HqMediaKeyChange, HqMediaKeyRequest } from "@t3tools/shared/hqMediaKeys";
 import { hqRequest } from "./request.ts";
+import { HQ_PINS_NUMBER } from "@t3tools/shared/hqWire";
 import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
@@ -89,7 +90,7 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  * @module hq/client
  */
 import {
-  type AcceptChangePin,
+  type ChangeAccept,
   AcceptChangeReceipt,
   SendBackReceipt,
   type SendBackNote,
@@ -101,20 +102,17 @@ import {
   type ChangeDetailQuery,
   type ChangeMetadataQuery,
   type ChangePressRequest,
-  type ChangeVersionPin,
-  type RebuildChangePin,
-  type CloseChangePin,
+  type ChangeRebuild,
+  type ChangeDrop,
   CloseChangeReceipt,
   HqChange,
   type HqRun,
   type ChangeLink,
-  type MergeChangePin,
-  type MergeAskPin,
   MergeAsksReceipt,
-  type MergeRecipientsPin,
+  type ChangeAsk,
   MergeVersionReceipt,
   RebuildChangeReceipt,
-  type StopBuildPin,
+  type ChangeStop,
   Sha,
   StopBuildReceipt,
 } from "@t3tools/shared/hqChanges";
@@ -180,12 +178,15 @@ import {
   HqBellMatesView,
   HqBellView,
   type HqBellDeviceRequest,
-  HqPlanAnswer,
+  HqPlanPut,
+  HqScheduleMade,
+  HqTaskPut,
   HqTaskAnswer,
   type HqEditTaskRequest,
   type HqPlanTasksRequest,
   type HqPutTaskRequest,
-  type HqTakeTaskRequest,
+  HqTaskPressed,
+  type HqTaskPressRequests,
   type HqTaskMessageRequest,
   HqSlackChannels,
   HqSlackView,
@@ -887,6 +888,10 @@ export class HqError extends Error {
   readonly code: string;
   /** HQ's reason code beside it, where it named one (`tag_taken`, `change_not_open`, …). */
   readonly reason: string | undefined;
+  /** Who holds the task now, by user id (`take_over`). */
+  readonly taker: string | undefined;
+  /** Where the task went, as HQ stores it (`task_not_taken`). */
+  readonly state: string | undefined;
   readonly box: string | undefined;
   readonly status: number | undefined;
   readonly problems: ReadonlyArray<HqProblem> | undefined;
@@ -901,6 +906,8 @@ export class HqError extends Error {
     readonly kind: HqError["kind"];
     readonly code: string;
     readonly reason?: string | undefined;
+    readonly taker?: string | undefined;
+    readonly state?: string | undefined;
     readonly box?: string | undefined;
     readonly status?: number | undefined;
     readonly message: string;
@@ -915,6 +922,8 @@ export class HqError extends Error {
     this.kind = input.kind;
     this.code = input.code;
     this.reason = input.reason;
+    this.taker = input.taker;
+    this.state = input.state;
     this.box = input.box;
     this.status = input.status;
     this.problems = input.problems;
@@ -1423,7 +1432,10 @@ export interface HqApi {
   readonly withdrawArtifact: (appId: string, artifactId: string) => Promise<void>;
   /** An application's schedules (`GET /api/apps/:appId/schedules`). */
   readonly schedules: (appId: string) => Promise<ReadonlyArray<HqScheduleView>>;
-  readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
+  readonly makeSchedule: (
+    appId: string,
+    request: HqScheduleRequest & { readonly requestId: string },
+  ) => Promise<Partial<HqWriteCommit>>;
   readonly adoptSchedule: (
     appId: string,
     scheduleId: string,
@@ -1447,61 +1459,53 @@ export interface HqApi {
   ) => Promise<HqAppTask | null>;
   /** Stops one of them (`POST /api/apps/:appId/tasks/:taskId/stop`). */
   readonly stopAppTask: (appId: string, taskId: string) => Promise<void>;
-  /** A person's Put on board from a conversation (`POST /api/apps/:appId/tasks`): the task queued. */
-  readonly putAppTask: (appId: string, request: HqPutTaskRequest) => Promise<HqAppTask>;
+  /** A person's Put on board (`POST /api/apps/:appId/tasks`): the task its card stands for. */
+  readonly putAppTask: (
+    appId: string,
+    request: HqPutTaskRequest & { readonly pressId: string },
+  ) => Promise<HqTaskPut & Partial<HqWriteCommit>>;
   /**
    * A picture for a brief the person is about to put (`POST /api/apps/:appId/tasks/attachments`,
    * its bytes with their type): where HQ keeps it, for the brief to name (`taskPictureMarkdown`).
    */
   readonly putTaskPicture: (appId: string, picture: Blob) => Promise<TaskPicture>;
   /**
-   * A person's plan from a conversation, all or nothing (`POST /api/apps/:appId/tasks/plan`): its
-   * tasks as HQ put them, in the plan's order.
+   * A person's plan from a conversation, all or nothing (`POST /api/apps/:appId/tasks/plan`): the
+   * tasks its card stands for, in the plan's order.
    */
   readonly planAppTasks: (
     appId: string,
-    request: HqPlanTasksRequest,
-  ) => Promise<ReadonlyArray<HqAppTask>>;
+    request: HqPlanTasksRequest & { readonly pressId: string },
+  ) => Promise<HqPlanPut & Partial<HqWriteCommit>>;
   /** One of a held task's needs dropped (`POST …/tasks/:taskId/needs/:neededId/drop`). */
-  readonly dropAppTaskNeed: (appId: string, taskId: string, neededId: string) => Promise<HqAppTask>;
+  readonly dropAppTaskNeed: (
+    appId: string,
+    taskId: string,
+    neededId: string,
+    request: { readonly requestId: string; readonly wordsMark: string },
+  ) => Promise<Partial<HqWriteCommit>>;
   /** A person's put's title or brief changed while no Mate works on it (`PATCH …/tasks/:taskId`). */
   readonly editAppTask: (
     appId: string,
     taskId: string,
-    request: HqEditTaskRequest,
-  ) => Promise<HqAppTask>;
-  /** A queued task taken for one of the person's own Mates (`POST …/tasks/:taskId/take`). */
-  readonly takeAppTask: (
+    request: HqEditTaskRequest & { readonly requestId: string },
+  ) => Promise<Partial<HqWriteCommit>>;
+  /**
+   * A person's numbered press on a task (`POST …/tasks/:taskId/<verb>`): Take, Release, Mark done,
+   * Try again, Accept or Dismiss. HQ keeps its answer under the request id.
+   */
+  readonly pressAppTask: <Verb extends keyof HqTaskPressRequests>(
     appId: string,
     taskId: string,
-    request: HqTakeTaskRequest,
-  ) => Promise<HqAppTask>;
-  /** A taken task given back to the queue (`POST …/tasks/:taskId/release`). */
-  readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
-  /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
-  readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
-  /**
-   * A task held for approval accepted by an Owner or Admin (`POST …/tasks/:taskId/approve`):
-   * queued, or refused `ask_changed` where its words are no longer those `wordsMark` marks.
-   */
-  readonly approveAppTask: (
-    appId: string,
-    taskId: string,
-    wordsMark?: string,
-  ) => Promise<HqAppTask>;
-  /** A task held for approval dismissed by an Owner or Admin (`POST …/tasks/:taskId/dismiss`): stopped. */
-  readonly dismissAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
-  /**
-   * A failed standalone task's Mate asked by its putter to try it again (`POST
-   * …/tasks/:taskId/retry`): HQ keeps the retry and answers with nothing more.
-   */
-  readonly retryAppTask: (appId: string, taskId: string) => Promise<void>;
+    verb: Verb,
+    request: HqTaskPressRequests[Verb],
+  ) => Promise<Partial<HqWriteCommit>>;
   /** Sends the putter's task message to the automated Mate holding it (`POST …/messages`). */
   readonly messageAppTask: (
     appId: string,
     taskId: string,
     request: HqTaskMessageRequest,
-  ) => Promise<void>;
+  ) => Promise<Partial<HqWriteCommit>>;
   /** HQ's push key and the devices it rings for the person (`GET /api/me/bell`). */
   readonly bell: () => Promise<HqBellView>;
   /** Has HQ ring this device, seen now; its id (`PUT /api/me/bell/devices`). */
@@ -1634,13 +1638,10 @@ export interface HqApi {
   readonly setRepoCap: (appId: string, repo: string, capGiB: number) => Promise<HqRepoStorage>;
   /**
    * Who merges the application's changes (`PUT /api/apps/:appId/mergers`): the organization's Owner
-   * and Admins and these people, or — `null` — whoever may push. HQ's answer is the limit as it
-   * stands after; `null` where there is none.
+   * and Admins and these people, or — `null` — whoever may push, over the list the person began to
+   * edit (`seen`). HQ's answer is the limit as it stands after; `null` where there is none.
    */
-  readonly setMergers: (
-    appId: string,
-    people: ReadonlyArray<string> | null,
-  ) => Promise<HqMergers | null>;
+  readonly setMergers: (appId: string, request: HqMergersRequest) => Promise<HqMergers | null>;
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
   readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
@@ -1741,11 +1742,11 @@ export interface HqApi {
   ) => Promise<ChangeCommitsResponse>;
   readonly acceptRevision: (
     link: ChangeLink,
-    request: ChangePressRequest<AcceptChangePin>,
+    request: ChangePressRequest<ChangeAccept>,
   ) => Promise<CommittedAnswer<AcceptChangeReceipt>>;
   readonly stopAutomaticMerge: (
     link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
+    request: ChangePressRequest,
   ) => Promise<Partial<HqWriteCommit> | void>;
   readonly resumeDraftRule: (
     link: ChangeLink,
@@ -1753,11 +1754,11 @@ export interface HqApi {
   ) => Promise<Partial<HqWriteCommit> | void>;
   readonly stopPreviewBuild: (
     link: ChangeLink,
-    request: ChangePressRequest<StopBuildPin>,
+    request: ChangePressRequest<ChangeStop>,
   ) => Promise<CommittedAnswer<StopBuildReceipt>>;
   readonly rebuildVersion: (
     link: ChangeLink,
-    request: ChangePressRequest<RebuildChangePin>,
+    request: ChangePressRequest<ChangeRebuild>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
    * Wakes what a change's `open` is, its asleep previews or its Draft's asleep dev copies
@@ -1768,20 +1769,20 @@ export interface HqApi {
   readonly wakePreviews: (link: ChangeLink) => Promise<void>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
-    request: ChangePressRequest<MergeChangePin>,
+    variant: "code" | "setup",
+    request: ChangePressRequest,
   ) => Promise<CommittedAnswer<MergeVersionReceipt> | Asked<HqChange>>;
   readonly askVersionMerge: (
     link: ChangeLink,
-    request: ChangePressRequest<MergeRecipientsPin>,
+    request: ChangePressRequest<ChangeAsk>,
   ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
   readonly takeBackVersionMergeAsk: (
     link: ChangeLink,
-    request: ChangePressRequest<MergeChangePin>,
+    request: ChangePressRequest,
   ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
-  /** Not now, to the ask to merge made at `askedAt` of the person pressing. */
   readonly declineVersionMergeAsk: (
     link: ChangeLink,
-    request: ChangePressRequest<MergeAskPin>,
+    request: ChangePressRequest,
   ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
   /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
   readonly sendBack: (
@@ -1790,7 +1791,7 @@ export interface HqApi {
   ) => Promise<CommittedAnswer<SendBackReceipt>>;
   readonly closeReviewedChange: (
     link: ChangeLink,
-    request: ChangePressRequest<CloseChangePin>,
+    request: ChangePressRequest<ChangeDrop>,
   ) => Promise<CommittedAnswer<CloseChangeReceipt>>;
   /** A picture of a change or of a task's brief, read as the person (`hqPicturePath`). */
   readonly picture: (link: HqPictureLink, signal?: AbortSignal) => Promise<Blob>;
@@ -1975,6 +1976,7 @@ const decodeRefusal = Schema.decodeUnknownOption(HqRefusal);
 /** What a call asked, where HQ's refusal of it has words of its own. */
 interface CallAsk {
   readonly taskLimits: boolean;
+  readonly changeWrite: boolean;
   /** A Git target's setup (`/api/git-targets/…`). */
   readonly gitSetup: boolean;
   /** A change's merge (`POST …/changes/:n/merge`). */
@@ -1985,6 +1987,7 @@ const askOf = (url: string, init: RequestInit): CallAsk => {
   const path = new URL(url).pathname;
   return {
     taskLimits: path === "/api/org/task-limits" && (init.method ?? "GET") === "GET",
+    changeWrite: (init.method === "POST" || init.method === "DELETE") && path.includes("/changes/"),
     gitSetup: path.startsWith("/api/git-targets/"),
     merge: init.method === "POST" && /\/changes\/[^/]+\/[^/]+\/merge$/u.test(path),
   };
@@ -1993,7 +1996,7 @@ const askOf = (url: string, init: RequestInit): CallAsk => {
 async function errorOf(
   response: Response,
   write: boolean,
-  { gitSetup, merge, taskLimits }: CallAsk,
+  { gitSetup, merge, taskLimits, changeWrite }: CallAsk,
 ): Promise<HqError> {
   const silent = response.status >= 500 || response.status === 429;
   let text = "";
@@ -2067,6 +2070,8 @@ async function errorOf(
     kind: "refused",
     code,
     reason,
+    taker: refusal?.taker,
+    state: refusal?.state,
     problems,
     change,
     taskLimits:
@@ -2084,6 +2089,7 @@ async function errorOf(
         : undefined,
     status: response.status,
     message:
+      (changeWrite && refusal?.line?.trim() ? refusal.line : undefined) ??
       probeMessage ??
       githubSaid ??
       linkSaid ??
@@ -2135,6 +2141,7 @@ async function send(
   url: string,
   init: RequestInit,
   write = false,
+  wire?: number,
 ): Promise<HqAnswer> {
   const signal = init.signal ?? AbortSignal.timeout(write ? WRITE_TIMEOUT_MS : CALL_TIMEOUT_MS);
   const headers = new Headers(init.headers);
@@ -2145,12 +2152,15 @@ async function send(
   try {
     response = await fetch(
       url,
-      hqRequest({
-        ...init,
-        signal,
-        headers,
-        ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
-      }),
+      hqRequest(
+        {
+          ...init,
+          signal,
+          headers,
+          ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
+        },
+        wire,
+      ),
     );
   } catch (cause) {
     throw lostAnswer(write, cause);
@@ -2315,7 +2325,17 @@ const readAppTasks = decoded(
 );
 const readTasks = entriesOf("tasks", HqAppTask);
 const readTaskAnswer = decoded(HqTaskAnswer, "a task");
-const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
+const readTaskPressed = decodeChangeWrite(HqTaskPressed, "a task press");
+const readTaskPut = decodeChangeWrite(HqTaskPut, "a task's put");
+const readPlanPut = decodeChangeWrite(HqPlanPut, "a plan's put");
+const readScheduleMade = decodeChangeWrite(HqScheduleMade, "a schedule");
+/** What a numbered write did; a success without a readable receipt leaves its outcome unknown. */
+const receiptOf = <Answer>(read: (answer: HqAnswer) => Promise<Answer>, answer: HqAnswer) =>
+  read(answer).catch(() => {
+    throw uncertain();
+  });
+const onlyCommit = ({ committed }: Partial<HqWriteCommit>): Partial<HqWriteCommit> =>
+  committed === undefined ? {} : { committed };
 const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
 const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
@@ -2763,6 +2783,7 @@ export function makeHqApi(input: {
     write = false,
     browse = false,
     sessionPolicy: "normal" | "no-retry" | "existing-once" | "browser" = "normal",
+    wire?: number,
   ): Promise<HqAnswer> => {
     let renewed = false;
     for (;;) {
@@ -2788,7 +2809,13 @@ export function makeHqApi(input: {
         const headers = new Headers(init.headers);
         for (const [key, value] of Object.entries(auth)) headers.set(key, value);
         if ((write || browse) && input.isCurrent?.() === false) throw hqAccountChanged();
-        const response = await send(input.fetch, `${origin}${path}`, { ...init, headers }, write);
+        const response = await send(
+          input.fetch,
+          `${origin}${path}`,
+          { ...init, headers },
+          write,
+          wire,
+        );
         if (sessionPolicy !== "existing-once") accepted(held, token);
         else unproven.delete(held);
         return response;
@@ -2813,7 +2840,7 @@ export function makeHqApi(input: {
     }
   };
 
-  const changePress = async <Answer, Pin>(
+  const changePress = async <Answer, Body>(
     link: ChangeLink,
     action:
       | "accept"
@@ -2826,7 +2853,7 @@ export function makeHqApi(input: {
       | "merge-ask/not-now"
       | "send-back"
       | "close",
-    request: ChangePressRequest<Pin>,
+    request: ChangePressRequest<Body>,
     readReceipt: (answer: HqAnswer) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
   ): Promise<Answer> => keptPress(`${changePath(link)}/${action}`, request, readReceipt, method);
@@ -2843,6 +2870,7 @@ export function makeHqApi(input: {
       true,
       false,
       "no-retry",
+      "expectedHeads" in request ? HQ_PINS_NUMBER : undefined,
     );
     // A success status without a readable receipt leaves the press's outcome unknown.
     return readReceipt(response).catch(() => {
@@ -3544,8 +3572,8 @@ export function makeHqApi(input: {
     wakePreviews: async (link) => {
       await authorized(`${changePath(link)}/wake`, { method: "POST" }, true, false, "no-retry");
     },
-    mergeReviewedChange: (link, request) =>
-      "expectedVersion" in request
+    mergeReviewedChange: (link, variant, request) =>
+      variant === "code"
         ? changePress(
             link,
             "merge",
@@ -3813,7 +3841,8 @@ export function makeHqApi(input: {
       (await readWebhooks(await authorized(`/api/apps/${encodeURIComponent(appId)}/webhooks`)))
         .webhooks,
     makeWebhook: async (appId, request) =>
-      readWebhook(
+      receiptOf(
+        readWebhook,
         await authorized(
           `/api/apps/${encodeURIComponent(appId)}/webhooks`,
           {
@@ -3821,6 +3850,8 @@ export function makeHqApi(input: {
             body: JSON.stringify(request satisfies HqWebhookRequest),
           },
           true,
+          false,
+          "no-retry",
         ),
       ),
     deleteWebhook: async (appId, webhookId) => {
@@ -3864,14 +3895,16 @@ export function makeHqApi(input: {
       (await readSchedules(await authorized(`/api/apps/${encodeURIComponent(appId)}/schedules`)))
         .schedules,
     makeSchedule: async (appId, request) =>
-      readSchedule(
-        await authorized(
-          `/api/apps/${encodeURIComponent(appId)}/schedules`,
-          {
-            method: "POST",
-            body: JSON.stringify(request satisfies HqScheduleRequest),
-          },
-          true,
+      onlyCommit(
+        await receiptOf(
+          readScheduleMade,
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/schedules`,
+            { method: "POST", body: JSON.stringify(request satisfies HqScheduleRequest) },
+            true,
+            false,
+            "no-retry",
+          ),
         ),
       ),
     adoptSchedule: async (appId, scheduleId, basis) =>
@@ -3934,112 +3967,81 @@ export function makeHqApi(input: {
       if (named?.path !== kept.path || named.id !== kept.id) throw unreadable("a task's picture")();
       return named;
     },
-    putAppTask: async (appId, request) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks`,
-            { method: "POST", body: JSON.stringify(request satisfies HqPutTaskRequest) },
-            true,
-          ),
-        )
-      ).task,
-    planAppTasks: async (appId, request) =>
-      (
-        await readPlanAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/plan`,
-            { method: "POST", body: JSON.stringify(request satisfies HqPlanTasksRequest) },
-            true,
-          ),
-        )
-      ).tasks,
-    dropAppTaskNeed: async (appId, taskId, neededId) =>
-      (
-        await readTaskAnswer(
+    putAppTask: async (appId, request) => {
+      const put = await receiptOf(
+        readTaskPut,
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/tasks`,
+          { method: "POST", body: JSON.stringify(request satisfies HqPutTaskRequest) },
+          true,
+          false,
+          "no-retry",
+        ),
+      );
+      return { ...put.did, ...onlyCommit(put) };
+    },
+    planAppTasks: async (appId, request) => {
+      const put = await receiptOf(
+        readPlanPut,
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/tasks/plan`,
+          { method: "POST", body: JSON.stringify(request satisfies HqPlanTasksRequest) },
+          true,
+          false,
+          "no-retry",
+        ),
+      );
+      return { ...put.did, ...onlyCommit(put) };
+    },
+    dropAppTaskNeed: async (appId, taskId, neededId, request) =>
+      onlyCommit(
+        await receiptOf(
+          readTaskPressed,
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/needs/${encodeURIComponent(neededId)}/drop`,
-            { method: "POST", body: JSON.stringify({}) },
+            { method: "POST", body: JSON.stringify(request) },
             true,
+            false,
+            "no-retry",
           ),
-        )
-      ).task,
+        ),
+      ),
     editAppTask: async (appId, taskId, request) =>
-      (
-        await readTaskAnswer(
+      onlyCommit(
+        await receiptOf(
+          readTaskPressed,
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}`,
             { method: "PATCH", body: JSON.stringify(request satisfies HqEditTaskRequest) },
             true,
+            false,
+            "no-retry",
           ),
-        )
-      ).task,
-    takeAppTask: async (appId, taskId, request) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/take`,
-            { method: "POST", body: JSON.stringify(request satisfies HqTakeTaskRequest) },
-            true,
-          ),
-        )
-      ).task,
-    releaseAppTask: async (appId, taskId) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/release`,
-            { method: "POST", body: JSON.stringify({}) },
-            true,
-          ),
-        )
-      ).task,
-    doneAppTask: async (appId, taskId) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/done`,
-            { method: "POST", body: JSON.stringify({}) },
-            true,
-          ),
-        )
-      ).task,
-    approveAppTask: async (appId, taskId, wordsMark) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/approve`,
-            { method: "POST", body: JSON.stringify({ wordsMark }) },
-            true,
-          ),
-        )
-      ).task,
-    dismissAppTask: async (appId, taskId) =>
-      (
-        await readTaskAnswer(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/dismiss`,
-            { method: "POST", body: JSON.stringify({}) },
-            true,
-          ),
-        )
-      ).task,
-    retryAppTask: async (appId, taskId) => {
-      await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/retry`,
-        { method: "POST", body: JSON.stringify({}) },
-        true,
-      );
-    },
-    messageAppTask: async (appId, taskId, request) => {
-      await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/messages`,
-        { method: "POST", body: JSON.stringify(request satisfies HqTaskMessageRequest) },
+        ),
+      ),
+    pressAppTask: async (appId, taskId, verb, request) => {
+      const response = await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/${verb}`,
+        { method: "POST", body: JSON.stringify(request) },
         true,
         false,
         "no-retry",
       );
+      return onlyCommit(await receiptOf(readTaskPressed, response));
     },
+    messageAppTask: async (appId, taskId, request) =>
+      onlyCommit(
+        await receiptOf(
+          readTaskPressed,
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/messages`,
+            { method: "POST", body: JSON.stringify(request satisfies HqTaskMessageRequest) },
+            true,
+            false,
+            "no-retry",
+          ),
+        ),
+      ),
     bell: async () => readBell(await authorized("/api/me/bell")),
     keepBellDevice: async (request) =>
       (
@@ -4296,12 +4298,12 @@ export function makeHqApi(input: {
         throw uncertain();
       }
     },
-    setMergers: async (appId, people) => {
+    setMergers: async (appId, request) => {
       const response = await authorized(
         `/api/apps/${encodeURIComponent(appId)}/mergers`,
         {
           method: "PUT",
-          body: JSON.stringify({ people } satisfies HqMergersRequest),
+          body: JSON.stringify(request),
         },
         true,
       );

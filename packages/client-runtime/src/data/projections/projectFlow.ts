@@ -1,6 +1,5 @@
 /** One application's flow from keyed owner facts; reading it holds no app detail. */
 import { ProjectId } from "@t3tools/contracts";
-import { changePermission, madeByReader } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
 import { appRecipeOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
@@ -46,7 +45,6 @@ import {
   type ReleaseLive,
 } from "./projectFlowJoin.ts";
 import { sameValue } from "./equal.ts";
-import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 import type { HqAppContents, HqOperation, HqPlaceOperation } from "../../zerops/hq/index.ts";
@@ -89,7 +87,6 @@ export const projectSummary: Projection<
   { readonly orgId: string; readonly appId: string },
   {
     readonly contents: HqAppContents | undefined;
-    readonly changesRefused: boolean;
   }
 > = {
   name: "projectSummary",
@@ -99,14 +96,6 @@ export const projectSummary: Projection<
     const listed = read.members(hqStructuresScope(orgId)).ids.includes(appId);
     return {
       contents: listed && structure.kind === "known" ? structure.value.contents : undefined,
-      changesRefused:
-        listed &&
-        structure.kind === "known" &&
-        decided(livePermissionFacts(read, orgId), structure.value.projectIds ?? [], (live) => {
-          const projectIds = structure.value.projectIds ?? [];
-          const creator = madeByReader(live, { projectIds, listed });
-          return changePermission(live, "read_change", projectIds, null, creator);
-        })?.allow === false,
     };
   },
   equals: sameValue,

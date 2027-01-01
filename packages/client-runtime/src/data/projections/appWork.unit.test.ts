@@ -1,3 +1,4 @@
+import { standingLiterals } from "../../zerops/standingLiterals.ts";
 import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
@@ -34,7 +35,7 @@ import { appWork, appWorkRows, namedWork } from "./appWork.ts";
 import { openDrafts } from "./work/index.ts";
 import { projectRelease, releaseOffers } from "./project/index.ts";
 import { hqChangeMetadata, UNREAD_REVIEW } from "./hqChangeMetadata.ts";
-import { KIT_CHANGE } from "./work/__fixtures__/changeSheet.ts";
+import { KIT_CHANGE, KIT_VERSIONS, kitAccepted } from "./work/__fixtures__/changeSheet.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -382,7 +383,7 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const standing = row.standing ?? undefined; → const standing = row.detail?.standing;
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const standing = row.standing ?? evidence?.standing; → const standing = detail?.standing;
 it("PJ210: Checked Work waiting on checks classifies from its own standing before detail arrives", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
@@ -395,7 +396,7 @@ it("PJ210: Checked Work waiting on checks classifies from its own standing befor
   ]);
   const checked = projected(store).rows.get(key(1))!;
   expect(workStep(checked, { mateName: "Wren", person: () => undefined })).toMatchObject({
-    cell: "C6",
+    word: "merge waits",
     waits: false,
   });
 });
@@ -920,6 +921,7 @@ it("PJ-CHANGENEWER: A change read ahead of the application's detail stands as th
   const change = (updatedAt: string, title = "Export invoices") =>
     ({
       ...KIT_CHANGE,
+      acceptedVersion: kitAccepted(KIT_VERSIONS[2]!, ""),
       appId,
       number: 9,
       title,
@@ -927,7 +929,6 @@ it("PJ-CHANGENEWER: A change read ahead of the application's detail stands as th
       may: updatedAt === before ? ["review"] : ["review", "merge"],
     }) satisfies HqChange;
   const owner = changeReadOwner({ link: { appId, number: 9 } });
-  const metadataScope = changeMetadataScope(ORG, owner);
   const detailScope = hqAppDetailScope(ORG, appId);
   let revision = 0;
   const list = (value: HqChange) => {
@@ -956,25 +957,33 @@ it("PJ-CHANGENEWER: A change read ahead of the application's detail stands as th
       : read.kind;
   };
   list(change(before));
-  start(store, metadataScope);
-  store.dispatch({
-    kind: "baseline-commit",
-    scope: metadataScope,
-    generation: readsOfState(store.state()).stream(metadataScope).generation,
-    via: "hq-stream",
-    members: [changeReadId(ORG, owner)],
-    rows: [
-      {
-        family: "hqChangeMetadata",
-        id: changeReadId(ORG, owner),
-        revision: { kind: "hq", incarnation: "test", revision: 1 },
-        value: { change: change(passed), review: UNREAD_REVIEW },
-      },
-    ],
-  });
+  const selected = changeReadOwner({ link: { appId, number: 9 }, snapshot: { version: 1 } });
+  for (const key of [owner, selected]) {
+    const scope = changeMetadataScope(ORG, key);
+    const id = changeReadId(ORG, key);
+    start(store, scope);
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: readsOfState(store.state()).stream(scope).generation,
+      via: "hq-stream",
+      members: [id],
+      rows: [
+        {
+          family: "hqChangeMetadata",
+          id,
+          revision: { kind: "hq", incarnation: "test", revision: 1 },
+          value: { change: change(passed), review: UNREAD_REVIEW },
+        },
+      ],
+    });
+  }
   expect(shown()).toEqual({ may: ["review", "merge"], title: "Export invoices" });
   list(change(passed, "Export all invoices"));
   expect(shown()).toEqual({ may: ["review", "merge"], title: "Export all invoices" });
+  expect(
+    hqChangeMetadata.derive(readsOfState(store.state()), { orgId: ORG, owner: selected }),
+  ).toMatchObject({ kind: "read", detail: { change: { title: "Export invoices" } } });
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | ? stepStanding({ ...step, state }) → ? stepStanding({ ...step, state: "making" })
@@ -1003,10 +1012,7 @@ it("PJ302: Each open Draft HQ lists stands as its work card stands it, from its 
       closedAt: null,
       updatedAt: time,
       comments: 0,
-      standing: { draft: null, change: null },
-      may: [],
-      asks: false,
-      open: null,
+      ...(number === 1 ? standingLiterals.ready : standingLiterals.mergeableAuthor),
     }) satisfies HqChange;
   const detailScope = hqAppDetailScope(ORG, appId);
   start(store, detailScope);

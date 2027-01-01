@@ -64,11 +64,10 @@ it("CDS-SENDBACKOVER: A change that moved on or was sent back already says nothi
   expect(said).toEqual([undefined, undefined]);
 });
 
-// witness: apps/web/src/zerops/sendBack.ts | link.number, heads, expectedText → link.number, heads
+// witness: apps/web/src/zerops/sendBack.ts | link.number, basis] → link.number]
 it("CDS-SENDBACKNOTE: Reopening Send back restores the note for that change and revision until cancelled or sent; breaks: leaving the review loses the note or shows it on another revision", () => {
   const link = { appId: "app-1", number: 7 };
-  const expectedHeads = { web: "a".repeat(40), api: "b".repeat(40) };
-  const write = { kind: "send-back-draft" as const, link, expectedHeads, expectedText: "v1" };
+  const write = { kind: "send-back-draft" as const, link, basis: "1.one" };
   const key = (revision = write, org = "org-1") =>
     sendBackNoteKey({ press: "send-back", write: revision }, org)!;
   const text = "  Keep the heading.\n";
@@ -77,13 +76,11 @@ it("CDS-SENDBACKNOTE: Reopening Send back restores the note for that change and 
   for (const other of [
     key(write, "org-2"),
     key({ ...write, link: { ...link, number: 8 } }),
-    key({ ...write, expectedHeads: { ...expectedHeads, web: "c".repeat(40) } }),
-    key({ ...write, expectedText: "v2" }),
+    key({ ...write, basis: "1.two" }),
   ]) {
     expect(notes.get(other)).toBeUndefined();
   }
-  const { web, api } = expectedHeads;
-  expect(notes.get(key({ ...write, expectedHeads: { api, web } }))?.text).toBe(text);
+  expect(notes.get(key({ ...write }))?.text).toBe(text);
   const send = () =>
     sendBackAnswer({ press: "send-back", write: { ...write, note: text.trim() } }, "org-1")!;
   send()(refused("forbidden"));
@@ -103,11 +100,11 @@ it("CDS-SENDBACKNOTE: Reopening Send back restores the note for that change and 
 // witness: apps/web/src/zerops/sendBack.ts |   if (write.kind !== "send-back-draft") return undefined; →
 it("CDS-SENDBACKOF: What a message keeps of the offer is the Send back of the revision on screen, and of nothing else; breaks: another act of the change goes with the person's words", () => {
   const link = { appId: "app-1", number: 7 };
-  const pin = { expectedHeads: { web: "a".repeat(40) }, expectedText: "text-1" };
+  const pin = { basis: "original" };
   const back = { press: "send-back", write: { kind: "send-back-draft", link, ...pin } } as const;
   expect(sendBackOf(back, "org-1")).toEqual({ ...back.write, orgId: "org-1" });
   expect(sendBackOf(back, null)).toBeUndefined();
-  const drop = { press: "drop", write: { kind: "close-reviewed-change", link, ...pin } } as const;
+  const drop = { press: "not-now", write: { kind: "stop-automatic-merge", link, ...pin } } as const;
   expect(sendBackOf(drop, "org-1")).toBeUndefined();
 });
 

@@ -14,6 +14,8 @@
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
+import { changeUsesClock } from "./changeWords.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
 import { flowStandingLine, markedLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
@@ -148,9 +150,10 @@ export function gitOverviewGroups(
   ]
     .sort((a, b) => byName(a.name, b.name))
     .map((app) => {
-      const standing: CodeStanding = asked.has(app.appId)
-        ? { kind: "asked" }
-        : standingOf(app.appId);
+      const told = standingOf(app.appId);
+      // A deletion HQ took outranks the question it closes.
+      const standing: CodeStanding =
+        told.kind !== "deleting" && asked.has(app.appId) ? { kind: "asked" } : told;
       const setup = app.repositories.find((repository) => repository.name === "group");
       const repositories = app.repositories.filter((repository) => repository.name !== "group");
       const size = app.listed
@@ -252,12 +255,21 @@ export function gitOverviewView(
 export function gitChangesStatus(
   changes: ReadonlyArray<GitOverviewChange>,
   marks: Readonly<Record<string, Parameters<typeof markedLine>[1]>>,
+  now?: number,
 ) {
   if (changes.length === 0) return undefined;
-  const open = changes.map(({ pull, standing }) => ({
-    standing:
-      standing === undefined ? undefined : markedLine(standing, marks[changeWorkKey(pull.number)]),
-  }));
+  const open = changes.map(({ pull, standing: told }) => {
+    const standing =
+      now !== undefined && changeUsesClock(pull)
+        ? flowStandingLine(pull, { ...unnamedStandingReader, now })
+        : told;
+    return {
+      standing:
+        standing === undefined
+          ? undefined
+          : markedLine(standing, marks[changeWorkKey(pull.number)]),
+    };
+  });
   const counts = new Map<string, number>();
   for (const { standing } of open) {
     const word = standing?.words;

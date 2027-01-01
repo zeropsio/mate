@@ -501,7 +501,7 @@ it("AK-NODEADPRESS: A new or a standing crew that cannot start says why and draw
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused"; →   const heldBack = run === null || run.phase === "proposed";
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const unstarted = run === null || run.phase === "proposed" || run.phase === "refused"; →   const unstarted = run === null || run.phase === "proposed";
 it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's refusal on the task's card with one press, Ask the Mate to ship it, on a crew ask's offer and on a crew run's refused start alike; another refusal keeps Start again; breaks: the card offers Start again into the same refusal, or says it only as text with no way on", () => {
   const words =
     "The crew's last work isn't in a Draft yet (Pax's copy holds Catalogue grid). Ask your Mate to ship it, then start again.";
@@ -970,6 +970,40 @@ it("AK-NEEDSYOU: A crew task's card whose lead stopped short asks its reader to 
     [true, "Tell Lead what to do next", "Lead stopped without finishing the task."],
     [true, "failed", undefined],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (task === undefined || input.takenAgain === true) return seated; →   if (task === undefined) return seated;
+it("AK-TAKENAGAIN: A crew's card of a take its person gave back says how that take ended and has none of the task's presses; one nobody started, or that still waits its turn, says the task was taken again and starts nothing; breaks: an old card's Mark done or Start with acts on the task's new take", () => {
+  const task = {
+    done: true,
+    ways: [{ label: "Put back", way: { kind: "release" as const } }],
+  };
+  const offer = { ...DOCS_CREW, kind: "use" as const, held: null };
+  const read = (fields: Partial<CrewOnCardInput>) => {
+    const card = taskCard({ task, ...fields }, false);
+    return {
+      over: card?.over ?? null,
+      presses: card?.presses.length,
+      ways: card?.menu.filter(({ action }) => action.kind === "task").length,
+    };
+  };
+  const ended = { run: runOf({ state: "stopped" }, null) };
+  const its = read(ended);
+  expect(its.ways).toBeGreaterThan(0);
+  expect({
+    ended: read({ ...ended, takenAgain: true }),
+    offered: read({ run: null, proposal: offer, takenAgain: true }),
+    waiting: read({
+      run: null,
+      proposal: offer,
+      upNext: { crew: "Docs crew", behind: null, key: "card-a" },
+      takenAgain: true,
+    }),
+  }).toEqual({
+    ended: { over: its.over, presses: 0, ways: 0 },
+    offered: { over: "Taken again since", presses: 0, ways: 0 },
+    waiting: { over: "Taken again since", presses: 0, ways: 0 },
+  });
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   return workTitleOf(draft, work); →   return own;

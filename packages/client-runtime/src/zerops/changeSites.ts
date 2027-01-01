@@ -29,7 +29,8 @@ import type { Answers } from "./placeAddresses.ts";
 import { linkOffers, type LinkOffer } from "./linkOffers.ts";
 import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
-import { changeEnding, previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
+import { changeCheck } from "./work/checkWords.ts";
+import { changeOutcome } from "./work/workStep.ts";
 
 /**
  * How a part's run stands, as its mark draws it: serving, asleep (opening it wakes it), stopped
@@ -608,6 +609,7 @@ function buildTiles(
   running: boolean,
   runs: ReadonlyArray<HqRun> | undefined,
   order: PartOrder,
+  moving = false,
 ): ReadonlyArray<CardPart> {
   const placed = new Map<string, Seat>();
   const place = (name: string, part: string, changed: boolean) => {
@@ -636,7 +638,7 @@ function buildTiles(
         key: PLACE_WORDS.preview,
         name: PLACE_WORDS.preview,
         changed: true,
-        ...(running ? MARK.building : MARK.failed),
+        ...(running ? (moving ? MARK.building : OFF) : MARK.failed),
       },
     ];
   const standings = new Map(
@@ -648,7 +650,7 @@ function buildTiles(
   return inPartOrder([...placed.values()], order).map((tile) => {
     const standing = standings.get(tile.key);
     if (!running) return { ...tile, ...(standing?.mark === "failed" ? standing : OFF) };
-    return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) };
+    return kept.get(tile.name) ?? { ...tile, ...(standing ?? (moving ? { mark: "busy" } : OFF)) };
   });
 }
 
@@ -733,7 +735,7 @@ function offerSeats(
 export function changeCardLinks(
   change: Pick<
     HqChange,
-    "appId" | "mateProjectId" | "number" | "state" | "open" | "previewBuild"
+    "appId" | "mateProjectId" | "number" | "state" | "open" | "previewBuild" | "said"
   > & {
     readonly acceptedVersion?:
       | { readonly number: number; readonly try?: ReadonlyArray<HqTryItem> | undefined }
@@ -807,8 +809,9 @@ export function changeCardLinks(
       parts: inPartOrder(all, order),
     };
   })();
-  if (previewCheckRuns(change)) {
-    const parts = buildTiles(build, copy?.seats ?? [], true, runs, order);
+  const check = changeCheck(change);
+  if (check?.active) {
+    const parts = buildTiles(build, copy?.seats ?? [], true, runs, order, check.says.moving);
     const opensCopy = parts.some((part) => part.address !== undefined || part.start !== undefined);
     return {
       kind: "building",
@@ -823,11 +826,11 @@ export function changeCardLinks(
     place: "preview",
     parts: buildTiles(build, [], false, runs, order),
   });
-  if (previewFailureKept(change)) return failed();
+  if (check?.failure && change.said?.now.word.endsWith("failed-mate")) return failed();
   // Once HQ hands the Draft back, a copy with an address outranks the failed build; the failed
   // build, a copy with none.
   if (copy?.addressed === true) return { kind: "copy", place: copy.place, parts: copy.parts };
-  if (build?.state === "failed") return failed();
+  if (check?.failure) return failed();
   if (copy === undefined || copy.parts.length === 0) return NO_LINKS;
   return { kind: "copy", place: copy.place, parts: copy.parts };
 }
@@ -950,7 +953,7 @@ export type CopyFollow =
   | { readonly kind: "checking" | "failed" | "merged" | "closed" | "gone" };
 
 export function copyFollow(input: {
-  readonly change: Pick<HqChange, "open"> & Parameters<typeof changeEnding>[0];
+  readonly change: Pick<HqChange, "open"> & Parameters<typeof changeOutcome>[0];
   /** Its Mate's runs report. */
   readonly runs: ReadonlyArray<HqRun> | undefined;
   /** What its card and its sheet offer to open now (`changeCardLinks`). */
@@ -964,7 +967,7 @@ export function copyFollow(input: {
 }): CopyFollow {
   const { change, runs, links, part } = input;
   const ofPart = (run: HqRun) => part === undefined || run.part === part;
-  const ending = changeEnding(change);
+  const ending = changeOutcome(change);
   if (ending === "ended") return { kind: "closed" };
   if (ending === "merged") {
     const byPart = partOrder(input.order);

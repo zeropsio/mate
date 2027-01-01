@@ -6,6 +6,7 @@
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { BuilderTurn } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
+  crewAtWorkLastSaid,
   crewAtWorkNow,
   crewPulsePieces,
   snapshotCrewPulse,
@@ -242,14 +243,15 @@ function cardRuns(
 
 /**
  * Whether a crewmate is at its own piece: its turn runs, none does, or its Mate is not reached to
- * say so.
+ * say so; and whether it `works`, for words that stand while its Mate is not reached.
  */
 export function useBuilderTurn(
   environmentId: EnvironmentId | null,
   crewId: string,
   handle: string | null,
-): BuilderTurn {
+): { readonly turn: BuilderTurn; readonly works: boolean } {
   const read = useCrew(environmentId, crewId);
-  if (!read.current && read.relayed == null) return "unseen";
-  return handle !== null && crewAtWorkNow(read).has(handle) ? "runs" : "none";
+  const works = handle !== null && crewAtWorkLastSaid(read).has(handle);
+  if (!read.current && read.relayed == null) return { turn: "unseen", works };
+  return { turn: works ? "runs" : "none", works };
 }

@@ -116,6 +116,8 @@ export interface CrewCardPresses {
     readonly label: string;
     readonly name: string;
     readonly press: () => void;
+    /** Put back waits for the Board to be read; the other presses go on. */
+    readonly waits?: boolean;
   } | null;
   /** *Ask <Mate> to fix it*, for a copy that could not be made. */
   readonly onFix: () => void;
@@ -655,7 +657,7 @@ function Line({
                   <Button
                     aria-label={presses.takesOff.name}
                     className={line.need === null ? "-me-2.5" : undefined}
-                    disabled={busy}
+                    disabled={busy || presses.takesOff.waits}
                     onClick={presses.takesOff.press}
                     size="sm"
                     variant="ghost"

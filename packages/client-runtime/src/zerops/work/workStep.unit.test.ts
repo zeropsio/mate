@@ -1,12 +1,9 @@
-import { workHold } from "./workCard.ts";
+import { handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
+import { offeredHold } from "./workCard.ts";
+import { listChangeWords } from "../changeWords.ts";
 import { pressRoute } from "./actPresses.ts";
 import { HqEnvironmentId } from "@t3tools/contracts";
-import {
-  CLASHES_WITH_MAIN,
-  HqDraftStanding,
-  type HqChange,
-  type HqChangeNext,
-} from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
@@ -20,16 +17,13 @@ import {
   standingLiterals,
 } from "../standingLiterals.ts";
 import {
-  changeWorkStep,
-  previewFailedRepo,
+  namedWorkRow,
   WORK_ASK_PRESSES,
   workNeedWord,
-  workStep,
+  workStep as readStep,
   type WorkStepRow,
 } from "./workStep.ts";
 import { reviewGithubRecovery } from "./changeSheetWords.ts";
-
-const decodeDraftStanding = Schema.decodeUnknownSync(HqDraftStanding);
 
 const reader = {
   mateName: "Wren",
@@ -74,6 +68,10 @@ type Expected = {
   readonly hint?: boolean;
   readonly explains?: string;
 };
+
+function workStep(row: WorkStepRow, who: Parameters<typeof readStep>[1]) {
+  return readStep(row, who);
+}
 
 function check(row: WorkStepRow, expected: Expected) {
   const step = workStep({ standing: row.detail?.standing, ...row }, reader);
@@ -126,7 +124,7 @@ it("WSA5: T2b offers Add a Mate when its reader can create one", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("T4", → return cell("D1",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("T4", → return cell("T5",
 it("WSA7: T4 keeps work being made in the holder’s composer", () => {
   check(task, { cell: "T4", composer: "row", primary: null, waits: false });
 });
@@ -151,7 +149,7 @@ it("WSA9: T6 opens a task this work needs when that task broke", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "T7", → "D6",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | "T7", → "T4",
 it("WSA10: T7 takes precedence over a Draft when its task failed", () => {
   check(
     { ...task, change: ref, detail: draft, ask: ask("retry"), failed: ["task"] },
@@ -184,15 +182,7 @@ it("WSA12: T9 provides links to the works that occupy its slots", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return watcher || (row.holderIsMine === false && !own && ask === undefined) → return watcher || (row.holderIsMine !== true && ask === undefined)
-it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
-  check(
-    { ...change, state: "making", detail: { ...draft, ...standingLiterals.working } },
-    { cell: "D1", menu: ["drop"], composer: "row" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | }).writes.map(writingPress); → }).writes.filter(({ write }) => write.kind !== "accept-revision" || (!revising && !row.busy?.includes("preview"))).map(writingPress);
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | }).writes.map(writingPress); → }).writes.filter(({ write }) => write.kind !== "accept-revision" || !row.busy?.includes("preview")).map(writingPress);
 it("WSA81: HQ's Accept offers stay available during Preview and while a revision is in progress", () => {
   const stale = {
     ...change,
@@ -202,8 +192,8 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
     standing: ready.standing,
   } as const;
   const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, reader);
-  expect(checking.cell).toBe("C1");
-  expect(checking.menu.map(({ id }) => id)).toEqual(["accept", "accept-merge", "drop"]);
+  expect(checking.primary?.id).toBe("accept");
+  expect(checking.menu.map(({ id }) => id)).toEqual(["accept-merge", "drop"]);
   check(
     {
       ...change,
@@ -211,353 +201,24 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
       ask: ask("accept"),
       detail: { ...ready, ...standingLiterals.newerWorkAuthor },
     },
-    { cell: "D3", composer: "row", waits: true, primary: "accept", menu: ["drop"] },
+    { cell: "change", composer: "row", waits: true, primary: "accept", menu: ["drop"] },
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts |     (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready") →     (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready") || standing?.draft?.kind === "ready"
-it("WSA-READYNOASK: A Work row's making with no ask over HQ's ready Draft is no revision at work: its step is HQ's ready one, never its Mate changing it; breaks: setup change #4, described and asked of nobody, reads Ellis is changing it with no turn running", () => {
-  const step = workStep(
-    { ...change, state: "making", ask: null, detail: ready, standing: ready.standing },
-    reader,
-  );
-  expect(step).toMatchObject({ cell: "D3", composer: "row", waits: false, readyDraft: true });
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D4" : "D3", → ? "D4" : "D4",
-it("WSA15: D3 keeps Accept first when HQ offers a separate merge", () => {
-  check(
-    { ...change, state: "making", detail: ready },
-    { cell: "D3", primary: "accept", secondary: "accept-merge", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D4" → ? "D3"
-it("WSA16: D4 puts the combined Accept and merge first when HQ does", () => {
-  check(
-    { ...change, state: "making", detail: { ...draft, ...standingLiterals.readyMergeFirst } },
-    { cell: "D4", primary: "accept-merge", secondary: "accept", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D6", { reason }, writesWith(recovery("preview"))); → return cell("D8", { reason }, writesWith(recovery("preview")));
-it("WSA18: D6 keeps repeating a failed check in the menu beside recovery", () => {
-  check(
-    {
-      ...change,
-      state: "making",
-      detail: { ...draft, ...standingLiterals.failed },
-      ask: ask("fix"),
-      failed: ["preview"],
-    },
-    { cell: "D6", primary: "recover", menu: ["accept", "drop"], waits: true },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |     !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined; →     !watcher && reader.canRecover === true ? workRecoveryPress({ kind: "fix", since: "" }, failure, mate) : undefined;
-it("WSA-MATEFIXES: A failed check its Mate still has to repair, which HQ asks nobody to fix, waits on nobody and offers no press to ask the Mate; breaks: the sheet offers Ask ‹Mate› to fix it while the Mate HQ told is already fixing it, and a press sends it the same request again", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...draft,
-        ...standingLiterals.failed,
-        next: { who: "mate", move: "describe" },
-      },
-      failed: ["preview"],
-    },
-    { cell: "D6", primary: null, menu: ["accept", "drop"], waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "D7", → "D6",
-it("WSA19: D7 offers the person Accept and lets the rule try again separately", () => {
-  check(
-    {
-      ...change,
-      state: "making",
-      detail: { ...draft, ...standingLiterals.ruleStoppedWithResume },
-      ask: ask("try-again"),
-    },
-    { cell: "D7", primary: "accept", secondary: "try-again", menu: ["drop"], waits: true },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D8", → return cell("D6",
-it("WSA20: D8 keeps a Draft blocked by its base out of the acceptance flow", () => {
-  check(
-    {
-      ...change,
-      state: "making",
-      detail: { ...draft, ...standingLiterals.blockedBaseNotAccepted },
-    },
-    { cell: "D8", primary: null, tone: "failed", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (!own && ask === undefined && writes.length === 0) { → if (!own && ask !== undefined && writes.length === 0) {
-it("WSA21: D9 shows a colleague’s Ready work without offering its writes", () => {
-  check(
-    {
-      ...change,
-      mine: false,
-      holderIsMine: false,
-      detail: { ...draft, ...standingLiterals.ready, may: [], asks: false },
-    },
-    { cell: "D9", primary: null, composer: "none", waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D10", → return cell("D1",
-it("WSA22: D10 keeps Accept away while a newer version is being made", () => {
-  check(
-    { ...change, state: "making", detail: { ...accepted, ...standingLiterals.newerWorkReader } },
-    { cell: "D10", primary: null, waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return { actor: changePastActor(detail?.draftBy, reader) ?? "someone" }; → return { actor: changePastActor(undefined, reader) ?? "someone" };
-it("WSA-PUSHER: A person's push to a Draft through HQ's Git names that person, not the Mate or the change's author", () => {
-  check(
-    {
-      ...change,
-      state: "making",
-      detail: {
-        ...accepted,
-        ...standingLiterals.newerWorkReader,
-        draftReason: "pushed_by_person",
-        draftBy: "ada",
-      },
-    },
-    { cell: "D11", primary: null, waits: false, explains: "Ada" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (reason !== "pushed_by_person") return {}; → if (reason !== "pushed_by_person") return undefined;
-it("WSA-OUTSIDE: A draft reason this client does not know reads as work from outside, never as the Mate's newer version", () => {
-  check(
-    {
-      ...change,
-      state: "making",
-      detail: { ...accepted, ...standingLiterals.newerWorkReader, draftReason: "moved_by_hq_core" },
-    },
-    { cell: "D11", primary: null, waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | goesOn === undefined ? "C1" : "C2" → goesOn === undefined ? "C2" : "C2"
-it("WSA23: C1 keeps Stop separate while the accepted version is checking", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...draft,
-        ...standingLiterals.acceptingBuilding,
-        previewBuild: acceptingPreviewBuild,
-      },
-      busy: ["preview"],
-    },
-    { cell: "C1", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | goesOn === undefined ? "C1" : "C2" → goesOn === undefined ? "C1" : "C1"
-it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...draft,
-        ...standingLiterals.acceptingThenMerges,
-        previewBuild: acceptingPreviewBuild,
-      },
-      busy: ["preview"],
-    },
-    { cell: "C2", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/standingTable.ts | if (acceptWish === "merge" || note === "then merges") return "merges"; → if (note !== undefined) return "merges";
-it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main runs as far as HQ says that Accept goes: a plain Accept's check, or one that then merges where its wish says so; breaks: the first clash HQ notes turns an Accept into Accept and merge, or an Accept and merge into a plain one", () => {
-  const standing = decodeDraftStanding({
-    kind: "accepting",
-    reason: "building",
-    note: "clashes with main",
-    repo: "web",
-  });
-  for (const [acceptWish, cell] of [
-    ["change", "C1"],
-    ["merge", "C2"],
-    ["live", "C2"],
-  ] as const)
-    check(
-      {
-        ...change,
-        detail: {
-          ...draft,
-          ...standingLiterals.acceptingBuilding,
-          acceptWish,
-          standing: { draft: standing, change: null },
-          previewBuild: acceptingPreviewBuild,
-        },
-        busy: ["preview"],
-      },
-      { cell, tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
-    );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | listWords(standingAsks.map( → listWords(standingAsks.slice(1).map(
-it("WSA26: C4 names everybody asked to merge it who hasn't answered, and never one who said not now; breaks: a change waits for somebody who already declined", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.mergeableAuthorHasAsked,
-        mergeAsks: [
-          { userId: "ada", by: "dana", at },
-          { userId: "sam", by: "dana", at, declinedAt: at },
-        ],
-      },
-    },
-    {
-      cell: "C4",
-      composer: "receipt",
-      primary: null,
-      menu: ["drop"],
-      explains: "Ada",
-    },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C4b", → return cell("C4",
-it("WSA27: C4b waits for somebody to be asked, its ask on the card alone; breaks: a change nobody was asked about is told apart from none who may ask", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.mergeableAuthorMayAsk,
-        mergeCandidates: ["ada", "sam"],
-      },
-    },
-    { cell: "C4b", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C5", → return cell("C3",
-it("WSA28: C5 puts Merge on the reader’s turn when they were asked", () => {
-  check(
-    {
-      ...change,
-      detail: { ...mergeable, mergeAsks: [{ userId: "dana", by: "ada", at }] },
-      ask: ask("merge"),
-    },
-    { cell: "C5", primary: "merge", menu: ["drop"], waits: true },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C6", → "C6b",
-it("WSA29: C6 keeps a GitHub check wait separate from a reader ask", () => {
-  check(
-    { ...change, detail: { ...accepted, ...standingLiterals.mergeWaitsChecks } },
-    { cell: "C6", menu: ["not-now", "drop"], tone: "busy", waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C6b", → "C6",
-it("WSA30: C6b opens the PR when an approving GitHub review is needed", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.mergeWaitsReview,
-        repos: accepted.repos.map((repo) => ({
-          ...repo,
-          pullRequest: { number: 11, url: address.url, state: "open" as const },
-        })),
-      },
-    },
-    { cell: "C6b", primary: "open-pr", tone: "quiet" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C6c", → "C6",
-it("WSA31: C6c opens the recorded base while it must merge first, also where the change holds the recipe beside its code; breaks: a change built on another one that changes the setup offers no way to what it waits for, or opens the setup's repository", () => {
-  const detail = {
-    ...accepted,
-    ...standingLiterals.mergeWaitsBase,
-    next: { move: "wait-base", who: null },
-    base: { number: 4, version: 1 },
-  } as const;
-  const setup = { ...accepted.repos[0]!, repo: "group" };
-  for (const repos of [accepted.repos, [setup, ...accepted.repos]]) {
-    const row = { ...change, detail: { ...detail, repos } };
-    check(row, { cell: "C6c", primary: "open-base" });
-    expect(workStep({ standing: row.detail.standing, ...row }, reader).primary?.action).toEqual({
-      kind: "open-base",
-      number: 4,
-    });
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (change?.kind === "sending") { → if (change?.kind === "conflict") {
-it("WSA32: C7 lets the reader distinguish sending from merging", () => {
-  check(
-    { ...change, detail: { ...accepted, ...standingLiterals.sendingBehind } },
-    { cell: "C7", menu: ["drop"], tone: "busy" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | githubTurn: githubTurn(evidence?.next), → githubTurn: "mate",
-it("WSA-GITHUBWORK: A change whose GitHub branch has commits its Mate lacks says who HQ gives them to: its Mate, the people named where that Mate is stopped, or its Mate once updated; breaks: the card tells a person to ask a Mate that is stopped", () => {
-  const next = (move: HqChangeNext | null) => ({
-    ...change,
-    detail: { ...accepted, ...standingLiterals.sendingDiverged, next: move },
-  });
-  const step = (move: HqChangeNext | null) => {
-    const row = next(move);
-    return workStep({ standing: row.detail.standing, ...row }, reader);
-  };
-  const said = (move: HqChangeNext | null) => step(move).explain;
-  expect(said({ who: "mate", move: "describe" })).toMatch(
-    /^Someone pushed to its branch on GitHub\. .+ brings that work in next, as a new version to accept\.$/u,
-  );
-  expect(said({ who: ["ada"], move: "review" })).toMatch(
-    /can’t bring that work in now\. Ada reviews it\.$/u,
-  );
-  expect(said({ who: "mergers", move: "review" })).toMatch(/now\. A merger reviews it\.$/u);
-  expect(said({ who: null, move: "wait-mate" })).toMatch(
-    /brings that work in after its update\.$/u,
-  );
-  expect(step({ who: "mate", move: "merge-main" }).cell).toBe("C8");
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | && evidence?.next?.move !== "accept") → && false)
-it("WSA-CLASHACCEPT: A ready Draft that clashes offers Accept first only while HQ asks for it, and keeps it in the menu otherwise; breaks: a person is asked to accept what cannot be merged", () => {
-  const draft = {
-    ...accepted,
-    ...standingLiterals.ready,
-    standing: {
-      ...standingLiterals.ready.standing,
-      draft: { kind: "ready" as const, note: CLASHES_WITH_MAIN, repo: "web" },
-    },
-    next: { who: ["someone-else"], move: "review" as const },
-  };
-  const step = workStep({ standing: draft.standing, ...change, detail: draft }, reader);
-  expect([step.cell, step.primary, step.menu.map(({ id }) => id)]).toEqual([
-    "D3",
-    undefined,
-    expect.arrayContaining(["accept"]),
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (unpublished !== undefined) →     if (unpublished === "never")
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | reading?.now.word === "github-refused" → false
 it("WSA-GITHUB-REFUSED: GitHub's refusal of the accepted version's push reads as GitHub refused it, in GitHub's own words, with Check again for the refused repository; breaks: the card says Mate is still putting it on GitHub while GitHub refused it and nothing will move", () => {
   const refused = {
     ...accepted,
     ...standingLiterals.sendingPending,
+    said: {
+      ...handOffers("drop"),
+      facts: { side: "change", repos: [accepted.repos[0]!.repo] },
+      now: {
+        ...standingLiterals.sendingPending.said.now,
+        word: "github-refused",
+        tone: "danger" as const,
+      },
+    },
     repos: accepted.repos.map((repo) => ({
       ...repo,
       mergeRoute: {
@@ -570,113 +231,39 @@ it("WSA-GITHUB-REFUSED: GitHub's refusal of the accepted version's push reads as
   check(
     { ...change, detail: refused },
     {
-      cell: "C7",
+      cell: "change",
       tone: "failed",
       primary: "check-github",
       menu: ["drop"],
-      explains: "“push declined due to repository rule violations”",
     },
   );
   const step = workStep({ standing: refused.standing, ...change, detail: refused }, reader);
   expect(step.primary?.action).toEqual({ kind: "check-github", repo: accepted.repos[0]?.repo });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C8", → "C3",
-it("WSA33: C8 reads a conflict HQ reports as its Mate bringing main in, with no press of the reader's for it; breaks: the card asks a person to press for a repair HQ already told the Mate to make", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.conflictAuthor,
-        may: ["review", "drop"],
-        next: { who: "mate", move: "merge-main" },
-      },
-    },
-    { cell: "C8", menu: ["drop"], tone: "busy" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C9", → "C8",
-it("WSA34: C9 keeps a refused merge eligible for Merge only when offered", () => {
-  check(
-    { ...change, detail: { ...accepted, ...standingLiterals.notMergedRefusedMerger } },
-    { cell: "C9", primary: "merge", menu: ["drop"], tone: "failed" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10", → return cell("D6",
-it("WSA35: C10 gives recovery the primary and keeps a repeat in the menu", () => {
-  check(
-    {
-      ...change,
-      detail: { ...accepted, ...standingLiterals.rebuildFailedAuthor },
-      ask: ask("fix"),
-    },
-    { cell: "C10", primary: "recover", menu: ["rebuild", "drop"], waits: true },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |       draft?.kind !== "accepting" →       draft?.kind !== "working"
-it("WSA-NEWER-ACCEPT: An Accepted version whose recheck failed stands at the newer revision's check while that revision is being accepted; breaks: the check just pressed is hidden behind the old version's \"No longer builds on main\" and its fix press", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.acceptingBuilding,
-        standing: {
-          draft: { kind: "accepting", reason: "building" },
-          change: { kind: "rebuild-failed" },
-        },
-      },
-      busy: ["preview"],
-    },
-    { cell: "C1", menu: ["drop"], tone: "busy" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10-not-yet", {}, writesWith(again)); → return cell("C10-not-yet", {}, writesWith(write("accept") ?? write("accept-merge")));
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | item.id === seat → item.id === "accept"
 it("WSA-MIGRATED: Rebuild is the primary action for an accepted version that predates Preview", () => {
   check(
     {
       ...change,
       detail: {
         ...accepted,
-        ...standingLiterals.rebuildFailedAuthor,
+        ...standingLiterals.rebuildFailedAcceptAgain,
+        said: {
+          ...standingLiterals.rebuildFailedAcceptAgain.said,
+          ...handOffers("rebuild", "drop"),
+          now: standingLiterals.rebuildFailedAcceptAgain.said.now,
+          facts: { side: "change" },
+        },
         previewBuild: cutoverPreviewBuild,
       },
       ask: ask("rebuild"),
     },
-    { cell: "C10-not-yet", primary: "rebuild", menu: ["drop"] },
+    { cell: "change", primary: "rebuild", menu: ["drop"] },
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10-unavailable", → return cell("C10",
-it("WSA36: C10-unavailable promotes the pinned rebuild when the build service did not answer", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.rebuildFailedAuthor,
-        previewBuild: { ...cutoverPreviewBuild, reason: "a stage did not answer" },
-      },
-      ask: ask("rebuild"),
-    },
-    { cell: "C10-unavailable", primary: "rebuild", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C11", { repo: reposToldApart(sideRepos(change), repos) }); → return cell("C1");
-it("WSA37: C11 keeps a merge already running free of a second Merge press", () => {
-  check(
-    { ...change, detail: { ...accepted, ...standingLiterals.mergingClaimed } },
-    { cell: "C11", tone: "busy", primary: null, waits: false },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C12", → "C3",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | "dropped", → "M1",
 it("WSA38: C12 keeps a receipt for work dropped on GitHub", () => {
   check(
     {
@@ -686,13 +273,8 @@ it("WSA38: C12 keeps a receipt for work dropped on GitHub", () => {
       detail: { ...accepted, ...standingLiterals.droppedOnGitHub, state: "closed" },
       ask: null,
     },
-    { cell: "C12", composer: "receipt", primary: null, menu: ["ask-mate-work"], waits: false },
+    { cell: "dropped", composer: "receipt", primary: null, menu: ["ask-mate-work"], waits: false },
   );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C13", → "C3",
-it("WSA39: C13 offers Reconnect only on the owning reader’s ask", () => {
-  check({ ...change, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect", waits: true });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M1", → return cell("M6",
@@ -765,7 +347,7 @@ const mergedVerdict = (fields: object) =>
 // witness: packages/shared/src/hqWorkVerdict.ts | failed: Schema.optionalKey(HqWorkFailures), → failures: Schema.optionalKey(HqWorkFailures),
 it("WSA157: A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage", () => {
   const work = mergedVerdict({ ask: ask("fix"), busy: [], failed: ["stage"] });
-  const step = changeWorkStep({ number: ref, state: "merged", work }, reader);
+  const step = workStep(namedWorkRow({ number: ref, state: "merged", work }), reader);
   expect({ cell: step.cell, primary: step.primary?.id, tone: step.tone }).toEqual({
     cell: "M2",
     primary: "recover",
@@ -776,7 +358,7 @@ it("WSA157: A merged change whose own Work record says its Stage deploy failed r
 // witness: packages/shared/src/hqWorkVerdict.ts | busy: Schema.optionalKey(HqWorkActivity), → running: Schema.optionalKey(HqWorkActivity),
 it("WSA158: A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys", () => {
   const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
-  const step = changeWorkStep({ number: ref, state: "merged", work }, reader);
+  const step = workStep(namedWorkRow({ number: ref, state: "merged", work }), reader);
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
@@ -784,7 +366,7 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
 it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
   const said = (goal: object, change: object = {}) => {
     const work = mergedVerdict({ ask: null, busy: [], failed: [], goal: { tag: null, ...goal } });
-    const step = changeWorkStep({ number: ref, state: "merged", work, ...change }, reader);
+    const step = workStep(namedWorkRow({ number: ref, state: "merged", work, ...change }), reader);
     return [step.cell, step.explain];
   };
   const stopped = (end: string, refusal?: string) =>
@@ -813,7 +395,7 @@ it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads 
   expect(stopped("a_new_end")).toEqual(["M20", "It didn’t go live."]);
   expect(said({ step: "releasing" })[0]).toBe("M15");
   const DESIGN = { title: `${DESIGN_CHANGE_TITLE}Checkout`, repos: [{ repo: RECIPE_REPO }] };
-  expect(said({ step: "stopped", end: "no_production" }, DESIGN)[0]).toBe("S5");
+  expect(said({ step: "stopped", end: "no_production" }, DESIGN)[0]).toBe("setup-merged");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | goal.refusal === "vault_unknown" → goal.refusal === "vault"
@@ -821,7 +403,7 @@ it("WSA-OLD-GOAL: A Merge and put live that stopped at values nobody read says s
   const said = (refusal: string) => {
     const goal = { step: "stopped", tag: null, end: "needs_review", refusal };
     const work = mergedVerdict({ ask: null, busy: [], failed: [], goal });
-    return changeWorkStep({ number: ref, state: "merged", work }, reader).explain;
+    return workStep(namedWorkRow({ number: ref, state: "merged", work }), reader).explain;
   };
   const review = "It didn’t go live by itself: its release waits for a person’s review.";
   expect(said("vault_unknown")).toBe(`${review} Mate couldn’t read Production’s values.`);
@@ -933,70 +515,32 @@ it("WSA70: HQ broken-need keeps a dependency failure distinct from a Mate questi
   check({ ...task, ask: ask("broken-need") }, { cell: "T6", waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask === "accept" || → false ||
-it("WSA71: HQ accept makes the ready work wait for the person", () => {
-  check({ ...change, state: "making", ask: ask("accept") }, { cell: "D3", waits: true });
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask === "accept-merge" || → false ||
-it("WSA72: HQ accept-merge stands as a Ready decision before its detail arrives", () => {
-  check({ ...change, state: "making", ask: ask("accept-merge") }, { cell: "D3", waits: true });
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | merge !== undefined || ask === "merge" || → merge !== undefined ||
-it("WSA73: HQ merge waits for the reader when the accepted detail has not arrived", () => {
-  check(
-    { ...change, ask: ask("merge") },
-    { cell: "C3", waits: true, explains: "the next release can take it live" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | (draft == null && failed.includes("preview")) → (draft == null && ask !== "review" && failed.includes("preview"))
-it("WSA75: HQ review keeps a failed Draft actionable with its reader’s ask", () => {
-  check(
-    { ...change, state: "making", ask: ask("review"), failed: ["preview"] },
-    { cell: "D6", waits: true, primary: null },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | draft?.kind === "rule-stopped" || ask === "try-again" → draft?.kind === "rule-stopped"
-it("WSA76: HQ try-again shows the stopped rule while a full detail is still arriving", () => {
-  check({ ...change, state: "making", ask: ask("try-again") }, { cell: "D7", waits: true });
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | !MERGE_ASK_PRESSES.has(action.press), → !MERGE_ASK_PRESSES.has(action.press) && action.press !== "rebuild",
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | action.press !== "ask" && action.press !== "take-back" → action.press !== "ask" && action.press !== "take-back" && action.press !== "rebuild"
 it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted version", () => {
   const detail = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
   expect(
     workStep({ ...change, detail, ask: ask("rebuild") }, reader).primary?.action,
   ).toMatchObject({
-    write: { kind: "rebuild-version", expectedVersion: detail.acceptedVersion!.number },
+    write: { kind: "rebuild-version", basis: "rebuild" },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const freeing = githubFreeMove(ask); → const freeing = githubFreeMove(ask ?? evidence?.next?.move);
-it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader", () => {
-  const detail = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
-  check({ ...change, detail, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect" });
-  check(
-    { ...change, detail, ask: null },
-    { cell: "C13", primary: null, waits: false, explains: "organisation owner or admin" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | canReconnect && move === "unarchive" → canReconnect && move === "disconnect"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | move === "unarchive" → false
 it("WSA-DISCONNECT: HQ's disconnect and unarchive moves give the reader it asks their own press on C13, Unarchive with Disconnect beside it, and anyone else none; breaks: a gone or archived repository's change offers Reconnect, which cannot free it", () => {
   const gone = { ...accepted, ...standingLiterals.blockedGitHubGone };
   const archived = { ...accepted, ...standingLiterals.blockedGitHubArchived };
   check(
     { ...change, detail: gone, ask: ask("disconnect") },
-    { cell: "C13", primary: "disconnect", waits: true },
+    { cell: "change", primary: "disconnect", waits: true },
   );
   check(
     { ...change, detail: archived, ask: ask("unarchive") },
-    { cell: "C13", primary: "unarchive", secondary: "disconnect", waits: true },
+    { cell: "change", primary: "unarchive", secondary: "disconnect", waits: true },
   );
-  check({ ...change, detail: archived, ask: null }, { cell: "C13", primary: null, waits: false });
+  check(
+    { ...change, detail: { ...archived, asks: false }, ask: null },
+    { cell: "change", primary: null, waits: false },
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | decision.tone !== "busy" && → true &&
@@ -1009,11 +553,10 @@ it("WSA80: An accepted run suppresses a lingering review ask while the check is 
   check(
     { ...change, detail, busy: ["preview"], ask: ask("review") },
     {
-      cell: "C1",
+      cell: "change",
       tone: "busy",
       waits: false,
-      secondary: "stop",
-      menu: ["drop"],
+      menu: ["stop", "drop"],
     },
   );
 });
@@ -1033,7 +576,7 @@ it("WSA146: Every Work ask a press of the work's own step answers says its need 
     press,
   });
   for (const { kind, row, press } of [
-    asked("fix", { ...change, detail: rebuildFailed }, "recover"),
+    asked("fix", { ...merged, failed: ["stage"] }, "recover"),
     asked("retry", { ...task, change: ref, detail: draft, failed: ["task"] }, "recover"),
     asked("answer", { ...task, taskStanding: { offers: ["answer"] } }, "answer"),
     asked(
@@ -1082,99 +625,6 @@ it("WSA146: Every Work ask a press of the work's own step answers says its need 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const several = repos.length > 1; → const several = false;
-it('WSA210: A change touching several repositories names, while it merges, the repository being merged, and where its Merge was refused, the repository that refused and those already in their main; a change of one repository names none; breaks: a person reads "Merging into main" while one repository waits behind another, or a refusal hides that some repositories already merged', () => {
-  const repos = [
-    { ...accepted.repos[0]!, repo: "api", mergedSha: "e".repeat(40) },
-    { ...accepted.repos[0]!, repo: "web" },
-  ];
-  const across = { ...accepted, repos };
-  const explained = (detail: HqChange) =>
-    workStep({ ...change, standing: detail.standing, detail }, reader).explain;
-  const merging = (detail: HqChange) =>
-    explained({
-      ...detail,
-      standing: { draft: null, change: { kind: "merging", reason: "claimed", repo: "web" } },
-    });
-  const refused = (detail: HqChange) =>
-    explained({
-      ...detail,
-      standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
-      mergeRefusal: { reason: "conflict", repo: "web" },
-    });
-  expect({
-    merging: merging(across),
-    one: merging(accepted),
-    refused: refused(across),
-    refusedOne: refused(accepted),
-  }).toEqual({
-    merging: "Merging web… You can close this.",
-    one: "Merging. You can close this.",
-    refused: "web didn’t merge. It conflicted with the merged code. api is already merged.",
-    refusedOne: "It conflicted with the merged code.",
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/mergeRefusal.ts | const notTriedIn = inState("not_run"); → const notTriedIn: string[] = [];
-it('WSA-MERGE-UNTRIED: A Merge across three repositories refused in the second names the one in main, the refused one, and the one it never tried, and one whose merge HQ has not learned is named as such; breaks: "web didn’t merge" reads as the whole change not merging while admin still waits untried', () => {
-  const repos = [
-    { ...accepted.repos[0]!, repo: "api", mergedSha: "e".repeat(40) },
-    { ...accepted.repos[0]!, repo: "web" },
-    { ...accepted.repos[0]!, repo: "admin" },
-  ];
-  const attempt = (states: ReadonlyArray<string>) => ({
-    id: "m1",
-    version: 1,
-    by: "u1",
-    state: "refused" as const,
-    repo: "web",
-    repos: ["api", "web", "admin"].map((repo, index) => ({
-      repo,
-      via: "hq" as const,
-      state: states[index] as "merged",
-    })),
-  });
-  const refused = (states: ReadonlyArray<string>) =>
-    workStep(
-      {
-        ...change,
-        standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
-        detail: {
-          ...accepted,
-          repos,
-          standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
-          mergeRefusal: { reason: "conflict", repo: "web" },
-          merge: attempt(states),
-        } as HqChange,
-      },
-      reader,
-    ).explain;
-  expect({
-    notTried: refused(["merged", "refused", "not_run"]),
-    unknown: refused(["merged", "refused", "unknown"]),
-  }).toEqual({
-    notTried:
-      "web didn’t merge. It conflicted with the merged code. api is already merged. admin wasn’t tried; the next Merge takes it.",
-    unknown:
-      "web didn’t merge. It conflicted with the merged code. api is already merged. Whether admin merged isn’t known yet.",
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const several = new Set(parts.map(({ repo }) => repo)).size > 1; → const several = parts.length > 0;
-it("WSA-FAILEDREPO: A change's failed check names the repository that did not pass where its Preview builds parts of several repositories, and none where it builds one repository's; breaks: a two-repository change says its check failed without saying where, or a one-repository Preview is named twice", () => {
-  const part = (name: string, outcome: "ok" | "failed") =>
-    ({ repo: name, part: name, setup: "dev", role: "changed", outcome }) as const;
-  const build = (parts: ReadonlyArray<ReturnType<typeof part>>) => ({
-    ...acceptingPreviewBuild,
-    state: "failed" as const,
-    parts,
-  });
-  expect([
-    previewFailedRepo(build([part("api", "ok"), part("web", "failed")])),
-    previewFailedRepo(build([part("web", "failed")])),
-  ]).toEqual(["web", undefined]);
-});
-
 const GITHUB_PR = {
   number: 25,
   url: "https://github.example/postcards/web/pull/25",
@@ -1185,53 +635,15 @@ const waitingOnGithub = (
   checks: "failing" | "pending" | "passing",
 ) => ({
   ...accepted,
+  said: {
+    ...standingLiterals.githubWaitReview.said,
+    facts: {
+      side: "change",
+      ...("githubReview" in side && side.githubReview && { review: side.githubReview.said }),
+    },
+  },
   standing: { draft: null, change: side },
   repos: accepted.repos.map((entry) => ({ ...entry, pullRequest: { ...GITHUB_PR, checks } })),
-});
-const stepOf = (detail: HqChange) =>
-  workStep({ ...change, detail, standing: detail.standing }, reader);
-
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | return required.failed.length > 0 → return required.failed.length >= 0
-it("WSA-REQUIRED-CHECKS: A wait for GitHub checks reads as failed only when a required check HQ names failed, and names the check it waits on; breaks: an optional check's failure reads as GitHub checks failed while the required one never reported", () => {
-  const never = { repo: "web", name: "never-reports", state: "waiting" };
-  const waiting = stepOf(
-    waitingOnGithub({ kind: "github-wait", reason: "checks", requiredChecks: [never] }, "failing"),
-  );
-  expect({ cell: waiting.cell, tone: waiting.tone }).toEqual({ cell: "C6", tone: "busy" });
-  expect(waiting.explain).toContain(never.name);
-  const failing = stepOf(
-    waitingOnGithub(
-      { kind: "github-wait", reason: "checks", requiredChecks: [{ ...never, state: "failed" }] },
-      "failing",
-    ),
-  );
-  expect({ cell: failing.cell, tone: failing.tone }).toEqual({ cell: "C6", tone: "failed" });
-  expect(failing.explain).toContain(never.name);
-  const unnamed = stepOf(waitingOnGithub({ kind: "github-wait", reason: "checks" }, "failing"));
-  expect(unnamed.tone).not.toBe("failed");
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const requested = requestedChangesOf(change); → const requested = undefined;
-it("WSA-REVIEW-ASKED: A wait for review where a GitHub reviewer asked for changes says so with the reviewer's words and opens the review's own page; breaks: a request for changes reads the same as a review not yet given", () => {
-  const review = {
-    state: "changes_requested",
-    said: "Please say draft G in capitals.",
-    url: "https://github.example/postcards/web/pull/25#pullrequestreview-1",
-  };
-  const asked = stepOf(
-    waitingOnGithub({ kind: "github-wait", reason: "review", githubReview: review }, "passing"),
-  );
-  expect({ cell: asked.cell, tone: asked.tone, primary: asked.primary?.id }).toEqual({
-    cell: "C6b",
-    tone: "failed",
-    primary: "open-review",
-  });
-  expect(asked.explain).toContain(review.said);
-  const notYet = stepOf(waitingOnGithub({ kind: "github-wait", reason: "review" }, "passing"));
-  expect({ tone: notYet.tone, primary: notYet.primary?.id }).toEqual({
-    tone: "quiet",
-    primary: "open-pr",
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | if (requested !== undefined) return { ...requested, branch: change.branch }; → if (requested === null) return { ...requested, branch: change.branch };
@@ -1257,29 +669,6 @@ it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to c
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |         writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")), →         writesWith(write("rebuild")),
-it("WSA-UPDATE-MERGE: A change behind main offers a merger Check again and merge first, carrying the merge wish, with plain Check again beside it for looking, and the author Check again alone; breaks: a merger presses Check again, waits, and comes back to press Merge", () => {
-  const merger = { ...accepted, ...standingLiterals.mainMovedMerger };
-  const step = workStep(
-    { ...change, detail: merger, standing: merger.standing, ask: null },
-    reader,
-  );
-  expect(step.primary?.action).toMatchObject({
-    write: {
-      kind: "rebuild-version",
-      expectedVersion: merger.acceptedVersion!.number,
-      wish: "merge",
-    },
-  });
-  expect(step.primary?.label).toBe("Check again and merge");
-  expect(step.secondary?.label).toBe("Check again");
-  const author = { ...accepted, ...standingLiterals.mainMoved };
-  expect(
-    workStep({ ...change, detail: author, standing: author.standing, ask: null }, reader).primary
-      ?.label,
-  ).toBe("Check again");
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |     detail === undefined || look === undefined →     detail === undefined || look === undefined || watcher
 it("WSA-WATCHER-PRESSES: A person watching another's Mate gets the change presses HQ offers them, Update and merge behind main and Accept on a ready Draft, and still no composer, the conversation staying its operator's; breaks: an Owner watching a colleague's Mate sees Behind main or a ready Draft with nothing to press", () => {
   const watcher = { ...reader, watching: true };
@@ -1293,71 +682,12 @@ it("WSA-WATCHER-PRESSES: A person watching another's Mate gets the change presse
     watcher,
   );
   expect([
-    [behind.cell, behind.primary?.id, behind.secondary?.id, behind.composer],
+    [behind.cell, behind.primary?.id, behind.menu[0]?.id, behind.composer],
     [draftStep.cell, draftStep.primary?.id, draftStep.composer],
   ]).toEqual([
-    ["C10-main-moved", "rebuild-merge", "rebuild", "none"],
-    ["D3", "accept", "none"],
+    ["change", "rebuild", "rebuild-merge", "none"],
+    ["change", "accept", "none"],
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/standingTable.ts | if (item?.kind !== "accepting" && item?.kind !== "rebuilding") return undefined; → if (item?.kind !== "accepting") return undefined;
-it("WSA-REBUILDGOESON: An update of an accepted version says it then merges where HQ's wish for it says so, and only then; breaks: a person watches an update run with no word that it merges by itself", () => {
-  for (const [acceptWish, cell] of [
-    [undefined, "C1"],
-    ["change", "C1"],
-    ["merge", "C2"],
-  ] as const)
-    check(
-      {
-        ...change,
-        detail: {
-          ...accepted,
-          ...(acceptWish === undefined ? {} : { acceptWish }),
-          standing: { draft: null, change: { kind: "rebuilding" } },
-          may: ["review"],
-          next: null,
-        },
-      },
-      { cell, tone: "busy", waits: false },
-    );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (change == null && evidence?.next?.move === "wait-core") →     if (evidence?.next?.move === "never")
-it("WSA-JUDGING: A checked change Git has yet to compare with main says so and asks nobody to merge it, and one whose merge comes by itself says it merges; breaks: the card waits for a merger while no Merge is offered to anyone", () => {
-  for (const [move, cell, menu] of [
-    ["wait-core", "C3-judging", ["drop"]],
-    ["wait-merge", "C11", []],
-  ] as const)
-    check(
-      {
-        ...change,
-        detail: {
-          ...accepted,
-          standing: { draft: null, change: null },
-          may: ["review", "drop"],
-          next: { who: null, move },
-        },
-      },
-      { cell, tone: "busy", waits: false, menu: [...menu] },
-    );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (next?.move === "review" && next.who === null) { →     if (next?.move === "never") {
-it("WSA-SETUPNOBODY: A setup change HQ asks nobody to review says nobody may merge it, with Drop where HQ offers it; breaks: it waits for a reviewer HQ never named", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        repos: [{ repo: RECIPE_REPO, hasHead: true }],
-        standing: { draft: null, change: { kind: "conflict" } },
-        may: ["review", "drop"],
-        next: { who: null, move: "review" },
-      },
-    } as never,
-    { cell: "S8", primary: "drop", menu: [] },
-  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | "accept-installation": "github-settings", → "accept-installation": "accept-draft",
@@ -1368,7 +698,13 @@ it("WSA-INSTALL: A connection ask opens GitHub settings for acceptance and the r
     const verdict = mergedVerdict({ state: "checked", ask: ask(kind) });
     const step = workStep({ ...blocked, ask: verdict.ask ?? null }, reader);
     expect(step.primary?.id).toBe(kind);
-    const hold = workHold(step, verdict.ask, { mateName: "", who: { kind: "nobody" } });
+    const hold = offeredHold(
+      listChangeWords(detail, reader)!,
+      step,
+      { kind: "nobody" },
+      [],
+      detail.standing,
+    );
     expect(hold?.press && pressRoute(hold.press, { hold, repo: "code" })).toEqual(
       kind === "accept-installation"
         ? { to: "github-settings" }
@@ -1376,7 +712,5 @@ it("WSA-INSTALL: A connection ask opens GitHub settings for acceptance and the r
     );
   }
   const unknown = workStep({ ...blocked, ask: null }, reader);
-  expect(unknown.cell).toBe("C13");
-  expect(unknown.github).toBeUndefined();
-  expect(unknown.explain).not.toMatch(/reconnect/i);
+  expect(unknown.primary).toBeUndefined();
 });

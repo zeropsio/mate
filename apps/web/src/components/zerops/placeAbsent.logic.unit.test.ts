@@ -16,7 +16,7 @@ const withWork = (change: HqChange): HqChange => ({
   work: navigationStandingLiteral(change.number, change.title, change).work!,
 });
 
-// witness: apps/web/src/components/zerops/place/placePage.logic.ts |   return asking > 0 ? `${said(asking)} wait for you` : `${said(open.length)} open`; →   return asking > 0 ? `${said(asking)} wait for you` : `${said(open.map(flowWorkStep).filter((step) => step.cell === "C3" || step.cell === "C5").length)} ready to merge`;
+// witness: apps/web/src/components/zerops/place/placePage.logic.ts |   return asking > 0 ? `${said(asking)} wait for you` : `${said(open.length)} open`; →   return asking > 0 ? `${said(asking)} wait for you` : `${said(open.length)} ready to merge`;
 it("MN541: A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges", () => {
   const [, accepted] = literals.author;
   const checked = (number: number) =>

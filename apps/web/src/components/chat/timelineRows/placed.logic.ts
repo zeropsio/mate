@@ -11,7 +11,8 @@ import type { MessagesTimelineRow, CardSlice } from "./row";
 export function placedRows(
   rows: MessagesTimelineRow[],
   cardRanges: ReadonlyArray<readonly [start: number, end: number]>,
-  input: Pick<TimelineRowsInput, "alongside" | "crewRuns" | "crewmate">,
+  input: Pick<TimelineRowsInput, "alongside" | "crewRuns" | "crewmate"> &
+    Partial<Pick<TimelineRowsInput, "timelineEntries">>,
 ): MessagesTimelineRow[] {
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
@@ -83,7 +84,19 @@ export function placedRows(
     chapters.set(index, { taskId, title: source.title, source });
     if (index < lastHeading) older.add(index);
   });
-  const { tasks: crewTasks, cards: taskCards } = crewCardTasks(rows, chapters);
+  const {
+    tasks: crewTasks,
+    cards: taskCards,
+    past: takenAgain,
+  } = crewCardTasks(
+    rows,
+    chapters,
+    (input.timelineEntries ?? []).flatMap((entry) =>
+      entry.kind === "message" ? [entry.message] : [],
+    ),
+  );
+  for (const [index, chapter] of chapters)
+    if (takenAgain.has(index)) chapters.set(index, { ...chapter, takenAgain: true });
   const heldByCrew = (taskId: string | null | undefined) =>
     taskId != null && crewTasks.has(taskId) ? { crewCard: true as const } : {};
   const { told: toldByRunCard, restated } = runReports(
@@ -146,6 +159,7 @@ export function placedRows(
       ...(row.kind === "task-ask" ? heldByCrew(row.taskId) : {}),
       ...(row.kind === "board-request" ? heldByCrew(row.task?.taskId ?? row.putTaskId) : {}),
       ...(row.kind === "board-put" ? heldByCrew(row.taskId) : {}),
+      ...(row.kind === "crew-run" && takenAgain.has(index) ? { takenAgain: true as const } : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
       ...(index < lastAsk && askedSince !== undefined && isMateProse(row) && row.kind === "message"
         ? { askedSince }

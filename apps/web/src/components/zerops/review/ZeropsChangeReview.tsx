@@ -52,7 +52,7 @@ import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -96,8 +96,15 @@ import { PullRequestLinks } from "../system/ChangeFacts";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
-import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
+import {
+  NOTE_MOST,
+  sendBackNote,
+  sheetFilesOpen,
+  sheetFoldsOpen,
+  versionTime,
+} from "./ZeropsChangeReview.logic";
 import { changesScreens, ReviewScreens } from "../designs/app/ReviewScreens";
+import { askingPeople } from "@t3tools/client-runtime/zerops";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
@@ -106,7 +113,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { changeReadReason } from "~/zerops/changeRead";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { readableRepos, reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
-import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
+import { heldRepositoryOf } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -137,7 +144,7 @@ interface ChangeReviewProps {
   readonly initialVersion?: number | undefined;
   readonly openFold?: "versions" | "what-changed" | undefined;
   /** It opens on its Drop's confirmation. */
-  readonly confirmsDrop?: true | undefined;
+  readonly confirmsDrop?: WriteAction | undefined;
   /** It opens on the list of whom to ask for its merge. */
   readonly asksMerge?: true | undefined;
 }
@@ -150,9 +157,12 @@ function LinkedChangeReview({
   target,
   frame = "dialog",
   initialVersion,
+  confirmsDrop,
   ...props
 }: ChangeReviewProps) {
   const sheet = useChangeSheetRead(target, initialVersion);
+  // Asked once, on opening: a version picked since stands without it.
+  const [asksDrop, setAsksDrop] = useState(confirmsDrop);
   const { read, version } = sheet;
   // What the page already holds of it (its token's face) heads the sheet while its record is read.
   const face = useChangeTokenFace(target.groupId, target);
@@ -174,13 +184,17 @@ function LinkedChangeReview({
   return (
     <AdmittedChangeReview
       {...props}
+      confirmsDrop={asksDrop}
       cursor={sheet.cursor}
       detail={read.detail}
       frame={frame}
       key={version ?? "latest"}
       onCursor={sheet.setCursor}
       onReadAgain={sheet.readMoved}
-      onSelect={sheet.select}
+      onSelect={(picked) => {
+        setAsksDrop(undefined);
+        sheet.select(picked);
+      }}
       openChanges={sheet.openChanges}
       operation={sheet.operation}
       repo={sheet.repo}
@@ -463,7 +477,7 @@ export interface ChangeReviewViewProps {
   readonly githubSettingsOf?: ((repo: string) => string | null) | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
-  readonly confirmsDrop?: boolean | undefined;
+  readonly confirmsDrop?: WriteAction | undefined;
   readonly asksMerge?: true | undefined;
   readonly operation?:
     | {
@@ -523,8 +537,8 @@ export interface ChangeReviewViewProps {
 
 /**
  * Send back's note: what the Mate should change, in the person's words, which HQ hands the Mate as
- * their comment. Send back stays off while it is blank; HQ refuses a note past its bound in its own
- * words under the foot. Esc cancels.
+ * their comment. Send back stays off while it is blank or longer than HQ takes, which the field
+ * says. Esc cancels.
  */
 function SendBackField({
   mateName,
@@ -541,13 +555,16 @@ function SendBackField({
   readonly onSend: (note: string) => void;
   readonly onCancel: () => void;
 }) {
-  const note = text.trim();
-  const ready = !disabled && note !== "";
+  const { note, over } = sendBackNote(text);
+  const ready = !disabled && note !== "" && over === 0;
+  const limitId = useId();
   const question = `What should ${mateName} change?`;
   return (
     <div className="grid min-w-0 gap-2" data-review-send-back="">
       <Textarea
         aria-label={question}
+        aria-describedby={over > 0 ? limitId : undefined}
+        aria-invalid={over > 0}
         autoFocus
         disabled={disabled}
         onChange={(event) => onText(event.target.value)}
@@ -562,6 +579,11 @@ function SendBackField({
         placeholder={question}
         value={text}
       />
+      {over > 0 ? (
+        <Text id={limitId} render={<p />} role="alert" variant="error">
+          {`A note holds ${NOTE_MOST.toLocaleString("en-US")} characters. Shorten yours by ${over.toLocaleString("en-US")}.`}
+        </Text>
+      ) : null}
       <div className="flex items-center justify-end gap-2">
         <Button onClick={onCancel} size="sm" variant="ghost">
           Cancel
@@ -618,7 +640,7 @@ export function ChangeReviewView({
   const navigate = useNavigate();
   const openNextRelease = useOpenNextRelease(detail?.change.appId ?? props.known?.appId ?? "");
   const openReview = useOpenReview();
-  const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
+  const [confirmation, setConfirmation] = useState<WriteAction | null>(props.confirmsDrop ?? null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send. It
   // holds the offer as it stood when pressed, so a send names the revision the person read, and a
   // newer offer takes a fresh press; the note outlives a refused send.
@@ -631,12 +653,11 @@ export function ChangeReviewView({
   // Tell the crew…'s field, while a crew's run works in it: open once pressed, closed once sent.
   const [tellingCrew, setTellingCrew] = useState(false);
   const crewWords = useReplyDraft();
-  const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
   // beside it say it, and it folds away.
   const foldsOpen = sheetFoldsOpen({
-    draft: detail !== undefined && standsAtDraft(detail.change),
+    draft: detail !== undefined && detail.change.said?.facts.side === "draft",
     files: detail?.review.files?.length,
     walking: props.queue?.onPrevious !== undefined || props.queue?.onNext !== undefined,
   });
@@ -779,7 +800,6 @@ export function ChangeReviewView({
         : outcome === undefined
           ? undefined
           : changePressFailure(outcome);
-  const refused = failure?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);
     props.onPress?.(action);
@@ -794,7 +814,6 @@ export function ChangeReviewView({
     asksChange: props.onAskChange !== undefined,
     signsIn: props.onSignIn !== undefined,
     canViewBase: props.onViewBase !== undefined,
-    writeRefused: refused !== undefined,
     moved: props.operation?.moved === true,
     merging: props.operation?.pressing === "merge",
     footed: frame !== "page",
@@ -807,7 +826,7 @@ export function ChangeReviewView({
       ? undefined
       : acceptPressed(verdict.process, props.operation?.pressing);
   const relations = verdict.relations;
-  const { basePresses, firstAccept, writes } = copy;
+  const { basePresses, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.
   const checkRows = reviewCheckRows(verdict.checkSteps, githubCheck);
   const checkCount = checkRows.length;
@@ -827,21 +846,11 @@ export function ChangeReviewView({
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   const offeredSendBack = writes.find((action) => action.press === "send-back");
-  /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
-  const leads = (action: WriteAction) =>
-    action.press === firstAccept ||
-    action.press === "merge" ||
-    action.press === "not-now" ||
-    action.press === "try-again";
   const reconnectTo = (repo: string | undefined) =>
     repo === undefined ? undefined : githubConnectLocation(change.appId, repo);
-  // A Drop asked for on opening confirms the offer it opened on, not whichever arrives later.
-  if (initialConfirm && confirmation === null && offeredDrop !== undefined) {
-    setConfirmation(offeredDrop);
-    setInitialConfirm(false);
-  }
   if (sendingBack !== null && noteKey !== sendBackNoteKey(offeredSendBack, orgId))
     setSendingBack(null);
+  // A version that offers no Drop confirms none.
   const drop = offeredDrop === undefined ? undefined : (confirmation ?? undefined);
   const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
   const readout = props.files?.readout ?? verdict.readout;
@@ -855,22 +864,23 @@ export function ChangeReviewView({
     said?.failed === false && !(process !== undefined && said.line === heldWhy)
       ? said.line
       : undefined;
-  const standingOf =
-    heldWhy === undefined
-      ? undefined
-      : (act: ProcessAct): PressStanding =>
-          actPress(act) === undefined ? "free" : { held: heldWhy };
+  const standingOf = (act: ProcessAct): PressStanding => {
+    const press = actPress(act);
+    if (!press) return "free";
+    const button = copy.buttons.find((item) => item.press === press);
+    if (button && "held" in button) return { held: button.held };
+    return heldWhy === undefined ? "free" : { held: heldWhy };
+  };
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   // What a press does is its card's too (`pressRoute`); the page sends the offers of the version it
   // shows and confirms its own Drop.
   const onProcessPress = (press: PressedAct) => {
-    const route = pressRoute(press, { hold, repo: changeHoldRepo(change) });
+    const route = pressRoute(press, { hold, repo: heldRepositoryOf(change) });
     switch (route.to) {
       case "hq": {
-        const write =
-          writes.find(({ press }) => press === route.press) ??
-          verdict.askWrite(route.press, route.people);
+        const offer = press.askOffer ?? copy.buttons.find((item) => item.press === route.press);
+        const write = offer && "write" in offer ? askingPeople(offer, route.people) : undefined;
         if (!writeDisabled && write !== undefined) pressWrite(write);
         return;
       }
@@ -879,7 +889,11 @@ export function ChangeReviewView({
       case "mate": {
         if (writeDisabled) return;
         const back = route.sendsBack ? offeredSendBack : undefined;
-        props.onAskChange?.(route.ask, back);
+        if (
+          !route.sendsBack ||
+          !copy.buttons.some((item) => item.press === "send-back" && "held" in item)
+        )
+          props.onAskChange?.(route.ask, back);
         return;
       }
       case "drop":
@@ -961,7 +975,7 @@ export function ChangeReviewView({
         </div>
       ) : null}
       {speaks ? (
-        <div className="grid gap-1" data-review-state={copy.cell}>
+        <div className="grid gap-1" data-review-state={copy.reading?.now.word}>
           {heading === undefined ? null : (
             <Text render={<p />} variant={copy.tone === "failed" ? "error" : "description"}>
               {heading}
@@ -983,7 +997,7 @@ export function ChangeReviewView({
         </Text>
       )}
       {standingNotes.map((note) => (
-        <Text key={note} render={<p />} variant="meta">
+        <Text key={note} render={<p />} className="whitespace-pre-wrap" variant="meta">
           {note}
         </Text>
       ))}
@@ -1000,19 +1014,12 @@ export function ChangeReviewView({
               disabled={writeDisabled}
               onClick={() => {
                 setConfirmation(null);
-                setInitialConfirm(false);
                 pressWrite(dropConfirmation.action);
               }}
             >
               {DROP_WORK}
             </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setConfirmation(null);
-                setInitialConfirm(false);
-              }}
-            >
+            <Button variant="ghost" onClick={() => setConfirmation(null)}>
               Cancel
             </Button>
           </AlertAction>
@@ -1024,18 +1031,24 @@ export function ChangeReviewView({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {extraPresses.map((action) => (
             <PressWithSentence
-              disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
-              held={writeHeld}
+              disabled={
+                writeDisabled ||
+                "held" in action ||
+                (action.press === "send-back" && sendingBack !== null)
+              }
+              held={writeHeld || "held" in action}
               key={action.press}
               label={action.label}
               onClick={() =>
-                action.write.kind === "send-back-draft"
-                  ? setSendingBack(action)
-                  : pressWrite(action)
+                !("write" in action)
+                  ? undefined
+                  : action.write.kind === "send-back-draft"
+                    ? setSendingBack(action)
+                    : pressWrite(action)
               }
-              sentence={action.sentence}
+              sentence={"held" in action ? action.held : action.sentence}
               size="sm"
-              variant={unmapped && leads(action) ? "primary" : "secondary"}
+              variant={unmapped && action.press === change.said?.seat ? "primary" : "secondary"}
             />
           ))}
           {basePresses.map(({ press, label }, index) => {
@@ -1552,6 +1565,8 @@ function VersionList({
 
 /** A check's state as its row's glyph. */
 const CHECK_GLYPH = {
+  stopped: "stopped",
+  unfinished: "stopped",
   queued: "waiting",
   running: "running",
   done: "done",

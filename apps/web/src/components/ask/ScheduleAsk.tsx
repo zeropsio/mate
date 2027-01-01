@@ -11,7 +11,6 @@ import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest } from "@t3tools/shared/hqIntake";
 import { scheduleAskNotNowWords } from "@t3tools/shared/scheduleAsks";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
@@ -20,9 +19,8 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { ChatMessage } from "~/types";
 import { useAddAutomatedMates } from "~/zerops/newMate";
 import { scheduleAsksSetAside } from "~/zerops/scheduleAsksSetAside";
-import { useAddMateOffer } from "~/zerops/useHqOffers";
+import { useAddMateOffer, useOrgRight } from "~/zerops/useHqOffers";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { Problem } from "../settings/automationParts";
 import { scheduleFormRequest, scheduleLine } from "../settings/taskSourcesSettings.logic";
 import { Button, InlineButton } from "../ui/button";
@@ -82,7 +80,7 @@ function ScheduleAskCard({
   const whoLivesHere = useZeropsMate(threadRef.environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const groupId = mate?.groupId ?? null;
-  const { schedule } = viewerOffers(useZeropsSessionOptional());
+  const schedule = useOrgRight("structure");
   // Only an Owner or Admin reads an application's schedules; HQ refuses anyone else.
   const appId = schedule ? groupId : null;
   const automatedMates = useAutomatedMateCount(groupId ?? "");

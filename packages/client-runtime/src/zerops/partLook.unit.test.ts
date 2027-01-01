@@ -1,3 +1,4 @@
+import { handCheck } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { previewBuildParts, previewCheckUsualMs, reviewPreviewOf } from "./partLook.ts";
@@ -41,13 +42,31 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
   expect(previewBuildParts({ ...build, parts: [] })).toEqual([{ name: "web", steps: build.steps }]);
 });
 
-// witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"
+// witness: packages/client-runtime/src/zerops/work/checkWords.ts | active !== false → active !== null
 it("ZV379: Every ended Accept build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
-  const [building] = previewBuildParts({ ...stoppedAcceptBuild, state: "building" });
-  const [queued] = previewBuildParts({ ...stoppedAcceptBuild, state: "queued" });
-  const [stopped] = previewBuildParts(stoppedAcceptBuild);
+  const [building] = previewBuildParts({
+    ...stoppedAcceptBuild,
+    check: handCheck("checking", "taken", true),
+    state: "building",
+  });
+  const [queued] = previewBuildParts({
+    ...stoppedAcceptBuild,
+    check: handCheck("queued", "waiting"),
+    state: "queued",
+  });
+  const [stopped] = previewBuildParts({
+    ...stoppedAcceptBuild,
+    check: handCheck("stopped", "by_person"),
+  });
   const ended = (["passed", "failed", "unavailable", "void"] as const).map((state) =>
-    previewBuildParts({ ...stoppedAcceptBuild, state }).at(0),
+    previewBuildParts({
+      ...stoppedAcceptBuild,
+      state,
+      check: handCheck(
+        state === "void" ? "voided" : state === "unavailable" ? "not_checked" : state,
+        "reported",
+      ),
+    }).at(0),
   );
 
   expect(building?.steps).toEqual(stoppedAcceptBuild.steps);
@@ -77,6 +96,7 @@ it("ZV594: A repository's usual Preview check is the middle of its latest five p
         repos: [{ repo, head: "a".repeat(40) }],
         origin: "accept",
         state: "passed",
+        check: handCheck("passed", "passed"),
         at,
         parts: [
           {

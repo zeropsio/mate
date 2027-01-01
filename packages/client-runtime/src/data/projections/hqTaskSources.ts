@@ -16,7 +16,12 @@ import {
   type TaskSourceSetting,
 } from "../families/hqTaskSources.ts";
 import type { FamilyValues, OperationRecord } from "../model.ts";
-import type { TaskSourceWrite } from "../operations/hqTaskSources.ts";
+import {
+  isReplayedWrite,
+  keptTaskWrite,
+  type TaskSourceWrite,
+} from "../operations/hqTaskSources.ts";
+import { CHANGE_PRESS_WORDS } from "../../zerops/work/changePress.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
 import { sameValue } from "./equal.ts";
@@ -96,16 +101,24 @@ function writeAction(read: Reads, requestId: string, state?: HqAppTask["state"])
 
 /** A write whose answer never came: HQ may hold it, and the Board says so once it hears. */
 const TASK_WRITE_UNRESOLVED = "No answer. The Board updates once there is one.";
+/** The same of a write HQ keeps the answer to: the same press again asks for that answer. */
+const REPLAY_UNRESOLVED = "No answer came. Press again: it counts only once.";
 
 export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
   if (record?.intent.kind !== "task-source") return { kind: "idle" };
   const verb = record.intent.write.kind;
+  // HQ keeps the answer to a numbered press, so a lost one is asked for, never called failed.
+  if (keptTaskWrite(record.intent.write) !== undefined && record.receipt === null) {
+    if (record.submission === "unsent")
+      return { kind: "failed", words: CHANGE_PRESS_WORDS.notSent, verb };
+    if (record.submission === "uncertain" || record.submission === "uncertain-unasked")
+      return { kind: "working", verb, checking: true };
+  }
+  const replayed = isReplayedWrite(record.intent.write);
+  if (replayed && record.receipt === null && record.submission === "uncertain")
+    return { kind: "working", verb, checking: true };
   return {
-    ...actionOf(
-      record,
-      () => verb,
-      (verb === "task-message" ? record.uncertainBecause : undefined) ?? TASK_WRITE_UNRESOLVED,
-    ),
+    ...actionOf(record, () => verb, replayed ? REPLAY_UNRESOLVED : TASK_WRITE_UNRESOLVED),
     verb,
   };
 }
@@ -120,17 +133,18 @@ export type TaskWriteAnswer =
   | { readonly kind: "refused"; readonly words: string }
   | { readonly kind: "unknown"; readonly words: string };
 
-/** `answered`: HQ answered the write with its task. */
-export function taskWriteAnswer(
-  record: OperationRecord | undefined,
-  answered: boolean,
-): TaskWriteAnswer {
+export function taskWriteAnswer(record: OperationRecord | undefined): TaskWriteAnswer {
   const action = taskSourceWriteAction(record);
-  if (answered || action.kind === "done") return { kind: "done" };
+  if (action.kind === "done") return { kind: "done" };
   if (action.kind === "failed") return { kind: "refused", words: action.words };
   return {
     kind: "unknown",
-    words: action.kind === "unresolved" ? action.words : TASK_WRITE_UNRESOLVED,
+    words:
+      action.kind === "unresolved"
+        ? action.words
+        : action.checking
+          ? CHANGE_PRESS_WORDS.checking
+          : TASK_WRITE_UNRESOLVED,
   };
 }
 
@@ -212,6 +226,8 @@ interface AppTaskWritesKey {
 export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
   /** Which write it is, on a refused or unanswered one too; absent: none was made. */
   readonly verb?: TaskSourceWrite["kind"];
+  /** A press whose answer was lost: HQ is asked how it ended, and nothing is sent again meanwhile. */
+  readonly checking?: true;
   readonly scheduleId?: string;
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;

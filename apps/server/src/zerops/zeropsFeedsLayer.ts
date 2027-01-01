@@ -70,6 +70,7 @@ import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "./ZeropsRepositorySource.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
+import { McpSetUpLive } from "./mcp/mcpSetUp.ts";
 import * as ZeropsMateAttentionModule from "./ZeropsMateAttention.ts";
 import * as ZeropsObserveCredentialFileModule from "./ZeropsObserveCredentialFile.ts";
 import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
@@ -244,7 +245,10 @@ const ZeropsCrewLive = crewLayer.pipe(
  * The Mate's attention, one instance for the link and the Mate's own clients (memoized by
  * reference): the engine's conversations.
  */
-const ZeropsMateAttentionLive = ZeropsMateAttentionModule.layer.pipe(Layer.provide(MateEngineLive));
+const ZeropsMateAttentionLive = ZeropsMateAttentionModule.layer.pipe(
+  Layer.provide(MateEngineLive),
+  Layer.provide(McpSetUpLive),
+);
 
 /**
  * The Mate's update line (spec-mate §2.9): read by the descriptor and followed by the link. Its

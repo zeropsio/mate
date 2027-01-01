@@ -1,3 +1,4 @@
+import { handCheck } from "../../zerops/__fixtures__/acceptingPreviewBuild.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "@effect/vitest";
@@ -32,6 +33,17 @@ function rowWithBuild(
       repos: [{ repo: "web", head }],
       origin: "accept",
       state,
+      check:
+        state === "unavailable"
+          ? handCheck("not_checked", "no_report")
+          : handCheck(
+              "failed",
+              "reported",
+              false,
+              reason.startsWith("merge conflict:")
+                ? "clashes with the merged code in a.tsx and b.tsx"
+                : reason,
+            ),
       reason,
       at: "2026-12-09T08:00:00Z",
     },
@@ -75,7 +87,7 @@ function quoted(
   });
 }
 
-// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.state === "failed" && build.id === about.buildId ? build : undefined → build?.state === "failed" ? build : undefined
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.id === about.buildId → true
 it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, in the person's words (a clash with main by its files' own names), and no reason once a later build of the Draft failed; a build that ended unavailable couldn't be built, never a failed check; breaks: the quote says why a later build failed as why the one the Mate was told about did, or quotes git's merge conflict and its file paths", () => {
   expect(
     quoted(rowWithBuild("b-1", "The build step exited with 1."), ["preview-build"], "b-1"),
@@ -98,7 +110,7 @@ it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed g
     ),
   ).toBe("failed its check: clashes with the merged code in a.tsx and b.tsx.");
   expect(quoted(rowWithBuild("b-1", "no_report", "unavailable"), ["preview-build"], "b-1")).toBe(
-    "couldn’t be built.",
+    "· Its Mate stopped reporting.",
   );
 });
 

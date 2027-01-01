@@ -36,7 +36,7 @@ export function keyRenewFailureWords(failure: HqOperationFailure): string {
   if (failure.step !== "retire") return operationFailureWords(failure, "deploy_key");
   const who =
     failure.code === "ownerRoleRequired"
-      ? "the organisation's Owner"
+      ? "the organization's Owner"
       : "an owner or admin of the organization";
   return `The new deploy key is kept. The previous deploy token stays in Platform; ${who} deletes it.`;
 }

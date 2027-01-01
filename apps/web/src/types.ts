@@ -78,6 +78,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * a task's own conversation from an older server, which its id names (`mateTaskIdOfConversation`).
    */
   readonly taskId?: string | undefined;
+  /** With `task`: the take its brief came with, which its card's presses name. */
+  readonly taskTake?: number | undefined;
   /**
    * Something said about the task after its Mate took it (a comment, a reply, a review comment,
    * an edit), told to it: drawn as its author's, never as the viewer's words.

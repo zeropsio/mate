@@ -11,6 +11,26 @@ export interface ConversationRow {
   readonly comment: HqChangeComment;
   readonly by: string;
   readonly told?: { readonly mate: string };
+  /** Why its Mate's agent does not have it, in words. */
+  readonly untold?: string;
+}
+
+/** Where a comment stands that did not reach `mate`'s agent, by HQ's reason. */
+function untoldWords(mate: string, because: string): string {
+  switch (because) {
+    case "stopped":
+      return `${mate} wasn't told: its task was stopped`;
+    case "queued":
+      return `${mate} wasn't told yet: the task is back in line`;
+    case "elsewhere":
+      return `${mate} wasn't told: someone else has the task`;
+    case "no-task":
+      return `${mate} wasn't told: it has no task here`;
+    case "refused":
+      return `${mate} couldn't take this`;
+    default:
+      return `${mate} wasn't told`;
+  }
 }
 
 /** The discussion HQ admitted, in its order. */
@@ -20,7 +40,7 @@ export function conversationRows(
 ) {
   const mateName = (id: string) => reader.mateNameOf(id) ?? "Mate";
   return comments.map((comment): ConversationRow => {
-    const { authorUserId, authorMateProjectId, told } = comment;
+    const { authorUserId, authorMateProjectId, told, untold } = comment;
     const by =
       authorUserId !== null
         ? (reader.nameOf(authorUserId) ?? "Somebody")
@@ -31,6 +51,9 @@ export function conversationRows(
       comment,
       by,
       ...(told === undefined ? {} : { told: { mate: mateName(told.mateProjectId) } }),
+      ...(untold === undefined
+        ? {}
+        : { untold: untoldWords(mateName(untold.mateProjectId), untold.because) }),
     };
   });
 }

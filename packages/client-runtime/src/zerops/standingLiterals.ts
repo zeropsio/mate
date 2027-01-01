@@ -1,3 +1,5 @@
+import { handCheck } from "./__fixtures__/acceptingPreviewBuild.ts";
+import { handOffers, now } from "@t3tools/shared/__fixtures__/changeOffers";
 import type { MateMessageItem, ZeropsLease } from "@t3tools/contracts";
 import type {
   HqAcceptedChangeStanding,
@@ -13,20 +15,271 @@ import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 
+/** HQ's own words for each standing, as its `changes/standing/say.go` sends them. */
+export const HQ_SAYS = {
+  "asked-by-you": {
+    label: "You asked to merge",
+    line: "You asked someone to merge this change.",
+    tone: "neutral",
+    moving: false,
+  },
+  "asked-of-you": {
+    label: "Asked to merge",
+    line: "Someone asked you to merge this change.",
+    tone: "info",
+    moving: false,
+  },
+  "base-dropped": {
+    label: "Base unavailable",
+    line: "Its base is unavailable.",
+    tone: "warning",
+    moving: false,
+  },
+  "base-not-accepted": {
+    label: "Waiting for its base",
+    line: "Its base has not been accepted yet.",
+    tone: "neutral",
+    moving: false,
+  },
+  checking: {
+    label: "Checking",
+    line: "The Mate checks it on the Preview.",
+    tone: "info",
+    moving: true,
+  },
+  "clash-mate": {
+    label: "Clash with merged code",
+    line: "The Mate is bringing in the merged code.",
+    tone: "info",
+    moving: true,
+  },
+  "clash-people": {
+    label: "Clash with merged code",
+    line: "This clash needs review.",
+    tone: "danger",
+    moving: false,
+  },
+  dropped: { label: "Dropped", line: "This change was dropped.", tone: "neutral", moving: false },
+  "dropped-outside": {
+    label: "Closed on GitHub",
+    line: "The change closed on GitHub.",
+    tone: "neutral",
+    moving: false,
+  },
+  "failed-mate": {
+    label: "Check failed",
+    line: "The Mate is fixing it. The repair will be checked again.",
+    tone: "info",
+    moving: true,
+  },
+  "failed-people": {
+    label: "Check failed",
+    line: "It isn’t accepted yet.",
+    tone: "danger",
+    moving: false,
+  },
+  "github-ahead-people": {
+    label: "Mate needs an update",
+    line: "The Mate needs an update to bring in the commits from GitHub.",
+    tone: "warning",
+    moving: false,
+  },
+  "github-checks": {
+    label: "Waiting for checks",
+    line: "Required GitHub checks have not passed yet.",
+    tone: "info",
+    moving: true,
+  },
+  "github-off": {
+    label: "GitHub disconnected",
+    line: "Its repository needs attention first.",
+    tone: "warning",
+    moving: false,
+  },
+  "github-review": {
+    label: "Waiting for review",
+    line: "GitHub needs an approving review first.",
+    tone: "neutral",
+    moving: false,
+  },
+  held: {
+    label: "Part of another change",
+    line: "This work is part of another change.",
+    tone: "neutral",
+    moving: false,
+  },
+  "holds-other-work": {
+    label: "Contains other work",
+    line: "The Draft contains work from another change.",
+    tone: "warning",
+    moving: false,
+  },
+  "main-moved": {
+    label: "Out of date",
+    line: "Other changes merged since this version was checked.",
+    tone: "warning",
+    moving: false,
+  },
+  making: {
+    label: "Working",
+    line: "The Mate has not finished this Draft yet.",
+    tone: "neutral",
+    moving: true,
+  },
+  "merge-not-known": {
+    label: "Merge not confirmed",
+    line: "The merge has not been confirmed yet.",
+    tone: "warning",
+    moving: true,
+  },
+  mergeable: {
+    label: "Ready to merge",
+    line: "The check passed. Merge adds this work to the merged code.",
+    tone: "success",
+    moving: false,
+  },
+  "mergeable-others": {
+    label: "Waiting for a merger",
+    line: "The check passed. This change is ready for someone to merge.",
+    tone: "neutral",
+    moving: false,
+  },
+  merged: { label: "Merged", line: "This change merged.", tone: "success", moving: false },
+  "merged-outside": {
+    label: "Merged on GitHub",
+    line: "This change merged on GitHub.",
+    tone: "success",
+    moving: false,
+  },
+  "merged-with": {
+    label: "Merged with another change",
+    line: "This work merged as part of another change.",
+    tone: "success",
+    moving: false,
+  },
+  merging: { label: "Merging", line: "The merge is in progress.", tone: "info", moving: true },
+  "never-checked": {
+    label: "Not on the Preview yet",
+    line: "It has not been checked on the Preview yet.",
+    tone: "neutral",
+    moving: false,
+  },
+  "newer-not-ready": {
+    label: "Newer Draft",
+    line: "The Mate has not handed over the newer work yet.",
+    tone: "neutral",
+    moving: true,
+  },
+  "newer-work": {
+    label: "Newer version",
+    line: "A newer Draft is ready for review.",
+    tone: "neutral",
+    moving: false,
+  },
+  "not-merged": {
+    label: "Holds dropped work",
+    line: "It still holds work that was dropped.",
+    tone: "warning",
+    moving: false,
+  },
+  ready: {
+    label: "Ready to accept",
+    line: "Look at it first. Accept checks this version.",
+    tone: "neutral",
+    moving: false,
+  },
+  "ready-mate-old": {
+    label: "Mate needs an update",
+    line: "The Mate needs an update to check this Draft.",
+    tone: "warning",
+    moving: false,
+  },
+  "ready-stopped": {
+    label: "Ready to accept",
+    line: "The last check stopped. Accept starts it again.",
+    tone: "neutral",
+    moving: false,
+  },
+  "recheck-failed-people": {
+    label: "Check failed",
+    line: "It can’t merge until a check passes.",
+    tone: "danger",
+    moving: false,
+  },
+  rechecking: {
+    label: "Checking",
+    line: "This version is being checked again.",
+    tone: "info",
+    moving: true,
+  },
+  "rule-stopped": {
+    label: "Automatic Accept stopped",
+    line: "Someone has to accept it.",
+    tone: "warning",
+    moving: false,
+  },
+  sending: {
+    label: "Sending to GitHub",
+    line: "The branch is being updated on GitHub.",
+    tone: "info",
+    moving: true,
+  },
+  unknown: {
+    label: "Needs review",
+    line: "This change needs review.",
+    tone: "warning",
+    moving: false,
+  },
+  "waits-base": {
+    label: "Waiting for its base",
+    line: "Its base must merge first.",
+    tone: "neutral",
+    moving: false,
+  },
+  "waits-setup": {
+    label: "Waiting for code",
+    line: "This setup merges automatically once the code it needs has merged.",
+    tone: "neutral",
+    moving: false,
+  },
+} as const;
+
+function answer(side: string, word: keyof typeof HQ_SAYS, may: readonly HqChangePress[]) {
+  return {
+    ...handOffers(...may),
+    now: { ...now, word, ...HQ_SAYS[word] },
+    facts: { side },
+  };
+}
+
 function draft<const T extends HqDraftStanding>(
+  word: keyof typeof HQ_SAYS,
   draft: T,
   may: ReadonlyArray<HqChangePress>,
   asks: boolean,
 ) {
-  return { standing: { draft, change: null }, may, asks, open: null } as const;
+  return {
+    said: answer("draft", word, may),
+    standing: { draft, change: null },
+    may,
+    asks,
+    open: null,
+  } as const;
 }
 
 function change<const T extends HqAcceptedChangeStanding>(
+  word: keyof typeof HQ_SAYS,
   change: T,
   may: ReadonlyArray<HqChangePress>,
   asks: boolean,
 ) {
-  return { standing: { draft: null, change }, may, asks, open: null } as const;
+  return {
+    said: answer("change", word, may),
+    standing: { draft: null, change },
+    may,
+    asks,
+    open: null,
+  } as const;
 }
 
 const acceptAndDrop = ["accept", "drop"] as const;
@@ -41,6 +294,7 @@ const recipeRepos = [changeRepoLiteral(RECIPE_REPO, "e".repeat(40))];
 
 export const cutoverPreviewBuild = {
   id: "preview-1",
+  check: handCheck("never_checked", "before_preview", false, "Not on the Preview yet"),
   number: 1,
   repos: [{ repo: "web", head: "a".repeat(40) }],
   origin: "rebuild",
@@ -75,210 +329,377 @@ const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
 /** HQ answers shared by the table's cases and the change surfaces' fixtures. */
 export const standingLiterals = {
   working: {
-    ...draft({ kind: "working" }, ["drop"], false),
+    ...draft("making", { kind: "working" }, ["drop"], false),
     next: { who: "mate", move: "describe" },
   },
   acceptingBuilding: {
-    ...draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+    ...draft("checking", { kind: "accepting", reason: "building" }, stopAndDrop, false),
     next: { who: "mate", move: "build-preview" },
   },
   acceptingBuildingReader: {
-    ...draft({ kind: "accepting", reason: "building" }, [], false),
+    ...draft("checking", { kind: "accepting", reason: "building" }, [], false),
     next: { who: "mate", move: "build-preview" },
   },
   acceptingThenMerges: draft(
+    "checking",
     { kind: "accepting", reason: "building", note: "then merges" },
     stopAndDrop,
     false,
   ),
   acceptingOffline: draft(
+    "checking",
     { kind: "accepting", reason: "waiting", wait: "offline" },
     stopAndDrop,
     false,
   ),
   acceptingUnavailable: draft(
+    "checking",
     { kind: "accepting", reason: "unavailable", retryAt: "2026-01-15T08:21:00.000Z" },
     stopAndDrop,
     false,
   ),
-  failed: draft({ kind: "failed" }, acceptAndDrop, true),
-  ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
-  ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
-  blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),
-  blockedBaseDropped: draft({ kind: "blocked", reason: "base dropped" }, ["drop"], true),
-  blockedHoldsOtherWork: draft({ kind: "blocked", reason: "holds other work" }, ["drop"], true),
-  ready: draft({ kind: "ready" }, acceptAndDrop, true),
-  readyAcceptFirst: draft({ kind: "ready" }, ["accept", "accept-merge", "drop"], true),
-  readyMergeFirst: draft({ kind: "ready" }, ["accept-merge", "accept", "drop"], true),
-  readyFirstVersion: draft(firstVersion, acceptAndDrop, true),
-  readyNeedsMateUpdate: draft(needsMateUpdate, ["drop"], false),
-  readyAfterFailure: draft({ kind: "ready", note: "after failure" }, acceptAndDrop, true),
-  readyStopped: draft({ kind: "ready", note: "stopped" }, acceptAndDrop, true),
-  readyCouldNotBuild: draft({ kind: "ready", note: "could not build" }, acceptAndDrop, true),
+  failed: draft("failed-people", { kind: "failed" }, acceptAndDrop, true),
+  ruleStopped: draft("rule-stopped", { kind: "rule-stopped" }, acceptAndDrop, true),
+  ruleStoppedWithResume: draft(
+    "rule-stopped",
+    { kind: "rule-stopped" },
+    ["accept", "try-again", "drop"],
+    true,
+  ),
+  blockedBaseNotAccepted: draft(
+    "base-not-accepted",
+    { kind: "blocked", reason: "base not accepted" },
+    ["drop"],
+    true,
+  ),
+  blockedBaseDropped: draft(
+    "base-dropped",
+    { kind: "blocked", reason: "base dropped" },
+    ["drop"],
+    true,
+  ),
+  blockedHoldsOtherWork: draft(
+    "holds-other-work",
+    { kind: "blocked", reason: "holds other work" },
+    ["drop"],
+    true,
+  ),
+  ready: draft("ready", { kind: "ready" }, acceptAndDrop, true),
+  readyAcceptFirst: draft("ready", { kind: "ready" }, ["accept", "accept-merge", "drop"], true),
+  readyMergeFirst: draft("ready", { kind: "ready" }, ["accept-merge", "accept", "drop"], true),
+  readyFirstVersion: draft("ready", firstVersion, acceptAndDrop, true),
+  readyNeedsMateUpdate: draft("ready-mate-old", needsMateUpdate, ["drop"], false),
+  readyAfterFailure: draft("ready", { kind: "ready", note: "after failure" }, acceptAndDrop, true),
+  readyStopped: draft("ready-stopped", { kind: "ready", note: "stopped" }, acceptAndDrop, true),
+  readyCouldNotBuild: draft(
+    "ready",
+    { kind: "ready", note: "could not build" },
+    acceptAndDrop,
+    true,
+  ),
 
-  mergedInMate: change({ kind: "merged", reason: "in Mate" }, review, false),
-  mergedByRule: change({ kind: "merged", reason: "in Mate", note: "by rule" }, review, false),
-  mergedOnGitHub: change({ kind: "merged", reason: "on GitHub" }, review, false),
-  mergedAsPartOf: change({ kind: "merged", reason: "as part of" }, review, false),
-  droppedInMate: change({ kind: "dropped", reason: "in Mate" }, review, false),
-  droppedOnGitHub: change({ kind: "dropped", reason: "on GitHub" }, review, false),
-  mergingClaimed: change({ kind: "merging", reason: "claimed" }, review, false),
-  mergingUnknown: change({ kind: "merging", reason: "unknown" }, review, false),
-  sendingPending: change({ kind: "sending", reason: "pending" }, reviewAndDrop, false),
-  sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
-  sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
-  conflictAuthor: change({ kind: "conflict" }, ["review", "send-back", "drop"], true),
-  conflictWith: change({ kind: "conflict", with: 12 }, ["review", "send-back", "drop"], true),
+  mergedInMate: change("merged", { kind: "merged", reason: "in Mate" }, review, false),
+  mergedByRule: change(
+    "merged",
+    { kind: "merged", reason: "in Mate", note: "by rule" },
+    review,
+    false,
+  ),
+  mergedOnGitHub: change("merged-outside", { kind: "merged", reason: "on GitHub" }, review, false),
+  mergedAsPartOf: change("merged-with", { kind: "merged", reason: "as part of" }, review, false),
+  droppedInMate: change("dropped", { kind: "dropped", reason: "in Mate" }, review, false),
+  droppedOnGitHub: change(
+    "dropped-outside",
+    { kind: "dropped", reason: "on GitHub" },
+    review,
+    false,
+  ),
+  mergingClaimed: change("merging", { kind: "merging", reason: "claimed" }, review, false),
+  mergingUnknown: change("merge-not-known", { kind: "merging", reason: "unknown" }, review, false),
+  sendingPending: change("sending", { kind: "sending", reason: "pending" }, reviewAndDrop, false),
+  sendingBehind: change("sending", { kind: "sending", reason: "behind" }, reviewAndDrop, false),
+  sendingDiverged: change(
+    "github-ahead-people",
+    { kind: "sending", reason: "diverged" },
+    reviewAndDrop,
+    false,
+  ),
+  conflictAuthor: change(
+    "clash-people",
+    { kind: "conflict" },
+    ["review", "send-back", "drop"],
+    true,
+  ),
+  conflictWith: change(
+    "clash-people",
+    { kind: "conflict", with: 12 },
+    ["review", "send-back", "drop"],
+    true,
+  ),
   conflictWaiting: {
-    ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
+    ...change("clash-people", { kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
     next: { who: "mate", move: "merge-main" },
   },
   conflictTold: {
-    ...change({ kind: "conflict", notice: "taken" }, reviewAndDrop, false),
+    ...change("clash-mate", { kind: "conflict", notice: "taken" }, reviewAndDrop, false),
     next: { who: "mate", move: "merge-main" },
   },
-  conflictMerger: change({ kind: "conflict" }, reviewAndDrop, false),
-  conflictReader: change({ kind: "conflict" }, review, false),
-  rebuildFailedAuthor: change({ kind: "rebuild-failed" }, ["review", "rebuild", "drop"], true),
-  rebuildFailedAcceptAgain: change({ kind: "rebuild-failed" }, ["review", "accept", "drop"], true),
-  rebuildFailedMerger: change({ kind: "rebuild-failed" }, reviewAndDrop, false),
-  rebuildFailedReader: change({ kind: "rebuild-failed" }, review, false),
-  baseDropped: change({ kind: "base-dropped" }, reviewAndDrop, false),
-  baseFirst: change({ kind: "base-first" }, reviewAndDrop, false),
-  githubWaitChecks: change({ kind: "github-wait", reason: "checks" }, reviewAndDrop, false),
-  githubWaitReview: change({ kind: "github-wait", reason: "review" }, reviewAndDrop, false),
+  conflictMerger: change("clash-people", { kind: "conflict" }, reviewAndDrop, false),
+  conflictReader: change("clash-people", { kind: "conflict" }, review, false),
+  rebuildFailedAuthor: change(
+    "recheck-failed-people",
+    { kind: "rebuild-failed" },
+    ["review", "rebuild", "drop"],
+    true,
+  ),
+  rebuildFailedAcceptAgain: change(
+    "never-checked",
+    { kind: "rebuild-failed" },
+    ["review", "accept", "drop"],
+    true,
+  ),
+  rebuildFailedMerger: change(
+    "recheck-failed-people",
+    { kind: "rebuild-failed" },
+    reviewAndDrop,
+    false,
+  ),
+  rebuildFailedReader: change("recheck-failed-people", { kind: "rebuild-failed" }, review, false),
+  baseDropped: change("base-dropped", { kind: "base-dropped" }, reviewAndDrop, false),
+  baseFirst: change("waits-base", { kind: "base-first" }, reviewAndDrop, false),
+  githubWaitChecks: change(
+    "github-checks",
+    { kind: "github-wait", reason: "checks" },
+    reviewAndDrop,
+    false,
+  ),
+  githubWaitReview: change(
+    "github-review",
+    { kind: "github-wait", reason: "review" },
+    reviewAndDrop,
+    false,
+  ),
   mergeWaitsChecks: {
-    ...change({ kind: "merge-waits", reason: "checks" }, ["review", "not-now", "drop"], false),
+    ...change(
+      "github-checks",
+      { kind: "merge-waits", reason: "checks" },
+      ["review", "not-now", "drop"],
+      false,
+    ),
     automaticMerge: true,
   },
   mergeWaitsChecksReader: {
-    ...change({ kind: "merge-waits", reason: "checks" }, review, false),
+    ...change("github-checks", { kind: "merge-waits", reason: "checks" }, review, false),
     automaticMerge: true,
   },
   mergeWaitsReview: {
-    ...change({ kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
+    ...change("github-review", { kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
     automaticMerge: true,
   },
   mergeWaitsBase: {
-    ...change({ kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
+    ...change("waits-base", { kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
     automaticMerge: true,
   },
   // HQ holds only a recipe change for setup: its recipe repository's, with no Draft side.
   mergeWaitsSetup: {
-    ...change({ kind: "merge-waits", reason: "setup", with: null }, reviewMergeAndDrop, false),
+    ...change(
+      "waits-setup",
+      { kind: "merge-waits", reason: "setup", with: null },
+      reviewMergeAndDrop,
+      false,
+    ),
     repos: recipeRepos,
     automaticMerge: true,
   },
   mergeWaitsSetupWith: {
-    ...change({ kind: "merge-waits", reason: "setup", with: 12 }, reviewMergeAndDrop, false),
+    ...change(
+      "waits-setup",
+      { kind: "merge-waits", reason: "setup", with: 12 },
+      reviewMergeAndDrop,
+      false,
+    ),
     repos: recipeRepos,
     automaticMerge: true,
     next: { who: null, move: "wait-setup" },
   },
-  notMergedAuthor: change({ kind: "not-merged", reason: "refused" }, reviewAndDrop, true),
+  notMergedAuthor: change(
+    "not-merged",
+    { kind: "not-merged", reason: "refused" },
+    reviewAndDrop,
+    true,
+  ),
   notMergedRefusedMerger: change(
+    "not-merged",
     { kind: "not-merged", reason: "refused" },
     reviewMergeAndDrop,
     true,
   ),
   notMergedOtherMerger: change(
+    "not-merged",
     { kind: "not-merged", reason: "refused" },
     reviewMergeAndDrop,
     false,
   ),
-  notMergedConflict: change({ kind: "not-merged", reason: "conflict" }, reviewAndDrop, true),
-  notMergedCheck: change({ kind: "not-merged", reason: "check failed" }, reviewAndDrop, true),
-  notMergedNoRight: change({ kind: "not-merged", reason: "no right" }, reviewAndDrop, true),
-  notMergedTurnedOff: change({ kind: "not-merged", reason: "turned off" }, reviewAndDrop, true),
-  notMergedNotNow: change({ kind: "not-merged", reason: "not now" }, reviewMergeAndDrop, true),
-  notMergedUnknown: change({ kind: "not-merged", reason: "future answer" }, reviewAndDrop, true),
+  notMergedConflict: change(
+    "not-merged",
+    { kind: "not-merged", reason: "conflict" },
+    reviewAndDrop,
+    true,
+  ),
+  notMergedCheck: change(
+    "not-merged",
+    { kind: "not-merged", reason: "check failed" },
+    reviewAndDrop,
+    true,
+  ),
+  notMergedNoRight: change(
+    "not-merged",
+    { kind: "not-merged", reason: "no right" },
+    reviewAndDrop,
+    true,
+  ),
+  notMergedTurnedOff: change(
+    "not-merged",
+    { kind: "not-merged", reason: "turned off" },
+    reviewAndDrop,
+    true,
+  ),
+  notMergedNotNow: change(
+    "not-merged",
+    { kind: "not-merged", reason: "not now" },
+    reviewMergeAndDrop,
+    true,
+  ),
+  notMergedUnknown: change(
+    "not-merged",
+    { kind: "not-merged", reason: "future answer" },
+    reviewAndDrop,
+    true,
+  ),
   newerWorkAuthor: {
+    said: answer("draft", "ready", acceptAndDrop),
     standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
     may: acceptAndDrop,
     asks: true,
     open: null,
   },
   newerWorkAuthorWorking: {
+    said: answer("draft", "newer-not-ready", ["drop"]),
     standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
     may: ["drop"],
     asks: false,
     next: { who: "mate", move: "describe" },
     open: null,
   },
-  newerWorkMerger: change({ kind: "newer-work" }, reviewAndDrop, false),
-  newerWorkReader: change({ kind: "newer-work" }, review, false),
-  mergeableAuthor: change(mergeable, reviewMergeAndDrop, true),
+  newerWorkMerger: change("newer-work", { kind: "newer-work" }, reviewAndDrop, false),
+  newerWorkReader: change("newer-work", { kind: "newer-work" }, review, false),
+  mergeableAuthor: change("mergeable", mergeable, reviewMergeAndDrop, true),
   mergeableAuthorMayAsk: {
-    ...change(mergeable, ["review", "ask", "drop"], false),
+    ...change("mergeable", mergeable, ["review", "ask", "drop"], false),
     next: { who: "mergers", move: "merge" },
   },
   mergeableAuthorHasAsked: {
-    ...change(mergeable, ["review", "ask", "take-back", "drop"], false),
+    ...change("asked-by-you", mergeable, ["review", "ask", "take-back", "drop"], false),
+    said: {
+      ...answer("change", "asked-by-you", ["review", "ask", "take-back", "drop"]),
+      facts: { side: "change", by: "ada" },
+    },
     next: { who: ["ada"], move: "merge" },
   },
   mergeableAuthorWaitsForSoleMerger: {
-    ...change(mergeable, reviewAndDrop, false),
+    ...change("mergeable", mergeable, reviewAndDrop, false),
     next: { who: ["ada"], move: "merge" },
   },
-  mergeableMergerAsked: change(mergeable, reviewMergeAndDrop, true),
-  mergeableOtherMerger: change(mergeable, reviewMergeAndDrop, false),
-  mergeableSoleMerger: change(mergeable, reviewMergeAndDrop, true),
-  mergeableAutomatedMate: change(mergeable, reviewMergeAndDrop, true),
+  mergeableMergerAsked: change("asked-of-you", mergeable, reviewMergeAndDrop, true),
+  mergeableOtherMerger: change("mergeable", mergeable, reviewMergeAndDrop, false),
+  mergeableSoleMerger: change("mergeable", mergeable, reviewMergeAndDrop, true),
+  mergeableAutomatedMate: change("mergeable", mergeable, reviewMergeAndDrop, true),
   mergeableReader: {
-    ...change(mergeable, review, false),
+    ...change("mergeable-others", mergeable, review, false),
     next: { who: "mergers", move: "merge" },
   },
-  mainMoved: change({ kind: "main-moved", repo: "api" }, ["review", "rebuild", "drop"], true),
-  mainMovedMerger: change(
+  mainMoved: change(
+    "main-moved",
     { kind: "main-moved", repo: "api" },
-    ["review", "rebuild-merge", "rebuild", "drop"],
+    ["review", "rebuild", "drop"],
+    true,
+  ),
+  mainMovedMerger: change(
+    "main-moved",
+    { kind: "main-moved", repo: "api" },
+    ["review", "rebuild", "rebuild-merge", "drop"],
     true,
   ),
   mergeableWithChecks: change(
+    "mergeable",
     { kind: "mergeable", notes: ["checks state"] },
     reviewMergeAndDrop,
     true,
   ),
   mergeableWithRule: {
-    ...change({ kind: "mergeable", notes: ["checks state"] }, reviewMergeAndDrop, true),
+    ...change(
+      "mergeable",
+      { kind: "mergeable", notes: ["checks state"] },
+      reviewMergeAndDrop,
+      true,
+    ),
     acceptedVersion: noticeVersionByRule,
   },
 
-  rebuilding: change({ kind: "rebuilding" }, ["review", "stop", "drop"], false),
-  rechecking: change({ kind: "rebuilding", repo: "api" }, ["review", "stop", "drop"], false),
-  unknownDraft: draft({ kind: "unknown" }, [], false),
-  unknownChange: change({ kind: "unknown" }, [], false),
+  rebuilding: change("rechecking", { kind: "rebuilding" }, ["review", "stop", "drop"], false),
+  rechecking: change(
+    "rechecking",
+    { kind: "rebuilding", repo: "api" },
+    ["review", "stop", "drop"],
+    false,
+  ),
+  unknownDraft: draft("unknown", { kind: "unknown" }, [], false),
+  unknownChange: change("unknown", { kind: "unknown" }, [], false),
   blockedGitHubDisconnected: {
-    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    ...change("github-off", { kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    said: { ...answer("change", "github-off", review), facts: { side: "change", repos: ["web"] } },
     next: { who: "structure-writers", move: "reconnect" },
   },
   /** GitHub deleted the repository (or put it out of the app's reach): disconnect it. */
   blockedGitHubGone: {
-    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    ...change("github-off", { kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    said: { ...answer("change", "github-off", review), facts: { side: "change", repos: ["web"] } },
     next: { who: "structure-writers", move: "disconnect" },
   },
   /** GitHub archived the repository: unarchive it there, or disconnect it. */
   blockedGitHubArchived: {
-    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    ...change("github-off", { kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    said: { ...answer("change", "github-off", review), facts: { side: "change", repos: ["web"] } },
     next: { who: "structure-writers", move: "unarchive" },
   },
 } as const;
 
 /** A failed Draft whose Mate took HQ's notice of that failure. */
-export const failedDraftTold = draft({ kind: "failed", notice: "taken" }, acceptAndDrop, true);
+export const failedDraftTold = draft(
+  "failed-mate",
+  { kind: "failed", notice: "taken" },
+  acceptAndDrop,
+  true,
+);
 
-export const failedDraftWaiting = draft({ kind: "failed", notice: "waiting" }, acceptAndDrop, true);
+export const failedDraftWaiting = draft(
+  "failed-people",
+  { kind: "failed", notice: "waiting" },
+  acceptAndDrop,
+  true,
+);
 
 export const readyDraftReader = {
-  ...draft({ kind: "ready" }, [], false),
+  ...draft("ready", { kind: "ready" }, [], false),
   next: { who: ["dana"], move: "accept" },
 } as const;
 
 export const readyNoteColleagueLiterals = {
-  readyFirstVersionColleague: draft(firstVersion, [], false),
+  readyFirstVersionColleague: draft("ready", firstVersion, [], false),
 } as const;
 
 export const newerDraftReader = {
+  said: answer("draft", "ready", []),
   standing: standingLiterals.newerWorkAuthor.standing,
   may: [],
   asks: false,
@@ -293,7 +714,7 @@ export const newerDraftReader = {
 export function navigationStandingLiteral(
   number: number,
   title: string,
-  answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
+  answer: Pick<HqNavigationChange, "said" | "standing" | "may" | "asks" | "next">,
 ): HqNavigationChange & Pick<HqChange, "work"> {
   const since = "2026-01-15T08:15:00.000Z";
   const move = answer.next?.move;
@@ -378,6 +799,7 @@ const combinedChildren = (
 ).map(([number, title]) => ({
   ...navigationStandingLiteral(number, title, {
     ...standingLiterals.ready,
+    said: answer("draft", "held", []),
     may: [],
     asks: false,
   }),
@@ -468,6 +890,7 @@ const sitesChange = {
 
 const sitesBuild = {
   id: "preview-colours",
+  check: handCheck("checking", "deploy", true),
   number: sitesChange.number,
   repos: [{ repo: "web", head: sitesChange.acceptedVersion.heads.web }],
   origin: "accept",
@@ -485,6 +908,7 @@ const sitesBuild = {
 const sitesFailedBuild = {
   ...sitesBuild,
   state: "failed",
+  check: handCheck("failed", "health"),
   steps: [
     { part: "web", phase: "deploy", state: "passed" },
     { part: "api", phase: "health", state: "passed" },
@@ -511,6 +935,7 @@ const sitesFailedBuild = {
 const sitesRebuild = {
   ...sitesBuild,
   id: "rebuild-colours",
+  check: handCheck("passed", "passed", false, "Passed"),
   origin: "rebuild",
   version: sitesVersion.version,
   state: "passed",
@@ -539,6 +964,7 @@ export const rebuildingPreviewLiteral = {
   previewBuild: {
     ...sitesRebuild,
     state: "building",
+    check: handCheck("checking_again", "build", true, "Checking again"),
     steps: [{ part: "web", phase: "build", state: "started" }],
   },
 } as const satisfies HqNavigationChange;
@@ -559,6 +985,7 @@ const sitesNextChange = {
 export const stoppedAcceptBuild = {
   ...sitesBuild,
   id: "accept-colours",
+  check: handCheck("stopped", "by_person", false, "Stopped"),
   repos: [{ repo: "web", head: sitesChange.acceptedVersion.heads.web, main: "b".repeat(40) }],
   state: "stopped",
   steps: [{ part: "appstage", phase: "build", state: "started" }],
@@ -740,6 +1167,7 @@ export const navigationStandingLiterals = Object.entries(standingLiterals).flatM
     "standing" in answer && "draft" in answer.standing
       ? [
           navigationStandingLiteral(index + 1, name, {
+            said: answer.said,
             standing: answer.standing,
             may: answer.may,
             asks: answer.asks,
@@ -825,6 +1253,11 @@ const toldComment = {
   told: { mateProjectId: "wren", at: "2026-01-15T08:13:00.000Z" },
 } as const satisfies HqChangeComment;
 
+const untoldComment = {
+  ...pendingComment,
+  untold: { mateProjectId: "wren", because: "stopped" },
+} as const satisfies HqChangeComment;
+
 const mateReply = {
   id: "comment-2",
   authorUserId: null,
@@ -842,6 +1275,7 @@ export const discussionLiterals = {
   },
   pendingComment,
   toldComment,
+  untoldComment,
   mateReply,
   comments: [toldComment, mateReply],
 } as const;
@@ -861,6 +1295,7 @@ const noticeMergeRepo = {
 const noticeMerged = {
   ...noticeAccepted,
   ...standingLiterals.mergedInMate,
+  said: { ...standingLiterals.mergedInMate.said, facts: { side: "change", by: "ada" } },
   state: "merged",
   repos: [noticeMergedRepo],
   closedAt: noticeMergedAt,
@@ -1159,23 +1594,23 @@ const automatedAccepted = {
 export const taskStandingLiterals = {
   mergeableMerger: {
     ...automatedAccepted,
-    ...change(mergeable, reviewMergeAndDrop, true),
+    ...change("mergeable", mergeable, reviewMergeAndDrop, true),
   },
   mergeableReader: {
     ...automatedAccepted,
-    ...change(mergeable, review, false),
+    ...change("mergeable", mergeable, review, false),
   },
   ruleStopped: {
     ...automatedMate,
-    ...draft({ kind: "rule-stopped" }, ["try-again", "accept", "drop"], true),
+    ...draft("rule-stopped", { kind: "rule-stopped" }, ["try-again", "accept", "drop"], true),
   },
   firstVersion: {
     ...automatedMate,
-    ...draft({ kind: "ready", note: "first version" }, acceptAndDrop, true),
+    ...draft("ready", { kind: "ready", note: "first version" }, acceptAndDrop, true),
   },
   automaticOff: {
     ...automatedMate,
-    ...draft({ kind: "ready" }, acceptAndDrop, true),
+    ...draft("ready", { kind: "ready" }, acceptAndDrop, true),
   },
   withoutTask: { ...colours, ...standingLiterals.mergeableWithRule },
   taken: { ...colours, task: issueTask },
@@ -1220,15 +1655,31 @@ export const overviewStandingLiterals = {
   ],
   newerWork: [newerWork],
   newerWorkColleague: [{ ...newerWork, ...newerDraftReader }],
-  rebuilding: [{ ...colours, ...standingLiterals.rebuilding }],
+  rebuilding: [
+    {
+      ...colours,
+      ...standingLiterals.rebuilding,
+      previewBuild: {
+        ...rebuildingPreviewLiteral.previewBuild,
+        version: colours.acceptedVersion!.number,
+        state: "queued",
+        check: handCheck("queued", "waiting"),
+      },
+    },
+  ],
   stuckBranches: [
-    { ...colours, ...standingLiterals.sendingDiverged },
-    { ...layout, ...standingLiterals.baseDropped },
+    { ...colours, ...standingLiterals.blockedGitHubDisconnected },
+    { ...layout, ...standingLiterals.blockedGitHubGone },
   ],
   checksAndRebuild: [
     {
       ...colours,
       ...standingLiterals.githubWaitChecks,
+      said: {
+        ...standingLiterals.githubWaitChecks.said,
+        now: { ...now, word: "github-checks-people", tone: "danger" },
+        facts: { side: "change", checks: ["build"] },
+      },
       // HQ names a failed required check; the pull request's aggregate decides nothing.
       standing: {
         ...standingLiterals.githubWaitChecks.standing,
@@ -1272,6 +1723,8 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     mergeAsks,
     mergeCandidates,
     acceptedVersion,
+    said,
+    mateWork,
   } = change;
   return {
     number,
@@ -1288,6 +1741,8 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     may,
     asks,
     open,
+    ...(said === undefined ? {} : { said }),
+    ...(mateWork === undefined ? {} : { mateWork }),
     ...(next === undefined ? {} : { next }),
     ...(mergeAsks === undefined ? {} : { mergeAsks }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
@@ -1340,8 +1795,13 @@ export const menuStandingLiterals = {
   ],
   colleagueDraft: { ...footer, ...readyDraftReader },
   colleague: {
-    failed: draft({ kind: "failed" }, [], false),
-    blocked: draft({ kind: "blocked", reason: "base not accepted" }, [], false),
+    failed: draft("failed-people", { kind: "failed" }, [], false),
+    blocked: draft(
+      "base-not-accepted",
+      { kind: "blocked", reason: "base not accepted" },
+      [],
+      false,
+    ),
     newerWork: newerDraftReader,
   },
   person: { userId: "ada", called: "Ada K." },

@@ -176,6 +176,34 @@ export const MateAttentionRelease = Schema.Struct({
 });
 export type MateAttentionRelease = typeof MateAttentionRelease.Type;
 
+/**
+ * A change a chat proposes on a card a person decides, no send, schedule or release: what it would
+ * act on, never its words or values. HQ knows whether somebody decided it, so a decided one is listed.
+ */
+export const MateAttentionProposal = Schema.Struct({
+  /** The card's proposal, which HQ keeps the decision under. */
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  /** The item of the chat that shows the card. */
+  itemId: TrimmedNonEmptyString,
+  kind: Schema.Literals([
+    "service.start",
+    "service.restart",
+    "service.stop",
+    "domain.add",
+    "env.set",
+    "env.reveal",
+    "access.set",
+    "mcp.add",
+  ]),
+  /** The project it acts on; absent on `access.set`, which names `projectIds`. */
+  projectId: Schema.optionalKey(TrimmedNonEmptyString),
+  projectIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
+  serviceId: Schema.optionalKey(TrimmedNonEmptyString),
+  since: IsoDateTime,
+});
+export type MateAttentionProposal = typeof MateAttentionProposal.Type;
+
 /** A provider that refused the organization's API key at the last run of a chat, and when. */
 export const MateAttentionRefusedKey = Schema.Struct({
   /** As `OPENCODE_KEY_PROVIDERS` names it. */
@@ -208,6 +236,8 @@ export const MateAttention = Schema.Struct({
   schedules: Schema.optionalKey(Schema.Array(MateAttentionSchedule).check(atMostIds)),
   /** Releases chats ask for, one a chat, the newest first; absent where none. */
   releases: Schema.optionalKey(Schema.Array(MateAttentionRelease).check(atMostIds)),
+  /** Changes chats propose on cards, the newest first; empty once every chat was read and none does. */
+  proposals: Schema.optionalKey(Schema.Array(MateAttentionProposal).check(atMostIds)),
   /** Providers that refuse the organization's key, each once; absent where none. */
   refusedKeys: Schema.optionalKey(Schema.Array(MateAttentionRefusedKey).check(atMostIds)),
   /** Whether a list was cut at {@link MATE_ATTENTION_IDS_MAX} or to fit the link's frame. */

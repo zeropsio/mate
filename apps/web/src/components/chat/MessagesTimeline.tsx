@@ -1,7 +1,11 @@
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
-import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
+import {
+  chapterTaskKey,
+  conversationTakes,
+  type ConversationTask,
+} from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { useDrawnWork } from "./drawnWork";
 import { useChatDraftlessWork } from "./runResultFacts";
@@ -82,7 +86,7 @@ import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { useMateVoice } from "~/zerops/mateVoiceContext";
-import { TaskAtWorkContext } from "~/zerops/useTaskSession";
+import { TaskAtWorkContext, TaskTakesContext } from "~/zerops/useTaskSession";
 import { mateMentionMatcher, useMentionableMates } from "~/zerops/mateMentions";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { isMateStandUpAsk } from "@t3tools/shared/userAsk";
@@ -1215,6 +1219,20 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         : null,
     [isWorking, timelineEntries],
   );
+  // Read anew with every word, handed on only when a take changed: the cards redraw for no less.
+  const takesRead = useMemo(
+    () =>
+      JSON.stringify(
+        conversationTakes(
+          timelineEntries.flatMap((entry) => (entry.kind === "message" ? [entry.message] : [])),
+        ),
+      ),
+    [timelineEntries],
+  );
+  const taskTakes = useMemo(
+    () => JSON.parse(takesRead) as ReturnType<typeof conversationTakes>,
+    [takesRead],
+  );
 
   // Stable renderItem — no closure deps. Row components read shared state
   // from TimelineRowCtx, which propagates through LegendList's memo. A page the
@@ -1505,9 +1523,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         data-conversation-content=""
       >
         <TaskAtWorkContext value={taskAtWork}>
-          <TimelineRowReadsCtx value={rowReads}>
-            <TimelineEndCardCtx value={crewCardAtEnd}>{content}</TimelineEndCardCtx>
-          </TimelineRowReadsCtx>
+          <TaskTakesContext value={taskTakes}>
+            <TimelineRowReadsCtx value={rowReads}>
+              <TimelineEndCardCtx value={crewCardAtEnd}>{content}</TimelineEndCardCtx>
+            </TimelineRowReadsCtx>
+          </TaskTakesContext>
         </TaskAtWorkContext>
       </ConversationOpeningWaits>
       {/* Its live card's head, read as painted before a commit that changes its rows. */}

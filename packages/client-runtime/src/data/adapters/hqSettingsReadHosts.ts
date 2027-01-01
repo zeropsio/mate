@@ -1,6 +1,7 @@
 import type { HqApi } from "../../zerops/hq/client.ts";
 import type { AccountStore } from "../store.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
+import type { PressPort } from "../operations/coordinator.ts";
 import { makeMateEntries } from "./hqMateEntries.ts";
 import { makeActivity } from "./hqActivity.ts";
 import { makeBrowsers } from "./hqBrowsers.ts";
@@ -57,6 +58,7 @@ export function makeAccountSettingsReads(
   store: AccountStore,
   makeId: () => string,
   signals: PlatformSignals,
+  presses?: PressPort,
 ) {
-  return makeSettingsReadHosts<SettingsReadHosts>(store, makeId, signals, factories);
+  return makeSettingsReadHosts<SettingsReadHosts>(store, makeId, signals, factories, presses);
 }

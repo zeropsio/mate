@@ -66,5 +66,15 @@ export default {
       id: "board-replied-picked",
       label: "The Board's page, a task its Mate replied to without a change picked",
     },
+    {
+      id: "board-outside-asks",
+      label: "The Board's page, a schedule's question and a webhook's failed task, asked by role",
+    },
+    { id: "schedule-asks", label: "A schedule's task asks its maker; the reader may answer it" },
+    {
+      id: "webhook-failed",
+      label: "A webhook's task failed on a refused key, which the reader replaces",
+    },
+    { id: "webhook-retry", label: "A webhook's task failed; the reader may try it again" },
   ],
 } as const;

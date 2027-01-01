@@ -197,6 +197,8 @@ interface DayMate {
   readonly stopped?: true;
   /** A schedule it proposes in its conversation: its name and when it would run. */
   readonly schedule?: { readonly name: string; readonly rule: HqWaitRule };
+  /** A change it proposes on a card in its conversation, in HQ's words. */
+  readonly proposal?: string;
   readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk>;
   /** Zerops refuses its key. */
   readonly keyRefused?: true;
@@ -309,6 +311,19 @@ const mateWaits = (mate: DayMate): ReadonlyArray<HqWait> =>
           need: "ready",
           mate: mate.id,
         })),
+        ...(mate.proposal === undefined
+          ? []
+          : [
+              {
+                kind: "proposal",
+                key: `${mate.id}-proposal`,
+                need: "review" as const,
+                since: minutesAgo(18),
+                mate: mate.id,
+                conversation: `${mate.id}-main`,
+                name: mate.proposal,
+              },
+            ]),
         ...(mate.schedule === undefined
           ? []
           : [
@@ -1180,6 +1195,7 @@ export const LEFT_BEHIND: ReadonlyArray<DayProject> = [
         name: "Wren",
         face: "sky",
         schedule: { name: "Check the orders", rule: { every: "week", day: 1, at: "09:00" } },
+        proposal: "Restart checkout-api",
         keyRefused: true,
       },
     ],

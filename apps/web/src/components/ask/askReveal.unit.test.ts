@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
 import type { MessagesTimelineRow } from "../chat/timelineRows/row";
-import { showAskInConversation, useAskReveal, useRevealPane } from "./askReveal";
+import { showAskInConversation } from "./askPress";
+import { useAskReveal, useRevealPane } from "./askReveal";
 
 const row = (id: string) => ({ id }) as MessagesTimelineRow;
 

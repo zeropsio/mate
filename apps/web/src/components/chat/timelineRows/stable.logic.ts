@@ -191,6 +191,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.cutByStop === bm.cutByStop &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
+        a.chapterTask?.takenAgain === bm.chapterTask?.takenAgain &&
         a.taskCard === bm.taskCard &&
         sameValue(a.report, bm.report)
       );

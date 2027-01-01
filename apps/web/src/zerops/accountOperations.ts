@@ -3,9 +3,14 @@
  * through the store. Each operation kind names the executor that takes it.
  */
 import {
+  PRESS_UNCONFIRMED,
   actState,
   shownHqNavigationAtom,
   isChangePress,
+  asProjectPress,
+  isProjectPress,
+  projectPressId,
+  projectRecordOf,
   addressWriteMade,
   isSeenRelease,
   creationSteps,
@@ -28,6 +33,9 @@ import {
   operationResult,
   waitForOperationApplied,
   repositoryPress,
+  letTaskPressGo,
+  taskWritesShown,
+  returnTaskPress,
   type RepositoryPressRead,
   type SavedPress,
   type ActEnd,
@@ -47,6 +55,7 @@ import type { HqAssistantConnected } from "@t3tools/shared/hqAssistants";
 import type { HqAccessChange, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
+import { ZeropsApiError } from "@t3tools/client-runtime/zerops/errors";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { createContext, useContext } from "react";
 
@@ -54,6 +63,7 @@ import { randomUUID } from "~/lib/utils";
 
 import { observePresses, pressSubject, type PressView } from "./pressWindow";
 import { currentAccountEpoch } from "./accountLifetime";
+import { keepTaskPresses } from "./taskPressPort";
 import { pressAttemptFor, type PressAttempt } from "./pressAttempt";
 
 /**
@@ -68,7 +78,8 @@ const PRODUCTION_HELD = "Another release or roll back isn't confirmed yet. Try a
 
 /** Whether the held press is this one: a release and a roll back also by the version they name. */
 const samePress = (held: SavedPress, body: OperationIntent) =>
-  held.kind === body.kind && ("link" in held || ("tag" in body && held.tag === body.tag));
+  held.kind === body.kind &&
+  ("link" in held || ("tag" in held && "tag" in body && held.tag === body.tag));
 
 /** How long until a project's processes that could not be read are asked for again. */
 const PROCESSES_AGAIN_MS = [10_000, 60_000, 300_000];
@@ -91,6 +102,8 @@ export interface ChangePressed {
 interface PressAnswer {
   readonly recovered?: true;
   readonly requestId: string;
+  /** The operation HQ runs a project's press as: an earlier one's where this was the same press. */
+  readonly operationId?: string;
   readonly progress: OperationProgress;
   /** What the owner said of how it ended, once it has; `null` before. */
   readonly evidence: string | null;
@@ -259,10 +272,56 @@ export function accountOperations(
     makeId: randomUUID,
   });
   const runStep = runToEnd({ operations, store, registry });
-  const run: RunToEnd = (intent, options) =>
+  const heldProject = (intent: OperationIntent) =>
+    isProjectPress(intent) && windowPresses?.orgId === intent.orgId
+      ? windowPresses.heldProject(intent)
+      : undefined;
+  /**
+   * How a project's press goes on past an earlier one on the same thing: under the earlier one's
+   * ID where it is the same request, so HQ runs it once; after it, where it was another; and not
+   * at all while HQ has not answered that other one.
+   */
+  const pastHeld = async <Intent extends OperationIntent>(
+    intent: Intent,
+  ): Promise<
+    | { readonly intent: Intent; readonly recordId?: string }
+    | { readonly intent?: undefined; readonly recordId?: undefined; readonly heldId: string }
+  > => {
+    for (;;) {
+      const held = heldProject(intent);
+      const pane = windowPresses;
+      if (held === undefined || pane === undefined || !isProjectPress(intent)) return { intent };
+      const { requestId } = held.press;
+      if (held.same) {
+        const recordId = projectRecordOf(store.state().operations, held.press);
+        const same = asProjectPress(intent, requestId);
+        if (recordId === undefined) return { intent: same };
+        await pane.answered(requestId);
+        return { intent: same, recordId };
+      }
+      if (!(await pane.answered(requestId))) return { heldId: requestId };
+    }
+  };
+  const runNow: RunToEnd = (intent, options) =>
     options.requestId === undefined
       ? runStep(intent, options)
       : Effect.runPromise(operations.retry(options.requestId)).then(() => runStep(intent, options));
+  const run: RunToEnd = async (intent, options) => {
+    if (!isProjectPress(intent)) return runNow(intent, options);
+    const past = heldProject(intent) === undefined ? { intent } : await pastHeld(intent);
+    if (past.intent === undefined) throw new ZeropsApiError(PRESS_UNCONFIRMED, "uncertain");
+    const requestId = past.recordId ?? options.requestId ?? randomUUID();
+    const step = { ...options, requestId };
+    try {
+      return await (past.recordId === undefined
+        ? runNow(past.intent, step)
+        : runStep(past.intent, step));
+    } catch (cause) {
+      throw stageOf(requestId) === "uncertain"
+        ? new ZeropsApiError(PRESS_UNCONFIRMED, "uncertain")
+        : cause;
+    }
+  };
   const untilKnown = <T>(atom: Atom.Atom<T | null>) =>
     new Promise<T>((resolve) => {
       const end = registry.get(atom);
@@ -449,13 +508,28 @@ export function accountOperations(
   const answerOf = (requestId: string): PressAnswer => {
     // Read from the store's state, never the registry: the account may have closed meanwhile.
     const state = store.state();
-    const outcome = state.operations.get(requestId)?.receipt?.outcome;
+    const record = state.operations.get(requestId);
+    const outcome = record?.receipt?.outcome;
+    const progress = operationProgress.derive(readsOfState(state), requestId);
     return {
       requestId,
-      progress: operationProgress.derive(readsOfState(state), requestId),
-      evidence: outcome === undefined || outcome.kind === "pending" ? null : outcome.evidence,
+      progress,
+      ...(record && isProjectPress(record.intent)
+        ? { operationId: projectPressId(record.intent) }
+        : {}),
+      evidence:
+        progress.stage === "uncertain" && record && isProjectPress(record.intent)
+          ? PRESS_UNCONFIRMED
+          : outcome === undefined || outcome.kind === "pending"
+            ? null
+            : outcome.evidence,
     };
   };
+  const unconfirmed = (requestId: string): PressAnswer => ({
+    requestId,
+    progress: { stage: "uncertain", next: "asking-owner" },
+    evidence: PRESS_UNCONFIRMED,
+  });
   const bodyOf = (intent: PressIntent) => (typeof intent === "function" ? intent("") : intent);
   /**
    * What a press acts on: its kind, in its organization, on its project or application, on the
@@ -581,6 +655,12 @@ export function accountOperations(
             await Effect.runPromise(operations.resumePress(press));
         },
         (press, view, recovered) => {
+          if (press.kind === "task-source") {
+            // Its row reads the task's own write; the send itself recorded that already.
+            if (view === null) letTaskPressGo(store, press);
+            else if (view !== "sending") returnTaskPress(store, press);
+            return;
+          }
           registry.set(changePresses(changeKey(press)), {
             requestId: press.requestId,
             kind: press.kind,
@@ -589,6 +669,7 @@ export function accountOperations(
           });
         },
         (press, answer) => {
+          if (press.kind === "task-source") return taskWritesShown(store, press);
           if (!("link" in press)) return toldBySurface.has(press.requestId);
           const listeners = surfaces.get(changeKey(press));
           const hear = listeners && Array.from(listeners).at(-1);
@@ -598,6 +679,7 @@ export function accountOperations(
         },
       );
       windowPresses = pane;
+      keepTaskPresses(store, { orgId, onPress: pane.receive, pressSignal: () => pane.signal });
       let live = false;
       const stop = registry.subscribe(
         shownHqNavigationAtom,
@@ -655,11 +737,19 @@ export function accountOperations(
       const { requestId } = pressId(intent);
       const released = isSeenRelease(bodyOf(intent));
       if (released) toldBySurface.add(requestId);
-      if (stageOf(requestId) === "unknown")
-        await Effect.runPromise(
-          operations.submit(typeof intent === "function" ? intent(requestId) : intent, requestId),
-        );
-      else {
+      if (stageOf(requestId) === "unknown") {
+        const asked = typeof intent === "function" ? intent(requestId) : intent;
+        const past = heldProject(asked) === undefined ? { intent: asked } : await pastHeld(asked);
+        if (past.intent === undefined) return unconfirmed(past.heldId);
+        if (past.recordId !== undefined) {
+          // The surface follows the press that stands.
+          const slot = attempts(subjectOf(intent));
+          const attempt = registry.get(slot);
+          if (attempt?.id === requestId) registry.set(slot, { ...attempt, id: past.recordId });
+          return answerOf(past.recordId);
+        }
+        await Effect.runPromise(operations.submit(past.intent, requestId));
+      } else {
         const asked = stageOf(requestId) === "uncertain";
         await Effect.runPromise(operations.retry(requestId));
         // Asked, the owner's facts showed it never arrived: this press sends it, once.
@@ -751,7 +841,10 @@ export function accountOperations(
         : Effect.runPromise(operations.retry(requestId)),
     dismiss: (requestId) => store.dispatch({ kind: "operation-dismissed", requestId }),
     submit: async (intent, named) => {
-      const requestId = await Effect.runPromise(operations.submit(intent, named));
+      const past = heldProject(intent) === undefined ? { intent } : await pastHeld(intent);
+      if (past.intent === undefined) return unconfirmed(past.heldId);
+      const requestId =
+        past.recordId ?? (await Effect.runPromise(operations.submit(past.intent, named)));
       const answer = answerOf(requestId);
       if (
         intent.kind === "enable-subdomain-access" ||

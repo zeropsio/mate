@@ -22,6 +22,7 @@ import { Checkbox } from "../ui/checkbox";
 import { WaitLine } from "../zerops/WaitLine";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import { sectionState, taskSourceProblem, workingWords } from "./taskSourcesSettings.logic";
 import { Text } from "~/components/ui/text";
 
@@ -196,8 +197,16 @@ export function NotKnown({
 export function Problem({
   read,
 }: {
-  readonly read: { readonly action: Parameters<typeof taskSourceProblem>[0] };
+  readonly read: {
+    readonly action: Parameters<typeof taskSourceProblem>[0] & { readonly checking?: true };
+  };
 }) {
+  if (read.action.kind === "working" && read.action.checking === true)
+    return (
+      <Text render={<p />} role="status" variant="note">
+        {CHANGE_PRESS_WORDS.checking}
+      </Text>
+    );
   const problem = taskSourceProblem(read.action);
   return problem === null ? null : (
     <Text render={<p />} variant="error" role="alert">

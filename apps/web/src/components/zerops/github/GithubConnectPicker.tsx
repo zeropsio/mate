@@ -18,13 +18,13 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { UNREAD_REPOSITORIES, UNREAD_REPOSITORY_LINES } from "~/zerops/projectDoor";
 import { useProjection } from "~/zerops/accountData";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { Failure } from "~/components/ui/failure";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { OperationStopped, type RepoGovernanceRead } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import { repoUrl, type RepoListEntry } from "@t3tools/shared/hqChanges";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useRouter } from "@tanstack/react-router";
 import { CheckIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -153,6 +153,7 @@ export function GithubConnectPicker({
 }: GithubConnectPickerProps) {
   const orgId = useAccountOrgId();
   const session = useZeropsSessionOptional();
+  const connects = useOrgRight("structure");
   const nameOf = usePersonNames(orgId ?? undefined);
   const navigation = useAtomValue(shownHqListNavigationAtom);
   const projectNameOf = useCallback(
@@ -311,7 +312,7 @@ export function GithubConnectPicker({
         },
         ...(onConnected === undefined ? {} : { onConnected }),
       }}
-      admin={viewerOffers(session).connectGithub}
+      admin={connects}
       apps={apps}
       authority={git.authority}
       density={density}

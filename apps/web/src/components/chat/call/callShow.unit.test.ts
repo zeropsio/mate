@@ -1,3 +1,4 @@
+import { said, now as checkNow } from "@t3tools/shared/__fixtures__/changeOffers";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -196,7 +197,23 @@ describe("what a call shows beside the conversation", () => {
     expect(noted({ follow: () => undefined })).toMatch(/still being read/u);
     expect(noted({}, "2")).toBeUndefined();
     const built = (state: string, over: object = {}) => ({
-      changes: [change(2, "Tmavý košík", { previewBuild: { state }, ...over })],
+      changes: [
+        change(2, "Tmavý košík", {
+          said,
+          previewBuild: {
+            id: "build",
+            state,
+            origin: "accept",
+            check: {
+              says: { ...checkNow, word: state === "building" ? "checking" : "failed" },
+              reason: "reported",
+              total: null,
+              done: null,
+            },
+          },
+          ...over,
+        }),
+      ],
     });
     expect(noted(built("building"), "2")).toMatch(/being checked, and its Draft stands/u);
     const failed = { standing: { draft: { kind: "failed" } } };

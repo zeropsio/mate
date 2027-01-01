@@ -55,7 +55,7 @@ import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { FreeTierCard } from "~/components/zerops/SidebarFreeTier";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
-import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
+import { MAY_NOT_CREATE } from "~/design/evidence-may.fixtures";
 import "../index.css";
 import { AccountFixture } from "./account-panel.fixtures";
 import { HarnessAccess } from "./accessFixtures";
@@ -63,8 +63,7 @@ import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 
 const params = new URLSearchParams(location.search);
 const ROLE = params.get("role");
-const NEW_PROJECT_WHY =
-  params.get("state") === "cannot-create" ? ASK_TO_CREATE_PROJECTS : undefined;
+const NEW_PROJECT_WHY = params.get("state") === "cannot-create" ? MAY_NOT_CREATE : undefined;
 const STATE = params.get("state");
 // A free-tier organization holding this many projects; at 2, Zerops' limit (`creditForecast`).
 const USED = Number(params.get("unverified") ?? "0") || 0;

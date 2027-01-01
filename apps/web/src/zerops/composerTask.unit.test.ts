@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { putBackStanding } from "./composerTask";
+import { cardAfterPut, putBackStanding } from "./composerTask";
 
 const working = { kind: "working", verb: "task-put" } as const;
 
@@ -22,4 +22,14 @@ it("CDS-PUT-BACK-MOVES: Put back in line moves its sheet to the task it made onl
     { kind: "made", taskId: "task-wren" },
     { kind: "pressed", put: { kind: "failed", words: "The Board is full." } },
   ]);
+});
+
+// witness: apps/web/src/zerops/composerTask.ts | answer === null ? card : makeCard() → card
+it("CDS-NEXTTASK: A composer's card is one task's: once HQ answered what it made, the next task has a card of its own, and a put with no answer keeps it; breaks: a second task written in the same chat is answered with the first and never made", () => {
+  const next = () => "card-next";
+  expect({
+    made: cardAfterPut("card", { taskId: "t-1", made: true }, next),
+    madeBefore: cardAfterPut("card", { taskId: "t-1", made: false }, next),
+    noAnswer: cardAfterPut("card", null, next),
+  }).toEqual({ made: "card-next", madeBefore: "card-next", noAnswer: "card" });
 });

@@ -5,7 +5,7 @@
  * reader's. Once a removal runs, the row says so in the press's place. What went wrong stands
  * under it.
  */
-import type { ProjectPress } from "@t3tools/client-runtime/data";
+import { pressSaid, type ProjectPress } from "@t3tools/client-runtime/data";
 import type { ReactNode } from "react";
 
 import { PageRow } from "~/components/settingsNext/pageRows";
@@ -49,7 +49,7 @@ export function RemovalRow({
           </span>
         )
       }
-      line={stands ?? (press.kind === "held" ? press.why : line)}
+      line={stands ?? pressSaid(press) ?? line}
       title={title}
     />
   );

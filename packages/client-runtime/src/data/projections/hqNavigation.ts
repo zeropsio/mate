@@ -9,7 +9,7 @@
  * @module data/projections/hqNavigation
  */
 import { mateDetailOwner, mateInventoryRead, mateRunsRead } from "../families/hqMateDetail.ts";
-import { mayWithin, projectPress } from "../../zerops/hq/projectPress.ts";
+import { setUpOffer } from "../../zerops/hq/projectPress.ts";
 import { currentScope, organizationMay } from "./projectPress.ts";
 import { hqStructuresScope, hqAppDeploysScope } from "../families/hqNavigation.ts";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
@@ -51,6 +51,15 @@ import { linkKeys } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { retryDelayMs, STREAM_POLICY } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
+import {
+  applicationRights,
+  applicationRightsBeforeStructure,
+  environmentRights,
+  gitEnvironmentRights,
+  lastOrganizationMay,
+  mayOf,
+  placementRights,
+} from "./hqRights.ts";
 import { zeropsPeople, type ZeropsPerson } from "./zeropsPeople.ts";
 
 import {
@@ -149,8 +158,12 @@ export const hqEnvironmentOffers = {
       (candidate) => candidate.id === environmentId,
     );
     if (environment === undefined) return undefined;
-    if (environment.target.kind === "git")
-      return decided(livePermissionFacts(read, orgId), [], gitEnvironmentOffers);
+    if (environment.target.kind === "git") {
+      const org = lastOrganizationMay(read, orgId);
+      return org === undefined
+        ? decided(livePermissionFacts(read, orgId), [], gitEnvironmentOffers)
+        : gitEnvironmentRights(org);
+    }
     return hqNavigation
       .derive(read, orgId)
       .structure?.apps.find((candidate) => candidate.id === appId)
@@ -182,14 +195,15 @@ function mateOf(
   read: ProjectionReads,
   projectId: string,
   mate: NonNullable<PlacementValue["mate"]>,
+  org: HqProjectMay | undefined,
   current: boolean,
-  orgMay: HqProjectMay | undefined,
 ): HqMate {
   const { work, open } = mate;
   const parts = mateRunsRead(read, projectId);
+  const may = current ? mayOf(org, mate.may) : undefined;
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
-    ...(current && mate.may ? { may: mayWithin(mate.may, orgMay) ?? [] } : {}),
+    ...(may ? { may } : {}),
     madeBy: mate.madeBy,
     standupRequestedBy: mate.standupRequestedBy,
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
@@ -263,8 +277,7 @@ export function placementName(
 export const shownProjectName = (name: string | undefined): string => name ?? "Unknown";
 
 /** Whether HQ offers the reader Set up Mate on this project. */
-const offersSetUp = (placement: PlacementValue) =>
-  projectPress(placement, "set_up_mate").kind === "offered";
+const offersSetUp = (placement: PlacementValue) => setUpOffer(placement).setUpOffered === true;
 
 /** The projects HQ places in an application, each with its placement and its kind there. */
 export function applicationPlacements(
@@ -307,6 +320,30 @@ export function placedInApplication(read: ProjectionReads, orgId: string, appId:
 }
 
 /**
+ * What HQ says the reader may do in a project placed in `appId`: nothing while the project stands
+ * elsewhere by now, so a list late on its move lends no right to its former application.
+ */
+const placementMay = (placement: PlacementValue | undefined, appId: string | null) =>
+  placement?.appId !== undefined && placement.appId !== appId ? undefined : placement?.may;
+
+/**
+ * What the person may do with an application as HQ says it, or, from an HQ that sends no list,
+ * as their own Zerops read decides it (`applicationCan`).
+ */
+export function applicationOffersOf(
+  read: ProjectionReads,
+  orgId: string,
+  facts: ReturnType<typeof livePermissionFacts>,
+  structure: HqStructureValue | undefined,
+  appFacts: ApplicationFacts,
+): HqOffers | undefined {
+  const org = lastOrganizationMay(read, orgId);
+  const may = structure && mayOf(org, structure.may);
+  if (may !== undefined) return applicationRights(org ?? [], may, appFacts.putLive);
+  return org === undefined ? applicationCan(facts, structure, appFacts) : undefined;
+}
+
+/**
  * What the person may do with an application (`applicationOffers`), once its inputs are read: its
  * `structure:` record (the projects it holds, who merges) and those projects. `undefined` while any
  * is awaited, so a verb not read yet is never drawn as refused; a record decided without a verb is
@@ -338,13 +375,25 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   const facts = livePermissionFacts(read, orgId);
   // A Mate's own verbs wait for its project alone, never for the rest of the organization.
   const ownFacts = projectPermissionFacts(read, orgId);
-  const placementCan = (projectId: string, kind: string, app: ApplicationFacts) =>
-    decided(facts, [projectId, ...app.projectIds], (live) =>
-      placementOffers(live, { projectId, kind }, app),
-    ) ??
-    (isMateKind(kind)
-      ? decided(ownFacts, [projectId], (live) => mateProjectOffers(live, projectId, kind))
-      : undefined);
+  const org = lastOrganizationMay(read, orgId);
+  const placementCan = (
+    projectId: string,
+    kind: string,
+    app: ApplicationFacts,
+    placement: PlacementValue,
+    appId: string | null,
+  ) => {
+    const web =
+      decided(facts, [projectId, ...app.projectIds], (live) =>
+        placementOffers(live, { projectId, kind }, app),
+      ) ??
+      (isMateKind(kind)
+        ? decided(ownFacts, [projectId], (live) => mateProjectOffers(live, projectId, kind))
+        : undefined);
+    return org === undefined && placement.may === undefined
+      ? web
+      : placementRights(placementMay(placement, appId), kind, web);
+  };
   const ungroupedApp: ApplicationFacts = { projectIds: [], placements: [], production: null };
   // The organization's verbs from the person's Zerops membership alone (`organizationOfferStates`).
   const organization = read.derived(organizationOfferStates, orgId);
@@ -378,16 +427,21 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         projectsLive &&
         projects.some((row) => offersSetUp(row.placement)) &&
         !projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement));
-      const can = applicationCan(facts, known, appFacts);
+      const can = applicationOffersOf(read, orgId, facts, known, appFacts);
+      const may = structureLive && known !== undefined ? mayOf(org, known.may) : undefined;
       return {
         id,
         name: app.name ?? "Unknown",
-        ...(structureLive && structure.may ? { may: mayWithin(structure.may, orgMay) ?? [] } : {}),
+        ...(may ? { may } : {}),
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
         ...offered(can),
-        ...(can !== undefined || ownFacts === undefined
+        ...(can !== undefined
           ? {}
-          : { canBeforeProjects: applicationOffersBeforeProjects(ownFacts, appFacts) }),
+          : org !== undefined
+            ? { canBeforeProjects: applicationRightsBeforeStructure(org, appFacts.putLive) }
+            : ownFacts === undefined
+              ? {}
+              : { canBeforeProjects: applicationOffersBeforeProjects(ownFacts, appFacts) }),
         ...(releases?.problems === undefined ? {} : { problems: releases.problems }),
         ...(structure.operation === undefined ? {} : { operation: structure.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.
@@ -426,12 +480,16 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         ...environmentsOfApp(
           environmentsWithJobs(read, id)?.environments,
           deploysLive ? deploys : undefined,
-          (projectId, tier) =>
-            decided(
-              known === undefined ? undefined : facts,
-              [projectId, ...appFacts.projectIds],
-              (live) => environmentOffers(live, { projectId, tier }, appFacts),
-            ),
+          (projectId, tier) => {
+            const placement = placements.get(projectId);
+            return org === undefined && placement?.may === undefined
+              ? decided(
+                  known === undefined ? undefined : facts,
+                  [projectId, ...appFacts.projectIds],
+                  (live) => environmentOffers(live, { projectId, tier }, appFacts),
+                )
+              : environmentRights(placementMay(placement, id));
+          },
         ),
         projects: projects.map(({ projectId, placement, kind }) => ({
           projectId,
@@ -440,11 +498,13 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           mate:
             placement.mate == null
               ? placement.mate
-              : mateOf(read, projectId, placement.mate, projectsLive, orgMay),
-          ...(projectsLive && placement.may ? { may: placement.may } : {}),
+              : mateOf(read, projectId, placement.mate, org, projectsLive),
+          ...(projectsLive && placementMay(placement, id)
+            ? { may: placementMay(placement, id) }
+            : {}),
           ...(placement.operation === undefined ? {} : { operation: placement.operation }),
           ...(placement.offers === undefined ? {} : { offers: placement.offers }),
-          ...offered(placementCan(projectId, kind, appFacts)),
+          ...offered(placementCan(projectId, kind, appFacts, placement, id)),
         })),
       };
     }),
@@ -455,11 +515,13 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
             {
               projectId,
               name: placementName(read, projectId, placement.name),
-              mate: mateOf(read, projectId, placement.mate, projectsLive, orgMay),
+              mate: mateOf(read, projectId, placement.mate, org, projectsLive),
               ...(projectsLive && placement.may ? { may: placement.may } : {}),
               ...(placement.operation === undefined ? {} : { operation: placement.operation }),
               ...(placement.offers === undefined ? {} : { offers: placement.offers }),
-              ...offered(placementCan(projectId, placement.kind ?? "mate", ungroupedApp)),
+              ...offered(
+                placementCan(projectId, placement.kind ?? "mate", ungroupedApp, placement, null),
+              ),
             },
           ],
     ),

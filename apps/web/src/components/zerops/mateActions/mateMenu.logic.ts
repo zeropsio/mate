@@ -207,6 +207,7 @@ export function mateBirthMenuOffers(
       label: "Delete",
       variant: "destructive",
       disabled,
+      ...(birth.deleteSaid === undefined ? {} : { why: birth.deleteSaid }),
       intent: {
         kind: "delete-birth",
         birth: { birthId: birth.id, orgId: orgId ?? "", adopted: birth.adopted === true, name },
@@ -228,7 +229,7 @@ export function mateBirthMenuOffers(
       label: "Delete",
       variant: "destructive",
       disabled: true,
-      why: "Available once its setup finishes or stops",
+      why: birth.deleteSaid ?? "Available once its setup finishes or stops",
       intent: { kind: "none" },
     });
   }

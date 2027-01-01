@@ -1,3 +1,4 @@
+import type { BirthDeleteSaid } from "../heldPresses.ts";
 import { clockWords, localeClock } from "@t3tools/shared/dateWords";
 import { serviceStands } from "../../zerops/platformStatus.ts";
 import type { ServiceStatus } from "../../zerops/platformStatus.ts";
@@ -187,6 +188,8 @@ export interface SharedBirth {
   readonly offers: ReadonlyArray<BirthStep>;
   /** The Delete this person is offered on it (`birthDeleteOf`). */
   readonly deletes: BirthDelete;
+  /** What this window says beside that Delete: its answer was lost, or HQ refused it after. */
+  readonly deleteSaid?: string;
   /** Its operation's failure as HQ sent it; absent while it has none. */
   readonly failure?: NonNullable<HqBirth["operation"]["failure"]>;
   /** Its deletion while HQ still runs it, including a wait for its maker. */
@@ -308,6 +311,13 @@ export const sharedBirths: Projection<
         const deletion =
           deletions.find((entry) => entry.birthId === birth.id)?.operation ??
           (projectOperation?.kind === "birth_deletion" ? projectOperation : undefined);
+        const deletes = birthDeleteOf(
+          birth,
+          { addMate: authorized, editRecord },
+          progress.phase,
+          deletion !== undefined,
+        );
+        const said = (birth as BirthDeleteSaid).deleteSaid;
         return {
           id: birth.id,
           appId: app.id,
@@ -335,12 +345,10 @@ export const sharedBirths: Projection<
           progress,
           state: birth.state,
           offers: birthStepsFor(birth.offers, { addMate: authorized, editRecord }),
-          deletes: birthDeleteOf(
-            birth,
-            { addMate: authorized, editRecord },
-            progress.phase,
-            deletion !== undefined,
-          ),
+          deletes: said?.held === true && deletes === "birth" ? ("held" as const) : deletes,
+          ...(said === undefined || (deletes !== "birth" && deletes !== "held")
+            ? {}
+            : { deleteSaid: said.line }),
           ...(birth.operation.failure === undefined ? {} : { failure: birth.operation.failure }),
           ...(deletion === undefined ? {} : { deletion }),
         };
@@ -544,7 +552,7 @@ export function birthPresentation(
   const warning =
     made === undefined
       ? undefined
-      : `${birth.intent?.placement.name ?? "Mate"} was made at ${made} and has not called in. Look at its project in Platform${birth.deletes === "project" || birth.deletes === "birth" ? ", or delete it" : ""}.`;
+      : `${birth.intent?.placement.name ?? "Mate"} was made at ${made} and has not connected. Look at its project in Platform${birth.deletes === "project" || birth.deletes === "birth" ? ", or delete it" : ""}.`;
   const said = birth.says?.line;
   // A failure's own words know who continues it; HQ's line speaks to every reader alike.
   const words = reason ?? failureWords ?? warning ?? said;

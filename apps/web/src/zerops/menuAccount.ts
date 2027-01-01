@@ -25,7 +25,7 @@ import { hqPeopleAtom } from "~/state/zerops";
 
 import { useProjection } from "./accountData";
 import { useHqAssistants } from "./assistants";
-import { useRingHeardHere } from "./bellSettings";
+import { useBellOn } from "./bellSettings";
 import { hqCreditUrl } from "./hqCredit";
 import { creditEndsLine, menuCredit, type MenuCredit } from "./menuAccount.logic";
 import { useZeropsSessionOptional } from "./sessionContext";
@@ -116,7 +116,7 @@ export interface MenuAccountFacts {
   /** The people in the organization. */
   readonly people: number | null;
   readonly credit: MenuCredit | null;
-  /** Whether this device rings for the person. */
+  /** Whether this device's notifications are on, as its switch in Settings says. */
   readonly rings: boolean;
   /** The person's Mates whose coding agent waits for their sign-in, as Coding agents lists them. */
   readonly signIns: number;
@@ -141,7 +141,7 @@ export function useMenuAccount(): MenuAccount | null {
   const organization = session?.activeOrganization ?? null;
   const people = useAtomValue(hqPeopleAtom);
   const billing = useMenuBilling();
-  const rings = useRingHeardHere();
+  const rings = useBellOn();
   const signIns = useProjection(
     matesWaitingForSignIn,
     organization === null || user === null ? null : { orgId: organization.id, viewer: user.id },

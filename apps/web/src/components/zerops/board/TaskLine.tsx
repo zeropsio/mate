@@ -42,6 +42,7 @@ import { rowLead } from "../projectAutomation/taskBoard.logic";
 import { TaskGlyph } from "./TaskGlyph";
 import {
   holderWords,
+  taskLabel,
   taskLife,
   type TaskLife,
   type TaskLifeInput,
@@ -202,7 +203,7 @@ export function TaskLine({
 }) {
   if (life.outcome !== null) return <TaskOutcomeLine outcome={life.outcome} />;
   return (
-    <span className="flex min-w-0 items-center gap-2.5" data-task-life={life.words}>
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2.5" data-task-life={life.words}>
       <Stops
         at={life.at}
         fact={life.fact}
@@ -211,9 +212,25 @@ export function TaskLine({
         stops={life.stops.map((stop) => stop.name)}
         strong={life.yours}
         tone={life.tone}
-        words={life.words}
+        words={life.standing ?? life.words}
       />
       <CrewMeter life={life} />
+      <WhyStuck life={life} />
+    </span>
+  );
+}
+
+/** Why a task will not go on by itself, whole, under its line. */
+function WhyStuck({ life }: { readonly life: Pick<TaskLife, "stuck" | "reason" | "tone"> }) {
+  if (!life.stuck || life.reason === null) return null;
+  return (
+    <span
+      className={cn(
+        "min-w-0 basis-full wrap-anywhere text-line",
+        life.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
+      )}
+    >
+      {life.reason}
     </span>
   );
 }
@@ -254,7 +271,7 @@ export function TaskRowState({
   const { phase } = life;
   const tone = life.tone === "danger" ? "failed" : "own";
   return (
-    <span className="flex min-w-0 items-center gap-2" data-task-life={life.words}>
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2" data-task-life={life.words}>
       {phase === null ? null : (
         <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={tone} />
       )}
@@ -263,14 +280,15 @@ export function TaskRowState({
       ) : null}
       <span
         className={cn(
-          "truncate text-line",
+          "min-w-0 truncate text-line",
           tone === "failed" ? "text-status-failed-text" : "text-muted-foreground",
         )}
       >
-        {life.words}
-        {life.tone !== "danger" || life.fact === null ? null : ` · ${life.fact}`}
+        {life.standing ?? life.words}
+        {life.tone !== "danger" || life.stuck || life.fact === null ? null : ` · ${life.fact}`}
       </span>
       <CrewMeter life={life} />
+      <WhyStuck life={life} />
     </span>
   );
 }
@@ -444,4 +462,15 @@ export function useTaskLife(
     holder,
     holderWords: row === null ? null : holderWords(row.holder, face?.name ?? null),
   };
+}
+
+/** Where a task stands in one label, for a list that draws no line of its own (Usage). */
+export function TaskStandsNote({
+  row,
+  face,
+}: {
+  readonly row: BoardRow;
+  readonly face: BoardFace | undefined;
+}) {
+  return <>{taskLabel(useTaskLife(row, face, null).life)}</>;
 }

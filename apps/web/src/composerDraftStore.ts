@@ -316,13 +316,15 @@ const persistedContentFields = {
  * HQ's Send back of the revision a person asked to change, sent once their message is out
  * (`landAim`). Kept as what to send, so it is still sent where the page was reloaded meanwhile.
  */
-const ChangeSendBack = Schema.Struct({
+const sendBackTarget = {
   kind: Schema.Literal("send-back-draft"),
   orgId: Schema.String,
   link: Schema.Struct({ appId: Schema.String, number: Schema.Number }),
-  expectedHeads: ChangeHeads,
-  expectedText: Schema.String,
-});
+};
+const ChangeSendBack = Schema.Union([
+  Schema.Struct({ ...sendBackTarget, basis: Schema.NonEmptyString }),
+  Schema.Struct({ ...sendBackTarget, expectedHeads: ChangeHeads, expectedText: Schema.String }),
+]);
 export type ChangeSendBack = typeof ChangeSendBack.Type;
 
 const PersistedPendingSend = Schema.Struct({

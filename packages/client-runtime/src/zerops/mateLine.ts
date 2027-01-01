@@ -1,6 +1,8 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { Says } from "@t3tools/shared/says";
 import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
+import { changeListTone, listChangeWords } from "./changeWords.ts";
 import { knownWorkState, WORK_PHASE, type WorkStop } from "./phaseWords.ts";
 import { changeGithubFree } from "./standingTable.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
@@ -14,6 +16,7 @@ export interface MateRowCount {
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly title: string;
+  readonly display?: Says;
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
   /**
@@ -38,11 +41,13 @@ export function currentWorkLine(
     person = () => undefined,
     projectId,
     userId,
+    now,
     mark,
   }: {
     readonly mateName?: string;
     readonly person?: WorkStepReader["person"];
     readonly projectId?: string;
+    readonly now?: number;
     readonly userId?: string | undefined;
     /** How the selected Work's card stands, as the Mate's mark says it (`mateWorkMarks`); none before. */
     readonly mark?: { readonly failed: boolean; readonly motion?: string | null } | undefined;
@@ -72,6 +77,27 @@ export function currentWorkLine(
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
+  const reading =
+    link !== null && (row.state === "making" || row.state === "checked")
+      ? listChangeWords(work.said ? work : (change ?? work), {
+          ...reader,
+          ...(now !== undefined && { now }),
+        })
+      : undefined;
+  if (reading && link !== null) {
+    const tone = changeListTone(reading.now);
+    return {
+      number: link,
+      title,
+      word: reading.now.label,
+      tone,
+      display: reading.now,
+      stop: row.state === "making" ? 1 : 2,
+      count: rowCount(mate?.open, asked),
+      asks: row.ask !== null,
+      failed: tone === "failed",
+    } as const satisfies MateLineStanding;
+  }
   const { state, cell, ...step } = workStep(row, reader);
   // An open change moves only where its card says it does, in the card's word.
   const motion = mark?.motion;

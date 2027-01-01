@@ -8,10 +8,12 @@ import { newProject, type NewProjectRead } from "@t3tools/client-runtime/data/pr
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
+  projectPressRefused,
   projectPress,
   UNREAD_PRESS,
   organizationOffer,
   organizationOfferStates,
+  organizationRight,
   type OrganizationOffersRead,
 } from "@t3tools/client-runtime/data";
 import { hqMateOffers, type HqMateOfferStates } from "@t3tools/client-runtime/zerops/hq";
@@ -21,6 +23,7 @@ import { useCallback } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { useAccountDataOptional, useProjection } from "./accountData";
+import { useZeropsSessionOptional } from "./sessionContext";
 
 const UNKNOWN_CREATE = Atom.make<NewProjectRead>({ kind: "unread" });
 const UNREAD = Atom.make<OrganizationOffersRead>({ kind: "unknown" });
@@ -52,9 +55,10 @@ export function useMateOffers(): (projectId: string) => HqMateOfferStates | unde
 
 /**
  * What the reader may do with the organization in view (`organizationOfferStates`: `create_app`,
- * `structure`, `rename_app`, `delete_app`, `add_automated_mate`, `origin_remote`), by verb, from
- * their Zerops membership there alone: unknown until it is read, unreadable when its read failed,
- * never waiting on HQ. Another organization's verdict never stands for this one: the key is its id.
+ * `structure`, `rename_app`, `add_automated_mate`, `origin_remote`), by verb, from HQ's rights, or
+ * their Zerops membership there before HQ's first answer: unknown until either is read, unreadable
+ * when the membership's read failed. Another organization's verdict never stands for this one: the
+ * key is its id.
  */
 export function useOrgOffers(): (verb: string) => HqOfferState {
   const orgId = useAccountDataOptional()?.orgId ?? null;
@@ -69,6 +73,17 @@ export function useOrgOffers(): (verb: string) => HqOfferState {
     },
     [read, create],
   );
+}
+
+/**
+ * Whether one of HQ's rights over the organization in view is the reader's (`organizationRight`):
+ * its structure and settings, its team and who reaches its projects, handing Mates over.
+ */
+export function useOrgRight(verb: Parameters<typeof organizationRight>[1]): boolean {
+  const orgId = useAccountDataOptional()?.orgId ?? null;
+  const active = useZeropsSessionOptional()?.activeOrganization ?? undefined;
+  const read = useProjection(organizationOfferStates, orgId, UNREAD);
+  return organizationRight(read, verb, orgId === null || active?.id === orgId ? active : undefined);
 }
 
 /** HQ's answer about one act on a project of the organization in view (`projectPress`). */
@@ -86,8 +101,12 @@ export function useAddMateOffer(): (groupId: string) => HqOfferState {
       const app = structure?.apps.find((candidate) => candidate.id === groupId);
       const answer = projectPress(app, "add_mate");
       if (answer === UNREAD_PRESS) return { kind: "unknown" };
-      return answer.kind === "offered"
-        ? { kind: "allowed" }
+      if (answer.kind === "offered") {
+        const refused = projectPressRefused(answer);
+        return { kind: "allowed", ...(refused === undefined ? {} : { refused }) };
+      }
+      return answer.kind === "held"
+        ? { kind: "refused", reason: answer.why, passing: true }
         : { kind: "refused", reason: answer.why };
     },
     [structure],

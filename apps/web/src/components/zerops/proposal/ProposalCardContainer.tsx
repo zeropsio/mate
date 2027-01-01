@@ -18,6 +18,7 @@ import {
   vaultAtom,
   vaultRestarts,
   type VaultRestarts,
+  mateOperator,
   projectOperator,
   initialStream,
   inventoryPlacementStatus,
@@ -43,6 +44,7 @@ import { Atom } from "effect/reactivity";
 import { createContext, use, useCallback, useMemo, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePlacePage } from "~/zerops/usePlaceAddresses";
@@ -256,24 +258,26 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal.projectId],
   );
-  const operatesHome = useProjection(projectOperator, home ?? null, UNDECIDED);
-  // A message's asked Mate's project: who sends it must work there too (HQ's rule); any other
-  // proposal's own project.
-  const operatedPlace = useMemo(
+  const operatesHome = useProjection(mateOperator, home ?? null, UNDECIDED);
+  const operatesTarget = useProjection(projectOperator, target, UNDECIDED);
+  // A message's asked Mate: who sends it must work there too (HQ's rule).
+  const asked = useMemo(
     () =>
       home === undefined || proposal.kind !== "mate.message"
-        ? target
+        ? null
         : { orgId: home.orgId, projectId: proposal.params.to.projectId },
-    [home, proposal, target],
+    [home, proposal],
   );
-  const operatesTarget = useProjection(projectOperator, operatedPlace, UNDECIDED);
+  const operatesAsked = useProjection(mateOperator, asked, UNDECIDED);
   // Where it acts: the card's chip.
   const tier = useProjection(placeKind, target, NO_PLACE_KIND);
+  const givesAccess = useOrgRight("access");
   const readOnlyReason = approveAuthority(
     proposal,
     operatesHome,
     operatesTarget,
-    proposal.kind === "mate.message" ? { operates: operatesTarget } : undefined,
+    proposal.kind === "mate.message" ? { operates: operatesAsked } : undefined,
+    givesAccess,
   );
   const proposer = useKnownMate(environmentId);
   const directory = useZeropsMateDirectory();
@@ -620,7 +624,7 @@ function Proposal({
       waiting={waitingPresses}
       continuePress={waiting?.kind === "waiting" ? waiting.press : undefined}
       onDecline={() => void decide({ state: "declined", at: new Date().toISOString() })}
-      declines={proposal.kind === "mate.message" && operatesHome !== false}
+      declines={operatesHome !== false}
       onOpenRecipient={
         proposal.kind === "mate.message"
           ? () => openMate({ projectId: proposal.params.to.projectId })

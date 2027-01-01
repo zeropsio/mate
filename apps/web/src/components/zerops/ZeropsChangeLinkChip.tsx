@@ -20,7 +20,7 @@
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
 import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
-import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { appChangeFolds } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
@@ -163,7 +163,7 @@ function ChangeLinkChip({
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
   const stands = into === undefined ? pull : holder;
-  const row = useMarkedLine(appId, stands === undefined ? undefined : flowStandingLine(stands));
+  const row = useMarkedLine(appId, stands);
   if (pull === undefined && !reading) {
     if (landed.kind === "gone" || landed.kind === "refused" || landed.kind === "unavailable") {
       return (

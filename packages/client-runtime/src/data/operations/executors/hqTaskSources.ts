@@ -1,17 +1,28 @@
 /**
  * HQ as the owner of the settings' writes for Slack, Discord, webhooks, schedules and task limits.
- * HQ keeps no request id for them: a lost answer is read in the setting once it is read again. The
- * tokens and secrets typed for a connection come from the screen they were typed into, for their
+ * HQ keeps a press on a task under its request id (`isTaskPress`), and what a put, a plan, an edit,
+ * a dropped need, a message, a webhook or a schedule made (`isReplayedWrite`): their lost answer is
+ * asked for by the same request again. Any other write's lost answer is read in the setting once it
+ * is read again. The tokens and secrets typed for a connection come from the screen they were typed into, for their
  * own request only, and are gone once sent: never retried, never in a refusal's words.
  */
 import * as Effect from "effect/Effect";
+import type { HqWriteCommit } from "@t3tools/shared/hqStream";
 import type { HqGithubManifestView } from "@t3tools/shared/hqGithub";
-import { boardPutRequestId, type HqAppTask, type HqWebhookView } from "@t3tools/shared/hqIntake";
+import {
+  boardPutRequestId,
+  type HqPlanPut,
+  type HqTaskPut,
+  type HqWebhookView,
+} from "@t3tools/shared/hqIntake";
 import { briefWithPictures } from "@t3tools/shared/taskPictures";
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
-import { ASK_CHANGED_WORDS, EDIT_CHANGED_WORDS } from "../../../zerops/hq/refusals.ts";
+import { ASK_CHANGED_WORDS, HQ_NOT_OPEN } from "../../../zerops/hq/refusals.ts";
+import type { OperationReceipt } from "../../model.ts";
+import { boardRefusal } from "../boardRefusal.ts";
 import type { OperationExecutor } from "../coordinator.ts";
-import type { TaskSourceWrite } from "../hqTaskSources.ts";
+import { isTaskPress, keptTaskWrite, type TaskPressWrite } from "../hqTaskSources.ts";
+import { faultOf, settlePressOf } from "./hq.ts";
 
 export type TaskSourceWrites = Pick<
   HqApi,
@@ -34,12 +45,8 @@ export type TaskSourceWrites = Pick<
   | "planAppTasks"
   | "dropAppTaskNeed"
   | "editAppTask"
-  | "takeAppTask"
-  | "releaseAppTask"
-  | "doneAppTask"
-  | "approveAppTask"
-  | "dismissAppTask"
-  | "retryAppTask"
+  | "pressAppTask"
+  | "settlePress"
   | "messageAppTask"
   | "githubManifest"
   | "githubForget"
@@ -80,59 +87,6 @@ function taskStopRefusal(cause: HqError): string | undefined {
 }
 
 /**
- * HQ's refusal of a write to a task on the Board in words: one no longer where the write needs it
- * (taken by somebody else meanwhile, released, ended) says so. `undefined`: HQ's own words stand.
- */
-function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | undefined {
-  if (cause.reason === "task_not_found") return "That task is no longer on the Board.";
-  if (cause.reason === "not_task_putter")
-    return "Only the person who put this task on the Board lets its Mate try again.";
-  if (cause.reason === "task_not_retryable")
-    return "This task can't be tried again now. Look at the Board again.";
-  if (cause.reason === "too_many_messages")
-    return "Its Mate has too many messages waiting. Try again in a while.";
-  // A Take into a Mate whose server reads no task of the task's source (a New task, protocol 2).
-  if (cause.reason === "mate_cannot_read_source")
-    return "That Mate can’t take this task until it is updated.";
-  // A Take onto a crew of a Mate whose server starts no crew on a taken task (Board protocol 6).
-  if (cause.reason === "mate_cannot_take_crew")
-    return "That Mate can’t start a crew on a Board task until it is updated.";
-  if (cause.reason === "plan_cycle")
-    return "Tasks of this plan wait for each other, so it cannot go on the Board. Ask the Mate to propose it again.";
-  if (cause.reason === "plan_key")
-    return "A task of this plan has no key of its own, or waits for a task outside the plan and the Board. Ask the Mate to propose it again.";
-  if (cause.reason === "need_other_app")
-    return "A task of this plan waits for a task of another project.";
-  if (cause.reason === "too_many")
-    return "A plan puts at most 20 tasks on the Board, each waiting for at most 20.";
-  if (cause.reason === "need")
-    return "A task here waits for a task this organization does not have.";
-  if (cause.reason === "request_reused")
-    return "This card's put was already used for other work. Ask the Mate to propose it again.";
-  if (cause.reason === "mate_not_in_app")
-    return write === "task-take"
-      ? "That Mate is no longer in this project. Take it into another of your Mates."
-      : "This Mate is no longer in the project, so it cannot put work on its Board.";
-  if (cause.reason === "answers") return "The Mate that proposed this is no longer in Mate.";
-  if (cause.reason === "need_not_found") return "That task no longer waits for it.";
-  if (cause.reason === "task_not_held") return "This task waits for no other task now.";
-  if (write === "task-edit" && cause.reason === "ask_changed") return EDIT_CHANGED_WORDS;
-  if (cause.reason === "ask_changed") return ASK_CHANGED_WORDS;
-  if (cause.reason === "task_not_awaiting") return "This task no longer waits for approval.";
-  if (cause.reason === "not_owner_or_admin")
-    return "Only an owner or admin accepts or dismisses a task from outside the team.";
-  if (cause.reason === "not_need_dropper")
-    return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
-  // The permission's own words (`hq/refusals`), before a conflict's general ones.
-  if (cause.reason === "task_started" || cause.reason === "not_editor") return cause.message;
-  if (write === "task-message") return cause.message;
-  if (write === "task-edit" && cause.status === 400)
-    return "A title holds 1 to 120 characters and a brief 1 to 8,000.";
-  if (cause.status === 409) return "That task moved meanwhile. Look at the Board again.";
-  return undefined;
-}
-
-/**
  * Why picture `n` of a brief was not kept, in the person's words: what the Board keeps of a picture,
  * a project gone or out of sight, a put the person may not make, or a picture that did not go
  * through and goes again with the next press.
@@ -151,6 +105,56 @@ function pictureRefusal(cause: unknown, n: number): string {
   return `${picture} wasn't kept: ${cause.message}`;
 }
 
+/** The numbered request of a task press; `undefined` where it names no mark of the task. */
+const taskPress = (
+  api: TaskSourceWrites,
+  appId: string,
+  requestId: string,
+  write: TaskPressWrite,
+): Promise<Partial<HqWriteCommit>> | undefined => {
+  const kept = keptTaskWrite(write);
+  if (kept === undefined) return undefined;
+  const { taskId } = kept;
+  switch (kept.kind) {
+    case "task-take":
+      return api.pressAppTask(appId, taskId, "take", {
+        requestId,
+        wordsMark: kept.wordsMark,
+        mateProjectId: kept.mateProjectId,
+        ...(write.kind !== "task-take" || write.crew === undefined ? {} : { crew: write.crew }),
+      });
+    case "task-approve":
+    case "task-dismiss":
+      return api.pressAppTask(appId, taskId, kept.kind === "task-approve" ? "approve" : "dismiss", {
+        requestId,
+        wordsMark: kept.wordsMark,
+      });
+    case "task-release":
+    case "task-done":
+    case "task-retry":
+      return api.pressAppTask(
+        appId,
+        taskId,
+        kept.kind === "task-release" ? "release" : kept.kind === "task-done" ? "done" : "retry",
+        { requestId, basis: kept.basis },
+      );
+  }
+};
+
+/** HQ's answer to a task press as a fault: its refusal in the Board's words. */
+const taskPressFault = (
+  cause: unknown,
+  write: TaskPressWrite["kind"],
+  called: (userId: string) => string | undefined,
+) => {
+  const fault = faultOf(cause, true);
+  const words =
+    cause instanceof HqError && cause.kind === "refused"
+      ? boardRefusal(cause, write, cause.taker === undefined ? undefined : called(cause.taker))
+      : undefined;
+  return words === undefined ? fault : { ...fault, message: words };
+};
+
 export function makeTaskSourceExecutor(options: {
   readonly api: TaskSourceWrites;
   readonly current: () => boolean;
@@ -162,17 +166,23 @@ export function makeTaskSourceExecutor(options: {
   readonly manifested: (requestId: string, view: HqGithubManifestView) => void;
   /** HQ's install link for the organization's GitHub app, for the screen that asked for it alone. */
   readonly linked: (requestId: string, url: string) => void;
-  /** The task as HQ answered a write to it (a put, take, release, done, drop), for its request. */
-  readonly answeredTask: (requestId: string, task: HqAppTask, sentBrief?: string) => void;
-  /** A plan's tasks as HQ put them, in its order, for its request. */
-  readonly answeredPlan: (requestId: string, tasks: ReadonlyArray<HqAppTask>) => void;
+  /** The task a put's card stands for, and whether this put made it, for its request. */
+  readonly answeredTask: (requestId: string, put: HqTaskPut) => void;
+  /** The same of a plan's tasks, in the plan's order. */
+  readonly answeredPlan: (requestId: string, put: HqPlanPut) => void;
   /** HQ's words while it is away from this organization (`hqAwayAnswer`); `null`: it is not. */
   readonly away: (orgId: string) => string | null;
+  /** Another person of the organization as the screens call them; `undefined`: the reader, or unnamed. */
+  readonly called: (orgId: string, userId: string) => string | undefined;
 }): OperationExecutor {
   const refused = (message: string) => ({ outcome: "definitive-refusal" as const, message });
+  const markless = () => Promise.reject({ ...refused(ASK_CHANGED_WORDS), writeNotSent: true });
+  /** Where HQ keeps a put's pictures while its answer is open: its repeat names the same ones. */
+  const picturePaths = new Map<string, ReadonlyArray<string>>();
   return {
     isCurrent: options.current,
-    submit: (requestId, intent) =>
+    settlePress: settlePressOf(() => (options.current() ? options.api : null)),
+    submit: (requestId, intent, canSend) =>
       Effect.gen(function* () {
         if (!options.current())
           return yield* Effect.fail(refused("This Zerops sign-in has ended."));
@@ -189,11 +199,37 @@ export function makeTaskSourceExecutor(options: {
         const { api } = options;
         const { write } = intent;
         const appId = intent.appId ?? "";
+        const accepted = (committed?: HqWriteCommit["committed"]): OperationReceipt => ({
+          requestId,
+          operationId: requestId,
+          executor: "hq",
+          handles: [intent.appId ?? intent.orgId],
+          affected: [],
+          acceptance: { kind: "accepted", ...(committed === undefined ? {} : { committed }) },
+          outcome: { kind: "succeeded", evidence: "This change was answered." },
+        });
+        if (isTaskPress(write)) {
+          if (canSend?.() === false)
+            return yield* Effect.fail({ outcome: "transient" as const, message: HQ_NOT_OPEN });
+          const sent = taskPress(api, appId, requestId, write);
+          if (sent === undefined)
+            return yield* Effect.fail({ ...refused(ASK_CHANGED_WORDS), writeNotSent: true });
+          const { committed } = yield* Effect.tryPromise({
+            try: () => sent,
+            catch: (cause) =>
+              taskPressFault(cause, write.kind, (userId) => options.called(intent.orgId, userId)),
+          });
+          return accepted(committed);
+        }
         // A connection's secrets, taken once whatever the call: never kept past it.
         const secrets =
           write.kind === "slack-connect" || write.kind === "discord-connect"
             ? options.takeSecrets(requestId)
             : undefined;
+        let committed: HqWriteCommit["committed"] | undefined;
+        const noted = (commit: Partial<HqWriteCommit>) => {
+          committed = commit.committed;
+        };
         const call = (): Promise<unknown> => {
           switch (write.kind) {
             case "slack-connect": {
@@ -230,13 +266,13 @@ export function makeTaskSourceExecutor(options: {
             case "channel-stop":
               return api.stopAppChannel(appId, write.source, write.seen);
             case "webhook-make":
-              return api.makeWebhook(appId, { name: write.name }).then((view) => {
+              return api.makeWebhook(appId, { requestId, name: write.name }).then((view) => {
                 options.revealed(requestId, view);
               });
             case "webhook-delete":
               return api.deleteWebhook(appId, write.webhookId);
             case "schedule-make":
-              return api.makeSchedule(appId, write.request);
+              return api.makeSchedule(appId, { ...write.request, requestId }).then(noted);
             case "schedule-adopt":
               return api.adoptSchedule(appId, write.scheduleId, write.basis);
             case "schedule-delete":
@@ -246,23 +282,13 @@ export function makeTaskSourceExecutor(options: {
             case "task-stop":
               return api.stopAppTask(appId, write.taskId);
             case "task-put": {
-              // One task per card however often it is sent — again after a lost answer, from
-              // another tab or device: HQ keys the put by the card's own id and answers the task
-              // the first send made. A send whose answer was lost goes once more under that id.
-              const put = (brief: string) => {
-                const request = {
-                  ...write.request,
-                  brief,
-                  requestId: boardPutRequestId(write.request.from, write.card),
-                };
-                return api.putAppTask(appId, request).catch((cause: unknown) => {
-                  if (cause instanceof HqError && cause.kind === "refused") throw cause;
-                  return api.putAppTask(appId, request);
-                });
-              };
+              // One task per card however often it is pressed, from any tab or device: HQ keys the
+              // put by the card's own id, and answers a later press with the task the first made.
               // Its pictures first, one at a time in the brief's order: one not kept puts nothing,
               // and the next press keeps them all again under new paths.
               const keep = async (): Promise<ReadonlyArray<string>> => {
+                const held = picturePaths.get(requestId);
+                if (held !== undefined) return held;
                 const paths: string[] = [];
                 for (const [index, picture] of (write.pictures ?? []).entries()) {
                   const kept = await api.putTaskPicture(appId, picture).catch((cause: unknown) => {
@@ -273,67 +299,59 @@ export function makeTaskSourceExecutor(options: {
                   });
                   paths.push(kept.path);
                 }
+                if (paths.length > 0) picturePaths.set(requestId, paths);
                 return paths;
               };
-              return keep().then(async (paths) => {
-                const brief = briefWithPictures(write.request.brief, paths);
-                options.answeredTask(requestId, await put(brief), brief);
-              });
+              return keep()
+                .then((paths) =>
+                  api.putAppTask(appId, {
+                    ...write.request,
+                    brief: briefWithPictures(write.request.brief, paths),
+                    requestId: boardPutRequestId(write.request.from, write.card),
+                    pressId: requestId,
+                  }),
+                )
+                .then((put) => {
+                  options.answeredTask(requestId, { taskId: put.taskId, made: put.made });
+                  noted(put);
+                });
             }
             case "task-plan": {
-              // All or nothing, one plan per card however often it is sent: HQ answers a repeat
-              // with the tasks the first send put (the put's own rule).
-              const request = {
-                ...write.request,
-                requestId: boardPutRequestId(write.request.from, write.card),
-              };
-              const plan = () => api.planAppTasks(appId, request);
-              return plan()
-                .catch((cause: unknown) => {
-                  if (cause instanceof HqError && cause.kind === "refused") throw cause;
-                  return plan();
+              // All or nothing, one plan per card, by the put's own rule.
+              return api
+                .planAppTasks(appId, {
+                  ...write.request,
+                  requestId: boardPutRequestId(write.request.from, write.card),
+                  pressId: requestId,
                 })
-                .then((tasks) => {
-                  options.answeredPlan(requestId, tasks);
+                .then((put) => {
+                  options.answeredPlan(requestId, { taskIds: put.taskIds, made: put.made });
+                  noted(put);
                 });
             }
             case "task-need-drop":
-              return api.dropAppTaskNeed(appId, write.taskId, write.neededId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
+              return write.wordsMark
+                ? api
+                    .dropAppTaskNeed(appId, write.taskId, write.neededId, {
+                      requestId,
+                      wordsMark: write.wordsMark,
+                    })
+                    .then(noted)
+                : markless();
             case "task-edit":
-              return api.editAppTask(appId, write.taskId, write.request).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-take":
-              return api
-                .takeAppTask(appId, write.taskId, {
-                  mateProjectId: write.mateProjectId,
-                  ...(write.crew === undefined ? {} : { crew: write.crew }),
-                })
-                .then((task) => {
-                  options.answeredTask(requestId, task);
-                });
-            case "task-release":
-              return api.releaseAppTask(appId, write.taskId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-done":
-              return api.doneAppTask(appId, write.taskId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-approve":
-              return api.approveAppTask(appId, write.taskId, write.wordsMark).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-dismiss":
-              return api.dismissAppTask(appId, write.taskId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-retry":
-              return api.retryAppTask(appId, write.taskId);
+              return write.request.wordsMark
+                ? api.editAppTask(appId, write.taskId, { ...write.request, requestId }).then(noted)
+                : markless();
             case "task-message":
-              return api.messageAppTask(appId, write.taskId, { text: write.text });
+              return write.basis
+                ? api
+                    .messageAppTask(appId, write.taskId, {
+                      requestId,
+                      basis: write.basis,
+                      text: write.text,
+                    })
+                    .then(noted)
+                : markless();
             case "github-manifest":
               return api
                 .githubManifest({
@@ -376,12 +394,6 @@ export function makeTaskSourceExecutor(options: {
                           write.kind === "task-plan" ||
                           write.kind === "task-need-drop" ||
                           write.kind === "task-edit" ||
-                          write.kind === "task-take" ||
-                          write.kind === "task-release" ||
-                          write.kind === "task-done" ||
-                          write.kind === "task-approve" ||
-                          write.kind === "task-dismiss" ||
-                          write.kind === "task-retry" ||
                           write.kind === "task-message"
                         ? boardRefusal(cause, write.kind)
                         : write.kind === "github-install" || write.kind === "github-forget"
@@ -394,7 +406,10 @@ export function makeTaskSourceExecutor(options: {
                               ? "The schedule changed. Check its next run."
                               : write.kind === "schedule-make" && cause.reason === "decided"
                                 ? "Someone already answered this card."
-                                : undefined) ??
+                                : write.kind === "webhook-make" &&
+                                    cause.reason === "webhook_not_found"
+                                  ? "This webhook was removed."
+                                  : undefined) ??
                       (typed.some((value) => cause.message.includes(value))
                         ? "What was entered wasn't accepted."
                         : cause.message),
@@ -412,15 +427,18 @@ export function makeTaskSourceExecutor(options: {
             outcome: "uncertain-acceptance",
             message: "The account changed before the answer came.",
           } as const);
-        return {
-          requestId,
-          operationId: requestId,
-          executor: "hq",
-          handles: [intent.appId ?? intent.orgId],
-          affected: [],
-          acceptance: { kind: "accepted" },
-          outcome: { kind: "succeeded", evidence: "This change was answered." },
-        };
-      }),
+        return accepted(committed);
+      }).pipe(
+        Effect.tapError((fault) =>
+          Effect.sync(() => {
+            if (fault.outcome === "definitive-refusal") picturePaths.delete(requestId);
+          }),
+        ),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            picturePaths.delete(requestId);
+          }),
+        ),
+      ),
   };
 }

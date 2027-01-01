@@ -97,6 +97,21 @@ it("ZV186: Every open kept-code question has a group on the Git overview, the li
   ).toEqual(["B"]);
 });
 
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | told.kind !== "deleting" && →
+it("ZV-PRESS-CODE-GOING: A project whose deletion HQ took leaves the kept-code question at once, though HQ has not closed it yet; breaks: a project on its way out still offers Keep code and Delete code", () => {
+  const apps = gitOverview({
+    mateName: () => undefined,
+    apps: [{ appId: "a", name: "A", repositories: [repo("one")], changes: [] }],
+  });
+  const overview = gitOverviewGroups(
+    apps,
+    () => ({ kind: "deleting", placed: false, phase: "going" }),
+    [{ appId: "a", appName: "A" }],
+  );
+  expect(gitOverviewView(overview, "all", "").waiting).toEqual([]);
+  expect(overview.groups.map(({ standing }) => standing.kind)).toEqual(["deleting"]);
+});
+
 // witness: packages/client-runtime/src/zerops/gitOverview.ts | standing.phase !== "going" → standing.phase === "going"
 it("ZV183: The Git overview lists each project once with its code repositories as rows and its setup repository as the project's link, and places it by its standing: under Waiting when its question or a deletion that is not going waits on a person, under Kept code when it is kept or going with nothing placed, else under Projects; breaks: a project's setup repository is counted as code, or a deletion that stopped is listed as a project in use", () => {
   const apps = gitOverview({
@@ -166,24 +181,45 @@ it("ZV184: A repository's open changes are said as their count, each status with
   expect(gitChangesStatus([], {})).toBeUndefined();
   expect(gitChangesStatus([row(pull("app", 3))], {})).toEqual({
     open: 1,
-    words: "ready to merge",
-    tone: "off",
+    words: "Ready to merge",
+    tone: "attention",
   });
   expect(
-    gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))], {}),
+    gitChangesStatus(
+      [
+        { pull: pull("app", 4), line: "", standing: undefined },
+        row(pull("app", 3)),
+        row(pull("app", 2)),
+        row(pull("app", 1, true)),
+      ],
+      {},
+    ),
   ).toEqual({
-    open: 3,
-    words: "2 ready to merge, 1 doesn’t build on today’s merged code",
+    open: 4,
+    words: "2 Ready to merge, 1 Check failed",
     tone: "attention",
   });
 });
 
-// witness: packages/client-runtime/src/zerops/gitOverview.ts | standing === undefined ? undefined : markedLine(standing, marks[changeWorkKey(pull.number)]), → standing,
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | markedLine(standing, marks[changeWorkKey(pull.number)]) → standing
 it("ZV-MARKEDCOUNT: A repository's open changes are counted as their cards stand them; breaks: the Git page says a change is ready to merge while its card says Checking", () => {
   const change = pull("app", 3);
+  const line = flowStandingLine(change)!;
   expect(
     gitChangesStatus([{ pull: change, line: "", standing: flowStandingLine(change) }], {
-      [changeWorkKey(3)]: { stop: 2, now: "checking", rung: "busy", word: "Checking" },
+      [changeWorkKey(3)]: {
+        stop: 2,
+        now: "said",
+        rung: "busy",
+        word: "Checking",
+        named: {
+          source: line.source,
+          ink: "busy",
+          rung: "busy",
+          status: { ...line.status, word: "Checking" },
+          words: "Checking",
+        },
+      },
     }),
   ).toEqual({ open: 1, words: "Checking", tone: "busy" });
 });

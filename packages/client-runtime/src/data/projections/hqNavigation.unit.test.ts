@@ -42,7 +42,6 @@ import { projectOperator } from "./permissionFacts.ts";
 import { platformCapabilities, platformMembership } from "./platformCapabilities.ts";
 import { platformInventory } from "./platformInventory.ts";
 import { offersOfProject } from "./project/projectOffers.ts";
-import { projectSummary } from "./projectFlow.ts";
 import { listedProject, organizationProjects, projectStanding } from "./projects.ts";
 import { menuTree } from "./menuTree.ts";
 import { membersScope } from "../families/organizationMembers.ts";
@@ -613,7 +612,6 @@ it("PJ-PLACED-APP: A Guest who works in a new Mate can put tasks, publish links 
   expect(boardOffers.derive(reads, appKey)?.put).toBe(true);
   expect(appLinks.derive(reads, appKey).writes).toBe(true);
   expect(offersOfProject.derive(reads, appKey).app?.comment_change?.allow).toBe(true);
-  expect(projectSummary.derive(reads, appKey).changesRefused).toBe(false);
 });
 
 // witness: packages/client-runtime/src/data/projections/permissionFacts.ts | row.kind === "denied" || row.kind === "deleted" → row.kind !== "verifying"

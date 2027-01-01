@@ -406,7 +406,7 @@ function ExistingMatePage({
         : press?.verb === "handOver"
           ? offers.handOver
           : press?.verb === "setUp" && setUp.press !== undefined
-            ? { disabled: setUp.busy, onSelect: setUp.press }
+            ? { disabled: setUp.busy || setUp.held, onSelect: setUp.press }
             : undefined;
   const { version } = useProjection(
     matePage,

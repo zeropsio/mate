@@ -1,3 +1,4 @@
+import { said } from "@t3tools/shared/__fixtures__/changeOffers";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
@@ -10,7 +11,7 @@ import {
   reviewedRepo,
   sideRepos,
 } from "./changeRepos.ts";
-import { changeHoldRepo } from "./workStep.ts";
+import { heldRepositoryOf } from "./workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
 it("WSA-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, and stays the one it opened in while that holds work; breaks: a change with work only in its second repository opens on an empty one", () => {
@@ -106,34 +107,15 @@ it("WSA-SIDE-REPOS: A side of the standing is about every repository HQ lists, o
   ]).toEqual(["api and project files", undefined, undefined, "api"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | (side?.kind === "blocked" ? sideRepos(side).at(0) : publicationRefusalOf(repos)?.repo) → (publicationRefusalOf(repos)?.repo ?? sideRepos(side).at(0))
-it("WSA-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else, with the connection standing, the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
-  const github = { via: "github" } as const;
-  const blocked = (repos?: ReadonlyArray<string>) => ({
-    change: { kind: "blocked", ...(repos === undefined ? {} : { repos }) },
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | repos.find((entry) => entry.repo === name)?.repo → repos[0]?.repo
+it("WSA-HOLD-REPO: Reconnect opens the repository HQ names among this change’s repositories.", () => {
+  const repos = [{ repo: "api" }, { repo: "web" }];
+  const held = (repo: string) => ({
+    ...said,
+    now: { ...said.now, word: "github-off" },
+    facts: { side: "change", repos: [repo] },
   });
-  const both = [
-    { repo: "api", mergeRoute: github },
-    { repo: "web", mergeRoute: github },
-  ];
-  expect([
-    changeHoldRepo({ repos: both, standing: blocked(["web"]) }),
-    changeHoldRepo({
-      repos: [
-        { repo: "api", mergeRoute: github },
-        { repo: "web", mergeRoute: { ...github, publicationRefusal: "github_refused" } },
-      ],
-    }),
-    // An older HQ names no repository on a lost connection: what GitHub refused in another is not it.
-    changeHoldRepo({
-      repos: [
-        { repo: "api", mergeRoute: github },
-        { repo: "web", mergeRoute: { ...github, publicationRefusal: "github_refused" } },
-      ],
-      standing: blocked(),
-    }),
-    changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web", mergeRoute: github }] }),
-    changeHoldRepo({ repos: [{ repo: "api" }] }),
-    changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web" }] }),
-  ]).toEqual(["web", "web", "api", "web", "api", undefined]);
+  expect(heldRepositoryOf({ repos, said: held("web") })).toBe("web");
+  expect(heldRepositoryOf({ repos, said: held("other") })).toBeUndefined();
+  expect(heldRepositoryOf({ repos })).toBeUndefined();
 });

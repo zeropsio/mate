@@ -227,6 +227,25 @@ export default defineFlow(states, {
     "removed-mid": scene({ run: run("working"), removed: true, endedWhen: "11:42 AM" }),
     "removed-after": scene({ ...CARD.stopped, removed: true }),
     "not-now": scene({ proposal: PROPOSALS.fresh, putOff: "Not now" }),
+    "taken-again": scene(
+      {
+        run: run("nothing"),
+        endedWhen: "11:42 AM",
+        title: BOARD_TASK,
+        task: CHAPTER.working,
+        takenAgain: true,
+      },
+      { said: SAID.board },
+    ),
+    "taken-again-unstarted": scene(
+      {
+        proposal: PROPOSALS.standing,
+        title: BOARD_TASK,
+        task: CHAPTER.working,
+        takenAgain: true,
+      },
+      { said: SAID.board },
+    ),
     settled: scene({ run: run("replaced"), endedWhen: "11:42 AM" }),
     chapter: scene(
       { ...CARD.building, title: BOARD_TASK, task: CHAPTER.working },

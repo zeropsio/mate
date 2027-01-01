@@ -5,6 +5,7 @@
  * the Board say one stage, and a read asked by a press can answer before that push.
  */
 import type { ChangeMetadataResponse, ChangeReview, HqChange } from "@t3tools/shared/hqChanges";
+import { selectedChange } from "../../zerops/draftLook.ts";
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import type { Projection } from "../store.ts";
@@ -78,7 +79,11 @@ export const hqChangeMetadata: Projection<
       };
     }
     if (fact.kind === "known") {
-      const change = newerChange(fact.value.change, listed);
+      const version = request?.snapshot?.version;
+      const change =
+        version === undefined
+          ? newerChange(fact.value.change, listed)
+          : selectedChange(fact.value.change, version);
       return {
         kind: "read",
         detail: {

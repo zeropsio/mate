@@ -13,7 +13,6 @@ import {
 import { DEFAULT_VOICE_SOUND, type EnvironmentId } from "@t3tools/contracts";
 import { dayWords } from "@t3tools/shared/dateWords";
 import { enumerateDays } from "@t3tools/shared/usageFormat";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo } from "react";
 
@@ -25,6 +24,7 @@ import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { rowFace } from "~/zerops/mateRowFallback";
 import { useOwnChief } from "~/zerops/ownChief";
 import { useZeropsSession, useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useMateRows } from "~/zerops/useMateRows";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -60,9 +60,8 @@ export function useYourVoice() {
 /** Whether Organization › Voice is the viewer's to set, and in which organization. */
 export function useVoiceOrganization() {
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
-  return organization === null
-    ? null
-    : { name: organization.name, admin: roleAtLeast(organization.roleCode, "ADMIN") };
+  const admin = useOrgRight("structure");
+  return organization === null ? null : { name: organization.name, admin };
 }
 
 /** Organization › Voice and pictures, for its Owners and Admins: who asks for a key. */

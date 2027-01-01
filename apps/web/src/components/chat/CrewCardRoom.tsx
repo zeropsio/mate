@@ -41,6 +41,7 @@ export function crewRunsComing(
     runId: `coming:${crewId}`,
     crewId,
     taskId: null,
+    take: null,
     title: name,
     startedAt: now,
     live: true,

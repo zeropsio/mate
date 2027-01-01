@@ -13,6 +13,7 @@ import {
   CHANGE_CARD_WORDS,
   cardRun,
   type CardPress,
+  pastLabel,
   type ChangeCardModel,
   type ChangeCardRun,
   type PathStop,
@@ -202,16 +203,31 @@ const lookOf = (press: DrawnPress, { mergeAsking }: ChangeCardModel): "primary" 
     : "secondary";
 
 /**
- * What its Mate does now, where the seat holds a press nobody can make: the seat says it, so the
- * line beside it does not.
+ * What its Mate does now, in HQ's short words, where the seat holds a press nobody can make.
  */
 export const seatSaysWork = (
   { status, press }: ChangeCardModel,
   presses: ReadonlyArray<CardPress>,
-): string | undefined =>
-  status?.who?.at === "work" && presses.length === 0 && press !== undefined && "held" in press
-    ? status.says
-    : undefined;
+): string | undefined => {
+  const says =
+    status?.who?.at === "work" && presses.length === 0 && press !== undefined && "held" in press
+      ? (status.short?.says ?? status.says)
+      : undefined;
+  return says && `${says.charAt(0).toUpperCase()}${says.slice(1)}`;
+};
+
+/** A sentence alone beside the presses stands like a label; two keep their full stops. */
+const loneSentence = (says: string | undefined): string | undefined =>
+  says?.endsWith(".") && !/[.!?] /u.test(says) ? says.slice(0, -1) : says;
+
+/** What the line beside the seat has left to say, where the seat says what its Mate does. */
+export const seatLeaves = (
+  model: ChangeCardModel,
+  presses: ReadonlyArray<CardPress>,
+): string | undefined => {
+  const seat = seatSaysWork(model, presses);
+  return seat === undefined ? undefined : pastLabel(seat, model.status?.says ?? "");
+};
 
 export function ChangeSeat({
   model,
@@ -344,10 +360,14 @@ export function ChangeSeat({
               {/* A count that moves on is the same words still: only its figure changes. */}
               <Swap className="flex min-w-0" value={works ?? said.replace(/\d+ of/u, "of")}>
                 {works === undefined ? (
-                  <span className={cn("block truncate", !docked && TWO_LINES)}>{said}</span>
+                  <span className={cn("block truncate", !docked && TWO_LINES)} data-whole="">
+                    {said}
+                  </span>
                 ) : (
                   <>
-                    <span className="hidden truncate text-foreground @2xl:block">{works}</span>
+                    <span className="hidden truncate text-foreground @2xl:block" data-whole="">
+                      {works}
+                    </span>
                     {/* A narrow card says it beside its stop: here the press it waits for, held. */}
                     <span
                       className={cn("block truncate text-muted-foreground @2xl:hidden", TWO_LINES)}
@@ -464,9 +484,10 @@ function restWords({ stop, toward }: ChangeCardModel): string {
 }
 
 /**
- * What the card says beside its press and its path, one line at every width: why its presses are
- * held, what came of the last one, what is wrong, who is on it or whom it waits for. A name past
- * its room is cut, and whole in its tooltip. `beside` its presses on a wide card, whose path names
+ * What the card says beside its press and its path, in two lines at most: why its presses are
+ * held, what came of the last one, what is wrong, who is on it or whom it waits for. Its
+ * sentences are made to fit (`data-whole`, which the kit's render measures); only a longer answer
+ * from elsewhere ends in its tooltip. `beside` its presses on a wide card, whose path names
  * the stops, it says nothing where the path and the press said it all.
  */
 export function CardWords({
@@ -475,12 +496,12 @@ export function CardWords({
   said,
   aimed,
   beside,
-  seated = false,
+  seated,
   onRelated,
 }: {
   readonly model: ChangeCardModel;
-  /** The seat beside it says what its Mate does (`seatSaysWork`). */
-  readonly seated?: boolean;
+  /** What is left to say beside a seat that says what its Mate does (`seatLeaves`). */
+  readonly seated?: string | undefined;
   /** Why its presses cannot be sent. */
   readonly held: string | undefined;
   /** What came of the reader's last press. */
@@ -520,10 +541,11 @@ export function CardWords({
       </Line>
     );
   }
-  const { says, who, drafts } = status ?? {};
-  // Too long for this line, what is wrong stands whole under the path, and is said there alone.
+  const { who, drafts } = status ?? {};
+  // Why it failed stands whole under the path, and is said there alone.
   const wrong = status?.reason === undefined ? status?.wrong : undefined;
-  if (seated && wrong === undefined) return null;
+  const says = loneSentence(seated ?? status?.says);
+  if (seated === "" && wrong === undefined) return null;
   if (wrong === undefined && says === undefined) {
     if (beside) return null;
     const words = restWords(model);
@@ -614,11 +636,12 @@ function Line({
             render={
               <span
                 className={cn(
-                  "truncate",
-                  // Before a Draft it names, whose title gives way instead.
-                  tail === undefined ? "min-w-0" : "shrink-0",
+                  // Before a Draft it names, whose title gives way instead. Two lines keep to the
+                  // presses' own row.
+                  tail === undefined ? "-my-1 line-clamp-2 min-w-0" : "shrink-0 truncate",
                   strong && "font-medium text-foreground",
                 )}
+                data-whole={tail === undefined ? "" : undefined}
               />
             }
           >

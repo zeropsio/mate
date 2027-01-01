@@ -106,12 +106,12 @@ it("ZV180: A project's standing is decided from HQ's facts in one order: a delet
 });
 
 // witness: packages/client-runtime/src/zerops/codeStanding.ts | ? "owner" → ? "offered"
-it("ZV181: What a project's standing offers follows HQ's word on deleting the project and the add-Mate door: a kept project offers Add a Mate as the door says and its Delete to who may delete it, says who can to who may not, and waits while HQ has not said; an asked one offers only the answer, a deletion that stopped only its review, and a project in use nothing; breaks: a kept project's code cannot be deleted where it is shown", () => {
+it("ZV181: What a project's standing offers follows HQ's word on deleting the project and the add-Mate door: a kept project offers Add a Mate as the door says and its Delete to who may delete it, says who can to who may not, and waits while anything holds it; an asked one offers only the answer, a deletion that stopped only its review, and a project in use nothing; breaks: a kept project's code cannot be deleted where it is shown", () => {
   const viewers = [
     { deleteApp: "allowed", addMate: "offered" },
     { deleteApp: "refused", addMate: "off" },
     { deleteApp: "refused", addMate: "none" },
-    { deleteApp: "unknown", addMate: "offered" },
+    { deleteApp: "held", addMate: "offered" },
   ] as const;
   const none = { addMate: "none", delete: "none", answer: false, review: false };
   const rows: ReadonlyArray<readonly [CodeStanding, ReadonlyArray<unknown>]> = [

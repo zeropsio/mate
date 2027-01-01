@@ -65,7 +65,7 @@ import { environmentShell } from "~/state/shell";
  */
 import { chiefRegistrationOffered } from "./chief/chiefRegistration.logic";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
-import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
+import { useMateOffers, useOrgOffers, useOrgRight } from "~/zerops/useHqOffers";
 import { mayRemoveMate } from "./ZeropsProjectRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { useMateSetUpPress } from "./useMateSetUpPress";
@@ -187,7 +187,6 @@ import { refreshMateSetup, useMateSetup } from "~/zerops/useMateSetup";
 import { useMateActions } from "./mateActions/useMateActions";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { handsOverMates } from "@t3tools/shared/zeropsRoles";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { MateDetailFailure } from "./MateDetailFailure";
@@ -523,7 +522,7 @@ function ExistingMateComingPage({
   // hand-over to the conversation's address from then on (`DraftConversation`).
   const [draftShown, setDraftShown] = useState<DraftId | null>(null);
   const mateFeeds = useAtomValue(mateFeedReadsAtom);
-  const { activeOrganization, user } = useZeropsSession();
+  const { user } = useZeropsSession();
   const viewer = user?.id;
   // Which agent this project's other Mates use, read while it comes up: its sign-in is ready in it.
   useUsualAgent(projectId);
@@ -542,6 +541,7 @@ function ExistingMateComingPage({
   const projectCapabilities = useProjectCapabilities(projectId);
   const mateOffersOf = useMateOffers();
   const createOffer = useOrgOffers()("create_app");
+  const handsOver = useOrgRight("hand_over");
   const [registeringChief, setRegisteringChief] = useState(false);
   const [chiefError, setChiefError] = useState<string | null>(null);
   // Seen and never opened: HQ's verdict for the person (`person.entry`).
@@ -1031,7 +1031,12 @@ function ExistingMateComingPage({
               ) : (
                 <>
                   {setUp.failure}
-                  <Button disabled={setUp.busy} onClick={setUp.press} size="md" variant="primary">
+                  <Button
+                    disabled={setUp.busy || setUp.held}
+                    onClick={setUp.press}
+                    size="md"
+                    variant="primary"
+                  >
                     {setUp.busy ? "Setting up…" : "Set up Mate"}
                   </Button>
                   {setUp.dialog}
@@ -1176,7 +1181,7 @@ function ExistingMateComingPage({
       ? mateKeyRefused(
           projectPerson,
           named.name,
-          handsOverMates(activeOrganization ?? undefined),
+          handsOver,
           candidate?.project.hq?.mate?.automated === true,
         )
       : null;
@@ -1187,7 +1192,7 @@ function ExistingMateComingPage({
   const movedAwayView =
     movedSince === undefined ? null : (
       <MateMovedAwayView
-        deletes={handsOverMates(activeOrganization ?? undefined)}
+        deletes={handsOver}
         mate={shownMate}
         name={named.name}
         onDelete={deleteMoved}

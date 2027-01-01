@@ -1066,3 +1066,24 @@ it.effect(
       expect(JSON.stringify(world.provider.sends.at(-1))).not.toContain("Try again");
     }),
 );
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts |                 ...takeNamed(task.take), →                 ...{},
+it.effect(
+  "RH-BRIEFNAMESTAKE: A taken task's brief stands in the conversation with the take it came with; breaks: its card cannot say which take its Mark done is for",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive({ ...task, take: 41 }, noCrews);
+      yield* world.settle;
+      const briefs = yield* world.within(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql<{ readonly body_json: string }>`
+            SELECT body_json FROM engine_item WHERE kind = 'person'
+          `,
+        ),
+      );
+      expect(briefs.map(({ body_json }) => JSON.parse(body_json).from.take)).toEqual([41]);
+    }),
+);

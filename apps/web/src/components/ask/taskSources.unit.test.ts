@@ -143,7 +143,7 @@ it("AK-SOURCEFRESH: The current intake replaces the saved answer in the form and
 });
 
 // witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | accepted === null || refused > accepted → accepted !== null && refused > accepted
-it("AK-SOURCEOLD: Missing evidence stays unknown while an older explicit down or Slack signature refusal remains visible.", () => {
+it("AK-SOURCEOLD: A source nothing is known of says only where it is, while an older explicit down or Slack signature refusal remains visible.", () => {
   const discord = Schema.decodeUnknownSync(HqDiscordChannelView)({
     ...channel,
     approval: "all",
@@ -154,7 +154,8 @@ it("AK-SOURCEOLD: Missing evidence stays unknown while an older explicit down or
     discord: known({ channel: discord }),
     webhooks: { state: "failed", words: "Read failed." },
   });
-  expect(old).toContain("It is unknown whether anything has come from it");
+  expect(old).not.toMatch(/unknown/iu);
+  expect(old).toContain(">Slack<");
   expect(old).toContain("Down since Dec 30");
   expect(old).toContain("The bot was removed.");
   expect(old).toContain("Read failed.");
@@ -254,10 +255,11 @@ const scheduleForm = (held: HqScheduleView) =>
     createElement(AppSchedulesView, { name: "App", controls: controls([held]) }),
   );
 
-// witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | "The last run is unknown." → "It has not run yet."
-it("AK-RUNUNKNOWN: Without a last run from HQ the schedule and its source row say the result is unknown.", () => {
+// witness: apps/web/src/components/settings/SourceReading.tsx | const unheard = label === null && line === ""; → const unheard = false;
+it("AK-RUNUNKNOWN: Without a last run from HQ the schedule and its source row say nothing of it, never that it is unknown.", () => {
   for (const page of [list({ schedules: known([schedule]) }), scheduleForm(schedule)]) {
-    expect(page).toContain("The last run is unknown");
+    expect(page).not.toMatch(/unknown/iu);
+    expect(page).not.toContain("<span></span>");
     expect(page).not.toContain("Paused");
     expect(page).not.toContain("Run it in my name");
   }

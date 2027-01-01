@@ -278,7 +278,7 @@ function SourceRowView({
   // What works is said on the row's one line; only what is wrong stands under it, with why.
   const wrong = said !== null && said.label !== null;
   const line = [row.detail, row.meta, wrong ? null : (said?.line.replace(/\.$/u, "") ?? null)]
-    .filter((part) => part !== null)
+    .filter((part) => part !== null && part !== "")
     .join(" · ");
   const cells = (
     <>

@@ -42,12 +42,15 @@ export function ZeropsDeleteForm({
   onCancel,
   onConfirm,
   held,
+  note,
 }: {
   /** Its name, as the field asks for it. */
   readonly name: string;
   readonly subject: "Mate" | "Stage" | "Production";
   /** HQ's reason for holding Delete. */
   readonly held?: string | undefined;
+  /** What Delete also does, in HQ's words, while it is offered. */
+  readonly note?: string | undefined;
   /** The name is typed before the button deletes: what goes cannot come back. */
   readonly asksName?: boolean;
   readonly words: DeleteWords;
@@ -80,7 +83,7 @@ export function ZeropsDeleteForm({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        {held === undefined ? null : (
+        {held === undefined && note === undefined ? null : (
           <Text
             className="mb-4"
             data-zerops-surface="delete-held"
@@ -88,7 +91,7 @@ export function ZeropsDeleteForm({
             role="status"
             variant="remark"
           >
-            {held}
+            {held ?? note}
           </Text>
         )}
         {failed === undefined ? null : (

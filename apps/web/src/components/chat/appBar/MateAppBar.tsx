@@ -465,7 +465,8 @@ function DraftRowPress({
   readonly act: MateBarAct;
 }) {
   const link = useMemo(() => ({ appId, number }), [appId, number]);
-  const { press, pending, held, said } = useChangeAskPress(link, act.press);
+  const { press, pending, held, said, visible } = useChangeAskPress(link, act.press);
+  if (!visible && !pending && !said) return null;
   return (
     <TaskPress
       turn={act.press === "accept" || act.press === "merge" ? "affirming" : undefined}

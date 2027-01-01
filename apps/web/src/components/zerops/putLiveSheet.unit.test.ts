@@ -1343,6 +1343,14 @@ it("MN-CDS-NOTHING-MERGED: Put live says nothing is merged where HQ says so, bef
   expect(hold({})).toBeUndefined();
 });
 
+// witness: apps/web/src/zerops/useFirstReleaseReads.ts | return held(SETUP_TOO_LARGE); → return held(undefined);
+it("MN-PUT-LIVE-TOO-LARGE: Put live waits on setup files too large to read and says so, with no wait beside it; breaks: it can be pressed, or reads for good, over files nobody can read", () => {
+  const facts = { nothingMerged: false, otherSetup: undefined, read: false, refused: undefined };
+  const { hold, reading } = firstReleaseHold({ ...facts, recipe: "too_large" });
+  expect(hold).toContain("too large");
+  expect(reading).toBe(false);
+});
+
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.pressedHere && input.done !== true) →   if (false)
 it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disabled, until the Stage is set up; once set up nothing is left to press; breaks: the press band turns into a shorter Started row at the press and the sheet jumps (Karel, 12-20)", () => {
   const model = stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts });

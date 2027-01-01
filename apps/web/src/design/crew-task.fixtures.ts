@@ -7,11 +7,7 @@
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CardPart, ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import type {
-  ProcessMate,
-  ProcessReader,
-  WorkProcess,
-} from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ThreadId } from "@t3tools/contracts";
 
 import type {
@@ -25,6 +21,10 @@ import type { CrewCopy, CrewProposal } from "~/components/ask/crewOnCard.logic";
 import type { CrewRunCardInput } from "~/components/ask/crewRunCard.logic";
 
 import { CREW_RUN_CARD_STATES } from "./crew-run-card.fixtures";
+import {
+  exampleProcess,
+  type ExampleWork,
+} from "@t3tools/client-runtime/zerops/work/__fixtures__/exampleWork";
 import { hqStep } from "./work.fixtures";
 
 const JUNO: ProcessMate = { id: "juno", name: "Juno", tint: "slate" };
@@ -274,7 +274,6 @@ export const CHANGES = {
     at: "checked",
     accepted: { by: DANA, at: at("09:40") },
     checkParts: 2,
-    checkTookMs: 250_000,
     merger: you,
     mayMerge: true,
   },
@@ -284,7 +283,6 @@ export const CHANGES = {
     at: "checked",
     accepted: { by: DANA, at: at("09:40") },
     checkParts: 2,
-    checkTookMs: 250_000,
     merger: you,
     merging: true,
   },
@@ -302,7 +300,7 @@ export const CHANGES = {
     inMainAt: at("09:50"),
     live: { tag: "v1.5.0", at: at("09:58") },
   },
-} as const satisfies Record<string, WorkProcess>;
+} as const satisfies Record<string, ExampleWork>;
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
 const part = (name: string, host: string): CardPart => ({
@@ -338,12 +336,12 @@ export const SITES = {
 
 const press = () => {};
 export const changeOf = (
-  process: WorkProcess,
+  process: ExampleWork,
   waits = false,
   links?: ChangeCardLinks,
   number = NUMBER,
 ): CrewTaskChange => ({
-  process,
+  process: exampleProcess(process),
   number,
   facts: { ...FACTS, ...(links === undefined ? {} : { links }) },
   waits,

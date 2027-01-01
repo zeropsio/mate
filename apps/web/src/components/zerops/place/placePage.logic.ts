@@ -12,7 +12,7 @@ import type {
   GroupEnvironmentTier,
 } from "@t3tools/client-runtime/zerops";
 
-import { flowWorkStep, recordedLive } from "@t3tools/client-runtime/zerops";
+import { recordedLive } from "@t3tools/client-runtime/zerops";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 import { placeLineStatus, type PlaceLine } from "../projects/projectCard.logic";
@@ -113,8 +113,7 @@ export function changesWaitingForStage(
   return open
     .filter((pull) => pull.kind === "code")
     .map((pull) => {
-      const { cell } = flowWorkStep(pull);
-      const rank = waiting.has(pull.number) ? 0 : cell === "C3" || cell === "C5" ? 1 : 2;
+      const rank = waiting.has(pull.number) ? 0 : pull.said?.seat === "merge" ? 1 : 2;
       return { pull, rank };
     })
     .toSorted(

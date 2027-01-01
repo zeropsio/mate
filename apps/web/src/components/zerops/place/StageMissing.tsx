@@ -1,4 +1,4 @@
-import type { ProjectPress } from "@t3tools/client-runtime/data";
+import { projectPressRefused, type ProjectPress } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -57,7 +57,7 @@ export function StageMissing({
   onAdd,
   adding = false,
 }: {
-  /** The one answer about *Add a Stage…*: held, it stands grey and the line says why. */
+  /** The one answer about *Add a Stage…*: held or last refused, the line says why. */
   readonly press: ProjectPress;
   /** The one flow that adds the application's Stage. */
   readonly onAdd: () => void;
@@ -67,7 +67,11 @@ export function StageMissing({
   return (
     <MissingPlaceLine
       name={STAGE_MISSING_WORDS.name}
-      words={press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optional}
+      words={
+        press.kind === "held"
+          ? press.why
+          : (projectPressRefused(press) ?? STAGE_MISSING_WORDS.optional)
+      }
     >
       {press.kind === "absent" ? null : (
         <Tooltip>

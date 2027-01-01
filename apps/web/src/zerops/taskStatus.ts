@@ -12,7 +12,7 @@ import {
   taskWorkWord,
   type TaskStatus,
 } from "@t3tools/client-runtime/zerops/work/taskWork";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqTaskResponse } from "@t3tools/shared/hqIntake";
 import { workReference } from "@t3tools/shared/hqWork";
 
 export type { TaskStatus };
@@ -89,4 +89,21 @@ export function workedWords(ms: number): string {
   if (minutes < 1) return "<1m";
   if (minutes < 60) return `${String(minutes)}m`;
   return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+/** Whom HQ says a task's response waits for, in words; none where it waits for nobody. */
+export function responseRecipient(
+  response: HqTaskResponse | undefined,
+  personName?: (userId: string) => string | undefined,
+): string | undefined {
+  switch (response?.askedOf) {
+    case "schedule-maker": {
+      const name = response.maker === undefined ? undefined : personName?.(response.maker);
+      return name === undefined ? "whoever made this schedule" : `${name}, who made this schedule,`;
+    }
+    case "owners-admins":
+      return "an Owner or Admin";
+    default:
+      return undefined;
+  }
 }

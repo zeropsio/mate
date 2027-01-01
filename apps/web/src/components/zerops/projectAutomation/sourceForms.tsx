@@ -819,12 +819,17 @@ function ScheduleForm({
           value={brief}
         />
       </div>
-      {answeredBy && <Text variant="note">{answeredBy} approved this schedule.</Text>}
-      <div className="flex justify-end">
-        <Button disabled={!ready} size="sm" type="submit">
-          {pressWords(action, ["schedule-make"], "Add schedule")}
-        </Button>
-      </div>
+      {answeredBy === undefined ? (
+        <div className="flex justify-end">
+          <Button disabled={!ready} size="sm" type="submit">
+            {pressWords(action, ["schedule-make"], "Add schedule")}
+          </Button>
+        </div>
+      ) : (
+        <Text render={<p />} role="status" variant="note">
+          {`${answeredBy} already added this schedule. Your changes aren't in it.`}
+        </Text>
+      )}
     </form>
   );
 }

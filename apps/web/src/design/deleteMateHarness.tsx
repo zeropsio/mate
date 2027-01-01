@@ -371,7 +371,7 @@ function acmePlan(choices: ReadonlyArray<HqDeletionChoice>): HqDeletionPlan {
         fate === "goes"
           ? "The project, services and data go."
           : fate === "let_go"
-            ? "HQ retires the token. The Zerops project and services continue."
+            ? "Its deploy key is turned off. The Zerops project and services keep running."
             : "Production stays online.",
       ...(fate === "goes" ? { confirm: "slide" as const } : {}),
     });
@@ -391,10 +391,10 @@ function acmePlan(choices: ReadonlyArray<HqDeletionChoice>): HqDeletionPlan {
       may: pushed ? [] : projectStays ? ["stays", "goes"] : ["goes", "stays"],
       ...(pushed ? { why: "pushed_from" } : {}),
       line: pushed
-        ? "Stays. acme-docs-live is pushed from it."
+        ? "Stays: Production acme-docs-live deploys from it."
         : fate === "stays"
           ? "The repository stays."
-          : "The repository goes.",
+          : "The repository goes, with its history.",
     });
   }
   const nothingStays = parts.every(({ fate }) => fate !== "stays");
@@ -403,7 +403,7 @@ function acmePlan(choices: ReadonlyArray<HqDeletionChoice>): HqDeletionPlan {
       part: "setup",
       fate: "goes",
       may: [],
-      line: "Setup files go with the application.",
+      line: "Setup files go with the project.",
     });
   return {
     appId: "acme",

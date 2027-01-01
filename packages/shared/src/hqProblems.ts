@@ -69,8 +69,13 @@ export type HqUnbuildable = typeof HqUnbuildable.Type;
  * refusals add (mate-hq spec/protocol.md). A body without a `code` is no refusal of HQ's.
  */
 export const HqRefusal = Schema.Struct({
+  line: added(Schema.String),
   code: Schema.String,
   reason: added(Schema.String),
+  /** Who holds the task of a press on an earlier take, by user id (`take_over`). */
+  taker: added(Schema.String),
+  /** Where the task of a press on a take that is over went, as HQ stores it (`task_not_taken`). */
+  state: added(Schema.String),
   /**
    * The closed code beside a release `409` whose `reason` is HQ's sentence (one of
    * `RELEASE_REFUSALS`; mate-hq spec/conventions.md): what the web words in place of the sentence.

@@ -572,6 +572,7 @@ function CrewAskCard({
             ? step.words
             : null
       }
+      takenAgain={chapter?.takenAgain}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? goal.title}
       task={{

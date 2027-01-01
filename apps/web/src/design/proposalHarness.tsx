@@ -471,6 +471,8 @@ const CARDS: ReadonlyArray<{
   readonly domainRecords?: ProposalCardProps["domainRecords"];
   readonly approveBlocked?: string;
   readonly approveWaits?: boolean;
+  readonly readOnlyReason?: string;
+  readonly declines?: boolean;
   readonly restarts?: ProposalCardProps["restarts"];
   readonly restartPhase?: ProposalCardProps["restartPhase"];
   readonly doneWords?: string;
@@ -480,6 +482,13 @@ const CARDS: ReadonlyArray<{
     proposal: { ...ACCESS, id: "access-unknown" },
     stage: "open",
     approveBlocked: "No one in your organization is Greta. Invite them from Team, then ask again.",
+  },
+  // Read by a Developer who works in the Mate: an owner or admin approves, their Not now stays.
+  {
+    proposal: { ...ACCESS, id: "access-developer" },
+    stage: "open",
+    readOnlyReason: "Only an owner or admin of the organization can approve this.",
+    declines: true,
   },
   { proposal: { ...ACCESS, id: "access-done" }, stage: "done" },
   { proposal: RESTART, stage: "open" },
@@ -561,6 +570,8 @@ function Card(card: (typeof CARDS)[number]) {
     <ProposalCard
       approveBlocked={card.approveBlocked}
       approveWaits={card.approveWaits}
+      readOnlyReason={card.readOnlyReason}
+      declines={card.declines}
       decidedAt={stage === "open" ? null : "15:02"}
       decidedBy={stage === "open" ? null : "Ada"}
       domainState={card.domainState}

@@ -249,6 +249,8 @@ export type ProductionSlot =
       readonly kind: "offer";
       /** What holds the press now: it stands grey, this beside it. */
       readonly held?: string | undefined;
+      /** Why the last press was not taken, beside the press offered again. */
+      readonly refused?: string | undefined;
     }
   | {
       readonly kind: "who-can";
@@ -280,6 +282,8 @@ export type ProductionSlot =
       readonly may: boolean;
       /** What holds the press now, where the reader may: it stands grey, this beside it. */
       readonly held?: string | undefined;
+      /** Why the last press was not taken, beside the press offered again. */
+      readonly refused?: string | undefined;
       /** Who can put it live again, in HQ's words, where its verdict refuses the reader. */
       readonly reason?: string | undefined;
     }
@@ -465,7 +469,11 @@ export function productionSlotOf(input: {
         ? {
             kind: "again",
             may: true,
-            ...(input.offer.kind === "held" ? { held: input.offer.reason } : {}),
+            ...(input.offer.kind === "held"
+              ? { held: input.offer.reason }
+              : input.offer.kind === "offered" && input.offer.refused !== undefined
+                ? { refused: input.offer.refused }
+                : {}),
           }
         : {
             kind: "again",
@@ -488,7 +496,10 @@ export function productionSlotOf(input: {
       if (input.outside === true) return { kind: "place" };
       switch (input.offer.kind) {
         case "offered":
-          return { kind: "offer" };
+          return {
+            kind: "offer",
+            ...(input.offer.refused === undefined ? {} : { refused: input.offer.refused }),
+          };
         case "held":
           return { kind: "offer", held: input.offer.reason };
         case "refused":

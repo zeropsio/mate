@@ -604,7 +604,12 @@ const sendsBack: ChangeSendBack = {
 };
 
 /** Where a message aimed at a Draft stands after its page was reloaded and its Mate answered. */
-async function reloadedAimed(state: string, typedSince: string, end: "taken" | "refused") {
+async function reloadedAimed(
+  state: string,
+  typedSince: string,
+  end: "taken" | "refused",
+  saved: ChangeSendBack = sendsBack,
+) {
   let row: unknown;
   const conversation = thread(`aim-reload-${state}`);
   const kept: Array<string | null> = [];
@@ -615,7 +620,7 @@ async function reloadedAimed(state: string, typedSince: string, end: "taken" | "
       ...{ nonPersistedImageIds: [], terminalContexts: [], reviewComments: [] },
     };
     const messageId = MessageId.make(`sent-${state}`);
-    drafts.clearComposerContent(conversation, { messageId, content, about, sendsBack });
+    drafts.clearComposerContent(conversation, { messageId, content, about, sendsBack: saved });
     if (typedSince.length > 0) drafts.setPrompt(conversation, typedSince);
     await closeAccountLifetime();
     kept.push(stored(conversation));
@@ -644,6 +649,12 @@ const nothing = { told: [], aim: null, aimSendsBack: null, waits: [] };
 // witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, { ...send, savedSend: send.messageId }, sendBack); →
 it("CDS-AIMRELOAD: A message aimed at a Draft whose page was reloaded before its answer sends the Draft back once its Mate has it; breaks: Ask to change reaches the Mate and HQ is never told", async () => {
   expect(await reloadedAimed("taken", "", "taken")).toEqual({ ...nothing, told: [sendsBack] });
+  const { kind, orgId, link } = sendsBack;
+  const offered = { kind, orgId, link, basis: "original" };
+  expect(await reloadedAimed("edited", "New draft", "taken", offered)).toEqual({
+    ...nothing,
+    told: [offered],
+  });
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | drafts.settleComposerSend(threadRef, savedSend, "sending-back"); → drafts.settleComposerSend(threadRef, savedSend, "accepted");

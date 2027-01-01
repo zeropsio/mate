@@ -109,6 +109,20 @@ export function pathToOpen(message: unknown): string | null {
 
 export const seesMessage = (conversation: string) => ({ type: SEES_MESSAGE, conversation });
 
+/**
+ * What the page in front is asked before a push of `tag` rings, and what no answer means; `null`
+ * where its address already says no. A page older than the question counts as seeing its own chat.
+ */
+export function seenAsk(
+  tag: string,
+  pathname: string,
+): { readonly conversation: string; readonly unanswered: boolean } | null {
+  const conversation = tag.replace(":", "/");
+  // A crew's tag names its Mate's project, and only the page knows the chat it asks in.
+  if (conversation.startsWith("crew/")) return { conversation, unanswered: false };
+  return pathname.endsWith(`/${conversation}`) ? { conversation, unanswered: true } : null;
+}
+
 /** The conversation a worker's message asks the page about. */
 export function conversationAsked(message: unknown): string | null {
   if (typeof message !== "object" || message === null) return null;

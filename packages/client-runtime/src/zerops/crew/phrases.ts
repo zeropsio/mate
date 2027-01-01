@@ -1241,6 +1241,8 @@ export const CREW_TASK_WORDS = {
   turnCameWord: "Couldn't start at its turn",
   /** A card nobody started, its crew proposed again in a later answer: it settles to its row. */
   proposedAgain: "Proposed again below",
+  /** A card nobody started, its Board task put back and taken again since. */
+  takenAgain: "Taken again since",
   /** Its start waits up next for another crew's turn, which the Mate names where it can. */
   waitsBehindSeat: (other: string | null) =>
     other === null ? "Waits its turn" : `Waits its turn behind ${other}`,

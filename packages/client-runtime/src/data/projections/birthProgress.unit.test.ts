@@ -583,15 +583,15 @@ it("PJ-WEB-SETUP: Only a running Mate still awaiting hello ten minutes after suc
     deletes: "project",
   };
   const show = (birth: SharedBirth, age = 600000) => birthPresentation(birth, endedAt + age).row;
-  expect(show(setup, 599999)).not.toContain("has not called in");
+  expect(show(setup, 599999)).not.toContain("has not connected");
   expect(show(setup)).toContain("Ada was made at");
-  expect(show({ ...setup, state: "awaiting_registration" })).not.toContain("has not called in");
-  expect(show({ ...setup, endedAt: endedAt + 1 })).not.toContain("has not called in");
-  expect(show({ ...setup, endedAt: NaN })).not.toContain("has not called in");
+  expect(show({ ...setup, state: "awaiting_registration" })).not.toContain("has not connected");
+  expect(show({ ...setup, endedAt: endedAt + 1 })).not.toContain("has not connected");
+  expect(show({ ...setup, endedAt: NaN })).not.toContain("has not connected");
   for (const why of ["service-observation", "service", "several-services", "container"] as const)
     expect(
       show({ ...setup, progress: { ...setup.progress, next: { kind: "wait", for: why } } }),
-    ).not.toContain("has not called in");
+    ).not.toContain("has not connected");
   expect(show({ ...setup, progress: { ...setup.progress, reason: "Build stopped." } })).toContain(
     "Build stopped.",
   );

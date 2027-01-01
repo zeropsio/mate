@@ -26,6 +26,7 @@ import { pagesDrawn } from "../zerops/designs/app/drawnFiles.logic";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
+  changeReviewActions,
   changeStandingLine,
   type ChangeStandingLine,
   type ChangePlacement,
@@ -41,7 +42,7 @@ import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
 import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
+import { heldRepositoryOf } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import type { VaultView } from "@t3tools/client-runtime/data";
@@ -100,6 +101,8 @@ export interface ResultServiceNow {
 interface ResultTask {
   readonly id: string;
   readonly state: string;
+  /** It waits for the person to accept it (`crewPieceStands`): nothing lands it by itself. */
+  readonly yours: boolean;
   /** The crewmate whose task it is. */
   readonly owner: string;
 }
@@ -116,6 +119,7 @@ export interface ResultFacts {
     | {
         readonly groupId: string;
         readonly reading: WorkReading;
+        readonly now?: number;
         readonly clock: (iso: string) => string;
       }
     | undefined;
@@ -230,7 +234,7 @@ export interface ResultRow {
     /** Where it stands: its Preview build's Stop pin is the card's Stop. */
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
-    /** The repository its GitHub connection is mended in, of those it touches (`changeHoldRepo`). */
+    /** The repository its GitHub connection is mended in, of those it touches (`heldRepositoryOf`). */
     readonly repository: string | undefined;
     /** The repository its review opens in, whose checks time its own (`reviewedRepo`). */
     readonly reviewed: string | undefined;
@@ -515,6 +519,7 @@ export type ChangeReader = StandingReader & { readonly mate: ProcessMate };
 
 /** A change's work as its card and its task's head read it: its moment, and who reads it. */
 interface ChangeWork {
+  readonly actions?: ReturnType<typeof changeReviewActions>;
   /** The moment it stands at (`changeWorkProcess`); `null` where it has no steps. */
   readonly process: WorkProcess | null;
   readonly reader: ProcessPerson;
@@ -533,15 +538,31 @@ interface ChangeWork {
  */
 function changeWork(
   change: WorkChange,
-  { people, presses, step }: Pick<ChangeStandingLine, "people" | "presses" | "step">,
+  { people, step, title }: Pick<ChangeStandingLine, "people" | "title" | "step">,
+  appId: string,
   reader: ChangeReader,
   builtMs: number | undefined,
   ladder: ChangePlacement["ladder"],
 ): ChangeWork {
   const taskId = change.task?.id;
+  const actions = changeReviewActions(
+    { ...change, appId },
+    { title, version: change.acceptedVersion },
+    {
+      mate: reader.mateName,
+      reader: reader.userId ?? "",
+      person: reader.person,
+      time: reader.clock,
+      now: 0,
+      atWork: change.atWork,
+      crewActive: change.crew?.run !== undefined,
+    },
+  );
+  const presses = actions.map(({ press }) => press);
   return {
+    actions,
     // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
-    process: changeWorkProcess(change, { step, people, presses }, reader, {
+    process: changeWorkProcess(change, { step, people, presses, actions }, reader, {
       builtMs,
       ladder,
       atWork: change.atWork,
@@ -580,7 +601,7 @@ export function chatStandingRow(
   // that change.
   const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
-  const repository = changeHoldRepo(change);
+  const repository = heldRepositoryOf(change);
   const label = askToMerge ?? button;
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -591,9 +612,9 @@ export function chatStandingRow(
     step.state === "ended";
   return {
     key: changeAnchor({ appId: groupId, number }),
-    group: step.waits ? "waiting" : "running",
+    group: line.waits ? "waiting" : "running",
     mark: "change",
-    tone: status.kind === "failed" ? "failed" : step.waits ? "asks" : CHANGE_RESULT_TONES[ink],
+    tone: status.kind === "failed" ? "failed" : line.waits ? "asks" : CHANGE_RESULT_TONES[ink],
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,
@@ -602,7 +623,7 @@ export function chatStandingRow(
       link: { appId: groupId, number },
       repository,
       reviewed: reviewedRepo(change.repos),
-      work: changeWork(change, line, reader, builtMs, placement?.ladder),
+      work: changeWork(change, line, groupId, reader, builtMs, placement?.ladder),
       ...(carried !== undefined
         ? {
             ended: {
@@ -643,14 +664,19 @@ export function changeRows(
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
     if (own.appId !== undefined && own.appId !== changes.groupId) return [];
-    const row = changeRow(own, changes, outcome.workedMs);
+    const row = resultRow(own, changes, outcome.workedMs);
     return row === null ? [] : [row];
   });
 }
 
 /** Who reads a Mate's changes, as its reading names them, told by the reader's clock. */
-function changeReaderOf({ reading, clock }: NonNullable<ResultFacts["changes"]>): ChangeReader {
+function changeReaderOf({
+  reading,
+  clock,
+  now,
+}: NonNullable<ResultFacts["changes"]>): ChangeReader {
   return {
+    ...(now !== undefined && { now }),
     mateName: reading.mate.name,
     mate: reading.mate,
     userId: reading.userId,
@@ -664,7 +690,7 @@ function changeReaderOf({ reading, clock }: NonNullable<ResultFacts["changes"]>)
  * One change in the standing HQ gives this reader, as its Mate's work reading joins it
  * (`workReading`). `null` while HQ lists it nowhere.
  */
-export function changeRow(
+export function resultRow(
   own: { readonly number: number },
   changes: NonNullable<ResultFacts["changes"]>,
   /** How long the run that opened it worked: its Draft's build. */
@@ -776,6 +802,7 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
   const now = crew.tasks.get(task.number);
   const words = now === undefined ? undefined : TASK_WAITING[now.state];
   if (now === undefined || words === undefined) return null;
+  if (!now.yours) return null;
   return {
     key: `task:${task.number}`,
     group: "waiting",

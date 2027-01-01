@@ -26,7 +26,7 @@ import {
 import type { HqEndpoint } from "@t3tools/client-runtime/zerops/hq";
 import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 
-import { COMING_UP_LINE, NOT_SET_UP_LINE } from "@t3tools/client-runtime/data";
+import { COMING_UP_LINE, NOT_SET_UP_LINE, PRESS_UNCONFIRMED } from "@t3tools/client-runtime/data";
 import { HQ_UNFOLLOWED } from "./accountOperations";
 import type { ArrivalSubstep } from "./mateArrival";
 import { asSentence, type MateComing } from "@t3tools/client-runtime/data";
@@ -123,23 +123,21 @@ export interface NewProjectBirth extends NewProjectAsk {
   /** The step running, or — `failed` — the one that stopped it; `created` once the platform took the Mate's project. */
   readonly step: NewProjectStep | "created";
   readonly failed: NewProjectFailure | null;
+  /** Nobody has said yet that it was taken; HQ is asked again until it is known. */
+  readonly unconfirmed?: true;
   /** The first Mate's Zerops project, once the platform took it. */
   readonly projectId: string | null;
 }
 
+type StepRead = CreationRead["steps"][keyof CreationRead["steps"]];
+
+/** An HQ write whose answer was lost has not stopped: it is asked for again until HQ answers. */
+const unconfirmed = (step: StepRead) => step.state === "stopped" && step.uncertain;
+
 /** A step's stop in the words its run would have thrown (`runToEnd`). */
-const stopOf = (
-  step: CreationRead["steps"][keyof CreationRead["steps"]],
-  unobserved: string,
-  /** HQ's writes are tried again as they stopped: they never said "may have landed" here. */
-  certain = false,
-): NewProjectFailure | null =>
-  step.state === "stopped"
-    ? {
-        reason: step.reason ?? unobserved,
-        uncertain: certain ? false : step.uncertain,
-        code: step.code,
-      }
+const stopOf = (step: StepRead): NewProjectFailure | null =>
+  step.state === "stopped" && !step.uncertain
+    ? { reason: step.reason ?? HQ_UNFOLLOWED, uncertain: false, code: step.code }
     : null;
 
 /** Where a creation this tab holds stands, read off its steps' operations (`creationSteps`). */
@@ -155,15 +153,15 @@ export function creationOf(held: CreationAsk, read: CreationRead): NewProjectBir
     // HQ's birth makes the project: this tab learns it from HQ's navigation, never from its steps.
     projectId: null,
     intent: steps.birth.state === "done" ? read.birthId : null,
+    ...(unconfirmed(steps.app) || unconfirmed(steps.birth) ? { unconfirmed: true as const } : {}),
   };
   if (ask.adds !== undefined) {
     const failed =
-      stopOf(steps.birth, HQ_UNFOLLOWED, true) ??
+      stopOf(steps.birth) ??
       (held.refusedHere === null ? null : { reason: held.refusedHere, uncertain: false });
     return { ...shared, appId: ask.adds.appId, step: "create", failed };
   }
-  const registry =
-    stopOf(steps.app, HQ_UNFOLLOWED, true) ?? stopOf(steps.birth, HQ_UNFOLLOWED, true);
+  const registry = stopOf(steps.app) ?? stopOf(steps.birth);
   const registered = steps.app.state === "done" && steps.birth.state === "done";
   return {
     ...shared,
@@ -218,7 +216,15 @@ const CREATE_WAYS = new Map<string, CreateRefusalWay>([
   ["intent_length", "edit"],
   ["operation_in_flight", "try-again"],
   ["operation_running", "try-again"],
+  ["never_arrived", "try-again"],
 ]);
+
+/** HQ keeps this answer under the Create's id: only a Create under another id can be taken. */
+export const creationRefusalKept = (failed: NewProjectFailure): boolean =>
+  !failed.uncertain &&
+  failed.code !== undefined &&
+  failed.code !== "operation_in_flight" &&
+  failed.code !== "operation_running";
 
 /**
  * The way on from a Create that stopped. One nothing answered, or that this tab stopped itself,
@@ -249,7 +255,11 @@ export function createRefusalField(code: string | undefined): CreateRefusalField
  * what nothing changes, has no press of its own: `creationEnds` says what it ends with.
  */
 export function newProjectComing(birth: NewProjectBirth): MateComing {
-  if (birth.failed === null) return { kind: "coming", line: COMING_UP_LINE };
+  if (birth.failed === null)
+    return {
+      kind: "coming",
+      line: birth.unconfirmed === true ? PRESS_UNCONFIRMED : COMING_UP_LINE,
+    };
   const way = createRefusalWay(birth.failed);
   if (way === "add-credit") return { kind: "failed", line: CREDIT_REFUSED_LINE, verb: way };
   const why = asSentence(birth.failed.reason);

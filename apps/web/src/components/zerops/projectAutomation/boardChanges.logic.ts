@@ -5,11 +5,9 @@ import {
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
 import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
-import { inMatesHands } from "@t3tools/client-runtime/zerops/work/changeNow";
 import { repairAsk, withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import {
-  changeNextWords,
-  changeWorkStatus,
+  statusOfWork,
   flowStandingLine,
   markedLine,
   type ChangePlacement,
@@ -18,7 +16,6 @@ import {
   type FlowPullRequest,
   type StandingReader,
   type WorkState,
-  unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { workByline, type ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
@@ -66,8 +63,6 @@ export interface BoardChangeRow {
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
   readonly status: ChangeStatus;
-  /** The next move HQ names, where the status has not already said it. */
-  readonly next: string | undefined;
   /** HQ's Work ask of the reader: their row ends in the act it needs (`workNeedWord`). */
   readonly need?: HqWorkAsk["kind"];
   /** The reader's one press, where the move is theirs: their row says what it asks. */
@@ -142,9 +137,7 @@ export function overviewSections(input: {
       mateName: mate?.name ?? "Its Mate",
     };
     const line = flowStandingLine(pull, reader);
-    return line === undefined || pull.standing === undefined
-      ? []
-      : [{ pull, key, line, mate, reader }];
+    return line === undefined ? [] : [{ pull, key, line, mate, reader }];
   });
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
@@ -158,13 +151,15 @@ export function overviewSections(input: {
       // Its lane is HQ's Work state: an open change stands in making or checked, and one whose Work
       // HQ has not said stands in no lane, never in Drafts by default.
       if (step.state !== "making" && step.state !== "checked") continue;
-      // Its row stands as its card does (`draftMark`): its stop, its word, and failed only where the
-      // card stands failed.
-      const mark = input.marks?.[key];
-      const line = markedLine(told, mark);
+      // GitHub's hold is somebody's to lift, whatever its Mate does beside it.
+      const repair = repairAsk(pull.work?.ask);
+      const line = repair ? told : markedLine(told, input.marks?.[key]);
+      const mark = line !== told || !told.status.display ? input.marks?.[key] : undefined;
       const state = mark?.stop === 1 ? "making" : mark?.stop === 2 ? "checked" : step.state;
-      const ask = repairAsk(pull.work?.ask) ?? input.workAsks?.get(key);
-      const asks = ask !== undefined;
+      const ask = repair ?? input.workAsks?.get(key);
+      // Its Mate took it up again, which its own link says before HQ does: it is nobody else's turn.
+      const held = mark?.waits === false;
+      const asks = ask !== undefined && !held;
       const author = pull.authorUserId ?? undefined;
       const authorName = author === undefined ? undefined : reader.person(author);
       const who =
@@ -177,45 +172,22 @@ export function overviewSections(input: {
             : author === reader.userId
               ? "You"
               : (authorName ?? "The author");
-      // A change its Mate or a crew's run is at work on is theirs, in the card's word, with no press,
-      // until it stops, in the lane where its card stands it: a Draft, or a checked change while its
-      // Mate repairs it.
-      if (mark !== undefined && inMatesHands(mark.now)) {
-        (state === "making" ? drafts : open).push({
-          pull,
-          title: changeWorkTitle(pull),
-          state,
-          holder: { kind: "mate" },
-          who,
-          byline: workByline(pull, reader),
-          numberLabel: `#${pull.number}`,
-          status: { ...line.status, kind: "building" },
-          next: undefined,
-          button: undefined,
-          tone: mark.rung,
-        });
-        continue;
-      }
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),
         state,
-        holder: changeRowHolder(line.people.holder, reader),
+        holder:
+          held && ask !== undefined
+            ? { kind: "mate" }
+            : changeRowHolder(line.people.holder, reader),
         who,
         byline: workByline(pull, reader),
         numberLabel: `#${pull.number}`,
         status: line.status,
-        next:
-          asks ||
-          (pull.standing?.change?.kind === "mergeable" &&
-            (line.status.place === "preview" || line.status.previewNote === undefined) &&
-            pull.next?.move === "merge")
-            ? undefined
-            : changeNextWords({ next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         ...(line.askToMerge === undefined ? {} : { askToMerge: line.askToMerge }),
-        tone: mark?.rung ?? "unknown",
-        ...(ask === undefined ? {} : { need: ask.kind }),
+        tone: line.status.display ? line.rung : (mark?.rung ?? "unknown"),
+        ...(asks ? { need: ask.kind } : {}),
       };
       if (state === "checked") open.push(row);
       else drafts.push(row);
@@ -230,22 +202,14 @@ export function overviewSections(input: {
     if (pull.merged && release === undefined) return [];
     const key = changeWorkKey(pull.number);
     const work = withWorkBuilds(pull.work, input.workRows?.get(key));
-    const status = changeWorkStatus(
-      pull.merged
-        ? {
-            number: pull.number,
-            title: pull.title,
-            state: "merged",
-            standing: pull.standing,
-            work,
-          }
-        : { ...pull, work },
-      unnamedStandingReader,
+    const mateName = input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate";
+    const status = statusOfWork(
+      { ...pull, ...(pull.merged && { state: "merged" as const }), work },
+      { ...input.reader, mateName },
       { ladder: input.ladder },
     );
-    if (release === undefined && status.step.cell !== "C12") return [];
+    if (release === undefined && status.step.state !== "ended") return [];
     const ask = input.workAsks?.get(key);
-    const mateName = input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate";
     const row: BoardChangeRow = {
       pull,
       title: changeWorkTitle(pull),
@@ -255,7 +219,6 @@ export function overviewSections(input: {
       byline: workByline(pull, { ...input.reader, mateName }),
       numberLabel: `#${pull.number}`,
       status,
-      next: undefined,
       button: undefined,
       tone: status.rung,
       ...(ask === undefined ? {} : { need: ask.kind }),
