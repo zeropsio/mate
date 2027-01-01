@@ -325,7 +325,8 @@ nothing of the person's asks nothing. A removal from the organization is heard a
 membership leaving (a `client-user` list `delete`), which reads their membership alone; it answers
 none. The person's organizations, read from that same membership, no longer hold it, so the web
 moves to their next organization (or to none) and closes that organization's HQ stream itself
-(1005); HQ ends nothing.
+(1005); HQ ends nothing. What a browser remembers is the organization's id, never the membership's:
+somebody invited back has a new membership in the same organization, and it opens again.
 
 Whether HQ ended a person's access has one verdict, `accessEnded` in
 `packages/client-runtime/src/zerops/hq/accessEnded.ts`: the session ended, the scope is denied,

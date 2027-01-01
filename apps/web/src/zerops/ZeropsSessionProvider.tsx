@@ -453,12 +453,11 @@ export function ZeropsSessionProvider({
     settled: boolean;
   } | null>(null);
 
-  // The platform GUI persists the exact clientUser membership. Restore it per
-  // Zerops user, unless the address names an organization (`/org/<id>`): that one, also one made a
+  // The organization this browser had open is restored per Zerops user, unless the address names an organization (`/org/<id>`): that one, also one made a
   // moment before, which only Zerops' answer holds. An address that names what one of their
   // organizations holds (a conversation, a Mate, a change, a project) opens that one. Multiple new
-  // memberships deliberately require a choice. A remembered membership that left (the person removed) moves to their next
-  // organization.
+  // memberships deliberately require a choice. A remembered organization the person was removed from moves to
+  // their next one.
   useEffect(() => {
     if (userId === null) {
       setChoice(null);
@@ -470,7 +469,7 @@ export function ZeropsSessionProvider({
       const choose = async (preferredClientId: string | null) => {
         const decision = resolveActiveZeropsOrganization(organizations, {
           preferredClientId,
-          storedClientUserId: selection.clientUserId,
+          storedClientId: selection.clientId,
           answered,
         });
         if (decision.kind !== "selected") {
@@ -485,7 +484,6 @@ export function ZeropsSessionProvider({
         setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
         await saveZeropsSelection(storage, {
           userId,
-          clientUserId: selected.membershipId,
           clientId: selected.id,
         });
       };
@@ -522,7 +520,6 @@ export function ZeropsSessionProvider({
       setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
       await saveZeropsSelection(storage, {
         userId,
-        clientUserId: selected.membershipId,
         clientId: selected.id,
       });
     },

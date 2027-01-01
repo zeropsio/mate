@@ -170,7 +170,7 @@ export function organizationAhead(
   const own = selection?.userId === userId ? selection : null;
   return zeropsOrganizationAhead(keptMemberships(storage, userId), {
     preferredClientId: addressed,
-    stored: { clientId: text(own?.clientId), clientUserId: text(own?.clientUserId) },
+    storedClientId: text(own?.clientId),
   });
 }
 

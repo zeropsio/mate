@@ -60,8 +60,6 @@ export const ZEROPS_SELECTION_STORAGE_KEY = "zerops-mate.zerops-selection.v1";
 
 interface ZeropsSelection {
   readonly userId: string;
-  /** Exact `clientUser` membership, matching the platform GUI's active scope. */
-  readonly clientUserId: string | null;
   readonly clientId: string | null;
 }
 
@@ -120,11 +118,9 @@ function parseSelection(value: unknown): ZeropsSelection | null {
   if (!value || typeof value !== "object") return null;
   const selection = value as Partial<ZeropsSelection>;
   if (typeof selection.userId !== "string" || !selection.userId) return null;
-  if (selection.clientUserId !== null && typeof selection.clientUserId !== "string") return null;
   if (selection.clientId !== null && typeof selection.clientId !== "string") return null;
   return {
     userId: selection.userId,
-    clientUserId: selection.clientUserId,
     clientId: selection.clientId,
   };
 }
@@ -135,7 +131,6 @@ export async function loadZeropsSelection(
 ): Promise<ZeropsSelection> {
   const fallback: ZeropsSelection = {
     userId,
-    clientUserId: null,
     clientId: null,
   };
   const raw = await storage.get(`${ZEROPS_SELECTION_STORAGE_KEY}:${encodeURIComponent(userId)}`);

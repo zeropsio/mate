@@ -1,19 +1,19 @@
 /**
  * Zerops organization scope.
  *
- * Zerops permissions belong to a `clientUser` membership, not to a bare
- * client id. Persisting and switching that exact membership mirrors the
- * platform GUI and keeps role/capability decisions attached to the account
- * row they came from.
+ * Zerops permissions belong to a `clientUser` membership, so the selected
+ * organization carries the membership its role came from. What is remembered is
+ * the organization's id: a person removed and invited back has a new membership
+ * in the same organization.
  */
 
 import type { ZeropsOrganization } from "./api/account.ts";
 
 interface ZeropsOrganizationSelectionInput {
-  /** The organization the address names (`/org/<id>`): it wins over the remembered membership. */
+  /** The organization the address names (`/org/<id>`): it wins over the remembered one. */
   readonly preferredClientId: string | null;
-  /** The exact membership remembered by this client. */
-  readonly storedClientUserId: string | null;
+  /** The organization remembered by this client. */
+  readonly storedClientId: string | null;
   /**
    * The organizations are Zerops' answer of this load; false while they are the person as this
    * browser kept them from an earlier load, which lacks an organization made since.
@@ -31,16 +31,14 @@ export type ZeropsOrganizationDecision<O = ZeropsOrganization> =
 
 /**
  * The one decision of which membership is selected: the organization the address names first,
- * then the remembered membership. An address naming one the kept list lacks waits for Zerops'
+ * then the remembered organization. An address naming one the kept list lacks waits for Zerops'
  * answer, which holds an organization made a moment before; one Zerops' answer lacks too is not
- * the person's and decides nothing. When the remembered membership left (the person was removed
- * from that organization), the selection moves to the next: the first organization in the
+ * the person's and decides nothing. When the person is no longer in the remembered organization,
+ * the selection moves to the next: the first organization in the
  * person's own membership list, or none when none is left. With nothing remembered, the only
  * organization is selected and several ask for a choice.
  */
-export function resolveActiveZeropsOrganization<
-  O extends Pick<ZeropsOrganization, "id" | "membershipId">,
->(
+export function resolveActiveZeropsOrganization<O extends Pick<ZeropsOrganization, "id">>(
   organizations: ReadonlyArray<O>,
   input: ZeropsOrganizationSelectionInput,
 ): ZeropsOrganizationDecision<O> {
@@ -53,11 +51,11 @@ export function resolveActiveZeropsOrganization<
     if (preferred) return taken(preferred);
     if (!input.answered) return { kind: "wait" };
   }
-  if (input.storedClientUserId) {
-    const storedMembership = organizations.find(
-      (organization) => organization.membershipId === input.storedClientUserId,
+  if (input.storedClientId) {
+    const remembered = organizations.find(
+      (organization) => organization.id === input.storedClientId,
     );
-    return taken(storedMembership ?? organizations[0]);
+    return taken(remembered ?? organizations[0]);
   }
   return taken(organizations.length === 1 ? organizations[0] : undefined);
 }
@@ -104,23 +102,15 @@ export type ZeropsOrganizationAhead =
  * the address or the remembered choice names is asked for, and HQ's door says whose it is.
  */
 export function zeropsOrganizationAhead(
-  kept: ReadonlyArray<Pick<ZeropsOrganization, "id" | "membershipId">> | null,
-  input: {
-    readonly preferredClientId: string | null;
-    readonly stored: { readonly clientId: string | null; readonly clientUserId: string | null };
-  },
+  kept: ReadonlyArray<Pick<ZeropsOrganization, "id">> | null,
+  input: Omit<ZeropsOrganizationSelectionInput, "answered">,
 ): ZeropsOrganizationAhead {
-  const { preferredClientId, stored } = input;
   if (kept !== null) {
-    const decision = resolveActiveZeropsOrganization(kept, {
-      preferredClientId,
-      storedClientUserId: stored.clientUserId,
-      answered: false,
-    });
+    const decision = resolveActiveZeropsOrganization(kept, { ...input, answered: false });
     if (decision.kind === "selected") return { kind: "named", orgId: decision.organization.id };
     if (decision.kind === "choose") return { kind: "choose" };
   }
-  const orgId = preferredClientId ?? stored.clientId;
+  const orgId = input.preferredClientId ?? input.storedClientId;
   return orgId === null ? { kind: "only" } : { kind: "named", orgId };
 }
 

@@ -166,7 +166,7 @@ if (window === window.top) {
     apply: (Real) => new Real(recordedAt + now).toString(),
     get: (Real, key) => key === "now" ? () => recordedAt + now : Reflect.get(Real, key),
   });
-  localStorage.setItem(${JSON.stringify(`${selectionKey}:${recording.person}`)}, ${JSON.stringify(JSON.stringify({ userId: recording.person, clientUserId: "Openingsff000000000002", clientId: recording.organisation }))});
+  localStorage.setItem(${JSON.stringify(`${selectionKey}:${recording.person}`)}, ${JSON.stringify(JSON.stringify({ userId: recording.person, clientId: recording.organisation }))});
   // Code fetched ahead for the next press waits for an idle moment, which never comes here.
   globalThis.requestIdleCallback = () => 0;
   const say = globalThis.openingSocket;

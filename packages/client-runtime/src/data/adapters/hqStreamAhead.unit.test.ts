@@ -35,8 +35,8 @@ const browser = (kept: Record<string, unknown> = {}): Pick<Storage, "getItem"> =
       }[key] ?? null,
     ),
 });
-const selected = (clientId: string, clientUserId: string) => ({
-  "zerops-mate.zerops-selection.v1:v3": { userId: "v3", clientId, clientUserId },
+const selected = (clientId: string) => ({
+  "zerops-mate.zerops-selection.v1:v3": { userId: "v3", clientId },
 });
 
 /** A socket driven as the browser would. */
@@ -217,10 +217,18 @@ it("AD-DOOR-UNTAKEN: A door that answers after its opening was given up opens no
 it("AD-ORG-AHEAD: The organization opened ahead is the one the app will show: the address's, else the chosen one; with several and none chosen it opens none, and with none known HQ's door says it; breaks: the page opens one organization's connection and shows another", () => {
   const ahead = (kept: Record<string, unknown>, addressed: string | null = null) =>
     organizationAhead(browser(kept), "v3", addressed);
-  expect(ahead(selected("v4", "v6"), "v5")).toEqual({ kind: "named", orgId: "v5" });
-  expect(ahead(selected("v5", "v7"))).toEqual({ kind: "named", orgId: "v5" });
+  expect(ahead(selected("v4"), "v5")).toEqual({ kind: "named", orgId: "v5" });
+  expect(ahead(selected("v5"))).toEqual({ kind: "named", orgId: "v5" });
   expect(ahead({})).toEqual({ kind: "choose" });
   expect(ahead({ "mate:account:v3:mate:person:v1": null })).toEqual({ kind: "only" });
+});
+
+// witness: packages/client-runtime/src/zerops/accountScope.ts | (organization) => organization.id === input.storedClientId, → (organization) => organization.membershipId === input.storedClientId,
+it("AD-ORG-AHEAD-BACK: A person removed from the organization they had open and invited back, which gives their membership a new id, has that organization opened; breaks: they meet their other, empty organization and the work they came back to seems gone", () => {
+  const storage = browser({
+    "zerops-mate.zerops-selection.v1:v3": { userId: "v3", clientId: "v5", clientUserId: "v1" },
+  });
+  expect(organizationAhead(storage, "v3", null)).toEqual({ kind: "named", orgId: "v5" });
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | nowEpochMs + SESSION_LEAD_MS >= expiresAtEpochMs → nowEpochMs >= expiresAtEpochMs
