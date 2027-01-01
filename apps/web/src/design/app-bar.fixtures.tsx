@@ -1564,15 +1564,19 @@ const WIDE_FIXTURES = {
     ),
   ),
   "release-halves": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("halves") })),
-  "release-nothing": stage(
-    WIDE,
-    { ...BAR, version: "v0.4.2", release: currentRelease("v0.4.2") },
-    { open: "release", releaseCard: saidCard(NOTHING_GATE("v0.4.2"), nothing) },
+  "release-nothing": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: "v0.4.2", release: currentRelease("v0.4.2") },
+      { open: "release", releaseCard: saidCard(NOTHING_GATE("v0.4.2"), nothing) },
+    ),
   ),
-  "release-no-production": stage(
-    WIDE,
-    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(1)) },
-    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(1)) },
+  "release-no-production": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(1)) },
+      { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(1)) },
+    ),
   ),
   "release-start": stage(
     WIDE,
@@ -1613,10 +1617,12 @@ const WIDE_FIXTURES = {
       { open: "release", releaseCard: card("notYours", TEAM_GATE) },
     ),
   ),
-  "release-first-team": stage(
-    WIDE,
-    { ...BAR, version: null, release: gateRelease(FIRST_FOR_ANA) },
-    { open: "release", releaseCard: saidCard(FIRST_FOR_ANA) },
+  "release-first-team": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: null, release: gateRelease(FIRST_FOR_ANA) },
+      { open: "release", releaseCard: saidCard(FIRST_FOR_ANA) },
+    ),
   ),
   "release-ask": askStage("notYours", MAY_ASK),
   "release-ask-two": askStage("notYours", mayAsk("Ana", "Bo")),
@@ -1657,20 +1663,26 @@ const WIDE_FIXTURES = {
     MAY_ASK,
     "These changes went live a moment ago. Nothing is left to ask for.",
   ),
-  "release-first-ask": stage(
-    WIDE,
-    { ...BAR, version: null, release: gateRelease(FIRST_MAY_ASK) },
-    { open: "release", releaseCard: saidCard(FIRST_MAY_ASK) },
+  "release-first-ask": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: null, release: gateRelease(FIRST_MAY_ASK) },
+      { open: "release", releaseCard: saidCard(FIRST_MAY_ASK) },
+    ),
   ),
-  "release-first-ask-five": stage(
-    WIDE,
-    { ...BAR, version: null, release: gateRelease(FIRST_ASK_FIVE) },
-    { open: "release", releaseCard: saidCard(FIRST_ASK_FIVE) },
+  "release-first-ask-five": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: null, release: gateRelease(FIRST_ASK_FIVE) },
+      { open: "release", releaseCard: saidCard(FIRST_ASK_FIVE) },
+    ),
   ),
-  "release-first-many": stage(
-    WIDE,
-    { ...BAR, version: null, release: gateRelease(FIRST_FOR_FIVE) },
-    { open: "release", releaseCard: saidCard(FIRST_FOR_FIVE) },
+  "release-first-many": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: null, release: gateRelease(FIRST_FOR_FIVE) },
+      { open: "release", releaseCard: saidCard(FIRST_FOR_FIVE) },
+    ),
   ),
   "release-first-setup": stage(
     WIDE,
