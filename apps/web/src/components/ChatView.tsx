@@ -4616,9 +4616,13 @@ function ConversationView(props: ChatViewProps) {
   const wordsOffer = useMemo(
     () =>
       keepsWordsBack
-        ? wordsBackOffer({ back: wordsBack, viewer: zeropsViewerSubject, inBox: inBoxIds })
+        ? wordsBackOffer({
+            back: wordsBack,
+            viewer: zeropsViewerSubject,
+            inBox: composerPlace === null ? inBoxIds : null,
+          })
         : null,
-    [inBoxIds, keepsWordsBack, wordsBack, zeropsViewerSubject],
+    [composerPlace, inBoxIds, keepsWordsBack, wordsBack, zeropsViewerSubject],
   );
   const wordsStopper = useRecordedPerson(wordsOffer?.stoppedBy ?? null);
   const composerHeld = composerHasPrompt || composerHasNonPromptContent;

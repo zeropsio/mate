@@ -1282,24 +1282,27 @@ type ComposerMarks = Pick<MessageMarks, "add" | "delete"> & Partial<Pick<Message
 /**
  * The messages that came back and no composer has, for their author alone: the line that offers
  * them on every device (`wordsBackNotice`), with what brought them back where one thing did.
- * `inBox`: the ones whose words stand in this composer. Null: nothing is offered.
+ * `inBox`: the ones whose words stand in this composer, null where none stands (an archived
+ * conversation). Null: nothing is offered.
  */
 export function wordsBackOffer(input: {
   readonly back: ReadonlyArray<EngineWordsBack>;
   readonly viewer: string | undefined;
-  readonly inBox: ReadonlyArray<string>;
+  readonly inBox: ReadonlyArray<string> | null;
 }): {
   readonly items: ReadonlyArray<EngineWordsBack>;
   readonly stoppedBy: string | null;
   readonly why: string | null;
 } | null {
+  const { inBox } = input;
+  if (inBox === null) return null;
   const items = input.back.filter(
     ({ kept, taken, saidAgain, messageId }) =>
       kept !== undefined &&
       recordedPersonId(kept.author) === input.viewer &&
       taken !== true &&
       saidAgain !== true &&
-      !input.inBox.includes(messageId),
+      !inBox.includes(messageId),
   );
   const first = items[0]?.kept;
   if (first === undefined) return null;

@@ -369,7 +369,7 @@ it("E4.1: A message a Mate keeps for its author fills only the empty box of the 
   const offer = (
     back: ReadonlyArray<EngineWordsBack>,
     viewer: string | undefined = "ana",
-    inBox: ReadonlyArray<string> = [],
+    inBox: ReadonlyArray<string> | null = [],
   ) => {
     const said = wordsBackOffer({ back, viewer, inBox });
     return said && [said.items.map(({ messageId }) => messageId), said.stoppedBy, said.why];
@@ -378,6 +378,8 @@ it("E4.1: A message a Mate keeps for its author fills only the empty box of the 
   expect(offer([refused])).toEqual([["refused"], null, "Claude is signed out."]);
   expect(offer([bens, refused])).toEqual([["bens", "refused"], null, null]);
   expect(offer([bens], "ben")).toBeNull();
+  // Archived, no composer stands to take them: Restore comes first.
+  expect(offer([bens], "ana", null)).toBeNull();
   expect(offer([bens, refused], "ana", ["bens"])).toEqual([
     ["refused"],
     null,
