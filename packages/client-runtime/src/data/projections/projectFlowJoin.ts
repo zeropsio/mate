@@ -576,11 +576,7 @@ function projectFlow(
     runsRelease(
       runs,
       destination.services.filter(
-        (service) =>
-          service.serviceId !== undefined &&
-          running?.has(service.serviceId) === true &&
-          (offered.recipe === undefined ||
-            offered.recipe.productionRepositories.has(service.hostname)),
+        (service) => service.serviceId !== undefined && running?.has(service.serviceId) === true,
       ),
     );
   const releaseRows = releaseList.map((entry) => {

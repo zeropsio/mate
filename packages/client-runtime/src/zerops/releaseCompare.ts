@@ -37,12 +37,16 @@ export function runsRelease(
     release.entries.length > 0 &&
     release.entries.every(({ service, commit }) => {
       const state = production.find(({ hostname }) => hostname === service);
-      if (state?.serviceId === undefined || state.repository === undefined) return false;
+      if (state?.serviceId === undefined) return false;
+      // The recipe on main may no longer name a service that production still runs.
+      const { repository } = state;
       const run = serviceRun(state);
       if (run.kind !== "ours" || run.job.service !== service || run.job.sha !== commit)
         return false;
-      return release.tags.some(
-        ({ repo, sha }) => repo === state.repository && (sha === null || sha === commit),
+      return release.tags.some(({ repo, sha }) =>
+        repository === undefined
+          ? sha === commit
+          : repo === repository && (sha === null || sha === commit),
       );
     })
   );

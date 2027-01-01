@@ -686,9 +686,14 @@ it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Li
         serviceStackTypeInfo: { serviceStackTypeName: "Node.js", serviceStackTypeCategory: "USER" },
       })),
     }).reduce((state, event) => reduceAccount(state, event).state, emptyAccount);
-  const read = (state: typeof emptyAccount, record = made) => {
+  const read = (
+    state: typeof emptyAccount,
+    record = made,
+    recipes: ReadonlyMap<string, AppRecipe> = new Map(),
+  ) => {
     const ids = runningRuntimes(readsOfState(state), ORG, "prod");
     return join({
+      recipes,
       releases: record === made ? releases : new Map([["g1", [record]]]),
       stops,
       running: new Map(ids === undefined ? [] : [["prod", ids]]),
@@ -703,6 +708,14 @@ it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Li
   }).state;
   expect(read(inventory("STOPPED")).word).toBe("Went live");
   expect(read(full).word).toBe("Live");
+  const onlyApi: AppRecipe = {
+    tiers: ["production"],
+    stageRepositories: new Map(),
+    productionRepositories: new Map([["api", "code"]]),
+    productionSetups: new Map([["api", "api"]]),
+    declared: new Map([["production", ["api"]]]),
+  };
+  expect(read(full, made, new Map([["g1", onlyApi]])).word).toBe("Live");
   expect(read(interrupted).word).toBe("Went live");
   expect(read(interrupted).became?.since).toBe(GIT_AT);
   expect(

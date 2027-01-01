@@ -179,11 +179,12 @@ it("ZV-WHOLE-RELEASE: One service at another version prevents a whole-release Li
     entries: services.map(({ hostname }) => ({ service: hostname, sha: sha("a") })),
     tags: [{ repo: "code", sha: sha("a"), github: null }],
   });
-  const row = (production: typeof services) =>
+  const row = (production: Parameters<typeof runsRelease>[1]) =>
     releaseRow(made, { current: runsRelease(made, production) });
   const [api, web] = [services[0]!, services[1]!];
   expect(row([api, { ...web, activeVersionId: "hand" }]).word).toBe("Went live");
   expect(row([api, { ...web, repository: "other" }]).word).toBe("Went live");
   expect(row([api]).word).toBe("Went live");
+  expect(row([api, { ...web, repository: undefined }]).word).toBe("Live");
   expect(row(services)).toMatchObject({ word: "Live", line: "Production runs v1.0.0." });
 });
