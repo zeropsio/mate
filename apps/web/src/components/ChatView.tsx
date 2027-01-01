@@ -482,6 +482,7 @@ import {
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
   wordsBackHere,
+  mateKeepsSends,
   sendAgainBy,
   type SendAgainPress,
   wordsBackOffer,
@@ -4621,14 +4622,15 @@ function ConversationView(props: ChatViewProps) {
   const sendCheckNotice = useMemo(() => checkingSendNotice(shownSendCheck), [shownSendCheck]);
   // What came back to its author and no composer has: one line on every device of theirs.
   const inBoxIds = useWordsInBox(composerDraftTarget);
+  const keepsSends = mateKeepsSends(activeEnvironment?.serverConfig?.environment.capabilities);
   // Who has the words of a message its agent did not get: the rows' Send again and its press read it.
   const sendAgainFrom = useMemo(
     () => ({
       back: wordsBack,
-      keeps: keepsWords,
+      keeps: keepsSends,
       inBox: composerPlace === null ? inBoxIds : null,
     }),
-    [composerPlace, inBoxIds, keepsWords, wordsBack],
+    [composerPlace, inBoxIds, keepsSends, wordsBack],
   );
   const onTheirWay =
     conversationKey === null ? "" : takeBacks.onTheirWay(conversationKey).join(" ");

@@ -1318,10 +1318,21 @@ export function wordsBackOffer(input: {
 /** What the Mate's list of returned words says for a page's Send again (`sendAgainBy`). */
 export interface SendAgainFrom {
   readonly back: ReadonlyArray<EngineWordsBack>;
-  /** Whether the Mate keeps returned words; undefined while its page has not read that. */
+  /** `mateKeepsSends`. */
   readonly keeps: boolean | undefined;
   /** The messages whose words stand in this composer, null where none stands (archived). */
   readonly inBox: ReadonlyArray<string> | null;
+}
+
+/**
+ * Whether the Mate takes a message's words back and sends each message once (`sendInto` came with
+ * both); undefined while its page has not read that. An older one that only says `wordsBack` leaves
+ * some messages that no list names, so a page cannot know it sent them again.
+ */
+export function mateKeepsSends(
+  capabilities: { readonly sendInto?: boolean | undefined } | undefined,
+): boolean | undefined {
+  return capabilities === undefined ? undefined : capabilities.sendInto === true;
 }
 
 export type SendAgainPress = (message: ChatMessage) => void;
@@ -1329,8 +1340,9 @@ export type SendAgainPress = (message: ChatMessage) => void;
 /**
  * How Send again on a message its agent did not get, or may not have, sends it: the one answer its
  * button and its press both read. The Mate says who has the words. Free there, they go the offer's
- * way; with another composer, or said by a Try again, there is no press; only words no Mate keeps
- * are copied. `waits`: not read yet who has them, so nothing is sent.
+ * way; with another composer, or said by a Try again, there is no press; only words its Mate does
+ * not keep are copied. Under an older Mate there is none (`mateKeepsSends`). `waits`: not read yet
+ * who has them, so nothing is sent.
  */
 export function sendAgainBy(
   message: Pick<ChatMessage, "id" | "notDelivered">,
@@ -1339,12 +1351,13 @@ export function sendAgainBy(
   const words = message.notDelivered?.words;
   // Archived, no composer stands to send from: Restore comes first.
   if (from.inBox === null) return { by: "none" };
+  // Nothing there would say it went again, and every press would send it once more.
+  if (from.keeps === false) return { by: "none" };
   if (from.inBox.includes(message.id)) return { by: "box" };
   if (from.keeps === undefined || words === "part") return { by: "waits" };
   const back = from.back.find(({ messageId }) => messageId === message.id);
-  // No Mate keeps them: this page's own copy is all there is to send.
-  if (from.keeps === false || (words === undefined && back?.itemId === undefined))
-    return { by: "copy" };
+  // Its Mate does not keep them: this page's own copy is all there is to send.
+  if (words === undefined && back?.itemId === undefined) return { by: "copy" };
   // The Mate keeps them, and its list here does not name them yet.
   if (back?.itemId === undefined) return { by: "waits" };
   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back };

@@ -21,6 +21,7 @@ import {
   resolveDraftHeroState,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
+  mateKeepsSends,
   sendAgainBy,
   wordsBackHere,
   wordsBackOffer,
@@ -600,9 +601,20 @@ it("RPB-AGAIN-UNREAD: While the page cannot read who holds the words, Send again
   expect(againBy({ back: [] }, "part")).toEqual({ by: "waits" });
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === false || (words === undefined && back?.itemId === undefined)) →   if (from.keeps === false)
-it("RPB-AGAIN-COPY: Only words no Mate keeps are copied: a message sent into a run that its agent refused or may not have, and any message of a Mate that keeps none; breaks: Send again under such a message is gone, or never wakes", () => {
+// witness: apps/web/src/components/ChatView.logic.ts |   if (words === undefined && back?.itemId === undefined) return { by: "copy" }; →
+it("RPB-AGAIN-COPY: Only words its Mate does not keep are copied: a message sent into a run that its agent refused or may not have; breaks: Send again under such a message never wakes", () => {
   expect(againBy({ back: [] }, null)).toEqual({ by: "copy" });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === false) return { by: "none" }; →
+it("RPB-AGAIN-OLDMATE: Under a Mate older than the sends that go once, a message its agent did not get has no Send again, as before it; breaks: the button stays after its press, and the next press sends the message a second time", () => {
+  const older: { wordsBack: boolean; sendInto?: boolean } = { wordsBack: true };
+  const keeps = mateKeepsSends(older);
+  expect(keeps).toBe(false);
   const { kept: _kept, runId: _runId, itemId: _itemId, ...old } = ownWords;
-  expect(againBy({ keeps: false, back: [old] }, null)).toEqual({ by: "copy" });
+  expect(againBy({ keeps, back: [] }, null)).toEqual({ by: "none" });
+  expect(againBy({ keeps, back: [old] }, null)).toEqual({ by: "none" });
+  expect(againBy({ keeps, back: [] }, "part")).toEqual({ by: "none" });
+  expect(mateKeepsSends({ ...older, sendInto: true })).toBe(true);
+  expect(mateKeepsSends(undefined)).toBeUndefined();
 });
