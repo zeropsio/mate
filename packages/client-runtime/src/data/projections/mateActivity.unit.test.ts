@@ -881,6 +881,8 @@ it("PJ-MAIN-WORK: A secondary failure replaces none of the main conversation's p
       },
     });
   expect(read(engineRow, other, 1)).toMatchObject({ word: "working", line: expect.any(String) });
+  const told = { ...engineRow, stands: stood("working", "Working", "mate", true, ["stop"]) };
+  expect(read(told, other, 1)?.word).toBe("working");
   const idle: ConversationRow = { ...engineRow, activeRunId: null, state: { kind: "idle" } };
   expect(read(idle)?.word).toBe("free");
   expect(read(idle, other, 1)).toMatchObject({ word: "working", line: null });

@@ -56,6 +56,14 @@ it("PJ-KEYDETAIL: The card and Settings name both ways back of a key without its
   expect(automated.detail).not.toContain("hand the Mate over");
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | !(word === "stopped" && beside.automated) → true
+it("PJ-KEYSTOPPED: A stopped Mate with a refused key offers its Start where nobody can be handed it, and its hand-over else; breaks: Settings says to start an automated Mate and offers nothing", () => {
+  const chip = (automated: boolean) =>
+    mateStateChip(currentStanding({ link: "key_refused", computer: "stopped", automated }), "Mate")
+      .kind;
+  expect([chip(true), chip(false)]).toEqual(["stopped", "zerops-key-refused"]);
+});
+
 const restart = { kind: "mate_restart", id: "op", phase: "accepted", at: "now", acceptedAt: "now" };
 function failedChip(failedRun: NonNullable<ReturnType<typeof mateStands>["failedRun"]>) {
   return mateStateChip(currentStanding({}, failedRun), "Mate");

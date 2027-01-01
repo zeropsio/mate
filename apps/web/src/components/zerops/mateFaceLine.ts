@@ -249,6 +249,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     restart: mateRestartOf(candidate.project),
     projectChange: mateProjectChangeLine(mateProjectChangeOf(hq?.operation), nowMs),
     renaming: hq?.operation?.kind === "mate_rename",
+    startFailed: hq?.operation?.kind === "mate_start",
     handOver: mateHandOverOf(candidate.project),
     standing,
     stoppedBy: row.stoppedBy,

@@ -102,6 +102,33 @@ it("MN-REVIEW-DOT: A change waiting on the reader's review marks the rail as it 
   expect([view.face, railMateDot(view, false)]).toEqual(["needs", "attention"]);
 });
 
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | word === "free" && (view.face === "idle" || view.face === "done") → word === "free"
+it("MN-REVIEW-BUSY: A Mate whose change waits on the reader's review is not offered as free; breaks: the jump box lists it under Free now", () => {
+  expect([true, false].map((reviewWaits) => free({ reviewWaits, face: "idle" }).free)).toEqual([
+    false,
+    true,
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | input.startFailed && input.projectChange → false
+it("MN-STARTFAILED: A Mate that stays stopped because its start failed says so on its row, and a stop's old failure says nothing; breaks: a pressed Start ends in Stopped with no reason", () => {
+  const line = (startFailed: boolean) =>
+    mateLineOf({
+      standing: { word: "stopped", label: "Stopped", line: null },
+      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
+      askLine: undefined,
+      projectChange: {
+        kind: "mate-change-failed",
+        label: "Not started",
+        text: "Not started · Zerops refused",
+      },
+      startFailed,
+      outsideHq: false,
+      mine: true,
+    }).kind;
+  expect([line(true), line(false)]).toEqual(["mate-change-failed", "stop"]);
+});
+
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.inNoApp) { → if (false) {
 it("MN-ALONEFAILED: A resting Mate in no application says on its row why its restart failed, never over a question, work or its stop; one in an application leaves that to its card", () => {
   const line = (

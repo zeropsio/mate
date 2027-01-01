@@ -173,7 +173,11 @@ export function mateStateChip(
   const { word, label, tone, line, failedRun, beside } = standing;
   const stopped =
     word === "work_stopped" && failedRun ? mateStoppedReason(failedRun, name) : undefined;
-  const key = (word === "key_refused" || word === "stopped") && beside.keyRefused;
+  // An automated Mate has no hand-over: stopped, its Start tries the key again.
+  const key =
+    (word === "key_refused" || word === "stopped") &&
+    beside.keyRefused &&
+    !(word === "stopped" && beside.automated);
   const update = beside.failedUpdate;
   const repair = (): MateChip["kind"] => {
     if (key) return "zerops-key-refused";

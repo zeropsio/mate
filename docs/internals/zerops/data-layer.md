@@ -401,8 +401,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The account's Mate activity projection takes its working verdict from the Mate's latest
   attention. Conversation shells, engine rows and HQ's overview supply the conversation's
   words, with their own ordering. Their revisions do not establish the order of attention.
-  Questions can come from any conversation. Only the main conversation supplies the Mate's
-  pause, failed run and work state. Incomplete attention cannot prove that the Mate is free.
+  Questions and work can come from any conversation. Only the main conversation supplies the Mate's
+  pause and failed run. Incomplete attention cannot prove that the Mate is free.
 - The Mate overview supplies its sign-in verdict and current login signers. HQ's person facts
   supply the reader's entry and name the owner the Mate waits for. The direct agent-auth feed
   supplies progress on an active sign-in. The client runtime projects the Mate's sign-in standing

@@ -153,6 +153,7 @@ it("WSB-ORDER: The first proved state decides the turn and only its permitted pr
   }
   const made = { act: "no_computer", link: "down", computer: "running" } as const;
   expect(stand({ ...made, fresh: true }).word).toBe("not_answering");
+  expect(stand({ ...made, fresh: true, computer: "starting" }).word).toBe("starting");
   expect(stand({ ...made, fresh: false }).word).toBe("no_computer");
 });
 

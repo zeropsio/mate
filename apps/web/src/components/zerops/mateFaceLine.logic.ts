@@ -261,9 +261,11 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
     word === undefined
       ? facts.crew
       : undefined;
+  const view = mateWithCrews({ ...base, dot }, crew, known, life);
   return {
-    view: mateWithCrews({ ...base, dot }, crew, known, life),
-    free: word === "free",
+    view,
+    // A review that waits on the reader and a crew at work are in the face.
+    free: word === "free" && (view.face === "idle" || view.face === "done"),
     word,
     known,
     label:
@@ -302,6 +304,8 @@ export function mateLineOf(input: {
   readonly restart?: HqOperationStanding | undefined;
   /** What HQ's stop, start or rename of it says (`mateProjectChangeLine`); absent: nothing. */
   readonly renaming?: boolean | undefined;
+  /** That change is a start that failed: why the Mate is still stopped. */
+  readonly startFailed?: boolean | undefined;
   readonly projectChange?: ReturnType<typeof mateProjectChangeLine>;
   /** How HQ's hand-over of it stands (`mateHandOverOf`); absent: none. */
   readonly handOver?: MateHandOver | undefined;
@@ -397,6 +401,8 @@ export function mateLineOf(input: {
     ].find((line) => line?.kind.endsWith("-failed"));
     if (failed) return failed;
   }
+  if (standing?.word === "stopped" && input.startFailed && input.projectChange)
+    return input.projectChange;
   const off: MateRowOff | undefined =
     standing?.word === "stopped"
       ? { kind: "stopped", said: standing.label, ...(stoppedBy === undefined ? {} : { stoppedBy }) }

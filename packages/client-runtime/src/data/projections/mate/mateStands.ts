@@ -140,7 +140,7 @@ export interface MateStanding {
   readonly failedRun: MateStoppedRun | null;
   readonly beside: Pick<
     MateStandsInput,
-    "actor" | "operation" | "birth" | "failedUpdate" | "keyRefused" | "stoppedBy"
+    "actor" | "automated" | "operation" | "birth" | "failedUpdate" | "keyRefused" | "stoppedBy"
   > & { readonly noAgent?: boolean };
 }
 
@@ -180,6 +180,8 @@ export function olderHq({
 }
 
 const normal = ["open", "stop", "restart", "update"] as const;
+/** A computer that runs or comes up. */
+const RUNS: ReadonlySet<MateStandsInput["computer"]> = new Set(["running", "starting"]);
 const power = new Set<Action>(["start", "stop", "restart", "update"]);
 
 export function mateStands(input: MateStandsInput): MateStanding {
@@ -194,6 +196,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
     birth,
     stoppedBy,
     keyRefused,
+    automated: input.automated,
     noAgent: mateNoAgentSignedIn(signIn),
     failedUpdate: input.failedUpdate,
   };
@@ -226,8 +229,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
   const live = (link === "up" || link === "needs_update") && (current || !fresh);
   // The reader's own fresh listing of a computer outranks HQ's last word that it is gone.
   const missing =
-    !live &&
-    (computer === "missing" || (act === "no_computer" && !(fresh && computer === "running")));
+    !live && (computer === "missing" || (act === "no_computer" && !(fresh && RUNS.has(computer))));
   const waiting = operation?.continueBy !== undefined && operation.failure !== undefined;
   const reason = waiting ? operationFailureWords(operation.failure, operation.kind) : undefined;
   const presses = waiting

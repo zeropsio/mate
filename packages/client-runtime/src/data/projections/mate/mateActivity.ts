@@ -150,15 +150,21 @@ function toldKind(
   const asked = others.find((item) => asksPerson(item.kind)) ?? others[0];
   if (asked !== undefined && (own !== "failed" || asksPerson(asked.kind))) return asked.kind;
   if (own === "failed" || underWay(own)) return own;
-  const othersWork =
-    attention.working > 0 &&
-    rows?.some(
-      (row) =>
-        String(row.conversationId) !== threadId &&
-        (standsKind(rowStands(row)) ?? rowKind(row.state)) === "working",
-    ) === true;
-  return othersWork ? "working" : unread ? "done" : "idle";
+  return othersWork(threadId, attention, rows) ? "working" : unread ? "done" : "idle";
 }
+
+/** Whether a conversation of the Mate other than the told one works, by its own record. */
+const othersWork = (
+  threadId: ThreadId,
+  attention: MateAttention,
+  rows: MateLiveView["conversations"],
+): boolean =>
+  attention.working > 0 &&
+  rows?.some(
+    (row) =>
+      String(row.conversationId) !== threadId &&
+      (standsKind(rowStands(row)) ?? rowKind(row.state)) === "working",
+  ) === true;
 
 /** The engine's own answer for the conversation read; null where its record carries none. */
 function toldOf(
@@ -304,7 +310,7 @@ export function mateConversation(
   // Attention counts what works in any of its conversations; the told one's own record outranks it.
   const works =
     threadId !== null && told !== null
-      ? underWay(toldKind(told, threadId, attention, overview?.conversations, false))
+      ? underWay(told) || othersWork(threadId, attention, overview?.conversations)
       : attention.working > 0;
   return {
     known,
