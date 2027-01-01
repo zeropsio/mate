@@ -13,6 +13,7 @@
 import type { HqDeployAnswer, HqDeployOutcome } from "@t3tools/shared/hqDeploys";
 import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 
+import { deployVerdictOf } from "./deployEnd.ts";
 import { deployNoteSaid } from "./deployAnswer.ts";
 import type { HqJob } from "./environments.ts";
 
@@ -31,6 +32,7 @@ const WAITING_FOR_PLANNING = "Waiting for planning.";
 
 const outcomeOf = (environment: string, job: HqJob): HqDeployOutcome => ({
   environment,
+  ...deployVerdictOf(job),
   kind: job.kind,
   service: job.service,
   sha: job.sha,

@@ -40,6 +40,7 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
+  keyGapOnLine,
   placeLabel,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
@@ -242,22 +243,26 @@ function ProjectPlaces<T>({
     groupId,
     environments.flatMap((row) => (row.stage === undefined ? [] : [row.stage.environment])),
   );
+  /** A Stage that runs, also one behind what it builds from. */
+  const stageRuns = (line: PlaceLineData) => line.dot === "running" || line.state === "behind";
   /**
    * What a calm place runs and when: Production its version and the day it went out (or the roll
    * back it runs), a Stage the day what it runs was chosen. A Stage that runs another version than
    * HQ last put there says that sentence instead (its line's facts).
    */
   const placeSays = (line: PlaceLineData, projectId: string | undefined) => {
-    if (line.dot !== "running" || projectId === undefined) return undefined;
+    if (projectId === undefined) return undefined;
     if (line.kind === "production")
-      return facts.live === undefined ? undefined : <LiveSays live={facts.live} />;
+      return line.dot !== "running" || facts.live === undefined ? undefined : (
+        <LiveSays live={facts.live} />
+      );
     const stage = stageOf(projectId);
-    if (line.byHand !== undefined || stage === undefined) return undefined;
+    if (!stageRuns(line) || line.byHand !== undefined || stage === undefined) return undefined;
     return <StageSays when={moment(stageRowOf(stage)?.chosenAt)} />;
   };
   /** A calm Stage whose source moved past what it runs: its amber dot and words. */
   const behindOf = (line: PlaceLineData, projectId: string | undefined) =>
-    line.kind === "stage" && line.dot === "running" && stageRowOf(stageOf(projectId))?.behind
+    line.kind === "stage" && stageRuns(line) && stageRowOf(stageOf(projectId))?.behind
       ? STAGE_BEHIND_WORDS
       : undefined;
   const nextInput = {
@@ -288,7 +293,11 @@ function ProjectPlaces<T>({
     ) : view.kind === "ready" ? null : (
       // What is ready is said by the app bar's Release and Production's page: its sheet one press
       // away either way.
-      <NextRelease {...next} failureSaid={line?.trouble === true} />
+      <NextRelease
+        {...next}
+        // A refused key takes the line's word: the release's failure is then the bar's to say.
+        failureSaid={line?.trouble === true && !keyGapOnLine(line)}
+      />
     );
   const fixVerb = (line: PlaceLineData) => {
     const fix = line.trouble ? facts.fixOf?.(line) : undefined;
@@ -355,7 +364,7 @@ function ProjectPlaces<T>({
   };
   /** *Add value* on a Stage that misses one: its page holds the field. */
   const valueVerb = (line: PlaceLineData, projectId = line.projectId) =>
-    line.dot !== "lacking" || projectId === undefined ? undefined : (
+    line.state !== "lacking" || projectId === undefined ? undefined : (
       <AddValue groupId={groupId} projectId={projectId} />
     );
   /**

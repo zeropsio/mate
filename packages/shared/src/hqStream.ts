@@ -816,6 +816,9 @@ export const HqNavigationJob = Schema.Struct({
   ref: Schema.NullOr(Schema.String),
   /** HQ's words for how it ended. */
   reason: HqDeployOutcome.fields.reason,
+  says: HqDeployOutcome.fields.says,
+  turn: HqDeployOutcome.fields.turn,
+  may: HqDeployOutcome.fields.may,
   /**
    * Why HQ would not use the environment's deploy key, on a job that ended on it: it keeps none
    * (`missing`), the one it keeps no longer answers (`dead`), or the key reaches more than the

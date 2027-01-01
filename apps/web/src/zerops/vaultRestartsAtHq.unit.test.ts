@@ -336,7 +336,7 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
   expect(await saved()).toEqual([null, 1]);
 });
 
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | const behind = watched(); → const behind = false; void watched;
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | behind, → false,
 it("CDS-VAULTBEHIND: A save pressed while another save's restarts run waits as one behind them, though they are over once its values are written; breaks: its row says restarted while its service is about to restart with its value", async () => {
   let another = false;
   const told: boolean[] = [];
@@ -416,6 +416,7 @@ it("CDS-ASKDEFERRED: An ask tells its Mate once with deploying readers", async (
       return null;
     },
     () => {},
+    restartOperations,
   );
   expect(starts).toEqual([
     [["s1"], firstTwenty, "m"],
@@ -450,6 +451,7 @@ it("CDS-ASKLAST: If HQ refuses an extra part of a saved ask, the Mate gets no an
     },
     null,
     () => {},
+    restartOperations,
   );
   expect(said).toBe("Refused");
   expect(starts).toEqual([[["d20"], undefined]]);

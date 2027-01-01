@@ -13,29 +13,22 @@
  */
 import type { ReadAccessAnswer } from "@t3tools/contracts";
 import { dayWords } from "@t3tools/shared/dateWords";
-import { stageFollowWords, stageSourceName, type HqStage } from "@t3tools/shared/hqStage";
+import { stageFollowWords, type HqStage } from "@t3tools/shared/hqStage";
 
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
 import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
 import { PLACE_STATE_WORDS } from "../../../zerops/phaseWords.ts";
-import {
-  STAGE_RESTARTING,
-  stageLacksState,
-  stageLacksWords,
-  type StageLacks,
-} from "../../../zerops/stageLacks.ts";
+import { stageLacksWords, type StageLacks } from "../../../zerops/stageLacks.ts";
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
-import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
 import {
   MOVED_AWAY,
   PLACE_MOVED_AWAY_LINE,
   PLACE_NO_ACCESS,
   placeMovedAway,
 } from "../../../zerops/movedAway.ts";
-import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
-import { otherVersions, otherVersionWords, type OtherVersion } from "../../../zerops/serviceRun.ts";
+import { environmentTitle } from "../../../zerops/work/placeLine.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
@@ -47,14 +40,9 @@ import { platformCapabilities } from "../platformCapabilities.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { orgReadAccessRequests, type ReadAccessRead } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
-import {
-  applicationPlaceRead,
-  movingWord,
-  unknownWords,
-  type ProductionChip,
-} from "./placeLine.ts";
+import { applicationPlaceRead, placeWords, stageSource, type ProductionChip } from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
-import { projectBeingDeleted, stagesBeingRemovedOf } from "../project/stagesBeingRemoved.ts";
+import { projectBeingDeleted } from "../project/stagesBeingRemoved.ts";
 
 /** A state's tone: its mark and its word always stand together. */
 export type StateTone = "success" | "info" | "danger" | "warning" | "neutral";
@@ -170,20 +158,8 @@ const PLACE_ROW_ADDRESSES = 1;
 
 /** The words a row says where its state alone does not. */
 const PLACE_ROW_WORDS = {
-  live: "Live",
-  running: "Running",
-  deploying: "Deploying",
-  stageFailed: "Deploy failed",
-  down: "Down",
-  stopped: "Stopped",
-  settingUp: "Setting up",
-  /** A Stage being made, as every surface says it (`STAGE_SETTING_UP`). */
-  beingCreated: "Being created",
   /** A Stage or Production being removed, as every surface says it (`STAGE_BEING_REMOVED`). */
   beingRemoved: "Being removed",
-  checking: "Checking what runs",
-  notDeployed: "Not deployed yet",
-  notReleased: "Not released yet",
   notLive: PLACE_STATE_WORDS.notLive,
   noStage: "No Stage",
   noStageWhy: "A copy of Production to try changes on before they go live",
@@ -194,10 +170,6 @@ const PLACE_ROW_WORDS = {
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
   askRead: "Ask for read access",
-  pushing: "Pushing",
-  pushed: "Pushed",
-  pushFailed: "Push failed",
-  notPushed: "Nothing pushed yet",
 } as const;
 
 /** A place that stands at no address people open while its parts answer (`UnmarkedDoor`). */
@@ -237,24 +209,12 @@ export interface PlaceRowsKey extends ApplicationFlowKey {
 
 /** A state in one word, at most 8 letters; a failure never reads as an act. */
 const BRIEF: Readonly<Record<string, string>> = {
-  [PLACE_ROW_WORDS.settingUp]: "Creating",
-  [PLACE_ROW_WORDS.beingCreated]: "Creating",
   [PLACE_ROW_WORDS.beingRemoved]: "Removing",
   [MOVED_AWAY]: "Moved",
-  [PLACE_ROW_WORDS.deploying]: "Building",
-  [PLACE_ROW_WORDS.checking]: "Checking",
-  [PLACE_ROW_WORDS.notDeployed]: "Empty",
-  [PLACE_ROW_WORDS.notPushed]: "Empty",
-  [PLACE_ROW_WORDS.notReleased]: "Not live",
   [PLACE_ROW_WORDS.notLive]: "Not live",
   [PROJECT_BEING_DELETED]: "Deleting",
   [PLACE_ROW_WORDS.outside]: "Outside",
-  [PLACE_ROW_WORDS.stageFailed]: "Failed",
-  [PLACE_ROW_WORDS.pushFailed]: "Failed",
-  [PRODUCTION_FAILED]: "Failed",
 };
-
-const MISSING_BRIEF = "Missing";
 
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
   word: text,
@@ -303,10 +263,6 @@ export interface PlaceRowFacts {
   readonly follows?: string | undefined;
   /** A Stage's source, where HQ carries it (`PlaceRowRead.source`). */
   readonly source?: PlaceSource | undefined;
-  /** A Stage's services that run another version than HQ last put there. */
-  readonly byHand?: ReadonlyArray<OtherVersion> | undefined;
-  /** HQ removes it, or Zerops still deletes its project (`placeBeingRemoved`). */
-  readonly removing?: true | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -317,7 +273,7 @@ export interface PlaceRowsFacts {
     | { readonly kind: "place"; readonly place: PlaceRowFacts }
     | { readonly kind: "absent" }
     | { readonly kind: "outside"; readonly open: ReadonlyArray<PlaceRowAddress> }
-    | { readonly kind: "coming" };
+    | { readonly kind: "unlisted"; readonly chip: ProductionChip | undefined };
   readonly stages: ReadonlyArray<PlaceRowFacts>;
   /** HQ is deleting the application: a Production already gone is no longer one not live yet. */
   readonly deleting?: boolean | undefined;
@@ -340,89 +296,12 @@ export interface PlaceRowsFacts {
   readonly asker: PlaceAsker;
 }
 
-/** A place's state from its chip: one word per state, its tone, and its cause where one is said. */
-function stateOf(
-  facts: PlaceRowFacts,
-  production: boolean,
-): { readonly state: PlaceStateWord; readonly cause?: string | undefined; readonly raw?: string } {
-  const chip = facts.chip as ProductionChip;
-  if (chip.git !== undefined) {
-    const { standing, line } = chip.git;
-    if (standing === "pushing") return { state: word(PLACE_ROW_WORDS.pushing, "info", true) };
-    if (standing === "pushed") return { state: word(PLACE_ROW_WORDS.pushed, "success") };
-    if (standing === "checking") return { state: word(PLACE_ROW_WORDS.checking, "neutral", true) };
-    if (standing === "not-released") return { state: word(PLACE_ROW_WORDS.notPushed, "neutral") };
-    return { state: word(PLACE_ROW_WORDS.pushFailed, "danger"), cause: line };
-  }
-  switch (chip.state) {
-    case "moved-away":
-      return { state: word(MOVED_AWAY, "neutral") };
-    case "ok":
-    case "waiting":
-      return {
-        state: word(production ? PLACE_ROW_WORDS.live : PLACE_ROW_WORDS.running, "success"),
-      };
-    case "lacking":
-      return {
-        state: {
-          ...word(stageLacksState(chip.lacks ?? { missing: [], restarting: false }), "warning"),
-          brief: MISSING_BRIEF,
-        },
-      };
-    case "restarting":
-      return { state: word(STAGE_RESTARTING, "info", true) };
-    case "releasing":
-      return { state: word(PLACE_ROW_WORDS.deploying, "info", true) };
-    case "creating":
-      return { state: word(PLACE_ROW_WORDS.beingCreated, "info", true) };
-    case "unverified":
-      return { state: word(PLACE_ROW_WORDS.checking, "neutral", true) };
-    case "moving":
-      return { state: { ...word(movingWord(chip.platform), "info", true), away: true } };
-    case "unknown": {
-      const said = unknownWords(chip.platform);
-      return { state: word(`${said.charAt(0).toUpperCase()}${said.slice(1)}`, "neutral") };
-    }
-    case "stopped":
-      return { state: word(PLACE_ROW_WORDS.stopped, "neutral") };
-    case "empty":
-      return {
-        state: word(
-          production ? PLACE_ROW_WORDS.notReleased : PLACE_ROW_WORDS.notDeployed,
-          "neutral",
-        ),
-      };
-    case "down":
-      return {
-        state: word(PLACE_ROW_WORDS.down, "danger"),
-        cause:
-          facts.down.length === 0 ? undefined : `${facts.down.join(", ")} failed on the platform`,
-      };
-    case "failed": {
-      const failure = production ? facts.failure : undefined;
-      const failed = failure?.kind === "not-known" ? RELEASE_STATUS_UNKNOWN : PRODUCTION_FAILED;
-      return {
-        state: word(production ? failed : PLACE_ROW_WORDS.stageFailed, "danger"),
-        cause:
-          failure?.error ??
-          (production
-            ? `Production couldn't deploy ${failure?.tag ?? "the release"}`
-            : `${environmentTitle("stage", facts.name)} couldn't deploy`),
-        ...(failure?.error === undefined ? {} : { raw: failure.error }),
-      };
-    }
-  }
-}
-
 const followsOf = (stage: HqStage | undefined) =>
   stage === undefined
     ? {}
     : {
         follows: stageFollowWords(stage),
-        source: {
-          branch: stageSourceName(stage.source),
-          behind: stage.selection.some(({ behind }) => behind),
-        },
+        source: stageSource(stage),
       };
 
 /** One Stage's or the Production's row. */
@@ -430,14 +309,24 @@ function placeRow(
   facts: PlaceRowFacts,
   kind: "stage" | "production",
   asker: PlaceAsker,
+  all: PlaceRowsFacts,
 ): PlaceRowRead {
-  if (facts.removing === true) {
+  const chip = facts.chip;
+  const words = chip && placeWords(chip, environmentTitle(kind, facts.name));
+  if (chip?.state === "hidden")
+    return {
+      // An ask to read it names its project, as a hidden place's own id does.
+      ...hiddenRow(facts.projectId ?? facts.environmentId, kind, all, undefined),
+      id: facts.environmentId,
+      name: environmentTitle(kind, facts.name),
+    };
+  if (chip?.state === "removing") {
     // It says itself alone, its page and project still reached: no address, version or action.
     const { key: page, projectId } = facts;
     return {
       ...emptyRow(facts.environmentId, kind),
       name: environmentTitle(kind, facts.name),
-      state: word(PLACE_ROW_WORDS.beingRemoved, "info", true),
+      state: words?.state,
       page,
       projectId,
     };
@@ -452,18 +341,27 @@ function placeRow(
       page: facts.key,
     };
   const production = kind === "production";
-  const reading = facts.chip === undefined;
-  const { state, cause, raw } = reading ? { state: undefined } : stateOf(facts, production);
+  const state = words?.state;
+  const failure = production && chip?.state === "failed" ? facts.failure : undefined;
+  const raw = failure?.error;
+  const cause =
+    chip?.git !== undefined
+      ? undefined
+      : chip?.state === "down" && facts.down.length > 0
+        ? `${facts.down.join(", ")} failed on the platform`
+        : chip?.state === "failed" && !chip.releaseUnknown
+          ? (raw ??
+            (production
+              ? `Production couldn't deploy ${failure?.tag ?? "the release"}`
+              : `${environmentTitle("stage", facts.name)} couldn't deploy`))
+          : undefined;
   const calm = state?.tone === "success";
   // A Stage's commit is never a word: it names its merged change, else that it runs what is merged.
   const version = production ? facts.served : undefined;
   // A roll back brought nothing: it says what it went back to, as its row in the history does.
   const back = production ? facts.release?.rolledBackTo : undefined;
   const open = facts.open;
-  const byHand =
-    !production && calm && facts.byHand !== undefined && facts.byHand.length > 0
-      ? otherVersionWords(facts.byHand)
-      : undefined;
+  const byHand = !production && chip?.state === "changed" ? words?.second : undefined;
   const runs = state !== undefined && (calm || state.tone === "danger");
   return {
     id: facts.environmentId,
@@ -476,15 +374,21 @@ function placeRow(
     // put the release live.
     when: facts.served === undefined ? undefined : facts.since,
     why:
-      back !== undefined
-        ? rolledBackDescription(back)
-        : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined
-          ? stageLacksWords(facts.chip.lacks)
-          : !production && facts.follows !== undefined
-            ? facts.follows
-            : !production && calm && facts.chip?.git === undefined
-              ? (byHand ?? PLACE_ROW_WORDS.runsMerged)
-              : undefined,
+      chip?.git === undefined &&
+      (chip?.state === "releasing" ||
+        chip?.state === "recorded" ||
+        chip?.state === "changed" ||
+        chip?.state === "unknown")
+        ? words?.second
+        : back !== undefined
+          ? rolledBackDescription(back)
+          : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined
+            ? stageLacksWords(facts.chip.lacks)
+            : !production && facts.follows !== undefined
+              ? facts.follows
+              : !production && calm && facts.chip?.git === undefined
+                ? PLACE_ROW_WORDS.runsMerged
+                : undefined,
     cause,
     raw,
     addresses: (open ?? []).slice(0, PLACE_ROW_ADDRESSES),
@@ -509,7 +413,7 @@ function placeRow(
         ? undefined
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
     ...(production || facts.source === undefined ? {} : { source: facts.source }),
-    ...(facts.chip?.lacks === undefined ? {} : { lacks: facts.chip.lacks }),
+    ...(chip?.lacks === undefined ? {} : { lacks: chip.lacks }),
     ...(byHand === undefined ? {} : { byHand }),
     page: facts.key,
     projectId: facts.projectId,
@@ -658,12 +562,12 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
     hiddenProduction !== undefined
       ? [hiddenRow(hiddenProduction.id, "production", facts, hiddenProduction.elsewhere)]
       : facts.production.kind === "place"
-        ? [placeRow(facts.production.place, "production", facts.asker)]
-        : facts.production.kind === "coming"
+        ? [placeRow(facts.production.place, "production", facts.asker, facts)]
+        : facts.production.kind === "unlisted"
           ? [
               {
                 ...emptyRow("production", "production"),
-                state: word(PLACE_ROW_WORDS.settingUp, "info", true),
+                state: facts.production.chip && placeWords(facts.production.chip).state,
               },
             ]
           : facts.production.kind === "outside"
@@ -688,7 +592,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
               ];
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
-    ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker)),
+    ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker, facts)),
     ...hiddenStages.map(({ id, elsewhere }) => hiddenRow(id, "stage", facts, elsewhere)),
   ];
   const rows = [
@@ -749,7 +653,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const hidden =
     read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId)
       ?.hiddenEnvironments ?? [];
-  const removing = stagesBeingRemovedOf(read, app);
   const pageOf = (stop: GroupFlowStop) => {
     const projectId = projectOf(stop.id);
     return projectId === undefined
@@ -784,13 +687,9 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     const release = every.find((each) => each.tag === tag);
     return release === undefined ? undefined : { rolledBackTo: release.rollbackOf };
   };
-  const byHandOf = (stop: GroupFlowStop) => {
-    const stage = releases?.environmentInputs.find(({ id }) => id === stop.id);
-    return stage === undefined ? undefined : otherVersions(stage.services);
-  };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];
-    const served = stop.served?.label;
+    const served = facts?.version;
     return {
       environmentId: stop.id,
       key: production ? answers.production?.key : answers.stages[stop.id]?.key,
@@ -807,8 +706,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       unmarked: unmarkedOf(stop),
       operates: operatesIn(projectOf(stop.id), unmarkedOf(stop)),
       ...followsOf(production ? undefined : stageOf(stop.id)),
-      byHand: production ? undefined : byHandOf(stop),
-      ...(stop.id in removing ? { removing: true as const } : {}),
     };
   };
   const production = flow.production;
@@ -823,7 +720,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
           ? { kind: "outside", open: openAddresses(production.addresses) }
           : production.kind === "absent"
             ? { kind: "absent" }
-            : { kind: "coming" },
+            : { kind: "unlisted", chip: line.production },
     stages: flow.stages.map((stop) => factsOf(stop, false)),
     deleting: appBeingDeleted(knownStructure(read, appId)),
     hidden,

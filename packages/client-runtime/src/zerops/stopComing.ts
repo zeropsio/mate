@@ -37,7 +37,7 @@ import {
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 
 import { deployFollowText } from "./hq/deployAnswer.ts";
-import { deployStand } from "./hq/deployEnd.ts";
+import { deployStand, deployWhy } from "./hq/deployEnd.ts";
 import type { HqJob } from "./hq/environments.ts";
 
 /** Where an environment coming up has got. */
@@ -83,10 +83,10 @@ const beingBorn = (birth: EnvironmentBirth | null | undefined): boolean => birth
 const failing = (status: ServiceStatus) => platformTone(status) === "failed";
 
 /** A first deploy that failed, with HQ's words for why where it has some. */
-const failedFirst = (job: HqJob): FirstDeploy => ({
-  kind: "failed",
-  ...(job.reason == null ? {} : { reason: job.reason }),
-});
+const failedFirst = (job: HqJob): FirstDeploy => {
+  const reason = deployWhy(job);
+  return { kind: "failed", ...(reason === undefined ? {} : { reason }) };
+};
 
 /**
  * Where a stage's first deploy stands by HQ's jobs of it: failed where a build of it failed, which

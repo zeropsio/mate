@@ -124,7 +124,11 @@ export const offersOfProject = {
     }
     const release = read.derived(releaseOfProject, { orgId, appId });
     return {
-      ...projectAccess(can, subject, release.known && !release.refused),
+      ...projectAccess(
+        can,
+        subject,
+        release.known && (!release.refused || release.keyless === true),
+      ),
       app: can,
       org,
       addStage: addStagePress(subject, can),

@@ -103,7 +103,7 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | work?.release.gate === "closed" && release.refused → count > 0 && work?.release.gate === "closed" && release.refused
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | if (closed && release.refused → if (count > 0 && closed && release.refused
 it("WSA-CLOSEDGATE: A closed release gate shows HQ's reason even with no changes or a named releaser", () => {
   const closed = { offered: false, refused: true };
   const setup = "The setup has no Production tier.";
@@ -134,11 +134,21 @@ it("WSA-READINGCANDIDATE: While HQ reads what the next release carries, the Merg
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | release.mayRelease && release.refused && work?.release.gate === "open"; → false;
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     work?.release.gate === "open"; →     false;
 it("WSA-OFFERBEHIND: Where HQ's Work already opens the next release and its offer to a reader who may release still refuses them, the offer is from before the merge and reads as still being read; one who may not release is told who can; breaks: a change merged a moment ago reads as nothing new to release", () => {
   const refused = { offered: false, refused: true, count: 0 };
   const said = (mayRelease: boolean) => mergedGateOf({ ...open, ...refused, mayRelease }, work()).g;
   expect([said(true), said(false)]).toEqual(["reading", "nothing"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     release.keyless !== true && →
+it("WSA-KEYLESS: While Production has no deploy key that works, the Merged gate says so over the changes that wait, with no press, though HQ's Work opens the release; breaks: the gate reads as still being read until somebody renews the key", () => {
+  const says = "Zerops refused Production's deploy key. Renew the key on Production's page.";
+  expect(gate({ offered: false, refused: true, keyless: true, says })).toEqual({
+    head: "3 changes merged, waiting for a release",
+    detail: says,
+    presses: [],
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (inFlight !== null) return →   if (inFlight !== null && release.failed === null) return

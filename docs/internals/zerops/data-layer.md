@@ -423,7 +423,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The place door's `placeLine` projection is each application's one answer for its places: each
   Stage's and Production's chip, how it serves, its failed services, when it took what it runs,
   and the stages' one chip. The menu, Places, Overview and the place page read it through
-  `placeLineAtom`. `chipWords` says a chip in one sentence; the web keeps only its dots.
+  `placeLineAtom`. `placeWords` gives each place its word, line, optional second line, tone and motion.
+  While a Stage deploys, the values it lacks stay on the second line. Permission decides who may
+  renew a deploy key. HQ’s selection tells whether a Stage is behind its branch.
 - The project door's `projectSites` projection is a menu row's one places tag. It names the most
   urgent of the places' lines, HQ's merge deploys on the Stages and HQ's setup, and holds back
   Production moving while Put live runs. The row reads it through `shownProjectSitesAtom`.
@@ -434,6 +436,12 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Release receipts share the same words across web and the Mate's context.
   `operationFailureWords` owns structured operation failure wording.
 - The Stage standing projection reads the main-following places from `applicationLadder`.
+  For a deploy, the answer and Navigation carry the same optional `says`, `turn` and ordered `may`.
+  Follow the job by ID. Its state and verified version decide its lifecycle. Draw HQ's line and tone.
+  Each `may` entry names an `act` and can carry `basis`, `not` and `line`.
+  Skip unreadable entries, unknown acts and entries with `not`. Keep the order of the remaining acts.
+  Limit remedies to the current job's offers and the reader's rights and available actions.
+  An incomplete verdict grants no action. Only an absent verdict uses the finding and local remedies.
   Navigation's deploy and Git push jobs supply the build or CI result. A release only reads
   Git Stage CI when its repositories and commits match the Stage's pushes. The application Work
   candidate supplies the carried count and any attributed Stage recovery. Navigation names a Stage

@@ -123,7 +123,7 @@ export function ProjectPlaceRow({
     ...view.facts,
   ];
   const standing =
-    says !== undefined && view.pill === undefined ? (
+    says !== undefined && (view.pill === undefined || behind !== undefined) ? (
       says
     ) : facts.length === 0 && address === undefined ? undefined : (
       <span className="flex min-w-0 items-center gap-x-1.5 text-muted-foreground">
@@ -150,7 +150,7 @@ export function ProjectPlaceRow({
   const tone = behind === undefined ? view.tone : "warning";
   const note = behind ?? view.pill?.word;
   const running = line.run !== undefined || line.clock !== undefined;
-  const said =
+  const word =
     note === undefined && !running ? undefined : (
       <span className="flex min-w-0 items-center gap-x-2">
         {tone === "warning" ? <Dot tone="warning" /> : null}
@@ -167,6 +167,15 @@ export function ProjectPlaceRow({
         ) : line.clock === undefined ? null : (
           <PlaceClock since={line.clock.since} />
         )}
+      </span>
+    );
+  const said =
+    word === undefined || line.second === undefined ? (
+      word
+    ) : (
+      <span className="flex min-w-0 flex-col gap-y-0.5">
+        {word}
+        <span className="break-words text-muted-foreground">{line.second}</span>
       </span>
     );
   return (

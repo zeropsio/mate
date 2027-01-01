@@ -418,10 +418,17 @@ const PLACE_DOT: Readonly<
 };
 
 /** A place's dot: green running, amber failed or missing a value, red down, blue releasing, hollow when none. */
-function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
+function PlaceDot({
+  dot,
+  says,
+}: {
+  readonly dot: PlaceLineData["dot"];
+  /** What its line says of it, where the dot stands for a line. */
+  readonly says?: string | undefined;
+}) {
   if (dot === "none") return <Badge aria-label="Nothing there yet" dot hollow />;
   const { tone, word } = PLACE_DOT[dot];
-  return <Badge aria-label={word} dot tone={tone} />;
+  return <Badge aria-label={says ?? word} dot tone={tone} />;
 }
 
 const MATES_UNANSWERED = Atom.make(false);
@@ -848,7 +855,7 @@ function BrokenPlaceWait({
         });
   return (
     <WaitRow
-      face={<PlaceDot dot={line.dot} />}
+      face={<PlaceDot dot={line.dot} says={line.words[0]} />}
       text={words.text}
       verb={
         onVerb === undefined ? null : (

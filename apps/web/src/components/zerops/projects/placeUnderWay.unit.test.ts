@@ -13,6 +13,7 @@ import {
   type PlaceLine,
 } from "./projectCard.logic.ts";
 import { placeVaults } from "../vault/placeVault.logic.ts";
+import { placeLineView } from "../system/PlaceLine.logic.ts";
 
 const line = (
   kind: PlaceLine["kind"],
@@ -147,12 +148,12 @@ it("ARR-PLACE-RELEASE-RUNS: Production with a release on its way is not under wa
   ).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | dot: lacks.restarting ? "releasing" : "lacking", → dot: "running",
-it("ARR-PLACE-LACKS: The Board's and a card's line for a Stage missing a value says so with the value's name under an amber dot, and Restarting… once it was given; breaks: the Board says Running with a green dot over an app that answers 503", () => {
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | state.tone === "warning" → state.tone === "success"
+it("ARR-PLACE-LACKS: The Board's and a card's line for a Stage missing a value says so with the value's name under an amber dot, and Restarting once it was given; breaks: the Board says Running with a green dot over an app that answers 503", () => {
   const missing = [
     { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
   ];
-  const lineOf = (restarting: boolean) => {
+  const lineOf = (restarting: boolean, deploying = false) => {
     const lacks = { missing, restarting };
     const [stage] = placeLines({
       flow: {
@@ -162,16 +163,93 @@ it("ARR-PLACE-LACKS: The Board's and a card's line for a Stage missing a value s
       lines: {
         places: {
           s: {
-            chip: { label: "stage", state: restarting ? "restarting" : "lacking", lacks },
+            chip: {
+              label: "stage",
+              state: deploying ? "releasing" : restarting ? "restarting" : "lacking",
+              lacks,
+            },
             down: [],
           },
         },
       } as never,
     });
-    return [stage?.dot, stage?.words];
+    return [stage?.dot, stage?.words, stage?.second];
   };
-  expect(lineOf(false)).toEqual(["lacking", ["Missing a value", "SMTP_KEY, read by web"]]);
-  expect(lineOf(true)).toEqual(["releasing", ["Restarting…"]]);
+  expect(lineOf(false)).toEqual([
+    "lacking",
+    ["Missing a value", "SMTP_KEY, read by web"],
+    undefined,
+  ]);
+  expect(lineOf(true)).toEqual(["releasing", ["Restarting"], undefined]);
+  expect(lineOf(false, true)).toEqual([
+    "releasing",
+    ["Deploying"],
+    "Stage is missing SMTP_KEY, read by web",
+  ]);
+});
+
+const stageChip = (state: string, more: object = {}, stage: object = {}) =>
+  placeLines({
+    flow: {
+      stages: [{ id: "s", name: "Stage", addresses: [], ...stage }],
+      production: { kind: "absent" },
+    } as never,
+    lines: { places: { s: { chip: { label: "stage", state, ...more }, down: [] } } } as never,
+  })[0]!;
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | (chip === undefined || BRINGING_UP.has(chip.state)) → chip === undefined
+it("ARR-PLACE-BRINGING-UP: A Stage HQ still sets up stays Being created while its key, versions and services are read in turn; breaks: its row flips to No deploy key between two steps of its creation", () => {
+  const making = { beingMade: { at: 1, step: "adding the app" } };
+  for (const state of ["creating", "unverified", "empty", "missing-key"])
+    expect(stageChip(state, {}, making).words[0], state).toBe("Being created");
+  expect(stageChip("down", {}, making).words[0]).toBe("Down");
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | productionHoldsNothing(productionChip, productionLine.kind, ran) → productionLine.kind === "none"
+it("ARR-PLACE-KEY-SITES: Production that runs a release keeps its sites and domains while its deploy key is missing or refused, or its version is only recorded, and one never released has none; breaks: a refused key hides every address of a Production that serves", () => {
+  const holdsNothing = (state: string, version?: string, versionRead = true) =>
+    placeLines({
+      flow: {
+        stages: [],
+        production: {
+          kind: "live",
+          stop: { id: "p", name: "production", state: "running", addresses: [] },
+        },
+      } as never,
+      lines: {
+        production: { label: "prod", state },
+        places: { p: { chip: { label: "prod", state }, down: [], version, versionRead } },
+      } as never,
+    })[0]?.nothingDeployed;
+  expect(holdsNothing("invalid-key", "v0.1.4")).toBeUndefined();
+  expect(holdsNothing("missing-key", "v0.1.4")).toBeUndefined();
+  expect(holdsNothing("recorded")).toBeUndefined();
+  expect(holdsNothing("invalid-key", undefined, false)).toBeUndefined();
+  expect(holdsNothing("missing-key")).toBe(true);
+  expect(holdsNothing("empty")).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | (keyGapOnLine(chip) && stop.state === "empty") → false
+it("ARR-STAGE-KEY-EMPTY: A Stage that runs nothing offers no domains while its deploy key is missing or refused, and one that runs something keeps them; breaks: an empty Stage without a key asks for a domain that leads nowhere", () => {
+  for (const key of ["missing-key", "invalid-key"]) {
+    expect(stageChip(key, {}, { state: "empty" }).nothingDeployed, key).toBe(true);
+    expect(stageChip(key, {}, { state: "deployed" }).nothingDeployed, key).toBeUndefined();
+  }
+});
+
+// witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | keyGapOnLine(line) ? addressLine : addressLine.slice(0, 1) → addressLine.slice(0, 1)
+it("ARR-PLACE-KEY-VERSION: A place whose deploy key is missing or refused still names the version it runs, and one missing a value does not; breaks: a refused key hides which release Production serves", () => {
+  const shown = (state: "invalid-key" | "missing-key" | "lacking") =>
+    placeLineView({
+      ...line("production", "p", ["Deploy key refused"]),
+      dot: "lacking",
+      state,
+      addressVersion: { kind: "production", environmentId: "p", line: ["Production", "v0.1.4"] },
+    } as unknown as PlaceLine);
+  expect(shown("invalid-key").addressLine).toEqual(["Production", "v0.1.4"]);
+  expect(shown("missing-key").addressLine).toEqual(["Production", "v0.1.4"]);
+  expect(shown("invalid-key").pill?.word).toBe("Deploy key refused");
+  expect(shown("lacking").addressLine).toEqual(["Production"]);
 });
 
 // witness: apps/web/src/components/zerops/vault/placeVault.logic.ts | line.movedAway === true → false

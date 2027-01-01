@@ -11,7 +11,7 @@
  */
 
 import type { BuildState } from "./buildWords.ts";
-import { deployStand } from "./hq/deployEnd.ts";
+import { deployStand, deployWhy } from "./hq/deployEnd.ts";
 import {
   jobsByService,
   standingJobs,
@@ -72,13 +72,13 @@ function stageJobState(
       return { kind: "live", job };
     case "failed":
     case "refused":
-      return { kind: "failed", step, reason: job.reason, job };
+      return { kind: "failed", step, reason: deployWhy(job) ?? null, job };
     case "skipped":
       // HQ's older words carry the time in UTC; the surfaces that say when read `failedAt`.
       return {
         kind: "failed",
         step: { part },
-        reason: job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE,
+        reason: job.failedAt === undefined ? (deployWhy(job) ?? null) : SKIPPED_AFTER_FAILURE,
         job,
       };
     case "unknown":

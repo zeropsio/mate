@@ -28,11 +28,7 @@ import { useStopServices } from "./accountForge";
 import { useFlowVerbs, type FlowVerbOutcome } from "./flowVerbs";
 import { findInventoryProjectRef, useInventoryRead } from "./inventoryContext";
 import { useStopDeploymentsShown, type ZeropsProjectFlow } from "./projectFlows";
-import {
-  useEnvironmentDeployHeld,
-  useEnvironmentDeployOffer,
-  useKeepDeployKeyOffer,
-} from "./useChangeOffers";
+import { useEnvironmentDeployHeld, useEnvironmentDeployOffer } from "./useChangeOffers";
 
 /** The failed step's *Run again*: on its way, or refused by HQ. Whether it is offered is decided. */
 export interface ReleaseRunAgain {
@@ -64,7 +60,7 @@ const NO_FACTS: ReleaseWayOutFacts = {
   releasing: false,
   deploying: false,
   notCreated: false,
-  key: { keyHeld: true, keyInvalid: false, mayKeep: undefined },
+  key: { keyHeld: true, keyInvalid: false },
   problems: undefined,
   job: undefined,
   again: undefined,
@@ -72,11 +68,11 @@ const NO_FACTS: ReleaseWayOutFacts = {
   runAgainHeld: undefined,
 };
 
-/** The failed job the release `tag`'s steps draw in production, by its id (`releaseFailedJob`). */
+/** The failed job the release `tag`'s steps draw in production (`releaseFailedJob`). */
 function failedJobOf(flow: ZeropsProjectFlow | undefined, tag: string | undefined) {
   const production = flow?.environmentInputs.find((entry) => entry.tier === "production");
   return tag !== undefined && production?.release?.tag === tag
-    ? releaseFailedJob(production.releaseJobs)?.id
+    ? releaseFailedJob(production.releaseJobs)
     : undefined;
 }
 
@@ -108,7 +104,6 @@ export function useReleaseWayOut(
   const projectId = production?.target.kind === "zerops" ? production.target.projectId : undefined;
   const mayRunAgain = useEnvironmentDeployOffer()(projectId ?? "");
   const runAgainHeld = useEnvironmentDeployHeld()(projectId ?? "");
-  const mayKeepKey = useKeepDeployKeyOffer();
   const deployments = useStopDeploymentsShown();
   const inventory = useInventoryRead();
   const platform = useStopServices(
@@ -149,9 +144,9 @@ export function useReleaseWayOut(
       stopView({ deployment, row: undefined, nowMs: 0 }).tone === "pending",
     notCreated: notCreated !== undefined,
     key: {
-      keyHeld: production.keyHeld,
-      keyInvalid: production.keyInvalid,
-      mayKeep: production.elsewhereSince === undefined && mayKeepKey(projectId),
+      // Another organization's project now: its key is nobody's here to renew.
+      keyHeld: production.keyHeld || production.elsewhereSince !== undefined,
+      keyInvalid: production.keyInvalid && production.elsewhereSince === undefined,
     },
     problems,
     job: failedJobOf(flow, tag),

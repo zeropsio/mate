@@ -22,23 +22,36 @@ import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts"
 /** What a release on its way says after its version; a narrow line folds it, its version stays. */
 export const GOES_LIVE = " goes live";
 
-interface ProductionChipEvidence {
-  readonly state:
-    | "ok"
-    | "waiting"
-    | "releasing"
-    | "failed"
-    | "down"
-    | "stopped"
-    | "creating"
-    | "empty"
-    | "unverified"
-    /** A Stage's alone (`ChipState`). */
-    | "lacking"
-    | "restarting"
-    | "moved-away"
-    | "moving"
-    | "unknown";
+export type ChipState =
+  | "hidden"
+  | "removing"
+  | "missing-key"
+  | "invalid-key"
+  | "changed"
+  | "behind"
+  | "recorded"
+  /** Another organization has its project now: nothing here reaches it. */
+  | "moved-away"
+  | "ok"
+  | "waiting"
+  | "releasing"
+  | "failed"
+  | "down"
+  | "stopped"
+  | "creating"
+  | "empty"
+  | "unverified"
+  /** A Stage whose services read a value its vault lacks (`lacks`). */
+  | "lacking"
+  /** That Stage while HQ restarts what reads the value it was given. */
+  | "restarting"
+  /** The platform is at work on it: `platform` names the work. */
+  | "moving"
+  /** The platform says neither serving nor stopped: `platform` names its word. */
+  | "unknown";
+
+export interface ProductionChipEvidence {
+  readonly state: ChipState;
   readonly platform?: { readonly object: string; readonly status: ServiceStatus | ProjectStatus };
   readonly version?: string | undefined;
   readonly next?: string | undefined;

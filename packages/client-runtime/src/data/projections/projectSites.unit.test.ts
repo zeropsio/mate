@@ -243,6 +243,7 @@ it("PJ300: A project's row's places tag leaves a merged change's Stage deploy to
 it("PJ301: A project's row's places tag leaves Production's failed release to the row's own Work when HQ says that release carries it, and still says it beside a Work it does not carry; breaks: a project's only Mate's row says its change's failed release twice, in its line and in a Release failed tag", () => {
   const failedProduction: PlaceLineRead = {
     ...NO_LINES,
+    releaseEnded: "failed",
     production: { label: "prod", state: "failed" },
   };
   // p2-red: Stage did not take change #7, and the release carrying it failed on Production.
@@ -280,24 +281,74 @@ it("PJ-STAGE-MADE-MARK: A project's menu row marks a Stage being created quietly
   expect(sites({ stages: [stop("s2", "Stage 2"), qa] }).tag).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | lacks?.restarting === false → lacks?.restarting === undefined
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | stages.find(({ lacks }) => lacks?.restarting === false) → stages.find(() => false)
 it("PJ-STAGELACKS-MENU: A project's menu row says in amber that its Stage misses a value, by its name, and while its readers restart that it is busy, not that something is wrong; breaks: nobody learns from the menu that a merge waits for their value", () => {
   const missing = [
     { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
   ];
   const tagOf = (restarting: boolean) => {
-    const chip = {
-      label: "stage" as const,
-      state: restarting ? ("restarting" as const) : ("lacking" as const),
-      lacks: { missing, restarting },
-    };
-    const lines = {
-      ...NO_LINES,
-      places: { stage: { chip, down: [] } },
-    } as unknown as PlaceLineRead;
-    return sites({ lines, stages: [stop("stage", "Stage")] }).tag;
+    const lacking = { ...stop("stage", "Stage"), lacks: { missing, restarting } };
+    return sites({ stages: [lacking as GroupFlowStop] }).tag;
   };
   expect([tagOf(false)?.word, tagOf(false)?.tone]).toEqual(["Missing a value", "amber"]);
   expect(tagOf(false)?.sentence).toContain("missing SMTP_KEY, read by web");
   expect(tagOf(true)?.word).toBe("Restarting");
+});
+
+const chipLines = (
+  production: PlaceLineRead["production"],
+  stage: PlaceLineRead["production"],
+): PlaceLineRead =>
+  ({
+    ...NO_LINES,
+    production,
+    places: { qa: { chip: stage, down: [] } },
+  }) as unknown as PlaceLineRead;
+const bothPlaces = { production: stop("prod", "Production"), stages: [qa] };
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | tagOf("red", "Down", → tagOf("red", "Failing",
+it("PJ-SITES-MENU: A project's menu row says of its places only that Production is down, deploys or did not go live, and that a Stage lacks a value or restarts; breaks: a Stage people set to Only manually reads as the Mate's trouble in the menu, for being behind its source", () => {
+  const linesOf = (chip: { label: "prod" | "stage"; state: string }) =>
+    chipLines(
+      (chip.label === "prod" ? chip : { label: "prod", state: "ok" }) as never,
+      (chip.label === "stage" ? chip : { label: "stage", state: "ok" }) as never,
+    );
+  const tagOf = (chip: Parameters<typeof linesOf>[0], more: object = {}) =>
+    sites({ ...bothPlaces, lines: { ...linesOf(chip), ...more } }).tag?.word;
+  const quiet = ["behind", "changed", "missing-key", "invalid-key", "unknown", "stopped"];
+  for (const state of quiet)
+    for (const label of ["prod", "stage"] as const)
+      expect(tagOf({ label, state }), `${label} ${state}`).toBeUndefined();
+  expect(tagOf({ label: "stage", state: "failed" })).toBeUndefined();
+  // The facts speak, whatever word the place itself says.
+  const down = { places: { prod: { serving: "down", down: [] } } };
+  expect(tagOf({ label: "prod", state: "invalid-key" }, down)).toBe("Down");
+  expect(tagOf({ label: "prod", state: "invalid-key" }, { releaseEnded: "failed" })).toBe(
+    PRODUCTION_FAILED,
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | return jobs.length === 0 ? [] → return jobs.length === 0 || placeOf(stop)?.chip.state === "invalid-key" ? []
+it("PJ-SITES-KEY-MERGE: A project's menu row still names the merged change its Stage did not take where the Stage's deploy key stopped it; breaks: a refused key hides from the menu that a merged change never reached Stage", () => {
+  const refused = mergeJob({ state: "failed", reason: "Its deploy key was refused.", endedAt: AT });
+  const lines = chipLines({ label: "prod", state: "ok" }, { label: "stage", state: "invalid-key" });
+  expect(sites({ ...bothPlaces, lines, jobs: { qa: [refused] } }).tag?.word).toContain(TITLE);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | return git.blocked || → return
+it("PJ-SITES-GIT: A project's menu row says that a Git place's push did not go through or that its next one cannot, and nothing of a push that is well; breaks: a remote that refused Mate's token shows nowhere in the menu", () => {
+  const tagOf = (standing: string, blocked: boolean, state: string) =>
+    sites({
+      ...bothPlaces,
+      lines: chipLines(
+        { label: "prod", state, git: { standing, blocked, line: "The remote's line" } } as never,
+        { label: "stage", state: "ok" },
+      ),
+    }).tag?.word;
+  expect([
+    tagOf("refused", false, "failed"),
+    tagOf("pushed", true, "ok"),
+    tagOf("pushing", true, "releasing"),
+    tagOf("pushed", false, "ok"),
+  ]).toEqual(["Push needs attention", "Push needs attention", "Pushing", undefined]);
 });

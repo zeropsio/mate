@@ -1,3 +1,4 @@
+import { deployMay } from "./deployEnd.ts";
 import type { HqJob } from "./environments.ts";
 import type { ActivityProcess } from "../activity/dto.ts";
 import type { BuildLogQuery } from "../activity/buildLog.ts";
@@ -18,9 +19,10 @@ export interface DeployLogTarget {
  * start it), so there is no pipeline to read.
  */
 export function deployLogTarget(
-  job: Pick<HqJob, "id" | "kind" | "processId" | "appVersionId">,
+  job: Pick<HqJob, "id" | "kind" | "processId" | "appVersionId" | "says" | "turn" | "may">,
 ): DeployLogTarget | undefined {
   if (job.kind !== "deploy" || job.processId === null) return undefined;
+  if (deployMay(job)?.includes("open-log") === false) return undefined;
   return { jobId: job.id, processId: job.processId, appVersionId: job.appVersionId };
 }
 /** The account's process read, joined by id: the same pipeline and builder query chat uses. */

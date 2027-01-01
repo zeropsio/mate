@@ -469,11 +469,67 @@ function navigationStore() {
       revision: { kind: "hq", incarnation: "test", revision },
       value: { id: appId, ...(operation === undefined ? {} : { operation }) },
     } as Row);
+  /** The keys HQ holds for the application's Stage and Production. */
+  const keys = (stage: object, production: object, revision: number) =>
+    commit(hqAppDeploysScope(ORG), {
+      family: "hqAppDeploys",
+      id: appId,
+      revision: { kind: "hq", incarnation: "test", revision },
+      value: {
+        id: appId,
+        environments: [
+          {
+            tier: "stage",
+            name: "Stage",
+            target: { kind: "zerops", projectId: "stage" },
+            ...stage,
+          },
+          {
+            tier: "production",
+            name: "Production",
+            target: { kind: "zerops", projectId: "prod" },
+            ...production,
+          },
+        ],
+      },
+    } as unknown as Row);
   start(store, hqAppsScope(ORG));
   start(store, hqAppReleasesScope(ORG));
   start(store, hqStructuresScope(ORG));
-  return { store, app, running };
+  return { store, app, running, keys };
 }
+
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | tier === "production" && target.kind === "zerops" → target.kind === "zerops"
+it("PJ-KEYLESS-NO-RELEASE: An application whose Production has no deploy key that works offers no release and says why, and one whose Stage lost its key releases as ever; breaks: a release is pressed that nothing can deploy, or a Stage's lost key keeps what stands on it from going live", () => {
+  const { store, app, keys } = navigationStore();
+  start(store, hqAppDeploysScope(ORG));
+  const works = { keyHeld: true, keyInvalid: false };
+  const missing = { keyHeld: false, keyInvalid: false };
+  const refused = { keyHeld: true, keyInvalid: true };
+  app(releaseOffer, 1);
+  const said = [
+    [works, works],
+    [missing, works],
+    [refused, works],
+    [works, missing],
+    [works, refused],
+  ].map(([stage, production], index) => {
+    keys(stage!, production!, index + 1);
+    const release = projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+    return [
+      releaseOffers.derive(readsOfState(store.state()), ORG).length,
+      release.offered,
+      release.says,
+    ];
+  });
+  expect(said).toEqual([
+    [1, true, null],
+    [1, true, null],
+    [1, true, null],
+    [0, false, "Mate has no deploy key for Production. Renew the key on Production's page."],
+    [0, false, "Zerops refused Production's deploy key. Renew the key on Production's page."],
+  ]);
+});
 
 // witness: packages/client-runtime/src/data/projections/placeOperations.ts | operation?.kind === "app_deletion" → operation?.kind === "app_gone"
 it("PJ-DELETING-NO-RELEASE: An application HQ deletes offers no release, neither while the deletion runs nor while it waits for its maker, and offers it again once the deletion ended or while HQ only renames it; breaks: Release stands free for a minute on a project being deleted and HQ refuses the press", () => {

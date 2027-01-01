@@ -15,8 +15,7 @@ import {
   GOES_LIVE,
   runsWords,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-import type { PlaceLine } from "../projects/projectCard.logic";
-import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
+import { keyGapOnLine, type PlaceLine } from "../projects/projectCard.logic";
 
 /** A place's dot tone, as a `Badge` tone: running green, under way blue, missing a value amber, broken red, else grey. */
 type PlaceTone = "success" | "info" | "warning" | "danger" | "neutral";
@@ -70,7 +69,7 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
           state: undefined,
           facts: [line.byHand],
         };
-      const calm = first === PLACE_RUNNING_WORD;
+      const calm = first === "Running" || first === "Live";
       return {
         ...place,
         tone: "success",
@@ -80,16 +79,20 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
       };
     }
     case "lacking":
-      // What runs there is not said beside it: it cannot serve without the value.
+      // Missing a value, it cannot serve: what runs there is not said. Without its key it serves on.
       return {
         ...place,
-        addressLine: addressLine.slice(0, 1),
+        addressLine: keyGapOnLine(line) ? addressLine : addressLine.slice(0, 1),
         tone: "warning",
         // Where the line is narrow, "Missing" alone, and the value it names beside it.
         pill:
           first === undefined
             ? undefined
-            : { word: first, tone: "warning", folds: first.slice(first.indexOf(" ")) },
+            : {
+                word: first,
+                tone: "warning",
+                folds: first.startsWith("Missing ") ? first.slice(first.indexOf(" ")) : undefined,
+              },
         state: undefined,
         facts: rest,
       };

@@ -125,6 +125,8 @@ export interface ReleaseOffer {
   readonly standing?: ProductionStandingInput | undefined;
   /** Why it is not offered, in HQ's gate's words (`projectRelease.says`); `undefined` while it is. */
   readonly reason: string | undefined;
+  /** It waits for Production's deploy key alone, which Production's own page mends. */
+  readonly keyless?: true | undefined;
   /** What HQ's open gate says beside the release (`projectRelease.says`); `undefined` where none. */
   readonly note?: string | undefined;
   /** Where a reader who can't release stands with asking for it (`releaseAskOf`): its card asks. */

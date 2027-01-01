@@ -74,3 +74,46 @@ it("MN-SEE-WHY: See why opens the failed release's own sheet, which says the cau
     await opened((release) => createElement(NextRelease, { release, ready })),
   ]).toEqual([["v0.1.4"], ["v0.1.4"]]);
 });
+
+// witness: apps/web/src/components/settingsNext/places/PlaceRuns.tsx | release.keyless ? undefined : release.reason → release.reason
+it("MN-NEXT-KEY: On Production's page the next release leaves the refused key to the sentence above it, which mends it, and keeps every other reason; breaks: the page sends its reader to the page they are on", async () => {
+  const said = async (keyless: true | undefined) => {
+    const release = {
+      offered: false,
+      releasing: false,
+      failed: undefined,
+      tag: "v0.1.5",
+      reason: "Renew the key on Production's page.",
+      keyless,
+      onReview: () => undefined,
+    };
+    let drawn: ReactTestRenderer | undefined;
+    await act(async () => {
+      drawn = create(createElement(NextReleaseRow, { release, ready, count: 2, faces: [] }));
+    });
+    return JSON.stringify(drawn!.toJSON()).includes(release.reason);
+  };
+  expect([await said(true), await said(undefined)]).toEqual([false, true]);
+});
+
+// witness: apps/web/src/components/zerops/system/NextRelease.logic.ts | return release.keyless === true && release.failed !== undefined; → return false;
+it("MN-NEXT-FAILED-KEY: Where Production's deploy key is refused too, the next release still says the last one did not go live and leads to why, on the project's page and on Production's; breaks: a refused key hides that the last release failed", async () => {
+  const release = {
+    offered: false,
+    releasing: false,
+    failed: "v0.1.4",
+    tag: "v0.1.5",
+    carries: 2,
+    reason: "Renew the key on Production's page.",
+    keyless: true as const,
+    onReview: () => undefined,
+  };
+  expect(nextReleaseView({ release, ready })).toMatchObject({ kind: "failed", tag: "v0.1.4" });
+  // Any other refusal offers nothing, as before.
+  expect(nextReleaseView({ release: { ...release, keyless: undefined }, ready }).kind).toBe("none");
+  let drawn: ReactTestRenderer | undefined;
+  await act(async () => {
+    drawn = create(createElement(NextReleaseRow, { release, ready, count: 2, faces: [] }));
+  });
+  expect(JSON.stringify(drawn!.toJSON())).toContain("See why");
+});

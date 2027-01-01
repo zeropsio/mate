@@ -49,7 +49,7 @@ const deployingLine = (releasesRead: "unread" | "answered" | "refused") =>
     untold: [],
   });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | production.stop.served?.label → production.stop.version?.label
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | versionRead ? stop.served?.label → versionRead ? stop.version?.label
 it("PJ293: A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves", () => {
   expect(deployingLine("answered").production?.version).toBe("v1");
 });
@@ -70,7 +70,10 @@ const failedDeploy = {
   addresses: [],
 } satisfies GroupFlowStop;
 
-const failedDeployChip = (releaseFailed: boolean) =>
+const failedDeployChip = (
+  releaseFailed: boolean,
+  releasesRead: "unread" | "answered" | "refused" = "answered",
+) =>
   applicationPlaceFacts({
     flow: {
       production: { kind: "deploy-failed", stop: failedDeploy, line: "", candidate: undefined },
@@ -81,14 +84,20 @@ const failedDeployChip = (releaseFailed: boolean) =>
     itemOf: () => SERVING,
     nameOf: (stop) => stop.name,
     deploymentOf: () => undefined,
-    releases: { releasesRead: "answered", releases: [] },
+    releases: { releasesRead, releases: [] },
     releaseFailed,
     untold: [],
   }).production?.state;
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts |     if (input.releaseFailed) →     if (input.releaseFailed || production.kind === "deploy-failed")
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (prod && releaseEnded !== undefined) → if (prod && (releaseEnded !== undefined || production.kind === "deploy-failed"))
 it("PJ295: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
   expect([failedDeployChip(false), failedDeployChip(true)]).toEqual(["ok", "failed"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (!versionRead) return → if (!versionRead || (prod && releases.kind === "waiting")) return
+it("PJ-RELEASES-UNREAD: Production keeps what the platform and its last release say while HQ's list of releases is unread or refused; breaks: a refused list turns a running or failed Production into one being checked", () => {
+  for (const read of ["unread", "refused"] as const)
+    expect([failedDeployChip(false, read), failedDeployChip(true, read)]).toEqual(["ok", "failed"]);
 });
 
 const emptyProduction = (productionBeingMade: boolean) =>
@@ -120,7 +129,7 @@ const emptyProduction = (productionBeingMade: boolean) =>
     untold: [],
   }).production?.state;
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts |     input.beingMade && →     false &&
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | input.productionBeingMade && → false &&
 it("PJ-FIRSTRELEASE: A Production whose services stand while HQ's Put live still runs is being created, until that sent its first release; breaks: Not released yet shows for a moment between Being created and Deploying in every first release", () => {
   expect([emptyProduction(true), emptyProduction(false)]).toEqual(["creating", "empty"]);
 });
@@ -162,18 +171,18 @@ it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it 
       "HIBERNATING",
     ].map(read),
   ).toEqual([
-    ["ok", "Production v0.1.1, healthy"],
-    ["ok", "Production v0.1.1, healthy"],
-    ["moving", "Production v0.1.1, restarting"],
-    ["moving", "Production v0.1.1, stopping"],
-    ["moving", "Production v0.1.1, creating"],
-    ["moving", "Production v0.1.1, deleting"],
-    ["unknown", "Production v0.1.1, unknown · app Ready to deploy"],
-    ["unknown", "Production v0.1.1, unknown · app HIBERNATING"],
+    ["ok", "Production v0.1.1, Live"],
+    ["ok", "Production v0.1.1, Live"],
+    ["moving", "Production v0.1.1, Restarting"],
+    ["moving", "Production v0.1.1, Stopping"],
+    ["moving", "Production v0.1.1, Creating"],
+    ["moving", "Production v0.1.1, Deleting"],
+    ["unknown", "Production v0.1.1, Unknown · app Ready to deploy"],
+    ["unknown", "Production v0.1.1, Unknown · app HIBERNATING"],
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | releaseLiveAt(input.ended ?? [], prodStop.served?.label), → deployActivatedAt(deploymentOf(prodStop.id)) ?? prodItem?.services?.deployedAt,
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | releaseLiveAt(input.ended ?? [], served) → item?.services?.deployedAt
 it("PJ-LIVESINCE: Production runs the release it serves since that release went live, as a live change's card says it (`releaseLiveAt`), and since no moment where the flow knows none, never since a deploy an earlier release made; a Stage runs what it serves since its last deploy; breaks: the project page says Production runs v0.1.9 since yesterday's deploy of v0.1.8 because v0.1.9 changed no code", () => {
   const live = {
     id: "prod",
@@ -299,6 +308,7 @@ it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over
       releaseFailed: false,
       untold: [],
     });
+    if (state === "deploying") expect(line.places.stage?.serving).toBe("serving");
     return [line.stages?.state, line.production?.state];
   };
   for (const status of ["NEW", "READY_TO_DEPLOY", "CREATING", "UPGRADING"])
@@ -306,7 +316,7 @@ it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over
   expect(read("deployed", "UPGRADING")).toEqual(["moving", "moving"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | deployment?.state === "reading" → false
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | const versionRead = !awaitsVersion(deployment); → const versionRead = true;
 it("PJ-VERSIONREAD: A place names no version while what runs on it is unread, and names it once read; breaks: a stopped Production names the release HQ landed and then takes it back for the one that runs", () => {
   const read = (state: "unread" | "reading" | "read") => {
     const stop = {
@@ -347,11 +357,16 @@ it("PJ-VERSIONREAD: A place names no version while what runs on it is unread, an
   expect(read("read").slice(0, 4)).toEqual(["stopped", "v2", true, "v2"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (input.movedAway) return chipOf("prod", "moved-away"); →
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (stop.movedAway === true) return { label, state: "moved-away" }; →
 it("PJ-MOVEDCHIP: A Production another organization has says it moved, whatever its last deploy and the platform say; breaks: the old organization reads it as failed or live", () => {
   const chip = applicationPlaceFacts({
     flow: {
-      production: { kind: "deploy-failed", stop: failedDeploy, line: "", candidate: undefined },
+      production: {
+        kind: "deploy-failed",
+        stop: { ...failedDeploy, movedAway: true },
+        line: "",
+        candidate: undefined,
+      },
       stages: [],
       creatingStages: [],
       main: NO_MAIN,
@@ -362,10 +377,143 @@ it("PJ-MOVEDCHIP: A Production another organization has says it moved, whatever 
     releases: { releasesRead: "answered", releases: [] },
     releaseFailed: true,
     untold: [],
-    movedAway: (id) => id === "prod",
   }).production;
   expect(chip?.state).toBe("moved-away");
   expect(chip === undefined ? undefined : chipWords(chip)).toContain(
     "moved to another organization",
+  );
+});
+
+const placeSentence = (stop: GroupFlowStop, unknown = false) => {
+  const line = applicationPlaceFacts({
+    flow: {
+      production: unknown
+        ? { kind: "deploy-failed", stop, line: "", candidate: undefined }
+        : { kind: "absent" },
+      stages: unknown ? [] : [stop],
+      main: NO_MAIN,
+      creatingStages: [],
+    },
+    itemOf: () => SERVING,
+    nameOf: (place) => place.name,
+    deploymentOf: () => undefined,
+    releases: {
+      releasesRead: "answered",
+      releaseFailure: unknown
+        ? { tag: "v2", kind: "not-known", services: [], error: undefined, at: undefined }
+        : undefined,
+    },
+    releaseFailed: unknown,
+    untold: [],
+  });
+  const chip = line.places[stop.id]?.chip;
+  return chip && chipWords(chip);
+};
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | word(STAGE_SETTING_UP, "info" → word("Setting up", "info"
+it("PJ-PLACE-BIRTH: The menu names a Stage being created as its row does", () => {
+  expect(placeSentence({ ...deploying, beingMade: { at: undefined, step: undefined } })).toContain(
+    "Being created",
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (chip.releaseUnknown === true) → if (!chip.releaseUnknown)
+it("PJ-PLACE-UNKNOWN: A lost release answer leaves Production’s release unknown even while its old version serves", () => {
+  expect(placeSentence(failedDeploy, true)).toContain("Deploy status unknown");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | word("Partly pushed", "warning") → word("Push failed", "warning")
+it("PJ-PLACE-GIT: A partial push, failed CI and a push that ended unknown each say which happened", () => {
+  const said = (standing: string) =>
+    placeSentence({
+      ...deploying,
+      git: {
+        standing,
+        line: "Delivery",
+        repositories: [{ confirmed: {}, job: { evidence: { ci: { verdict: "failed" } } } }],
+      } as unknown as NonNullable<GroupFlowStop["git"]>,
+    });
+  expect(["partly", "pushed", "unresolved"].map(said)).toEqual([
+    expect.stringContaining("Partly pushed"),
+    expect.stringContaining("CI failed"),
+    expect.stringContaining("Not known"),
+  ]);
+});
+
+const stageOf = (
+  services: ReadonlyArray<{
+    readonly hostname: string;
+    readonly activeVersionId?: string | null;
+    readonly deploy?: unknown;
+  }>,
+  more: {
+    readonly gone?: ReadonlyArray<string>;
+    readonly status?: ServiceStatus;
+    readonly keyHeld?: boolean;
+  } = {},
+) =>
+  applicationPlaceFacts({
+    flow: {
+      production: { kind: "absent" },
+      stages: [{ ...failedDeploy, id: "qa", name: "Stage", state: "deployed", source: "merge" }],
+      creatingStages: [],
+      main: NO_MAIN,
+    },
+    itemOf: () => ({
+      status: "ACTIVE",
+      services: {
+        deployedAt: undefined,
+        statuses: [{ hostname: "app", status: more.status ?? "ACTIVE", runtime: true }],
+      },
+    }),
+    nameOf: (place) => place.name,
+    deploymentOf: () => undefined,
+    releases: {
+      releasesRead: "answered",
+      releases: [],
+      environmentInputs: [
+        {
+          id: "qa",
+          keyHeld: more.keyHeld ?? true,
+          keyInvalid: false,
+          services,
+        },
+      ] as never,
+    },
+    releaseFailed: false,
+    goneOf: () => more.gone,
+    untold: [],
+  }).places.qa?.chip?.state;
+
+const live = {
+  id: "j1",
+  state: "live",
+  cause: "merge",
+  ref: "a".repeat(40),
+  sha: "a".repeat(40),
+  verifiedVersionId: "v1",
+};
+const running = { hostname: "app", activeVersionId: "v1", deploy: { latest: live, live } };
+const broke = { ...live, id: "j2", state: "failed", verifiedVersionId: null };
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | !gone.includes(hostname) → hostname !== ""
+it("PJ-STAGE-GONE-JOB: A failed deploy of a service removed from Zerops leaves the Stage at what its other services say; breaks: a Stage reads Deploy failed for a part it no longer has", () => {
+  const services = [running, { hostname: "old", deploy: { latest: broke, live: null } }];
+  expect(stageOf(services)).toBe("failed");
+  expect(stageOf(services, { gone: ["old"] })).toBe(stageOf([running]));
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | (runs.every((run) => run.kind === "nothing") && → (
+it("PJ-STAGE-PARTEMPTY: A Stage with one service running and one whose version is gone is not empty; breaks: a Stage that serves people reads as having nothing deployed", () => {
+  const bare = { hostname: "worker", activeVersionId: null, deploy: { latest: live, live } };
+  expect(stageOf([bare])).toBe("empty");
+  expect(stageOf([running, bare])).not.toBe("empty");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (stop.lacks === undefined && serving.kind === "down") → if (false)
+it("PJ-STAGE-DOWN-KEY: A Stage that is down says so, also when its deploy key is missing; breaks: the row says No deploy key and nobody learns that the app does not answer", () => {
+  expect(stageOf([running], { keyHeld: false })).toBe("missing-key");
+  expect(stageOf([running], { keyHeld: false, status: serviceStatusOf("ACTION_FAILED") })).toBe(
+    "down",
   );
 });

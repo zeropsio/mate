@@ -62,6 +62,14 @@ function readyFacts(ready: CardReady | undefined, onStage: boolean | undefined):
   return facts;
 }
 
+/** Whether the last release's failure is said though none is offered: only Production's key holds the next. */
+export function failureSpeaks(release: {
+  readonly keyless?: true | undefined;
+  readonly failed?: string | undefined;
+}): boolean {
+  return release.keyless === true && release.failed !== undefined;
+}
+
 /**
  * The next release's state. `release`: whether the flow offers one, one is on its way, the tag
  * on its way to production (`ReleaseOffer.inFlight`, HQ's `release.inFlight` — never the next
@@ -76,6 +84,8 @@ export function nextReleaseView(input: {
     readonly releasing: boolean;
     readonly inFlight?: string | undefined;
     readonly standing?: ProductionStandingInput | undefined;
+    /** Production's deploy key alone holds it (`ReleaseOffer.keyless`): how the last one ended is still said. */
+    readonly keyless?: true | undefined;
     /** The last release that ended without landing (`ReleaseOffer.failed`); `undefined` where none did. */
     readonly failed?: string | undefined;
     /** How many changes it carries (`ReleaseOffer.carries`). */
@@ -103,7 +113,7 @@ export function nextReleaseView(input: {
       verb: "See progress",
     };
   }
-  if (!release.offered) return { kind: "none" };
+  if (!release.offered && !failureSpeaks(release)) return { kind: "none" };
   const title = readyForProductionWords(release.carries, release.commits);
   if (release.failed !== undefined) {
     const told = productionStanding(release.standing ?? {});

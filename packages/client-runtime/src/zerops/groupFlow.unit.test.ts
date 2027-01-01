@@ -1,3 +1,4 @@
+import { applicationPlaceFacts, placeWords } from "../data/projections/place/placeLine.ts";
 import { expect, it } from "vite-plus/test";
 
 import { type Deployment, type StopService, stopView } from "./flow/deployment.ts";
@@ -83,26 +84,36 @@ it("ZV-STAGE-REDEPLOY: A Stage that runs and takes a merge says it deploys, in i
   };
   const said = (previous: Extract<Deployment, { kind: "deploying" }>["previous"]) => {
     const deployment = known({ kind: "deploying", version, previous });
+    const flow = groupFlow({
+      ...base,
+      stops: [{ ...production(deployment), id: "stage-1", tier: "stage" }],
+    });
+    const chip = applicationPlaceFacts({
+      flow,
+      itemOf: () => undefined,
+      nameOf: (stop) => stop.name,
+      deploymentOf: () => deployment,
+      releases: undefined,
+      releaseFailed: false,
+      untold: [],
+    }).stages!;
     const verdict = stopVerdict({
+      place: placeWords(chip),
       tier: "stage",
       view: stopView({ deployment, row: undefined, nowMs: 0 }),
-      releasing: undefined,
       failed: [],
       waiting: 0,
       waitingAtLeast: false,
     } as unknown as Parameters<typeof stopVerdict>[0]);
-    const stop = groupFlow({
-      ...base,
-      stops: [{ ...production(deployment), id: "stage-1", tier: "stage" }],
-    }).stages[0];
+    const stop = flow.stages[0];
     return [stop?.beingMade !== undefined, verdict.settingUp === true];
   };
   expect(said({ kind: "running", version, activatedAt: null })).toEqual([false, false]);
   expect(said({ kind: "none" })).toEqual([true, true]);
 });
 
-// witness: packages/client-runtime/src/zerops/groupFlow.ts | if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop; → if (input.projectStatus === "STOPPED") return stop;
-it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, except while a deploy runs there or its project is stopped, which are said first; breaks: a Stage reads as missing a value while the merge that brings it still deploys", () => {
+// witness: packages/client-runtime/src/zerops/groupFlow.ts | if (input.projectStatus === "STOPPED") return stop; → if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop;
+it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, also while a merge deploys, except during creation or while stopped; breaks: the missing value disappears during deployment", () => {
   const version = {
     name: undefined,
     commit: undefined,
@@ -118,13 +129,31 @@ it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, excep
     groupFlow({
       ...base,
       stops: [{ ...production(deployment), id: "stage-1", tier: "stage", row, ...more }],
-    }).stages[0]?.lacks;
+    });
   const runs = known({ kind: "running", version, activatedAt: null });
-  expect(stage(runs)).toEqual(lacks);
-  expect(stage(runs, { projectStatus: "STOPPED" })).toBeUndefined();
+  expect(stage(runs).stages[0]?.lacks).toEqual(lacks);
+  expect(stage(runs, { projectStatus: "STOPPED" }).stages[0]?.lacks).toBeUndefined();
   // It ran before, so it is not one still being made.
   const previous = { kind: "running", version, activatedAt: null } as const;
-  expect(stage(known({ kind: "deploying", version, previous }))).toBeUndefined();
+  const deployment = known({ kind: "deploying", version, previous });
+  const flow = stage(deployment);
+  expect(flow.stages[0]?.lacks).toEqual(lacks);
+  const chip = applicationPlaceFacts({
+    flow,
+    itemOf: () => undefined,
+    nameOf: () => "Stage",
+    deploymentOf: () => deployment,
+    releases: undefined,
+    releaseFailed: false,
+    untold: [],
+  }).stages!;
+  expect(placeWords(chip)).toMatchObject({
+    state: { word: "Deploying", moving: true },
+    second: "Stage is missing SMTP_KEY, read by web",
+  });
+  expect(
+    stage(known({ kind: "deploying", version, previous: null })).stages[0]?.lacks,
+  ).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | entry.service.serviceId === serviceId → entry.hostname === service
@@ -190,4 +219,59 @@ it("ZV-STOP-MOVED: A place another organization has now says no failed read and 
     undefined,
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | : `${runs} keeps running; nothing new can be deployed here.`; → : "Nothing can be deployed here.";
+it("ZV-KEY-PAGE: A place without a working deploy key says what stopped and that what it runs keeps running, then offers the renewal to who may and names who can to anyone else; breaks: a refused key reads as an outage, or leads nowhere", () => {
+  const says = (runs: string | undefined, mayRenew: boolean) => {
+    const { detail, verb } = stopVerdict({
+      place: {
+        chip: { state: "invalid-key" },
+        state: { word: "Deploy key refused", moving: false, tone: "danger" },
+        second: undefined,
+      },
+      tier: "stage",
+      view: { version: runs === undefined ? undefined : { label: runs } },
+      keyGap: { kind: "invalid", project: "shop-stage", mayRenew },
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    return [detail, verb?.kind];
+  };
+  const who = "Someone with more than Read access to the shop-stage project in Platform renews it.";
+  expect(says("v0.1.3", true)).toEqual([
+    "v0.1.3 keeps running; nothing new can be deployed here.",
+    "renew-key",
+  ]);
+  expect(says("v0.1.3", false)).toEqual([
+    `v0.1.3 keeps running; nothing new can be deployed here. ${who}`,
+    undefined,
+  ]);
+  expect(says(undefined, true)).toEqual(["Nothing can be deployed here.", "renew-key"]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | chip.git === undefined && (chip.state === "down" || chip.state === "stopped") → chip.git === undefined && chip.state === "never"
+it("ZV-KEY-BESIDE: A place that is down or stopped also says that its deploy key was refused or is missing and offers the renewal to who may; breaks: a place down with a refused key is brought back, and the next deploy fails on the key nobody named", () => {
+  const says = (state: string, kind?: string, mayRenew = true) => {
+    const { key, verb } = stopVerdict({
+      place: {
+        chip: { state },
+        state: { word: "Down", moving: false, tone: "danger" },
+        second: undefined,
+      },
+      tier: "stage",
+      view: { version: { label: "v0.1.3" } },
+      keyGap: kind === undefined ? undefined : { kind, project: "shop-stage", mayRenew },
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    return [key, verb?.kind];
+  };
+  const refused = "Its deploy key was refused: nothing new can be deployed here.";
+  expect(says("down", "invalid")).toEqual([refused, "renew-key"]);
+  expect(says("stopped", "invalid", false)).toEqual([
+    `${refused} Someone with more than Read access to the shop-stage project in Platform renews it.`,
+    undefined,
+  ]);
+  expect(says("stopped", "missing")).toEqual([
+    "Its deploy key is missing: nothing new can be deployed here.",
+    "renew-key",
+  ]);
+  expect(says("down")).toEqual([undefined, undefined]);
 });

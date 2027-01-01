@@ -1,6 +1,7 @@
+import { chipWords } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import type { PlaceLine } from "./projects/projectCard.logic";
+import { placeLineStatus, type PlaceLine } from "./projects/projectCard.logic";
 import { placeLineView } from "./system/PlaceLine.logic";
 
 // witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts |   const [first, ...rest] = line.words.filter((word) => !said.has(word.toLowerCase())); →   const [first, ...rest] = line.words;
@@ -117,4 +118,12 @@ it("MN-BYHANDLINE: A Stage that runs a version put there by hand says that alone
     },
   });
   expect([view.addressLine, view.facts]).toEqual([["Stage"], [byHand]]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | chip.label === "prod" ? "Live" : "Running" → "Running"
+it("MN-PLACE-LIVE: The menu calls a healthy Production Live and a healthy Stage Running", () => {
+  const prod = { label: "prod", state: "ok" } as const;
+  expect(chipWords(prod)).toContain("Live");
+  expect(placeLineStatus(prod, "Production").words).toEqual(["Live"]);
+  expect(chipWords({ label: "stage", state: "ok" })).toContain("Running");
 });

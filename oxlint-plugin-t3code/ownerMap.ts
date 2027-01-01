@@ -1446,6 +1446,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${PROJECTIONS}/place/placeLine.ts`, `${WEB}/zerops/applicationFlow.ts`],
     answer: [
       "chipWords",
+      "placeWords",
       "PlaceLineRead",
       "PlaceLineFacts",
       "ProductionChip",

@@ -1,7 +1,11 @@
-import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
+import { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
+import { HqNavigationJob, HqNavigationServiceJobs } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { deployAnswerFollowing, deployAnswerSaid } from "./hq/deployAnswer.ts";
+import { jobOf } from "./flow/stopDetail.ts";
+import { releaseFailedJob } from "./flow/wayOut.ts";
+import { deployAnswerFollowing, deployAnswerSaid, deployFollowText } from "./hq/deployAnswer.ts";
 import { followHandedOver, keepHandedOver, updateSaid } from "./hq/deployHandover.logic.ts";
 import type { HqJob } from "./hq/environments.ts";
 
@@ -275,4 +279,95 @@ it("ZV-UPDATESAID: A Stage's Update says it waits, why, and what HQ left out of 
       `planned, left out, another Stage's Update since | ${LEFT_OUT}`,
     ].join("\n"),
   );
+});
+
+const verdict = {
+  says: {
+    word: "failed",
+    label: "Deploy failed",
+    line: "The service did not become ready.",
+    tone: "danger",
+    moving: false,
+    since: null,
+    seen: null,
+  },
+  turn: "author",
+  may: [{ act: "ask-to-fix" }, { act: "open-log" }, { act: "run-again" }],
+} as const;
+const endedJob = {
+  ...released,
+  requestedBy: null,
+  supersededBy: null,
+  state: "failed",
+  ...verdict,
+} as const;
+
+// witness: packages/client-runtime/src/zerops/hq/deployAnswer.ts | outcome.says?.line || undefined → outcome.reason || undefined
+it("ZV-ANSWER-SAYS: The answer, service, brief and release step say the same thing about a readiness failure.", () => {
+  const immediate = Schema.decodeUnknownSync(HqDeployAnswer)({
+    ...answer,
+    jobs: [{ ...answer.jobs[0], ...verdict, state: "failed" }],
+  });
+  const full = Schema.decodeUnknownSync(HqNavigationJob)(endedJob);
+  const brief = Schema.decodeUnknownSync(HqNavigationServiceJobs)({
+    service: "api",
+    latest: endedJob,
+    live: null,
+  });
+  const said = deployAnswerSaid(immediate).environments[0]!.jobs[0]!;
+  expect(said.standing).toBe(verdict.says.line);
+  expect(said.line).toBe(verdict.says.line);
+  expect(said.text).toContain(verdict.says.line);
+  for (const job of [full, brief.latest, releaseFailedJob([full])]) {
+    expect(job?.id).toBe(said.jobId);
+    expect(jobOf(job, () => "")?.line).toBe(said.line);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/deployHandover.logic.ts | ...deployVerdictOf(job), → ...{},
+it("ZV-FOLLOW-SAYS: After handover the current job replaces the whole verdict even when the next HQ sends none.", () => {
+  const handed = followHandedOver(
+    HANDED,
+    { cause: "release", ref: "v1" },
+    [{ name: "production", jobs: [endedJob] }],
+    undefined,
+  );
+  expect(handed.jobs[0]).toMatchObject(verdict);
+  const current = {
+    ...released,
+    says: { ...verdict.says, line: "Checking the build." },
+    turn: "hq",
+    may: [],
+  };
+  const followed = deployAnswerFollowing(handed, new Map([["7", current]]));
+  expect(followed.jobs[0]).toMatchObject({ says: current.says, turn: "hq", may: [] });
+  const older = deployAnswerFollowing(followed, new Map([["7", released]]));
+  expect(older.jobs[0]?.may).toBeUndefined();
+  expect(deployAnswerSaid(older).environments[0]?.jobs[0]?.standing).toBe("building");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/deployEnd.ts | job.turn?.trim() → true
+it("ZV-ANSWER-OLDER: Old HQ keeps its fallback, a new word keeps its line and partial verdicts grant nothing.", () => {
+  expect(deployAnswerSaid(answer).environments[0]?.jobs[0]?.standing).toBe("building");
+  const says = { ...verdict.says, word: "later", line: "Check the service." };
+  const read = (fields: object) =>
+    Schema.decodeUnknownSync(HqNavigationJob)({
+      ...released,
+      requestedBy: null,
+      supersededBy: null,
+      state: "unresolved",
+      ...fields,
+    });
+  expect(deployFollowText(read({ says, turn: "future", may: [{ act: "future" }] }))).toBe(
+    says.line,
+  );
+  for (const fields of [
+    { says, turn: "future", may: [{ act: "future" }] },
+    { says, may: [{ act: "run-again" }] },
+    { turn: "person", may: [{ act: "run-again" }] },
+    { says: { word: "later" }, turn: "person", may: [{ act: "run-again" }] },
+    { says, turn: "person" },
+  ]) {
+    expect(jobOf(read(fields), () => "")?.redeploy).toBeUndefined();
+  }
 });

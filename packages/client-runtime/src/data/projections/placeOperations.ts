@@ -11,8 +11,10 @@
 import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 import type { HqOperation, HqPlaceOperation } from "../../zerops/hq/client.ts";
+import { environmentKeyed } from "../../zerops/deployToken.ts";
 import { PROJECT_BEING_DELETED } from "../../zerops/stopComing.ts";
 import {
+  knownAppDeploys,
   knownAppReleases,
   knownStructure,
   type HqAppReleasesValue,
@@ -98,15 +100,49 @@ export function appBeingDeleted(app: PlaceOperationsOf | undefined): boolean {
 
 const HELD: HqDecision = { allow: false, code: "app_deletion", reason: PROJECT_BEING_DELETED };
 
+const KEYLESS = {
+  missing: {
+    allow: false,
+    code: "production_key",
+    reason: "Mate has no deploy key for Production. Renew the key on Production's page.",
+  },
+  refused: {
+    allow: false,
+    code: "production_key",
+    reason: "Zerops refused Production's deploy key. Renew the key on Production's page.",
+  },
+} satisfies Record<string, HqDecision>;
+
+/** Whether an offer waits for Production's deploy key alone (`releasesNow`). */
+export const waitsForKey = (gate: HqDecision): boolean =>
+  !gate.allow && gate.code === "production_key";
+
+/** Why nothing deploys to Production in Zerops: its deploy key is missing or refused. */
+function productionKeyless(read: ProjectionReads, appId: string): HqDecision | undefined {
+  const production = knownAppDeploys(read, appId)?.environments?.find(
+    ({ tier, target }) => tier === "production" && target.kind === "zerops",
+  );
+  if (production === undefined || !("keyHeld" in production) || environmentKeyed(production))
+    return undefined;
+  return production.keyInvalid ? KEYLESS.refused : KEYLESS.missing;
+}
+
 /**
  * What the application offers to release now. HQ keeps the offer open while it deletes the
- * application and refuses the press (`operation_in_flight`), so the offer closes here for every
- * reader.
+ * application and refuses the press (`operation_in_flight`), and while it holds no key that
+ * deploys to Production, so the offer closes here for every reader. A Stage's key holds no
+ * release: what stands on that Stage goes out by Production's own.
  */
 export function releasesNow(read: ProjectionReads, appId: string): HqAppReleasesValue | undefined {
   const releases = knownAppReleases(read, appId);
-  if (releases === undefined || !appBeingDeleted(knownStructure(read, appId))) return releases;
+  if (releases === undefined) return undefined;
   const { releaseOffer: offer, putLive } = releases;
+  if (!appBeingDeleted(knownStructure(read, appId))) {
+    const keyless = offer?.gate.allow === true ? productionKeyless(read, appId) : undefined;
+    return offer == null || keyless === undefined
+      ? releases
+      : { ...releases, releaseOffer: { ...offer, gate: keyless, mayRequest: false } };
+  }
   return {
     ...releases,
     releaseOffer: offer == null ? offer : { ...offer, gate: HELD, mayRequest: false },

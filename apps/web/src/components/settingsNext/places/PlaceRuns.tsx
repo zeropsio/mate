@@ -29,7 +29,7 @@ import { useGitLinkProps } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { FaceStack } from "~/components/zerops/place/ReleaseSummary";
 import { changesWords } from "~/components/zerops/place/releaseSummary.logic";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
-import { nextReleaseView } from "~/components/zerops/system";
+import { failureSpeaks, nextReleaseView } from "~/components/zerops/system";
 import { ChangeAge } from "~/components/zerops/system/ChangeFacts";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { RELEASE_ROW_WORDS } from "~/components/zerops/ZeropsReleaseRows";
@@ -229,14 +229,17 @@ export function NextReleaseRow({
   const phone = useIsMobile();
   const counted = count === undefined ? undefined : changesWords(count);
   const view =
-    !release.offered && !release.releasing ? undefined : nextReleaseView({ release, ready });
+    !release.offered && !release.releasing && !failureSpeaks(release)
+      ? undefined
+      : nextReleaseView({ release, ready });
   if (view?.kind === "none") return null;
   // On its way, its row says what goes live (or where Production rolls back to), and its clock.
   const title =
     view?.kind === "releasing" ? view.title : (release.tag ?? LINK_WORDS.release(undefined));
   const what: ReactNode =
     view === undefined ? (
-      said([counted, release.reason, creates])
+      // Its key's trouble is said above it on this page, with what mends it.
+      said([counted, release.keyless ? undefined : release.reason, creates])
     ) : view.kind === "releasing" ? (
       later
     ) : view.kind === "failed" ? (

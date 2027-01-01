@@ -21,6 +21,8 @@ export interface MergedGateRelease {
   readonly known: boolean;
   readonly offered: boolean;
   readonly refused: boolean;
+  /** It waits for Production's deploy key alone (`projectRelease.keyless`). */
+  readonly keyless?: true;
   /** The reader may release here at all, whatever the next release waits for (`projectRelease.mayRelease`). */
   readonly mayRelease: boolean;
   /** HQ still reads what the next release carries (`projectRelease.reading`). */
@@ -272,7 +274,11 @@ export function mergedGateOf(
   if (release.hidden) return { g: "hidden", count };
   // HQ's Work opens the gate to a reader who may release while its offer still refuses them: the
   // offer is from before the merge the Work counts, and the next one says what waits.
-  const behind = release.mayRelease && release.refused && work?.release.gate === "open";
+  const behind =
+    release.mayRelease &&
+    release.refused &&
+    release.keyless !== true &&
+    work?.release.gate === "open";
   if (release.reading || behind) return { g: "reading", runs, yours: release.mayRelease };
   switch (work?.release.reason) {
     case "first-setup":
@@ -314,7 +320,8 @@ export function mergedGateOf(
       halves: release.halves,
       ...asks,
     };
-  if (work?.release.gate === "closed" && release.refused && release.says !== null) {
+  const closed = work?.release.gate === "closed" || release.keyless === true;
+  if (closed && release.refused && release.says !== null) {
     const says = release.says;
     return count === 0
       ? { g: "nothing", runs, says }

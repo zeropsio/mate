@@ -360,7 +360,7 @@ it("ZV601: A merged change names Stage only for a matching deploy to a Stage tha
   });
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE → SKIPPED_AFTER_FAILURE
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? (deployWhy(job) ?? null) : SKIPPED_AFTER_FAILURE → SKIPPED_AFTER_FAILURE
 it("ZV474: A skipped Stage deploy keeps its own reason unless HQ names a previous failure.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
@@ -372,7 +372,7 @@ it("ZV474: A skipped Stage deploy keeps its own reason unless HQ names a previou
   });
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE → job.reason
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? (deployWhy(job) ?? null) : SKIPPED_AFTER_FAILURE → job.reason
 it("ZV-SKIPPED-CLOCKLESS: A change's status says a skipped deploy's failure without HQ's UTC clock; breaks: a person reads another zone's time", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;

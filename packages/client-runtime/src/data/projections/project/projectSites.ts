@@ -8,6 +8,9 @@
  * change leaves that change's Stage deploys to the Work's line, and Production's failed release
  * where HQ says that release carries the Work (`sitesBesideWork`).
  *
+ * It reads the facts, never a place's one word: a place says its worst fact alone, so a refused
+ * deploy key there hides neither how the last release ended nor the change a Stage did not take.
+ *
  * @module data/projections/project/projectSites
  */
 import type { GitDelivery } from "../../../zerops/gitDelivery.ts";
@@ -51,7 +54,7 @@ import {
 } from "../place/placeLine.ts";
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
-import { stageServicesGone } from "../placedServices.ts";
+import { placedServicesGone } from "../placedServices.ts";
 import { placeCreations } from "../placeOperations.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";
@@ -80,6 +83,14 @@ export interface SitesLine {
         readonly coming: StopComing | undefined;
         /** A build or deploy of it runs now, as Zerops says (`runningWork`). */
         readonly building: boolean;
+        /** The platform marks a service of it failed. */
+        readonly down: boolean;
+        /** What the platform says of it lets its releases speak: it is not stopped, moved, checked or unread. */
+        readonly stands: boolean;
+        /** A release or a deploy of it is under way: how the one before ended is not said. */
+        readonly moves: boolean;
+        /** The version it runs, by name (`PlaceLineFacts.version`). */
+        readonly runs: string | undefined;
       }
     | undefined;
   readonly stages: ReadonlyArray<{
@@ -92,7 +103,7 @@ export interface SitesLine {
     readonly serves: boolean;
     /** It is still being made, and how far (`GroupFlowStop.beingMade`). */
     readonly made: StageMade | undefined;
-    /** The values it waits for, while that is what its chip says (`ProductionChip.lacks`). */
+    /** The values it waits for, whatever its place's one word says; none asked of one that is stopped. */
     readonly lacks?: StageLacks | undefined;
     /** Its name as its page heads it ("Stage 2"). */
     readonly title: string;
@@ -247,7 +258,8 @@ function placesTag(input: {
   const { production, stages } = input.line;
   const prodChip = input.lines.production;
   const git = prodChip?.git ?? input.lines.stages?.git;
-  if (prodChip?.state === "down") return tagOf("red", "Down", chipWords(prodChip), PRODUCTION);
+  if (prodChip !== undefined && production?.down === true)
+    return tagOf("red", "Down", chipWords({ ...prodChip, state: "down" }), PRODUCTION);
   if (production?.coming?.kind === "failed") {
     const fact = sentenceOf("Production didn’t come up", production.coming.reason);
     return tagOf("amber", "Didn’t come up", fact, PRODUCTION);
@@ -267,12 +279,19 @@ function placesTag(input: {
     const fact = sentenceOf(`${stage.word} didn’t come up`, stage.coming.reason);
     return tagOf("amber", "Didn’t come up", fact, stageKey(stage.word));
   }
-  if (!input.leaveRelease && prodChip?.git === undefined && prodChip?.state === "failed") {
-    const standing = productionStanding({ chip: prodChip });
+  const ended =
+    production?.stands === true && !production.moves ? input.lines.releaseEnded : undefined;
+  if (!input.leaveRelease && prodChip?.git === undefined && ended !== undefined) {
+    const standing = productionStanding({
+      chip: {
+        state: "failed",
+        ...(ended === "not-known" ? { releaseUnknown: true as const } : {}),
+      },
+    });
     const words =
-      prodChip.version === undefined
+      production?.runs === undefined
         ? standing.text
-        : `${standing.text} · still runs ${prodChip.version}`;
+        : `${standing.text} · still runs ${production.runs}`;
     return {
       ...tagOf("amber", standing.label ?? PRODUCTION_FAILED, words, PRODUCTION),
       failedRelease: true,
@@ -290,7 +309,7 @@ function placesTag(input: {
       ? tagOf("amber", "Push needs attention", git.line, section)
       : undefined;
   }
-  if (prodChip?.state === "releasing") {
+  if (prodChip?.state === "releasing" && production?.stands === true) {
     const standing = productionStanding({ chip: prodChip });
     const word =
       prodChip.next === undefined ? "Deploying" : (standing.label ?? PRODUCTION_RELEASING);
@@ -389,7 +408,7 @@ export function applicationSites(input: {
   readonly buildingOf: (stopId: string) => boolean;
   /** HQ's jobs on a Stage, its pushes among them, by its stop's id. */
   readonly jobsOf: (stopId: string) => HqDeliveryEnvironment["jobs"] | undefined;
-  /** A Stage's services Zerops answers are gone (`stageServicesGone`). */
+  /** A Stage's services Zerops answers are gone (`placedServicesGone`). */
   readonly goneOf?: ((stopId: string) => ReadonlyArray<string> | undefined) | undefined;
   /** The setups HQ runs on the application, each place's own (`projectSetup`). */
   readonly setup: ReadonlyArray<HqOperation>;
@@ -414,6 +433,7 @@ export function applicationSites(input: {
   const stages = flow.stages.map((stop) => ({ stop, name: placeOf(stop)?.name ?? stop.name }));
   const wordOf = (name: string) => (stages.length > 1 ? environmentTitle("stage", name) : "Stage");
   const productionStop = "stop" in flow.production ? flow.production.stop : undefined;
+  const productionServing = productionStop && placeOf(productionStop)?.serving;
   const line: SitesLine = {
     production:
       flow.production.kind === "absent" || flow.production.kind === "outside"
@@ -426,6 +446,12 @@ export function applicationSites(input: {
                 ? undefined
                 : listedStopComing("production", listedOf(productionStop)),
             building: productionStop !== undefined && input.buildingOf(productionStop.id),
+            down: productionStop?.git === undefined && productionServing === "down",
+            stands:
+              flow.production.kind !== "checking" &&
+              (productionServing === undefined || productionServing === "serving"),
+            moves: flow.production.kind === "releasing" || flow.production.kind === "deploying",
+            runs: productionStop === undefined ? undefined : placeOf(productionStop)?.version,
           },
     stages: stages.map(({ stop, name }) => ({
       projectId: stop.id,
@@ -434,7 +460,7 @@ export function applicationSites(input: {
       coming: stop.git === undefined ? listedStopComing("stage", listedOf(stop)) : undefined,
       serves: stopServes(listedOf(stop)),
       made: stop.beingMade,
-      lacks: placeOf(stop)?.chip?.lacks,
+      lacks: placeOf(stop)?.serving === "stopped" ? undefined : stop.lacks,
       title: environmentTitle("stage", name),
     })),
   };
@@ -527,7 +553,7 @@ export function sitesOfApplication(
   const { flow, projectOf, itemOf, line } = applicationPlaceRead(read, key);
   const environments =
     read.derived(projectFlow, { orgId, appId, hqAddress, viewer })?.stageEnvironments ?? [];
-  const gone = read.derived(stageServicesGone, { orgId, appId });
+  const gone = read.derived(placedServicesGone, { orgId, appId });
   const app = read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId);
   return applicationSites({
     flow,

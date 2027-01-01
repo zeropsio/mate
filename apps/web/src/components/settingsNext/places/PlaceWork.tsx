@@ -14,7 +14,7 @@ import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTabl
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
-import { hqNavigation } from "@t3tools/client-runtime/data";
+import { hqNavigation, placeWords } from "@t3tools/client-runtime/data";
 import {
   type FlowPullRequest,
   flowStandingLine,
@@ -26,7 +26,6 @@ import {
   mergedChangesHere,
   releaseMoment,
   rollBackTags,
-  sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import {
   notInZerops,
@@ -87,7 +86,7 @@ import {
   placeHeaderLine,
   stageNextTitle,
 } from "~/components/zerops/place/placePage.logic";
-import { readyOfFlow, RunningNow } from "~/components/zerops/system";
+import { failureSpeaks, readyOfFlow, RunningNow } from "~/components/zerops/system";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import {
   placeUnderWay,
@@ -109,11 +108,7 @@ import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryCon
 import { useProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import { useOpenReview } from "~/zerops/review";
-import {
-  useEnvironmentDeployHeld,
-  useEnvironmentDeployOffer,
-  useKeepDeployKeyOffer,
-} from "~/zerops/useChangeOffers";
+import { useEnvironmentDeployHeld, useEnvironmentDeployOffer } from "~/zerops/useChangeOffers";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -401,7 +396,6 @@ function usePlaceWork({
   const mayRunAgain = useEnvironmentDeployOffer()(projectId);
   // A production's, where the project limits who merges: held, saying who releases.
   const runAgainHeld = useEnvironmentDeployHeld()(projectId);
-  const mayKeepKey = useKeepDeployKeyOffer();
   // The place's deploy key, renewed from its own sentence: the release sheet's verb, here.
   const renewKey = useDeployKeyRenewal(
     declared === undefined ? undefined : { appId: groupId, projectId, name: declared.environment },
@@ -469,13 +463,19 @@ function usePlaceWork({
     declared === undefined
       ? undefined
       : withRenewal(
-          stopKeyGap({ ...declared, mayKeep: mayKeepKey(projectId), project: stop.name }),
+          stopKeyGap({ ...declared, project: stop.name }),
           renewKey.onRenew !== undefined,
         );
+  const chip =
+    application.lines.places[stop.id]?.chip ??
+    ({
+      label: production ? "prod" : "stage",
+      state: "unverified",
+    } as const);
   const verdict = stopVerdict({
+    place: placeWords(chip, environmentTitle(stop.tier, stop.name)),
     tier: stop.tier,
     view,
-    releasing: releasingTag,
     failed: failedDeploys.map((entry) => ({ ...entry, mayRunAgain })),
     waiting: notLive.count,
     waitingAtLeast: notLive.atLeast,
@@ -488,11 +488,8 @@ function usePlaceWork({
       view.activatedAt === null
         ? undefined
         : agoWords(view.activatedAt, nowMs, { style: "compact" }),
-    atMainHead: stage && sameCommit(view.version?.sha, mainHead),
     keyGap,
     firstDeploy,
-    birth: stop.birth,
-    lacks: stop.lacks,
     notCreated,
   });
   // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).
@@ -561,11 +558,10 @@ function usePlaceWork({
       key: {
         keyHeld: declared?.keyHeld ?? true,
         keyInvalid: declared?.keyInvalid ?? false,
-        mayKeep: mayKeepKey(projectId),
       },
       mayRenewKey: renewKey.onRenew !== undefined,
       problems: appProblems,
-      job: redeploys?.[0]?.after,
+      job: failedDeploys[0]?.job,
       again,
       mayRunAgain,
       runAgainHeld,
@@ -600,9 +596,7 @@ function usePlaceWork({
       tier: stop.tier,
       name: stop.name,
       projectId,
-      view,
-      releasing,
-      failed: failedDeploys.length > 0,
+      chip,
     });
   const onRollBack = (tag: string, from: HTMLElement) => {
     openReview({ kind: "rollback", groupId, tag }, { from });
@@ -631,6 +625,7 @@ function usePlaceWork({
       : verdict;
   const verdictShown =
     down ||
+    verdict.key !== undefined ||
     reviewNext ||
     making ||
     verdict.tone === "failed" ||
@@ -669,7 +664,7 @@ function usePlaceWork({
           {`Ask ${fixer.name} to fix it`}
         </Button>
       )}
-      {!down &&
+      {(verb?.kind === "renew-key" || !down) &&
       wayOutPress("renew-key") !== undefined &&
       renewKey.onRenew !== undefined &&
       renewing?.kind !== "renewed" ? (
@@ -699,12 +694,13 @@ function usePlaceWork({
     </>
   );
   const notes = [
+    renewing?.kind === "renewed" ? undefined : verdict.key,
     down || verdict.why === undefined ? undefined : verdict.why,
     down ? undefined : wayOut.heldBy,
   ].filter((note) => note !== undefined);
   const refusals = [
     runAgain?.refused ?? undefined,
-    down || renewing?.kind !== "failed" ? undefined : renewing.words,
+    renewing?.kind !== "failed" ? undefined : renewing.words,
   ].filter((refusal) => refusal !== undefined);
   const failedLog = codeServices?.find(
     (row) => row.failed !== undefined && row.deployLog !== undefined,
@@ -771,6 +767,7 @@ function usePlaceWork({
   const nextShown = production
     ? release.offered ||
       release.releasing ||
+      failureSpeaks(release) ||
       nextChanges.length > 0 ||
       (waitingCommits?.length ?? 0) > 0
     : reviewed.length > 0;

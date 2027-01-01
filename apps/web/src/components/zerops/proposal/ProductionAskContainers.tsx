@@ -34,7 +34,7 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
-import { releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
+import { releaseAskSays, releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
@@ -112,8 +112,10 @@ export function ReleaseOfferAsk({
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
   const work = useAppWork(reading ? (groupId ?? null) : null);
-  const offered = useProjectRelease(reading ? (groupId ?? "") : "").offered;
+  const next = useProjectRelease(reading ? (groupId ?? "") : "");
+  const { offered } = next;
   const release = work.answer?.release;
+  const says = releaseAskSays(next, release?.gate === "open");
   const carried = releaseOfferRows(work, flow) ?? [];
   const openReview = useOpenReview();
   const live = productionRelease(flow);
@@ -129,11 +131,11 @@ export function ReleaseOfferAsk({
             head: offer.groupHead,
             suggestion: release?.tag ?? "",
             // Work unread: the gate is not known, so the card offers nothing yet.
-            gate: work.answer === undefined ? undefined : { allowed: release?.gate === "open" },
+            gate: work.answer === undefined ? undefined : says.gate,
             permission:
               ask.notTheirs !== undefined
                 ? { allowed: false, reason: ask.notTheirs }
-                : { allowed: offered },
+                : says.permission,
             // Production's rollout, as the card's steps and the app bar read it; never a second source.
             inFlight: offer.inFlight,
             git: offer.git !== undefined,

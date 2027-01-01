@@ -227,10 +227,7 @@ export interface GroupFlowStop {
    * until it runs. `undefined` for one that runs, failed, or is no Stage.
    */
   readonly beingMade?: StageMade;
-  /**
-   * The values a Stage waits for: said ahead of what runs there. `undefined` while a deploy runs,
-   * it is still being made or its project is stopped, which are said first.
-   */
+  /** The values a Stage waits for, including while a merge deploys. */
   readonly lacks?: StageLacks;
 }
 
@@ -426,7 +423,7 @@ function withBeingMade(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlo
 function withLacks(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlowStop {
   const lacks = input.row?.lacks;
   if (lacks === undefined || stop.beingMade !== undefined) return stop;
-  if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop;
+  if (input.projectStatus === "STOPPED") return stop;
   return { ...stop, lacks };
 }
 

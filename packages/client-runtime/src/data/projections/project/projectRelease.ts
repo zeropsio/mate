@@ -17,7 +17,7 @@ import {
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { placeCreations, productionMoved, releasesNow } from "../placeOperations.ts";
+import { placeCreations, productionMoved, releasesNow, waitsForKey } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { projectServices } from "../services.ts";
 import {
@@ -39,6 +39,8 @@ export interface ProjectReleaseRead {
   readonly offered: boolean;
   /** HQ's gate is closed for the reader: the release is not theirs to make now. */
   readonly refused: boolean;
+  /** It waits for Production's deploy key alone, which nobody's release can go without. */
+  readonly keyless?: true;
   /** The reader may release here at all (HQ's `releaser`), whatever the next release waits for. */
   readonly mayRelease: boolean;
   /** HQ still reads what the next release carries (its gate's `pending`). */
@@ -221,6 +223,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
+    ...(waitsForKey(offer.gate) ? { keyless: true as const } : {}),
     mayRelease: offer.releaser.allow,
     reading: !offer.gate.allow && offer.gate.code === "pending",
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",

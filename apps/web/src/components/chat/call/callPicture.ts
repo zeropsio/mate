@@ -8,12 +8,11 @@ import type {
   ChangeCardRead,
 } from "@t3tools/client-runtime/data/projections/changeCardOf";
 import type { ComputersView } from "@t3tools/client-runtime/zerops/computers";
-import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { RELEASE_STATUS_UNKNOWN } from "@t3tools/client-runtime/zerops";
+import { placeWords } from "@t3tools/client-runtime/data";
 import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
 
-import { placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import type { ReviewTarget } from "~/zerops/review";
@@ -260,27 +259,24 @@ function cardLine(card: ChangeCardRead, at: number, reads: PictureFor, whose: bo
   return numbered ? line : line.replace(/\s*#\d+/gu, "");
 }
 
-const placeWord = (label: ProductionChip["label"], state: ProductionChip["state"], work?: string) =>
-  state === "moving" ? (work ?? "Unknown") : placeStateWord(label, state);
-
 function placesLine(
   { production, stages }: NonNullable<PictureNow["places"]>,
   words: (typeof WORDS)["cs" | "en"],
 ): string {
   const told = [
-    ...(stages === undefined || stages.git !== undefined
+    ...(stages === undefined
       ? []
-      : (stages.stages ?? [{ name: "Stage", state: stages.state }]).map(
-          ({ name, state }) =>
-            `${oneLine(name, NAME_CHARS)}: ${placeWord("stage", state, stages.work)}`,
-        )),
-    ...(production === undefined || production.git !== undefined
+      : (stages.stages ?? [{ ...stages, name: "Stage" }]).map((stage) => {
+          const { state, second } = placeWords(stage, stage.name);
+          return `${oneLine(stage.name, NAME_CHARS)}: ${state.word}${second === undefined ? "" : `. ${second}`}`;
+        })),
+    ...(production === undefined
       ? []
       : [
           [
-            `Production: ${production.releaseUnknown === true ? RELEASE_STATUS_UNKNOWN : placeWord(production.label, production.state, production.work)}`,
+            `Production: ${placeWords(production).state.word}`,
             production.next,
-            production.version === undefined
+            production.git !== undefined || production.version === undefined
               ? undefined
               : production.state === "stopped" || production.state === "down"
                 ? production.version

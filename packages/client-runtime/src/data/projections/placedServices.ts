@@ -35,13 +35,13 @@ export function activeVersionOf(
   return { id: runs.activeId, name: runs.name ?? undefined };
 }
 
-/** The services HQ deployed to a Stage that its Zerops project, read whole and live, no longer has. */
+/** The services HQ deployed to a place that its Zerops project, read whole and live, no longer has. */
 function goneServices(
   read: ProjectionReads,
   orgId: string,
-  { tier, target, jobs }: Pick<HqDeliveryEnvironment, "tier" | "target" | "jobs">,
+  { target, jobs }: Pick<HqDeliveryEnvironment, "target" | "jobs">,
 ): ReadonlyArray<string> {
-  if (tier !== "stage" || target.kind !== "zerops") return [];
+  if (target.kind !== "zerops") return [];
   const { services, live } = read.derived(projectServices, { orgId, projectId: target.projectId });
   if (services === undefined || live !== true) return [];
   const deployed = jobs.flatMap((job) =>
@@ -52,12 +52,12 @@ function goneServices(
   );
 }
 
-/** Each Stage's removed services (`goneServices`), by its environment; a Stage with none is absent. */
-export const stageServicesGone: Projection<
+/** Each place's removed services (`goneServices`), by its environment; a place with none is absent. */
+export const placedServicesGone: Projection<
   { readonly orgId: string; readonly appId: string },
   Readonly<Record<string, ReadonlyArray<string>>>
 > = {
-  name: "stageServicesGone",
+  name: "placedServicesGone",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, key) =>
     Object.fromEntries(

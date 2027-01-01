@@ -19,9 +19,8 @@ import {
   type GroupFlowMate,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
-import { missingValues, stageLacksState } from "@t3tools/client-runtime/zerops/stageLacks";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import { placeWords, stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
   placeStandingLine,
@@ -31,6 +30,7 @@ import {
 
 import type {
   PlaceLineRead,
+  ProductionChip,
   AppAddress,
   PlaceVersionLine,
 } from "@t3tools/client-runtime/data/projections/place";
@@ -38,7 +38,6 @@ import type { MateRowAskLine, MateRowReply, MateRowSecond } from "../SidebarMate
 import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { placeStateWord } from "../SidebarProductionChip.logic";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
@@ -67,8 +66,11 @@ export interface PlaceLine {
   /** What its row calls it: a stage by its own name, production "prod", as the menu's road does. */
   readonly name: string;
   readonly dot: PlaceDot;
+  /** Its chip's state, where the shared place line answers it: what its row offers goes by it. */
+  readonly state?: ProductionChip["state"] | undefined;
   /** Said one after the other, `·` between. */
   readonly words: ReadonlyArray<string>;
+  readonly second?: string | undefined;
   /** Something is wrong there or on its way: its panel says what, and what to do. */
   readonly trouble: boolean;
   /** Its public addresses, one per service it serves, opened beside the page; none where none. */
@@ -119,13 +121,6 @@ export function stageMakingLine(
   };
 }
 
-/**
- * A Stage HQ still sets up while its birth has ended and its first deploy has not started: that
- * Stage's own creation (`stageMaking`, `going`) still runs, and the Stage has no
- * deploy yet — its key held or its deploy awaited. It stays Being created at the deploy's step, never
- * "awaits a deploy key" for those seconds (walk of 12-20: frames flipped Being created 2 of 4 ->
- * Not deployed yet, Stage awaits a deploy key -> Being created 3 of 4).
- */
 export function setupHolds(
   stop: {
     readonly firstDeploy?: { readonly kind: string } | undefined;
@@ -143,6 +138,43 @@ export function setupHolds(
   return going ? { at: 2 } : undefined;
 }
 
+export function placeLineStatus(chip: ProductionChip, name: string) {
+  const { state, second } = placeWords(chip, name);
+  const dot: PlaceDot =
+    chip.state === "down"
+      ? "down"
+      : state.tone === "danger"
+        ? "failed"
+        : state.tone === "warning"
+          ? "lacking"
+          : state.tone === "info"
+            ? "releasing"
+            : state.tone === "success"
+              ? "running"
+              : chip.state === "empty" || chip.state === "stopped"
+                ? "none"
+                : "unknown";
+  return {
+    dot,
+    state: chip.state,
+    words:
+      second === undefined || (chip.state === "releasing" && chip.lacks !== undefined)
+        ? [state.word]
+        : [state.word, second],
+    second: chip.state === "releasing" && chip.lacks !== undefined ? second : undefined,
+    trouble: dot === "failed" || dot === "down",
+    byHand: chip.state === "changed" ? second : undefined,
+  };
+}
+
+/** What a Stage HQ still sets up reads as between two of its steps, before anything runs on it. */
+const BRINGING_UP: ReadonlySet<ProductionChip["state"]> = new Set([
+  "creating",
+  "unverified",
+  "empty",
+  "missing-key",
+]);
+
 /** Project cards place the shared Stage words beside their existing dot and address door. */
 function stagePlaceLine(
   stop: GroupFlowStop,
@@ -154,21 +186,28 @@ function stagePlaceLine(
   const chip = facts?.chip;
   const pending = facts?.addressPending;
   const down = facts?.down ?? [];
-  const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
+  const base = {
+    projectId: stop.id,
+    kind: "stage" as const,
+    name: stop.name,
+    addresses: chip?.state === "hidden" ? [] : addresses,
+  };
   if (chip?.state === "moved-away")
     return {
       ...base,
       addresses: [],
       dot: "none",
+      state: chip.state,
       words: [MOVED_AWAY],
       trouble: false,
       nothingDeployed: true,
     };
   // Being made: it says so and how far, as its page does, from the press until it runs — never
   // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
-  const creation = read?.stageMaking?.[stop.id];
+  const target = read?.environmentInputs.find(({ id }) => id === stop.id)?.target;
+  const creation = target?.kind === "zerops" ? read?.stageMaking?.[target.projectId] : undefined;
   const making = stop.beingMade ?? setupHolds(stop, creation?.going === true);
-  if (making !== undefined && chip?.state !== "down")
+  if (making !== undefined && (chip === undefined || BRINGING_UP.has(chip.state)))
     return {
       ...base,
       dot: "releasing",
@@ -178,37 +217,42 @@ function stagePlaceLine(
       trouble: false,
       nothingDeployed: true,
     };
-  const lacks = chip?.lacks;
-  if (lacks !== undefined)
+  if (chip !== undefined && (chip.state !== "ok" || chip.git !== undefined)) {
+    const status = placeLineStatus(chip, environmentTitle("stage", stop.name));
+    if (chip.state === "down" && down.length > 0) status.words.push(`${listWords(down)} failed`);
     return {
       ...base,
-      dot: lacks.restarting ? "releasing" : "lacking",
-      words: lacks.restarting
-        ? [placeStateWord("stage", "restarting")]
-        : [stageLacksState(lacks), missingValues(lacks.missing)],
-      trouble: false,
+      ...status,
+      ...(chip.git === undefined ? {} : { git: chip.git }),
+      // A key gap says nothing of what runs: there the Stage itself says whether anything does.
+      nothingDeployed:
+        chip.state === "empty" || (keyGapOnLine(chip) && stop.state === "empty") ? true : undefined,
     };
+  }
   const { standing, state } = stageStanding(read, undefined, { stop, lines });
   const line = placeStandingLine(
     { kind: "stage", name: stop.name, addresses, standing },
     { kind: "board", canAdd: false },
   );
   const dot: PlaceDot =
-    state === "down"
-      ? "down"
-      : line?.tone === "failed"
-        ? "failed"
-        : line?.tone === "busy"
-          ? "releasing"
-          : state === "unknown" || state === "checking" || state === "git"
-            ? "unknown"
-            : state === "running"
-              ? "running"
-              : "none";
-  if (dot === "running" && addressComing({ addresses: stop.addresses.length, pending }))
-    return { ...base, dot: "unknown", words: ["Turning its address on…"], trouble: false };
+    chip !== undefined
+      ? placeLineStatus(chip, stop.name).dot
+      : state === "down"
+        ? "down"
+        : line?.tone === "failed"
+          ? "failed"
+          : line?.tone === "busy"
+            ? "releasing"
+            : state === "unknown" || state === "checking" || state === "git"
+              ? "unknown"
+              : state === "running"
+                ? "running"
+                : "none";
 
-  const words = line === undefined ? [] : [line.text];
+  const words = chip === undefined ? [] : [placeWords(chip).state.word];
+  if (line !== undefined && !words.includes(line.text)) words.push(line.text);
+  if (dot === "running" && addressComing({ addresses: stop.addresses.length, pending }))
+    words.push("Turning its address on…");
   if (dot === "running" && pending === false && stop.addresses.length === 0)
     words.push("No public address yet");
   if (dot === "down" && down.length > 0) words.push(`${listWords(down)} failed`);
@@ -216,12 +260,33 @@ function stagePlaceLine(
     ...base,
     ...(stop.git === undefined ? {} : { git: stop.git }),
     dot,
+    state: chip?.state,
     words,
     stageStanding: line,
     byHand: dot === "running" && standing?.kind === "by-hand" ? line?.text : undefined,
     trouble: dot === "failed" || dot === "down",
     nothingDeployed: stop.state === "empty" && stop.git === undefined ? true : undefined,
   };
+}
+
+/**
+ * Whether nothing was deployed to Production yet. Its chip says so where it is read; a key gap says
+ * nothing of what runs, so there the version it runs decides.
+ */
+function productionHoldsNothing(
+  chip: ProductionChip | undefined,
+  standing: ProductionStanding["kind"],
+  place: { readonly version?: string | undefined; readonly versionRead?: boolean } | undefined,
+): boolean {
+  if (chip === undefined) return standing === "none";
+  if (chip.state === "empty") return true;
+  // A version still unread is no answer: its addresses stand until it is told.
+  return keyGapOnLine(chip) && place?.versionRead !== false && place?.version === undefined;
+}
+
+/** Whether a place's deploy key is missing or refused: what runs there still runs. */
+export function keyGapOnLine(line: Pick<PlaceLine, "state">): boolean {
+  return line.state === "missing-key" || line.state === "invalid-key";
 }
 
 /**
@@ -252,7 +317,10 @@ export function placeLines(input: {
     ...stages.map((stop) => ({
       ...stagePlaceLine(stop, addressesOf("stage", stop.id), input.lines, input.read),
       movedAway: stop.movedAway,
-      addressVersion: versionOf("stage", stop.id),
+      addressVersion:
+        input.lines?.places[stop.id]?.versionRead === false
+          ? undefined
+          : versionOf("stage", stop.id),
     })),
     ...(input.flow.unreadStages ?? []).map((name): PlaceLine => ({
       kind: "stage",
@@ -273,19 +341,22 @@ export function placeLines(input: {
   });
   const addresses = productionLine.kind === "moved-away" ? [] : addressesOf("production", stop?.id);
   const git = stop?.git;
-  const dot: PlaceDot =
-    git === undefined
-      ? PRODUCTION_DOT[productionLine.kind]
-      : git.standing === "pushing"
-        ? "releasing"
-        : git.blocked || git.standing === "partly"
-          ? "failed"
-          : "none";
+  const productionChip = input.lines?.production;
+  const ran = stop && input.lines?.places[stop.id];
+  const status = productionChip && placeLineStatus(productionChip, "Production");
+  const dot: PlaceDot = status?.dot ?? PRODUCTION_DOT[productionLine.kind];
   const down = stop === undefined ? [] : (input.lines?.places[stop.id]?.down ?? []);
   // A release on its way draws the meter and clock its first one drew (Karel 12-20 15:53).
   const run = productionLine.kind === "releasing" ? input.read?.productionRun : undefined;
-  const words = [productionLine.text];
-  if (productionLine.byline !== undefined) words.push(productionLine.byline);
+  const words = status?.words ?? [productionLine.text];
+  if (
+    status !== undefined &&
+    productionLine.kind === "live" &&
+    dot === "running" &&
+    productionLine.tag !== undefined
+  )
+    words.push(productionLine.text);
+  if (dot === "releasing" && productionLine.byline !== undefined) words.push(productionLine.byline);
   if (dot === "down")
     words.push(down.length === 0 ? "its services failed" : `${listWords(down)} failed`);
   return [
@@ -296,13 +367,20 @@ export function placeLines(input: {
       projectId: stop?.id,
       movedAway: stop?.movedAway,
       ...(git === undefined ? {} : { git }),
-      addresses,
-      addressVersion: versionOf("production", stop?.id),
+      addresses: input.lines?.production?.state === "hidden" ? [] : addresses,
+      addressVersion:
+        stop !== undefined && input.lines?.places[stop.id]?.versionRead === false
+          ? undefined
+          : versionOf("production", stop?.id),
       dot,
+      state: status?.state,
       words,
       trouble: dot === "failed" || dot === "down",
       nothingDeployed:
-        productionLine.kind === "none" || productionLine.kind === "moved-away" ? true : undefined,
+        productionHoldsNothing(productionChip, productionLine.kind, ran) ||
+        productionLine.kind === "moved-away"
+          ? true
+          : undefined,
       ...(run === undefined ? {} : { run: run.meter }),
       ...(run?.since === undefined ? {} : { clock: { since: run.since } }),
     },

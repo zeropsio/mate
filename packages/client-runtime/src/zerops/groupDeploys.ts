@@ -43,7 +43,7 @@ import {
   type UnreadEnvironment,
   standingJobs,
 } from "./hq/environments.ts";
-import { deployStand } from "./hq/deployEnd.ts";
+import { deployStand, deployWhy } from "./hq/deployEnd.ts";
 import { deployFollowText } from "./hq/deployAnswer.ts";
 import { notBuildableWords } from "./hq/refusals.ts";
 import { readTierFacts, type RecipeTierRead } from "@t3tools/shared/hqRecipe";
@@ -97,7 +97,7 @@ function creationOf(job: HqJob) {
   return {
     state,
     refused: stand === "refused",
-    reason: stand === "unknown" ? deployFollowText(job) : creationReason(job.reason),
+    reason: stand === "unknown" ? deployFollowText(job) : creationReason(deployWhy(job)),
   };
 }
 

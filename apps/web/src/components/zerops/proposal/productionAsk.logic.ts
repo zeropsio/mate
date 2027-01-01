@@ -43,6 +43,27 @@ export const RELEASE_OFFER_WORDS = {
   reviewTip: "Opens the release; nothing goes out yet.",
 } as const;
 
+/**
+ * What the card reads of HQ's word on the next release: whether it is open, and whether it is this
+ * person's. One that Production's deploy key alone holds stays theirs, and says what it waits for.
+ */
+export function releaseAskSays(
+  release: {
+    readonly offered: boolean;
+    readonly mayRelease: boolean;
+    readonly says: string | null;
+    readonly keyless?: true | undefined;
+  },
+  open: boolean,
+): Pick<ReleaseOfferLive, "permission"> & { readonly gate: NonNullable<ReleaseOfferLive["gate"]> } {
+  return release.keyless === true
+    ? {
+        gate: { allowed: false, ...(release.says === null ? {} : { reason: release.says }) },
+        permission: { allowed: release.mayRelease },
+      }
+    : { gate: { allowed: open }, permission: { allowed: release.offered } };
+}
+
 /** The live release offer as the card reads it from the application's flow. */
 export interface ReleaseOfferLive {
   /** The recipe's `main` HQ's offer was read at; `undefined` while it is not read. */

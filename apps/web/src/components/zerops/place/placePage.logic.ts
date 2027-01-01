@@ -4,7 +4,7 @@
  *
  * Pure: no React.
  */
-import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import type { ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type {
   FlowPullRequest,
@@ -13,11 +13,9 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 
 import { flowWorkStep } from "@t3tools/client-runtime/zerops";
-import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
-import type { PlaceDot, PlaceLine } from "../projects/projectCard.logic";
-import { placeStateWord } from "../SidebarProductionChip.logic";
+import { placeLineStatus, type PlaceLine } from "../projects/projectCard.logic";
 
 const newestFirst = (left: string | undefined, right: string | undefined) =>
   (right ?? "").localeCompare(left ?? "");
@@ -144,37 +142,15 @@ export function placeHeaderLine(input: {
   readonly tier: GroupEnvironmentTier;
   readonly name: string;
   readonly projectId: string | undefined;
-  readonly view: Pick<StopView, "tone" | "word">;
-  /** The release on its way to production; production only. */
-  readonly releasing: string | undefined;
-  /** A deploy of the place failed: production's release, or a stage's deploy. */
-  readonly failed: boolean;
+  readonly chip: ProductionChip;
 }): PlaceLine {
-  const { view } = input;
-  const tier = input.tier === "production" ? "prod" : "stage";
-  const [dot, words]: readonly [PlaceDot, ReadonlyArray<string>] =
-    input.tier === "production" && input.releasing !== undefined
-      ? ["releasing", [productionStanding({ inFlight: input.releasing }).text]]
-      : input.failed
-        ? ["failed", [placeStateWord(tier, "failed")]]
-        : view.tone === "pending"
-          ? ["releasing", [view.word]]
-          : view.tone === "bad"
-            ? ["down", [view.word]]
-            : view.tone === "good"
-              ? ["running", [placeStateWord(tier, "ok")]]
-              : view.word === NOTHING_DEPLOYED
-                ? ["none", [placeStateWord(tier, "empty")]]
-                : ["unknown", [view.word]];
   return {
     projectId: input.projectId,
     kind: input.tier,
     name: input.name,
-    dot,
-    words,
-    trouble: dot === "failed" || dot === "down",
+    ...placeLineStatus(input.chip, input.name),
     addresses: [],
-    ...(dot === "none" ? { nothingDeployed: true as const } : {}),
+    nothingDeployed: input.chip.state === "empty" ? true : undefined,
   };
 }
 

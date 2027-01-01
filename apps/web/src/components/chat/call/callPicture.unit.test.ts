@@ -80,7 +80,7 @@ describe("what stands around a call", () => {
     });
     expect(told[1]).toBe('Před sebou má: prohlížeč, "Platba kartou", its Draft.');
     expect(told[2]).toMatch(/^Tady se dělá: "Platba kartou": .*Checking.*od \d+:20/u);
-    expect(told[3]).toMatch(/^Stage: Running\. Production: Deploying…, v13, v12 serves, .*: 2\.$/u);
+    expect(told[3]).toMatch(/^Stage: Running\. Production: Deploying, v13, v12 serves, .*: 2\.$/u);
     expect(told[4]).toMatch(/^Odsud taky: "Patička": .*Live in v13/u);
     expect(told[5]).toMatch(/^Jinde: "Košík" \(Ben\): .*čeká na něj, na tlačítko Accept/u);
     expect(told[6]).toContain("3");

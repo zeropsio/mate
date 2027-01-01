@@ -8,17 +8,17 @@
  */
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
-import { deployStand } from "../hq/deployEnd.ts";
+import { deployMay, deployStand } from "../hq/deployEnd.ts";
 import type { HqJob } from "../hq/environments.ts";
 import { stopKeyGap } from "./stopDetail.ts";
 
 /** HQ's cause of a deploy job's ending: its finding's code (`deploy_<state>`) on that job. */
 export function deployCauseOf(
   problems: ReadonlyArray<HqProblem> | undefined,
-  job: string | undefined,
+  job: WayOutFacts["job"],
 ): string | undefined {
-  if (job === undefined) return undefined;
-  return problems?.find((problem) => problem.where.operationId === `deploy:${job}`)?.code;
+  if (job === undefined || deployMay(job) !== undefined) return undefined;
+  return problems?.find((problem) => problem.where.operationId === `deploy:${job.id}`)?.code;
 }
 
 /** HQ's finding of a deploy Zerops built nothing for: HQ asked no build, or Zerops did not start it. */
@@ -78,6 +78,7 @@ export function failedDeployWayOut(input: {
   readonly keyGap: { readonly mayRenew: boolean } | undefined;
   /** HQ's cause of the failure (`deployCauseOf`); `undefined` where HQ holds none. */
   readonly cause: string | undefined;
+  readonly may?: readonly string[] | undefined;
   /**
    * *Run again* of what failed (`stopRunAgain`), with who may press it where HQ holds it
    * from this person; `undefined` where HQ offers none.
@@ -91,22 +92,42 @@ export function failedDeployWayOut(input: {
   readonly goOn?: "release-again" | "review-next" | undefined;
 }): WayOut {
   if (input.busy || input.notCreated) return NO_WAY_OUT;
+  const may = input.may;
   if (input.keyGap !== undefined)
     return {
-      presses: input.keyGap.mayRenew ? [{ act: "renew-key", look: "primary" }] : [],
+      presses:
+        input.keyGap.mayRenew && (may?.includes("renew-key") ?? true)
+          ? [{ act: "renew-key", look: "primary" }]
+          : [],
       heldBy: undefined,
     };
-  const heldBy = input.runAgain?.heldBy;
-  const runAgain = input.runAgain !== undefined && heldBy === undefined;
+  const again = may === undefined || may.includes("run-again") ? input.runAgain : undefined;
+  const heldBy = again?.heldBy;
+  const runAgain = again !== undefined && heldBy === undefined;
   const platform = input.cause === DEPLOY_NOT_BUILT;
-  const ask = input.fixer && !platform;
   const presses: WayOutPress[] = [];
-  if (ask) presses.push({ act: "ask-to-fix", look: "primary" });
-  if (runAgain) presses.push({ act: "run-again", look: ask ? "quiet" : "primary" });
-  if (input.log) presses.push({ act: "open-log", look: "quiet" });
-  // Release again would build what Run again builds: one press, one outcome.
-  if (input.goOn === "review-next" || (input.goOn === "release-again" && !runAgain))
-    presses.push({ act: input.goOn, look: presses.length === 0 ? "primary" : "quiet" });
+  const acts = may ?? ["ask-to-fix", "run-again", "open-log", "review-next", "release-again"];
+  for (const act of acts) {
+    switch (act) {
+      case "ask-to-fix":
+        if (!input.fixer || platform) continue;
+        break;
+      case "run-again":
+        if (!runAgain) continue;
+        break;
+      case "open-log":
+        if (!input.log) continue;
+        break;
+      case "review-next":
+      case "release-again":
+        if (input.goOn !== act || (act === "release-again" && runAgain)) continue;
+        break;
+      default:
+        continue;
+    }
+    const look = presses.length === 0 && act !== "open-log" ? "primary" : "quiet";
+    presses.push({ act, look });
+  }
   return { presses, heldBy };
 }
 
@@ -126,20 +147,24 @@ export interface WayOutFacts {
   readonly deploying: boolean;
   /** The release created nothing it needed (`releaseNotCreated`). */
   readonly notCreated: boolean;
-  /** The environment's deploy key as HQ holds it now, and whether this person may keep one. */
+  /** The environment's deploy key as HQ holds it now. */
   readonly key: {
     readonly keyHeld: boolean;
     readonly keyInvalid: boolean;
-    readonly mayKeep: boolean | undefined;
   };
   /** This person may renew the key from where the failure is said. */
   readonly mayRenewKey: boolean;
   /** HQ's findings on the application. */
   readonly problems: ReadonlyArray<HqProblem> | undefined;
-  /** The failed job the surface draws, by its id (`releaseFailedJob` on a release's step). */
-  readonly job: string | undefined;
+  /** The failed job the surface draws (`releaseFailedJob` on a release's step). */
+  readonly job: Pick<HqJob, "id" | "says" | "turn" | "may" | "left"> | undefined;
   /** What *Run again* asks for (`stopRunAgain`), by the release or commit it names. */
-  readonly again: { readonly label: string } | undefined;
+  readonly again:
+    | {
+        readonly label: string;
+        readonly redeploys: ReadonlyArray<{ readonly after: string }>;
+      }
+    | undefined;
   /** The release whose step draws the failure; `undefined` on a place's page. */
   readonly tag?: string | undefined;
   /** HQ offers this person *Run again* here (`environmentDeployOffer`). */
@@ -162,18 +187,22 @@ export interface WayOutFacts {
  * failure the surface draws (on a release's step, that release's).
  */
 export function wayOutInputOf(facts: WayOutFacts): Parameters<typeof failedDeployWayOut>[0] {
+  const keyGap = stopKeyGap({ ...facts.key, project: "" });
+  // A place's page says the key itself, not the job: an older failure there decides nothing.
+  const may =
+    keyGap !== undefined && facts.tag === undefined ? undefined : facts.job && deployMay(facts.job);
   const offered =
     facts.again !== undefined &&
+    (may === undefined ||
+      (!facts.job?.left && facts.again.redeploys.some(({ after }) => after === facts.job?.id))) &&
     (facts.tag === undefined || facts.again.label === facts.tag) &&
     (facts.mayRunAgain || facts.runAgainHeld !== undefined);
   return {
     busy:
       (facts.production && (facts.inFlight !== undefined || facts.releasing)) || facts.deploying,
     notCreated: facts.notCreated,
-    keyGap:
-      stopKeyGap({ ...facts.key, project: "" }) === undefined
-        ? undefined
-        : { mayRenew: facts.mayRenewKey },
+    keyGap: keyGap === undefined ? undefined : { mayRenew: facts.mayRenewKey },
+    may,
     cause: deployCauseOf(facts.problems, facts.job),
     runAgain: offered ? { heldBy: facts.mayRunAgain ? undefined : facts.runAgainHeld } : undefined,
     fixer: facts.fixer,

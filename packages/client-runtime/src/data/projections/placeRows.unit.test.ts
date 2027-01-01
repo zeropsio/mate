@@ -1,4 +1,8 @@
 import { dayWords } from "@t3tools/shared/dateWords";
+import { deployedVersion } from "../../zerops/groupRows.ts";
+import { applicationPlaceFacts } from "./place/placeLine.ts";
+import { stopKeyGap } from "../../zerops/flow/stopDetail.ts";
+import type { GroupEnvironmentRowInput } from "../../zerops/groupDeploys.ts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -173,6 +177,36 @@ it("PJ312: A place the reader cannot reach says it has no access and offers Ask 
   );
 });
 
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...hiddenRow(facts.projectId ?? facts.environmentId, kind, all, undefined), → ...emptyRow(facts.environmentId, kind),
+it("PJ-ROW-HIDDEN-NAMED: A named place whose own read HQ refuses keeps its name and offers the same ask as an unnamed one; breaks: the row says No access with no way to ask for it", () => {
+  const stage = place({
+    environmentId: "wiki-stage",
+    name: "Preview",
+    chip: { label: "stage", state: "hidden" },
+  });
+  const ask = {
+    id: "ask",
+    projectId: "wiki-stage",
+    userId: "me",
+    askedAt: "2026-12-01T10:00:00Z",
+    may: { grant: false, decline: false },
+  };
+  const row = (requests: ReadonlyArray<typeof ask>) =>
+    rowOf(
+      placeRowsOf(
+        facts({ stages: [stage], readAccess: { state: "known", requests, answered: [] } }),
+      ),
+      "stage",
+    );
+  expect(row([])).toMatchObject({
+    name: "Preview",
+    state: { word: "No access" },
+    action: { kind: "askRead", offered: true },
+  });
+  expect(row([ask])?.action).toBeUndefined();
+  expect(row([ask])?.why).toContain("Asked on");
+});
+
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ frontDoor }) => frontDoor === true), → ...open.filter(({ frontDoor }) => frontDoor === false),
 it("PJ314: A place's row shows the address people open there first, the rest in the place's order, and counts all its open addresses, each host once; breaks: Places shows the API's domain as the place's address while its storefront is the front door, or the count leaves addresses out", () => {
   const open = openAddresses([
@@ -334,7 +368,14 @@ it("PJ-DOORGONEASK: A place whose front door runs in no place says so and offers
 it("PJ-ROW-REMOVING: A place being removed says Being removed on Places, its own row and the one HQ lists hidden once its key reads the project gone; breaks: Places reads the Stage as Running, then Stage · No access · Ask for read access until Zerops ends its delete (walk of 12-20 on web 1591)", () => {
   const read = placeRowsOf(
     facts({
-      stages: [place({ environmentId: "s3", name: "Stage 3", projectId: "s3", removing: true })],
+      stages: [
+        place({
+          environmentId: "s3",
+          name: "Stage 3",
+          projectId: "s3",
+          chip: { label: "stage", state: "removing" },
+        }),
+      ],
       hidden: [{ id: "s4", tier: "stage" }],
       hiddenRemoving: new Set(["s4"]),
     }),
@@ -390,10 +431,17 @@ it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value 
   expect(row("restarting")).toEqual(["Restarting", "info", undefined, 1]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !production && calm && facts.byHand !== undefined → production && calm && facts.byHand !== undefined
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !production && chip?.state === "changed" → chip?.state === "changed"
 it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by hand says so on its row and at its step of the Board's drawing, and Production's row does not; breaks: the Board says the Stage runs the merged code while Zerops runs another version", () => {
   const row = (kind: "stage" | "production") => {
-    const read = place({ name: "Stage", byHand: [{ service: "web", runs: "v41", last: "v42" }] });
+    const read = place({
+      name: "Stage",
+      chip: {
+        label: kind === "stage" ? "stage" : "prod",
+        state: "changed",
+        readLine: "web runs v41, not v42, the last version recorded as live",
+      },
+    });
     return rowOf(
       placeRowsOf(
         facts(
@@ -499,4 +547,110 @@ it("PJ-MOVEDPLACE: A Production or Stage another organization has says Moved awa
     undefined,
   ]);
   expect(read.failed).toBe(false);
+});
+
+function stageRow(
+  over: Partial<GroupEnvironmentRowInput>,
+  deployment?: ReturnType<Parameters<typeof applicationPlaceFacts>[0]["deploymentOf"]>,
+) {
+  const version = deployedVersion("v1");
+  const chip = applicationPlaceFacts({
+    flow: {
+      production: { kind: "absent" },
+      stages: [
+        {
+          id: "env",
+          name: "Stage",
+          state: "deployed",
+          version,
+          served: version,
+          addresses: [],
+          source: "main",
+        },
+      ],
+      creatingStages: [],
+      main: { head: undefined, hasCode: true, notLive: 0, notLiveAtLeast: false },
+    },
+    itemOf: () => ({ status: "ACTIVE", services: { statuses: [], deployedAt: undefined } }),
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => deployment,
+    releases: {
+      releasesRead: "answered",
+      environmentInputs: [{ id: "env", keyHeld: true, keyInvalid: false, services: [], ...over }],
+    },
+    releaseFailed: false,
+    untold: [],
+  }).stages;
+  return rowOf(placeRowsOf(facts({ stages: [place({ chip })] })), "stage");
+}
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | if (!input.keyHeld) → if (!input.keyHeld && "mayKeep" in input && input.mayKeep === false)
+it("PJ-PLACE-KEY: Both readers see the same missing or refused deploy key regardless of who may renew it", () => {
+  for (const mayKeep of [true, false, undefined]) {
+    const key = { keyHeld: false, keyInvalid: false, project: "qa", mayKeep };
+    expect(stopKeyGap(key)?.kind).toBe("missing");
+  }
+  expect(stageRow({ keyHeld: false })?.state?.word).toBe("No deploy key");
+  expect(stageRow({ keyInvalid: true })?.state?.word).toBe("Deploy key refused");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (others.length > 0) → if (others.length > 1)
+it("PJ-PLACE-HAND: A manual restore makes the row name the version change", () => {
+  const live = { appVersionId: "v2", sha: "aaaaaaa", state: "live", ref: "main" };
+  const services = [
+    { hostname: "web", activeVersionId: "v1", deploy: { latest: live, live } },
+  ] as unknown as GroupEnvironmentRowInput["services"];
+  expect(stageRow({ services })?.state?.word).toBe("Changed by hand");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (source?.behind) → if (source !== undefined)
+it("PJ-PLACE-BEHIND: A Stage follows HQ’s selection after its source changes even when the local head has not changed", () => {
+  const said = (behind: boolean) =>
+    stageRow({
+      stage: {
+        source: { kind: "branch", branch: "demo" },
+        selection: [{ repo: "app", sha: "aaaaaaa", behind, cause: "push", by: null, at: null }],
+        follow: { afterMerge: "manual", may: [] },
+        may: [],
+      },
+    })?.state?.word;
+  expect([said(true), said(false)]).toEqual(["Behind demo", "Running"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | deployment.coverage !== "complete" → false
+it("PJ-PLACE-ORDER: A place with unread, withdrawn, stale or incomplete evidence cannot claim to be running or being created", () => {
+  const unread = applicationPlaceFacts({
+    flow: {
+      production: { kind: "unread", line: "Unread environment" },
+      stages: [],
+      creatingStages: [],
+      main: { head: undefined, hasCode: undefined, notLive: 0, notLiveAtLeast: false },
+    },
+    itemOf: () => undefined,
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => undefined,
+    releases: undefined,
+    releaseFailed: false,
+    untold: undefined,
+  });
+  const rows = placeRowsOf(facts({ production: { kind: "unlisted", chip: unread.production } }));
+  expect(rowOf(rows, "production")?.state?.word).toBe("Checking what runs");
+  const read = {
+    state: "known",
+    value: { kind: "running", activatedAt: null, version: deployedVersion("v1") },
+    coverage: "complete",
+    asOf: { ordinal: 1, atMs: 0 },
+    freshness: { kind: "live" },
+  } as const;
+  expect(stageRow({}, read)?.state?.word).toBe("Running");
+  expect(stageRow({}, { ...read, coverage: "partial" })?.state?.word).toBe("Checking what runs");
+  expect(
+    stageRow(
+      {},
+      { ...read, freshness: { kind: "stale", reason: { kind: "invalidated" }, sinceMs: 1 } },
+    )?.state?.word,
+  ).toBe("Checking what runs");
+  expect(
+    stageRow({}, { state: "withheld", reason: "access-denied", cause: null })?.state?.word,
+  ).toBe("No access");
 });

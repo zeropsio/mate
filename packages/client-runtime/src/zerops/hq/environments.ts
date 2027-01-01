@@ -21,7 +21,7 @@ import {
  * @module hq/environments
  */
 import { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
-import { deployStand } from "./deployEnd.ts";
+import { deployMay, deployStand } from "./deployEnd.ts";
 import { HqOperation } from "./client.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -33,13 +33,10 @@ export type HqJob = HqNavigationJob;
 export const jobInFlight = (job: Pick<HqJob, "state">): boolean =>
   job.state === "queued" || job.state === "submitting" || job.state === "building";
 
-/**
- * Whether this build knows every word of the job. One newer than it may say that asking again
- * changes nothing or does harm, so such a job is never offered again.
- */
-export const jobUnderstood = (
-  job: Pick<HqJob, "state" | "cause" | "deployKey" | "evidence">,
-): boolean => ![job.state, job.cause, job.deployKey, job.evidence?.nextActor].includes("unknown");
+export const jobMayRunAgain = (job: HqJob): boolean =>
+  !job.left &&
+  (deployMay(job)?.includes("run-again") ?? true) &&
+  ![job.state, job.cause, job.deployKey, job.evidence?.nextActor].includes("unknown");
 
 /** An environment as HQ sends it: its record with its identity (id and target). */
 export type CanonicalHqEnvironment = HqNavigationEnvironment;

@@ -1,3 +1,4 @@
+import { applicationPlaceFacts, chipWords } from "./place/placeLine.ts";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
@@ -57,6 +58,8 @@ function flowOf(
     id: place,
     tier: "stage",
     target: { kind: "zerops", projectId: ProjectId.make("stage-project") },
+    keyHeld: true,
+    keyInvalid: false,
     sources: over.sources ?? ["main"],
     services,
   };
@@ -203,4 +206,39 @@ it("PJ-STAGEONEANSWER: The place, the project, the change and the release sheet 
     change: '"Ship it" is on Stage',
     release: "Stage runs it",
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | run.kind === "recorded" → run.kind === "untold"
+it("PJ-PLACE-RECORDED: The Stage line distinguishes HQ’s last deploy from an empty replacement service", () => {
+  const said = (activeVersionId: string | null | undefined) => {
+    const flow = flowOf([web({ activeVersionId })]);
+    const chip = applicationPlaceFacts({
+      flow: {
+        production: { kind: "absent" },
+        stages: [
+          {
+            id: place,
+            name: "Stage",
+            source: "main",
+            state: "deployed",
+            version: undefined,
+            served: undefined,
+            addresses: [],
+          },
+        ],
+        creatingStages: [],
+        main: { head: undefined, hasCode: true, notLive: 0, notLiveAtLeast: false },
+      },
+      itemOf: () => ({ status: "ACTIVE", services: { deployedAt: undefined, statuses: [] } }),
+      nameOf: (stop) => stop.name,
+      deploymentOf: () => undefined,
+      releases: { releasesRead: "answered", environmentInputs: flow.environmentInputs },
+      releaseFailed: false,
+      untold: [],
+    }).stages;
+    return chip && chipWords(chip);
+  };
+  expect(said(undefined)).toContain("last put live by Mate");
+  expect(said(null)).toContain("Not deployed yet");
+  expect(said("v1")).toContain("Running");
 });

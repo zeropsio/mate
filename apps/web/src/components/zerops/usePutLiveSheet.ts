@@ -411,6 +411,8 @@ export function usePutLiveSheet(groupId: string) {
   // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
   // sheet reads it.
   const stoppedOn = production?.release?.failed[0];
+  const reason =
+    production?.jobs.find(({ id }) => id === stoppedOn?.job)?.says?.line || stoppedOn?.reason;
   const stepPresses: ReadonlyArray<ProcessPress> = steps.some((step) => step.state === "failed")
     ? wayOutStepPresses(
         failedDeployWayOut(
@@ -448,7 +450,7 @@ export function usePutLiveSheet(groupId: string) {
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
     ...(made === undefined ? {} : { releasedAt: Date.parse(made.taggedAt) }),
     tag: releaseTag ?? release?.suggestion,
-    ...(stoppedOn?.reason == null ? {} : { cause: stoppedOn.reason }),
+    ...(reason == null ? {} : { cause: reason }),
     ...(wayOut.finding === undefined ? {} : { finding: wayOut.finding }),
     ...(stepPresses.length === 0 ? {} : { failedYours: true }),
     ...(view.at === "live" && site !== undefined
@@ -512,7 +514,7 @@ export function usePutLiveSheet(groupId: string) {
       if (tag !== undefined)
         askMateToFix(
           asker.mateProjectId,
-          releaseFailureFix(tag, stoppedOn?.service, stoppedOn?.reason ?? undefined),
+          releaseFailureFix(tag, stoppedOn?.service, reason ?? undefined),
         );
     },
     reader,

@@ -16,7 +16,7 @@ import { formatElapsed } from "~/components/ui/progress.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
+import { keyGapOnLine, type PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
 import { placeLineView } from "./PlaceLine.logic";
 import { RunMeter } from "./RunMeter";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
@@ -186,6 +186,12 @@ export function PlaceLine({
       )}
     </>
   );
+  const second =
+    line.second === undefined ? null : (
+      <span className="basis-full whitespace-normal break-words ps-4 text-muted-foreground">
+        {line.second}
+      </span>
+    );
   const dot = (
     <Badge
       aria-label={view.pill?.word ?? view.state ?? facts[0] ?? view.title}
@@ -200,6 +206,7 @@ export function PlaceLine({
         // Beside a page's title the line may wrap; in a card's or a panel's column it stays one
         // line, its facts and address cut at the column's edge.
         header ? "flex-wrap gap-x-2" : "gap-x-1 whitespace-nowrap",
+        second !== null && "flex-wrap",
         // Under way, its own width is the measure of what it folds.
         runOnly && "@container/line w-full",
       )}
@@ -209,6 +216,7 @@ export function PlaceLine({
       {dot}
       {name}
       {words}
+      {second}
       {drawsTiles && !header ? (
         // Its slot is the line's end, as the address's was: what runs reads first.
         <span className="relative z-10 ms-auto flex min-w-0 shrink ps-2" data-zerops-place-tiles="">

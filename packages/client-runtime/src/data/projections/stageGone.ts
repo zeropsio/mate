@@ -3,7 +3,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { changeOnStage, type StageLandings } from "../../zerops/stageMarks.ts";
 import type { ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
-import { stageServicesGone } from "./placedServices.ts";
+import { placedServicesGone } from "./placedServices.ts";
 
 type StageWork = { readonly stands: { readonly stage: boolean } | null };
 
@@ -17,7 +17,7 @@ function onlyOnGone(read: ProjectionReads, key: AppKey, change: StageLandings): 
   const { environments = [] } = read.derived(appEnvironments, key);
   if (environments.some(({ tier, target }) => tier === "stage" && target.kind === "git"))
     return false;
-  const gone = read.derived(stageServicesGone, key);
+  const gone = read.derived(placedServicesGone, key);
   const present = environments.map((environment) => ({
     ...environment,
     gone: gone[environment.id],
@@ -52,7 +52,7 @@ export function workWithoutGone<Work extends StageWork>(
   changes: ReadonlyArray<number> | StageLandings,
 ): Work {
   if (work.stands?.stage !== true) return work;
-  if (Object.keys(read.derived(stageServicesGone, key)).length === 0) return work;
+  if (Object.keys(read.derived(placedServicesGone, key)).length === 0) return work;
   const landings = "repos" in changes ? changes : landingsOf(read, key, changes);
   return landings === undefined || !onlyOnGone(read, key, landings)
     ? work

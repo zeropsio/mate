@@ -7,6 +7,8 @@ export interface OfferSays {
   readonly offered: boolean;
   readonly refused: boolean;
   readonly says: string | null;
+  /** It waits for Production's deploy key alone (`projectRelease.keyless`). */
+  readonly keyless?: true | undefined;
 }
 
 /**
@@ -31,6 +33,7 @@ export function offerWhileInFlight(
   readonly offered: boolean;
   readonly reason: string | undefined;
   readonly note: string | undefined;
+  readonly keyless?: true | undefined;
 } {
   if (inFlight !== undefined || puttingLive)
     return { offered: false, reason: undefined, note: undefined };
@@ -38,5 +41,6 @@ export function offerWhileInFlight(
     offered: release.offered,
     reason: release.refused ? (release.says ?? undefined) : undefined,
     note: release.refused ? undefined : (release.says ?? undefined),
+    ...(release.keyless === true ? { keyless: true as const } : {}),
   };
 }

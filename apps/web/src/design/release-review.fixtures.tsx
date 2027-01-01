@@ -967,7 +967,7 @@ const wayOutOf = (
       releasing: false,
       deploying: false,
       notCreated: false,
-      key: { keyHeld: true, keyInvalid: options.keyInvalid === true, mayKeep: true },
+      key: { keyHeld: true, keyInvalid: options.keyInvalid === true },
       problems:
         cause === undefined
           ? []
@@ -980,8 +980,8 @@ const wayOutOf = (
                 next: { actor: "person", action: "" },
               },
             ],
-      job,
-      again: { label: "v0.1.57" },
+      job: { id: job },
+      again: { label: "v0.1.57", redeploys: [{ after: job }] },
       tag: "v0.1.57",
       mayRunAgain: true,
       runAgainHeld: undefined,

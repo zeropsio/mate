@@ -11,19 +11,21 @@ import { listWords } from "@t3tools/shared/listWords";
 
 import { formatStorageBytes } from "../gitBrowse/home.ts";
 import { shortCommit } from "../versionName.ts";
-import { deployStand } from "./deployEnd.ts";
+import { deployStand, deployVerdictOf } from "./deployEnd.ts";
 import type { HqJob } from "./environments.ts";
 import { deployLogTarget, type DeployLogTarget } from "./deployLog.ts";
 
-type DeployObservation = Pick<
-  HqDeployOutcome,
-  "evidence" | "appVersionId" | "verifiedVersionId" | "steps" | "sourceArchiveBytes" | "services"
->;
+type DeployObservation = ReturnType<typeof deployVerdictOf> &
+  Pick<
+    HqDeployOutcome,
+    "evidence" | "appVersionId" | "verifiedVersionId" | "steps" | "sourceArchiveBytes" | "services"
+  >;
 
 /** The operation's next actor/action, shared by the answer and its durable service row. */
 export function deployFollowText(
-  job: Pick<HqDeployOutcome, "state" | "evidence">,
+  job: Pick<HqDeployOutcome, "state" | "evidence" | "says">,
 ): string | undefined {
+  if (job.says?.line) return job.says.line;
   if (job.state === "unknown") {
     return "How this deploy stands could not be read by this version of Mate. Reload to update it.";
   }
@@ -113,6 +115,7 @@ const jobText = (
 };
 
 function deployJobSaid(outcome: HqDeployOutcome, answer: HqDeployAnswer): DeployAnswerJob {
+  const line = outcome.says?.line || undefined;
   return {
     ...(outcome.sourceArchiveBytes == null
       ? {}
@@ -128,6 +131,7 @@ function deployJobSaid(outcome: HqDeployOutcome, answer: HqDeployAnswer): Deploy
       outcome.job === null
         ? undefined
         : deployLogTarget({
+            ...deployVerdictOf(outcome),
             id: outcome.job,
             kind: outcome.kind,
             processId: outcome.processId,
@@ -136,12 +140,14 @@ function deployJobSaid(outcome: HqDeployOutcome, answer: HqDeployAnswer): Deploy
     state: outcome.state,
     service: outcome.service,
     line:
-      outcome.service === null
+      line ??
+      (outcome.service === null
         ? jobText(outcome, answer)
-        : jobText(outcome, answer, outcome.sha === null ? "" : shortCommit(outcome.sha)).trim(),
+        : jobText(outcome, answer, outcome.sha === null ? "" : shortCommit(outcome.sha)).trim()),
     standing:
-      outcome.service === null ? jobText(outcome, answer) : jobText(outcome, answer, "").trim(),
-    text: jobText(outcome, answer),
+      line ??
+      (outcome.service === null ? jobText(outcome, answer) : jobText(outcome, answer, "").trim()),
+    text: line === undefined ? jobText(outcome, answer) : `${subjectOf(outcome)}: ${line}`,
   };
 }
 
@@ -206,6 +212,7 @@ export function deployAnswerFollowing(
         ? outcome
         : {
             ...(job.steps === undefined ? withoutProgress(outcome) : outcome),
+            ...deployVerdictOf(job),
             state: job.state,
             reason: job.reason,
             processId: job.processId ?? outcome.processId,

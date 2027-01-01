@@ -228,20 +228,11 @@ export function problemSaid(problem: HqProblem) {
   return { what, next: said, asksMate, details };
 }
 
-/**
- * HQ's findings that stand on an environment's page: about what it asked of its services, whichever
- * act it was, and that the recipe has no setup for it, so nothing is deployed there.
- */
-const ENVIRONMENT_FINDING = /^(service_\w+_unverified|rollout_preparation_absent)$/;
+/** HQ's findings that stand on an environment's page: what it asked of its services, its setup, a deploy that landed late. */
+const ENVIRONMENT_FINDING =
+  /^(service_\w+_unverified|rollout_preparation_(absent|unreadable|refused)|deploy_landed_late)$/;
 
-/**
- * HQ's open findings about this Zerops project: something it asked of its services (a stop, a start,
- * a restart, settings, variables) did not happen or is not confirmed, or it could not ask, and none of
- * these is left out by its name, a kind HQ adds later neither; or a Stage was added, or given its key,
- * while the recipe has no setup for it, which no deploy exists to say.
- * A deploy's finding names its operation and stands at that deploy (`deployCauseOf`), and a release's
- * belongs to its sheet. Each stands until HQ's next verdict replaces it.
- */
+/** A deploy's own finding stands at that deploy (`deployCauseOf`), a release's on its sheet. */
 export function environmentFindings(
   problems: ReadonlyArray<HqProblem> | undefined,
   projectId: string,

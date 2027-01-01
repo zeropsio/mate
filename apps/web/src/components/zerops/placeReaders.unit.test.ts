@@ -90,7 +90,7 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   expect(overview?.words).toEqual([overview?.stageStanding?.text]);
 });
 
-// witness: packages/client-runtime/src/data/projections/stageStanding.ts | if (chip?.state === "unknown") → if (chip?.state === "unknown" && stop.state !== "deployed")
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (serving.kind === "unknown") → if (serving.kind === "unknown" && stop.state !== "deployed")
 it("MN-STAGE-RUNTIME: If a new Stage runtime awaits its first deploy, the Overview shows why the Stage is unknown even when another service runs a version, and clears it when both run", () => {
   const live = { id: "version", name: "v1", source: "GIT", lastUpdate: at };
   const serviceStackTypeInfo = { serviceStackTypeCategory: "USER" };

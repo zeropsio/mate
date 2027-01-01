@@ -8,7 +8,10 @@
  * @module hqDeploys
  */
 import { forwardCompatibleLiterals } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
+import { Says } from "./says.ts";
 import { HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 import { HqPushCi, HqRemoteIdentity, RepoName, Sha } from "./hqChanges.ts";
 
@@ -38,6 +41,26 @@ export const HqDeployEvidence = Schema.Struct({
   nextAction: Schema.String,
 });
 export type HqDeployEvidence = typeof HqDeployEvidence.Type;
+
+const verdictField = <S extends Schema.Top>(field: S) =>
+  Schema.optional(Schema.NullOr(field).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))));
+
+const May = Schema.Struct({
+  act: Schema.String,
+  basis: Schema.optionalKey(Schema.String),
+  not: Schema.optionalKey(Schema.String),
+  line: Schema.optionalKey(Schema.String),
+});
+
+const remedies = Schema.Array(Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Array(May),
+    SchemaTransformation.transform<ReadonlyArray<typeof May.Type>, readonly unknown[]>({
+      decode: (entries) => entries.filter(Schema.is(May)),
+      encode: (entries) => entries,
+    }),
+  ),
+);
 
 /**
  * One job the event asked for, in one environment, as it stands once HQ submitted what it could:
@@ -73,6 +96,9 @@ export const HqDeployOutcome = Schema.Struct({
   sourceArchiveBytes: Schema.optionalKey(
     Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   ),
+  says: verdictField(Says),
+  turn: verdictField(Schema.String),
+  may: verdictField(remedies),
   evidence: Schema.optionalKey(Schema.NullOr(HqDeployEvidence)),
   appVersionId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   verifiedVersionId: Schema.optionalKey(Schema.NullOr(Schema.String)),

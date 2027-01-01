@@ -287,11 +287,11 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     top: [
       <PlaceVerdictRow
         key="verdict"
-        line="Renewing makes one for this project only."
+        line="Nothing can be deployed here."
         log={undefined}
         presses={<Button size="sm">Renew the key</Button>}
         refusals={[]}
-        text="It has no deploy key yet."
+        text="No deploy key"
         tone="failed"
       />,
     ],

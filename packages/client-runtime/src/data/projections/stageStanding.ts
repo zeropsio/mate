@@ -16,7 +16,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
 import { flowLandings } from "../../zerops/projectFlow.ts";
 import type { EnvironmentServiceState } from "../../zerops/groupRows.ts";
-import { deployStand } from "../../zerops/hq/deployEnd.ts";
+import { deployStand, deployWhy } from "../../zerops/hq/deployEnd.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
 import { otherVersions, runCommit, runsLastLive, serviceRun } from "../../zerops/serviceRun.ts";
 import { sameSha } from "../../zerops/stageMarks.ts";
@@ -25,7 +25,7 @@ import type { GitStage, StageStanding } from "../../zerops/work/stageLine.ts";
 import { workBuildFailed } from "../../zerops/work/workStep.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
-import { unknownWords, type PlaceLineRead } from "./place/placeLine.ts";
+import { stageSource, unknownWords, type PlaceLineRead } from "./place/placeLine.ts";
 import { placeCreation } from "./placeOperations.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
 
@@ -103,7 +103,7 @@ function namedStage(
 
   const own = chip?.state === "unverified" ? undefined : placeStanding(flow, stop.id, work);
   const standing =
-    stop.lacks !== undefined
+    stop.lacks !== undefined && stop.state !== "deploying"
       ? { kind: "lacking" as const, place: undefined, lacks: stop.lacks }
       : own !== undefined && stop.state === "deploying"
         ? underDeploy(own)
@@ -234,7 +234,7 @@ function standingOf(
     return {
       kind: "failed",
       place,
-      reason: job?.reason?.trim() || undefined,
+      reason: job && deployWhy(job),
       work: carried?.find((row) => row?.ask?.kind === "fix" && workBuildFailed(row, "stage")),
       gitProduction: flow.release.git !== undefined,
     };
@@ -261,13 +261,15 @@ function standingOf(
       services: byHand,
       ...(follows === undefined ? {} : { branches: follows }),
     };
-  if (follows !== undefined) return { kind: "other-source", place, branches: follows };
   // HQ's works still list what a service ran before it was made again: its runtime speaks.
   const madeAgain = stage.services.some((service) => {
     const run = serviceRun(service);
     return run.kind === "nothing" && run.last !== null;
   });
   if (madeAgain) return undefined;
+  const source = stageSource(stage.stage);
+  if (source?.behind) return { kind: "runtime", state: "unknown", line: `Behind ${source.branch}` };
+  if (follows !== undefined) return { kind: "other-source", place, branches: follows };
   const liveTag = work?.answer?.live?.tag;
   const tracked = stage.services.filter(({ repository }) => repository !== undefined);
   const runsMain =

@@ -2,24 +2,13 @@
  * Every sentence a stop's page says (rule R5): its verdict, the line under its name, its service
  * rows and the quiet label over its older releases. The page draws; it never composes.
  *
- * The verdict reads the same `StopView` the menu and the projects page read, so a stop has one
- * word for its state wherever it is shown.
- *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
  * @module flow/stopDetail
  */
-import {
-  firstDeployLine,
-  firstDeployTone,
-  stageBeingMade,
-  stageMadeSaid,
-  STAGE_SETTING_UP,
-  type FirstDeploy,
-} from "../stopComing.ts";
-import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
+import { firstDeployLine, type FirstDeploy } from "../stopComing.ts";
+import type { ProductionChipEvidence } from "../work/placeLine.ts";
 import type { GroupEnvironmentTier } from "../groupEnvironments.ts";
-import type { GitDelivery } from "../gitDelivery.ts";
 import type { ReleaseCreationFailure } from "../groupDeploys.ts";
 import {
   deployedVersion,
@@ -29,7 +18,7 @@ import {
   type GroupRowTone,
 } from "../groupRows.ts";
 import { deployStand } from "../hq/deployEnd.ts";
-import { type HqJob, jobUnderstood } from "../hq/environments.ts";
+import { type HqJob, jobMayRunAgain } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
@@ -38,16 +27,10 @@ import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { changesNotLive } from "../projectAttention.ts";
 import { UNTOLD_WORDS } from "../phaseWords.ts";
 import { otherVersions, otherVersionWords, serviceRun } from "../serviceRun.ts";
-import { stageLacksSentence, type StageLacks } from "../stageLacks.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit, shortCommit } from "../versionName.ts";
-import {
-  releaseInFlightReason,
-  RELEASE_NOTHING_NEW_ON_MAIN,
-  RELEASE_STATUS_UNKNOWN,
-  type FlowReleaseRow,
-} from "../release.ts";
+import { RELEASE_NOTHING_NEW_ON_MAIN, type FlowReleaseRow } from "../release.ts";
 import {
   NOTHING_DEPLOYED,
   stopView,
@@ -75,6 +58,8 @@ export interface StopVerdict {
    * carries no verb of its own (a release whose services were not created, `releaseNotCreated`).
    */
   readonly reviewNext?: true;
+  /** What the deploy key stops, on a place whose sentence says something worse of it (down, stopped). */
+  readonly key?: string | undefined;
   /** HQ's own words for the cause the sentence names, where it recorded some. */
   readonly why?: string | undefined;
   /**
@@ -103,6 +88,7 @@ interface ReleaseNotCreated {
 
 /** A deploy of the stop that failed: what it deployed, where, and what runs on instead. */
 export interface StopFailedDeploy {
+  readonly job?: HqJob | undefined;
   readonly label: string;
   readonly service: string;
   /** The commit it deployed. */
@@ -140,21 +126,14 @@ const withSince = (text: string, since: string | undefined): string =>
 /** The deploy key a stop's verdict speaks of (`stopVerdict`'s `keyGap`). */
 type StopKeyGap = NonNullable<Parameters<typeof stopVerdict>[0]["keyGap"]>;
 
-/**
- * What a stop's verdict says of its deploy key, as HQ records it (main E07): a key that no longer
- * works, to anyone; no key, only to one HQ's rule does not let keep one (`deploy_key`) —
- * one it does is offered the mint itself — and nothing while that is not known.
- */
 export function stopKeyGap(input: {
   readonly keyHeld: boolean;
   readonly keyInvalid: boolean;
-  /** Whether this person may keep the stop's deploy key; `undefined` while not known. */
-  readonly mayKeep: boolean | undefined;
   /** The Zerops project's name. */
   readonly project: string;
 }): StopKeyGap | undefined {
   if (input.keyInvalid) return { kind: "invalid", project: input.project };
-  if (!input.keyHeld && input.mayKeep === false) return { kind: "missing", project: input.project };
+  if (!input.keyHeld) return { kind: "missing", project: input.project };
   return undefined;
 }
 
@@ -163,16 +142,24 @@ export function keyRenewedBy(where: string, kind: "missing" | "invalid"): string
   return `Someone with more than Read access to ${where} in Platform ${kind === "missing" ? "sets one up" : "renews it"}.`;
 }
 
-/** Where a stage HQ holds for a deploy key is finished, by one who may keep its key. */
-const FINISH_HELD_STAGE = "Finish setting it up from its project's menu on the Projects page.";
+/** The deploy key's sentence and renewal beside a worse one: the place needs both mended. */
+function keyBeside(keyGap: StopKeyGap | undefined): Partial<Pick<StopVerdict, "key" | "verb">> {
+  if (keyGap === undefined) return {};
+  const stops = `Its deploy key ${keyGap.kind === "missing" ? "is missing" : "was refused"}: nothing new can be deployed here.`;
+  return keyGap.mayRenew === true
+    ? { key: stops, verb: { kind: "renew-key" } }
+    : { key: `${stops} ${keyRenewedBy(`the ${keyGap.project} project`, keyGap.kind)}` };
+}
 
 /** What a stop's page says first: the first state that holds, in the order a person needs them. */
 export function stopVerdict(input: {
-  readonly git?: GitDelivery | undefined;
+  readonly place: {
+    readonly chip: ProductionChipEvidence;
+    readonly state: { readonly word: string; readonly moving: boolean; readonly tone: string };
+    readonly second: string | undefined;
+  };
   readonly tier: GroupEnvironmentTier;
   readonly view: StopView;
-  /** The tag in flight; production only. */
-  readonly releasing: string | undefined;
   /** The stop's failed deploys, one per part (`stopFailedDeploys`). */
   readonly failed: ReadonlyArray<StopFailure>;
   /** Changes merged to main that production does not run. */
@@ -194,8 +181,6 @@ export function stopVerdict(input: {
   readonly releasedAge: string | undefined;
   /** How long the stop's version has run, already said; a stage's detail. */
   readonly since: string | undefined;
-  /** Whether a stage runs main's head commit; stage only. */
-  readonly atMainHead: boolean;
   /**
    * The deploy key HQ deploys the stop with, where it keeps HQ from deploying — missing, or no
    * longer working — and the Zerops project whose members can keep one; `undefined` while it
@@ -211,86 +196,63 @@ export function stopVerdict(input: {
     | undefined;
   /** A stage that runs nothing: where its first deploy stands (`GroupFlowStop.firstDeploy`). */
   readonly firstDeploy?: FirstDeploy | undefined;
-  /** HQ bringing the stop up (`EnvironmentRow.birth`). */
-  readonly birth?: EnvironmentBirth | null | undefined;
-  /** The values a Stage waits for (`GroupFlowStop.lacks`): its verdict, ahead of what it runs. */
-  readonly lacks?: StageLacks | undefined;
   /** The release that put nothing live for want of a service (`releaseNotCreated`). */
   readonly notCreated?: ReleaseNotCreated | undefined;
 }): StopVerdict {
   const { tier, view } = input;
-  if (input.git !== undefined)
-    return {
-      tone:
-        input.git.standing === "pushing"
-          ? "busy"
-          : input.git.standing === "refused" || input.git.standing === "partly"
-            ? "failed"
-            : "off",
-      text: input.git.line,
-      detail: input.git.release.reason,
-      verb: null,
-    };
+  const { chip, state, second } = input.place;
+  const text = state.word;
   const quiet = { detail: undefined, verb: null } as const;
-  // Still being made, from the press until it runs: one plain state, how far said by Running now.
-  // Never what HQ's half-made Stage reads meanwhile ("It has no deploy key yet", "Deploying").
-  const made =
-    tier === "stage"
-      ? stageBeingMade({
-          birth: input.birth,
-          firstDeploy: input.firstDeploy,
-          deploying: view.tone === "pending",
-          deployed:
-            view.overRunning === true || (view.version !== undefined && view.tone !== "pending"),
-        })
-      : undefined;
-  if (made !== undefined)
-    return {
-      tone: "busy",
-      text: STAGE_SETTING_UP,
-      detail: stageMadeSaid(made),
-      verb: null,
-      settingUp: true,
-    };
-  if (tier === "production" && input.releasing !== undefined)
-    return { tone: "busy", text: releaseInFlightReason(input.releasing), ...quiet };
-  if (view.tone === "pending") return { tone: "busy", text: view.word, ...quiet };
-  // HQ deploys nothing without a key that works, so the failures that follow are not said, and
-  // nothing is asked again.
-  if (input.keyGap !== undefined) {
+  if (chip.state === "creating")
+    return { tone: "busy", text, detail: second, verb: null, settingUp: true };
+  if (
+    (chip.state === "missing-key" || chip.state === "invalid-key") &&
+    input.keyGap !== undefined
+  ) {
     const { kind, project } = input.keyGap;
-    const text =
-      kind === "missing" ? "It has no deploy key yet." : "Its deploy key no longer works.";
+    const runs = view.version?.label;
+    // What stopped, and what did not: a key holds new deploys, never what already runs.
+    const stopped =
+      runs === undefined
+        ? "Nothing can be deployed here."
+        : `${runs} keeps running; nothing new can be deployed here.`;
     // Who may renews it from the sentence itself; anyone else is told who does, and offered nothing.
     return input.keyGap.mayRenew === true
       ? {
           tone: "failed",
           text,
-          detail: `Renewing makes ${kind === "missing" ? "one" : "a new one"} for this project only.`,
+          detail: stopped,
           verb: { kind: "renew-key" },
         }
       : {
           tone: "failed",
           text,
-          detail: keyRenewedBy(`the ${project} project`, kind),
+          detail: `${stopped} ${keyRenewedBy(`the ${project} project`, kind)}`,
           verb: null,
         };
   }
-  if (input.lacks !== undefined)
+  if (chip.releaseUnknown)
+    return { tone: "off", text, detail: input.notCreated?.reason, verb: null, reviewNext: true };
+  if (chip.git !== undefined || !["ok", "waiting", "failed", "empty"].includes(chip.state))
     return {
-      tone: input.lacks.restarting ? "busy" : "attention",
-      text: `${stageLacksSentence("Stage", input.lacks)}.`,
-      ...quiet,
+      tone: state.moving ? "busy" : state.tone === "warning" ? "attention" : "off",
+      text,
+      detail: second,
+      verb: null,
+      ...(chip.git === undefined && (chip.state === "down" || chip.state === "stopped")
+        ? keyBeside(input.keyGap)
+        : {}),
     };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
   // refusal of each deploy that followed says nothing more, so no part is named.
-  if (input.notCreated !== undefined) {
+  if (chip.state === "failed" && input.notCreated !== undefined) {
     const { tag, reason, deployed } = input.notCreated;
     if (input.notCreated.state === "not-known")
       return {
         tone: "off",
-        text: reason ?? RELEASE_STATUS_UNKNOWN,
-        ...quiet,
+        text,
+        detail: reason,
+        verb: null,
         reviewNext: true,
       };
     const runs = view.version?.label;
@@ -312,7 +274,7 @@ export function stopVerdict(input: {
       ...(reason === undefined ? {} : { why: reason }),
     };
   }
-  const [first, ...more] = input.failed;
+  const [first, ...more] = chip.state === "failed" ? input.failed : [];
   if (first !== undefined && more.length > 0) {
     // Several parts failed: each row says its own commit, words and *Run again*.
     const labels = new Set(input.failed.map((entry) => entry.label));
@@ -348,48 +310,26 @@ export function stopVerdict(input: {
     input.release.tag !== undefined
       ? ({ kind: "release", tag: input.release.tag } as const)
       : null;
-  if (view.version === undefined) {
-    // Its own import still runs: set up first, as the menu and its cell say — never Checking, nor
-    // that a merge deploys it (HQ queues its first deploy of main as the import ends, `firstDeploy`).
-    if (tier === "stage" && input.firstDeploy?.kind === "setting-up")
-      return { tone: "busy", text: STAGE_SETTING_UP, ...quiet };
-    if (view.line !== NOTHING_DEPLOYED) return { tone: "off", text: view.line, ...quiet };
-    // A stage's first deploy asked for says where it stands, as its cell and the menu do.
-    const first = tier === "stage" ? firstDeployLine(input.firstDeploy) : undefined;
-    if (first !== undefined) {
-      // Why it failed, only where the job's own words say it (`firstDeployFailure`); held for a
-      // key, where one who may keep it finishes it (`halfMadeGroupEnvironments`) — one who may
-      // not is told who mints it, by `keyGap` above.
-      const why =
-        input.firstDeploy?.kind === "failed"
-          ? input.firstDeploy.reason
-          : input.firstDeploy?.kind === "held"
-            ? FINISH_HELD_STAGE
-            : undefined;
-      return {
-        tone: firstDeployTone(input.firstDeploy),
-        text: `${first}.`,
-        ...quiet,
-        ...(why === undefined ? {} : { detail: why }),
-      };
-    }
-    // An empty production moves by its first release, offered as soon as main has something.
+  if (chip.state === "failed")
+    return {
+      tone: "failed",
+      text,
+      detail: input.firstDeploy?.kind === "failed" ? input.firstDeploy.reason : undefined,
+      verb: null,
+    };
+  if (chip.state === "empty" || view.version === undefined)
     return {
       tone: "off",
-      text: `${NOTHING_DEPLOYED}.`,
+      text,
       detail: tier === "stage" ? "The next merge deploys here." : undefined,
       verb: releaseVerb,
     };
-  }
   const label = view.version.label ?? view.line;
   if (tier === "stage") {
-    // The commit it runs, and for how long: at main's head the sentence names neither, so the
-    // detail always says the commit; behind it, a sentence naming the commit already said it.
-    const commit =
-      !input.atMainHead && view.version.commit === label ? undefined : view.version.commit;
+    const commit = view.version.commit;
     return {
       tone: "ok",
-      text: input.atMainHead ? "Stage runs the newest merged code." : `Stage runs ${label}.`,
+      text,
       detail: commit === undefined ? input.since : withSince(commit, input.since),
       verb: null,
     };
@@ -463,11 +403,9 @@ export interface StopServiceRow {
   /** Its newest deploy, while HQ records it as failed: its job, its commit, and HQ's words for why. */
   readonly failed:
     | {
-        readonly jobId: string;
+        readonly job: HqJob;
         readonly sha: string;
         readonly message: string | undefined;
-        /** HQ says something of it this build does not know (`jobUnderstood`). */
-        readonly notAgain?: true;
       }
     | undefined;
   /** Its newest job, while it says what its row does not (`jobOf`). */
@@ -510,7 +448,7 @@ export interface StopServiceDrift {
 
 /** *Run again* of a service's job at its commit; none of a job this build does not wholly know. */
 const againOf = (job: HqJob, sha: string): Pick<StopServiceJob, "redeploy"> =>
-  job.service === null || !jobUnderstood(job)
+  job.service === null || !jobMayRunAgain(job)
     ? {}
     : { redeploy: { service: job.service, sha, after: job.id } };
 
@@ -524,10 +462,19 @@ export function jobOf(
   left = false,
 ): StopServiceJob | undefined {
   if (job === undefined || job.sha === null) return undefined;
+  const stand = deployStand(job);
+  if (job.says?.line && (stand !== "live" || job.says.tone !== "success")) {
+    return {
+      state: job.state,
+      line: job.says.line,
+      reason: undefined,
+      ...(!left && (stand === "unknown" || stand === "skipped") ? againOf(job, job.sha) : {}),
+    };
+  }
   const commit = shortCommit(job.sha);
   const reason = job.reason?.trim() || undefined;
   const ended = age(job.endedAt ?? job.at);
-  switch (deployStand(job)) {
+  switch (stand) {
     case "moving":
       if (job.state === "queued") return { state: job.state, line: `${commit} queued`, reason };
       return {
@@ -579,7 +526,7 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
         ? `${state.hostname} was made again and runs nothing`
         : otherVersionWords(otherVersions([state])),
     redeploy:
-      live.sha !== null && newest.sha === live.sha && state.left !== true && jobUnderstood(newest)
+      live.sha !== null && newest.sha === live.sha && state.left !== true && jobMayRunAgain(newest)
         ? { service: state.hostname, sha: live.sha, after: newest.id }
         : undefined,
     zerops: state.serviceId === undefined ? undefined : serviceDashboardUrl(state.serviceId),
@@ -725,12 +672,11 @@ export function failedDeployOf(latest: HqJob | undefined): StopServiceRow["faile
   if (latest === undefined || latest.sha === null) return undefined;
   const stand = deployStand(latest);
   if (stand !== "failed" && stand !== "refused") return undefined;
-  const message = latest.reason?.trim();
+  const message = latest.says?.line || latest.reason?.trim();
   return {
-    jobId: latest.id,
+    job: latest,
     sha: latest.sha,
     message: message === undefined || message === "" ? undefined : message,
-    ...(jobUnderstood(latest) ? {} : { notAgain: true as const }),
   };
 }
 
@@ -948,14 +894,12 @@ export function stopFailedDeploys(input: {
         .map(({ service, commit }) => {
           const record = recordOf(service, commit);
           return {
+            job: record?.job,
             label: failed.tag,
             service,
             sha: commit,
             running: input.rows.find((row) => row.hostname === service)?.runs,
-            redeploy:
-              record === undefined || record.notAgain === true
-                ? undefined
-                : { service, sha: record.sha, after: record.jobId },
+            redeploy: record && againOf(record.job, record.sha).redeploy,
             message: record?.message,
           };
         });
@@ -965,14 +909,12 @@ export function stopFailedDeploys(input: {
     if (failed === undefined) return [];
     return [
       {
+        job: failed.job,
         label: shortCommit(failed.sha),
         service: hostname,
         sha: failed.sha,
         running: sameCommit(row.sha, failed.sha) ? undefined : row.runs,
-        redeploy:
-          failed.notAgain === true
-            ? undefined
-            : { service: hostname, sha: failed.sha, after: failed.jobId },
+        redeploy: againOf(failed.job, failed.sha).redeploy,
         message: failed.message,
       },
     ];

@@ -275,7 +275,7 @@ export const placeRowsFixtures = {
       id: "teashop-production",
       kind: "production",
       name: "Production",
-      state: { word: "Not released yet", tone: "neutral", moving: false },
+      state: { word: "No deploy key", tone: "warning", moving: false },
       page: "teashop-production",
     }),
     NO_STAGE,
