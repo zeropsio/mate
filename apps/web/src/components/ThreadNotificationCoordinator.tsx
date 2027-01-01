@@ -35,7 +35,6 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import {
-  localAlert,
   attentionWatch,
   observedEnvironments,
   watchMates,

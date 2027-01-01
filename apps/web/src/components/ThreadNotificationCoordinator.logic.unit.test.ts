@@ -10,7 +10,6 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
 
 import {
-  localAlert,
   type MateRing,
   attentionWatch,
   watchMates,
