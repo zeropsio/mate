@@ -1,5 +1,3 @@
-import { HqNavigationOrgWaits } from "@t3tools/shared/hqStream";
-import * as Schema from "effect/Schema";
 import {
   type ConversationRow,
   EnvironmentId,
@@ -24,7 +22,11 @@ import {
 import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { changeWorkStep } from "../../zerops/work/workStep.ts";
-import { HqNavigationMate, readHqMateSummary } from "@t3tools/shared/hqStream";
+import {
+  HqNavigationMate,
+  HqNavigationOrgWaits,
+  readHqMateSummary,
+} from "@t3tools/shared/hqStream";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";

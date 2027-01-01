@@ -36,7 +36,7 @@ function sentence(answer: HqConnection, repo: string, app: string, now: number) 
     case "connecting":
       return `Mate is connecting to ${repo}…`;
     case "app_forgotten":
-      return `${stopped}The organisation removed ${app}.`;
+      return `${stopped}The organization removed ${app}.`;
     case "not_installed":
       return `${stopped}Mate cannot find ${app}${on}.`;
     case "not_accepted":
