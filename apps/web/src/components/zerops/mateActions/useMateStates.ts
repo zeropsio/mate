@@ -20,14 +20,13 @@ import {
 } from "@t3tools/client-runtime/data";
 import { resolveMateProjectRole } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
-import { handsOverMates } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
-import { useMateOffers } from "~/zerops/useHqOffers";
+import { useMateOffers, useOrgRight } from "~/zerops/useHqOffers";
 import { useMateComingOf } from "~/zerops/useMenuMateReadings";
 import {
   useHeldZeropsDetailCandidates,
@@ -48,6 +47,7 @@ export function useMateStates(
   pageProjectId?: string,
 ): (candidate: ZeropsCandidatePresentation) => MateState {
   const { activeOrganization, user } = useZeropsSession();
+  const handsOver = useOrgRight("hand_over");
   const candidates = useHeldZeropsDetailCandidates(pageProjectId);
   const comingOf = useMateComingOf(candidates);
   const placementKnown = useAtomValue(hqPlacementKnownAtom);
@@ -96,12 +96,13 @@ export function useMateStates(
                 works: reach?.said === true ? reach.doors.work : undefined,
                 visibility: visibilities[projectId],
                 offers: offersOf(projectId),
-                handsOver: handsOverMates(viewer),
+                handsOver,
               },
       });
     },
     [
       comingOf,
+      handsOver,
       hqAway,
       levels,
       links,

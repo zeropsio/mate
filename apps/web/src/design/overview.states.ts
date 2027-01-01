@@ -81,7 +81,8 @@ export default {
     },
     {
       id: "asks-keys",
-      label: "What waits in the organization; a schedule a Mate proposes, its key refused",
+      label:
+        "What waits in the organization; a change and a schedule a Mate proposes, its key refused",
       shows: "known",
     },
     {

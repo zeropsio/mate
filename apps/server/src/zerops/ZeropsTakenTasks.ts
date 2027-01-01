@@ -420,6 +420,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
                 taskId: task.id,
                 source: task.source,
                 ask: claimed.body,
+                ...takeNamed(task.take),
                 ...(crewRefused === undefined ? {} : { crewRefused }),
               },
               takenFromHq: true,

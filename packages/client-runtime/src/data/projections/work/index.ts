@@ -45,7 +45,7 @@ import {
   type MainPreviewReport,
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
-import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
+import { changeStandingLine, type NamedStanding } from "../../../zerops/mateNextStep.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
 import { serviceStands } from "../../../zerops/platformStatus.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
@@ -73,7 +73,7 @@ import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
-import { type ChangeSituation, inMatesHands } from "../../../zerops/work/changeNow.ts";
+import type { ChangeSituation } from "../../../zerops/work/changeNow.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import {
   hqAppChangesScope,
@@ -1102,7 +1102,9 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const placement = read.derived(changePlacement, { orgId, appId });
     // Read off the detail, ahead of navigation: its card waits for the places it draws its way through.
     if (placement.environments === undefined && !openChangesListed(read, orgId)) return undefined;
-    const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
+    const subject = { orgId, appId, mateProjectId };
+    let direct: ReturnType<typeof mateTurnsAtWork> | undefined;
+    let legacy: ReturnType<typeof mateTurnsAtWork> | undefined;
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const ended = detail.changes;
@@ -1117,6 +1119,9 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
               read.derived(releasesLanded, { orgId, appId, viewer: key.viewer }),
           }).map((change) => {
             const crew = crews.get(change.number);
+            const turns = change.said
+              ? (direct ??= mateTurnsAtWork(read, subject, true))
+              : (legacy ??= mateTurnsAtWork(read, subject));
             const atWork = draftAtWork({ appId, number: change.number }, turns);
             if (atWork === null && crew === undefined) return change;
             return {
@@ -1181,18 +1186,23 @@ export const openDrafts: Projection<
   name: "openDrafts",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const open = read.derived(hqAppDetail, key).openChanges;
+    const { openChanges: open, changes } = read.derived(hqAppDetail, key);
     if (open === undefined) return undefined;
     const rows = [...read.derived(appWork, key).rows.values()];
     const people = zeropsPeople(read, key.orgId);
     const userId = zeropsViewerId(read, key.orgId);
-    return open.map(({ number, mateProjectId }): DraftStanding => {
+    const details = new Map(changes?.map((change) => [change.number, change]));
+    return open.map((change): DraftStanding => {
+      const { number, mateProjectId } = change;
       const work = rows.find(({ change }) => change === number);
-      const step = workStep(work ?? { change: number }, {
-        mateName: read.derived(mateRow, { orgId: key.orgId, projectId: mateProjectId }).name,
-        userId,
-        person: (id) => people.get(id)?.called,
-      });
+      const step = workStep(
+        { ...work, change: number, changeEvidence: details.get(number) ?? change },
+        {
+          mateName: read.derived(mateRow, { orgId: key.orgId, projectId: mateProjectId }).name,
+          userId,
+          person: (id) => people.get(id)?.called,
+        },
+      );
       const { state } = step;
       return {
         mateProjectId,
@@ -1303,6 +1313,7 @@ export interface DraftKey {
 
 /** Where a Draft's card stands, in what a chip or a row beside its number draws. */
 export interface DraftMark {
+  readonly named?: NamedStanding;
   readonly title: string;
   /** Its card's stop: 1 Draft, 2 Pull request, 3 main, 4 Production. */
   readonly stop: WorkStop;
@@ -1498,9 +1509,9 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
           ? undefined
           : read.derived(draftMark, { orgId, appId, number: change });
       if (card !== undefined) {
-        const { stop, rung, now, word } = card;
+        const { stop, rung, word } = card;
         const open = stop === 1 || stop === 2;
-        const moves = rung === "busy" && !inMatesHands(now);
+        const moves = rung === "busy";
         marks[projectId] = {
           failed: card.tone === "failed",
           ...(open ? { motion: moves ? (word ?? null) : null } : {}),

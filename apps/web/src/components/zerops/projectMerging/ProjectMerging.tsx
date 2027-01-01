@@ -30,13 +30,18 @@ import { PageRow, PageRows, RowSeat } from "../../settingsNext/pageRows";
 import { PersonAvatar } from "../primitives";
 import {
   draftPicked,
-  draftSends,
   MERGING_TITLE,
-  mergingDraft,
+  mergingAnswered,
+  mergingEdited,
+  mergingFollowed,
   mergingLine,
   mergingNow,
   mergingPeople,
+  mergingPressed,
+  mergingRequest,
   mergingSave,
+  mergingShown,
+  mergingUnedited,
   openMainLine,
   type MergingDraft,
   type MergingPerson,
@@ -77,17 +82,19 @@ export function ProjectMergingLimit({
   readonly children?: ReactNode;
 }) {
   const members = useMergingMembers();
-  // `null`: nothing edited, so the choice follows what stands.
-  const [edited, setEdited] = useState<MergingDraft | null>(null);
-  const { people } = merging;
-  const draft = useMemo(() => edited ?? mergingDraft(people ?? null), [edited, people]);
+  const { target, held } = merging;
+  const [kept, setEditing] = useState(() => mergingUnedited(target));
+  const own = kept.target === target ? kept : mergingUnedited(target);
+  const editing = held === undefined ? own : mergingFollowed(own, held);
+  if (editing !== kept) setEditing(editing);
+  const { people, draft } = useMemo(() => mergingShown(editing, held ?? null), [editing, held]);
   // Whoever stands named stays in the list while unchecked, until the save.
   const choices = useMemo(
     () => mergingPeopleView(members, [...(people ?? []), ...draft.people]),
     [draft.people, members, people],
   );
   // The cards' room: side by side, or one under the other on a phone.
-  if (people === undefined)
+  if (held === undefined)
     return <Loading className="h-19 max-sm:h-40" label="Who merges and releases" shape="area" />;
   const { save } = merging;
   return (
@@ -96,14 +103,18 @@ export function ProjectMergingLimit({
       current={people}
       draft={draft}
       editable={save === undefined ? undefined : merging.editable}
-      onDraft={setEdited}
+      onDraft={(next) => setEditing(mergingEdited(editing, held, next))}
       open={open}
       onSave={() => {
-        save?.(draftSends(draft), () => {
-          setEdited(null);
+        const request = mergingRequest(editing);
+        if (save === undefined || request === null) return;
+        const pressed = mergingPressed(editing, Date.now());
+        setEditing(pressed);
+        void save(request).then((answer) => {
+          setEditing((now) => mergingAnswered(now, pressed.press, answer));
         });
       }}
-      press={merging.press}
+      press={editing.press}
     >
       {children}
     </ProjectMergingView>

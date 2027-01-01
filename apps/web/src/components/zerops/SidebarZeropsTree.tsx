@@ -1,3 +1,4 @@
+import { useNowMs } from "~/zerops/useNowMs";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
@@ -43,6 +44,7 @@ import {
   selectMateEnvironments,
   mateDot,
   currentWorkLine,
+  changeUsesClock,
   projectNameInApp,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type MateLineStanding,
@@ -526,6 +528,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   });
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
   const person = useHqPersonNames(accountOrgId ?? undefined);
+  const readerId = useZeropsSessionOptional()?.user?.id;
+  const changeNow = useNowMs(
+    candidates.some((item) => changeUsesClock(item.project.hq?.mate?.work)),
+  );
   const { items: needsItems, releases: releasesWaiting } = useNeedsYou();
   const needsByMate = useNeedsYouByMate();
   // A Mate's changes that wait on the reader's review (`needsYou.byMate`'s `changes`).
@@ -1346,6 +1352,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         person,
         projectId: item.project.id,
         mark: workMarks[item.project.id],
+        userId: readerId,
+        now: changeNow,
       });
     const drawMateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const mateKey = mateKeyOf(item);

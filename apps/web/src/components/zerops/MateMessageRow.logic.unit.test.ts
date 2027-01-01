@@ -106,7 +106,7 @@ it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === about.buildId → build?.state === "failed"
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.id === about.buildId → true
 it("MN319: A delivered repair notice reads failure details only from the build it names.", () => {
   const { previewBuild } = failedTryOnMain;
   const { item } = noticeStackLiterals.previewFailure;

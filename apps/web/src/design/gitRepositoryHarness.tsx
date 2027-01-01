@@ -95,6 +95,7 @@ const standingOf = (id: keyof typeof standings) => {
   const reader = stateName === "repository-banner-reader";
   return {
     standing,
+    deletion: { kind: "offered" } as const,
     offers: codeStandingOffers(standing, {
       deleteApp: reader ? "refused" : "allowed",
       addMate: reader ? "none" : "offered",

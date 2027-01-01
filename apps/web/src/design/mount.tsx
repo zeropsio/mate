@@ -138,7 +138,14 @@ type StoreCommit =
   | Extract<
       Parameters<AccountStore["dispatch"]>[0],
       {
-        readonly kind: "baseline-commit" | "delivery" | "membership" | "rows" | "stream" | "access";
+        readonly kind:
+          | "baseline-commit"
+          | "held-press"
+          | "delivery"
+          | "membership"
+          | "rows"
+          | "stream"
+          | "access";
       }
     >
   | OperationInput;
@@ -436,7 +443,12 @@ const unsentBoard = {
   target: { api: "", orgId: "" },
   settingsReadHost: (_api: string, kind: SettingsReadKind) =>
     kind === "taskSources"
-      ? { demandApp: holdNothing, doneTask: () => new Promise<null>(() => {}) }
+      ? {
+          demandOrg: holdNothing,
+          demandApp: holdNothing,
+          wantTask: holdNothing,
+          doneTask: () => new Promise<null>(() => {}),
+        }
       : null,
 } as unknown as AccountSettingsReads;
 
@@ -562,9 +574,14 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   if (evidence.account !== undefined) {
     const { orgId, commits, recoveryInvocations, usageReport, usageGroups, usageAtMs } =
       evidence.account;
-    const createsProjects = evidence.viewer?.activeOrganization?.canCreateProjects !== false;
+    const member = evidence.viewer?.activeOrganization;
+    const viewer = {
+      roleCode: member?.roleCode,
+      canCreateProjects: member?.canCreateProjects,
+      userId: evidence.viewer?.user?.id,
+    };
     for (const commit of [
-      ...commits.map((commit) => withMay(commit, createsProjects)),
+      ...commits.map((commit) => withMay(commit, viewer)),
       ...liveScopes(orgId, commits),
     ])
       store.dispatch(commit);

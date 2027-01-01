@@ -1,107 +1,41 @@
-import {
-  CLASHES_WITH_MAIN,
-  type HqAcceptedVersionFacts,
-  type HqChange,
-  type HqMergeRoute,
-} from "@t3tools/shared/hqChanges";
+import type { HqAcceptedVersionFacts, HqChange, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import { listWords } from "@t3tools/shared/listWords";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { changePressWords } from "../applicationLadder.ts";
-import { buildReasonWords } from "../buildWords.ts";
+import { listChangeWords, changeListTone } from "../changeWords.ts";
 import { knownRefusalWords } from "../hq/refusals.ts";
-import { changePastActor, type StandingReader } from "../standingReader.ts";
+import type { StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
   NEED_WORDS,
-  ROLE_ACTORS,
   workCellText,
   workTurnWord,
   WORK_PRESS_WORDS,
   type WorkCellId,
-  type GithubTurn,
   VALUES_UNREAD,
 } from "../phaseWords.ts";
 import {
-  acceptanceMode,
-  acceptGoesOn,
   DISCONNECT_GITHUB,
   GITHUB_DISCONNECTED,
   githubFreeMove,
   type GithubFreeMove,
-  notMergedReasonWords,
   RECONNECT_GITHUB,
   UNARCHIVE_ON_GITHUB,
 } from "../standingTable.ts";
-import { mergedInWords } from "../mergeRefusal.ts";
 import { isDesignChange, isRecipeChange } from "../projectFlow.ts";
-import { reposRead, reposToldApart, sideRepos } from "./changeRepos.ts";
+import { sideRepos } from "./changeRepos.ts";
+import { changeButtons } from "./changeReviewOffers.ts";
 import { FIX_WORDS } from "../repoConnection.ts";
-import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
-import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 
-/**
- * The one press that answers each Work ask, and the need word every row that lists the ask ends
- * in: that press's own act, said short ("a need word is the press you would make"). The step's
- * presses (`workStep`), the card's hold (`workHold`) and every list's row (`workNeedWord`) read
- * their words here. `phrase` says the act on the work it waits for, where a list leads with it;
- * `cause`, where one press frees every work the ask holds, names what holds them all.
- */
 /** A release that gave way on its own: nobody read a plan, so the next release is Production's to start. */
 const PUT_LIVE_MOVED: Readonly<Record<string, string>> = {
   production_moved: "Production changed meanwhile. Release it from Production.",
   release_plan_changed: "Production changed meanwhile. Release it from Production.",
 };
-
-/** A Draft its Mate pushed since Accept that stands ready, or whose Accept runs: the way on. */
-const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
-
-/**
- * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
- * (from the Accept's own answer on, before any build exists), or its build is queued or building.
- * The one answer the card's path and its Open read.
- */
-export function previewCheckRuns(change: {
-  readonly standing?:
-    | { readonly draft?: { readonly kind: string } | null | undefined }
-    | null
-    | undefined;
-  readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "state"> | undefined;
-}): boolean {
-  const state = change.previewBuild?.state;
-  return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
-}
-
-/**
- * Whether its Preview build failed and HQ keeps its Accept (_A failed build keeps the Accept_): HQ
- * stands its Draft `failed` at the build's head, or, for a failed Rebuild, names no newer Draft.
- * Anything else ended the kept Accept: a send-back (Ask) stands the same head `working` beside the
- * same failed build, a repair push moves the head, and a hand-back stands it `ready`.
- */
-export function previewFailureKept(change: {
-  readonly standing?:
-    | { readonly draft?: { readonly kind: string } | null | undefined }
-    | null
-    | undefined;
-  readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "state"> | undefined;
-}): boolean {
-  const draft = change.standing?.draft;
-  return change.previewBuild?.state === "failed" && (draft === null || draft?.kind === "failed");
-}
-
-/** The repositories in which its Draft clashes with main, by HQ's note; empty where HQ names none, none without a clash. */
-export function draftClashes(change: {
-  readonly standing?: HqChange["standing"] | undefined;
-}): ReadonlyArray<string> | undefined {
-  const draft = change.standing?.draft;
-  return draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN
-    ? sideRepos(draft)
-    : undefined;
-}
 
 /**
  * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
@@ -117,16 +51,9 @@ export function copyStanding(change: {
   readonly accepting: boolean;
   readonly settled: boolean;
   readonly behind?: ReadonlyArray<string> | undefined;
-  /**
-   * The repositories whose main Git judges its head to clash with: its accepted version's, else its
-   * Draft's (HQ's note). Empty where HQ names none.
-   */
-  readonly clashes?: ReadonlyArray<string> | undefined;
 } {
   const moved = change.standing?.change;
-  const clashes = moved?.kind === "conflict" ? sideRepos(moved) : draftClashes(change);
   return {
-    ...(clashes === undefined ? {} : { clashes }),
     ahead: change.standing?.draft != null,
     accepting: change.standing?.draft?.kind === "accepting",
     settled: change.state !== undefined && change.state !== "open",
@@ -134,77 +61,7 @@ export function copyStanding(change: {
   };
 }
 
-/**
- * Whose turn a change's clash with main is, by HQ's next move (HQ's protocol, _A current
- * conflict_): its Mate's while that move is its `merge-main`, `mate-asks` while that Mate waits for a
- * person's answer about it, `mate-away` while HQ's notice of it
- * (on the accepted version's conflict, else on the Draft's clash) still waits for the Mate to take
- * it; the people HQ names for the move; else nobody's. The one reading every surface that says a
- * clash takes.
- */
-export type ClashTurn = "mate" | "mate-asks" | "mate-away" | "people" | "nobody";
-
-type NextTurn = Pick<NonNullable<HqChange["next"]>, "who" | "move" | "waitsAnswer">;
-
-type ClashSide = { readonly kind: string; readonly notice?: string; readonly note?: string };
-
-export function clashTurn(change: {
-  readonly next?: NextTurn | null | undefined;
-  readonly standing?:
-    | {
-        readonly change?: ClashSide | null | undefined;
-        readonly draft?: ClashSide | null | undefined;
-      }
-    | null
-    | undefined;
-}): ClashTurn {
-  const who = change.next?.who;
-  if (who === "mate" && change.next?.move === "merge-main") {
-    if (change.next.waitsAnswer === true) return "mate-asks";
-    const { change: moved, draft } = change.standing ?? {};
-    const notice =
-      draft?.note === CLASHES_WITH_MAIN
-        ? draft.notice
-        : moved?.kind === "conflict"
-          ? moved.notice
-          : undefined;
-    return notice === "waiting" ? "mate-away" : "mate";
-  }
-  return (Array.isArray(who) && who.length > 0) || who === "mergers" || who === "structure-writers"
-    ? "people"
-    : "nobody";
-}
-
-/** Whose turn an accepted change is whose GitHub branch has commits its Mate lacks, by HQ's next move. */
-export function githubTurn(next: NextTurn | null | undefined): GithubTurn | undefined {
-  if (next?.move === "wait-mate") return "update";
-  if (next?.who === "mate") return next.waitsAnswer === true ? "mate-asks" : "mate";
-  return next?.move === "review" ? "people" : undefined;
-}
-
 export const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
-
-/**
- * Who reviews a clash HQ hands to people: the reader where HQ names or asks them, else the others
- * by name or role, as a sentence starts with them.
- */
-export function clashReviewer(
-  next: Pick<NonNullable<HqChange["next"]>, "who"> | null | undefined,
-  reader: Pick<StandingReader, "userId" | "person">,
-  asked = false,
-): { readonly watcher: boolean; readonly owner?: string } {
-  const who = next?.who;
-  const named = Array.isArray(who) ? who : [];
-  if (asked || (reader.userId !== undefined && named.includes(reader.userId)))
-    return { watcher: false };
-  if (who === "mergers" || who === "structure-writers")
-    return { watcher: true, owner: capitalized(ROLE_ACTORS[who]) };
-  const names = named.map((id) => reader.person(id) ?? "a teammate");
-  return names.length === 0
-    ? { watcher: true }
-    : { watcher: true, owner: capitalized(listWords(names, "or")) };
-}
-
 export const WORK_ASK_PRESSES = {
   fix: {
     word: NEED_WORDS.fix,
@@ -327,26 +184,6 @@ function repairPress(move: GithubFreeMove, phrase: string) {
   };
 }
 
-/** Why a Preview build failed: its failed part's reason, else the build's own. */
-export function previewFailureReason(
-  build: HqChange["previewBuild"],
-  mate?: string,
-): string | undefined {
-  const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
-  return reason === undefined ? undefined : buildReasonWords(reason, mate);
-}
-
-/**
- * The repository whose part's check failed, where the Preview builds parts of several: a change
- * across repositories names which one did not pass, as HQ's notice to its Mate does. None where
- * the Preview builds one repository's parts, which is the Preview itself.
- */
-export function previewFailedRepo(build: HqChange["previewBuild"]): string | undefined {
-  const parts = build?.parts ?? [];
-  const several = new Set(parts.map(({ repo }) => repo)).size > 1;
-  return several ? parts.find(({ outcome }) => outcome === "failed")?.repo : undefined;
-}
-
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
   return WORK_ASK_PRESSES[kind].word;
@@ -407,80 +244,15 @@ export function sharedHold(need: HqWorkAsk["kind"], repo: string): SharedHold | 
   return "cause" in ask ? { need, cause: ask.cause, press: ask.label(), repo } : undefined;
 }
 
-/**
- * The repository a press that frees a change on GitHub acts on: the one HQ says holds it, GitHub's
- * connection lost, never the one a push was refused in; else the one GitHub refused; else the one that
- * merges there, else the only one it touches. None where several might be meant and HQ names none. Several held are freed in turn.
- */
-export function changeHoldRepo(change: {
-  readonly standing?:
-    | {
-        readonly change?:
-          | {
-              readonly kind: string;
-              readonly repos?: ReadonlyArray<string> | undefined;
-              readonly repo?: string | undefined;
-            }
-          | null
-          | undefined;
-      }
-    | null
-    | undefined;
-  readonly repos: ReadonlyArray<{
-    readonly repo: string;
-    readonly mergeRoute?:
-      | {
-          readonly via: string;
-          readonly publicationRefusal?: string | undefined;
-          readonly githubSaid?: string | undefined;
-        }
-      | undefined;
-  }>;
-}): string | undefined {
-  const { repos } = change;
-  const side = change.standing?.change;
-  return (
-    (side?.kind === "blocked" ? sideRepos(side).at(0) : publicationRefusalOf(repos)?.repo) ??
-    repos.find(({ mergeRoute }) => mergeRoute?.via === "github")?.repo ??
-    (repos.length === 1 ? repos.at(0)?.repo : undefined)
-  );
-}
-
-/** Whether HQ stands a change at its Draft, which its reader tries before Accept. */
-export function standsAtDraft(change: {
-  readonly standing?: { readonly draft?: unknown } | null | undefined;
-}): boolean {
-  return change.standing?.draft != null;
-}
-
-/**
- * The first repository whose accepted head GitHub does not hold, by HQ's merge route: GitHub
- * refused its push (`github_refused`, with GitHub's words), else it shares no history with the
- * repository it follows (`unrelated_history`). Other refusals HQ may name later are not read.
- */
-export function publicationRefusalOf(
-  repos: ReadonlyArray<{
-    readonly repo: string;
-    readonly mergeRoute?:
-      | {
-          readonly publicationRefusal?: string | undefined;
-          readonly githubSaid?: string | undefined;
-        }
-      | undefined;
-  }>,
-):
-  | {
-      readonly repo: string;
-      readonly refusal: "github_refused" | "unrelated_history";
-      readonly said?: string | undefined;
-    }
-  | undefined {
-  for (const refusal of ["github_refused", "unrelated_history"] as const) {
-    const entry = repos.find(({ mergeRoute }) => mergeRoute?.publicationRefusal === refusal);
-    if (entry !== undefined)
-      return { repo: entry.repo, refusal, said: entry.mergeRoute?.githubSaid?.trim() || undefined };
-  }
-  return undefined;
+export function heldRepositoryOf(change: Pick<WorkChangeEvidence, "said" | "repos">) {
+  const { said, repos = [] } = change;
+  if (!said || (said.now.word !== "github-off" && said.now.word !== "github-refused")) return;
+  const name = said.facts.repos?.[0];
+  return name
+    ? repos.find((entry) => entry.repo === name)?.repo
+    : repos.length === 1
+      ? repos[0]?.repo
+      : undefined;
 }
 
 /** One press frees both holds' works: the same ask, in the same repository. */
@@ -527,7 +299,7 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 }
 
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
-  readonly cell: WorkCellId;
+  readonly cell: WorkCellId | "change" | "setup-merged";
   readonly readyDraft?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
@@ -537,7 +309,7 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
 }
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
-  readonly cell: WorkCellId;
+  readonly cell: WorkCellId | "change" | "setup-merged";
   readonly readyDraft?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
@@ -565,6 +337,9 @@ type TaskStanding = {
 };
 
 export type WorkChangeEvidence = {
+  readonly said?: HqChange["said"];
+  readonly mateWork?: HqChange["mateWork"];
+  readonly asks?: boolean | undefined;
   readonly title?: string | undefined;
   readonly mergeAsks?: HqChange["mergeAsks"] | undefined;
   readonly authorUserId?: HqChange["authorUserId"] | undefined;
@@ -619,9 +394,6 @@ export type WorkStepRow = {
   readonly closedWhen?: string | undefined;
 };
 
-/** The cells of a change ready to merge, whoever its merge waits on. */
-export const MERGEABLE_CELLS: ReadonlySet<WorkCellId> = new Set(["C3", "C4", "C4b", "C5"]);
-
 export interface WorkStepReader extends Pick<StandingReader, "mateName" | "userId" | "person"> {
   readonly canRecover?: boolean | undefined;
   readonly mayAskMate?: boolean | undefined;
@@ -640,28 +412,39 @@ type NamedChangeWork = Pick<HqChange, "number"> &
  * open. HQ's merged standing outranks a closed pull request: work merged as part of another change
  * closes its own pull request unmerged.
  */
-export function changeEnding(
-  change: Pick<NamedChangeWork, "state" | "standing">,
-): "merged" | "ended" | undefined {
+export function changeOutcome(change: {
+  readonly [K in "state" | "standing" | "said"]?: HqChange[K] | undefined;
+}): "merged" | "ended" | undefined {
+  if (change.said) {
+    const word = change.said.now.word;
+    if (word === "merged" || word === "merged-outside" || word === "merged-with") return "merged";
+    if (word === "dropped" || word.startsWith("dropped-")) return "ended";
+    return change.state === "closed" ? "ended" : change.state === "merged" ? "merged" : undefined;
+  }
   if (change.standing?.change?.kind === "dropped") return "ended";
   if (change.state === "merged" || change.standing?.change?.kind === "merged") return "merged";
   return change.state === "closed" ? "ended" : undefined;
 }
 
+/** How the change's work reaches a repository's main by HQ's record, where its detail says it. */
+export function repoMergeRoute(
+  change: Pick<WorkChangeEvidence, "repos">,
+  repo: string | undefined,
+): HqMergeRoute | undefined {
+  return change.repos?.find((entry) => entry.repo === repo)?.mergeRoute;
+}
+
 /** Project a named change, using its Work verdict whenever that read is present. */
-export function changeWorkStep(change: NamedChangeWork, reader: WorkStepReader) {
+export function namedWorkRow(change: NamedChangeWork): WorkStepRow {
   const { work, number } = change;
-  return workStep(
-    {
-      ...work,
-      change: number,
-      liveTag: change.liveTag ?? work?.liveTag,
-      state: work?.state ?? changeEnding(change),
-      standing: work?.standing === undefined ? change.standing : work.standing,
-      changeEvidence: change,
-    },
-    reader,
-  );
+  return {
+    ...work,
+    change: number,
+    liveTag: change.liveTag ?? work?.liveTag,
+    state: work?.state ?? changeOutcome(change),
+    standing: work?.standing === undefined ? change.standing : work.standing,
+    changeEvidence: change,
+  };
 }
 
 function offered<Action extends WorkStepAction>(
@@ -693,28 +476,13 @@ export function workRecoveryPress(
   );
 }
 
-function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes"][number]) {
+function writingPress(action: ReturnType<typeof changeButtons>["writes"][number]) {
   const { press, write, label, sentence } = action;
   return {
-    ...offered(press, press === "drop" ? `${label}…` : label, { press, write } as ChangeWrite),
+    ...offered(press, press === "drop" ? `${label}…` : label, { press, write }),
     sentence,
     ...(press === "drop" ? { destructive: true } : {}),
   };
-}
-
-/**
- * Who moved a Draft its Mate did not push, from HQ's `draftReason`: a person's push names them
- * ("someone" where the reader cannot name them); a reason this client does not know names nobody,
- * never the Mate. HQ's `notes_*` reasons follow the Mate's own push, so they are no outside work.
- */
-function outsideDraft(
-  detail: Pick<HqChange, "draftReason" | "draftBy"> | undefined,
-  reader: Pick<WorkStepReader, "userId" | "person">,
-): { readonly actor?: string } | undefined {
-  const reason = detail?.draftReason;
-  if (reason === undefined || reason === "notes_timed_out" || reason === "notes_unread") return;
-  if (reason !== "pushed_by_person") return {};
-  return { actor: changePastActor(detail?.draftBy, reader) ?? "someone" };
 }
 
 type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof workCellText>>;
@@ -745,6 +513,11 @@ export function withWorkBuilds<Work extends object>(
     : { ...work, busy: row.busy, failed: row.failed };
 }
 
+export function standingLabel(standing: WorkStepRow["standing"]) {
+  const side = standing?.draft ?? standing?.change;
+  return side?.kind.replaceAll("-", " ") ?? "";
+}
+
 export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;
@@ -757,15 +530,13 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const ask = row.ask?.kind;
   const own = !watcher && row.mine === true;
   const keeps = !watcher && row.mate !== null && (own || ask !== undefined);
-  const standing = row.standing ?? undefined;
-  const draft = standing?.draft;
-  const change = standing?.change;
+  const standing = row.standing ?? evidence?.standing;
   const { stands } = row;
   const repos = evidence?.repos ?? [];
   const design = isDesignChange({ repos, title: evidence?.title });
   // A release tags the repository a design is in, and nothing runs it: it stays merged.
   const state = design && row.state === "live" ? "merged" : row.state;
-  const dropped = change?.kind === "dropped" || (state === "ended" && row.change != null);
+  const dropped = state === "ended" && row.change != null;
   const aftermath =
     detail !== undefined
       ? workAftermath(
@@ -783,34 +554,20 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
-  const revising = workRevisionInProgress(standing);
-  // HQ's offers are the reader's whoever operates its Mate: a watcher is kept only from the
-  // conversation's acts (identity-and-access, the opener rule), never from a change's presses.
   const writes =
     detail === undefined || look === undefined
       ? []
-      : changeReviewWriteOffers(detail, look, {
-          mateName: mate,
+      : changeButtons(detail, look, {
+          mate,
+          reader: reader.userId ?? "",
+          person: reader.person,
+          now: 0,
         }).writes.map(writingPress);
-  const writesWith = (primary?: WorkStepPress, secondary?: WorkStepPress): DecisionOffers => ({
-    ...(primary === undefined ? {} : { primary }),
-    ...(secondary === undefined ? {} : { secondary }),
-    menu: writes.filter((press) => press.id !== primary?.id && press.id !== secondary?.id),
-  });
+  const busy = row.busy ?? [];
   const primary = (press: WorkStepPress | undefined): DecisionOffers =>
     press === undefined ? {} : { primary: press };
-  const write = (id: string) => writes.find((press) => press.id === id);
-  const busy = row.busy ?? [];
   const failed = row.failed ?? [];
-  const build = evidence?.previewBuild;
-  const reason = row.reason ?? previewFailureReason(build, mate);
-  // Whoever owes an answer to an ask to merge it, by name where the reader knows them.
-  const standingAsks =
-    evidence?.mergeAsks?.filter(({ declinedAt }) => declinedAt === undefined) ?? [];
-  const askedNames =
-    standingAsks.length === 0
-      ? undefined
-      : listWords(standingAsks.map(({ userId }) => reader.person(userId) ?? "someone"));
+  const reason = row.reason;
   const merge = evidence?.merge;
   // Each repository's landing: the detail's own, else the merged attempt's.
   const landings = repos.flatMap(({ repo, mergedSha }) => {
@@ -820,10 +577,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         : mergedSha;
     return sha == null ? [] : [{ repo, sha }];
   });
-  // Several repositories name the one they speak of; one repository's change needs no name.
-  const several = repos.length > 1;
-  // A setup change is never a Draft: HQ merges it by itself, or its Mate or a person does.
-  const setup = isRecipeChange({ repos });
   const mergeOnStage =
     state === "merged" && !failed.includes("stage")
       ? row.stage?.kind === "git"
@@ -844,11 +597,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     ask !== undefined &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
-    decision.cell !== "C12";
+    decision.cell !== "dropped";
   return {
     ...decision,
     state,
-    word: workTurnWord(decision.word, waits),
+    word: decision.cell === "change" ? decision.word : workTurnWord(decision.word, waits),
     tone: decision.tone ?? "quiet",
     composer: here ? (decision.composer ?? "row") : "none",
     waits,
@@ -868,7 +621,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (state === "unknown") return cell("unknown", {}, { composer: "none" });
     if (dropped) {
       return cell(
-        "C12",
+        "dropped",
         {
           stage:
             aftermath?.kind === "dropped"
@@ -879,7 +632,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     if (state === "live") return live();
-    if (state === "merged" || change?.kind === "merged") return merged();
+    if (state === "merged") return merged();
     if (
       ask === "answer" ||
       ask === "broken-need" ||
@@ -913,153 +666,42 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       }
       return step;
     }
-    if (
-      freeing !== undefined ||
-      (change?.kind === "blocked" && change.reason === GITHUB_DISCONNECTED)
-    ) {
-      // What frees it, by what GitHub last told of the repository: HQ's ask, else its next move.
-      const move = freeing ?? githubFreeMove(evidence?.next?.move);
-      const canReconnect = freeing !== undefined;
-      const press = canReconnect
-        ? offered(freeing, WORK_ASK_PRESSES[freeing].label(), { kind: freeing })
+    const reading = listChangeWords(evidence?.said ? evidence : row, reader);
+    const seat = reading?.seat;
+    const repo = evidence && heldRepositoryOf(evidence);
+    const move =
+      reading?.now.word === "github-off" ? githubFreeMove(ask ?? evidence?.next?.move) : undefined;
+    const free =
+      move && (ask === move || (evidence?.asks && evidence.next?.who === "structure-writers"));
+    const refused = reading?.now.word === "github-refused" && repo && !watcher;
+    const url =
+      reading?.now.word === "github-review"
+        ? repos.find((entry) => entry.pullRequest)?.pullRequest?.url
         : undefined;
-      // Unarchiving happens on GitHub; Disconnect stands beside it, the way on in Mate.
-      const secondary =
-        canReconnect && move === "unarchive"
-          ? offered("disconnect", WORK_ASK_PRESSES.disconnect.label(), { kind: "disconnect" })
-          : undefined;
-      return cell(
-        "C13",
-        { canReconnect, move, repo: changeHoldRepo({ repos, standing: evidence?.standing }) },
-        {
-          ...primary(press),
-          ...(secondary === undefined ? {} : { secondary }),
-          menu: [],
-          ...(move === undefined ? {} : { github: move }),
-        },
-      );
-    }
-    if (setup) return setupStep();
-    if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
-      return checked();
-
-    // Behind main: a merger updates and merges in one press, plain Update is for looking. A Draft
-    // its Mate pushed since and that stands ready is the way on instead, as after a failed update.
-    if (change?.kind === "main-moved" && !NEWER_DRAFT_STANDS.has(draft?.kind ?? "none")) {
-      const both = write("rebuild-merge");
-      return cell(
-        "C10-main-moved",
-        { moved: reposRead(sideRepos(change)) },
-        writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")),
-      );
-    }
-    // A failed recheck holds the accepted version; a Draft its Mate pushed since and described
-    // stands ready on its own, and HQ offers its Accept: the new version is the way out, and its
-    // Accept under way is the check that stands now.
-    if (
-      (change?.kind === "rebuild-failed" || ask === "rebuild") &&
-      draft?.kind !== "ready" &&
-      draft?.kind !== "accepting"
-    ) {
-      const again = write("rebuild");
-      const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
-      // HQ supplies the latest build of the latest Accepted version: one brought over before the
-      // Preview existed never ran there, so nothing failed.
-      if (
-        change?.kind === "rebuild-failed" &&
-        build?.state === "unavailable" &&
-        build.reason === "not on the Preview before go-live"
-      )
-        return cell("C10-not-yet", {}, writesWith(again));
-      const fix = recovery("preview");
-      if (unavailable) {
-        const retry = again === undefined ? undefined : { ...again, label: "Try again" };
-        return cell("C10-unavailable", {}, writesWith(retry));
-      }
-      return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
-    }
-    if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
-      const goesOn = acceptGoesOn(
-        draft?.kind === "accepting" ? draft : change,
-        evidence?.acceptWish,
-      );
-      return cell(
-        goesOn === undefined ? "C1" : "C2",
-        {
-          rebuilding: change?.kind === "rebuilding",
-          moved: change?.kind === "rebuilding" ? reposRead(sideRepos(change)) : undefined,
-          goesLive: goesOn === "live",
-        },
-        writesWith(undefined, write("stop")),
-      );
-    }
-    if (change?.kind === "merging")
-      return cell("C11", { repo: reposToldApart(sideRepos(change), repos) });
-    if (draft?.kind === "rule-stopped" || ask === "try-again") {
-      return cell(
-        "D7",
-        { reason },
-        writesWith(
-          write("accept") ?? write("accept-merge") ?? write("try-again"),
-          write("accept") === undefined ? undefined : write("try-again"),
-        ),
-      );
-    }
-    // A Draft's standing owns whether it failed: HQ's list of failed builds keeps the Preview's
-    // failure after a fixed version stands ready. The list speaks only where no Draft stands.
-    // While its Mate still has the repair HQ asks nobody to fix it, so no press asks the Mate again.
-    if (draft?.kind === "failed" || (draft == null && failed.includes("preview")))
-      return cell("D6", { reason }, writesWith(recovery("preview")));
-    const outside = revising ? outsideDraft(detail, reader) : undefined;
-    if (outside !== undefined) return cell("D11", outside, writesWith());
-    if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());
-    if (revising) {
-      return watcher || (row.holderIsMine === false && !own && ask === undefined)
-        ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
-        : cell("D1", {}, writesWith());
-    }
-    if (
-      draft?.kind === "ready" ||
-      ask === "accept" ||
-      ask === "accept-merge" ||
-      (state === "making" && ask === "review" && draft == null)
-    ) {
-      // HQ withholds its Accept until its Mate is updated (`needs a Mate update`, no Accept
-      // offered): it says so to everyone, asks nobody to accept, and offers no Accept.
-      if (
-        draft?.kind === "ready" &&
-        draft.note === "needs a Mate update" &&
-        write("accept") === undefined &&
-        write("accept-merge") === undefined
-      )
-        return cell("D12", {}, { ...writesWith(), readyDraft: true });
-      if (!own && ask === undefined && writes.length === 0) {
-        return cell(
-          "D9",
-          { owner: row.holderOwner, reason: "ready" },
-          { composer: "none", readyDraft: true },
-        );
-      }
-      // One that clashes cannot be merged: its Accept stays in the menu, asked of nobody.
-      if (draftClashes(evidence ?? {}) !== undefined && evidence?.next?.move !== "accept")
-        return cell("D3", {}, { ...writesWith(), readyDraft: true });
-      const accept = write("accept");
-      const both = write("accept-merge");
-      const first = writes.find(({ id }) => id === "accept" || id === "accept-merge");
-      return cell(
-        first !== undefined && first === both ? "D4" : "D3",
-        {},
-        { ...writesWith(first, first === both ? accept : both), readyDraft: true },
-      );
-    }
-    if (draft?.kind === "blocked") return cell("D8", { reason: draft.reason }, writesWith());
-    if (state === "making" && change == null) {
-      return watcher || (row.holderIsMine === false && ask === undefined)
-        ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
-        : cell("D1", {}, writesWith());
-    }
-    if (change != null || state === "checked" || ask === "merge") return checked();
-    return cell("unknown", {}, { composer: "none" });
+    const press = free
+      ? offered(move, WORK_ASK_PRESSES[move].label(), { kind: move })
+      : refused
+        ? offered("check-github", "Check again", { kind: "check-github", repo })
+        : url
+          ? offered("open-pr", "Open the review", { kind: "open", url })
+          : writes.find((item) => item.id === seat);
+    const tone = reading && changeListTone(reading.now);
+    const label = reading?.now.label ?? standingLabel(standing);
+    return {
+      cell: "change",
+      word: label,
+      explain: reading?.now.line ?? label,
+      ...(tone && tone !== "quiet" && { tone }),
+      primary: press,
+      ...(move && { github: move }),
+      ...(free &&
+        move === "unarchive" && {
+          secondary: offered("disconnect", WORK_ASK_PRESSES.disconnect.label(), {
+            kind: "disconnect",
+          }),
+        }),
+      menu: writes.filter((item) => item !== press),
+    };
   }
 
   function task(): WorkStepDecision {
@@ -1124,241 +766,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     return cell("T4", {}, { menu });
   }
 
-  /**
-   * It clashes with main (C8), which HQ handles as a failed build: its Mate is told at once and
-   * brings main in, nobody pressing for it. Only where HQ hands its next move to a person (its Mate
-   * gone, or its notice ended without a repair) does it wait, on that person's review.
-   */
-  function clash(): WorkStepDecision {
-    const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
-    const clashIn = reposToldApart(copyStanding(evidence ?? {}).clashes ?? [], repos);
-    return cell(
-      "C8",
-      {
-        clashTurn: clashTurn(evidence ?? {}),
-        ...clashReviewer(evidence?.next, reader, ask !== undefined),
-        ...(clashWith === undefined ? {} : { clashWith }),
-        ...(clashIn === undefined ? {} : { clashIn }),
-      },
-      writesWith(),
-    );
-  }
-
-  function checked(): WorkStepDecision {
-    if (change?.kind === "conflict") return clash();
-    // GitHub does not hold the accepted head: it refused the push (its own words, Check again once
-    // the person fixed it there), or the head shares no history with the repository it follows.
-    const unpublished = publicationRefusalOf(repos);
-    if (unpublished !== undefined)
-      return cell(
-        "C7",
-        {
-          reason: unpublished.refusal,
-          repo: unpublished.repo,
-          ...(unpublished.said === undefined ? {} : { githubSaid: unpublished.said }),
-        },
-        writesWith(
-          unpublished.refusal === "github_refused" && !watcher
-            ? offered("check-github", "Check again", {
-                kind: "check-github",
-                repo: unpublished.repo,
-              })
-            : undefined,
-        ),
-      );
-    const waiting =
-      change?.kind === "merge-waits" || change?.kind === "github-wait"
-        ? change.reason
-        : change?.kind === "base-first" || change?.kind === "base-dropped"
-          ? "base"
-          : undefined;
-    // The pull request of the change's first repository that has one, as HQ's task fields say.
-    const pullRequest = repos.find((entry) => entry.pullRequest !== undefined)?.pullRequest;
-    const url = pullRequest?.url;
-    if (waiting === "review") {
-      // A review that asked for changes opens on its own page, where GitHub names who asked.
-      const requested = requestedChangesOf(change);
-      return cell(
-        "C6b",
-        { requested },
-        primary(
-          requested?.url !== undefined
-            ? offered("open-review", "Open the review", { kind: "open", url: requested.url })
-            : url === undefined
-              ? undefined
-              : offered("open-pr", "Open the pull request", { kind: "open", url }),
-        ),
-      );
-    }
-    if (waiting === "base") {
-      // The number names the base in its application, whichever repositories the two hold.
-      const base = evidence?.base;
-      return cell(
-        "C6c",
-        {
-          title: base === undefined ? undefined : row.baseTitle,
-          baseDropped: change?.kind === "base-dropped",
-        },
-        primary(
-          base === undefined
-            ? undefined
-            : offered("open-base", "Open the work it builds on", {
-                kind: "open-base",
-                number: base.number,
-              }),
-        ),
-      );
-    }
-    if (waiting === "checks") {
-      const checks = new Set(repos.map((entry) => entry.pullRequest?.checks));
-      // HQ names the required checks not passed: only a failed one of them is a failure, never an
-      // optional check's, so the pull requests' aggregate (optional checks too) decides none.
-      const required = requiredChecksOf(change);
-      return cell(
-        "C6",
-        {
-          taken: checks.has("pending"),
-          checksFailed: required !== undefined && required.failed.length > 0,
-          ...(required === undefined ? {} : { required }),
-        },
-        writesWith(),
-      );
-    }
-    if (change?.kind === "sending") {
-      // Its Mate repairs a clash whatever GitHub's branch holds.
-      const turn = clashTurn(evidence ?? {});
-      if (turn === "mate" || turn === "mate-asks") return clash();
-      return cell(
-        "C7",
-        {
-          reason: change.reason,
-          githubTurn: githubTurn(evidence?.next),
-          ...clashReviewer(evidence?.next, reader, ask !== undefined),
-        },
-        writesWith(),
-      );
-    }
-    if (change?.kind === "not-merged") {
-      return cell(
-        "C9",
-        {
-          reason: notMergedReasonWords(change.reason, evidence?.mergeRefusal, () => undefined),
-          ...(several ? mergedInWords(evidence?.mergeRefusal?.repo, repos, evidence?.merge) : {}),
-        },
-        writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
-      );
-    }
-    // A Force's merge comes by itself, and Git has yet to judge a version against main: nobody's turn.
-    if (change == null && evidence?.next?.move === "wait-merge") return cell("C11");
-    if (change == null && evidence?.next?.move === "wait-core")
-      return cell("C3-judging", {}, writesWith());
-    const merge = write("merge");
-    const canMerge = evidence?.may?.includes("merge") === true;
-    const acceptedBy =
-      row.acceptedByName ??
-      changePastActor(row.acceptedBy ?? evidence?.acceptedVersion?.acceptedBy, reader);
-    const acceptance =
-      evidence?.acceptedVersion?.byRule === true
-        ? acceptanceMode(evidence.authorUserId)
-        : undefined;
-    const assigned = evidence?.next?.who;
-    const namedMerger =
-      evidence?.next?.move === "merge" &&
-      Array.isArray(assigned) &&
-      assigned.length === 1 &&
-      assigned[0] !== reader.userId
-        ? assigned[0]
-        : undefined;
-    const mine = standingAsks.find(({ userId }) => userId === reader.userId);
-    if (mine !== undefined && ask === "merge")
-      return cell("C5", { actor: reader.person(mine.by) }, writesWith(merge));
-    const askedOf = askedNames === undefined ? (row.askedOf ?? namedMerger) : undefined;
-    if (merge !== undefined || ask === "merge" || canMerge) {
-      return cell(
-        "C3",
-        { actor: acceptedBy, acceptance, at: row.acceptedMoment },
-        writesWith(merge),
-      );
-    }
-    if (askedNames !== undefined || askedOf !== undefined || row.askedOfName !== undefined) {
-      return cell(
-        "C4",
-        {
-          actor:
-            askedNames ??
-            row.askedOfName ??
-            (askedOf === undefined ? undefined : reader.person(askedOf)),
-        },
-        { ...writesWith(), composer: "receipt" },
-      );
-    }
-    if (evidence?.may?.includes("ask") === true) return cell("C4b", {}, writesWith());
-    return cell("C3", { actor: acceptedBy, at: row.acceptedMoment, canMerge: false }, writesWith());
-  }
-
-  /**
-   * An open setup change, by HQ's next move: HQ merging it by itself (`wait-core`), its Mate
-   * repairing what HQ can't merge (`merge-main`, `describe`), its merge waiting for the setup it
-   * builds on (`merge-waits` for `setup`), the person HQ asks to review what it can't land and its Mate
-   * won't repair, gone or never told (`review`, by nobody where HQ lets nobody merge it), or a
-   * person's Merge. HQ tells its
-   * Mate by itself, so a clash its Mate is named for is being brought in. Never a Draft: no Accept,
-   * no Preview check, whatever its standing.
-   */
-  function setupStep(): WorkStepDecision {
-    const next = evidence?.next;
-    const mateRepairs = next?.who === "mate";
-    if (change?.kind === "merging") return cell("C11");
-    // HQ can't land it and its Mate won't repair it: HQ asks its owner, or its mergers, to review it.
-    if (next?.move === "review" && next.who === null) {
-      const drop = write("drop");
-      return cell("S8", { canDrop: drop !== undefined }, writesWith(drop));
-    }
-    if (next?.move === "review") {
-      const merge = write("merge");
-      const drop = write("drop");
-      // HQ names each person it asks: its Mate's owner, or every eligible merger.
-      const people = Array.isArray(next.who) ? next.who : [];
-      const named = people.length === 1 ? people[0] : undefined;
-      if (ask === "review" || (reader.userId !== undefined && people.includes(reader.userId)))
-        return cell(
-          "S6",
-          { canMerge: merge !== undefined, canDrop: drop !== undefined },
-          writesWith(merge ?? drop, merge === undefined ? undefined : drop),
-        );
-      const actor =
-        askedNames ?? row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
-      return cell("S7", { actor }, writesWith());
-    }
-    if (change?.kind === "conflict" || next?.move === "merge-main") return clash();
-    if (mateRepairs) return cell("S2", {}, writesWith());
-    if (next?.move === "wait-core") return cell("S1", { design }, writesWith());
-    if (change?.kind === "merge-waits" && change.reason === "setup") {
-      // HQ's own merge waits for the setup; a reader HQ lets merge may merge it before.
-      const setupWith = change.with ?? undefined;
-      return cell(
-        "C6d",
-        {
-          canMerge: evidence?.may?.includes("merge") === true,
-          ...(setupWith === undefined ? {} : { setupWith }),
-        },
-        writesWith(write("merge")),
-      );
-    }
-    if (change?.kind === "not-merged") return checked();
-    const merge = write("merge");
-    // HQ offers the reader Merge, or asks it of them.
-    if (ask === "merge" || merge !== undefined || evidence?.may?.includes("merge") === true)
-      return cell("S3", {}, writesWith(merge));
-    if (next?.move === "merge") {
-      const named = Array.isArray(next.who) && next.who.length === 1 ? next.who[0] : undefined;
-      const actor =
-        askedNames ?? row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
-      return cell("S4", { actor }, writesWith());
-    }
-    return cell("S0", { design }, writesWith());
-  }
-
   function merged(): WorkStepDecision {
     const why = stands?.reason;
     const opts = { menu: askMate };
@@ -1411,8 +818,16 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         },
         { ...opts, composer: "receipt" },
       );
-    // A setup change's merge says in its own words where it goes.
-    if (setup) return cell("S5", { design }, { ...opts, composer: "receipt" });
+    if (isRecipeChange({ repos }))
+      return {
+        cell: "setup-merged",
+        word: "merged",
+        explain: design
+          ? "Merged. The design is in the merged code."
+          : "Merged. Its setup files are in the merged code.",
+        ...opts,
+        composer: "receipt",
+      };
     if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });
     if (why === "outside-candidate" || why === "not-production")
       return cell("M7", {}, { ...opts, composer: "receipt" });

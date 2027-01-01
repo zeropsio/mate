@@ -7,6 +7,7 @@
 import {
   MATE_ATTENTION_IDS_MAX,
   type MateAttention,
+  type MateAttentionProposal,
   type MateAttentionQuestion,
   type MateAttentionQuestionKind,
   type MateAttentionRefusedKey,
@@ -72,6 +73,7 @@ const LISTS = [
   "repos",
   "schedules",
   "releases",
+  "proposals",
   "refusedKeys",
 ] as const;
 
@@ -99,6 +101,7 @@ export function mateAttentionOf(
   const repos: Array<MateAttentionRepo> = [];
   const schedules: Array<MateAttentionSchedule> = [];
   const releases: Array<MateAttentionRelease> = [];
+  const proposals: Array<MateAttentionProposal> = [];
   const refused = new Map<string, MateAttentionRefusedKey>();
   for (const chat of chats) {
     const { shell: thread, state, ask, sends: cards = [], repos: asked = [] } = chat;
@@ -106,6 +109,7 @@ export function mateAttentionOf(
     for (const each of asked) repos.push({ ...each, threadId: thread.id });
     for (const { key, ...proposal } of chat.schedules ?? [])
       schedules.push({ id: key, threadId: thread.id, ...proposal });
+    for (const card of chat.proposals ?? []) proposals.push({ ...card, threadId: thread.id });
     if (chat.release !== undefined) releases.push({ ...chat.release, threadId: thread.id });
     const { refusedKey } = chat;
     if (
@@ -165,8 +169,12 @@ export function mateAttentionOf(
     ...(repos.length === 0 ? {} : { repos: newest(repos) }),
     ...(schedules.length === 0 ? {} : { schedules: newest(schedules) }),
     ...(releases.length === 0 ? {} : { releases: newest(releases) }),
+    // A chat whose cards were not read is no chat without any: HQ keeps none for this list then.
+    ...(proposals.length === 0 && chats.some((chat) => chat.proposals === undefined)
+      ? {}
+      : { proposals: newest(proposals) }),
     ...(refused.size === 0 ? {} : { refusedKeys: [...refused.values()] }),
-    truncated: [results, questions, sends, repos, schedules, releases].some(
+    truncated: [results, questions, sends, repos, schedules, releases, proposals].some(
       (list) => list.length > MATE_ATTENTION_IDS_MAX,
     ),
   });

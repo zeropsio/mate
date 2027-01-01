@@ -12,6 +12,7 @@ import {
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
@@ -148,6 +149,34 @@ export function taskBeside(appId: string | null, taskId: string | null): OpenedT
 /** The pressed Put on board's words while HQ takes it. */
 const PUTTING_ON_BOARD = "Putting on board…";
 
+/**
+ * What a card says where HQ answers that its work was on the Board before this press, whoever put it;
+ * `edited`: the reader changed its words, which that work does not hold.
+ */
+export function alreadyWords(of: "task" | "plan", edited: boolean): string {
+  const there =
+    of === "task" ? "This task is already on the Board." : "These tasks are already on the Board.";
+  if (!edited) return there;
+  return `${there} What you wrote here isn't in ${of === "task" ? "it" : "them"}.`;
+}
+
+/**
+ * The card's work was on the Board without this window's words: HQ answered its press with it
+ * (`found`), or another window put it while the reader had changed the words here.
+ */
+export function workAlreadyThere(input: {
+  /** What HQ answered this window's press; `null`: no answer came here. */
+  readonly answered: "made" | "found" | null;
+  readonly recorded: BoardAskActivityPayload["state"];
+  readonly put: TaskWriteAction;
+  readonly edited: boolean;
+}): boolean {
+  if (input.answered !== null) return input.answered === "found";
+  if (input.recorded !== "put") return false;
+  // A press still under way here may be the one that put it.
+  return input.edited && (input.put.kind === "idle" || input.put.kind === "failed");
+}
+
 /** A plan card's done line once its tasks are on the Board. */
 const ON_THE_BOARD = "On the Board";
 
@@ -170,13 +199,18 @@ function forRefusal(put: MateBoardPut, mateName: string): string | null {
 }
 
 /**
- * The card's state: the engine's record first (put, declined, closed), else this card's put to
+ * The card's state: a press HQ answered with the work the card made before (`already`) keeps the
+ * reader's draft and says so; else the engine's record first (put, declined, closed), then this card's put to
  * HQ as it stands — working, refused (its words), or answered with the engine not told yet; before
  * any press, a task proposed for another Mate the reader may not put says why (`forPut`).
  */
 export function boardAskState(input: {
   readonly state: BoardAskActivityPayload["state"];
   readonly put: TaskWriteAction;
+  /** HQ answered this card's press with work it had made before. */
+  readonly already?: boolean | undefined;
+  /** The reader changed the card's words before that press. */
+  readonly edited?: boolean | undefined;
   /** The engine refused the card's answer, in its words. */
   readonly refusal: string | null;
   /** Proposed for another Mate: that Mate's name and whether the reader may put it there. */
@@ -185,6 +219,8 @@ export function boardAskState(input: {
   readonly by: string | null;
   readonly at: string | null;
 }): AskState {
+  if (input.already === true)
+    return { kind: "already", words: alreadyWords("task", input.edited === true) };
   switch (input.state) {
     case "put":
       // Where the task stands is its line's to say (`taskLife`): these words only say it went there.
@@ -199,7 +235,9 @@ export function boardAskState(input: {
   if (input.refusal !== null) return { kind: "failed", words: input.refusal };
   switch (input.put.kind) {
     case "working":
-      return { kind: "working", words: PUTTING_ON_BOARD, pressed: "main" };
+      return input.put.checking === true
+        ? { kind: "working", words: CHANGE_PRESS_WORDS.checking, pressed: null }
+        : { kind: "working", words: PUTTING_ON_BOARD, pressed: "main" };
     case "failed":
     case "unresolved":
       return { kind: "failed", words: input.put.words };
@@ -246,12 +284,16 @@ export function planNeedsWords(
 export function boardPlanState(input: {
   readonly state: BoardAskActivityPayload["state"];
   readonly put: TaskWriteAction;
+  readonly already?: boolean | undefined;
+  readonly edited?: boolean | undefined;
   readonly refusal: string | null;
   readonly by: string | null;
   readonly at: string | null;
   /** The plan's tasks as the Board reads them, in its order; `null` for one not read. */
   readonly tasks: ReadonlyArray<BoardRow | null>;
 }): AskState {
+  if (input.already === true)
+    return { kind: "already", words: alreadyWords("plan", input.edited === true) };
   if (input.state === "put") {
     const words = answeredWords(ON_THE_BOARD, input.by, input.at);
     const read = input.tasks.filter((row) => row !== null);
@@ -262,7 +304,7 @@ export function boardPlanState(input: {
       : { kind: "done", words, told: null };
   }
   const single = boardAskState(input);
-  return single.kind === "working"
+  return single.kind === "working" && single.pressed !== null
     ? { ...single, words: "Putting the plan on the Board…" }
     : single;
 }

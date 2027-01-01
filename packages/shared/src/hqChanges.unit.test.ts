@@ -44,7 +44,7 @@ it("SH34: HQ can name an accepted change's running Rebuild without clearing its 
     read({ ...building, standing: { draft: { kind: "rebuilding" }, change: null } }),
   ).toMatchObject({
     standing: { draft: { kind: "unknown" }, change: null },
-    may: [],
+    may: building.may,
   });
 });
 
@@ -78,7 +78,7 @@ it("SH-SETUP-WAIT: Change navigation keeps HQ's wait for setup, the change that 
   expect(Schema.decodeUnknownSync(HqNavigationChange)(waiting)).toEqual(waiting);
 });
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Union([Schema.Null, HqChangeNext, UnreadChangeNext]) → Schema.Union([Schema.Null, HqChangeNext])
+// witness: packages/shared/src/hqChangeSaid.ts | Schema.Union([Schema.Null, HqChangeNext, UnreadChangeNext]) → Schema.Union([Schema.Null, HqChangeNext])
 it("SH-NEXT-UNKNOWN: A change whose next move this build does not know is read, with its standing and what HQ offers on it, its next move `null`, and a known one is kept whole; breaks: a word HQ adds takes the change off the page of the day before", () => {
   const listed = {
     repos: [{ repo: "web", hasHead: true }],

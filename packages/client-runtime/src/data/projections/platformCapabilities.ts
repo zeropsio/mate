@@ -131,20 +131,9 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
 };
 
 /**
- * Whether the viewer brings people into the organization — Invite on the team page and in the
- * project's Access tab: only an owner or an admin, whom Zerops lets invite. While the membership is not
- * read, what is drawn stays drawn.
- */
-export function teamOffers(
-  capabilities: Pick<PlatformCapabilities, "membershipKnown" | "manageOrganization">,
-): { readonly invite: boolean } {
-  return { invite: !capabilities.membershipKnown || capabilities.manageOrganization };
-}
-
-/**
  * Whether the organization's credit is the viewer's to add in HQ: only for someone who may edit
  * its finances; anyone else asks an owner. While the membership is not read, what is drawn stays
- * drawn, as with `teamOffers`.
+ * drawn.
  */
 export function creditOffers(
   capabilities: Pick<PlatformCapabilities, "membershipKnown" | "editFinances">,

@@ -74,9 +74,9 @@ export function useAppNeedsYou(appId: string | null): AppNeedsYou {
       changes: new Set(waits.changes),
       tasks: new Set(waits.tasks),
       answers: new Map(
-        Object.entries(waits.questions).map(([taskId, at]) => [
+        Object.entries(waits.questions).map(([taskId, question]) => [
           taskId,
-          { appId: appId ?? "", taskId, at },
+          { appId: appId ?? "", taskId, ...question },
         ]),
       ),
     }),

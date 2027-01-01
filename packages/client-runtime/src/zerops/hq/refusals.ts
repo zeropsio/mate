@@ -459,6 +459,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   month: UNREAD_REQUEST,
   added_at: UNREAD_REQUEST,
   set_at: UNREAD_REQUEST,
+  // What a press says it read (a change, a task, a list of who merges).
+  basis: UNREAD_REQUEST,
+  words_mark: UNREAD_REQUEST,
   // A release's review of a Production whose deploy key is missing or refused.
   "Production's vault could not be read, because Mate has no deploy key for it. Renew the key on Production's page.":
     "Production's vault couldn't be read: Mate has no deploy key for it. Renew the key on Production's page.",
@@ -543,6 +546,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   room_full: "This room is full.",
 };
 
+/** HQ has not read from Zerops what the person may do here. */
+const RIGHT_UNREAD = "Zerops hasn't said what you may do here.";
+
 /**
  * Why HQ refused a press on a change (`mate-hq spec/changes.md`, the person change presses: accept,
  * stop, rebuild, merge, not-now, try-again, merge-ask, send-back and close, with their common
@@ -601,6 +607,8 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   asked: "Another Mate asked where to keep this repository's code. Answer it there first.",
   unborn: "The repository has no code yet. Bring its code in first.",
   draft: "GitHub keeps this repository, so its first code goes in through a Draft.",
+  // What the person may do here is not read (`may`'s `not`).
+  unread: RIGHT_UNREAD,
   invalid: UNREAD_REQUEST,
   browser_unproven: "Reload Mate here to confirm it",
   browser_new: "Only a browser you already confirmed can do this.",
@@ -620,12 +628,30 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
     "GitHub named a repository without its id, so Mate couldn't tell which repository it was.",
 };
 
+/**
+ * Why HQ says a press is not the person's (`may`'s `not`), where HQ sent no sentence with it;
+ * `undefined` for a code this build has no words for.
+ */
+export function rightRefusalWords(code: string): string | undefined {
+  if (code === "unread") return RIGHT_UNREAD;
+  if (code === "admin_required") return hqRefusalWords({ code: "forbidden", reason: code });
+  return Object.hasOwn(PERMISSION_WORDS, code) ? PERMISSION_WORDS[code as Reason] : undefined;
+}
+
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
 const HQ_REFUSED_UNWORDED = "This was refused for a reason this version of Mate cannot name yet.";
 
-/** What an Accept says where the ask's words are no longer the ones the person read. */
-export const ASK_CHANGED_WORDS =
-  "The request changed since you opened it. Read it again before you accept.";
+/** What a press on a task says where its words are no longer the ones the person read. */
+export const ASK_CHANGED_WORDS = "The task changed. Read it again.";
+
+/** What Try again says where the failure the person read is not the latest. */
+export const TASK_FAILED_AGAIN = "This task failed again. Check the latest failure.";
+
+/** What an answer to a task's question says where the question is another by now. */
+export const QUESTION_CHANGED = "This question has changed. Read it again.";
+
+/** What a press on an earlier take says where nobody can name who has the task now. */
+export const TAKEN_AGAIN = "This task has been taken again.";
 
 /** What an edit of a task says where somebody rewrote it since its fields opened. */
 export const EDIT_CHANGED_WORDS =
@@ -643,6 +669,10 @@ const AUTOMATION_WORDS = {
   not_started: "This Mate hasn't started this task yet.",
   // An Accept of a task that waits for approval.
   ask_changed: ASK_CHANGED_WORDS,
+  // A press on a task by what its reader saw of it, which is no more.
+  failure_moved: TASK_FAILED_AGAIN,
+  question_moved: QUESTION_CHANGED,
+  take_over: TAKEN_AGAIN,
   // An intake (GitHub).
   repo_not_connected: "Connect this repository to the project first.",
   repo: "That is no GitHub repository. Name it as owner/name.",
@@ -1130,6 +1160,10 @@ export function mergeLimitWords(
 /** Who changes who merges, as the setting says it to anyone else. */
 export const MERGERS_WRITERS = "Owners and Admins change this.";
 
+/** Another choice stands than the one the person began to edit, so theirs was not saved. */
+const MERGERS_CHANGED =
+  "Who can merge changed while you were choosing, so nothing was saved. This is the choice now.";
+
 /**
  * HQ's refusal of who merges (`PUT /api/apps/:appId/mergers`) in words: a list it does not take,
  * a person who is no Owner or Admin, a named person Zerops no longer lists as an active member, an
@@ -1142,6 +1176,7 @@ export function mergersRefusalWords(refusal: {
   const { code, reason } = refusal;
   if (code === "invalid")
     return `This list wasn't saved. Pick at most ${String(HQ_MERGERS_MAX)} people.`;
+  if (reason === "changed_since_seen") return MERGERS_CHANGED;
   // Beside `conflict` it is a person named, never the one asking (`forbidden`).
   if (code === "conflict" && reason === "not_active_member")
     return "Someone you picked is no longer an active member of this organization. Uncheck them and try again.";
@@ -1176,12 +1211,6 @@ export function outsideProductionRefusalWords(refusal: {
 }
 
 /**
- * Why a person may not create a project, as first run, Overview's New project and the New project
- * page each say it: the one wording for a membership Zerops does not let create projects.
- */
-export const ASK_TO_CREATE_PROJECTS = "Ask an Owner or Admin to let you create projects.";
-
-/**
  * What a control says beside a verb not offered (`hqOffer`): the refusal the person's Zerops roles
  * decide, or that it is not decided yet. Nothing for an offered one.
  */
@@ -1192,7 +1221,7 @@ export function hqOfferWords(state: HqOfferState): string | undefined {
     case "allowed":
       return undefined;
     case "refused":
-      return hqRefusalWords({ code: "forbidden", reason: state.reason });
+      return state.line ?? hqRefusalWords({ code: "forbidden", reason: state.reason });
     case "unknown":
       return "There is no answer yet.";
     case "unreadable":

@@ -233,6 +233,8 @@ interface EngineMessage extends OrchestrationMessage {
    * Mate runs in its one conversation. Absent on an older task's own conversation, which names it.
    */
   readonly taskId?: string;
+  /** With `task`: the take its brief came with, which its card's presses name. */
+  readonly taskTake?: number;
   /** The person's message waits in the engine's queue: no run has taken it yet. */
   readonly queued?: true;
   /** Moved by the agent behind the turn it was sent into (`queue_after_this`): it runs as its queued copy. */
@@ -318,6 +320,7 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
         ...(from.ask === undefined ? {} : { taskAsk: from.ask }),
         ...(from.crewRefused === undefined ? {} : { crewRefused: from.crewRefused }),
         ...(from.taskId === undefined ? {} : { taskId: from.taskId }),
+        ...(from.take === undefined ? {} : { taskTake: from.take }),
       };
     case "task-message":
       return {

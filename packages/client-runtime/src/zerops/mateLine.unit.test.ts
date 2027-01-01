@@ -65,7 +65,7 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
   expect(line!.word).toContain(work.liveTag);
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | ...work, → ...work, standing: undefined,
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const tone = changeListTone(reading.now); → const tone = "quiet" as const;
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
   const answer = selectedWorkLine(titled(standing.rebuilding));
   expect(answer).toMatchObject({ tone: "busy", asks: false });
@@ -81,7 +81,7 @@ it("ZV296: A quiet mergeable change names the merger HQ records, and a change wa
     ),
   ).toMatchObject({ word: expect.stringContaining(called) });
   expect(selectedWorkLine(titled(standing.githubWaitChecks))).toMatchObject({
-    word: expect.stringContaining("GitHub"),
+    display: { line: expect.stringContaining("GitHub") },
   });
 });
 
@@ -136,8 +136,9 @@ it("ZV315: A failed Draft gives a red dot to the author and a colleague even wit
 it("ZV586: A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review", () => {
   const [change] = titled(standing.failed);
   if (change === undefined) throw new Error("Missing the failed Draft");
+  const { said: _said, ...older } = change;
   const key = `c:${change.number}`;
-  const dot = (mark?: { readonly failed: boolean }) =>
+  const dot = (mark: { readonly failed: boolean }) =>
     mateDot(
       currentWorkLine(
         {
@@ -151,17 +152,13 @@ it("ZV586: A Mate's menu row marks its selected change failed only where that ch
             failed: ["preview"],
           },
         },
-        [{ ...change, repos: [{ repo: "web", hasHead: true }] }],
+        [{ ...older, repos: [{ repo: "web", hasHead: true }] }],
         {},
-        mark === undefined ? undefined : { mark },
+        { mark },
       ),
       false,
     );
-  expect([dot({ failed: false }), dot({ failed: true }), dot()]).toEqual([
-    undefined,
-    "failed",
-    "failed",
-  ]);
+  expect([dot({ failed: false }), dot({ failed: true })]).toEqual([undefined, "failed"]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";
@@ -175,19 +172,18 @@ it("ZV317: A mergeable change gives amber to the merger HQ asks and stays quiet 
   expect(mateDot(selectedWorkLine(titled(standing.mergeableOtherMerger)), false)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";
-it("ZV318: A conflict gives amber to the author HQ asks and stays quiet for a colleague", () => {
-  expect(mateDot(selectedWorkLine(titled(standing.conflictAuthor)), false)).toBe("attention");
-  const colleague = selectedWorkLine(titled(standing.conflictReader));
-  expect(mateDot(colleague, false)).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line !== undefined && standingBroke(line)) return "failed"; → if (line !== undefined && line.asks && standingBroke(line)) return "failed";
+it("ZV318: A conflict people fix shows the failure tone to both the author HQ asks and a colleague", () => {
+  for (const answer of [standing.conflictAuthor, standing.conflictReader]) {
+    expect(mateDot(selectedWorkLine(titled(answer)), false)).toBe("failed");
+  }
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line !== undefined && standingBroke(line)) return "failed"; → if (line !== undefined && line.asks && standingBroke(line)) return "failed";
-it("ZV319: A blocked Draft shows the failure tone to both the person HQ asks and a colleague", () => {
-  for (const answer of [standing.blockedBaseNotAccepted, menuStandingLiterals.colleague.blocked]) {
-    const line = selectedWorkLine(titled(answer));
-    expect(mateDot(line, false)).toBe("failed");
-  }
+// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";
+it("ZV319: A change GitHub's lost connection holds gives amber to the person HQ asks and stays quiet for a colleague", () => {
+  const held = standing.blockedGitHubDisconnected;
+  expect(mateDot(selectedWorkLine(titled(held)), false)).toBe("attention");
+  expect(mateDot(selectedWorkLine(titled({ ...held, asks: false })), false)).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";

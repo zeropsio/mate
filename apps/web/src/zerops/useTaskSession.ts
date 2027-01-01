@@ -45,6 +45,18 @@ interface TaskSessionView {
 /** The task whose brief opened the conversation's active run. */
 export const TaskAtWorkContext = createContext<string | null>(null);
 
+/** By task: the take its newest brief in the conversation came with (`conversationTakes`). */
+export const TaskTakesContext = createContext<Readonly<Record<string, number>>>({});
+
+/**
+ * What a press on a task names: the take its card shows, else the state the Board shows. HQ
+ * refuses a press on an earlier take and says who has the task now.
+ */
+export const pressBasis = (
+  take: number | null | undefined,
+  basis: string | undefined,
+): string | undefined => (take == null ? basis : String(take));
+
 /** HQ's placements, and the project of the Mate living in the environment. */
 function useMatePlacement(environmentId: EnvironmentId) {
   return {
@@ -74,7 +86,10 @@ export function useTaskSession(
    * scrolled (`MateTaskWatch`), so a refusal is said once however many surfaces read the session.
    */
   announce = false,
+  /** The take the card shows, `null` where it names none; left out: its newest brief's here. */
+  cardTake?: number | null,
 ): TaskSessionView {
+  const takes = use(TaskTakesContext);
   const { projectId, placements } = useMatePlacement(environmentId);
   const working = use(TaskAtWorkContext) === (brief ?? task.title);
   const placement = projectId === undefined ? undefined : placements?.get(projectId);
@@ -87,7 +102,7 @@ export function useTaskSession(
   const released = useReleaseStanding(appId);
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
-  const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
+  const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId], announce ? "every" : null);
   const stop = taskId === null ? undefined : stops.stops[taskId];
   const session = taskSession({
     source: task,
@@ -110,6 +125,8 @@ export function useTaskSession(
   }, [announce, stop]);
   const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
   const writes = useBoardTaskWrites(appId);
+  const take = cardTake === undefined && taskId !== null ? takes[taskId] : cardTake;
+  const basis = pressBasis(take, offer?.basis);
   // A taken task's chat offers Done and Release; its Stop stays on the Board.
   const taken = offer?.done === true || offer?.release === true;
   return {
@@ -118,12 +135,12 @@ export function useTaskSession(
     stop: session.stoppable && taskId !== null && !taken ? () => stops.stop(taskId) : null,
     done:
       offer?.done === true && taskId !== null && writes !== null
-        ? () => void writes.done(taskId)
+        ? () => void writes.done(taskId, basis)
         : null,
     // HQ's refusal is the task's own write record, said above.
     release:
       offer?.release === true && taskId !== null && writes !== null
-        ? () => void writes.release(taskId)
+        ? () => void writes.release(taskId, basis)
         : null,
   };
 }
@@ -131,16 +148,24 @@ export function useTaskSession(
 /**
  * A task's Mark done where a list offers it beside its Mate's reply (a Needs you row), its Board
  * read while it is drawn: the press its conversation's card makes, offered where the Board offers
- * it (`useBoardOffers`), and where HQ's answer to it stands.
+ * it (`useBoardOffers`), and where HQ's answer to it stands. `asked`: the take its row's ask is of.
  */
-export function useTaskMarkDone(appId: string | null, taskId: string | undefined): MarkDoneView {
+export function useTaskMarkDone(
+  appId: string | null,
+  taskId: string | undefined,
+  asked: string | undefined,
+): MarkDoneView {
   useAppTaskSource("hqAppTasks", appId);
   const offers = useBoardOffers(appId);
   const writes = useBoardTaskWrites(appId);
-  const { stops } = useAppTaskStops(appId, taskId === undefined ? [] : [taskId]);
+  const { stops } = useAppTaskStops(appId, taskId === undefined ? [] : [taskId], "task-done");
   if (taskId === undefined) return markDoneView(null, undefined);
-  const offered = writes !== null && offers?.tasks?.[taskId]?.done === true;
-  return markDoneView(offered ? () => void writes.done(taskId) : null, stops[taskId]);
+  const offer = offers?.tasks?.[taskId];
+  const offered = writes !== null && offer?.done === true;
+  return markDoneView(
+    offered ? () => void writes.done(taskId, asked ?? offer.basis) : null,
+    stops[taskId],
+  );
 }
 
 export interface MarkDoneView {

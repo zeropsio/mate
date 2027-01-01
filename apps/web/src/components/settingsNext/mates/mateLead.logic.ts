@@ -149,6 +149,8 @@ function newestFailedPart(answer: ExecutionEnvironmentUpdate, asked: AskedUpdate
 
 /** The loader's words for an organisation's hold (`waiting`, loader discover.go). */
 const HOLD_REASON = "held by the organisation";
+/** The same hold, as the product spells it. */
+const HOLD_WORDS = "held by the organization";
 
 /**
  * The version the loader judged bad and went back from (`loader.failed`), in words, while no
@@ -270,7 +272,7 @@ export function mateVersionStanding({
   const loader = answer?.loader;
   if (answer != null && loader !== undefined && state.phase !== "checking") {
     const held = loader.policy === "hold";
-    const holdWords = held ? " · held by the organisation" : "";
+    const holdWords = held ? ` · ${HOLD_WORDS}` : "";
     const mark = standingMark(answer, offer);
     if (mark !== undefined) return { line: mark + holdWords, tone: "failed", dot: true };
     if (offer !== null) {
@@ -288,11 +290,11 @@ export function mateVersionStanding({
       const waits = loader.waiting.mate ?? loader.waiting.zcp;
       if (waits !== undefined)
         return {
-          line: `Not updated: ${waits}${held && !waits.includes(HOLD_REASON) ? holdWords : ""}`,
+          line: `Not updated: ${waits.replace(HOLD_REASON, HOLD_WORDS)}${held && !waits.includes(HOLD_REASON) ? holdWords : ""}`,
           tone: "muted",
           press,
         };
-      if (held) return { line: `Not updated: ${HOLD_REASON}`, tone: "muted", press };
+      if (held) return { line: `Not updated: ${HOLD_WORDS}`, tone: "muted", press };
     }
   }
   if (heldStanding !== undefined) return heldStanding;

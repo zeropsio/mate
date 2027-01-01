@@ -49,6 +49,7 @@ function app(
     contents: { empty: projectIds.length === 0, deletingProjectIds: [] },
     environments: [],
     births: [],
+    ...(projectIds.length === 0 ? { mates: [] } : {}),
     changes: changes.map((row) => ({
       repos: row.repos.map(({ repo, head }) => ({ repo, hasHead: head !== null })),
       number: row.number,
@@ -374,6 +375,12 @@ const refused: Commit = {
   },
 };
 const unconfirmed: Commit = { kind: "operation-uncertain", requestId };
+/** Old site's Delete, pressed and never answered: it is told where the project stands. */
+const lost = {
+  kind: "held-press",
+  requestId: "deletion-lost",
+  press: { kind: "start-app-deletion", at: { orgId, appId: old.id } },
+} satisfies Commit;
 const askedApps = [...apps, old];
 const askedDetails = [listed([...details, oldDetail]), asked];
 
@@ -505,6 +512,24 @@ export const gitFixtures = {
     pending,
     unconfirmed,
   ]),
+  "deletion-lost": fixture("/git?appId=old", [old], [], [oldDetail, asked, lost]),
+  "deletion-lost-refused": fixture(
+    "/git?appId=old",
+    [old],
+    [],
+    [
+      oldDetail,
+      asked,
+      { ...lost, press: { ...lost.press, refused: "Pushing to main is under way." } },
+    ],
+  ),
+  "deletion-lost-taken": fixture(
+    "/git?appId=old",
+    [{ ...old, operation: { ...deletion, id: "deletion-lost" } }],
+    [],
+    [oldDetail, asked],
+  ),
+  "kept-deletion-lost": fixture("/git?appId=old", [old], [], [oldDetail, lost]),
   "asked-unlisted": fixture("/git", apps, projects, [list, keptQuestion(unlistedQuestion)]),
   deleting: fixture("/git", [...apps, deleting, failed], projects, [
     listed([...details, deletingDetail, failedDetail]),

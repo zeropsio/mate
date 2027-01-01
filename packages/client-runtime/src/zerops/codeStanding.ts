@@ -59,7 +59,7 @@ export function codeStandingSentence(name: string, standing: CodeStanding): stri
 export function codeStandingOffers(
   standing: CodeStanding,
   viewer: {
-    readonly deleteApp: "allowed" | "refused" | "unknown";
+    readonly deleteApp: "allowed" | "refused" | "held";
     readonly addMate: "offered" | "off" | "none";
   },
 ): CodeStandingOffers {

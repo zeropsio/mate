@@ -1,14 +1,15 @@
+import { checkWords } from "./work/checkWords.ts";
+import { failedTryOnMain } from "./__fixtures__/changeNotices.ts";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
-import { changeNoticeRows, previewBuildFailure } from "./changeNotices.ts";
-import { failedTryOnMain } from "./__fixtures__/changeNotices.ts";
+import { changeNoticeRows } from "./changeNotices.ts";
 import {
   changeNoticeLiterals as N,
   discussionLiterals as D,
   standingLiterals as L,
 } from "./standingLiterals.ts";
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | changeWorkStep(change, unnamedStandingReader).cell === "C12" && → change.standing?.change?.kind === "dropped" && change.standing.change.reason === "in Mate" &&
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | changeOutcome(change) === "ended" && → change.standing?.change?.kind === "dropped" && change.standing.change.reason === "in Mate" &&
 it("ZV280: A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.", () => {
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
   const dropped = { ...record, ...L.droppedInMate, number: 2 };
@@ -52,19 +53,17 @@ it("ZV282: A conversation can only show notices from its own reader-visible HQ c
   expect(changeNoticeRows([anotherMate], "mate")).toEqual([]);
   expect(changeNoticeRows([], "mate")).toEqual([]);
   expect(changeNoticeRows(undefined, "mate")).toEqual([]);
-  expect(changeNoticeRows([{ ...N.merged, ...L.unknownChange }], "mate")).toEqual([]);
+  const { said: _said, ...unknown } = { ...N.merged, ...L.unknownChange };
+  expect(changeNoticeRows([unknown], "mate")).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts |     origin: build.origin, →     origin: "accept",
-it("ZV429: A failed build points chat to the current main only when it was a try on today's main.", () => {
+// witness: packages/client-runtime/src/zerops/work/checkWords.ts | first ?? build.steps?.find((step) => step.state === "failed") → first
+it("ZV429: A failed check keeps its origin, phase and reason when only the step reports the failure.", () => {
   const { previewBuild } = failedTryOnMain;
-  for (const [origin, expected] of [
-    ["accept", "accept"],
-    ["rebuild", "rebuild"],
-  ] as const) {
-    expect(previewBuildFailure({ ...previewBuild, origin })).toMatchObject({
-      origin: expected,
-      state: {
+  for (const origin of ["accept", "rebuild"] as const) {
+    expect(checkWords({ ...previewBuild, origin })).toMatchObject({
+      origin,
+      progress: {
         kind: "failed",
         step: { part: "web", phase: "build" },
         reason: previewBuild.reason,

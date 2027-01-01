@@ -13,6 +13,8 @@ const DOES: { readonly [Act in ProcessAct]: unknown } = {
   merge: { to: "hq", press: "merge" },
   "ask-merge": { to: "hq", press: "ask" },
   "take-back-ask": { to: "hq", press: "take-back" },
+  "not-now": { to: "hq", press: "not-now" },
+  "decline-ask": { to: "hq", press: "decline-ask" },
   "stop-check": { to: "hq", press: "stop" },
   "try-again": { to: "hq", press: "try-again" },
   "update-preview": { to: "hq", press: "rebuild" },

@@ -104,7 +104,7 @@ interface ShownReview {
   readonly queue?: ReviewQueue | undefined;
   readonly version?: number | undefined;
   readonly openFold?: OpenReviewOptions["openFold"];
-  readonly confirmDrop?: true | undefined;
+  readonly confirmDrop?: OpenReviewOptions["confirmDrop"] | undefined;
   readonly asksMerge?: true | undefined;
 }
 
@@ -117,7 +117,7 @@ function lookKey(
     reviewTargetKey(target),
     look.version,
     look.openFold,
-    look.confirmDrop,
+    look.confirmDrop !== undefined,
     look.asksMerge,
   ]);
 }
@@ -139,7 +139,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
         target.kind === "change" &&
         (options?.version !== undefined ||
           options?.openFold !== undefined ||
-          options?.confirmDrop === true ||
+          options?.confirmDrop !== undefined ||
           options?.asksMerge === true)
       )
         return {

@@ -122,15 +122,16 @@ it("CDS-ONEPRESS: A change's press of any kind made on one surface is the press 
   const accept = operations.pressId({
     ...change(12),
     kind: "accept-revision",
-    expectedHeads: { web: "b".repeat(40) },
-    expectedText: "text-2",
+    basis: "accept",
     wish: "change",
   });
   const accepted = last(12);
   const merge = operations.pressId({
     ...change(12),
     kind: "merge-reviewed-change",
-    expectedVersion: 2,
+    variant: "code",
+    basis: "merge",
+    version: 2,
   });
   expect([before, accepted, last(12), last(11)]).toEqual([
     null,

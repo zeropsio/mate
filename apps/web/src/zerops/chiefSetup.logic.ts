@@ -6,8 +6,8 @@
  * only what comes before and after it: its Create on its way, HQ's refusal of it, and the project
  * HQ's birth made, until the person's Chief is observed there.
  *
- * A Create that stops says why; where HQ may take it yet, *Try again* sends the same Create under the
- * same birth id: only one is ever made.
+ * A Create that stops says why; where HQ may take it yet, *Try again* sends the same Create; HQ
+ * keeps one answer per birth id, so only one is ever made.
  */
 import { birthStopped, type SharedBirth } from "@t3tools/client-runtime/data";
 import { createRefusalWay, type NewProjectFailure } from "./newProjectBirth";
@@ -42,7 +42,8 @@ export type ChiefSetupEvent =
   | { readonly type: "observed"; readonly projectId: string }
   /** Its Create stopped: HQ refused it, or did not answer. */
   | { readonly type: "failed"; readonly failure: NewProjectFailure }
-  | { readonly type: "again" }
+  /** Tried again, under another birth id where HQ keeps its refusal of the first. */
+  | { readonly type: "again"; readonly birthId?: string }
   | { readonly type: "start-again" };
 
 export const CHIEF_SETUP_IDLE: ChiefSetup = { phase: "idle" };
@@ -80,7 +81,7 @@ export function chiefSetupAfter(setup: ChiefSetup, event: ChiefSetupEvent): Chie
     }
     case "again":
       return setup.phase === "failed" && setup.action === "try-again"
-        ? { phase: "running", birthId: setup.birthId }
+        ? { phase: "running", birthId: event.birthId ?? setup.birthId }
         : setup;
     case "start-again":
       return setup.phase === "failed" && setup.action === "start-again" ? CHIEF_SETUP_IDLE : setup;

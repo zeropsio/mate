@@ -8,7 +8,9 @@ import {
   appTaskPut,
   appTaskAnswer,
   appTaskWrites,
+  showTaskWrites,
   taskSourceSetting,
+  type AccountStore,
   type AppSetting,
   type OrgSetting,
   type RepoSetting,
@@ -26,9 +28,11 @@ import type {
 import type {
   HqAppTask,
   HqEditTaskRequest,
+  HqPlanPut,
   HqPlanTasksRequest,
   HqPutTaskRequest,
   HqTakeTaskRequest,
+  HqTaskPut,
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -38,6 +42,7 @@ import { useSettingsReadHost } from "./accountSettingsReads";
 import { letGoAfterHandOver } from "./useDetailHolds";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
+import { noticeDoor } from "~/lib/notices";
 import { BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskAnswer } from "./waiting.logic";
 
@@ -254,14 +259,26 @@ export interface TaskStops {
 
 /**
  * The stops of an application's tasks a surface shows, one record per task (`appTaskWrites`): the
- * session band and the board read the same one, and a second stop never hides the first.
+ * session band and the board read the same one, and a second stop never hides the first. `says`: which
+ * of their writes' refusals the surface draws (`null`: none), which no notice then repeats.
  */
-export function useAppTaskStops(appId: string | null, taskIds: ReadonlyArray<string>): TaskStops {
+export function useAppTaskStops(
+  appId: string | null,
+  taskIds: ReadonlyArray<string>,
+  says: Parameters<typeof showTaskWrites>[3] | null = "every",
+): TaskStops {
   const { host, store, key: app } = useAppHost(appId);
   const ids = taskIds.join("\n");
   const key = useMemo(
     () => (app === null ? null : { ...app, taskIds: ids === "" ? [] : ids.split("\n") }),
     [app, ids],
+  );
+  useLayoutEffect(
+    () =>
+      store === null || key === null || says === null
+        ? undefined
+        : showTaskWrites(store, key, key.taskIds, says),
+    [store, key, says],
   );
   const stops = useAtomValue(
     store === null || key === null ? NO_STOPS : store.data.project(appTaskWrites, key),
@@ -317,38 +334,49 @@ export function useGithubApp(shown = true): GithubAppControls {
 
 const IDLE_PUT = Atom.make<TaskWriteAction>({ kind: "idle" });
 
-/** The Board's writes to an application's tasks, each answered by the task as it stands, or `null`. */
+/** The Board's writes to an application's tasks. */
 export interface BoardTaskWrites {
-  /** Puts work on the Board, pressed on `card`; a New task's pictures go first (`putTask`). */
+  /**
+   * Puts work on the Board, pressed on `card`; a New task's pictures go first (`putTask`). Answered
+   * by the task the card stands for and whether this press made it, or `null`.
+   */
   readonly put: (
     card: string,
     request: HqPutTaskRequest,
     pictures?: ReadonlyArray<Blob>,
-  ) => Promise<(HqAppTask & { readonly sentBrief?: string }) | null>;
+  ) => Promise<HqTaskPut | null>;
   /** Puts a plan on the Board from a conversation, pressed on `card`, all or nothing. */
   readonly plan: (
     card: string,
     request: Omit<HqPlanTasksRequest, "requestId">,
-  ) => Promise<ReadonlyArray<HqAppTask> | null>;
-  /** Drops one of a held task's needs. */
-  readonly dropNeed: (taskId: string, neededId: string) => Promise<HqAppTask | null>;
+  ) => Promise<HqPlanPut | null>;
+  /** Drops one of a held task's needs, as the task marked `wordsMark` stood. */
+  readonly dropNeed: (
+    taskId: string,
+    neededId: string,
+    wordsMark: string | undefined,
+  ) => Promise<TaskWriteAnswer>;
   /** Changes a person's put's title or brief while no Mate works on it. */
-  readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<HqAppTask | null>;
-  /** Takes a queued task for one of the person's own Mates, or onto its `crew`. */
+  readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<TaskWriteAnswer>;
+  /**
+   * Takes a queued task for one of the person's own Mates, or onto its `crew`. Each press on a task
+   * names what the person saw: its words' mark (`wordsMark`), or its take or failure (`basis`).
+   */
   readonly take: (
     taskId: string,
     mateProjectId: string,
+    wordsMark: string | undefined,
     crew?: HqTakeTaskRequest["crew"],
   ) => Promise<TaskWriteAnswer>;
   /** Puts a taken task back on the Board's queue, for another. */
-  readonly release: (taskId: string) => Promise<TaskWriteAnswer>;
-  readonly done: (taskId: string) => Promise<HqAppTask | null>;
+  readonly release: (taskId: string, basis: string | undefined) => Promise<TaskWriteAnswer>;
+  readonly done: (taskId: string, basis: string | undefined) => Promise<TaskWriteAnswer>;
   /** Accepts a task held for approval onto the queue, in the words marked `wordsMark`. */
-  readonly approve: (taskId: string, wordsMark?: string) => Promise<HqAppTask | null>;
+  readonly approve: (taskId: string, wordsMark: string | undefined) => Promise<TaskWriteAnswer>;
   /** Dismisses a task held for approval: it ends stopped. */
-  readonly dismiss: (taskId: string) => Promise<HqAppTask | null>;
+  readonly dismiss: (taskId: string, wordsMark: string | undefined) => Promise<TaskWriteAnswer>;
   /** Asks a failed standalone task's Mate to try it again, on HQ's `retry` ask. */
-  readonly retry: (taskId: string) => Promise<unknown>;
+  readonly retry: (taskId: string, basis: string | undefined) => Promise<TaskWriteAnswer>;
 }
 
 /**
@@ -363,14 +391,15 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
     return {
       put: (card, request, pictures) => host.putTask(key, card, request, pictures),
       plan: (card, request) => host.planTasks(key, card, request),
-      dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
+      dropNeed: (taskId, neededId, wordsMark) => host.dropNeed(key, taskId, neededId, wordsMark),
       edit: (taskId, request) => host.editTask(key, taskId, request),
-      take: (taskId, mateProjectId, crew) => host.takeTask(key, taskId, mateProjectId, crew),
-      release: (taskId) => host.releaseTask(key, taskId),
-      done: (taskId) => host.doneTask(key, taskId),
+      take: (taskId, mateProjectId, wordsMark, crew) =>
+        host.takeTask(key, taskId, mateProjectId, wordsMark, crew),
+      release: (taskId, basis) => host.releaseTask(key, taskId, basis),
+      done: (taskId, basis) => host.doneTask(key, taskId, basis),
       approve: (taskId, wordsMark) => host.approveTask(key, taskId, wordsMark),
-      dismiss: (taskId) => host.dismissTask(key, taskId),
-      retry: (taskId) => host.retryTask(key, taskId),
+      dismiss: (taskId, wordsMark) => host.dismissTask(key, taskId, wordsMark),
+      retry: (taskId, basis) => host.retryTask(key, taskId, basis),
     };
   }, [host, key]);
 }
@@ -378,21 +407,43 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
 /**
  * Takes a task somebody put for one of the reader's Mates into it, from wherever Needs you says it
  * (`given`): the Board's own take, for any application of the organization shown. A take another
- * won meanwhile is HQ's refusal; its ask leaves navigation either way, and the row with it.
+ * won meanwhile is HQ's refusal; its ask leaves navigation either way, and the row with it, so a
+ * notice says it.
  */
-export function useTakeGiven():
-  | ((appId: string, taskId: string, mateProjectId: string) => void)
-  | null {
+export function useTakeGiven(): ((appId: string, take: GivenTake) => void) | null {
+  const store = useAccountStoreForAdapters();
   const host = useSettingsReadHost("taskSources");
   const orgId = useAccountOrgId();
   return useMemo(
     () =>
-      host === null || orgId === null || orgId === undefined
+      host === null || store === null || orgId === null || orgId === undefined
         ? null
-        : (appId: string, taskId: string, mateProjectId: string) =>
-            void host.takeTask({ orgId, appId }, taskId, mateProjectId),
-    [host, orgId],
+        : (appId, take) => void sendTakeGiven(host, store, { orgId, appId }, take),
+    [host, store, orgId],
   );
+}
+
+interface GivenTake {
+  readonly taskId: string;
+  readonly title: string;
+  readonly mateProjectId: string;
+  readonly wordsMark: string | undefined;
+}
+
+/** Sends the take and says why it was not taken, once: it stands for the task's screen meanwhile. */
+export async function sendTakeGiven(
+  host: NonNullable<ReturnType<typeof useAppHost>["host"]>,
+  store: AccountStore,
+  key: { readonly orgId: string; readonly appId: string },
+  { taskId, title, mateProjectId, wordsMark }: GivenTake,
+): Promise<void> {
+  const shown = showTaskWrites(store, key, [taskId], "task-take");
+  const answer = await host.takeTask(key, taskId, mateProjectId, wordsMark).finally(shown);
+  if (answer.kind !== "done")
+    noticeDoor.add({
+      ...noticeDoor.stacked({ type: "error", title, description: answer.words }),
+      timeout: 0,
+    });
 }
 
 const IDLE_WRITE = Atom.make<TaskWriteAction>({ kind: "idle" });
@@ -412,6 +463,7 @@ export function useTaskAnswer(wait: TaskAnswer) {
             kind: "task-message",
             taskId: wait.taskId,
             askedAt: wait.at,
+            basis: wait.basis,
             text,
           });
   return { action, max: BOARD_MESSAGE_MAX, send };

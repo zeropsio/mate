@@ -52,6 +52,7 @@ export interface BoardCardQuestion {
 export function BoardAskCardView({
   requestId,
   title,
+  taskTitle,
   brief,
   state,
   editable: mayEdit,
@@ -70,15 +71,18 @@ export function BoardAskCardView({
   onPut,
   onNotNow,
   onOpenTask,
+  already = false,
 }: {
   readonly requestId: string;
   readonly title: string;
+  /** The task's own title, once the Board holds it: `title` is then only what the fields hold. */
+  readonly taskTitle?: string | undefined;
   readonly brief: string;
   /** Where its asking stands: waiting, its put under way or refused, or told (put, put off, closed). */
   readonly state: AskState;
   /**
-   * Its title and brief stand as fields: it waits, its put is under way (held), or failed before
-   * HQ took it.
+   * Its title and brief stand as fields: it waits, its put is under way (held), failed before HQ
+   * took it, or its changed words are not in the task already on the Board.
    */
   readonly editable: boolean;
   /** Both are written, its brief within its limit, and the application is known. */
@@ -110,15 +114,18 @@ export function BoardAskCardView({
   readonly onNotNow: () => void;
   /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
   readonly onOpenTask?: (() => void) | undefined;
+  /** The card made its task before this press: the draft stays, beside the way to that task. */
+  readonly already?: boolean | undefined;
 }) {
   const watching = use(ConversationWatchContext);
   const underRow = use(AskUnderRowContext);
   const editable = mayEdit && !watching;
   const ready = mayPut && title.trim().length <= BOARD_TITLE_MAX;
-  // Its fields open at Edit, and stand open where the put failed before HQ took it.
+  // Its fields open at Edit, and stand open where its words did not go: the put failed, or the task
+  // was on the Board before it.
   const [editing, setEditing] = useState(false);
-  const fields = editable && (editing || state.kind === "failed");
-  const shownTitle = title.trim() === "" ? "A task for the Board" : title;
+  const fields = editable && (editing || state.kind === "failed" || already);
+  const shownTitle = taskTitle ?? (title.trim() === "" ? "A task for the Board" : title);
   const asking = state.kind === "waiting" || state.kind === "working";
   // Still a proposal the reader may not put (one for another Mate's Board): its line says why, and
   // its brief and Not now stand as while it asks.
@@ -126,10 +133,16 @@ export function BoardAskCardView({
   // Its last row: Put on board and Edit while it asks, a refused put's line with Try again, and
   // on the Board the reader's one press (Take, Review), or no row where there is none.
   const end =
-    proposed || state.kind === "failed" ? (
+    proposed || state.kind === "failed" || already ? (
       <AskFooter
         action={
-          state.kind === "failed" ? (
+          already ? (
+            onOpenTask === undefined ? undefined : (
+              <Button onClick={onOpenTask} variant="secondary">
+                Open task
+              </Button>
+            )
+          ) : state.kind === "failed" ? (
             <Button disabled={!ready} onClick={onPut} variant="secondary">
               Try again
             </Button>
@@ -155,7 +168,7 @@ export function BoardAskCardView({
     title: shownTitle,
   });
   const line = (
-    <span className="flex h-5 min-w-0 items-center">
+    <span className="flex min-h-5 min-w-0 items-center">
       {headed && putBy !== null ? (
         <TaskPutLine outcome={life.outcome} putBy={putBy} />
       ) : (
@@ -234,7 +247,7 @@ export function BoardAskCardView({
     </>
   );
   // Under a row that says the ask: its brief and its presses, and its line where it says why not.
-  if (underRow && (proposed || state.kind === "failed"))
+  if (underRow && (proposed || state.kind === "failed" || already))
     return (
       <div data-board-request={requestId} data-board-request-face={state.kind}>
         <AskUnderRow

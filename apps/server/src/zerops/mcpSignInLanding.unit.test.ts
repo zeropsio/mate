@@ -31,6 +31,7 @@ import {
 } from "../spi/mcpLive.ts";
 import * as McpServers from "./mcp/McpServers.ts";
 import type { McpFileStore } from "./mcp/mcpFileStore.ts";
+import { McpSetUpLive } from "./mcp/mcpSetUp.ts";
 import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
 
 const origin = "https://mate.example";
@@ -110,6 +111,7 @@ const signingIn = Effect.gen(function* () {
     Effect.provide(
       McpServers.layer.pipe(
         Layer.provide(live),
+        Layer.provide(McpSetUpLive),
         Layer.provide(
           Layer.succeed(MateEngine, { ...inertMateEngine, generation: () => Effect.succeed(1) }),
         ),

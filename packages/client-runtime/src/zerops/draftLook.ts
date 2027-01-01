@@ -1,6 +1,6 @@
 import { isActiveChange, type ChangeHeads, type HqChange } from "@t3tools/shared/hqChanges";
 import { changeWorkTitle } from "./work/workTitle.ts";
-import { standingFacts } from "./standingTable.ts";
+import { changeRow } from "./standingTable.ts";
 
 type DraftDisposition = "open" | "accepted" | "dropped" | "unread";
 
@@ -16,6 +16,24 @@ export function draftDisposition(change: {
   return change.acceptedVersion === undefined ? "unread" : "accepted";
 }
 
+export function selectedChange(change: HqChange, version: number | undefined) {
+  if (version === undefined) return change;
+  const { said, previewBuild, acceptedVersion, ...record } = change;
+  const draft = said?.facts.side === "draft" || said?.besideFacts?.side === "draft";
+  const matches = acceptedVersion?.number === version;
+  const selected =
+    matches &&
+    previewBuild &&
+    (previewBuild.version === version ||
+      (previewBuild.version === undefined && previewBuild.id === acceptedVersion.buildId));
+  return {
+    ...record,
+    ...(matches && { acceptedVersion }),
+    ...(matches && !draft && said && { said }),
+    ...(selected && { previewBuild }),
+  };
+}
+
 /**
  * The one HQ read a review draws, titled by the Work title on its own record. Its accepted
  * text stays with its version.
@@ -28,7 +46,9 @@ export function changeReviewLook(
   const draft = selectedVersion === undefined && change.revision !== undefined;
   const version = draft ? undefined : change.acceptedVersion;
   return {
-    row: standingFacts(change, mayAskMate),
+    mayAskMate,
+    selectedVersion,
+    row: changeRow(change),
     // GitHub merged each pull request and HQ has not landed them yet.
     open:
       isActiveChange(change.state) &&

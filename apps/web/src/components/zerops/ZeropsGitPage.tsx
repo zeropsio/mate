@@ -341,7 +341,7 @@ function ProjectCode({
   group,
   state,
   view,
-  question,
+  question: asked,
   answer,
   onAgain,
   onOpenProject,
@@ -365,9 +365,14 @@ function ProjectCode({
   readonly onReview?: (() => void) | undefined;
 }) {
   const standing = group?.standing ?? view.standing;
+  // Its deletion under way took the question with it.
+  const question = standing.kind === "deleting" ? undefined : asked;
+  // The question says itself what the project lacks.
   const line =
-    codeStandingSentence(name, standing) ??
-    (standing.kind === "unread" ? codeStandingLine(standing)?.words : undefined);
+    question !== undefined
+      ? undefined
+      : (codeStandingSentence(name, standing) ??
+        (standing.kind === "unread" ? codeStandingLine(standing)?.words : undefined));
   const notice = gitStandingNotice(standing);
   const banner = (presses?: React.ReactNode, lines?: React.ReactNode) => (
     <Card size="md" {...STANDING_CARD[notice?.tone ?? "off"]}>
@@ -460,7 +465,7 @@ function ProjectCode({
           {standing.kind === "in-use" ? null : question === undefined ? (
             banner()
           ) : (
-            <KeptCodeQuestion view={question} answer={answer}>
+            <KeptCodeQuestion view={question} answer={answer} deletion={view.deletion}>
               {({ presses, lines }) => banner(presses, lines)}
             </KeptCodeQuestion>
           )}

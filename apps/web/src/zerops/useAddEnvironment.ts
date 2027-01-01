@@ -4,7 +4,12 @@
  * door opens its sheet over the page it stands on (`placeSheet.ts`).
  */
 import { useAtomValue } from "@effect/atom-react";
-import { pressWhy, projectPress, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
+import {
+  projectPressRefused,
+  pressWhy,
+  projectPress,
+  NOT_READ_INVENTORY,
+} from "@t3tools/client-runtime/data";
 import {
   listedEnvironmentsOf,
   type ApplicationEnvironmentFacts,
@@ -92,6 +97,7 @@ export function useEnvironmentOffers(): (
       const answer = {
         ...tiers,
         held: { stage: pressWhy(adding), production: pressWhy(live) },
+        refused: { stage: projectPressRefused(adding), production: projectPressRefused(live) },
         ...(live.kind === "absent" && tiers !== null && tiers.productionRefusal === undefined
           ? { productionRefusal: { reason: live.why, code: "not_yours" } }
           : {}),

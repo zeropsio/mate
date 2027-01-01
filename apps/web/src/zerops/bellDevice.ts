@@ -24,6 +24,7 @@ import {
   captureAccountLifetime,
   onAccountLifetimeClose,
 } from "./accountLifetime";
+import { inTime } from "../appShell/appShellClient";
 import { bellUpkeep } from "./bellDevice.logic";
 import { endRinging, ringer } from "./bellRingers";
 import { endWhenAccountLeft, webLocks } from "./keptSessions";
@@ -98,6 +99,20 @@ export async function ringHere(
 
 const allowedHere = async (): Promise<boolean> =>
   (await ringer().ability()) === "can" && (await ringer().permission()) === "granted";
+
+/** How long a page's own sound waits to hear that HQ's ring comes: HQ sends it ten seconds after the ask. */
+const RINGS_NOW_MS = 5_000;
+
+/** Whether HQ's ring comes to this device now; `false` where that cannot be told in time. */
+export async function ringsNow(api: HqApi | null): Promise<boolean> {
+  const asked = async () => {
+    const held = (await allowedHere()) ? await ringer().held() : null;
+    if (held === null || api === null) return false;
+    const [ids, { devices }] = await Promise.all([deviceId(held), api.bell()]);
+    return devices.some(({ id }) => id === ids);
+  };
+  return (await inTime(asked(), RINGS_NOW_MS)) === true;
+}
 
 /** Rings here without a press, where the person already allowed this device's notifications. */
 export async function ringHereAsAllowed(api: HqApi): Promise<boolean> {

@@ -34,6 +34,9 @@ import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
 /** A task's verbs, each offered or not. */
 export interface BoardTaskOffer {
+  /** What its Done, Release and Retry are about, and the mark of the words its other presses read. */
+  readonly basis?: string | undefined;
+  readonly wordsMark?: string | undefined;
   /**
    * The person's own Mates in the application its Take may open in: never an automated one, only
    * one whose server reads the task's source (`mateBoardProtocolOf`); empty, no Take.
@@ -124,7 +127,14 @@ export const boardOffers: Projection<
           ? undefined
           : Object.fromEntries(
               tasks.value.tasks.map((task) => {
-                return [task.id, boardTaskOffer(facts, boardTaskOf(task), mates, put)];
+                return [
+                  task.id,
+                  {
+                    ...boardTaskOffer(facts, boardTaskOf(task), mates, put),
+                    basis: task.basis,
+                    wordsMark: task.wordsMark,
+                  },
+                ];
               }),
             ),
       };

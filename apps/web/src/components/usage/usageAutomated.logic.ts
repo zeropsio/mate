@@ -7,16 +7,13 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 
+import { workedWords } from "../../zerops/taskStatus";
 import {
-  taskWorkStanding,
-  releasedStatus,
-  taskStatusWords,
-  workedWords,
-  type TaskStatus,
-} from "../../zerops/taskStatus";
-import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
+  boardOf,
+  type BoardContext,
+  type BoardRow,
+} from "../zerops/projectAutomation/taskBoard.logic";
 
 /** Where a task is followed: in this app where HQ links to it, else where HQ says. */
 type UsageTaskTarget =
@@ -48,9 +45,8 @@ export interface UsageTaskRow {
   readonly title: string;
   /** Where to follow it in Mate; null where HQ names none. */
   readonly target: UsageTaskTarget | null;
-  /** Where it stands; `state` says it in the words every surface uses. */
-  readonly status: TaskStatus;
-  readonly state: string;
+  /** The task as the Board reads it (`boardOf`), which its line says where it stands from. */
+  readonly row: BoardRow;
   /** Null where its Mate never reported one: never a made-up zero. */
   readonly cost: string | null;
   readonly worked: string | null;
@@ -66,14 +62,17 @@ export function usageMateTasks(input: {
   /** The report's period; `since` null: from the start. */
   readonly since: string | null;
   readonly until: string;
-  /** Where a merged task's change stands in production, as the Board says it; merged where not said. */
-  readonly released?: ReleaseStandingOf;
+  readonly nowMs: number;
+  /** What the Board reads beside HQ's tasks. */
+  readonly facts: BoardContext;
 }): ReadonlyArray<UsageTaskRow> {
   const since = input.since === null ? -Infinity : Date.parse(input.since);
-  const statusOf = (task: HqAppTask): TaskStatus => {
-    const recorded = recordStatus(task);
-    return releasedStatus(recorded, input.released?.(task) ?? "merged") ?? recorded;
-  };
+  const { lanes } = boardOf(input.tasks, input.nowMs, input.facts);
+  const rows = new Map(
+    Object.values(lanes)
+      .flat()
+      .map((row) => [row.id, row] as const),
+  );
   const until = Date.parse(input.until);
   return input.tasks
     .flatMap((task) => {
@@ -83,15 +82,16 @@ export function usageMateTasks(input: {
       return started < until && ended >= since ? [{ task, started }] : [];
     })
     .toSorted((left, right) => right.started - left.started)
-    .map(({ task }) => {
-      const status = statusOf(task);
-      const standing = status === "review" ? taskWorkStanding(task) : undefined;
+    .flatMap(({ task }) => {
+      const held = rows.get(task.id);
+      if (held === undefined) return [];
+      // A report says what happened, not who can act on it.
+      const row = { ...held, response: undefined };
       return {
         id: task.id,
         title: task.title,
         target: usageTaskTarget(task.link),
-        status,
-        state: taskStatusWords(status, standing),
+        row,
         cost: task.spentUsd === null ? null : formatUsd(task.spentUsd),
         worked: task.workedMs === null ? null : workedWords(task.workedMs),
       };

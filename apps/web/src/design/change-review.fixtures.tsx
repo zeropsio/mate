@@ -11,6 +11,7 @@ import type { FlowPullRequest, LandedRelease } from "@t3tools/client-runtime/zer
 import type { WorkNextRelease } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   kitComment,
+  kitDrop,
   KIT_CHANGE,
 } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
 import {
@@ -126,7 +127,7 @@ function Change({
     <ChangeReviewView
       back={back}
       comments={conversation}
-      confirmsDrop={confirmsDrop}
+      confirmsDrop={confirmsDrop && detail ? kitDrop(detail.change) : undefined}
       commits={change.commits}
       detail={detail}
       diffs={{ diffOf: change.diffOf }}
@@ -142,7 +143,6 @@ function Change({
         links: undefined,
         copyAt: undefined,
         pausedRepos: [],
-        dropDeletesBranch: false,
         related: [],
       }}
       now={NOW}

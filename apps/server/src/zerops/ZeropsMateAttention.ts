@@ -57,6 +57,7 @@ import {
   publishesAgain,
   resourceHealthChanges,
 } from "./mateResourceHealth.ts";
+import { McpSetUp } from "./mcp/mcpSetUp.ts";
 import { mateAttentionOf } from "./zeropsAttentionValue.ts";
 
 /** The most chats followed one by one between two reads; past it, all are read whole again. */
@@ -271,6 +272,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
     const mateEngine = yield* MateEngine;
+    const mcpSetUp = yield* McpSetUp;
     const healthDemand = yield* PubSub.unbounded<void>();
     // The Mate's identity and its container's health.
     const shared = {
@@ -304,6 +306,9 @@ export const layer = Layer.effect(
     };
     // The attention counts the engine's runs and requests alone: a thread V1 left running at the
     // flip is never read, so it never counts as working.
-    return yield* makeZeropsMateAttention({ ...shared, ...engineAttentionReads(mateEngine) });
+    return yield* makeZeropsMateAttention({
+      ...shared,
+      ...engineAttentionReads(mateEngine, mcpSetUp),
+    });
   }),
 );

@@ -14,6 +14,7 @@ import type * as _RegisteredOperationKinds from "./operations/kinds.ts";
  *
  * @module data/model
  */
+import type { PressedAt, ProjectPressKind } from "./operations/projectPress.ts";
 import type { StreamState } from "./streamMachine.ts";
 
 /** The sources the account reads, each the owner of its families. */
@@ -272,6 +273,14 @@ export interface HqDeliveryPosition {
   readonly cursor: HqCommitCursor;
 }
 
+/** A press on a project that nobody has answered, or that HQ refused after its answer was lost. */
+export interface AccountPress {
+  readonly kind: ProjectPressKind;
+  readonly at: PressedAt & { readonly orgId: string };
+  /** HQ's refusal, heard once no surface waited for it. */
+  readonly refused?: string;
+}
+
 export interface AccountState {
   readonly streams: ReadonlyMap<StreamKey, StreamState>;
   readonly facts: ReadonlyMap<FactKey, Fact<unknown>>;
@@ -281,6 +290,8 @@ export interface AccountState {
   readonly operations: ReadonlyMap<string, OperationRecord>;
   /** Positions of HQ deliveries admitted with their rows, keyed by organization and wire scope. */
   readonly hqDeliveries: ReadonlyMap<string, HqDeliveryPosition>;
+  /** This window's presses on projects whose answer was lost, by the press's id. */
+  readonly heldPresses: ReadonlyMap<string, AccountPress>;
 }
 
 export const emptyAccount: AccountState = {
@@ -290,6 +301,7 @@ export const emptyAccount: AccountState = {
   indexes: new Map(),
   operations: new Map(),
   hqDeliveries: new Map(),
+  heldPresses: new Map(),
 };
 
 /** What a reader gets for one fact: never a raw record, never a withheld payload. */

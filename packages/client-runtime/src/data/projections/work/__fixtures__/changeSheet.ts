@@ -4,6 +4,9 @@
  *
  * @module data/projections/work/__fixtures__/changeSheet
  */
+import { now, withHandOffers } from "@t3tools/shared/__fixtures__/changeOffers";
+import { changeReviewActions } from "../../../../zerops/changeAct.ts";
+import { changeReviewLook } from "../../../../zerops/draftLook.ts";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import type {
   ChangeCommit,
@@ -83,6 +86,13 @@ export function kitCommits(count: number): ReadonlyArray<ChangeCommit> {
     at: minutesAgo(4 + index * 95),
   }));
 }
+export function kitDrop(change: HqChange) {
+  const drop = changeReviewActions(change, changeReviewLook(change, undefined)).find(
+    (item) => item.press === "drop",
+  );
+  return drop && "write" in drop ? drop : undefined;
+}
+
 export const KIT_CHANGE: HqChange = {
   appId: "g-snap",
   repos: [
@@ -130,7 +140,7 @@ const HELD_TITLES = new Map([
 export type ChangeSheetKitState = {
   readonly id: `B-${string}`;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
+    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next" | "said"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
   /** Its Mate is at work on it (`draftAtWork`). */
@@ -193,6 +203,18 @@ const DRAFT_WITH_PREVIEW = {
 } satisfies ChangeSheetKitState;
 const REVIEW_STAGE_ID = HqEnvironmentId.make("stage");
 const MERGEABLE_LADDER = { mainStages: [{ id: REVIEW_STAGE_ID }] };
+
+/** What HQ says of a change whose work the merged code already holds. */
+const NOTHING_LEFT = {
+  now: {
+    ...now,
+    word: "nothing-left",
+    label: "Nothing to merge",
+    line: "The merged code already contains this work.",
+    tone: "neutral",
+  },
+  facts: { side: "change" },
+} as const;
 
 export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   { id: "B-ready", answer: B.ready },
@@ -403,7 +425,13 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   { id: "B-base-first", answer: baseStandingLiterals.baseFirst },
   {
     id: "B-blocked-base",
-    answer: baseStandingLiterals.baseNotAccepted,
+    answer: {
+      ...baseStandingLiterals.baseNotAccepted,
+      said: {
+        ...B.blockedBaseNotAccepted.said,
+        facts: { side: "draft", related: baseStandingLiterals.layout.number },
+      },
+    },
   },
   { id: "B-base-dropped", answer: baseStandingLiterals.draftBaseDropped },
   { id: "B-blocked-holds", answer: baseStandingLiterals.holdsOtherWork },
@@ -544,7 +572,7 @@ const KIT_NAMES = new Map([
 
 export const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
 const WEB_PREVIEW_BUILD = {
-  id: "preview-3",
+  id: acceptingPreviewBuild.id,
   number: KIT_LINK.number,
   repos: [{ repo: KIT_LINK.repo, head: KIT_HEAD }],
   origin: "accept",
@@ -564,6 +592,73 @@ const WEB_PART = {
   service: "webc7",
   address: "https://webc7-wren.example.com",
 } as const;
+
+/** What HQ says of a check that ended: every part passed, or the one part did not build. */
+const ENDED_CHECKS: Partial<
+  Record<
+    NonNullable<HqChange["previewBuild"]>["state"],
+    NonNullable<NonNullable<HqChange["previewBuild"]>["check"]>
+  >
+> = {
+  passed: {
+    says: { ...now, word: "passed", label: "Checked", line: "The check passed.", tone: "success" },
+    reason: "passed",
+    total: null,
+    done: null,
+  },
+  failed: {
+    says: {
+      ...now,
+      word: "failed",
+      label: "Check failed",
+      line: "A part did not build.",
+      tone: "danger",
+    },
+    reason: "build",
+    total: null,
+    done: null,
+  },
+};
+
+/** HQ says the check of every build it shows. */
+function withCheck(
+  build: NonNullable<HqChange["previewBuild"]>,
+): NonNullable<HqChange["previewBuild"]> {
+  if (build.check !== undefined) return build;
+  const ended = ENDED_CHECKS[build.state];
+  if (ended !== undefined) return { ...build, check: ended };
+  if (build.state !== "queued" && build.state !== "building") return build;
+  const queued = build.state === "queued";
+  const retrying = build.wait === "unavailable";
+  const again = build.origin === "rebuild";
+  return {
+    ...build,
+    check: {
+      says: {
+        word: queued ? "queued" : retrying ? "retrying" : again ? "checking_again" : "checking",
+        label: queued
+          ? "Queued"
+          : retrying
+            ? "Trying again"
+            : again
+              ? "Checking again"
+              : "Checking",
+        line: queued
+          ? "The check waits for its Mate to take it."
+          : retrying
+            ? "A service did not answer. The Mate said it would try again."
+            : "The Mate reported progress. The check is still open.",
+        tone: "info",
+        moving: true,
+        since: null,
+        seen: null,
+      },
+      reason: queued ? "waiting" : retrying ? "unavailable" : "checking",
+      total: null,
+      done: null,
+    },
+  };
+}
 
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
@@ -780,12 +875,22 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
           state: "running",
         } as const);
   const { branch, ...record } = KIT_CHANGE;
+  const hand = withHandOffers(answer);
+  // The state's own words, with the presses of its own may.
+  const offered = {
+    ...hand,
+    said: { ...hand.said, ...(answer.said && { now: answer.said.now, facts: answer.said.facts }) },
+  };
   const detail: ChangeMetadataResponse = {
     change: {
       ...record,
       appId: KIT_LINK.appId,
       number: KIT_LINK.number,
-      ...answer,
+      ...offered,
+      ...(build?.origin === "rebuild" && offered.said
+        ? { said: { ...offered.said, facts: { side: "change" as const } } }
+        : {}),
+      ...(nothingLeft ? { said: { ...offered.said, ...NOTHING_LEFT } } : {}),
       work: {
         key: `c:${String(KIT_LINK.number)}`,
         title: "Work title",
@@ -815,7 +920,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       ...(hasVersion && !setup ? { acceptedVersion } : {}),
       open,
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
-      ...(build === undefined ? {} : { previewBuild: build }),
+      ...(build === undefined ? {} : { previewBuild: withCheck(build) }),
       versions: (hasVersion && !setup) || work?.versions !== undefined ? versions : [],
       repos: [
         {
@@ -903,7 +1008,6 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     // The kit's runs report stands where its open says.
     copyAt: copyAtOf(detail.change.open),
     pausedRepos: [],
-    dropDeletesBranch: false,
     // B-blocked-holds holds a teammate's Layout from another Mate; B-blocked-holds-own this Mate's.
     related: [
       id === "B-blocked-holds" ? { ...layout, mateProjectId: "sprig-sam" } : layout,
@@ -924,7 +1028,8 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       },
     ],
     commits: kitCommits(3),
-    confirmsDrop: id === "B-drop-draft" || id === "B-drop-change",
+    confirmsDrop:
+      id === "B-drop-draft" || id === "B-drop-change" ? kitDrop(detail.change) : undefined,
     moved: id === "B-moved",
     watching: id === "B-mergeable",
     openFold:

@@ -82,7 +82,7 @@ it("PJ-WEB-UNKNOWN: Without a current answer Delete stays shut", () => {
     expect(projectPress({ may }, "app_deletion").kind).not.toBe("offered");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/projectPress.ts | answer.act === act → answer.act !== act
+// witness: packages/client-runtime/src/zerops/hq/projectPress.ts | subject?.may?.filter((answer) => answer.act === act) → subject?.may?.filter((answer) => answer.act !== act)
 it("PJ-WEB-HOLD: A Stage takes its own answer even beside an application rename", () => {
   const stage = {
     may: [{ act: "deploy_key", not: "busy", line: "Wait." }, { act: "stage_removal" }],

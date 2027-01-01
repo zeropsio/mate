@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2027-01-01T16:33:44Z"
+    "recordedAt": "2027-01-01T18:49:52Z"
   },
   "value": {
     "refusals": {
@@ -162,6 +162,7 @@
         "environment_name_taken",
         "environment_not_found",
         "failed",
+        "failure_moved",
         "git_release_blocked",
         "github_blocked",
         "github_branch_not_in_step",
@@ -290,6 +291,7 @@
         "project_write_in_flight",
         "protected_ref",
         "provider-failed",
+        "question_moved",
         "receiver_without_project",
         "recipe_declares_zcp",
         "recipe_moved",
@@ -340,6 +342,7 @@
         "tag_not_refused",
         "tag_taken",
         "take_moved",
+        "take_over",
         "task_differs",
         "task_for_other_mate",
         "task_not_awaiting",
@@ -547,6 +550,7 @@
         "attachment",
         "bad_branch",
         "bad_name",
+        "basis",
         "before",
         "birth_not_found",
         "bot_token",
@@ -665,6 +669,7 @@
         "try_setup",
         "use",
         "words",
+        "words_mark",
         "writes"
       ],
       "invalid_contribution": [

@@ -173,7 +173,14 @@ export type ZeropsRowAction =
   /** The card's one action: a connected Mate opens, a ready one connects and then opens. */
   | { readonly kind: "open"; readonly label: "Open" }
   | { readonly kind: "enable"; readonly label: "Enable Zerops Mate" }
-  | { readonly kind: "set-up-mate"; readonly label: "Set up Mate" }
+  | {
+      readonly kind: "set-up-mate";
+      readonly label: "Set up Mate";
+      /** Holds it, grey in its place. */
+      readonly held?: string;
+      /** What became of the last press of it. */
+      readonly note?: string;
+    }
   | { readonly kind: "start"; readonly label: "Start"; readonly held?: string | undefined }
   /** A project the platform failed to create is taken off the account. */
   | { readonly kind: "remove"; readonly label: "Remove" }
@@ -674,7 +681,13 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   // HQ's offer after a deleted adoption, whatever the attempt's zcp service reads meanwhile and
   // whether the person may open this Mate: HQ decided it for them.
   if (candidate.project.hq?.setUpOffered === true) {
-    return { kind: "set-up-mate", label: "Set up Mate" };
+    const { setUpHeld: held, setUpNote: note } = candidate.project.hq;
+    return {
+      kind: "set-up-mate",
+      label: "Set up Mate",
+      ...(held === undefined ? {} : { held }),
+      ...(note === undefined ? {} : { note }),
+    };
   }
   // A verb the door would refuse is not offered (D5). The row says why in
   // place of it.

@@ -1,23 +1,15 @@
 import { expect, it } from "vite-plus/test";
 
 import { composerStartQuestion } from "./__fixtures__/mateStanding.ts";
-import { changeWorkStatus } from "./changeStatus.ts";
-import {
-  changeNextWords,
-  changeStandingLine,
-  changeStandingWords,
-  mateStartQuestion,
-} from "./mateNextStep.ts";
+import { changeStandingLine, mateStartQuestion } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
   navigationStandingLiterals,
-  cutoverPreviewBuild,
   mateWorkLiterals,
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
-import { readerMove, standingFacts } from "./standingTable.ts";
-import { missedMergeOf } from "./githubWait.ts";
+import { changeRow } from "./standingTable.ts";
 
 const reader = {
   mateName: "Theo",
@@ -25,16 +17,14 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (who === "mate") return { who: { kind: "mate" }, name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     words: said, →     words: people.name,
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, authorUserId: "dana" };
   const colleague = { ...reader, userId: "ada", person: () => "Dana" };
-  expect(changeStandingLine({ ...change, number: 7, title: "Colours" }, colleague)?.step.cell).toBe(
-    "C1",
-  );
-  expect(standingFacts(change)?.presses).toEqual([]);
-  expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
-  expect(changeNextWords(change, colleague)).not.toContain("Dana");
+  const line = changeStandingLine({ ...change, number: 7, title: "Colours" }, colleague);
+  expect(line?.words).toBe(change.said.now.label);
+  expect(line?.status.sentence).not.toContain("Dana");
+  expect(changeRow(change)?.presses).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | [main, row.taskWords] → [main]
@@ -114,63 +104,27 @@ it("ZV333: The Mate's start question is visible to readers and only its owner ca
     expect(mateStartQuestion(state, true)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const actor = changePastActor(build?.stoppedBy, reader); → const actor = changePastActor(reader.userId, reader);
-it("ZV245: A Draft names the person HQ offers Accept to and the person HQ records for a Stop; breaks: a reader is credited with another person's Stop or an unrecorded Stop", () => {
-  const cases = [
-    [standingLiterals.ready, "dana", "ready", "Accept puts this version on the Preview."],
-    [
-      { ...standingLiterals.ready, asks: false, may: [], next: { who: ["ada"], move: "accept" } },
-      "sam",
-      "ready",
-      "Ada's Accept puts this version on the Preview.",
-    ],
-  ] as const;
-  const person = (id: string) => (id === "dana" ? "Dana" : "Ada");
-  for (const [answer, userId, state, sentence] of cases) {
-    const change = { ...answer, authorUserId: "dana" };
-    const words = changeStandingWords(change, standingFacts(change), {
-      ...reader,
-      userId,
-      person,
-    });
-    expect(words[state]).toBe(sentence);
-    expect(words.draftLabel).toBe("Draft");
-  }
-  const draft = {
-    ...standingLiterals.readyStopped,
-    title: "Colours",
-    number: cutoverPreviewBuild.number,
-    authorUserId: "dana",
-  };
-  const build = { ...cutoverPreviewBuild, origin: "accept", state: "stopped" } as const;
-  for (const [userId, stoppedBy, expected] of [
-    ["ada", "ada", "You stopped it"],
-    ["dana", "ada", "Ada stopped it"],
-    ["dana", undefined, "Stopped"],
-  ] as const) {
-    const change = {
-      ...draft,
-      previewBuild: { ...build, ...(stoppedBy === undefined ? {} : { stoppedBy }) },
-    };
-    expect(changeWorkStatus(change, { ...reader, userId, person }).sentence).toContain(expected);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && change.standing?.draft?.kind !== "unknown") → row.presses.length > 0
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | (row.draft && (change.said → (false && (change.said
 it("ZV227: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
   for (const change of navigationStandingLiterals) {
     if (change.standing?.draft == null) continue;
-    const known = change.standing.draft.kind !== "unknown";
+    const known = change.said !== undefined || change.standing.draft.kind !== "unknown";
     const facts = { ...change, authorUserId: "dana" };
     const author = changeStandingLine(facts, { ...reader, userId: "dana" });
     expect(author, change.title).toMatchObject({
       title: change.title,
-      presses: change.may,
+      presses: change.said?.may.map((item) => item.act) ?? [],
       button: known ? (change.asks ? "Review" : "View") : undefined,
     });
     for (const userId of ["colleague", "merger"]) {
       const colleague = changeStandingLine(
-        { ...facts, may: [], asks: false, work: { ...facts.work!, ask: null } },
+        {
+          ...facts,
+          ...(facts.said && { said: { ...facts.said, may: [], seat: null } }),
+          may: [],
+          asks: false,
+          work: { ...facts.work!, ask: null },
+        },
         { ...reader, userId },
       );
       expect(colleague, `${userId}: ${change.title}`).toMatchObject({
@@ -186,102 +140,26 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
   }
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | ? "none" : asks ? "asks" : "quiet"; → ? "none" : "asks";
+// witness: packages/client-runtime/src/zerops/standingTable.ts | tone: asks ? "asks" : "quiet" → tone: "asks"
 it("ZV228: A colleague's Draft keeps quiet standing when HQ asks its author", () => {
   const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
-  const colleague = { ...author, asks: false, may: [] };
-  expect(standingFacts(author)?.tone).toBe("asks");
-  expect(standingFacts(colleague)?.tone).toBe("quiet");
+  const colleague = {
+    ...author,
+    said: { ...standingLiterals.ready.said, may: [], seat: null },
+    asks: false,
+    may: [],
+  };
+  expect(changeRow(author)?.tone).toBe("asks");
+  expect(changeRow(colleague)?.tone).toBe("quiet");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: canViewChange(row, change) ? standingButton(row, words) : undefined, → button: canViewChange(row, change) && step.cell !== "D1" ? standingButton(row, words) : undefined,
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | (review ? "Review" : "View") → (review ? "Review" : undefined)
 it("ZV367: A working Draft offers View without asking for review", () => {
   for (const change of mateWorkLiterals.workingDrafts) {
     expect(changeStandingLine(change, reader)).toMatchObject({
       workKind: "draft",
-      tone: "none",
+      tone: "quiet",
       button: "View",
     });
   }
-});
-
-// witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;
-it("ZV403: The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step", () => {
-  const me = "dana";
-  for (const [change, move] of [
-    [
-      { next: { who: [me], move: "merge" }, may: ["review", "accept", "drop"], asks: true },
-      "merge",
-    ],
-    [
-      { next: { who: [me], move: "review" }, may: ["review", "merge", "drop"], asks: true },
-      "merge",
-    ],
-    [{ may: ["review", "accept", "drop"], asks: true }, "accept"],
-    [{ may: ["review", "not-now", "drop"], asks: true }, undefined],
-    [{ next: { who: ["sam"], move: "accept" }, may: ["review"], asks: false }, undefined],
-    [
-      { next: { who: "mate", move: "merge-main" }, may: ["review", "drop"], asks: false },
-      undefined,
-    ],
-    [{ may: ["review", "accept", "drop"], asks: false }, undefined],
-  ] as const) {
-    expect(readerMove(change, me)).toBe(move);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/githubWait.ts |   if (merge?.state !== "refused" || merge.version !== change.acceptedVersion?.number) →   if (merge?.state !== "refused")
-it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version that still stands is a missed Merge, whose sheet says it did not happen, while a refusal of an older version is none; breaks: a pressed Merge that did not happen is silent and the sheet only asks for a new check", () => {
-  const { acceptedVersion } = taskStandingLiterals.mergeableMerger;
-  const presser = { ...reader, userId: "ada" };
-  const refused = (version: number) =>
-    ({
-      ...standingLiterals.mainMoved,
-      number: 7,
-      title: "Colours",
-      acceptedVersion,
-      merge: {
-        id: "merge-1",
-        version,
-        by: "ada",
-        state: "refused",
-        reason: "main_moved",
-        repos: [],
-      },
-    }) as const;
-  const side = standingLiterals.mainMoved.standing.change;
-  const missed = missedMergeOf(refused(acceptedVersion.number), side, presser);
-  expect(missed).toBeDefined();
-  expect(missed?.why).toBeDefined();
-  expect(missed?.pressed).toBe("The Merge you pressed did not happen.");
-  expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/githubWait.ts | side?.kind !== "main-moved" && side?.kind !== "mergeable" → side?.kind !== "main-moved"
-it("ZV-MERGE-STOPPED: A Merge HQ refused while the change can merge again is said with its reason, one only a press's own refusal words too; breaks: after a Merge that waited ten minutes the page offers Merge again with no word of what became of the first", () => {
-  const { acceptedVersion } = taskStandingLiterals.mergeableMerger;
-  const missedFor = (reason: string) =>
-    missedMergeOf(
-      {
-        acceptedVersion,
-        merge: {
-          id: "merge-1",
-          version: acceptedVersion.number,
-          by: "ada",
-          state: "refused",
-          reason,
-          repos: [],
-        },
-      },
-      { kind: "mergeable" },
-      { ...reader, userId: "ada" },
-    );
-  const pressed = "The Merge you pressed did not happen.";
-  expect(missedFor("recipe_validation_unavailable")).toEqual({
-    pressed,
-    why: "Zerops did not answer, so the project's setup files couldn't be checked.",
-  });
-  expect(missedFor("recipe_validation_invalid")?.why).toBeDefined();
-  expect(missedFor("repo_unavailable")?.why).toBeDefined();
-  expect(missedFor("a_newer_reason")?.pressed).toBe(pressed);
 });

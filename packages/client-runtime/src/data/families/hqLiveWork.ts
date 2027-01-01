@@ -4,7 +4,7 @@
  * how many there are and how many each release brought; and the releases older than a tag, ten a page
  * (S18a). Each page is one read, keyed by what it asks; the Board asks the pages it draws.
  */
-import { HqChange, withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
+import { HqChange } from "@t3tools/shared/hqChanges";
 import { Release } from "@t3tools/shared/hqRelease";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -62,9 +62,8 @@ export type HqLiveWorkPage =
     };
 const decodeLive = Schema.decodeUnknownOption(LivePage);
 const decodeReleases = Schema.decodeUnknownOption(ReleasesPage);
-const readChanges = readEach(HqChange.from.fields, {
+const readChanges = readEach(HqChange.fields, {
   list: "live changes",
-  finish: withoutUnknownStandingOffers,
   nameOf: ({ number }) => String(number),
 });
 const readReleases = entriesOf("older releases", Release);

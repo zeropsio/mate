@@ -206,9 +206,10 @@ export function NewMateDialog({
           birthId: held.ask.birthId,
         }).then(
           (run) => {
-            if (run.kind === "refused" && run.reason !== null) refuseAddHere(id, run.reason);
+            if (run.kind === "refused" && run.reason !== null)
+              refuseAddHere(held.ask.birthId, run.reason);
           },
-          (cause: unknown) => refuseAddHere(id, zeropsErrorMessage(cause)),
+          (cause: unknown) => refuseAddHere(held.ask.birthId, zeropsErrorMessage(cause)),
         ),
     });
     return id;

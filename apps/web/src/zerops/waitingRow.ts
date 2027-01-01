@@ -68,7 +68,6 @@ interface WaitingMateTask {
   readonly id: string;
   readonly title: string;
   readonly url: string | null;
-  readonly putBy?: unknown;
 }
 
 export function isReleaseResult(
@@ -185,6 +184,16 @@ function rowOf(
         ...mate("schedule"),
         threadId: item.threadId,
         schedule: { name: item.name, rule: item.rule },
+      },
+    };
+  if (item.kind === "proposal")
+    return {
+      key,
+      kind: "proposal",
+      mate: {
+        ...mate("proposal"),
+        threadId: item.threadId,
+        proposal: { id: item.sourceKey, title: item.title },
       },
     };
   if (item.kind === "services")
@@ -320,6 +329,7 @@ function rowOf(
       number,
       title,
       need: item.ask.kind,
+      decline: item.ask.decline,
       ...(item.by === undefined ? {} : { askedBy: item.by, askedAt: item.ask.since }),
       ...(item.signIn === true ? { signIn: true as const } : {}),
     };
@@ -356,6 +366,7 @@ function rowOf(
           appId: item.appId,
           taskId,
           title: item.title ?? title,
+          ...(item.wordsMark === undefined ? {} : { wordsMark: item.wordsMark }),
           ...(by === undefined ? {} : { by }),
           ...(item.stopped === true ? { stopped: true as const } : {}),
           ...(item.signIn === true ? { signIn: true as const } : {}),
@@ -375,7 +386,11 @@ function rowOf(
         appName,
         reply: view?.activity?.snippet,
         threadId: view?.activity?.threadId,
-        boardTask: { appId: item.appId, taskId },
+        boardTask: {
+          appId: item.appId,
+          taskId,
+          ...(item.basis === undefined ? {} : { basis: item.basis }),
+        },
       },
     };
   if (need === "answer" && task != null && view !== undefined) {
@@ -388,7 +403,7 @@ function rowOf(
         title,
         url: task.url,
         askedAt: at,
-        ...(task.putBy === undefined ? {} : { put: true as const }),
+        appId: item.appId,
       },
     };
   }

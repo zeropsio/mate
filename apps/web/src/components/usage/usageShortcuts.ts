@@ -11,6 +11,10 @@ export const METRIC_OPTIONS = [
   { value: "limits", label: "Limits", command: "usage.limits" },
 ] as const satisfies readonly { value: UsageMetric; label: string; command: KeybindingCommand }[];
 
+/** The metrics this reader is offered, as a tab and as its letter alike: no Cost where costs are hidden. */
+export const metricsOffered = (costsHidden: boolean) =>
+  METRIC_OPTIONS.filter((option) => !(costsHidden && option.value === "cost"));
+
 export const WINDOW_OPTIONS = [
   { days: 1, label: "24 h", command: "usage.period.day" },
   { days: 7, label: "7 days", command: "usage.period.week" },

@@ -3,7 +3,8 @@
  * organization, rejected with what to tell the person. It resolves once Zerops took the write
  * (`submitZeropsWrite`) or once the write ended (`finishZeropsWrite`).
  */
-import type { OperationProgress } from "@t3tools/client-runtime/data";
+import { ownTrouble, type OperationProgress } from "@t3tools/client-runtime/data";
+import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 
 import { HQ_UNFOLLOWED, type AccountOperations } from "./accountOperations";
 
@@ -24,7 +25,7 @@ export function writeTrouble(progress: OperationProgress, evidence: string | nul
     case "unsent":
       return progress.reason ?? "Zerops did not take the change. Try again.";
     case "uncertain":
-      return HQ_UNFOLLOWED;
+      return evidence ?? HQ_UNFOLLOWED;
     case "unresolved":
       return `${progress.nextAction ?? "Check it in Platform"}.`;
     case "done":
@@ -35,6 +36,10 @@ export function writeTrouble(progress: OperationProgress, evidence: string | nul
       return null;
   }
 }
+
+/** What the surface that pressed says of it: a lost answer is told by the press itself. */
+export const pressTrouble = (cause: unknown): string | null =>
+  ownTrouble(zeropsErrorMessage(cause)) ?? null;
 
 export async function submitZeropsWrite(
   operations: AccountOperations,

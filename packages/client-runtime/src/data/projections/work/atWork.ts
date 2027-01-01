@@ -112,6 +112,7 @@ function draftsHeld(
 export function mateTurnsAtWork(
   read: ProjectionReads,
   { orgId, appId, mateProjectId }: { orgId: string; appId: string; mateProjectId: string },
+  directOnly = false,
 ): ReadonlyArray<ConversationWork> {
   const overview = read.derived(hqMateOverview, { orgId, projectId: mateProjectId });
   const environmentId = overview?.identity?.environmentId;
@@ -119,8 +120,9 @@ export function mateTurnsAtWork(
   // The rows its own live link holds outrank HQ's relay, which may lag them. A link cut or let go
   // leaves its rows as they last were: the relay then outranks them.
   const live = read.phase(engineRowsScope(environmentId)) === "live";
+  if (directOnly && !live) return [];
   const own = read.index("engineRowsOf", engineRowsKey(environmentId));
-  const relay = overview?.conversations;
+  const relay = directOnly ? undefined : overview?.conversations;
   const relayed = (relay ?? []).filter(
     (row) => !live || !own.has(engineFactId(environmentId, row.conversationId)),
   );
@@ -134,10 +136,12 @@ export function mateTurnsAtWork(
       (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)),
     );
   const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
-  const crews = [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
-    known: listed([{ appId, number }]),
-    held: [],
-  }));
+  const crews = directOnly
+    ? []
+    : [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
+        known: listed([{ appId, number }]),
+        held: [],
+      }));
   return [
     ...[
       ...(live || relay === undefined

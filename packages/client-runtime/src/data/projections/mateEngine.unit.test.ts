@@ -780,6 +780,19 @@ it("PJ-WORDSBACK-AIM: Messages taken back by one Stop go back oldest first, each
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(from.take === undefined ? {} : { taskTake: from.take }), → ...{},
+it("PJ-BRIEFTAKE: A task's brief gives its message the take it came with; breaks: the card's Mark done cannot name its take", () => {
+  const state = held({
+    runs: [engineRun("thread-ada", 1)],
+    items: [
+      personItem(run1, 1, "Count the guestbook entries", {
+        from: { kind: "task", taskId: "task-1", take: 41 },
+      }),
+    ],
+  });
+  expect(thread(state)?.messages[0]).toMatchObject({ taskId: "task-1", taskTake: 41 });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.inTurn !== true && started !== null → item.delivery.inTurn !== true && started === null
 it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
   const state = held({

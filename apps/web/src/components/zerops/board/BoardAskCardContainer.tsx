@@ -1,4 +1,3 @@
-import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 /**
  * A board ask as the conversation draws it (`BoardAskCardView`): the work the Mate proposed for its
  * application's Board, its title and brief editable while it waits, with **Put on board** — the
@@ -16,17 +15,15 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { useOpenReview, type OpenReview } from "~/zerops/review";
-import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
 import { useMateFaces } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
@@ -35,14 +32,14 @@ import {
   useBoardTaskWrites,
 } from "~/zerops/useTaskSourceSettings";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMateBoardPut, useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
 import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TakePress } from "../projectAutomation/TakePress";
 import { takeOffered } from "../projectAutomation/takeMenu.logic";
+import { useTaskFacts } from "../projectAutomation/useTaskFacts";
 import { useTaskTake, type TaskTake } from "../projectAutomation/useTaskTake";
 import { TaskAskHead } from "../MateTaskCard";
 import type { TaskHeadOf } from "../TaskHeadWays";
@@ -61,6 +58,7 @@ import {
   type OpenedTask,
   planNeedsWords,
   taskBeside,
+  workAlreadyThere,
 } from "./boardAsk.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -155,6 +153,7 @@ function BoardAsk({
   const [refusal, setRefusal] = useState<string | null>(null);
   // Follow the task as soon as HQ answers, before the engine records it.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<"made" | "found" | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   // Proposed for another Mate (the Chief's): it goes on that Mate's application's Board, for it.
   const forMate = ask.for ?? null;
@@ -194,23 +193,30 @@ function BoardAsk({
         : boardPut.kind === "ready"
           ? await writes.put(card, { ...words, forMate: forMate.projectId, answers: asked })
           : null;
-    if (made !== null) setPutTaskId(made.id);
+    if (made === null) return;
+    setPutTaskId(made.taskId);
+    setAnswer(made.made ? "made" : "found");
   };
 
+  const edited = title.trim() !== ask.title.trim() || brief.trim() !== ask.brief.trim();
+  const already = workAlreadyThere({ answered: answer, recorded: ask.state, put, edited });
   const state = boardAskState({
     state: ask.state,
     put,
+    already,
+    edited,
     refusal,
     forPut,
     ...answered,
   });
   // The Mate that proposed it, while it is a proposal: who put it on its line.
   const proposer = mateProjectId === undefined ? undefined : faces.get(mateProjectId);
-  const proposal = proposalOf(ask.state, state);
+  const proposal = already ? null : proposalOf(ask.state, state);
   const { row, life, mark, holder } = useTaskCardFace(place, proposal, forMate?.mateName);
   const openReview = useOpenReview();
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
+    !already &&
     writes !== null &&
     mateProjectId !== undefined &&
     (forMate === null || boardPut.kind === "ready") &&
@@ -218,13 +224,16 @@ function BoardAsk({
     brief.trim() !== "" &&
     briefOverBy(brief) === 0;
   // Taken here, the card heads the task (`headed`).
-  const headed = head !== undefined && proposal === null;
+  const headed = head !== undefined && proposal === null && !already;
   const view = (presses: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
+      already={already}
       brief={brief}
       editable={
-        putTaskId === null &&
-        (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
+        already
+          ? edited
+          : putTaskId === null &&
+            (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
       }
       headed={headed}
       life={life}
@@ -257,6 +266,7 @@ function BoardAsk({
       ready={ready}
       requestId={requestId}
       state={state}
+      taskTitle={row?.title}
       title={title.trim() === "" ? ask.title : title}
     />
   );
@@ -361,7 +371,7 @@ function useTaskCardFace(
     holderFace,
     proposal,
     undefined,
-    undefined,
+    row === null ? undefined : place.task?.crewOn,
     forMate,
   );
   const mark = (
@@ -487,6 +497,7 @@ function BoardPlan({
   const [refusal, setRefusal] = useState<string | null>(null);
   // Follow the tasks while HQ delivers the plan to the Mate.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
+  const [answer, setAnswer] = useState<"made" | "found" | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
   const followed = useFollowedTasks(appId, taskIds);
 
@@ -512,13 +523,22 @@ function BoardPlan({
       })),
     });
     if (made === null) return;
-    setPutTaskIds(made.map((task) => task.id));
+    setPutTaskIds(made.taskIds);
+    setAnswer(made.made ? "made" : "found");
   };
 
   const rows = (taskIds ?? []).map((id) => followed.get(id) ?? null);
+  const edited = plan.some(
+    (task, at) =>
+      (titles[at] ?? task.title).trim() !== task.title.trim() ||
+      (briefs[at] ?? task.brief).trim() !== task.brief.trim(),
+  );
+  const already = workAlreadyThere({ answered: answer, recorded: ask.state, put, edited });
   const state = boardPlanState({
     state: ask.state,
     put,
+    already,
+    edited,
     refusal,
     ...answered,
     tasks: taskIds === null ? [] : rows.map((row) => row?.row ?? null),
@@ -527,11 +547,14 @@ function BoardPlan({
   const keys = plan.map((task) => task.key);
   return (
     <BoardPlanCardView
+      already={already}
       appName={app?.name ?? null}
       editable={
-        putTaskIds === null &&
-        ask.taskIds === null &&
-        (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
+        already
+          ? edited
+          : putTaskIds === null &&
+            ask.taskIds === null &&
+            (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
       }
       mateName={mate?.name ?? "Your Mate"}
       onBrief={(at, brief) => {
@@ -557,45 +580,47 @@ function BoardPlan({
   );
 }
 
+/** The person's Mates that hold the tasks a card follows, whose crews its words name. */
+function useHolders(
+  held: Parameters<typeof boardOf>[0] | null,
+  taskIds: ReadonlyArray<string> | null,
+): ReadonlyArray<string> {
+  const key = [
+    ...new Set(
+      (held ?? []).flatMap((task) =>
+        taskIds?.includes(task.id) === true && task.taker?.kind === "person"
+          ? [task.taker.mateProjectId]
+          : [],
+      ),
+    ),
+  ]
+    .sort()
+    .join(",");
+  return useMemo(() => (key === "" ? [] : key.split(",")), [key]);
+}
+
 /**
  * The tasks a plan's card put, as the Board reads them, each its row (`BoardTaskRowView`'s props),
  * by id; a task the Board has not answered is not in it.
  */
-
 function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> | null) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
   const setting = board.read.setting;
-  const session = useZeropsSessionOptional();
-  const personName = useHqPersonNames(session?.activeOrganization?.id);
-  const faces = useMateFaces();
-  const nowMs = useNowMs(setting.state === "known");
-  const { answers } = useAppNeedsYou(appId);
-  const placements = useAtomValue(hqPlacementsAtom);
+  const held = setting.state === "known" ? setting.held : null;
+  const { facts, faces } = useTaskFacts(appId, held);
+  const crewOnOf = useCrewOnTask(useHolders(held, taskIds));
+  const nowMs = useNowMs(held !== null);
   const openReview = useOpenReview();
   return useMemo(() => {
     const followed = new Map<
       string,
       Parameters<typeof BoardPlanCardView>[0]["tasks"][number]["task"] & {}
     >();
-    if (taskIds === null || setting.state !== "known") return followed;
+    if (taskIds === null || held === null) return followed;
     const wanted = new Set(taskIds);
-    // What navigation says of each now, while a pool Mate is on it: its question, its stop.
-    const live = new Map<string, HqNavigationMateTask>();
-    if (placements !== null)
-      for (const placement of placements.values()) {
-        const task = placement.mate?.task;
-        if (task != null && wanted.has(task.id)) live.set(task.id, task);
-      }
     // The whole read, so each task's needs are named by the tasks they wait for.
-    const { lanes } = boardOf(setting.held, nowMs, {
-      ...(appId === null ? {} : { appId }),
-      live,
-      released,
-      viewerId: session?.user?.id,
-      personName,
-      mateName: (projectId) => faces.get(projectId)?.name,
-    });
+    const { lanes } = boardOf(held, nowMs, { ...facts, released });
     for (const row of Object.values(lanes).flat()) {
       if (!wanted.has(row.id)) continue;
       // A Mate's question on it, with the field its putter answers it in (the one rule).
@@ -605,23 +630,12 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
         onOpen: opens === null ? undefined : openSheet(openReview, opens),
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question: row.question,
-        answer: answers.get(row.id),
+        answer: row.answer,
+        crewOn: crewOnOf(row),
       });
     }
     return followed;
-  }, [
-    answers,
-    appId,
-    faces,
-    nowMs,
-    openReview,
-    personName,
-    placements,
-    released,
-    session?.user?.id,
-    setting,
-    taskIds,
-  ]);
+  }, [appId, crewOnOf, faces, facts, held, nowMs, openReview, released, taskIds]);
 }
 
 /**
@@ -633,38 +647,28 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
   const released = useReleaseStanding(taskId === null ? null : appId);
   const setting = board.read.setting;
-  const record =
-    taskId === null || setting.state !== "known"
-      ? undefined
-      : setting.held.find((each) => each.id === taskId);
-  const session = useZeropsSessionOptional();
-  const personName = useHqPersonNames(session?.activeOrganization?.id);
-  const faces = useMateFaces();
-  const placements = useAtomValue(hqPlacementsAtom);
-  const nowMs = useNowMs(record !== undefined);
-  const { answers } = useAppNeedsYou(appId);
+  const held = setting.state === "known" ? setting.held : null;
+  const { facts } = useTaskFacts(appId, held);
+  const only = useMemo(() => (taskId === null ? null : [taskId]), [taskId]);
+  const crewOnOf = useCrewOnTask(useHolders(held, only));
+  const nowMs = useNowMs(held !== null && taskId !== null);
   const navigate = useNavigate();
-  // What navigation says of it now, while a pool Mate is on it: its question, its stop.
-  let live: HqNavigationMateTask | undefined;
-  if (placements !== null)
-    for (const placement of placements.values())
-      if (placement.mate?.task?.id === taskId) live = placement.mate.task ?? undefined;
-  if (record === undefined || taskId === null) return null;
-  const row = boardOf([record], nowMs, {
-    ...(appId === null ? {} : { appId }),
-    live: live === undefined ? new Map() : new Map([[taskId, live]]),
-    released,
-    viewerId: session?.user?.id,
-    personName,
-    mateName: (projectId) => faces.get(projectId)?.name,
-  }).lanes;
-  // Its one record stands in one lane, whichever it is.
-  const shown = Object.values(row).flat()[0];
+  // The whole read, so its needs are named by the tasks they wait for.
+  const lanes = useMemo(
+    () =>
+      held === null || taskId === null ? null : boardOf(held, nowMs, { ...facts, released }).lanes,
+    [facts, held, nowMs, released, taskId],
+  );
+  if (lanes === null || taskId === null) return null;
+  const shown = Object.values(lanes)
+    .flat()
+    .find((row) => row.id === taskId);
   if (shown === undefined) return null;
   return {
     row: shown,
     question: shown.question,
-    answer: answers.get(taskId),
+    answer: shown.answer,
+    crewOn: crewOnOf(shown),
     onOpenChange: (href: string) => {
       void navigate({ href });
     },

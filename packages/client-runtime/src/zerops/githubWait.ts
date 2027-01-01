@@ -4,10 +4,7 @@
  *
  * @module zerops/githubWait
  */
-import { changeLandings, type HqChange } from "@t3tools/shared/hqChanges";
-import { listWords } from "@t3tools/shared/listWords";
-
-import { mergeReasonWords } from "./mergeRefusal.ts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 
 type Side = NonNullable<NonNullable<HqChange["standing"]>["change"]>;
 
@@ -35,8 +32,16 @@ export function requiredChecksOf(side: Side | null | undefined) {
  * A GitHub review that asked for changes, on a wait for review: its words ("" when it had none) and
  * its page on GitHub, which names who asked (HQ keeps no GitHub login).
  */
-export function requestedChangesOf(side: Side | null | undefined) {
+export function requestedChangesOf(side: Side | null | undefined, said?: HqChange["said"]) {
   const wait = waitSide(side);
+  if (said) {
+    const quote = said.facts.review ?? said.besideFacts?.review;
+    if (quote === undefined) return;
+    const review = wait?.githubReview;
+    const url =
+      review?.state === "changes_requested" && review.said === quote ? review.url : undefined;
+    return { said: quote.trim() ? quote : "", url };
+  }
   const review = wait?.reason === "review" ? wait.githubReview : undefined;
   if (review?.state !== "changes_requested") return undefined;
   return { said: review.said.trim(), ...(review.url === undefined ? {} : { url: review.url }) };
@@ -44,54 +49,13 @@ export function requestedChangesOf(side: Side | null | undefined) {
 
 /** The Mate's words for a review that asked for changes: the reviewer's request, to act on. */
 export function requestedChangesPrompt(
-  change: Pick<HqChange, "number">,
+  change: Pick<HqChange, "number" | "said">,
   side: Side | null | undefined,
 ): { readonly label: string; readonly prompt: string } | undefined {
-  const asked = requestedChangesOf(side);
+  const asked = requestedChangesOf(side, change.said);
   if (asked === undefined) return undefined;
   return {
     label: "make the changes GitHub's reviewer asked for",
     prompt: `A reviewer asked for changes to change #${change.number} on GitHub${asked.said === "" ? "." : `: “${asked.said}”`}${asked.url === undefined ? "" : ` The review: ${asked.url}`} Make them in a new version of this change for me to accept. Leave merging to me.`,
-  };
-}
-
-/**
- * A Merge pressed for the accepted version that still stands and refused by HQ, while the change
- * waits for its recheck or can merge again: whose press it was ("you" for the reader), the repositories it already
- * landed in (a merged repository stays merged, HQ's `repos[].mergedSha`) and HQ's reason.
- * Undefined once a later Merge or version replaced it, and where the standing says why it did not
- * merge itself.
- */
-export function missedMergeOf(
-  change: {
-    /** Absent where the reader holds no repositories (a menu row): no landing is named then. */
-    readonly repos?:
-      | ReadonlyArray<{ readonly repo: string; readonly mergedSha?: string | null | undefined }>
-      | undefined;
-    readonly merge?: HqChange["merge"] | undefined;
-    readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number"> | undefined;
-  },
-  side: Side | null | undefined,
-  reader: {
-    readonly userId?: string | undefined;
-    readonly person: (userId: string) => string | undefined;
-  },
-) {
-  const merge = change.merge;
-  if (side?.kind !== "rebuilding" && side?.kind !== "main-moved" && side?.kind !== "mergeable")
-    return undefined;
-  if (merge?.state !== "refused" || merge.version !== change.acceptedVersion?.number)
-    return undefined;
-  const who = merge.by === reader.userId ? "you" : reader.person(merge.by);
-  const press = who === undefined ? "The Merge" : `The Merge ${who} pressed`;
-  const repos = change.repos ?? [];
-  const landed = changeLandings({ repos }).map(({ repo }) => repo);
-  const out = repos.filter(({ repo }) => !landed.includes(repo)).map(({ repo }) => repo);
-  return {
-    pressed:
-      landed.length === 0
-        ? `${press} did not happen.`
-        : `${press} landed in ${listWords(landed)}, not in ${listWords(out)}.`,
-    why: merge.reason === undefined ? undefined : mergeReasonWords(merge.reason),
   };
 }

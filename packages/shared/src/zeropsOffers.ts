@@ -44,6 +44,8 @@ export function organizationOffers(facts: PermissionFacts): HqOffers {
     delete_app: structure,
     add_automated_mate: structure,
     origin_remote: structure,
+    access: structure,
+    hand_over: structure,
   };
 }
 

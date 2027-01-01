@@ -57,3 +57,12 @@ export function sheetFilesOpen(facts: {
       .map((file) => file.path);
   return facts.fromWhatChanged ? facts.files.slice(0, 1).map((file) => file.path) : [];
 }
+
+/** The most characters HQ takes in a Send back note, counted as HQ counts them: by code points. */
+export const NOTE_MOST = 2000;
+
+/** A Send back note as it is sent, and by how many characters it is too long. */
+export function sendBackNote(text: string): { readonly note: string; readonly over: number } {
+  const note = text.trim();
+  return { note, over: Math.max(0, [...note].length - NOTE_MOST) };
+}

@@ -7,6 +7,7 @@ export default {
     { id: "ready-no-merge", label: "Ready for who may not merge: Accept only" },
     { id: "press-checking", label: "A press lost its answer: Mate asks HQ what happened" },
     { id: "press-unanswered", label: "A press with no answer: Try again asks once more" },
+    { id: "sentences", label: "Every sentence of a card with the longest names: none is cut" },
     { id: "ready-long-name", label: "Ready, a long Mate name: Ask to change on its own line" },
     {
       id: "crew-draft",
@@ -217,6 +218,7 @@ export default {
       label: "Checked, GitHub refused its push: GitHub's words, Check again",
     },
     { id: "failed", label: "Its check failed: Ask to fix" },
+    { id: "failed-why", label: "Its check failed for a reason longer than a line: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
     {
       id: "merged",

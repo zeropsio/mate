@@ -128,6 +128,13 @@ function productionKeyless(read: ProjectionReads, appId: string): HqDecision | u
   return production.keyInvalid ? KEYLESS.refused : KEYLESS.missing;
 }
 
+/** Production's first release while it is made, or stopped: its key is that making's own step. */
+const FIRST_UNDER_WAY: ReadonlySet<string> = new Set([
+  "first_making",
+  "first_stopped",
+  "first_failed",
+]);
+
 /**
  * What the application offers to release now. HQ keeps the offer open while it deletes the
  * application and refuses the press (`operation_in_flight`), and while it holds no key that
@@ -139,7 +146,10 @@ export function releasesNow(read: ProjectionReads, appId: string): HqAppReleases
   if (releases === undefined) return undefined;
   const { releaseOffer: offer, putLive, next } = releases;
   if (!appBeingDeleted(knownStructure(read, appId))) {
-    const asked = offer != null && (offer.gate.allow || releaseAct(next, "ask_release").allowed);
+    const asked =
+      offer != null &&
+      !FIRST_UNDER_WAY.has(next?.word ?? "") &&
+      (offer.gate.allow || releaseAct(next, "ask_release").allowed);
     const keyless = asked ? productionKeyless(read, appId) : undefined;
     return offer == null || keyless === undefined
       ? releases

@@ -115,7 +115,7 @@ interface Board {
 
 const boards = new WeakMap<AccountOperations, Board>();
 
-function boardOf(operations: AccountOperations): Board {
+function boardFor(operations: AccountOperations): Board {
   let board = boards.get(operations);
   if (board === undefined) {
     board = { pending: new Set(), trouble: null, listeners: new Set() };
@@ -135,7 +135,7 @@ export function useFlowVerbs(): FlowVerbs {
   const registry = useContext(RegistryContext);
   const orgId = account?.orgId ?? null;
   const data = account?.data;
-  const board = boardOf(operations);
+  const board = boardFor(operations);
   const subscribe = useCallback(
     (listener: () => void) => {
       board.listeners.add(listener);

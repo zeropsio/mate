@@ -8,6 +8,8 @@ import {
   projectPress,
   operationFailureWords,
   type HqOperationStanding,
+  PRESS_UNCONFIRMED,
+  projectPressRefused,
 } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -91,9 +93,9 @@ export function useSheetProject(groupId: string) {
   const offers = useEnvironmentOffers()(groupId);
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "stage", enabled: true });
   const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
-  const running = pressWhy(projectPress(places, "add_stage"));
+  const adding = projectPress(places, "add_stage");
   const create = useEnvironmentCreation();
-  return { entry, flow, offers, recipe, places, running, create };
+  return { entry, flow, offers, recipe, places, running: pressWhy(adding), adding, create };
 }
 
 type SheetProject = ReturnType<typeof useSheetProject>;
@@ -184,7 +186,7 @@ type StagePress =
  * to show, whichever device pressed it; else such a run is another Stage's and holds the press.
  */
 export function useStageSheet(groupId: string, follows: boolean | string = false) {
-  const { entry, flow, offers, recipe, places, running, create } = useSheetProject(groupId);
+  const { entry, flow, offers, recipe, places, adding, create } = useSheetProject(groupId);
   const now = useNowMs();
   const { personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
@@ -240,6 +242,11 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   // After a stop, what was pressed on this device; else the next free `Stage` from main.
   const again = stopped === undefined ? undefined : lastPressed;
   const draft = edited ?? again?.draft ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
+  // A Stage with its own Mate goes to HQ as a Mate's Create: a lost or late answer stands there.
+  const asMate = draft.ownMate ? projectPress(places, "add_mate") : undefined;
+  const lost = asMate !== undefined && pressWhy(asMate) === PRESS_UNCONFIRMED;
+  const running = lost ? PRESS_UNCONFIRMED : pressWhy(adding);
+  const lateRefusal = projectPressRefused(adding) ?? (asMate && projectPressRefused(asMate));
   const changes = chosen ?? again?.chosen ?? NO_CHANGES;
   const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
@@ -286,7 +293,7 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     refused:
       refusal !== undefined && (refusal.moved !== true || movedAnswers(moved, draft))
         ? refusal.reason
-        : undefined,
+        : lateRefusal,
     blocked:
       findings === undefined || findings.length === 0
         ? undefined

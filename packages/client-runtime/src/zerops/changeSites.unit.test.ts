@@ -1,3 +1,5 @@
+import { handCheck } from "./__fixtures__/acceptingPreviewBuild.ts";
+import { said } from "@t3tools/shared/__fixtures__/changeOffers";
 import { HqRun, type HqChange } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
@@ -42,7 +44,13 @@ const NO_ADDRESS_COMING = () => false;
 /** An application with no front door named and no Preview build that says a part calls another. */
 const NO_ORDER = { called: new Set<string>() };
 const runs = [...recorded, devCopy];
-const change = { appId: "shop", mateProjectId: "mate", number: 15, acceptedVersion: { number: 1 } };
+const change = {
+  said,
+  appId: "shop",
+  mateProjectId: "mate",
+  number: 15,
+  acceptedVersion: { number: 1 },
+};
 /** HQ's `open` of a copy of the change, naming each of these runs in the report's order. */
 const openOf = (slot: "dev" | "preview", of: ReadonlyArray<HqRun>) => {
   const named = of.filter((run) => run.slot === slot);
@@ -240,6 +248,7 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
       previewBuild: {
         ...acceptingPreviewBuild,
         state: "failed",
+        check: handCheck("failed", "build"),
         steps: [{ part: "apistage", phase: "build", state: "failed" }],
       },
     }),
@@ -251,6 +260,7 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
 const failedFirstAccept = {
   ...acceptingPreviewBuild,
   state: "failed",
+  check: handCheck("failed", "build"),
   steps: [],
   parts: [
     { repo: "app", part: "webstage", setup: "web", role: "caller", outcome: "ok" },
@@ -258,7 +268,7 @@ const failedFirstAccept = {
   ],
 } as const satisfies NonNullable<HqChange["previewBuild"]>;
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | && (draft === null || draft?.kind === "failed"); → && draft?.kind !== "ready";
+// witness: packages/client-runtime/src/zerops/changeSites.ts | change.said?.now.word.endsWith("failed-mate") → true
 it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the card stands at the build that failed, its parts the build's, the one that did not build saying so and the rest off, even beside the Mate's dev copy with an address; once the author sends it back (Ask) or HQ hands it back, the same failed build still named, the card opens that copy; breaks: the Mate's dev copy hides the failed build, the card offers parts the build never ran, or a Draft sent back to its Mate shows the failed Preview while the Mate works on it", () => {
   // HQ's shape: its previews stopped, `open` names the Mate's repair dev copy, which has an address.
   const repairing = [
@@ -274,6 +284,10 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the ca
         open: openOf("dev", repairing),
         previewBuild: failedFirstAccept,
         standing: draft,
+        said: {
+          ...said,
+          now: { ...said.now, word: draft?.draft?.kind === "failed" ? "failed-mate" : "ready" },
+        },
       },
       repairing,
       NO_ADDRESS_COMING,
@@ -320,6 +334,7 @@ const twoParts = (() => {
         { repo: "app", head: "b".repeat(40) },
       ],
       origin: "accept",
+      check: handCheck("checking", "taken", true),
       state: "building",
       at: "2026-12-20T08:15:00.000Z",
     } as const satisfies NonNullable<HqChange["previewBuild"]>,
@@ -362,6 +377,7 @@ it("ZV-PARTORDER: A change's tiles stand in one order whatever its state, before
   const failedBuild = {
     ...build,
     state: "failed",
+    check: handCheck("failed", "build"),
     parts: [
       { repo: "api", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
       { repo: "app", part: "appstage", setup: "app", role: "changed", outcome: "ok" },
@@ -470,6 +486,7 @@ it("ZV-BUILTPARTS: A change's row keeps a tile for every part its check builds f
       previewBuild: {
         ...build,
         state: "passed",
+        check: handCheck("passed", "passed"),
         parts: [
           { repo: "api", part: "apistage", setup: "api", role: "changed", outcome: "ok" },
           { repo: "app", part: "appstage", setup: "app", role: "changed", outcome: "ok" },
@@ -524,6 +541,7 @@ it("ZV-BUILTONLY: Once a change's check has recorded the parts it built, its row
           repos: [{ repo: "apps", head: "c".repeat(40) }],
           origin: "accept",
           state: "passed",
+          check: handCheck("passed", "passed"),
           at: "2026-12-21T10:40:49.000Z",
           parts: [
             { repo: "apps", part: "webstage", setup: "webpreview", role: "changed", outcome: "ok" },
@@ -1370,7 +1388,7 @@ it("ZV-STANDALONE: A Draft whose code runs on a dev server outside the pool read
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) }; →     return { ...tile, ...(standing ?? { mark: "busy" }) };
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return kept.get(tile.name) ?? → return
 it("ZV-BUILDOPENS: While a Draft's Accept builds its Preview, each part whose Draft copy still serves keeps opening that copy, as a Draft, and a browser opened on it stays there; a part with nothing serving builds; breaks: the card's tiles go pale with nothing to open while the Draft still runs (Karel 2026-12-20)", () => {
   const open = "open" as const;
   const accepting = { state: open, open: offering("dev"), previewBuild: acceptingPreviewBuild };

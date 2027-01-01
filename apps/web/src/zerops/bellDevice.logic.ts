@@ -2,6 +2,7 @@
 import type { CrewAttentionKind } from "@t3tools/contracts";
 import type { HqBellView } from "@t3tools/shared/hqIntake";
 
+import type { BellAbility } from "./bellRingers";
 import type { openCrewWait } from "./waitingOpens";
 
 /**
@@ -17,6 +18,36 @@ export const ringHeard = (
   kept !== null &&
   (permission === null || permission === "granted") &&
   (view === undefined || view.devices.some(({ id }) => id === kept));
+
+/**
+ * Whether this device's notifications are on, for Settings and the menu alike, and what stops them:
+ * `blocked` by the person in the device's own settings, `unable` where it has none to show.
+ */
+export function deviceBell({
+  ability,
+  permission,
+  alerts,
+  heard,
+}: {
+  readonly ability: BellAbility;
+  /** What this window may show by itself, `null` where it shows none. */
+  readonly permission: NotificationPermission | null;
+  /** The person chose this window's own notifications. */
+  readonly alerts: boolean;
+  /** HQ's ring is heard here (`ringHeard`). */
+  readonly heard: boolean;
+}) {
+  // A window with no worker (the desktop app) rings by itself, for as long as it is open.
+  const byWindow = ability === "none" && permission !== null;
+  const stopped =
+    ability === "blocked" || (byWindow && permission === "denied")
+      ? "blocked"
+      : ability === "none" && !byWindow
+        ? "unable"
+        : null;
+  // The browser shows nothing it was refused, whatever HQ still lists.
+  return { byWindow, stopped, on: stopped === null && (heard || alerts) } as const;
+}
 
 /** HQ forgets a device not seen for this long (mate-hq `spec/bell.md`). */
 const DEVICE_LIFE_MS = 60 * 24 * 60 * 60_000;
@@ -108,9 +139,7 @@ export function localAlert(
       ? "desktop"
       : null;
   // HQ rings once for all that a crew asks, and a phone may refuse to show it: what the person set
-  // for an open Mate holds in front, and only a page behind leaves the sound to HQ.
-  return {
-    notice,
-    sound: sound && ((foreground && !sameThread) || !covered || !ringsHere || notice !== null),
-  };
+  // for an open Mate holds in front, and only a page behind leaves the sound to HQ (`ringsNow`).
+  const own = foreground || !covered || !ringsHere || notice !== null;
+  return { notice, sound: sound && (own || ("unlessRung" as const)) };
 }

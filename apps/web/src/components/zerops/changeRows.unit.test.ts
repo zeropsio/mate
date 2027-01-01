@@ -70,7 +70,7 @@ it("MN315: The turn result shows the failed Preview's reason and offers Review f
   expect(resultRows(outcome, facts)).toMatchObject([
     {
       change: {
-        status: { place: "preview", kind: "failed", sentence: expect.stringContaining(reason) },
+        status: { place: "preview", kind: "failed", build: { kind: "failed", reason } },
       },
       action: {
         kind: "review",
@@ -82,9 +82,12 @@ it("MN315: The turn result shows the failed Preview's reason and offers Review f
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | off: "muted", → off: "attention",
-it("MN316: A ready Draft stays neutral in the turn result.", () => {
+it("MN316: A ready Draft that asks the reader nothing stays neutral in the turn result.", () => {
   const { facts, outcome } = twoDraftReport;
-  expect(resultRows(outcome, facts).map((row) => row.tone)).toEqual(["muted", "muted"]);
+  const { reading } = facts.changes;
+  const changes = reading.changes.map((change) => ({ ...change, asks: false }));
+  const quiet = { changes: { ...facts.changes, reading: { ...reading, changes } } };
+  expect(resultRows(outcome, quiet).map((row) => row.tone)).toEqual(["muted", "muted"]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | ok: "ok", → ok: "muted",

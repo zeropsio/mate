@@ -243,6 +243,8 @@
       "types": "./src/hqProblems.ts",
       "import": "./src/hqProblems.ts"
     },
+    "./hqChangeSaid": "./src/hqChangeSaid.ts",
+    "./__fixtures__/changeOffers": "./src/__fixtures__/changeOffers.ts",
     "./hqChanges": {
       "types": "./src/hqChanges.ts",
       "import": "./src/hqChanges.ts"

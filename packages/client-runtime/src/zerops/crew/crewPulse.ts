@@ -279,11 +279,10 @@ export function snapshotCrewPulse(input: {
 }
 
 /**
- * Who of a crew has a turn running now, as its pulse says: the one answer to whether a crewmate
- * works, which a piece's card, the run's card and the crews' faces read; `null` where its Mate
- * sends no pulse, and each reads what it read before.
+ * Who of a crew has a turn running now, as its pulse says; `null` where its Mate sends no pulse.
+ * `crewAtWorkNow` answers then too.
  */
-export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet<string> | null {
+function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet<string> | null {
   const pulse = snapshot.pulse;
   return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
 }
@@ -355,6 +354,13 @@ export function crewAtWorkNow({
     new Set(view?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])))
   );
 }
+
+/**
+ * Who of a crew works, for a card whose words stand while the frame is not current: as HQ says now,
+ * else as the last frame said. The run's card and a builder's piece both read it.
+ */
+export const crewAtWorkLastSaid = (read: CrewWorkRead): ReadonlySet<string> =>
+  crewAtWorkNow({ ...read, current: read.current || read.relayed == null });
 
 /**
  * Whose face in the crew works now: `crewAtWorkNow`, but for a crewmate at no piece while its next

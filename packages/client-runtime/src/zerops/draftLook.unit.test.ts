@@ -1,3 +1,4 @@
+import { handBuildId, handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import { expect, it } from "vite-plus/test";
 import type {
   ChangeLink,
@@ -19,10 +20,6 @@ import {
 } from "./changeAct.ts";
 import { changeReviewLook } from "./draftLook.ts";
 import { baseStandingLiterals, standingLiterals as L } from "./standingLiterals.ts";
-import { standingFacts, type StandingFacts } from "./standingTable.ts";
-import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep } from "./work/workStep.ts";
-import type { WorkCellId } from "./phaseWords.ts";
 
 const at = "2026-11-28T08:15:00Z";
 const acceptedHead = "b".repeat(40);
@@ -91,67 +88,66 @@ const review = {
   commitsTruncated: false,
 } satisfies ChangeMetadataResponse["review"];
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
+// witness: packages/client-runtime/src/zerops/changeAct.ts | reading?.may ?? [] → reading?.may.toReversed() ?? []
 it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop of an accepted change to its version and to the newer draft on screen; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop of an accepted change drops newer work its presser never saw.", () => {
   const cases = [
-    [L.working, "D1", "none", ["drop"]],
-    [L.ready, "D9", "asks", ["accept", "drop"]],
-    [L.readyStopped, "D9", "asks", ["accept", "drop"]],
-    [L.acceptingBuilding, "C1", "quiet", ["stop", "drop"]],
-    [L.acceptingOffline, "C1", "quiet", ["stop", "drop"]],
-    [L.acceptingUnavailable, "C1", "quiet", ["stop", "drop"]],
-    [L.failed, "D6", "asks", ["accept", "drop"]],
-    [L.sendingPending, "C7", "quiet", ["review", "drop"]],
-    [L.sendingBehind, "C7", "quiet", ["review", "drop"]],
-    [L.sendingDiverged, "C7", "quiet", ["review", "drop"]],
-    [L.mergeableAuthor, "C3", "asks", ["review", "merge", "drop"]],
-    [L.mergeableOtherMerger, "C3", "quiet", ["review", "merge", "drop"]],
-    [L.mergeableReader, "C3", "quiet", ["review"]],
-    [L.mergeableAuthorWaitsForSoleMerger, "C4", "quiet", ["review", "drop"]],
-    [L.mergeableAuthorMayAsk, "C4b", "quiet", ["review", "ask", "drop"]],
-    [L.mergeableAuthorHasAsked, "C4", "quiet", ["review", "ask", "take-back", "drop"]],
-    [L.mainMoved, "C10-main-moved", "asks", ["review", "rebuild", "drop"]],
-    [L.mainMovedMerger, "C10-main-moved", "asks", ["review", "rebuild-merge", "rebuild", "drop"]],
-    [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
-    [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
-    [L.conflictAuthor, "C8", "asks", ["review", "send-back", "drop"]],
-    [L.conflictWaiting, "C8", "quiet", ["review", "drop"]],
-    [L.conflictTold, "C8", "quiet", ["review", "drop"]],
-    [L.conflictMerger, "C8", "quiet", ["review", "drop"]],
-    [L.conflictReader, "C8", "quiet", ["review"]],
-    [L.rebuildFailedAuthor, "C10", "asks", ["review", "rebuild", "drop"]],
-    [L.rebuildFailedAcceptAgain, "C10", "asks", ["review", "accept", "drop"]],
-    [L.rebuildFailedMerger, "C10", "quiet", ["review", "drop"]],
-    [L.rebuildFailedReader, "C10", "quiet", ["review"]],
-    [L.newerWorkAuthor, "D9", "asks", ["accept", "drop"]],
-    [L.newerWorkAuthorWorking, "D10", "none", ["drop"]],
-    [L.newerWorkMerger, "D10", "quiet", ["review", "drop"]],
-    [L.newerWorkReader, "D10", "quiet", ["review"]],
-    [L.rebuilding, "C1", "quiet", ["review", "stop", "drop"]],
-    [L.mergingClaimed, "C11", "quiet", ["review"]],
-    [L.mergingUnknown, "C11", "quiet", ["review"]],
-    [L.mergedInMate, "M15", "none", ["review"]],
-    [L.mergedOnGitHub, "M15", "none", ["review"]],
-    [L.droppedInMate, "C12", "none", ["review"]],
-    [L.droppedOnGitHub, "C12", "none", ["review"]],
-    [L.unknownDraft, "unknown", "none", []],
-    [L.unknownChange, "C3", "none", []],
-  ] as const satisfies ReadonlyArray<
-    [unknown, WorkCellId, StandingFacts["tone"], ReadonlyArray<HqChangePress>]
-  >;
+    [L.working, ["drop"]],
+    [L.ready, ["accept", "drop"]],
+    [L.readyStopped, ["accept", "drop"]],
+    [L.acceptingBuilding, ["stop", "drop"]],
+    [L.acceptingOffline, ["stop", "drop"]],
+    [L.acceptingUnavailable, ["stop", "drop"]],
+    [L.failed, ["accept", "drop"]],
+    [L.sendingPending, ["review", "drop"]],
+    [L.sendingBehind, ["review", "drop"]],
+    [L.sendingDiverged, ["review", "drop"]],
+    [L.mergeableAuthor, ["review", "merge", "drop"]],
+    [L.mergeableOtherMerger, ["review", "merge", "drop"]],
+    [L.mergeableReader, ["review"]],
+    [L.mergeableAuthorWaitsForSoleMerger, ["review", "drop"]],
+    [L.mergeableAuthorMayAsk, ["review", "ask", "drop"]],
+    [L.mergeableAuthorHasAsked, ["review", "ask", "take-back", "drop"]],
+    [L.mainMoved, ["review", "rebuild", "drop"]],
+    [L.mainMovedMerger, ["review", "rebuild", "rebuild-merge", "drop"]],
+    [L.githubWaitChecks, ["review", "drop"]],
+    [L.githubWaitReview, ["review", "drop"]],
+    [L.conflictAuthor, ["review", "send-back", "drop"]],
+    [L.conflictWaiting, ["review", "drop"]],
+    [L.conflictTold, ["review", "drop"]],
+    [L.conflictMerger, ["review", "drop"]],
+    [L.conflictReader, ["review"]],
+    [L.rebuildFailedAuthor, ["review", "rebuild", "drop"]],
+    [L.rebuildFailedAcceptAgain, ["review", "accept", "drop"]],
+    [L.rebuildFailedMerger, ["review", "drop"]],
+    [L.rebuildFailedReader, ["review"]],
+    [L.newerWorkAuthor, ["accept", "drop"]],
+    [L.newerWorkAuthorWorking, ["drop"]],
+    [L.newerWorkMerger, ["review", "drop"]],
+    [L.newerWorkReader, ["review"]],
+    [L.rebuilding, ["review", "stop", "drop"]],
+    [L.mergingClaimed, ["review"]],
+    [L.mergingUnknown, ["review"]],
+    [L.mergedInMate, ["review"]],
+    [L.mergedOnGitHub, ["review"]],
+    [L.droppedInMate, ["review"]],
+    [L.droppedOnGitHub, ["review"]],
+    [L.unknownDraft, []],
+    [L.unknownChange, []],
+  ] as const satisfies ReadonlyArray<[unknown, ReadonlyArray<HqChangePress>]>;
 
-  for (const [answer, cell, tone, presses] of cases) {
+  for (const [answer, presses] of cases) {
     const draft = answer.standing.draft !== null;
     const hasVersion = answer.standing.change !== null;
     const versions = hasVersion ? versionList : [];
     const record: HqChange = {
       ...change,
       ...answer,
+      said: { ...handOffers(...presses), now: answer.said.now, facts: answer.said.facts },
       ...(draft ? { revision } : {}),
       ...(hasVersion ? { acceptedVersion: accepted } : {}),
       versions,
       previewBuild: {
-        id: "running",
+        id: handBuildId,
         number: change.number,
         repos: [{ repo: "web", head: draft ? head : acceptedHead }],
         ...(draft
@@ -166,8 +162,8 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         : {}),
     };
     const look = changeReviewLook(record, undefined);
-    expect(changeWorkStep(record, unnamedStandingReader).cell).toBe(cell);
-    expect(look.row).toMatchObject({ tone, presses });
+
+    expect(look.row).toMatchObject({ tone: answer.asks ? "asks" : "quiet", presses });
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look);
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
@@ -176,20 +172,18 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
       expect(accept).toMatchObject({
         write: {
           kind: "accept-revision",
-          expectedHeads: { web: draft ? head : acceptedHead },
-          expectedText: draft ? revision.text : accepted.text,
+          basis: "accept",
         },
       });
     }
     const drop = actions.find(({ press }) => press === "drop");
     if (drop !== undefined) {
-      expect(drop).toEqual({
+      expect(drop).toMatchObject({
         press: "drop",
         write: {
           kind: "close-reviewed-change",
           link: { appId: change.appId, number: change.number },
-          ...(hasVersion ? { expectedVersion: accepted.number } : {}),
-          ...(draft ? { expectedHeads: revision.heads, expectedText: revision.text } : {}),
+          basis: "drop",
         },
       });
     }
@@ -211,8 +205,9 @@ function stopActions(
     ...change,
     ...facts,
     may: ["stop"],
+    said: handOffers("stop"),
     previewBuild: {
-      id: "running",
+      id: handBuildId,
       number: change.number,
       repos: [{ repo: "web", head }],
       state: "building",
@@ -227,23 +222,23 @@ const stopWith = (pin: object) => ({
   press: "stop",
   write: {
     kind: "stop-preview-build",
-    buildId: "running",
+    buildId: handBuildId,
     link: { appId: change.appId, number: change.number },
     ...pin,
   },
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "accept" ? rebuilt : described;
+// witness: packages/client-runtime/src/zerops/changeAct.ts | buildId: change.previewBuild.id → buildId: change.previewBuild.origin === "accept" ? "" : change.previewBuild.id
 it("ZV377: Stop pins the described revision of an Accept; breaks: an Accept's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
   const onDraft = { revision, standing: L.working.standing };
-  const described = stopWith({ expectedHeads: revision.heads, expectedText: revision.text });
+  const described = stopWith({ basis: "stop" });
   expect(stopActions(onDraft, { origin: "accept" })).toEqual([described]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "rebuild" ? described : rebuilt;
+// witness: packages/client-runtime/src/zerops/changeAct.ts | buildId: change.previewBuild.id → buildId: change.previewBuild.origin === "rebuild" ? "" : change.previewBuild.id
 it("ZV378: Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved", () => {
   const build = { origin: "rebuild", version: accepted.number } as const;
-  expect(stopActions(newerWork, build)).toEqual([stopWith({ expectedVersion: accepted.number })]);
+  expect(stopActions(newerWork, build)).toEqual([stopWith({ basis: "stop" })]);
 });
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
@@ -251,6 +246,7 @@ it("ZV237: A reviewed version keeps the description and head it was accepted wit
   const record = {
     ...change,
     ...L.newerWorkReader,
+    said: handOffers("review"),
     revision,
     acceptedVersion: {
       ...accepted,
@@ -337,6 +333,7 @@ it("ZV240: Review opens the selected version with no write intent; breaks: openi
   const record = {
     ...change,
     ...L.mergeableReader,
+    said: handOffers("review"),
     acceptedVersion: accepted,
     versions: versionList,
   };
@@ -364,9 +361,24 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   };
   const link = { appId: "app", number: baseFirst.number };
   const prompts = new Map<string, string>();
-  for (const answer of [draftBaseDropped, holdsOtherWork, baseNewer]) {
-    for (const press of standingFacts(answer, true)?.basePresses ?? []) {
-      if (press.kind === "view-base") throw new Error("Expected a repair");
+  for (const [answer, presses] of [
+    [
+      draftBaseDropped,
+      [
+        { kind: "keep-base-work", number: layout.number },
+        { kind: "take-out-base-work", number: layout.number },
+      ],
+    ],
+    [
+      holdsOtherWork,
+      [
+        { kind: "keep-held-work", numbers: [layout.number] },
+        { kind: "take-out-held-work", numbers: [layout.number] },
+      ],
+    ],
+    [baseNewer, [{ kind: "bring-base-in", number: layout.number }]],
+  ] as const) {
+    for (const press of presses) {
       const { prompt } = baseRepairWords(press.kind, to.mate, to.title, '"Layout"');
       actOnBasePress({ ...answer, ...link }, press, to);
       expect(sent.splice(0)).toEqual([{ mateProjectId: answer.mateProjectId, prompt, link }]);
@@ -376,16 +388,17 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   expect(prompts.size).toBe(5);
   expect(prompts.get("keep-base-work")).not.toBe(prompts.get("take-out-base-work"));
   expect(opened).toEqual([]);
-  actOnBasePress({ ...baseFirst, ...link }, standingFacts(baseFirst)!.basePresses![0]!, to);
+  actOnBasePress({ ...baseFirst, ...link }, { kind: "view-base", number: layout.number }, to);
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | const newer = look.revision ?? change.revision; → const newer = look.revision;
+// witness: packages/client-runtime/src/zerops/changeAct.ts | const picture = change.said?.drop; → const picture = look.version ? undefined : change.said?.drop;
 it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change with a newer Draft names that Draft too; breaks: a Drop from the version's tab closes newer work nobody saw on it", () => {
   const record: HqChange = {
     ...change,
     ...L.newerWorkAuthor,
+    said: handOffers("drop"),
     revision,
     acceptedVersion: accepted,
     versions: versionList,
@@ -397,26 +410,23 @@ it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change
     press: "drop",
     write: {
       kind: "close-reviewed-change",
-      expectedVersion: accepted.number,
-      expectedHeads: revision.heads,
-      expectedText: revision.text,
+      basis: "drop",
     },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts |                   ? ("force" as const) →                   ? ("merge" as const)
+// witness: packages/client-runtime/src/zerops/changeAct.ts | ? "force" → ? "merge"
 it("ZV-FORCE-WISH: Force on a ready Draft writes its Accept with the force wish, pinned to the Draft on screen; breaks: Merge now, unchecked waits for the Preview build and GitHub checks like Accept and merge", () => {
   const ready = {
     ...L.readyAcceptFirst,
     may: ["accept", "accept-merge", "force-merge", "drop"] as HqChangePress[],
   };
-  const record: HqChange = { ...change, ...ready, revision };
+  const record: HqChange = { ...change, ...ready, said: handOffers(...ready.may), revision };
   const actions = changeReviewActions(record, changeReviewLook(record, undefined));
   expect(actions.find(({ press }) => press === "force-merge")).toMatchObject({
     write: {
       kind: "accept-revision",
-      expectedHeads: revision.heads,
-      expectedText: revision.text,
+      basis: "force-merge",
       wish: "force",
     },
   });

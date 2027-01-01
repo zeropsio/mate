@@ -702,7 +702,8 @@ shows the change the moment it lands.
 
 - **Every key state renders in the built bundle.** CI's kit render (Check Kit) opens every key state's address and the
   signed-out app on `main`. Its jobs draw a part each, the one `KIT_RENDER_SHARD` names (`2/3`); without that
-  variable `node scripts/kit-render.ts` draws every page.
+  variable `node scripts/kit-render.ts` draws every page. What a page marks `data-whole` (a change
+  card's sentence, the name on its press) fails the render where a phone or a desk cuts it.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that
   sends the request. The caller keeps its receipt until the owning read catches up and retries an
   uncertain request with its original identity.

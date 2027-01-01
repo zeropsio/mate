@@ -9,13 +9,13 @@
  * accounts, and that the rest is theirs to set.
  */
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { CpuIcon, TimerIcon, WalletIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { useOrgAiKeys } from "~/zerops/useAutomationSettings";
 import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { EmptyState } from "../ui/empty";
@@ -46,7 +46,7 @@ export function AutomationSettings({
   readonly returnedApp?: number | null;
 }) {
   const { activeOrganization } = useZeropsSession();
-  const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
+  const admin = useOrgRight("structure");
   const github =
     activeOrganization === null ? null : (
       <GithubAppSettings admin={admin} returned={returned} returnedApp={returnedApp} />

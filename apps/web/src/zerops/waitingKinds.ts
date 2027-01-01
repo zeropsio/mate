@@ -164,7 +164,7 @@ const askedWords = (by: NeedsYouPerson, change: WaitingChange): string =>
 /** Why a task on the Board waits on the viewer, by what HQ asks of them. */
 const HELD_WORDS: Partial<Record<Extract<WaitingItem, { kind: "held" }>["need"], string>> = {
   "broken-need": "Your task waits on one that failed",
-  retry: "Your task failed",
+  retry: "A task failed",
   approve: "A task from outside",
   "mark-done": "Your task has a reply",
 };
@@ -576,6 +576,16 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     soon: () => SOON.asked,
     phrase: ({ mate }) => `Review ${crewPossessive(mate.name)} schedule`,
     row: ({ mate }) => ({ title: scheduleAskWords(mate), word: NEED_WORDS.review }),
+  },
+  // A change it proposes: the card in its conversation, which decides it.
+  proposal: {
+    ...ofMate,
+    soon: () => SOON.asked,
+    phrase: ({ mate }) => `Review what ${mate.name} proposes`,
+    row: ({ mate }) => ({
+      title: mate.proposal?.title ?? `${mate.name} proposes a change`,
+      word: NEED_WORDS.review,
+    }),
   },
   services: {
     ...ofMate,

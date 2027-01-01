@@ -389,6 +389,9 @@ const taskAttention = (
     case "ready": {
       // What its builder changes now is reported again: an Accept is refused meanwhile (`landHold`).
       if (isWorking(state, task.owner)) return undefined;
+      // The person accepted it: it lands by itself once its hold clears.
+      const accept = crewAccept(state, task);
+      if (accept && "not" in accept && accept.not === "accepted") return undefined;
       // Its run lands it by itself once nothing holds it, unless only another press moves it on.
       const run = runningRun(state);
       return run !== undefined && runLands(run, task) && state.heldLandings[task.id] !== INDEX_LOCK

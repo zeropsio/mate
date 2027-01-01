@@ -21,7 +21,7 @@ import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { MERGE_ASK_WORDS, type ProcessMergeAsk } from "./mergeAsk.ts";
-import type { ClashTurn } from "./workStep.ts";
+
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   LINK_WORDS,
@@ -29,7 +29,6 @@ import {
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
-  NOT_CHECKED_WORDS,
   STOPPED_WORD,
   type SetupMerged,
   type NamingWords,
@@ -148,7 +147,7 @@ export function holdPresses(
 
 export interface ProcessCheckPart {
   readonly name: string;
-  readonly state: "queued" | "running" | "done" | "failed";
+  readonly state: "queued" | "running" | "done" | "failed" | "stopped" | "unfinished";
   readonly tookMs?: number | undefined;
 }
 
@@ -214,13 +213,8 @@ export interface ProcessWorkStep {
   /** Its step is the reader's turn. */
   readonly waits: boolean;
   /** HQ's cell for its step (`workStep`): a rule's stopped Accept (D7) is no failed check. */
-  readonly cell?: WorkCellId | undefined;
+  readonly cell?: "change" | "setup-merged" | WorkCellId | undefined;
 }
-
-/** How the check of a Draft's last Accept ended without a verdict, by whom where HQ names them. */
-export type EndedCheck =
-  | { readonly is: "stopped"; readonly by?: ProcessPerson | undefined }
-  | { readonly is: "not-checked" };
 
 type WorkMoment =
   /** Not begun: its Mate (or its crew's lead) has yet to start building. */
@@ -257,8 +251,6 @@ type WorkMoment =
       readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, and it changed since. */
       readonly changedSinceAccept?: true | undefined;
-      /** Its last Accept's check ended without a verdict, until its next Accept or a clash. */
-      readonly endedCheck?: EndedCheck | undefined;
       /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
       /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
@@ -272,21 +264,6 @@ type WorkMoment =
       readonly accepted: ProcessAccepted;
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly check: ReadonlyArray<ProcessCheckPart>;
-      /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
-      readonly checkFrom?: string | undefined;
-      /** A version of it was checked before: main moved under that one, or a newer one is checked. */
-      readonly rebuilding?: true | undefined;
-      /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
-      readonly queued?: true | undefined;
-      /** Its Mate is offline or stopped, and nobody else takes its queued build. */
-      readonly waitsForMate?: true | undefined;
-      /**
-       * Zerops or one of its previews did not answer its build: its Mate tries again at `at`
-       * (HQ's `retryAt`), nothing of it building meanwhile.
-       */
-      readonly retry?: { readonly at?: string | undefined } | undefined;
-      /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
-      readonly mayStop?: true | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;
@@ -298,10 +275,6 @@ type WorkMoment =
       /** Who accepted it; none where a rule did: no act is put on a person who did not do it. */
       readonly accepted: ProcessAccepted;
       readonly pullRequest?: ProcessPullRequest | undefined;
-      readonly checkTookMs?: number | undefined;
-      readonly checkParts: number;
-      /** The parts its check built, by name: its preview's, until its Mate reports where they run. */
-      readonly checkNames?: ReadonlyArray<string> | undefined;
       /**
        * HQ's latest check of its accepted version did not pass (`rebuild-failed`): it failed, the
        * build service did not answer, or it was brought over before the Preview existed and never
@@ -309,8 +282,6 @@ type WorkMoment =
        * Its Check step stands where its hold says, never done.
        */
       readonly checkNotPassed?: true | undefined;
-      /** Accepted to merge unchecked, HQ skipped its check: no Check step stands on its way. */
-      readonly unchecked?: true | undefined;
       readonly merger: ProcessWho;
       /**
        * HQ offers the reader Merge on the version read: the merger's step draws Merge only then,
@@ -452,6 +423,14 @@ export interface ProcessPart {
 
 /** A piece of work: whose it is, who builds it and the moment it stands at. */
 export type WorkProcess = {
+  readonly offered?: {
+    readonly waits: boolean;
+    readonly order: ReadonlyArray<import("@t3tools/shared/hqChanges").HqChangePress>;
+    readonly reading: import("../changeWords.ts").ChangeWords;
+    readonly check: import("./checkWords.ts").CheckWords | undefined;
+    readonly accepts: ReadonlyArray<ProcessAccept>;
+    readonly mergeAsking: ProcessMergeAsk | undefined;
+  };
   readonly process: "work";
   /** The Mate whose work it is: it opens the Draft. */
   readonly mate: ProcessMate;
@@ -478,14 +457,6 @@ export type WorkProcess = {
    * while its merge is under way: a change on its way into main cannot go back.
    */
   readonly maySendBack?: true | undefined;
-  /**
-   * Git judges its head clashes with main, and whose turn it is (`clashTurn`): its Mate bringing
-   * main in, or yet to take HQ's notice, while Accept or Merge waits; the people HQ hands it to, or
-   * nobody, where its Mate takes no notice.
-   */
-  readonly clashes?: ClashTurn | undefined;
-  /** HQ's next move is its Mate's, which asked a person something about it and waits. */
-  readonly mateAsks?: true | undefined;
   /** What HQ couldn't merge is its Mate's to fix, by HQ's next move. */
   readonly mateFixes?: true | undefined;
   /** HQ keeps its Accept and merge for its Mate's fix: checked, the fix merges by itself. */
@@ -494,10 +465,6 @@ export type WorkProcess = {
   readonly mergesItself?: true | undefined;
   /** Whom HQ names next (`changeWorkPeople`); absent where the host read no change. */
   readonly turn?: ProcessWho | undefined;
-  /** Where it clashes with main, for a change of several repositories: "api and web". */
-  readonly clashIn?: string | undefined;
-  /** Where main moved since its check, for a change of several repositories. */
-  readonly movedIn?: string | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -767,6 +734,8 @@ export type ProcessAct =
   | "merge"
   | "ask-merge"
   | "take-back-ask"
+  | "not-now"
+  | "decline-ask"
   | "stop-check"
   | "what-changed"
   | "release"
@@ -811,6 +780,7 @@ export interface ProcessPress {
 
 /** What a press asks for: its act, and what it acts on where the act alone does not say. */
 export type PressedAct = Pick<ProcessPress, "act" | "target" | "url"> & {
+  readonly askOffer?: ProcessMergeAsk["offer"];
   /** Whom an ask to merge asks. */
   readonly people?: ReadonlyArray<string> | undefined;
 };
@@ -1036,33 +1006,6 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
  */
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);
-
-function endedCheckStep(ended: EndedCheck, reader: ProcessReader): ProcessStepView {
-  if (ended.is === "not-checked") return step("check", "stopped", NOT_CHECKED_WORDS);
-  return step(
-    "check",
-    "stopped",
-    STOPPED_WORD,
-    ended.by === undefined ? {} : { actor: personActor(ended.by, reader) },
-  );
-}
-
-/** Its check, under way, with Stop where HQ offers it to the reader. */
-function checkRunning(work: Extract<WorkProcess, { readonly at: "checking" }>): ProcessStepView {
-  const stop = changePressWords("stop");
-  return step("check", "running", PROCESS_STEP.check, {
-    actor: place(PLACE_WORDS.preview),
-    // The check runs its parts one after another: its meter stands at the part under way.
-    meter: {
-      done: doneCount(work.check) + (work.check.some(({ state }) => state === "running") ? 1 : 0),
-      total: work.check.length,
-    },
-    presses:
-      work.mayStop === true
-        ? [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }]
-        : [],
-  });
-}
 
 /** A crew's run in it: its Work is the crew's until the run ends, and its owner tells the crew. */
 function crewStep(
@@ -1407,7 +1350,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           time: tookOf(work.tookMs),
           presses: [whatChanged],
         }),
-        ...(work.endedCheck === undefined ? [] : [endedCheckStep(work.endedCheck, reader)]),
+        ...checkPath(work.offered),
         acceptDraft(work, reader, work.mate.name),
       ];
     case "checking":
@@ -1415,13 +1358,14 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       const head = [
         acceptedStep(work.accepted, reader, [whatChanged]),
         ...pullRequestSteps(work.pullRequest, reader),
+        ...checkPath(work.offered),
       ];
       // A crew's run in it: what it lands is checked and merged after the run; a check that runs
       // keeps its Stop.
       if (work.changing === true && work.crew?.run !== undefined)
         return [
           ...head,
-          ...(work.at === "checking" && work.hold === undefined ? [checkRunning(work)] : []),
+
           crewStep(work, work.crew, builder, reader),
           mergeAhead(work, false),
         ];
@@ -1431,11 +1375,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         const notPassed = work.at === "checking" || work.checkNotPassed === true;
         return [
           ...head,
-          notPassed
-            ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
-                actor: place(PLACE_WORDS.preview),
-              })
-            : checked(work.checkParts, work.checkTookMs),
           notPassed && mateFixes(hold, work.changing === true)
             ? // A failed check its Mate repairs (HQ's next move is its, it took HQ's notice, or its
               // run is at it): its Fix, its face at work while its run is known to be, nobody
@@ -1459,7 +1398,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.at === "checking")
         return [
           ...head,
-          checkRunning(work),
+
           mergeAhead(work, false, personActor(work.owner, reader)),
         ];
       // Its Mate repairs it under the Accept HQ keeps: the repair is checked before anybody merges.
@@ -1467,7 +1406,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         return [
           ...head,
           fixStep(work, reader, work.mateWait === undefined),
-          step("check", "waiting", PROCESS_STEP.check, { actor: place(PLACE_WORDS.preview) }),
+
           mergeAhead(work, true, mergerActor(work.merger, work.mate, reader)),
         ];
       // Several repositories merge one after another, called parts first: the step says the order
@@ -1477,22 +1416,22 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.merging === true)
         return [
           ...head,
-          ...(work.unchecked === true ? [] : [checked(work.checkParts, work.checkTookMs)]),
+
           step("merge", "running", PROCESS_STEP.merging, {
             actor: mergerActor(work.merger, work.mate, reader),
             ...order,
           }),
         ];
       // HQ compares it with a main that moved, a moment before its Merge: said on the step it holds.
-      if (work.step.cell === "C3-judging")
+      if (work.offered?.reading.now.word === "judging")
         return [
           ...head,
-          checked(work.checkParts, work.checkTookMs),
+
           { ...mergeAhead(work, false), remark: workPhaseLine(work.step) },
         ];
       return [
         ...head,
-        checked(work.checkParts, work.checkTookMs),
+
         work.mergesItself === true && work.nothingToMerge !== true
           ? { ...mergeAhead(work, false), ...order }
           : mergerStep(work, reader, order),
@@ -2293,6 +2232,34 @@ function currentOf(steps: ReadonlyArray<ProcessStepView>): number {
   if (live >= 0) return live;
   const ahead = steps.findIndex((item) => item.kind === "step" && item.mark === "waiting");
   return ahead >= 0 ? ahead : steps.length - 1;
+}
+
+function checkPath(offered: WorkProcess["offered"]) {
+  if (!offered) return [];
+  const { check, order } = offered;
+  if (!check) return [];
+  const { says, active, total, done } = check;
+  const stop = changePressWords("stop");
+  const mark = active
+    ? says.moving
+      ? "running"
+      : "waiting"
+    : check.failure
+      ? "failed"
+      : says.word === "passed"
+        ? "done"
+        : "stopped";
+  const row = step("check", mark, says.label, {
+    actor: place(PLACE_WORDS.preview),
+    // Its tick says that it passed.
+    ...(says.word !== "passed" && { remark: says.line }),
+    ...(active && says.moving && total !== null && done !== null && { meter: { done, total } }),
+    presses:
+      active && order.includes("stop")
+        ? [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }]
+        : [],
+  });
+  return [row];
 }
 
 export function processSteps(

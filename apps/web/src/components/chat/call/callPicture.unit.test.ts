@@ -1,3 +1,5 @@
+import { handOffers, now } from "@t3tools/shared/__fixtures__/changeOffers";
+import { checkWords } from "@t3tools/client-runtime/zerops";
 import type { ChangeCardRead } from "@t3tools/client-runtime/data/projections/changeCardOf";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { describe, expect, it } from "vite-plus/test";
@@ -31,7 +33,25 @@ const card = (
   } as unknown as WorkProcess,
   ...over,
 });
+const says = {
+  ...now,
+  word: "checking",
+  label: "Checking",
+  line: "Checking",
+  moving: true,
+  since: "2026-12-28T14:20:00Z",
+};
 const checking = {
+  offered: {
+    reading: { ...handOffers(), now: says },
+    order: [],
+    accepts: [],
+    check: checkWords({
+      origin: "accept",
+      id: "build",
+      check: { says, reason: "taken", total: null, done: null },
+    }),
+  },
   at: "checking",
   accepted: {},
   checkFrom: "2026-12-28T14:20:00Z",
@@ -41,6 +61,11 @@ const checking = {
   ],
 };
 const waits = {
+  offered: {
+    reading: handOffers("accept"),
+    order: ["accept"],
+    accepts: [{ act: "accept-draft", label: "Accept" }],
+  },
   at: "draft",
   draft: 4,
   step: { state: "making", word: "ready to accept", tone: "quiet", waits: true },

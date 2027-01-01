@@ -206,7 +206,7 @@ it("SNM-LOADER: Under the release loader the version row reads the loader's reco
     press: "update",
   });
   expect(mateVersionStanding({ ...idle, answer: loader({ policy: "hold" }) })).toMatchObject({
-    line: "Not updated: held by the organisation",
+    line: "Not updated: held by the organization",
     tone: "muted",
     press: "update-anyway",
   });
@@ -274,7 +274,7 @@ it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on i
       }),
     }),
   ).toEqual({
-    line: `${mateBehind.latest} failed its check; staying on ${mateBehind.installed} · held by the organisation`,
+    line: `${mateBehind.latest} failed its check; staying on ${mateBehind.installed} · held by the organization`,
     tone: "failed",
     dot: true,
   });
@@ -284,7 +284,7 @@ it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on i
       answer: held({ waiting: { mate: "drain: a turn is running" } }),
     }),
   ).toMatchObject({
-    line: "Not updated: drain: a turn is running · held by the organisation",
+    line: "Not updated: drain: a turn is running · held by the organization",
     press: "update-anyway",
   });
 });
@@ -293,7 +293,7 @@ it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on i
 it("SNM-HOLDASK: Updating past an organisation's hold asks in words that say so and confirms with Update anyway; breaks: a person overrides the organisation's hold without being told", () => {
   const ask = mateUpdateQuestion("Otto", "0.99.29", true);
   expect(ask.description).toContain(
-    "Your organisation holds automatic updates; this updates Otto anyway, this once.",
+    "Your organization holds automatic updates; this updates Otto anyway, this once.",
   );
   expect(ask.confirm).toBe("Update anyway");
   expect(mateUpdateQuestion("Otto", "0.99.29").confirm).toBe("Update");

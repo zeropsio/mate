@@ -25,6 +25,7 @@ import { menuCreations } from "./menuCreations";
 import {
   creationEnds,
   creationOf,
+  creationRefusalKept,
   creationRunId,
   creationsHqAnswers,
   refusedAddBirth,
@@ -77,16 +78,34 @@ export function beginCreation(input: {
 /**
  * *Try again* on a creation a step stopped for certain: a New project resumes from that step, with
  * the same project; an Add sends its same Create, under its birth id, as its next press. One the
- * platform may have taken is never tried again: it could be made twice.
+ * platform may have taken is never tried again: it could be made twice. One HQ refused for good
+ * under its birth id is asked for under a new one, which it answers with; its view is there.
  */
-export function tryCreationAgain(creation: NewProjectBirth): void {
-  if (creation.failed === null || creation.failed.uncertain) return;
+export function tryCreationAgain(creation: NewProjectBirth): string | undefined {
+  if (creation.failed === null || creation.failed.uncertain) return undefined;
   const run = runners.get(creation.birthId);
+  if (creationRefusalKept(creation.failed)) {
+    const refused = readCreationAsk(creation.birthId);
+    if (run === undefined || refused === undefined) return undefined;
+    const birthId = randomUUID();
+    const held: CreationAsk = {
+      ...refused,
+      ask: { ...refused.ask, birthId },
+      presses: 1,
+      refusedHere: null,
+    };
+    dismissCreation(creation.birthId);
+    useCreationAsks.setState((state) => ({ asks: { ...state.asks, [birthId]: held } }));
+    runners.set(birthId, run);
+    run(held);
+    return birthId;
+  }
   const held =
     creation.adds === undefined
       ? readCreationAsk(creation.birthId)
       : pressAddAgain(creation.birthId);
   if (run !== undefined && held !== undefined) run(held);
+  return undefined;
 }
 
 /** The ask this tab holds by the creation's id. */

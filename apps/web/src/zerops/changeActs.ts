@@ -30,7 +30,7 @@ import {
   type ChangePressesSent,
   type ChangePressOutcome,
 } from "@t3tools/client-runtime/zerops/work/changePress";
-import { changeEnding } from "@t3tools/client-runtime/zerops/work/workStep";
+import { changeOutcome } from "@t3tools/client-runtime/zerops";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
@@ -101,12 +101,10 @@ export function useChangeReviewPress(
   const [starting, setStarting] = useState(false);
   // An act pressed on a record still read: its presses, and how the fresh read asked for it ended.
   const [awaiting, setAwaiting] = useState<{
-    readonly presses: ReadonlyArray<WritePress>;
+    readonly action: ReviewWriteAction;
     readonly asked: ReadAfresh | undefined;
     /** HQ has compared the change with main for longer than the press waits. */
     readonly overdue?: true;
-    /** Whom an ask to merge asks. */
-    readonly people?: ReadonlyArray<string> | undefined;
   } | null>(null);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const merging = request?.action.press === "merge";
@@ -215,10 +213,11 @@ export function useChangeReviewPress(
   const mergeSaid = merging ? mergeAttemptOutcome(merge) : undefined;
   useEffect(() => {
     if (!merging || mergeStage === undefined || mergeStage === "working") return;
+    if (mergeStage === "done" && request) setAcknowledged(request.action);
     if (
       mergeStage === "done" &&
       read.kind === "read" &&
-      changeEnding(read.detail.change) === undefined
+      changeOutcome(read.detail.change) === undefined
     ) {
       setReadingFrom(read.generation);
       return;
@@ -252,7 +251,7 @@ export function useChangeReviewPress(
       (read.kind === "read" &&
         !read.refreshing &&
         !read.unavailable &&
-        (read.generation > readingFrom || changeEnding(read.detail.change) !== undefined));
+        (read.generation > readingFrom || changeOutcome(read.detail.change) !== undefined));
     if (!refreshed) return;
     sending.current = false;
     setReadingFrom(undefined);
@@ -294,7 +293,16 @@ export function useChangeReviewPress(
         : changeReviewActions(change, changeReviewLook(change, undefined)),
     [change],
   );
-  const offers = drawn?.offers ?? recordOffers;
+  const offers = drawn ? drawn.offers : recordOffers;
+  const stillOffered = (action: ReviewWriteAction, current = recordOffers) =>
+    current?.some(
+      (item) =>
+        "write" in item &&
+        item.press === action.press &&
+        item.write.basis === action.write.basis &&
+        item.write.link.appId === action.write.link.appId &&
+        item.write.link.number === action.write.link.number,
+    ) === true;
   const offerAmong = (presses: ReadonlyArray<WritePress>) =>
     offers?.find(
       (action): action is ReviewWriteAction => "write" in action && presses.includes(action.press),
@@ -370,12 +378,16 @@ export function useChangeReviewPress(
   /** Whether an act drawn from Work can be pressed now: one answer for its button and `act`. */
   const stateOfAct = (presses: ReadonlyArray<WritePress>) => {
     const offer = offerAmong(presses);
+    const dim =
+      offers?.find((item) => "held" in item && presses.includes(item.press)) ??
+      recordOffers?.find((item) => "held" in item && presses.includes(item.press));
+    if (dim && "held" in dim) return { kind: "held", cause: "not-offered", why: dim.held } as const;
     return changePressState(read, {
       connected,
       hqAway,
       underWay: changePressUnderWay(sent, offer?.press ?? presses[0]),
-      offered: offer !== undefined,
-      drawnByWork: true,
+      offered: offer !== undefined && stillOffered(offer),
+      drawnByWork: offer !== undefined,
     });
   };
   /** `people`: whom an ask to merge asks; with nobody picked it asks nobody. */
@@ -386,9 +398,11 @@ export function useChangeReviewPress(
       const asking = askingPeople(offer, people);
       return asking === undefined ? undefined : void press(asking);
     }
-    if (state.kind === "awaits-record") {
+    if (state.kind === "awaits-record" && offer) {
+      const action = askingPeople(offer, people);
+      if (!action) return;
       setLast(undefined);
-      setAwaiting({ presses, asked: undefined, people });
+      setAwaiting({ action, asked: undefined });
       return;
     }
     // Held: the press says why, in its outcome line.
@@ -422,7 +436,10 @@ export function useChangeReviewPress(
     return () => clearTimeout(bound);
   }, [waitsJudged]);
   // It goes the moment the record offers it, or says why once the fresh read did not.
-  const awaitedOffer = awaiting === null ? undefined : offerAmong(awaiting.presses);
+  const awaitedOffer =
+    awaiting && stillOffered(awaiting.action) && offers && stillOffered(awaiting.action, offers)
+      ? awaiting.action
+      : undefined;
   const awaited =
     awaiting === null
       ? undefined
@@ -435,10 +452,16 @@ export function useChangeReviewPress(
   useEffect(() => {
     if (awaiting === null || awaited === undefined || awaited.kind === "wait") return;
     setAwaiting(null);
-    if (awaited.kind === "held") setLast({ outcome: awaited, press: awaiting.presses[0] });
+    if (awaited.kind === "held") setLast({ outcome: awaited, press: awaiting.action.press });
     else if (awaitedOffer !== undefined) {
-      const asking = askingPeople(awaitedOffer, awaiting.people);
-      if (asking !== undefined) void send(asking);
+      const state = changePressState(read, {
+        connected,
+        hqAway,
+        underWay: sent.elsewhere,
+        offered: true,
+      });
+      if (state.kind === "held") setLast({ outcome: state, press: awaitedOffer.press });
+      else if (state.kind === "ready") void send(awaitedOffer);
     }
     // `send` is this render's; the press is decided by the awaited answer alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -472,7 +495,7 @@ export function useChangeReviewPress(
     /** The press on its way: this surface's, or a Merge another surface of the change made. */
     pressing: busy
       ? (request?.action.press ??
-        awaiting?.presses[0] ??
+        awaiting?.action.press ??
         (pressedElsewhere && elsewhereMerges ? "merge" : undefined))
       : undefined,
     /** A press of the change is on its way, made here or on another of its surfaces: every act holds. */

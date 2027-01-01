@@ -1212,6 +1212,30 @@ it("CD-READYFOLLOWUP: A built piece whose builder works on a follow-up asks for 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | if (accept && "not" in accept && accept.not === "accepted") return undefined; → if (false) return undefined;
+it("CD-READYACCEPTED: A built piece the person accepted, waiting for another crewmate's landing in the same code, asks them for nothing more; breaks: Needs you keeps asking for the press they made", () => {
+  const { w } = sharedOnMain();
+  for (const handle of ["backend", "frontend"]) {
+    newTask(w, handle, "Piece");
+    w.start(handle);
+    finish(w, handle);
+  }
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  const second = () => [
+    w.task(2).state,
+    crewNeedsYou(w.state, w.now).flatMap(({ kind, taskId }) =>
+      taskId === w.task(2).id ? [kind] : [],
+    ),
+    crewSnapshotOf(w.state, VIEW).board.tasks[1]!.standing,
+  ];
+  const built = second();
+  w.press({ _tag: "land", taskId: w.task(2).id });
+  expect([built, second()]).toEqual([
+    ["ready", ["ready-to-land"], "review"],
+    ["ready", [], "checking"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | park(b, task, MOVED_AFTER_CHECK); → if (task.check === null) park(b, task, MOVED_AFTER_CHECK);
 it("CD13: Land refuses a copy that moved after its check and lands nothing", () => {
   const w = new CrewWorld();

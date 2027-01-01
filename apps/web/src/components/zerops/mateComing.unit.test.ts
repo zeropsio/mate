@@ -147,9 +147,9 @@ it("MN-WEB-SETUP: The arrival stops saying Starting at ten minutes and withdraws
     deletes: null,
   };
   expect(comingOfBirth(birth, 600999)).toMatchObject({ step: "starting" });
-  expect(comingOfBirth(birth, 601000).line).toContain("has not called in");
+  expect(comingOfBirth(birth, 601000).line).toContain("has not connected");
   expect(comingOfBirth(birth, 601000).line).not.toContain("delete it");
   expect(comingOfBirth({ ...birth, state: "awaiting_registration" }, 601000).line).not.toContain(
-    "has not called in",
+    "has not connected",
   );
 });

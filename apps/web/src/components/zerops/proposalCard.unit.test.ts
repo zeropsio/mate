@@ -70,6 +70,27 @@ const access = (projects: ReadonlyArray<string>): ZeropsProposal => ({
   },
 });
 
+// witness: apps/web/src/components/zerops/proposal/ProposalCard.tsx | mayWithdraw={readerPresses || props.declines === true} → mayWithdraw={readerPresses}
+it("MN-RIGHT-NOTNOW: Whoever works in a Mate puts its ask for a change of access away though only an Owner or Admin approves it, and nobody else does; breaks: a Developer's own Chief keeps asking until an Admin answers", () => {
+  const card = (declines: boolean) =>
+    renderToStaticMarkup(
+      createElement(ProposalCard, {
+        proposal: access(["Shop - stage"]),
+        stage: "open",
+        readOnlyReason: "Only an owner or admin of the organization can approve this.",
+        declines,
+        mateName: "Chief",
+        onApprove: () => {},
+        onDecline: () => {},
+      } as unknown as ProposalCardProps),
+    );
+  const mine = card(true);
+  expect(mine).toContain('aria-label="More"');
+  expect(mine).toContain("Only an owner or admin of the organization can approve this.");
+  expect(mine).not.toContain(">Approve<");
+  expect(card(false)).not.toContain('aria-label="More"');
+});
+
 // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (proposal.kind === "access.set" && spansApplication(proposal)) → if (false)
 it("MN558: Access set on several of an application's projects at once is the application's, never production's because the project the proposal names is; access to production alone stays production's; breaks: granting someone the whole application reads \"In production\" with the red press of a production change", () => {
   expect(

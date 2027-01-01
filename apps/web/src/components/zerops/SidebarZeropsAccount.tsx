@@ -23,6 +23,7 @@ import {
   useOtherOrganizationsAgain,
   useOtherOrganizationsWaits,
 } from "~/zerops/otherOrganizations";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { zeropsHqOrigin } from "~/zerops/signInMode";
 
 import { settingsPlaceOf, settingsRoomPages } from "../settings/settingsRooms";
@@ -225,6 +226,7 @@ function LiveAccountPanel({
 }) {
   const person = useMenuPerson();
   const account = useMenuAccount();
+  const invites = useOrgRight("access");
   const myMates = useMyMateFaces();
   const shortcut = useMenuShortcut();
   const switchOrganization = useSwitchOrganization();
@@ -252,7 +254,7 @@ function LiveAccountPanel({
       email={person.email}
       facts={account.facts}
       invitations={account.invitations}
-      invites={person.administers}
+      invites={invites}
       menu={
         isMobile
           ? null

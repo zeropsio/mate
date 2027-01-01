@@ -29,7 +29,7 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
   } as const;
 
   const asked = workStep({ ...row, ask: reconnect }, reader);
-  expect(asked).toMatchObject({ cell: "C13", waits: true });
+  expect(asked).toMatchObject({ cell: "change", waits: true });
   expect(asked.tone).not.toBe("failed");
   expect(stepInks(asked)).toEqual({ ink: "attention", rung: "your-turn" });
   expect(mateDot(currentWorkLine({ work: nav }, [], { [key]: reconnect }), false)).toBe(
@@ -37,7 +37,7 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
   );
 
   const unasked = workStep({ ...row, ask: null }, reader);
-  expect(unasked).toMatchObject({ cell: "C13", waits: false });
+  expect(unasked).toMatchObject({ cell: "change", waits: false });
   expect(stepInks(unasked)).toEqual({ ink: "off", rung: "quiet" });
   expect(mateDot(currentWorkLine({ work: nav }, [], {}), false)).toBeUndefined();
 });

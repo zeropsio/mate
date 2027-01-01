@@ -9,7 +9,6 @@ import type { MouseEvent, ReactNode } from "react";
 import {
   codeStandingLine,
   codeStandingSentence,
-  gitChangesStatus,
   gitOverviewGroups,
   gitStandingNotice,
   type GitOverviewRepository,
@@ -23,7 +22,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useNearViewport } from "~/hooks/useNearViewport";
-import { useDraftMarks } from "~/zerops/useMarkedLine";
+import { useGitChangesStatus } from "~/zerops/useMarkedLine";
 import { GitHubIcon } from "../Icons";
 import { SettingsGroup } from "../settings/settingsLayout";
 import { Badge } from "../ui/badge";
@@ -175,10 +174,9 @@ function GitRepositoryRow({
   onOpenRepository,
 }: GitLinks & { readonly appId: string; readonly repository: GitGroup["repositories"][number] }) {
   const { ref, near } = useNearViewport<HTMLDivElement>();
-  const marks = useDraftMarks(near && repository.changes.length > 0 ? appId : undefined);
   const href = repositoryHref?.(appId, repository.name);
   const changesHref = repositoryHref?.(appId, repository.name, "changes");
-  const status = gitChangesStatus(repository.changes, marks);
+  const status = useGitChangesStatus(near ? appId : undefined, repository.changes);
   const { github } = repoRelationship(repository.facts);
   const answer =
     repository.facts &&
@@ -282,11 +280,16 @@ function GitRepositoryRow({
 
 /** One project's code: its heading with the face of its Mate, and its repositories on one card. */
 export function GitProjectGroup(props: GroupProps) {
-  const { group, view, question, answer, mate } = props;
+  const { group, view, answer, mate } = props;
   const { standing } = group;
+  // Its deletion under way took the question with it.
+  const question = standing.kind === "deleting" ? undefined : props.question;
+  // The question says itself what the project lacks.
   const sentence =
-    codeStandingSentence(group.name, standing) ??
-    (standing.kind === "unread" ? codeStandingLine(standing)?.words : undefined);
+    question !== undefined
+      ? undefined
+      : (codeStandingSentence(group.name, standing) ??
+        (standing.kind === "unread" ? codeStandingLine(standing)?.words : undefined));
   const line = [mate?.chief ? "The Chief Mate's own code." : undefined, sentence]
     .filter((part) => part !== undefined)
     .join(" ");
@@ -354,7 +357,7 @@ export function GitProjectGroup(props: GroupProps) {
   return question === undefined ? (
     draw()
   ) : (
-    <KeptCodeQuestion view={question} answer={answer}>
+    <KeptCodeQuestion view={question} answer={answer} deletion={view.deletion}>
       {({ presses, lines }) => draw(presses, lines)}
     </KeptCodeQuestion>
   );

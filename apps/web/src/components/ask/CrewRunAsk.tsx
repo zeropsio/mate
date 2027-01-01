@@ -190,6 +190,7 @@ function CrewRunAskCard({
       held={startHeld}
       asked={mateAsk.asked}
       where={where}
+      takenAgain={chapter?.takenAgain}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? offer.title}
       task={{

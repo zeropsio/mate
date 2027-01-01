@@ -27,24 +27,23 @@ export function navigationRecord<F extends Schema.Struct.Fields>(fields: F) {
  * `unreadParts` as `<record>.<member>`, so it reads unknown, never as a section HQ did not send.
  * `unread` counts the records not read whole, left out or missing a section, and `unreadNames`
  * names them, so a reader can say the list is not whole instead of showing what is left as all
- * there is. A record left out is logged under `list` (`tellUnread`). `finish` runs on each record
- * read (a struct's own transformation), `nameOf` names it in `unreadParts` (its place in the list
+ * there is. A record left out is logged under `list`. `nameOf` names it in `unreadParts`
+ * (its place in the list
  * by default). `undefined` for what is no list.
  */
 export const readEach =
-  <F extends Schema.Struct.Fields, A = Schema.Struct.Type<F>>(
+  <F extends Schema.Struct.Fields>(
     fields: F,
     options: {
       readonly list: string;
-      readonly finish?: (record: Schema.Struct.Type<F>) => A;
-      readonly nameOf?: (record: A, index: number) => string;
+      readonly nameOf?: (record: Schema.Struct.Type<F>, index: number) => string;
     },
   ) =>
   (
     raw: unknown,
   ):
     | {
-        readonly records: ReadonlyArray<A>;
+        readonly records: ReadonlyArray<Schema.Struct.Type<F>>;
         readonly unread: number;
         readonly unreadNames: ReadonlyArray<string>;
         readonly unreadParts: ReadonlyArray<string>;
@@ -52,7 +51,7 @@ export const readEach =
     | undefined => {
     if (!Array.isArray(raw)) return undefined;
     const read = sectionReader(fields);
-    const records: Array<A> = [];
+    const records: Array<Schema.Struct.Type<F>> = [];
     const unreadNames: Array<string> = [];
     const unreadParts: Array<string> = [];
     let unread = 0;
@@ -66,7 +65,7 @@ export const readEach =
         tellUnread(options.list, left);
         return;
       }
-      const value = options.finish ? options.finish(record.value) : (record.value as unknown as A);
+      const value = record.value;
       records.push(value);
       if (!partial) return;
       const name = options.nameOf ? options.nameOf(value, index) : String(index);

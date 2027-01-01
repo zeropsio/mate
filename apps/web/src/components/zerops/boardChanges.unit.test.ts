@@ -266,7 +266,7 @@ it("MN534: A merged change whose failure HQ asks the reader to fix ends its Boar
   expect(changeRowAsk(failedOnStage())).toBe("fix");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : change.next, →         change.next,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         status.display?.line, →         `${change.who} builds it`,
 it("MN568: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
   const { inProgress, inReview } = read(boardPreviewChanges);
   for (const [lane, number] of [
@@ -277,7 +277,6 @@ it("MN568: The Board shows the Preview underway for both Accept and a rebuild wi
     if (row === undefined) throw new Error(`Missing change ${number}`);
     expect(row.status.place).toBe("preview");
     expect(row.status.kind).toBe("building");
-    if (number === 41) expect(row.next).toBeDefined();
     const look = rowLook({
       item: { kind: "change", change: row, work: row.state, task: null },
       age: "",
@@ -335,7 +334,7 @@ it("MN261: The Board holds the author's ready Draft as theirs to review, in its 
   expect(inProgress.map(({ pull, button }) => [pull.number, button])).toEqual([
     [draft.number, undefined],
   ]);
-  expect(inProgress[0]?.next).toContain("Sam");
+  expect(inProgress[0]?.status.word).toBe(draft.said?.now.label);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |       if (state === "checked") open.push(row); →       if (state === "checked") open.push(row), drafts.push(row);
@@ -387,7 +386,7 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
     });
   const partly = sections(
-    pulls.map((pull, at) => (at === 1 ? { ...pull, standing: undefined } : pull)),
+    pulls.map((pull, at) => (at === 1 ? { ...pull, said: undefined, standing: undefined } : pull)),
   );
   expect([numbers(partly.inProgress), numbers(partly.inReview)]).toEqual([[], []]);
   const whole = sections(pulls);
@@ -516,7 +515,7 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && !rebuilding && !reporting) return undefined; → if (!accepting && !reporting) return undefined;
+// witness: packages/client-runtime/src/zerops/work/checkWords.ts | check.says.word === "queued" → false
 it("MN209: HQ's rebuilding standing keeps the accepted change under Ready to merge and shows the queued Rebuild", () => {
   const { inReview } = read(literals.rebuilding);
   expect(inReview.map(({ pull, status }) => ({ number: pull.number, status }))).toMatchObject([
@@ -527,14 +526,14 @@ it("MN209: HQ's rebuilding standing keeps the accepted change under Ready to mer
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | baseDropped: change?.kind === "base-dropped" → baseDropped: false
-it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, stands as failed for a reader it does not ask, the answer every surface of a change inks it by; breaks: a change that cannot move on reads like any other open change", () => {
+// witness: packages/client-runtime/src/zerops/changeWords.ts | now.tone === "danger" ? "failed" → false ? "failed"
+it("MN210: A change with failed GitHub checks or a failed Rebuild stands as failed for a reader it does not ask, and one GitHub's lost connection holds as waiting for a person, the answer every surface of a change inks it by; breaks: a change that failed reads like any other open change, or one that only waits reads as failed", () => {
   const { inReview } = read(literals.checksAndRebuild, "lee");
   expect(inReview.map(({ tone }) => tone)).toEqual(["failed", "failed"]);
   const blocked = read(literals.stuckBranches, "lee");
   expect([...blocked.inProgress, ...blocked.inReview].map(({ tone }) => tone)).toEqual([
-    "failed",
-    "failed",
+    "your-turn",
+    "your-turn",
   ]);
   expect(read(literals.readers.colleague, "lee").inReview.map(({ tone }) => tone)).toContain(
     "quiet",
@@ -1188,12 +1187,26 @@ function atWorkDrafts() {
   const accepted = { ...literals.colleague[1]!, mateProjectId: "wren" };
   const changes = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }, accepted];
   const keys = changes.map((change) => changeWorkKey(change.number));
-  const atWork = { tone: "busy", rung: "busy", waits: false, now: "worked-on" } as const;
+  const atWork = { tone: "busy", rung: "busy", waits: false, now: "said" } as const;
   // Each card's mark while Wren, or the crew, works on it (`draftMarks`): the crew's run stands the
   // accepted change a Draft.
+  const marked = (change: HqChange, word: string) =>
+    ({
+      title: change.title,
+      stop: 1,
+      word,
+      ...atWork,
+      named: {
+        source: change.said,
+        ink: "busy",
+        rung: "busy",
+        words: word,
+        status: { kind: "building", word, sentence: word },
+      },
+    }) as const;
   const marks = {
-    [keys[0]!]: { title: changes[0]!.title, stop: 1, word: "Wren is working", ...atWork },
-    [keys[2]!]: { title: accepted.title, stop: 1, word: "Night shift is working on it", ...atWork },
+    [keys[0]!]: marked(changes[0]!, "Wren is working"),
+    [keys[2]!]: marked(accepted, "Night shift is working on it"),
   } as const;
   const sections = overviewSections({
     changes: changes.map((change) => flowChange(withWork(change), "https://hq.example")),
@@ -1208,13 +1221,17 @@ function atWorkDrafts() {
   return {
     board: changes.map(({ number }) => {
       const row = rows.get(number);
-      return { word: row?.status.word, asks: row?.button !== undefined, tone: row?.tone };
+      return {
+        word: row?.status.word,
+        asks: row?.button !== undefined || row?.need !== undefined || row?.holder.kind !== "mate",
+        tone: row?.tone,
+      };
     }),
     inReview: sections.inReview.length,
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (mark !== undefined && inMatesHands(mark.now)) { → if (step.state === "making" && mark !== undefined && inMatesHands(mark.now)) {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | line !== told || !told.status.display → !told.status.display
 it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, while the Draft beside it still asks; breaks: the Board asks the reader to accept or merge a change still being changed", () => {
   const { board, inReview } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is working", asks: false, tone: "busy" });
@@ -1225,7 +1242,7 @@ it("MN554: A change its Mate or a crew's run is at work on, where its card stand
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (state === "making" ? drafts : open).push({ → drafts.push({
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | ask !== undefined && !held → ask !== undefined
 it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in review, where its card stands it, saying who is fixing it, with no press; breaks: the Board asks for a merge, or lists the change among the Drafts, while its card says its Mate is fixing it", () => {
   const change = { ...literals.colleague[1]!, mateProjectId: "wren" };
   const key = changeWorkKey(change.number);
@@ -1237,10 +1254,17 @@ it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in revie
         title: change.title,
         stop: 2,
         word: "Wren is fixing it",
+        named: {
+          source: change.said,
+          ink: "busy",
+          rung: "busy",
+          words: "Working",
+          status: { kind: "building", word: "Wren is fixing it", sentence: "Working" },
+        },
         tone: "busy",
         rung: "busy",
         waits: false,
-        now: "worked-on",
+        now: "said",
       },
     },
     mateOf: () => ({ name: "Wren", mine: true }),
@@ -1252,11 +1276,54 @@ it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in revie
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |           tone: mark.rung, →           tone: step.cell === "C8" ? "failed" : mark.rung,
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const line = repair ? told : markedLine → const line = markedLine
+it("MN-REPAIRHELD: A change whose repository GitHub holds keeps asking for its repair on the Board while its Mate works on a newer Draft of it; breaks: the Board says only that the Mate is working and the reader never learns GitHub must be connected again", () => {
+  const change = {
+    ...literals.author[1]!,
+    ...standingLiterals.blockedGitHubDisconnected,
+    mateWork: { at: "changing", seen: null } as const,
+  };
+  const key = changeWorkKey(change.number);
+  const ask = { kind: "reconnect", since: change.updatedAt } as const;
+  const listed = withWork({
+    ...change,
+    said: { ...change.said, may: [{ act: "accept", basis: "newer" }] },
+  } as HqChange);
+  const { inReview } = overviewSections({
+    changes: [flowChange({ ...listed, work: { ...listed.work!, ask } }, "https://hq.example")],
+    workAsks: new Map(),
+    marks: {
+      [key]: {
+        title: change.title,
+        stop: 2,
+        word: "Working",
+        tone: "busy",
+        rung: "busy",
+        waits: false,
+        named: {
+          source: listed.said,
+          ink: "busy",
+          rung: "busy",
+          words: "Working",
+          status: { kind: "building", word: "Working", sentence: "Working" },
+        },
+        now: "said",
+      },
+    },
+    mateOf: () => ({ name: "Wren", mine: true }),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  expect(inReview.map(({ need, button, status }) => [need, button, status.word])).toEqual([
+    ["reconnect", "Review", "Needs GitHub"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts | now.moving ? "busy" : "quiet" → "quiet"
 it("MN555: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
   const clash = changeDetailLiteral(
     navigationStandingLiteral(5, "Footer links", {
       ...standingLiterals.conflictReader,
+      said: standingLiterals.conflictTold.said,
       // HQ tells its Mate at once: bringing main in is its next move.
       next: { who: "mate", move: "merge-main" },
     }),

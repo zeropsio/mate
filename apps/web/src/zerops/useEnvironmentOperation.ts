@@ -61,7 +61,7 @@ export function useEnvironmentStarts(): EnvironmentStarts {
     async (intent: (orgId: string) => Parameters<AccountOperations["submit"]>[0], id: string) => {
       if (orgId === undefined || operations === null)
         throw new Error("Open an organization to set this up.");
-      const { progress, evidence } = await operations.submit(intent(orgId), id);
+      const { progress, evidence, operationId } = await operations.submit(intent(orgId), id);
       const trouble = writeTrouble(progress, evidence);
       // HQ's refusal on findings or on moved files stays HQ's refusal, so the press shows them.
       if (
@@ -77,6 +77,7 @@ export function useEnvironmentStarts(): EnvironmentStarts {
           recipe: progress.recipe,
         });
       if (trouble !== null) throw new Error(trouble);
+      return operationId ?? id;
     },
     [operations, orgId],
   );
@@ -84,7 +85,7 @@ export function useEnvironmentStarts(): EnvironmentStarts {
     () => ({
       startEnvironment: async (appId, start) => {
         const id = randomUUID();
-        await submit(
+        return submit(
           (orgId) => ({
             kind: "start-environment",
             orgId,
@@ -93,7 +94,6 @@ export function useEnvironmentStarts(): EnvironmentStarts {
           }),
           id,
         );
-        return id;
       },
       startDeployKey: async (appId, name) => {
         const id = randomUUID();

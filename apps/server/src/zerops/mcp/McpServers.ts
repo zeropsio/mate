@@ -50,6 +50,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient } from "effect/http";
 
 import { ServerConfig } from "../../config.ts";
@@ -66,6 +67,7 @@ import {
 } from "../../spi/mcpLive.ts";
 import { makeMcpAdds, memoryAddsFile, nodeAddsFile, type McpAddsFile } from "./mcpAdds.ts";
 import { makeMcpReady } from "./mcpReady.ts";
+import { McpSetUp, McpSetUpLive, tellMcpSetUp, type McpSetUpNow } from "./mcpSetUp.ts";
 import { mcpLoginSignIn, mcpServerSignsIn } from "./mcpSignIn.ts";
 import { resolveMcpAgentPaths } from "./mcpAgentPaths.ts";
 import {
@@ -125,6 +127,8 @@ export interface McpServersOptions {
   readonly relay?: (target: URL) => Effect.Effect<void, string>;
   /** Where the proposal cards' adds are kept; absent, this run alone knows them. */
   readonly adds?: McpAddsFile;
+  /** Told which servers stand each time they are read. */
+  readonly setUp?: SubscriptionRef.SubscriptionRef<McpSetUpNow>;
   /** A fresh, unguessable name for a started sign-in. */
   readonly newId?: Effect.Effect<string>;
 }
@@ -451,6 +455,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
   const { files, live } = options;
   const sessionThread = yield* currentProviderThread;
   const writes = yield* Semaphore.make(1);
+  const configReads = yield* Semaphore.make(1);
   const adds = yield* makeMcpAdds(options.adds ?? memoryAddsFile);
 
   const fail = (operation: string, detail: string, cause?: unknown) =>
@@ -501,10 +506,23 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       }),
     );
 
+  /**
+   * The agents' configs as they are now. They alone say which servers are set up, one read after
+   * another, so an older read never replaces a newer one.
+   */
+  const configured = Effect.gen(function* () {
+    const loaded = yield* loadStores;
+    const agents = yield* readAgents(loaded);
+    if (options.setUp !== undefined) {
+      const servers = mergeMcpServers(agents, undefined);
+      yield* tellMcpSetUp(options.setUp, servers, adds.shown(servers));
+    }
+    return { loaded, agents };
+  }).pipe(configReads.withPermits(1));
+
   const list = (operation: string, threadId: ThreadId | undefined) =>
     Effect.gen(function* () {
-      const loaded = yield* loadStores;
-      const agents = yield* readAgents(loaded);
+      const { loaded, agents } = yield* configured;
       const session = yield* sessionThread(threadId);
       // Side by side: each bounds itself, and a sign-in's answer waits on both.
       const [liveState, running] = yield* Effect.all(
@@ -537,14 +555,15 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
   };
 
   yield* Effect.forkDetach(cards.resumed);
-  // An add the restart cut ends here once, and the conversation that proposed it still hears.
-  if (adds.cut()) {
+  // One read at the start: the attention learns which servers stand, and an add the restart cut
+  // ends here once, so the conversation that proposed it still hears.
+  if (options.setUp !== undefined || adds.cut()) {
     yield* Effect.forkDetach(
-      list("mcp.servers.cut", undefined).pipe(
+      list("mcp.servers.start", undefined).pipe(
         Effect.flatMap(({ servers }) => adds.settleCut(servers)),
         Effect.flatMap((added) => Effect.forEach(added, ready.added, { discard: true })),
         Effect.catch((error) =>
-          Effect.logWarning("zerops mcp: how an add the restart cut ended could not be read", {
+          Effect.logWarning("zerops mcp: the servers could not be read at the start", {
             detail: error.detail,
           }),
         ),
@@ -1142,6 +1161,7 @@ export const layer = Layer.effect(
       files,
       live,
       adds: yield* nodeAddsFile(config.stateDir),
+      setUp: yield* McpSetUp,
       signInPage: mcpSignInPage(config.zerops?.publicOrigin, config.basePath),
       newId: crypto.uuidV4().pipe(Effect.orDie),
       relay: relayToListener(http),
@@ -1172,4 +1192,7 @@ export const layer = Layer.effect(
  * The service with its live side: provided beside the Zerops feeds in
  * `server.ts`, on top of the provider runtime it asks for live state.
  */
-export const McpServersLayerLive = layer.pipe(Layer.provide(McpLiveModule.layer));
+export const McpServersLayerLive = layer.pipe(
+  Layer.provide(McpLiveModule.layer),
+  Layer.provide(McpSetUpLive),
+);

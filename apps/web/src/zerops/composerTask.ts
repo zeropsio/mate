@@ -17,9 +17,8 @@
  * Reader's); elsewhere the composer is Chat alone.
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import type { HqPutTaskRequest, HqTaskPut } from "@t3tools/shared/hqIntake";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
-import { briefPictures, briefWithPictures } from "@t3tools/shared/taskPictures";
 
 import type { BoardFace } from "./useBoardTasks";
 
@@ -45,40 +44,26 @@ export function taskModeExit(title: string, reason: "chat" | "auto" | "put") {
   };
 }
 
+/**
+ * The card the composer's next put goes under, after HQ's `answer` to one under `card`: a card
+ * stands for the one task it made, and a put with no answer yet is sent again under its own.
+ */
+export function cardAfterPut(card: string, answer: HqTaskPut | null, makeCard: () => string) {
+  return answer === null ? card : makeCard();
+}
+
 interface TaskContent {
   readonly prompt: string;
   readonly images: ReadonlyArray<{ readonly id: string }>;
 }
 
-export function manualTaskResult(
-  request: HqPutTaskRequest,
-  made: {
-    readonly title: string;
-    readonly brief?: string | undefined;
-    readonly forMate?: string | null | undefined;
-    readonly urgent?: boolean | undefined;
-    readonly sentBrief?: string;
-  } | null,
-  sent: TaskContent,
-  current: TaskContent | null,
-) {
-  if (made === null) return "pending";
-  if (
-    made.title !== request.title ||
-    (made.forMate !== undefined && made.forMate !== (request.forMate ?? null)) ||
-    (made.urgent !== undefined && made.urgent !== (request.urgent ?? false)) ||
-    current?.prompt !== sent.prompt ||
-    current.images.length !== sent.images.length ||
-    sent.images.some((image, index) => image !== current.images[index])
-  )
-    return "different";
-  if (made.brief === (made.sentBrief ?? request.brief)) return "accepted";
-  if (made.brief === undefined || sent.images.length === 0) return "different";
-  const paths = briefPictures(made.brief).map((picture) => picture.path);
-  return paths.length === sent.images.length &&
-    briefWithPictures(request.brief, paths) === made.brief
-    ? "unverified"
-    : "different";
+/** Whether the composer still holds what was sent: words changed while HQ answered are not on the Board. */
+export function draftStands(sent: TaskContent, current: TaskContent | null) {
+  return (
+    current?.prompt === sent.prompt &&
+    current.images.length === sent.images.length &&
+    sent.images.every((image, index) => image === current.images[index])
+  );
 }
 
 /** One Mate a manual task may be for: its project id and its face in the menu. */

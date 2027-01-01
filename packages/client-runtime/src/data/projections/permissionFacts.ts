@@ -7,7 +7,7 @@
  * @module data/projections/permissionFacts
  */
 import { hqDecisionState, type HqOffers, type HqOfferState } from "@t3tools/shared/hqOffers";
-import { isKnownRole } from "@t3tools/shared/zeropsRoles";
+import { isKnownRole, type MembershipFacts } from "@t3tools/shared/zeropsRoles";
 import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zeropsOffers";
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
@@ -21,6 +21,7 @@ import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { lastOrganizationMay, organizationRights } from "./hqRights.ts";
 import { platformMembership } from "./platformCapabilities.ts";
 import { projectEvidenceFor } from "./projects.ts";
 import { sampledRead } from "./sampled.ts";
@@ -75,11 +76,9 @@ export function projectPermissionFacts(
 const MEMBERSHIP_SOURCE = "your membership in this organization from Zerops";
 
 /**
- * The organization's verbs (`organizationOffers`: `create_app`, `structure` and the verbs HQ
- * admits by `structure`), decided from the person's verified Zerops membership alone — HQ's rule
- * reads the organization role and nothing else (mate-hq `internal/permissions`: `AppPermission`
- * for `create_app`, `StructurePermission` for `structure`). No HQ navigation, organization row
- * or project roster is waited on. Not read yet stays `unknown`; a failed or refused read is
+ * The organization's verbs as HQ says them (`organizationRights`). Before HQ's first answer, and from
+ * an HQ that sends none, they are decided from the person's verified Zerops membership alone
+ * (`organizationOffers`), so the first project of a new organization never waits on HQ. Not read yet stays `unknown`; a failed or refused read is
  * `unreadable`, never a refusal.
  */
 export type OrganizationOffersRead =
@@ -94,6 +93,8 @@ export const organizationOfferStates = {
   name: "organizationOfferStates",
   keyOf: (orgId) => orgId,
   derive: (read, orgId): OrganizationOffersRead => {
+    const may = lastOrganizationMay(read, orgId);
+    if (may !== undefined) return { kind: "known", can: organizationRights(may) };
     const membership = sampledRead(
       read,
       "organizationUser",
@@ -127,6 +128,21 @@ export const organizationOfferStates = {
 /** One organization verb's state, from its read. */
 export const organizationOffer = (read: OrganizationOffersRead, verb: string): HqOfferState =>
   read.kind === "known" ? hqDecisionState(read.can[verb]) : read;
+
+/**
+ * Whether one of HQ's rights over the organization is the reader's. Before any answer the
+ * membership `lastKnown` draws it, so a reload keeps the person's own page; a right HQ leaves out
+ * of its answer is not theirs.
+ */
+export function organizationRight(
+  read: OrganizationOffersRead,
+  verb: "structure" | "access" | "hand_over",
+  lastKnown: MembershipFacts | undefined,
+): boolean {
+  const facts = { member: lastKnown, project: () => undefined };
+  const can = read.kind === "known" ? read.can : organizationOffers(facts);
+  return can[verb]?.allow === true;
+}
 
 /**
  * Whether the person works in a project — operates its Mate, changes it with their own token: Basic

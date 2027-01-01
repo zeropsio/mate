@@ -6,7 +6,7 @@
  * the overview's flow reads and draws through the same slots and system components its card does,
  * so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { pressWhy, type ProjectPress } from "@t3tools/client-runtime/data";
+import { pressSaid, type ProjectPress } from "@t3tools/client-runtime/data";
 import { PressBeside } from "../place/PressBeside";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
@@ -581,7 +581,7 @@ function ProjectPlaces<T>({
     <Section
       action={
         facts.another !== true || facts.addStage.kind === "absent" ? undefined : (
-          <PressBeside why={pressWhy(facts.addStage)}>
+          <PressBeside why={pressSaid(facts.addStage)}>
             <Button
               disabled={facts.addStage.kind === "held"}
               onClick={facts.onAddStage}
@@ -824,7 +824,7 @@ function ProjectMates<T>({
                 <Dot hollow />
               </RowSeat>
             }
-            line={NOT_SET_UP}
+            line={setUp.why ?? NOT_SET_UP}
             title={MATE_WORD}
           />
         ))}

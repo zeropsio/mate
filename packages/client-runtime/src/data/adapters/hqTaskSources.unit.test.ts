@@ -1,3 +1,4 @@
+import type { ZeropsUserId } from "@t3tools/contracts";
 import type { HqAppTask, HqScheduleView } from "@t3tools/shared/hqIntake";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -11,6 +12,9 @@ import {
   type PlacementValue,
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
+import { membersScope } from "../families/organizationMembers.ts";
+import { organizationUserFamily } from "../families/organizationUser.ts";
+import { scopeOf } from "../families/spec.ts";
 import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import { ASK_CHANGED_WORDS, EDIT_CHANGED_WORDS, hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { appTaskWrites, taskSourceSetting } from "../projections/hqTaskSources.ts";
@@ -117,8 +121,8 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | (intent.write.kind === "task-take" && before.state !== "queued") → (intent.write.kind === "task-take" && before.state !== "held")
-it("AD120: A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | (kind === "task-take" && before.state !== "queued") → (kind === "task-take" && before.state !== "held")
+it("AD120: A Take HQ answered replaces its queued task on the Board by the task HQ holds now, preserving needs and history and surviving a Board read begun before the answer.", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const earlier = Promise.withResolvers<HqAppTasksRead>();
   const earlierStarted = Promise.withResolvers<void>();
@@ -138,7 +142,11 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
   let read = () => Promise.resolve<HqAppTasksRead>({ tasks: [queued, other] });
   const sources = makeTaskSourceSettings({
     store,
-    api: hqOf({ appTasks: () => read(), takeAppTask: async () => taken }),
+    api: hqOf({
+      appTasks: () => read(),
+      pressAppTask: async () => ({}),
+      appTask: async () => taken,
+    }),
     makeId: () => "take",
   });
   const board = () => {
@@ -155,8 +163,9 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
     sources.again("hqAppTasks", APP);
     await earlierStarted.promise;
 
-    await sources.takeTask(APP, "a", "mate");
+    await sources.takeTask(APP, "a", "mate", "words");
     const expected = [{ ...taken, ...detail }, other];
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
     expect(board()).toEqual(expected);
 
     read = () => {
@@ -173,7 +182,136 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
   }
 });
 
-// witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | if (cause.reason === "ask_changed") return ASK_CHANGED_WORDS; → if (cause.reason === "ask_changed") return undefined;
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | : (Math.max(since, committed(spec)) + Math.floor(since) + 1) / 2; → : Math.max(since, committed(spec)) + 1;
+it("AD-ANSWERLATE: The task HQ is asked for after a take or an edit never replaces a Board read that began later and is already there; breaks: a slow answer puts a finished task back at work on the Board", async () => {
+  for (const press of ["take", "edit"] as const) {
+    const store = makeAccountStore(AtomRegistry.make());
+    const queued: HqAppTask = { ...task("a", "queued", 1), change: null };
+    const late = Promise.withResolvers<HqAppTask>();
+    const asked = Promise.withResolvers<void>();
+    let tasks = [queued];
+    const sources = makeTaskSourceSettings({
+      store,
+      api: hqOf({
+        appTasks: () => Promise.resolve({ tasks }),
+        pressAppTask: async () => ({}),
+        editAppTask: async () => ({}) as never,
+        appTask: () => {
+          asked.resolve();
+          return late.promise;
+        },
+      }),
+      makeId: () => press,
+    });
+    const shown = () => {
+      const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+      return fact.kind === "known" ? fact.value.tasks[0]?.title : undefined;
+    };
+    const release = sources.demandApp("hqAppTasks", APP);
+    try {
+      await until(store, () => shown() !== undefined);
+      const pressed =
+        press === "take"
+          ? sources.takeTask(APP, "a", "mate", "words")
+          : sources.editTask(APP, "a", { brief: "mine", wordsMark: "words" });
+      await asked.promise;
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      tasks = [{ ...queued, title: "newest" }];
+      sources.again("hqAppTasks", APP);
+      await until(store, () => shown() === "newest");
+      late.resolve({ ...queued, title: "late" });
+      await pressed;
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      expect(shown()).toBe("newest");
+    } finally {
+      release();
+      sources.close();
+      store.close();
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (answer.kind === "done") void standAnswered(key, "task-edit", taskId); → if (answer.kind === "done") await standAnswered(key, "task-edit", taskId);
+it("AD-EDIT-ANSWERED: An edit ends with HQ's answer, while the task is still being read again; breaks: the fields open again before the save ends, and its end throws away what was typed since", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const asked = Promise.withResolvers<void>();
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => Promise.resolve({ tasks: [task("a", "queued", 1)] }),
+      editAppTask: async () => ({}) as never,
+      appTask: () => {
+        asked.resolve();
+        return new Promise(() => {});
+      },
+    }),
+    makeId: () => "edit",
+  });
+  try {
+    let ended: string | undefined;
+    void sources.editTask(APP, "a", { brief: "mine", wordsMark: "words" }).then((answer) => {
+      ended = answer.kind;
+    });
+    await asked.promise;
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    expect(ended).toBe("done");
+  } finally {
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | (Math.max(since, committed(spec)) + Math.floor(since) + 1) / 2 → Math.max(entry?.started ?? 0, committed(spec)) + 1
+it("AD-ANSWERAHEAD: The task HQ is asked for after an edit stands until the Board read begun after it lands, and that read replaces it; breaks: the Board's newer read is thrown away and another task's title stays old until the next change", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const queued: HqAppTask = { ...task("a", "queued", 1), change: null };
+  const one = Promise.withResolvers<HqAppTask>();
+  const asked = Promise.withResolvers<void>();
+  const board = Promise.withResolvers<{ tasks: HqAppTask[] }>();
+  const later = Promise.withResolvers<void>();
+  let reads = 0;
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => {
+        if (++reads === 1) return Promise.resolve({ tasks: [queued] });
+        later.resolve();
+        return board.promise;
+      },
+      editAppTask: async () => ({}) as never,
+      appTask: () => {
+        asked.resolve();
+        return one.promise;
+      },
+    }),
+    makeId: () => "edit",
+  });
+  const shown = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value.tasks[0]?.title : undefined;
+  };
+  const release = sources.demandApp("hqAppTasks", APP);
+  try {
+    await until(store, () => shown() !== undefined);
+    const pressed = sources.editTask(APP, "a", { brief: "mine", wordsMark: "words" });
+    await asked.promise;
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    sources.again("hqAppTasks", APP);
+    await later.promise;
+    one.resolve({ ...queued, title: "one" });
+    await until(store, () => shown() === "one");
+    board.resolve({ tasks: [{ ...queued, title: "newest" }] });
+    await pressed;
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    expect(shown()).toBe("newest");
+  } finally {
+    release();
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/operations/boardRefusal.ts | if (cause.reason === "ask_changed") return ASK_CHANGED_WORDS; → if (cause.reason === "ask_changed") return undefined;
 it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; where HQ refuses it because they changed, the press says so and the Board is read again with the new words; breaks: an Owner accepts words they never saw, or is refused beside the old ones", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   let held: HqAppTask = { ...task("a", "approval", 1), brief: "old", wordsMark: "m-old" };
@@ -182,8 +320,8 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
     store,
     api: hqOf({
       appTasks: () => Promise.resolve({ tasks: [held] }),
-      approveAppTask: (_app, _task, mark) => {
-        said.push(mark);
+      pressAppTask: (_app, _task, _verb, request) => {
+        said.push("wordsMark" in request ? request.wordsMark : undefined);
         held = { ...held, brief: "new", wordsMark: "m-new" };
         return Promise.reject(
           new HqError({
@@ -221,7 +359,105 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
   }
 });
 
-// witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | if (write === "task-edit" && cause.reason === "ask_changed") return EDIT_CHANGED_WORDS; → if (write === "task-edit" && cause.reason === "ask_changed") return ASK_CHANGED_WORDS;
+// witness: packages/client-runtime/src/data/operations/boardRefusal.ts | `${called} has it now.` → "This task has been taken again."
+it("AD-TAKEOVER: A Done or Put back of an earlier take says who has the task now, or what became of it; a person the members do not name, or the reader's own new take, is the task taken again; breaks: the person hears only that the task moved and has to look for who has it", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const source = { kind: "zerops", version: null } as const;
+  for (const [scope, row] of [
+    [
+      membersScope(APP.orgId),
+      {
+        family: "organizationMembers",
+        id: APP.orgId,
+        revision: source,
+        value: [
+          { id: "cu1", userId: "nina", user: { id: "nina", firstName: "Nina" } },
+          { id: "cu2", userId: "ola", user: { id: "ola", firstName: "Ola" } },
+        ],
+      },
+    ],
+    [
+      scopeOf(organizationUserFamily, APP.orgId),
+      {
+        family: "organizationUser",
+        id: APP.orgId,
+        revision: source,
+        value: { id: "ola" as ZeropsUserId, email: "ola@shop.example" },
+      },
+    ],
+  ] as const) {
+    for (const event of [
+      { kind: "demand", demanded: true },
+      { kind: "attempt" },
+      { kind: "handshake" },
+    ] as const)
+      store.dispatch({ kind: "stream", key: scope, event, now: 0 });
+    store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "zerops-read",
+      members: [APP.orgId],
+      rows: [row],
+    });
+  }
+  const answers: ReadonlyArray<object> = [
+    { reason: "take_over", taker: "nina" },
+    { reason: "take_over", taker: "ola" },
+    { reason: "take_over", taker: "gone" },
+    { reason: "take_over" },
+    { reason: "task_not_taken", state: "done" },
+    { reason: "task_not_taken", state: "stopped" },
+    { reason: "task_not_taken", state: "queued" },
+  ];
+  let answer: object = {};
+  const api = makeHqApi({
+    reloadRequired: () => {},
+    address: "https://hq.invalid",
+    orgId: APP.orgId,
+    fetch: () => Promise.resolve(Response.json({ code: "conflict", ...answer }, { status: 409 })),
+    accessToken: () => Promise.resolve({ token: "v6", expiresAt: "2099-01-01T00:00:00Z" }),
+    openSocket: () => {
+      throw new Error("v7");
+    },
+    now: () => 0,
+    kept: {
+      read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+      keep: () => {},
+      forget: () => {},
+    },
+  });
+  let id = 0;
+  const sources = makeTaskSourceSettings({ store, api, makeId: () => `press-${++id}` });
+  const words: Array<unknown> = [];
+  try {
+    for (const next of answers) {
+      answer = next;
+      const taskId = `a${words.length}`;
+      await sources.doneTask(APP, taskId, "1");
+      const action = appTaskWrites.derive(readsOfState(store.state()), {
+        ...APP,
+        taskIds: [taskId],
+      })[taskId];
+      words.push(action?.kind === "failed" ? action.words : action);
+    }
+    expect(words).toEqual([
+      "Nina has it now.",
+      "This task has been taken again.",
+      "This task has been taken again.",
+      "This task has been taken again.",
+      "This task is already done.",
+      "This task was stopped.",
+      "Nobody has this task taken now.",
+    ]);
+  } finally {
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/operations/boardRefusal.ts | if (write === "task-edit" && cause.reason === "ask_changed") return EDIT_CHANGED_WORDS; → if (write === "task-edit" && cause.reason === "ask_changed") return ASK_CHANGED_WORDS;
 it("AD-EDIT-READ: An edit of a task whose words somebody rewrote meanwhile says that its own weren't saved and what to do with them; breaks: a person who edits is told to read a request again before they accept it", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const held: HqAppTask = { ...task("a", "queued", 1), brief: "new", wordsMark: "m-new" };
@@ -268,7 +504,7 @@ it("AD-ACCEPT-ELSEWHERE: A refused Accept stands beside its task no more once an
     store,
     api: hqOf({
       appTasks: () => Promise.resolve({ tasks: [held] }),
-      approveAppTask: () => {
+      pressAppTask: () => {
         held = { ...task("a", "queued", 1) };
         return Promise.reject(
           new HqError({
@@ -540,7 +776,7 @@ function scheduleCards() {
       makeSchedule: async (_, request) => {
         if (request.rule.timeZone === "Europe/Unknown")
           throw new HqError({ ...refusal, kind: "refused", message: words });
-        return made;
+        return {};
       },
     }),
   });
@@ -761,7 +997,7 @@ it("AD-BOARD-ACCESS: A role change keeps the open Board and named tasks without 
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | refreshed: true → refreshed: change.kind === "schedule-make"
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (latest.kind === "known" && latest.value.requestId === requestId) → if (latest.kind === "known" && latest.value.requestId === requestId && change.kind === "schedule-make")
 it("AD-SOURCERETURN: A completed adoption or webhook deletion stays done after the last reader leaves and returns.", async () => {
   const results = [];
   for (const family of ["hqAppSchedules", "hqAppWebhooks"] as const) {
@@ -810,28 +1046,41 @@ it("AD-SOURCERETURN: A completed adoption or webhook deletion stays done after t
   expect(results).toEqual(["done", "done"]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (unpriced.has(requestId)) { → if (unpriced.size < 0) {
-it("AD-PUT-ACCESS: A task accepted across a role change returns its id without its price", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (closed || asked !== access || task === null) return; → if (closed || task === null) return;
+it("AD-PUT-ACCESS: A task read after a Take across a role change does not put its price on the Board", async () => {
   const store = makeAccountStore(AtomRegistry.make());
-  const sent = Promise.withResolvers<void>();
+  const queued = task("a", "queued", 1);
+  const asked = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<HqAppTask>();
+  let read = () => Promise.resolve<HqAppTasksRead>({ tasks: [queued] });
   const sources = makeTaskSourceSettings({
     store,
-    makeId: () => "v5",
+    makeId: () => "take",
     api: hqOf({
-      putAppTask: () => {
-        sent.resolve();
+      appTasks: () => read(),
+      pressAppTask: async () => ({}),
+      appTask: () => {
+        asked.resolve();
         return answer.promise;
       },
     }),
   });
+  const board = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value.tasks : null;
+  };
+  const release = sources.demandApp("hqAppTasks", APP);
   try {
-    const put = sources.putTask(APP, "v3", { title: "v4", brief: "v6" });
-    await sent.promise;
+    await until(store, () => board() !== null);
+    read = () => new Promise(() => {});
+    await sources.takeTask(APP, "a", "mate", "words");
+    await asked.promise;
     sources.accessChanged();
-    answer.resolve({ ...task("v7", "queued", 1), spentUsd: 9 });
-    expect(await put).toMatchObject({ id: "v7", spentUsd: null });
+    answer.resolve({ ...task("a", "taken", 1), spentUsd: 9 });
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    expect(board()).toEqual([queued]);
   } finally {
+    release();
     sources.close();
     store.close();
   }

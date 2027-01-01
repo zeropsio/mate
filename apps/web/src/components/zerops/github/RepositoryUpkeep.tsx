@@ -5,7 +5,6 @@ import { OperationStopped } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
@@ -34,6 +33,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRepoStorage } from "~/zerops/useRepoStorage";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { stoppedWords } from "~/zerops/stoppedWords";
 import { GitMirrorDialog } from "../GitMirrorDialog";
@@ -118,6 +118,7 @@ export function RepositoryUpkeep({
   const entry = useHqAppDetail(appId).repos?.find((each) => each.name === repo);
   const git = useGitTargetOperations(appId);
   const session = useZeropsSessionOptional();
+  const connects = useOrgRight("structure");
   const { flows } = useCompactProjectFlows(useMemo(() => [appId], [appId]));
   const flow = flows.get(appId);
   const storage = useRepoStorage(appId, repo);
@@ -152,7 +153,7 @@ export function RepositoryUpkeep({
           apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
           writes: git.authority === null,
           authority: git.authority,
-          admin: viewerOffers(session).connectGithub,
+          admin: connects,
           dependencies: flow.environments
             .filter((each) => each.target.kind === "git")
             .map((each) => each.name),

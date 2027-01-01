@@ -701,7 +701,14 @@ export type MessagesTimelineRowBody =
    * A crew's run that reports here as a card of its own (`crewRunsIn`): at its task's chapter's
    * foot, else where it started; once a piece it worked lands, under what was said before that.
    */
-  | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere }
+  | {
+      kind: "crew-run";
+      id: string;
+      createdAt: string;
+      run: CrewRunHere;
+      /** Its task was taken again since (`crewCardTasks`): its card offers none of the task's presses. */
+      takenAgain?: true;
+    }
   /** A task the person put from here as written (`boardPutsHere`): its trace card, where it was put. */
   | {
       kind: "board-put";

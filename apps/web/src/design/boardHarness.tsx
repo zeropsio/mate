@@ -186,6 +186,24 @@ const MERGED = task({
   change: { repo: "shop", number: 48 },
   pullRequest: { number: 48, url: "https://github.com/fernhill/plant-shop/pull/48" },
 });
+/** In line while its organization has no key for the automated Mates: HQ's own words. */
+const NO_KEY = {
+  word: "no-key",
+  label: "Waits for a key",
+  line: "The automated Mates of this organization have no AI key. An Owner or Admin adds one in Settings.",
+  tone: "warning",
+  moving: false,
+  since: null,
+  seen: null,
+} as const;
+/** Taken by Rhea into Moss, which could not begin it. */
+const NOT_BEGUN = {
+  ...NO_KEY,
+  word: "not-begun",
+  label: "Not begun",
+  line: "Moss could not begin it: Claude Code’s login on this project no longer works. Sign in again.",
+  tone: "danger",
+} as const;
 const STOPPED = task({ state: "stopped", endedAt: ago(30), detail: "Mara stopped it." });
 /** Taken by Mara into Lark, the Mate whose conversation proposed it. */
 const TAKEN_HERE = task({
@@ -262,6 +280,8 @@ interface CardState {
   /** Before the Board holds it: its proposal as it stands. */
   readonly proposal?: TaskProposal;
   readonly editable?: boolean;
+  /** HQ answered its press with the task it made before. */
+  readonly already?: boolean;
   readonly record?: HqAppTask;
   readonly waiting?: boolean;
   /** Where its change stands in production, for a merged task. */
@@ -305,6 +325,31 @@ const CARDS: ReadonlyArray<CardState> = [
     }),
     proposal: "refused",
     editable: true,
+  },
+  {
+    id: "checking",
+    title: "The put's answer was lost: Mate asks what became of it",
+    state: boardAskState({
+      ...OPEN,
+      put: { kind: "working", verb: "task-put", checking: true },
+    }),
+    proposal: "putting",
+    editable: true,
+  },
+  {
+    id: "already",
+    title: "Another person put it first: what the reader changed stays, Open task beside",
+    state: boardAskState({ ...OPEN, state: "put", already: true, edited: true }),
+    already: true,
+    record: QUEUED,
+    editable: true,
+  },
+  {
+    id: "already-unchanged",
+    title: "Another person put it first, its words unchanged",
+    state: boardAskState({ ...OPEN, state: "put", already: true }),
+    already: true,
+    record: QUEUED,
   },
   {
     id: "for-waiting",
@@ -512,6 +557,18 @@ const CARDS: ReadonlyArray<CardState> = [
   },
   { id: "stopped", title: "Stopped", state: PUT, record: STOPPED },
   {
+    id: "no-key",
+    title: "In line, and HQ says what holds the queue",
+    state: PUT,
+    record: task({ position: 2, stands: NO_KEY }),
+  },
+  {
+    id: "not-begun",
+    title: "Taken by Rhea, and Moss could not begin it",
+    state: PUT,
+    record: task({ ...TAKEN, startedAt: null, stands: NOT_BEGUN }),
+  },
+  {
     id: "not-now",
     title: "Not now",
     state: boardAskState({ ...OPEN, state: "declined", by: "Mara", at: "15:04" }),
@@ -536,6 +593,7 @@ function Card({ card }: { readonly card: CardState }) {
   });
   const view = (head: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
+      already={card.already}
       brief={BRIEF}
       editable={card.editable === true}
       headed={card.head !== undefined && card.proposal === undefined}
@@ -592,7 +650,7 @@ function Card({ card }: { readonly card: CardState }) {
                     },
             }
       }
-      ready
+      ready={card.already !== true}
       requestId={`board-${card.id}`}
       state={card.state}
       title={card.taskTitle ?? TITLE}
@@ -692,6 +750,25 @@ const PLAN_LATER = [
   }),
 ];
 
+/** Stuck: one could not begin, one failed, one waits for a key. */
+const PLAN_STUCK = [
+  planTask("70", 0, {
+    state: "taken",
+    taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-moss" },
+    takenAt: ago(30),
+    stands: NOT_BEGUN,
+  }),
+  planTask("71", 1, {
+    state: "failed",
+    mate: WREN,
+    taker: POOL,
+    startedAt: ago(30),
+    endedAt: ago(20),
+    detail: "The payment provider refused every test payment.",
+  }),
+  planTask("72", 2, { position: 2, stands: NO_KEY }),
+];
+
 /** The plan's tasks as the card follows them, read from the whole Board as the card reads it. */
 function planRows(records: ReadonlyArray<HqAppTask>): ReadonlyArray<BoardRow> {
   const lanes = boardOf(records, NOW, {
@@ -708,6 +785,7 @@ function PlanCard({
   state,
   records,
   reading = false,
+  already = false,
 }: {
   readonly id: string;
   readonly state: AskState;
@@ -715,12 +793,15 @@ function PlanCard({
   readonly records?: ReadonlyArray<HqAppTask>;
   /** Put, its tasks not read yet (a reload): each stands as its row's shape. */
   readonly reading?: boolean;
+  /** HQ answered its press with the tasks it made before. */
+  readonly already?: boolean;
 }) {
   const rows = records === undefined ? null : planRows(records);
   return (
     <BoardPlanCardView
+      already={already}
       appName="Plant Shop"
-      editable={rows === null && !reading}
+      editable={already || (rows === null && !reading)}
       mateName="Lark"
       onBrief={nothing}
       onNotNow={nothing}
@@ -790,6 +871,24 @@ const PLAN_STATES = [
     ),
   },
   {
+    id: "plan-already",
+    title: "Another person put the plan first: what the reader changed stays",
+    view: (
+      <PlanCard
+        already
+        id="already"
+        records={PLAN_ON_BOARD}
+        state={boardPlanState({
+          ...OPEN,
+          state: "put",
+          already: true,
+          edited: true,
+          tasks: planRows(PLAN_ON_BOARD),
+        })}
+      />
+    ),
+  },
+  {
     id: "plan-reading",
     title: "On the Board after a reload, its tasks not read yet: each stands as its row's shape",
     view: (
@@ -809,6 +908,11 @@ const PLAN_STATES = [
     id: "plan-later",
     title: "Later: the first merged, the second taken by Rhea, the third held on it",
     view: <PlanCard id="later" records={PLAN_LATER} state={planPut(PLAN_LATER)} />,
+  },
+  {
+    id: "plan-stuck",
+    title: "Stuck: one could not begin, one failed, one waits for a key",
+    view: <PlanCard id="stuck" records={PLAN_STUCK} state={planPut(PLAN_STUCK)} />,
   },
 ];
 

@@ -1,5 +1,5 @@
 import { mateMessageNoticeHeading, type MateMessageItem } from "@t3tools/contracts";
-import { buildWords, previewBuildFailure } from "@t3tools/client-runtime/zerops";
+import { checkWords } from "@t3tools/client-runtime/zerops";
 import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -67,10 +67,10 @@ export function mateNoticeLook(
     const named = title ?? `#${about.number}`;
     // Before its build is read, what queued it (an Accept or a Rebuild) is
     // unknown: the line says only that it did not build.
-    const preview =
-      build?.state === "failed" && build.id === about.buildId
-        ? buildWords({ place: "preview", title: named, ...previewBuildFailure(build) }).line
-        : `"${named}" did not build on the Preview`;
+    const check = build?.id === about.buildId ? checkWords(build) : undefined;
+    const preview = check
+      ? `"${named}" · ${check.says.line}`
+      : `"${named}" did not build on the Preview`;
     const heading = about.failed.includes("github")
       ? `${preview} · GitHub's checks failed`
       : preview;

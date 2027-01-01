@@ -19,21 +19,35 @@ import type { ProjectionReads } from "../store.ts";
 
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { ChangePressIntent } from "./flowWrites.ts";
+import type { SavedProjectPress } from "./projectPress.ts";
+import type { SavedTaskPress } from "./hqTaskSources.ts";
 
-/** What a press acts on: one change, or an application's Production. */
-export type SavedPress = {
+export type SavedChangePress = {
   readonly requestId: string;
   readonly orgId: string;
   readonly sentAt: number;
-} & (
-  | {
-      readonly kind: ChangePressIntent["kind"];
-      readonly link: ChangeLink;
-      /** A Send back that carried the person's own words, which are never kept. */
-      readonly withNote?: true;
-    }
-  | { readonly kind: "release" | "roll-back"; readonly appId: string; readonly tag: string }
-);
+  readonly kind: ChangePressIntent["kind"];
+  readonly link: ChangeLink;
+  /** A Send back that carried the person's own words, which are never kept. */
+  readonly withNote?: true;
+};
+/** A release's or a roll back's press, which holds the application's Production. */
+export type SavedReleasePress = {
+  readonly requestId: string;
+  readonly orgId: string;
+  readonly sentAt: number;
+  readonly kind: "release" | "roll-back";
+  readonly appId: string;
+  readonly tag: string;
+};
+/** A press this browser keeps until HQ's answer to it is read: ids and marks, never the person's words. */
+export type SavedPress = SavedChangePress | SavedReleasePress | SavedTaskPress | SavedProjectPress;
+
+/** A refusal as HQ keeps it under a press's request id. */
+export interface KeptRefusal {
+  readonly code: string;
+  readonly reason?: string | undefined;
+}
 
 export type IntentOf<Kind extends keyof OperationIntents & string> = Extract<
   OperationIntent,
@@ -43,9 +57,14 @@ export type IntentOf<Kind extends keyof OperationIntents & string> = Extract<
 export interface OperationKind<Kind extends keyof OperationIntents & string> {
   readonly kind: Kind;
   readonly executor: Authority;
-  /** The owner admits this exact request again by request id or as a PUT of the same value. */
-  readonly replayByRequestId?: true;
+  /**
+   * The owner admits this exact request again by request id or as a PUT of the same value; a
+   * function says of which intents.
+   */
+  readonly replayByRequestId?: true | ((intent: IntentOf<Kind>) => boolean);
   keptPress?(intent: IntentOf<Kind>, requestId: string, sentAt: number): SavedPress | undefined;
+  /** HQ's kept refusal of such a press in this kind's own words; `undefined`: the general ones. */
+  pressRefusal?(press: SavedPress, answer: KeptRefusal): string | undefined;
   /** The owner's settlement leaves out what the press made: sent again under its id, it says it. */
   readonly answerByReplay?: true;
   /**
@@ -132,8 +151,9 @@ export type Settlement =
 export interface RegisteredOperationKind {
   readonly kind: string;
   readonly executor: Authority;
-  readonly replayByRequestId?: true;
+  readonly replayByRequestId?: true | ((intent: never) => boolean);
   keptPress?(intent: OperationIntent, requestId: string, sentAt: number): SavedPress | undefined;
+  pressRefusal?(press: SavedPress, answer: KeptRefusal): string | undefined;
   readonly answerByReplay?: true;
   readonly endsReflected?: true;
   readonly followsProcess?: true;

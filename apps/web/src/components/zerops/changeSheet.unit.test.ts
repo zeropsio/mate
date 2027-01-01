@@ -1,4 +1,13 @@
-import { CLASHES_WITH_MAIN } from "@t3tools/shared/hqChanges";
+import {
+  handOffers,
+  handDecline,
+  now,
+  withHandOffers,
+} from "@t3tools/shared/__fixtures__/changeOffers";
+import { waitingRowOf } from "../../zerops/waitingRow";
+import { mergeAskedOf } from "../../zerops/waiting.logic";
+import { HqNavigationAsk } from "@t3tools/shared/hqStream";
+
 import { actOnBasePress, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, versionHeads } from "@t3tools/client-runtime/zerops/draftLook";
 import {
@@ -8,7 +17,6 @@ import {
   readyNoteColleagueLiterals,
   standingLiterals as S,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { Schema } from "effect";
@@ -18,63 +26,12 @@ import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSh
 /** A sheet reader's clock in tests: the UTC hour and minute. */
 const TEST_CLOCK = (iso: string): string => iso.slice(11, 16);
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
-it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title and the strip's word are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | title: display.label, → title: display.line,
+it("MN520: The sheet and strip name each open standing with the same word.", () => {
   const L = { ...S, ...readyNoteColleagueLiterals };
   type Name = {
     [K in keyof typeof L]: (typeof L)[K] extends { readonly standing: unknown } ? K : never;
   }[keyof typeof L];
-  // One row per former phrase key: the HQ answer that carried it, its cell and the cell's word.
-  const cases: Partial<Record<Name, readonly [WorkCellId, string]>> = {
-    working: ["D1", "Building"],
-    acceptingBuilding: ["C1", "Checking"],
-    acceptingThenMerges: ["C2", "Checking · then it merges"],
-    acceptingOffline: ["C1", "Checking"],
-    acceptingUnavailable: ["C1", "Checking"],
-    rebuilding: ["C1", "Checking again on today’s merged code"],
-    failed: ["D6", "Check didn’t pass"],
-    ruleStopped: ["D7", "Automatic accept stopped"],
-    blockedBaseNotAccepted: ["D8", "Couldn’t prepare it"],
-    blockedBaseDropped: ["D8", "Couldn’t prepare it"],
-    blockedGitHubDisconnected: ["C13", "Can’t merge · GitHub disconnected"],
-    ready: ["D9", "Ready to accept"],
-    readyFirstVersion: ["D9", "Ready to accept"],
-    readyAfterFailure: ["D9", "Ready to accept"],
-    readyStopped: ["D9", "Ready to accept"],
-    readyCouldNotBuild: ["D9", "Ready to accept"],
-    newerWorkMerger: ["D10", "Waits for Wren"],
-    mergedInMate: ["M15", "Not live yet"],
-    mergedOnGitHub: ["M15", "Not live yet"],
-    mergedAsPartOf: ["M15", "Not live yet"],
-    droppedInMate: ["C12", "Dropped"],
-    droppedOnGitHub: ["C12", "Dropped"],
-    mergingClaimed: ["C11", "Merging"],
-    mergingUnknown: ["C11", "Merging"],
-    sendingPending: ["C7", "Sending to GitHub"],
-    sendingBehind: ["C7", "Sending to GitHub"],
-    sendingDiverged: ["C7", "Changed on GitHub"],
-    conflictAuthor: ["C8", "Clashes with the merged code"],
-    conflictWith: ["C8", "Clashes with #12"],
-    notMergedConflict: ["C9", "Didn’t merge"],
-    rebuildFailedAuthor: ["C10", "Doesn’t build on today’s merged code"],
-    baseDropped: ["C6c", "Base was dropped"],
-    baseFirst: ["C6c", "Waits for another work"],
-    mergeWaitsBase: ["C6c", "Waits for another work"],
-    githubWaitChecks: ["C6", "Waits for GitHub checks"],
-    mergeWaitsChecks: ["C6", "Waits for GitHub checks"],
-    githubWaitReview: ["C6b", "Waits for a GitHub review"],
-    mergeWaitsReview: ["C6b", "Waits for a GitHub review"],
-    mergeWaitsSetup: ["C6d", "Merges once the code it needs is merged"],
-    mergeWaitsSetupWith: ["C6d", "Merges once #12 is merged"],
-    notMergedAuthor: ["C9", "Didn’t merge"],
-    notMergedCheck: ["C9", "Didn’t merge"],
-    notMergedNoRight: ["C9", "Didn’t merge"],
-    notMergedTurnedOff: ["C9", "Didn’t merge"],
-    notMergedNotNow: ["C9", "Didn’t merge"],
-    notMergedUnknown: ["C9", "Didn’t merge"],
-    mergeableAuthor: ["C3", "Ready to merge"],
-    unknownDraft: ["unknown", "Draft"],
-  };
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const read = Schema.decodeUnknownSync(HqChange);
   const reader = { mateName: "Wren", userId: "dana", person: (id: string) => id };
@@ -104,33 +61,29 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
       parts: [],
       viewerId: reader.userId,
     });
-    const strip = workPhase(line!.step);
-    return {
-      cell: line?.step.cell,
-      sheet: sheet.title,
-      strip: strip.charAt(0).toUpperCase() + strip.slice(1),
-    };
-  };
-  for (const [name, [cell, title]] of Object.entries(cases) as [Name, [WorkCellId, string]][]) {
-    expect(titles(L[name]), name).toEqual({
-      cell,
-      sheet: title,
-      strip: cell === "unknown" ? "" : title,
-    });
-  }
-  expect(titles(S.rebuildFailedAcceptAgain, cutoverPreviewBuild)).toEqual({
-    cell: "C10-not-yet",
-    sheet: "Not on the Preview yet",
-    strip: "Not on the Preview yet",
-  });
-});
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | related?.mateProjectId === undefined || related.mateProjectId !== change.mateProjectId → related === undefined
+    return { sheet: sheet.title, strip: line!.step.word };
+  };
+  for (const [name, answer] of Object.entries(L)) {
+    if (["merged", "dropped"].includes(answer.standing.change?.kind ?? "")) continue;
+    const { sheet, strip } = titles(answer);
+    expect(sheet, name).toBe(strip);
+  }
+  expect(titles(S.rebuildFailedAcceptAgain, cutoverPreviewBuild).sheet).toBe(
+    "Not on the Preview yet",
+  );
+});
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | related(n)?.mateProjectId === change.mateProjectId → related(n) !== undefined
 it("MN-HELD-ONE: A Draft holding work it was not started from names that problem in its sheet's title, and offers Keep it as one Draft only where the held Draft is its own Mate's open change, which HQ alone combines; another Mate's gets Rebuild without and the reason; breaks: a person presses Keep it as one Draft and HQ refuses combine_not_own", () => {
   const { acceptedVersion: _a, versions: _v, ...record } = changeNoticeLiterals.accepted;
   const change = Schema.decodeUnknownSync(HqChange)({
     ...record,
     ...B.holdsOtherWork,
+    said: {
+      ...withHandOffers(B.holdsOtherWork).said,
+      now: { ...now, word: "holds-other-work" },
+      facts: { side: "draft", reason: "holds_other_work", related: B.layout.number },
+    },
     repos: record.repos,
   });
   const sheetOf = (mateProjectId: string) =>
@@ -147,7 +100,6 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
           ? { title: "Layout", authorUserId: "u-sam", mateProjectId }
           : undefined,
       viewerId: "dana",
-      writeRefused: true,
     });
   const own = sheetOf(change.mateProjectId);
   expect(own.title).toBe(`Contains #${B.layout.number} "Layout", not started from it`);
@@ -163,148 +115,79 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
   expect(other.basePresses.map(({ label }) => label)).toEqual(['Rebuild without "Layout"']);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | : [[clashWords, clashTurnLine].filter(Boolean).join(" ")]; → : [clashWords];
-it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and whose turn it is as HQ names it, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
-  const {
-    acceptedVersion: _accepted,
-    versions: _versions,
-    ...record
-  } = changeNoticeLiterals.accepted;
-  const notes = (
-    repos: ReadonlyArray<string>,
-    clashes: ReadonlyArray<string>,
-    next?: unknown,
-    notice?: string,
-  ) => {
-    const change = Schema.decodeUnknownSync(HqChange)({
-      ...record,
-      ...S.ready,
-      repos: repos.map((repo) => ({ ...record.repos[0], repo })),
-      ...(next === undefined ? {} : { next }),
-      standing: {
-        change: null,
-        draft: {
-          kind: "ready",
-          ...(notice === undefined ? {} : { notice }),
-          ...(clashes.length === 0
-            ? {}
-            : { note: CLASHES_WITH_MAIN, repo: clashes[0], repos: clashes }),
-        },
-      },
-    });
-    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
-      canViewBase: true,
-      conflictCount: 0,
-      mateName: "Wren",
-      nameOf: (id: string) => id,
-      now: Date.parse("2026-01-15T08:30:00Z"),
-      clock: TEST_CLOCK,
-      parts: [],
-      viewerId: "dana",
-    }).notes;
-  };
-  expect(notes(["api", "web"], ["api", "web"])).toEqual([
-    "It clashes with the merged code in api and web.",
-  ]);
-  expect(notes(["api", "web"], ["web"])).toEqual(["It clashes with the merged code in web."]);
-  expect(notes(["web"], ["web"])).toEqual(["It clashes with the merged code."]);
-  expect(notes(["api", "web"], [])).toEqual([]);
-  const mate = { who: "mate", move: "merge-main" };
-  expect(notes(["web"], ["web"], mate, "taken")).toEqual([
-    "It clashes with the merged code. Wren is bringing in the merged code.",
-  ]);
-  expect(notes(["web"], ["web"], { ...mate, waitsAnswer: true }, "taken")).toEqual([
-    "It clashes with the merged code. Wren waits for an answer.",
-  ]);
-  expect(notes(["web"], ["web"], mate, "waiting")).toEqual([
-    "It clashes with the merged code. Wren brings in the merged code once it picks this up.",
-  ]);
-  expect(notes(["web"], ["web"], { who: ["dana"], move: "review" })).toEqual([
-    "It clashes with the merged code. Review it.",
-  ]);
-  expect(notes(["web"], ["web"], { who: ["Omar"], move: "review" })).toEqual([
-    "It clashes with the merged code. Omar reviews it.",
-  ]);
+// witness: packages/client-runtime/src/zerops/changeWords.ts | (facts.repos?.length ?? 0) > 1 && `In ${repo}.` → false
+it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
+  const change = {
+    ...changeNoticeLiterals.accepted,
+    ...S.ready,
+    said: {
+      ...handOffers("accept", "send-back"),
+      now: { ...now, word: "clash-people" },
+      facts: { side: "draft", repos: ["api", "web"] },
+    },
+    next: { who: ["reader"], move: "review" },
+  } as const;
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: "Mate",
+    nameOf: () => undefined,
+    viewerId: "reader",
+    clock: TEST_CLOCK,
+    now: 0,
+    parts: [],
+  });
+  expect(verdict).toMatchObject({ title: "Clashes with merged code", body: "In api and web." });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | cell === "C8" ? copyStanding(change).clashes : draftClashes(change); → copyStanding(change).clashes;
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | if (beside) notes.push(beside.line); → void beside;
 it("MN-SHEETBOTH: A newer Draft over an accepted version that clashes says its own clash alone in its sheet, where it clashes and that its Mate has yet to pick it up, and nothing of a clash it settled; breaks: a person opens it and reads only Ready to accept, or that a Draft ready to land clashes", () => {
-  const notesOf = (draft: object) => {
-    const change = Schema.decodeUnknownSync(HqChange)({
-      ...changeNoticeLiterals.accepted,
-      repos: ["api", "web"].map((repo) => ({ ...changeNoticeLiterals.accepted.repos[0], repo })),
-      revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
-      next: { who: "mate", move: "merge-main" },
-      standing: {
-        change: { kind: "conflict", repo: "api", repos: ["api"], notice: "taken", mateAsked: true },
-        draft: { kind: "ready", ...draft },
-      },
-    });
-    const { body, notes } = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
-      canViewBase: true,
-      conflictCount: 0,
-      mateName: "Wren",
-      nameOf: (id: string) => id,
-      now: Date.parse("2026-01-15T08:30:00Z"),
-      clock: TEST_CLOCK,
-      parts: [],
-      viewerId: "dana",
-    });
-    return [body, ...notes];
+  const change = {
+    ...changeNoticeLiterals.accepted,
+    said: {
+      ...S.ready.said,
+      beside: { ...now, word: "clash-mate" },
+      besideFacts: { side: "change", repos: ["api"] },
+    },
   };
-  expect(
-    notesOf({ notice: "waiting", note: CLASHES_WITH_MAIN, repo: "web", repos: ["web"] }),
-  ).toEqual([
-    "",
-    "It clashes with the merged code in web. Wren brings in the merged code once it picks this up.",
-  ]);
-  expect(notesOf({})).toEqual([""]);
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: "Mate",
+    nameOf: () => undefined,
+    clock: TEST_CLOCK,
+    now: 0,
+    parts: [],
+  });
+  expect(verdict.body).toBe(S.ready.said.now.line);
+  expect(verdict.notes).toEqual(["Mate is fixing a clash. Then it’s checked again.", "In api."]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | change.work?.ask?.kind === "fix" → false
+// witness: packages/client-runtime/src/zerops/changeWords.ts | case "clash-asks": → case "other":
 it("MN-SHEETTURN: A clash of an accepted version says once in its sheet that its Mate brings main in, and beside the press that asks the Mate again it orders nothing else; breaks: its author reads Ask Wren to fix it and Review it as two different next steps", () => {
-  const body = (next: unknown, side: object, ask?: object) => {
-    const change = Schema.decodeUnknownSync(HqChange)({
+  for (const [word, line] of [
+    ["clash-asks", "Mate waits for an answer."],
+    ["clash-mate", "Then it’s checked again."],
+  ] as const) {
+    const change = {
       ...changeNoticeLiterals.accepted,
-      next,
-      ...(ask === undefined
-        ? {}
-        : {
-            work: {
-              key: "c:1",
-              title: "Dates",
-              state: "checked",
-              stands: null,
-              ask,
-              mine: true,
-              holder: null,
-              busy: [],
-              failed: [],
-            },
-          }),
-      standing: { draft: null, change: { kind: "conflict", repo: "web", repos: ["web"], ...side } },
-    });
-    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      said: { ...S.conflictAuthor.said, now: { ...now, word } },
+    };
+    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
       canViewBase: true,
       conflictCount: 0,
-      mateName: "Wren",
-      nameOf: (id: string) => id,
-      now: Date.parse("2026-01-15T08:30:00Z"),
+      mateName: "Mate",
+      nameOf: () => undefined,
       clock: TEST_CLOCK,
+      now: 0,
       parts: [],
-      viewerId: "dana",
-    }).body;
-  };
-  const mate = { who: "mate", move: "merge-main" };
-  expect(body(mate, { notice: "taken", mateAsked: true })).toBe(
-    "Wren is bringing in the merged code.",
-  );
-  const mine = { who: ["dana"], move: "review" };
-  expect(body(mine, {})).toBe("Review it.");
-  expect(body(mine, {}, { kind: "fix", since: "2026-01-15T08:00:00Z", mate: "m" })).toBe("");
+    });
+    expect(verdict.body).toBe(line);
+    expect(verdict.notes).not.toContain(line);
+  }
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | display.word !== "queued" → true
 it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's running check, while one waiting on its offline Mate also says why under it; breaks: the sheet repeats Checking and Putting it on the Preview beneath the check already running", () => {
   const {
     acceptedVersion: _accepted,
@@ -312,7 +195,11 @@ it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's r
     ...record
   } = changeNoticeLiterals.accepted;
   const read = Schema.decodeUnknownSync(HqChange);
-  const { reason: _reason, ...queuedBuild } = { ...cutoverPreviewBuild, origin: "accept" };
+  const {
+    reason: _reason,
+    version: _version,
+    ...queuedBuild
+  } = { ...cutoverPreviewBuild, origin: "accept" };
   const speaks = (
     answer: typeof S.acceptingBuilding | typeof S.acceptingOffline,
     state: string,
@@ -321,7 +208,16 @@ it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's r
       ...record,
       revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
       ...answer,
-      previewBuild: { ...queuedBuild, state },
+      previewBuild: {
+        ...queuedBuild,
+        state,
+        check: {
+          says: { ...now, word: answer === S.acceptingOffline ? "mate_offline" : "queued" },
+          reason: answer === S.acceptingOffline ? "queued" : "waiting",
+          done: null,
+          total: null,
+        },
+      },
     });
     return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
       canViewBase: true,
@@ -340,7 +236,7 @@ it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's r
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |   "S5", →   "S4",
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | receipt?.cell !== "setup-merged" → true
 it("MN-SETUP-MERGED: A merged setup change says Merged once, by the step that says when, and its sheet says nothing more under it; breaks: the sheet repeats Merged and Merged 4 minutes ago under the step that already says it merged", () => {
   const {
     acceptedVersion: _accepted,
@@ -368,10 +264,10 @@ it("MN-SETUP-MERGED: A merged setup change says Merged once, by the step that sa
   expect({
     cell: changeStandingLine(change, { ...reader, clock: TEST_CLOCK })?.step.cell,
     speaks: sheet.speaks,
-  }).toEqual({ cell: "S5", speaks: false });
+  }).toEqual({ cell: "setup-merged", speaks: false });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | if (cell === "M20") return sheet → if (cell === "M19") return sheet
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | receipt?.cell === "M20" → false
 it("MN-PUTLIVE-STOPPED: The sheet of a merged change whose Merge and put live stopped says why under its title; breaks: a person who asked to put it live opens the change and reads nothing but Merged", () => {
   const {
     acceptedVersion: _accepted,
@@ -402,14 +298,13 @@ it("MN-PUTLIVE-STOPPED: The sheet of a merged change whose Merge and put live st
     parts: [],
     viewerId: reader.userId,
   });
-  expect([sheet.cell, sheet.speaks, sheet.body]).toEqual([
-    "M20",
+  expect([sheet.speaks, sheet.body]).toEqual([
     true,
     "It didn’t go live by itself: its release waits for a person’s review.",
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
+// witness: packages/client-runtime/src/zerops/changeWords.ts | case "mergeable": → case "other":
 it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
   const { accepted } = changeNoticeLiterals;
   const version = accepted.acceptedVersion;
@@ -423,6 +318,14 @@ it("MN338: The sheet credits the selected version's recorded acceptor after a ha
     const change = read({
       ...accepted,
       ...(viewerId === "lee" ? S.mergeableAutomatedMate : S.mergeableReader),
+      said: {
+        ...S.mergeableReader.said,
+        now: { ...now, word: "mergeable", line: "Checked." },
+        facts: {
+          side: "change",
+          ...(acceptedVersion.acceptedBy && { by: acceptedVersion.acceptedBy }),
+        },
+      },
       authorUserId,
       acceptedVersion,
     });
@@ -442,13 +345,13 @@ it("MN338: The sheet credits the selected version's recorded acceptor after a ha
     );
   };
   const acceptedByLee = { ...version, acceptedBy: "lee" };
-  expect(verdict(null, "lee", acceptedByLee).body).toContain("You accepted this version");
-  expect(verdict(null, "sam", acceptedByLee).body).toContain("Lee accepted this version");
-  expect(verdict("dana", "dana", acceptedByLee).body).toContain("Lee accepted this version");
-  expect(verdict("dana", "dana", version).body).not.toContain("accepted this version");
+  expect(verdict(null, "lee", acceptedByLee).body).toContain("You accepted it");
+  expect(verdict(null, "sam", acceptedByLee).body).toContain("Lee accepted it");
+  expect(verdict("dana", "dana", acceptedByLee).body).toContain("Lee accepted it");
+  expect(verdict("dana", "dana", version).body).not.toContain("accepted");
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | cell === "C10-not-yet" && firstAccept !== undefined → false
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | facts.side === "draft" ? ("Draft" as const) : ("Change" as const) → look.draft ? ("Draft" as const) : ("Change" as const)
 it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const { base, number, title } = B.baseNotAccepted;
@@ -467,7 +370,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
   const rows = [
     {
       change: blocked,
-      cell: "D8",
+      word: "blocked",
       author: true,
       baseVisible: true,
       heading: "Draft",
@@ -477,7 +380,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: blockedReader,
-      cell: "D8",
+      word: "blocked",
       author: false,
       baseVisible: true,
       heading: "Draft",
@@ -487,7 +390,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: blockedReader,
-      cell: "D8",
+      word: "blocked",
       author: false,
       baseVisible: false,
       heading: "Draft",
@@ -497,7 +400,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...draft, ...S.blockedBaseDropped },
-      cell: "D8",
+      word: "blocked",
       author: true,
       baseVisible: true,
       heading: "Draft",
@@ -507,7 +410,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...record, number, title, base, ...S.baseDropped, acceptedVersion },
-      cell: "C6c",
+      word: "base-dropped",
       author: true,
       baseVisible: true,
       heading: "Change",
@@ -517,7 +420,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...cutover, ...S.rebuildFailedAcceptAgain },
-      cell: "C10-not-yet",
+      word: "never-checked",
       author: true,
       baseVisible: false,
       heading: "Draft",
@@ -527,7 +430,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...cutover, ...S.rebuildFailedReader },
-      cell: "C10-not-yet",
+      word: "never-checked",
       author: false,
       baseVisible: false,
       heading: "Change",
@@ -541,7 +444,24 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     const relatedChange = (number: number) =>
       row.baseVisible && number === B.layout.number ? B.layout : undefined;
     const look = changeReviewLook(row.change, undefined, row.author);
-    const sheet = changeSheetVerdict(row.change, look, {
+    const offered = withHandOffers(row.change);
+    const reason = row.work === undefined ? "base_not_accepted" : "base_dropped";
+    const side =
+      row.change.standing.draft || offered.said.may.some(({ act }) => act === "accept")
+        ? "draft"
+        : "change";
+    const said = {
+      ...offered.said,
+      now: {
+        ...offered.said.now,
+        word: row.word === "never-checked" ? "never-checked" : reason.replaceAll("_", "-"),
+      },
+      facts:
+        row.word === "never-checked"
+          ? { side }
+          : { side, reason, ...(row.baseVisible && { related: base.number }) },
+    };
+    const sheet = changeSheetVerdict({ ...offered, said }, look, {
       canViewBase: true,
       conflictCount: 0,
       mateName: "Wren",
@@ -552,9 +472,9 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
       relatedChange,
       viewerId: row.author ? "dana" : "sam",
     });
-    expect(sheet.cell).toBe(row.cell);
-    expect(sheet.kindLabel, row.cell).toBe(row.heading);
-    expect(sheet.body.match(/\b(?:draft|change)\b/u)?.[0], row.cell).toBe(row.work);
+    expect(sheet.reading?.now.word).toBe(said.now.word);
+    expect(sheet.kindLabel, row.word).toBe(row.heading);
+    if (!row.baseVisible) expect(sheet.body).not.toContain(`#${base.number}`);
     expect([
       ...sheet.basePresses.map(({ press }) => press.kind),
       ...sheet.writes.map(({ press }) => press),
@@ -587,9 +507,15 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
   const rows = [
     { answer: S.readyMergeFirst, first: "accept-merge", label: "Accept only" },
     { answer: S.readyAcceptFirst, first: "accept", label: "Accept" },
+    { answer: S.failed, first: "accept", label: "Check again" },
   ] as const;
   for (const { answer, first, label } of rows) {
-    const change = { ...draft, ...answer };
+    const offered = withHandOffers(answer);
+    const change = {
+      ...draft,
+      ...offered,
+      said: { ...offered.said, now: { ...offered.said.now, word: answer.said.now.word } },
+    };
     const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
       canViewBase: true,
       conflictCount: 0,
@@ -609,7 +535,7 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | return sheet({ body: "", notes: [PREVIEW_BUILD_MAY_FINISH] }); → return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | notes.push(PREVIEW_BUILD_MAY_FINISH); → notes.push("");
 it("MN-STOPNOTE: A stopped accept says in the sheet's notes, which its moment never hides, that a build already started may still finish; breaks: after Stop the sheet offers Accept again and holds back that the build goes on", () => {
   const change = { ...changeNoticeLiterals.accepted, ...S.readyStopped };
   const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, false), {
@@ -624,14 +550,14 @@ it("MN-STOPNOTE: A stopped accept says in the sheet's notes, which its moment ne
   expect(sheet.notes).toEqual(["A build already started may still finish."]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | draftSide?.kind === "ready" && draftSide.note === "could not build" → draftSide?.kind === "ready" && draftSide.note === "stopped"
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | notes.push(check.says.line); → notes.push("");
 it("MN-NOTCHECKED: The sheet of a Draft whose check could not be done gives HQ's reason, in words where HQ gives a code, also over an accepted version; breaks: a person accepts it again without knowing what did not answer", () => {
   const {
     acceptedVersion: _accepted,
     versions: _versions,
     ...draft
   } = changeNoticeLiterals.accepted;
-  const { reason: _reason, ...unsaid } = cutoverPreviewBuild;
+  const { reason: _reason, version: _v, check: _check, ...unsaid } = cutoverPreviewBuild;
   const notes = (reason: string | undefined, over: object = draft, standing: object = {}) => {
     const change = Schema.decodeUnknownSync(HqChange)({
       ...over,
@@ -641,7 +567,17 @@ it("MN-NOTCHECKED: The sheet of a Draft whose check could not be done gives HQ's
         ...unsaid,
         origin: "accept",
         state: "unavailable",
-        ...(reason === undefined ? {} : { reason }),
+        ...(reason === undefined
+          ? {}
+          : {
+              reason,
+              check: {
+                says: { ...now, word: "not_checked", line: "A Preview stage did not answer." },
+                reason,
+                total: null,
+                done: null,
+              },
+            }),
       },
     });
     return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
@@ -664,13 +600,13 @@ it("MN-NOTCHECKED: The sheet of a Draft whose check could not be done gives HQ's
   ).toEqual(["Wren stopped reporting."]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |     writes, →     writes: watching ? [] : writes,
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const offered = changeButtons(change, look, context); → const offered = changeButtons({ ...change, ...(watching && { said: { ...change.said!, may: [] } }) }, look, context);
 it("MN244: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
   for (const [answer, expected] of [
     [S.mergeableOtherMerger, ["merge", "drop"]],
     [S.mergeableReader, []],
   ] as const) {
-    const change = { ...changeNoticeLiterals.accepted, ...answer };
+    const change = { ...changeNoticeLiterals.accepted, ...withHandOffers(answer) };
     const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, false), {
       canViewBase: false,
       conflictCount: 0,
@@ -683,4 +619,32 @@ it("MN244: A watcher gets the change presses HQ offers even when they cannot wri
     });
     expect(sheet.writes.map(({ press }) => press)).toEqual(expected);
   }
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | decline: item.ask.decline → decline: undefined
+it("MN-DECLINE: Two recipients each decline only the ask they saw in Needs you.", () => {
+  const rows = ["first", "second", "again"].map((basis) =>
+    mergeAskedOf(
+      waitingRowOf(
+        {
+          kind: "work",
+          appId: "app",
+          sourceKey: "c:2",
+          projectId: null,
+          ask: Schema.decodeUnknownSync(HqNavigationAsk)(handDecline(basis)),
+          by: { called: "A", avatarUrl: null },
+        },
+        {
+          mates: new Map(),
+          crews: new Map(),
+          sharedAccounts: new Set(),
+          appNames: new Map(),
+          faceOf: () => {
+            throw new Error("Missing Mate");
+          },
+        },
+      ),
+    ),
+  );
+  expect(rows.map((row) => row?.decline?.basis)).toEqual(["first", "second", "again"]);
 });

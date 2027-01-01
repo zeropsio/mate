@@ -12,6 +12,7 @@
  * This is the seam the surfaces call; the review's provider answers it.
  * Outside a provider (a harness, a test) opening a review does nothing.
  */
+import type { ChangeSheetWrite } from "@t3tools/client-runtime/data/changeSheet";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, useContext } from "react";
 
@@ -69,7 +70,7 @@ export interface OpenReviewOptions {
   readonly version?: number | undefined;
   readonly openFold?: "versions" | "what-changed" | undefined;
   /** The change review opens on its Drop's confirmation (a work card's Drop). */
-  readonly confirmDrop?: true | undefined;
+  readonly confirmDrop?: ChangeSheetWrite | undefined;
   /** The change review opens on the list of whom to ask for its merge (a row's Ask for a merge). */
   readonly asksMerge?: true | undefined;
   /**

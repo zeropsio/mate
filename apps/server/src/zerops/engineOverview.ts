@@ -39,6 +39,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { CREW_LANE_BRANCH_PREFIX } from "@t3tools/shared/crewBranches";
 import { firstLineWords, messagePreviewText } from "@t3tools/shared/messagePreview";
 import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
@@ -50,6 +51,8 @@ import {
   brokeOffLine,
   conversationRowOf,
   NO_PROPOSALS,
+  type ProposalCard,
+  type ProposalCards,
   pauseOf,
   rowStateOf,
   type ConversationView,
@@ -65,6 +68,7 @@ import {
   type ViewRun,
   waitedOn,
 } from "../engine/MateEngine.ts";
+import type { McpSetUpNow } from "./mcp/mcpSetUp.ts";
 import type {
   InventoryBinding,
   InventoryCrewCopy,
@@ -354,6 +358,8 @@ export interface EngineChat {
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
   /** The schedules it proposes on cards nobody set aside, where the attention read them. */
   readonly schedules?: ReadonlyArray<ScheduleProposal>;
+  /** The changes it proposes on cards a person decides; absent until the attention read them. */
+  readonly proposals?: ReadonlyArray<ProposalCard["ask"]>;
   /** The provider that refused the organization's key in its last ended run, also while the next one runs. Dated by when
    * that run began, as it worked on the key of then. */
   readonly refusedKey?: MateAttentionRefusedKey;
@@ -536,7 +542,11 @@ const standingRelease = (
  * The attention's reads over the engine: its conversations as one project's chats, each read
  * again when its record moves; its cards to send and the schedules it proposes from where they were last read, never whole again.
  */
-export const engineAttentionReads = (engine: MateEngineService) => {
+export const engineAttentionReads = (
+  engine: MateEngineService,
+  mcp?: SubscriptionRef.SubscriptionRef<McpSetUpNow>,
+) => {
+  const proposing = new Map<ConversationId, ProposalCards>();
   const read = new Map<ConversationId, SendCards>();
   const proposed = new Map<ConversationId, ScheduleProposals>();
   const stood = new Map<ConversationId, ReleaseAsk>();
@@ -572,11 +582,23 @@ export const engineAttentionReads = (engine: MateEngineService) => {
       read.set(id, { cards: sends, ...(release === undefined ? {} : { release }), upTo });
       const proposals = yield* engine.scheduleAsks(id, proposed.get(id) ?? NO_PROPOSALS);
       proposed.set(id, proposals);
+      const cardsNow = yield* engine.proposalCards(id, proposing.get(id));
+      if (cardsNow !== undefined) proposing.set(id, cardsNow);
+      const setUp = mcp === undefined ? undefined : yield* SubscriptionRef.get(mcp);
       return {
         ...chat,
         ...(sends.length === 0 ? {} : { sends }),
         ...(listed === undefined ? {} : { release: listed }),
         ...(proposals.open.length === 0 ? {} : { schedules: proposals.open }),
+        ...(cardsNow === undefined
+          ? {}
+          : {
+              proposals: [...cardsNow.cards.values()].flatMap(({ ask, server }) =>
+                server !== undefined && (setUp?.servers.has(server) || setUp?.added.has(ask.id))
+                  ? []
+                  : [ask],
+              ),
+            }),
       };
     });
   };
@@ -594,9 +616,23 @@ export const engineAttentionReads = (engine: MateEngineService) => {
           ? Effect.succeed(Option.none<EngineChat>())
           : Effect.map(chatOf(view), Option.some),
       ),
-    domainEvents: Stream.map(engine.changes, (conversation) => ({
-      aggregateKind: "thread" as const,
-      aggregateId: ThreadId.make(conversation),
-    })),
+    domainEvents: Stream.map(
+      mcp === undefined
+        ? engine.changes
+        : Stream.merge(
+            engine.changes,
+            Stream.flatMap(SubscriptionRef.changes(mcp), () =>
+              Stream.fromIterable(
+                [...proposing].flatMap(([id, held]) =>
+                  [...held.cards.values()].some(({ server }) => server !== undefined) ? [id] : [],
+                ),
+              ),
+            ),
+          ),
+      (conversation) => ({
+        aggregateKind: "thread" as const,
+        aggregateId: ThreadId.make(conversation),
+      }),
+    ),
   };
 };

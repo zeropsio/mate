@@ -4,7 +4,7 @@
  * the task's lifecycle card with the crew as its worker (`CrewRunChangeCard`), the lead's plan
  * with Accept and a question's answer on it, and what a Needs you row of the crew's lands on (`crewRunCardId`).
  * It is the task's one card there (`crewCardTasks`): its chapter's heading draws nothing, so the
- * card carries the task's press and ways (`TaskHeadWays`).
+ * card carries the task's press and ways (`TaskHeadWays`), unless the task was taken again since.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { use, useRef } from "react";
@@ -39,7 +39,7 @@ export function CrewRunRow({
 
 function CrewRunHere({
   conversation,
-  row: { id, run },
+  row: { id, run, takenAgain },
   threadRef,
 }: {
   readonly conversation: string;
@@ -81,7 +81,7 @@ function CrewRunHere({
   return (
     <div className={TEXT_EDGE_OUT} ref={cardRef}>
       <SightedCard cardId={crewRunCardId(run.runId)}>
-        {task?.source == null ? (
+        {task?.source == null || takenAgain === true ? (
           drawn(undefined)
         ) : (
           <TaskHeadWays
@@ -89,6 +89,7 @@ function CrewRunHere({
             environmentId={environmentId}
             task={task.source}
             taskId={task.taskId}
+            take={run.take}
           >
             {drawn}
           </TaskHeadWays>

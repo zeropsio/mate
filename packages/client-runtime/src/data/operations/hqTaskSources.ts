@@ -20,6 +20,8 @@ import type {
   HqTakeTaskRequest,
 } from "@t3tools/shared/hqIntake";
 import type { TaskSourceSetting } from "../families/hqTaskSources.ts";
+import * as Schema from "effect/Schema";
+import { boardRefusal } from "./boardRefusal.ts";
 import type { OperationKind } from "./kind.ts";
 
 /** A write, by what it changes; the setting it is read back in is `taskSourceWriteSetting`'s. */
@@ -54,7 +56,7 @@ export type TaskSourceWrite =
   | { readonly kind: "task-stop"; readonly taskId: string }
   /**
    * A person's Put on board from a conversation, pressed on `card` (a board ask's request id, or
-   * the composer's): HQ's answer, the task queued, goes back to the card (`putTask`). A New task's
+   * the composer's): HQ's answer, the task the card stands for, goes back to the card (`putTask`). A New task's
    * `pictures` are kept first, in order, each written into the brief where its label stands
    * (`briefWithPictures`); one that is not kept puts nothing.
    */
@@ -75,7 +77,12 @@ export type TaskSourceWrite =
       readonly request: Omit<HqPlanTasksRequest, "requestId">;
     }
   /** One of a held task's needs dropped by its putter or an owner or admin. */
-  | { readonly kind: "task-need-drop"; readonly taskId: string; readonly neededId: string }
+  | {
+      readonly kind: "task-need-drop";
+      readonly taskId: string;
+      readonly neededId: string;
+      readonly wordsMark?: string | undefined;
+    }
   /** A person's put's title or brief changed by its putter or an owner or admin. */
   | { readonly kind: "task-edit"; readonly taskId: string; readonly request: HqEditTaskRequest }
   /**
@@ -87,11 +94,12 @@ export type TaskSourceWrite =
       readonly taskId: string;
       readonly mateProjectId: string;
       readonly crew?: HqTakeTaskRequest["crew"];
+      readonly wordsMark?: string | undefined;
     }
-  /** A taken task given back to the queue. */
-  | { readonly kind: "task-release"; readonly taskId: string }
+  /** A taken task given back to the queue; `basis`: HQ's mark of the hold read (`HqAppTask.basis`). */
+  | { readonly kind: "task-release"; readonly taskId: string; readonly basis?: string | undefined }
   /** A taken task marked done by its taker. */
-  | { readonly kind: "task-done"; readonly taskId: string }
+  | { readonly kind: "task-done"; readonly taskId: string; readonly basis?: string | undefined }
   /**
    * A task held for approval accepted by an Owner or Admin (HQ's `approve` ask): it is queued.
    * `wordsMark`: HQ's mark of the words the person read (`HqAppTask.wordsMark`).
@@ -102,14 +110,20 @@ export type TaskSourceWrite =
       readonly wordsMark?: string | undefined;
     }
   /** A task held for approval dismissed by an Owner or Admin: it ends stopped. */
-  | { readonly kind: "task-dismiss"; readonly taskId: string }
+  | {
+      readonly kind: "task-dismiss";
+      readonly taskId: string;
+      readonly wordsMark?: string | undefined;
+    }
   /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */
-  | { readonly kind: "task-retry"; readonly taskId: string }
+  | { readonly kind: "task-retry"; readonly taskId: string; readonly basis?: string | undefined }
   /** The reader's answer to an open task question HQ addresses to them (an `answer` in `asks`). */
   | {
       readonly kind: "task-message";
       readonly taskId: string;
       readonly askedAt: string;
+      /** HQ's mark of the question the reader saw (`HqAppTask.basis`). */
+      readonly basis?: string | undefined;
       readonly text: string;
     }
   /** HQ's manifest for the app goes to the screen that asked, never into the record. */
@@ -186,9 +200,90 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
   }
 }
 
+/** The request id of a press this browser keeps. */
+export const pressRequestId = Schema.String.check(
+  Schema.isPattern(/^[^\0]{1,256}$/u),
+  Schema.makeFilter((id) => id.isWellFormed() && id !== "." && id !== ".."),
+);
+const mark = Schema.NonEmptyString;
+const keptWrite = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("task-take"),
+    taskId: mark,
+    mateProjectId: mark,
+    wordsMark: mark,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["task-approve", "task-dismiss"]),
+    taskId: mark,
+    wordsMark: mark,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["task-release", "task-done", "task-retry"]),
+    taskId: mark,
+    basis: mark,
+  }),
+]);
+/** A numbered press on a task as this browser keeps it: what it acts on and saw, never a crew's words. */
+export type KeptTaskWrite = typeof keptWrite.Type;
+export const savedTaskPress = Schema.Struct({
+  requestId: pressRequestId,
+  orgId: mark,
+  kind: Schema.Literal("task-source"),
+  appId: mark,
+  write: keptWrite,
+  sentAt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export type SavedTaskPress = typeof savedTaskPress.Type;
+
+/** The writes HQ answers once under their request id: each says back a mark of the task as read. */
+export type TaskPressWrite = Extract<TaskSourceWrite, { readonly kind: KeptTaskWrite["kind"] }>;
+export const isTaskPress = (write: TaskSourceWrite): write is TaskPressWrite =>
+  write.kind === "task-take" ||
+  write.kind === "task-release" ||
+  write.kind === "task-done" ||
+  write.kind === "task-retry" ||
+  write.kind === "task-approve" ||
+  write.kind === "task-dismiss";
+
+/** The other writes HQ answers once under their request id: a lost answer is asked for by sending again. */
+const REPLAYED: ReadonlySet<TaskSourceWrite["kind"]> = new Set([
+  "task-put",
+  "task-plan",
+  "task-need-drop",
+  "task-edit",
+  "task-message",
+  "webhook-make",
+  "schedule-make",
+]);
+export const isReplayedWrite = (write: TaskSourceWrite): boolean => REPLAYED.has(write.kind);
+
+/** What this browser keeps of a press; `undefined` for one that names no mark, which is never sent. */
+export function keptTaskWrite(write: TaskSourceWrite): KeptTaskWrite | undefined {
+  if (!isTaskPress(write)) return undefined;
+  const { kind, taskId } = write;
+  if (kind === "task-take" || kind === "task-approve" || kind === "task-dismiss") {
+    const { wordsMark } = write;
+    if (!wordsMark) return undefined;
+    return kind === "task-take"
+      ? { kind, taskId, mateProjectId: write.mateProjectId, wordsMark }
+      : { kind, taskId, wordsMark };
+  }
+  return write.basis ? { kind, taskId, basis: write.basis } : undefined;
+}
+
 const taskSource: OperationKind<"task-source"> = {
   kind: "task-source",
   executor: "hq",
+  replayByRequestId: ({ write }) => isReplayedWrite(write),
+  keptPress: ({ orgId, appId, write }, requestId, sentAt) => {
+    const kept = keptTaskWrite(write);
+    return kept === undefined || appId === null
+      ? undefined
+      : { requestId, orgId, kind: "task-source", appId, write: kept, sentAt };
+  },
+  pressRefusal: (press, answer) =>
+    press.kind === "task-source" ? boardRefusal(answer, press.write.kind) : undefined,
   reflected: (_read, _intent, receipt) => receipt.outcome.kind === "succeeded",
 };
 

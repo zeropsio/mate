@@ -1,5 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import { ConversationId, runId } from "@t3tools/contracts";
+import {
+  OPENCODE_KEY_PROVIDERS,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 
 import type { ConversationView, ViewRun } from "../engine/MateEngine.ts";
 import { taskReportOf, TASKS_CONVERSATION_ID } from "./ZeropsTasks.ts";
@@ -57,4 +61,21 @@ it("RH-REASKEDTASK: A task whose run crashed under its question waits with that 
     question: "Which database?",
   });
   expect(report([])).toMatchObject({ state: "failed" });
+});
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | openCodeKeyRefused(end.reason)?.whose === "organization" → false
+it("RH-KEYREFUSED: A task whose run ended on the organization's refused key says so; breaks: whoever reads the task learns only that the agent could not finish, and tries it again on the same key", () => {
+  const nebius = OPENCODE_KEY_PROVIDERS[0]!;
+  const failed = (reason: string) =>
+    taskReportOf(
+      "task-1",
+      view({ lastEnded: { ...limited, end: { kind: "failed", reason } } as ViewRun }),
+    );
+  expect(failed(openCodeKeyRefusedWords(nebius, true))).toMatchObject({
+    state: "failed",
+    detail: "The organization's API key was refused.",
+  });
+  expect(failed("connect ECONNREFUSED 10.0.0.1")).toMatchObject({
+    detail: "The agent could not finish the run.",
+  });
 });

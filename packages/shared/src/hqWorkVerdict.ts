@@ -1,3 +1,4 @@
+import { Decline, GITHUB_REPAIR_MOVES } from "./hqChangeSaid.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -11,15 +12,7 @@ export const HqWorkState = Schema.Literals([
 ]);
 export type HqWorkState = typeof HqWorkState.Type;
 
-export const GITHUB_REPAIR_MOVES = [
-  "reconnect",
-  "disconnect",
-  "unarchive",
-  "install",
-  "accept-installation",
-  "resume-installation",
-  "check",
-] as const;
+export { GITHUB_REPAIR_MOVES };
 
 export const HqWorkAskKind = Schema.Literals([
   "fix",
@@ -41,7 +34,11 @@ export const HqWorkAskKind = Schema.Literals([
   // Merged work somebody asked the reader to put live: the reader may release, they may not.
   "release",
 ]);
-export const HqWorkAsk = Schema.Struct({ kind: HqWorkAskKind, since: Schema.String });
+export const HqWorkAsk = Schema.Struct({
+  kind: HqWorkAskKind,
+  since: Schema.String,
+  decline: Schema.optionalKey(Decline),
+});
 export type HqWorkAsk = typeof HqWorkAsk.Type;
 /**
  * A Work ask as a row or verdict carries it: one of a kind this build does not know reads as none,

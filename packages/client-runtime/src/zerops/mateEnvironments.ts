@@ -49,7 +49,7 @@ export const PROJECT_GOING_STATUSES: ReadonlySet<ProjectStatus> = new Set(["DELE
 /**
  * Whether a project's *Delete* is offered, on the menu and the projects page alike: a project with
  * no Mate in it (its Mates deleted, or a stage or a production alone), to whoever writes the
- * structure (`delete_app`).
+ * structure (HQ's `app_deletion` answer).
  */
 export function projectDeleteOffered(input: {
   readonly withoutMate: boolean;

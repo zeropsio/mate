@@ -5,7 +5,7 @@ import { useReleaseFinding } from "~/zerops/useReleaseWayOut";
  * HQ's steps of the one on its way. Its action opens the release review. HQ keeps the person's
  * decision by proposal id (`proposalRecord.ts`).
  */
-import { projectOperator } from "@t3tools/client-runtime/data";
+import { mateOperator } from "@t3tools/client-runtime/data";
 import {
   productionPlace,
   type ProductionPlace,
@@ -61,7 +61,7 @@ function useAskDecision(proposal: ZeropsProposal, environmentId: EnvironmentId) 
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const proposer = useKnownMate(environmentId);
-  const operatesHome = useProjection(projectOperator, home ?? null, UNDECIDED);
+  const operatesHome = useProjection(mateOperator, home ?? null, UNDECIDED);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const { decision, record } = handle;
   /** Records the person's decision at HQ: false, saying why, where HQ did not keep it. */

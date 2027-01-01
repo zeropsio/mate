@@ -238,7 +238,10 @@ export type HqDiscordView = typeof HqDiscordView.Type;
  * `{title, body?, url?, author?, dedupeKey?}`, headers `X-Mate-Timestamp: <Unix seconds>` and
  * `X-Mate-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>">`; it becomes a task.
  */
-export const HqWebhookRequest = Schema.Struct({ name: TrimmedNonEmptyString });
+export const HqWebhookRequest = Schema.Struct({
+  requestId: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+});
 export type HqWebhookRequest = typeof HqWebhookRequest.Type;
 
 export const HqWebhookView = Schema.Struct({
@@ -446,6 +449,24 @@ export const HqTaskLane = Schema.Literals([
 ]);
 export type HqTaskLane = typeof HqTaskLane.Type;
 
+/**
+ * What a task a webhook or a schedule made waits for, since when and of whom HQ asks it, by role:
+ * whoever may put a task on the application can give it, asked or not. No `askedOf`: of nobody.
+ */
+export const HqTaskResponse = Schema.Struct({
+  kind: Schema.Literals(["answer", "retry"]),
+  askedOf: Schema.optionalKey(Schema.String),
+  /** The person asked, where that is the schedule's maker. */
+  maker: Schema.optionalKey(Schema.String),
+  since: Schema.String,
+});
+export type HqTaskResponse = typeof HqTaskResponse.Type;
+
+/** A response of a kind this client does not know reads as none. */
+const KnownTaskResponse = Schema.Union([HqTaskResponse, Schema.Undefined]).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(undefined)),
+);
+
 /** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
   work: HqWorkVerdict,
@@ -536,6 +557,8 @@ export const HqAppTask = Schema.Struct({
    * words the person read.
    */
   wordsMark: Schema.optionalKey(Schema.String),
+  /** HQ's mark of the hold or attempt an ended write acts on: Release, Mark done and Try again say it back. */
+  basis: Schema.optionalKey(Schema.String),
   /** Who has it; `null`: nobody (queued, or ended). */
   taker: Schema.optionalKey(Schema.NullOr(HqTaskTaker)),
   /** When a person took it, while `taken` (ISO). */
@@ -559,8 +582,20 @@ export const HqAppTask = Schema.Struct({
    * person took.
    */
   result: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /**
+   * What is repaired before a Try again on it can succeed: the key its automated Mate works with,
+   * or a limit of Settings › Automation. Absent once it is, and on a task that did not fail.
+   */
+  repair: Schema.optionalKey(openLiterals(["key", "limit"])),
   /** That its Mate refused the latest message a person sent it, in HQ's words. Absent: it did not. */
   messageRefusal: Schema.optionalKey(Schema.String),
+  /** That message: who sent it where HQ knows a name, and its words to whom HQ shows them. */
+  refusedMessage: Schema.optionalKey(
+    Schema.Struct({
+      text: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      author: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+  ),
   /**
    * Its Mate's latest word on the crew run for it (`HqTaskProgress`), kept while a person has it
    * taken and after it ended; `null` for a task nobody took or whose Mate told none.
@@ -577,6 +612,7 @@ export const HqAppTask = Schema.Struct({
    * a hand to another Mate); `null` where no person did (mate-hq `spec/automation.md`, Stopped by).
    */
   stoppedBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  response: Schema.optionalKey(KnownTaskResponse),
   /** While `stopped`: the task put in its place, where one replaced it; `null`: none. */
   stoppedFor: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ kind: Schema.String, task: Schema.String })),
@@ -628,6 +664,13 @@ const storedState = (task: HqAppTask): string => {
   return task.state === "review" ? "done" : task.state;
 };
 
+/** The words by which HQ says that a failed task's Try again waits: for its Mate, or for the month's budget. */
+const RETRY_WAITS: ReadonlySet<string> = new Set(["retry-asked", "month-spent"]);
+
+/** Whether the task failed and a Try again of it has not begun. */
+export const waitsToRetry = (task: Pick<HqAppTask, "state" | "stands">): boolean =>
+  task.state === "failed" && task.stands !== undefined && RETRY_WAITS.has(task.stands.word);
+
 /**
  * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
  * its putter, its taker.
@@ -646,13 +689,9 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => {
     protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
     taker: task.taker ?? null,
     forMate: task.forMate ?? null,
+    retrying: waitsToRetry(task),
   };
 };
-
-const QUEUE_REASONS: ReadonlySet<string> = new Set(["no-key", "month-spent", "mate-busy"]);
-
-export const queuedSays = ({ stands }: Pick<HqAppTask, "stands">): Says | undefined =>
-  stands !== undefined && QUEUE_REASONS.has(stands.word) ? stands : undefined;
 
 /** The words by which HQ says that a take has not begun. */
 const NOT_BEGUN: ReadonlySet<string> = new Set(["mate-old", "not-begun", "up-next", "not-heard"]);
@@ -661,20 +700,38 @@ const NOT_BEGUN: ReadonlySet<string> = new Set(["mate-old", "not-begun", "up-nex
 export const saysNotBegun = (stands: Says | undefined): boolean =>
   stands !== undefined && NOT_BEGUN.has(stands.word);
 
+type TaskBegun = Pick<HqAppTask, "state" | "startedAt" | "stands"> &
+  Partial<Pick<HqAppTask, "change" | "changes">>;
+
 /**
  * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent
  * (`startedAt` `null`), so it waits behind the turn under way, next on its Mate. A crew's run tells
  * HQ the start before its first word of progress, so a task a crew works is started too. HQ answers
  * a Mate that says no start as started from its take, and there `stands` says that it has not begun.
- * The one answer every surface says Up next by.
+ * A change of the task proves its work began. The one answer every surface says Up next by.
  */
-export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt" | "stands">): boolean =>
-  task.state === "taken" && (task.startedAt === null || saysNotBegun(task.stands));
+export const nextOnItsMate = (task: TaskBegun): boolean =>
+  task.state === "taken" &&
+  task.change == null &&
+  (task.changes ?? []).length === 0 &&
+  (task.startedAt === null || saysNotBegun(task.stands));
 
-/** HQ's words for a taken task that has not begun, for a surface to draw; `undefined` once it has. */
-export const notBegunSays = (
-  task: Pick<HqAppTask, "state" | "startedAt" | "stands">,
-): Says | undefined => (nextOnItsMate(task) ? task.stands : undefined);
+/** The states before any Mate has a task: every word of HQ's holds there. */
+const BEFORE_A_MATE: ReadonlySet<HqAppTask["state"]> = new Set([
+  "approval",
+  "held",
+  "queued",
+  "assigned",
+]);
+
+/**
+ * HQ's words of where a task stands, for a surface to say as they came; `undefined` where it gave
+ * none, or where they say not begun of a task that has begun.
+ */
+export const taskSays = (task: TaskBegun): Says | undefined =>
+  saysNotBegun(task.stands) && !BEFORE_A_MATE.has(task.state) && !nextOnItsMate(task)
+    ? undefined
+    : task.stands;
 
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;
@@ -690,7 +747,8 @@ export const BOARD_MESSAGE_MAX = 8_000;
  * `POST /api/apps/:appId/tasks` (a signed-in person): a person's **Put on board** — the title and
  * the brief, and where they put it from: one of their conversations, its Mate and conversation in
  * the application (`from`), or the Board itself (no `from`: **New task**, source `board`). HQ
- * answers `201` {@link HqTaskAnswer}, the task queued at once.
+ * answers {@link HqTaskPut}, the task queued at once. Each press goes with its own `pressId`, whose
+ * first answer HQ keeps.
  */
 export const HqPutTaskRequest = Schema.Struct({
   title: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX)),
@@ -809,8 +867,8 @@ export type HqPlanTask = typeof HqPlanTask.Type;
  * `POST /api/apps/:appId/tasks/plan` (a signed-in person): a plan put on the Board in one write,
  * all or nothing — its tasks, in order, from one of the person's conversations (`from`; absent, put
  * on the Board itself, as a New task is), under the card's
- * request id (`boardPutRequestId`), so a repeat answers the same tasks. HQ answers `201`
- * {@link HqPlanAnswer} (`200` for a repeat); it refuses a cycle (`invalid/plan_cycle`), a need on
+ * request id (`boardPutRequestId`), so a repeat answers the same tasks, and each press with its own
+ * `pressId`. HQ answers {@link HqPlanPut}; it refuses a cycle (`invalid/plan_cycle`), a need on
  * no key of the plan nor a task of the application (`invalid/plan_key`), one on another
  * application's task (`forbidden/need_other_app`) and more than {@link BOARD_PLAN_MAX} tasks
  * (`invalid/too_many`).
@@ -822,12 +880,23 @@ export const HqPlanTasksRequest = Schema.Struct({
 });
 export type HqPlanTasksRequest = typeof HqPlanTasksRequest.Type;
 
-/** A plan's tasks as HQ put them, in the plan's order. */
-export const HqPlanAnswer = Schema.Struct({ tasks: Schema.Array(HqAppTask) });
-export type HqPlanAnswer = typeof HqPlanAnswer.Type;
+/**
+ * The task a put's card stands for. `made: false`: the card made it before, and this press's words
+ * changed nothing.
+ */
+export const HqTaskPut = Schema.Struct({
+  did: Schema.Struct({ taskId: Schema.String, made: Schema.Boolean }),
+});
+export type HqTaskPut = typeof HqTaskPut.Type.did;
+/** The tasks a plan's card stands for, in the plan's order; `made` as {@link HqTaskPut} says it. */
+export const HqPlanPut = Schema.Struct({
+  did: Schema.Struct({ taskIds: Schema.Array(Schema.String), made: Schema.Boolean }),
+});
+export type HqPlanPut = typeof HqPlanPut.Type.did;
 
 /**
- * `POST /api/apps/:appId/tasks/:taskId/take` `{mateProjectId, crew?}`: a queued task taken for one of
+ * `{mateProjectId, crew?}`, a put's `take` and what a numbered Take names beside its request
+ * ({@link HqTaskPressRequests}): a queued task taken for one of
  * the person's own Mates in the application; `taken`, its taker that person and Mate. `crew`: a
  * crew of that Mate starts on it, which HQ keeps with the take and hands the Mate in the taken
  * task's frame; a Mate below Board protocol 6 is refused it (`409 mate_cannot_take_crew`).
@@ -839,19 +908,38 @@ export const HqTakeTaskRequest = Schema.Struct({
 export type HqTakeTaskRequest = typeof HqTakeTaskRequest.Type;
 
 /**
- * The task as it stands after a person's write to it: `POST …/tasks` (`201`), `…/take`,
- * `…/release` (`taken` → `queued`), `…/done` (`taken` → `done`) and
- * `…/needs/:neededId/drop` (a held task no longer held by that need; `queued` if it was the last),
- * and `PATCH …/tasks/:taskId` (its words edited, {@link HqEditTaskRequest}), each `200`.
+ * A person's numbered press on a task, by its route `POST /api/apps/:appId/tasks/:taskId/<verb>`.
+ * HQ keeps the first answer under `requestId` (`POST /api/presses/settle`), and refuses a press
+ * whose `basis` or `wordsMark` is no longer the task's (`HqAppTask`).
  */
+export interface HqTaskPressRequests {
+  readonly take: HqTakeTaskRequest & { readonly requestId: string; readonly wordsMark: string };
+  readonly release: { readonly requestId: string; readonly basis: string };
+  readonly done: { readonly requestId: string; readonly basis: string };
+  readonly retry: { readonly requestId: string; readonly basis: string };
+  readonly approve: { readonly requestId: string; readonly wordsMark: string };
+  readonly dismiss: { readonly requestId: string; readonly wordsMark: string };
+}
+/** The task a numbered press acted on, beside the positions that include it (`HqWriteCommit`). */
+export const HqTaskPressed = Schema.Struct({ did: Schema.Struct({ taskId: Schema.String }) });
+
+/** One task as it stands (`GET /api/apps/:appId/tasks/:taskId`). */
 export const HqTaskAnswer = Schema.Struct({ task: HqAppTask });
 export type HqTaskAnswer = typeof HqTaskAnswer.Type;
 
+/** A schedule's or a task's own write under its request id, with what HQ made for it. */
+export const HqScheduleMade = Schema.Struct({
+  did: Schema.Struct({ scheduleId: Schema.String }),
+});
+
 /**
- * `POST /api/apps/:appId/tasks/:taskId/messages` `{text}` → `204` sends the putter's task message
- * to the automated Mate holding it as a `task-message` (`reply`).
+ * `POST /api/apps/:appId/tasks/:taskId/messages` sends the putter's task message to the automated
+ * Mate holding it as a `task-message` (`reply`). A `basis` that is no longer the task's
+ * (`HqAppTask.basis`) is refused `409 question_moved`.
  */
 export const HqTaskMessageRequest = Schema.Struct({
+  requestId: TrimmedNonEmptyString,
+  basis: Schema.String,
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_MESSAGE_MAX)),
 });
 export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
@@ -859,7 +947,7 @@ export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
 /**
  * `PATCH /api/apps/:appId/tasks/:taskId` `{title?, brief?}`, at least one, bounded as a put: a
  * person's put's words changed by its putter or an owner or admin while no Mate works on it
- * (`editTaskPermission`); HQ answers {@link HqTaskAnswer}, the task with its new words. Another
+ * (`editTaskPermission`); HQ answers {@link HqTaskPressed}. Another
  * state is refused `409 task_started`, and words other than those `wordsMark` marks `ask_changed`.
  */
 export const HqEditTaskRequest = Schema.Struct({

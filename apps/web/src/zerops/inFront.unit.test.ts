@@ -1,7 +1,13 @@
 import { afterEach, expect, it } from "vite-plus/test";
-import { conversationAsked, openMessage, seesMessage } from "../appShell/bell.logic";
+import {
+  conversationAsked,
+  openMessage,
+  ringOf,
+  seenAsk,
+  seesMessage,
+} from "../appShell/bell.logic";
 import { hearWorker } from "../appShell/notificationPress";
-import { coverConversation, hidesConversation, mayFold } from "./inFront";
+import { coverConversation, crewsAskIn, hidesConversation, mayFold } from "./inFront";
 
 const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {
@@ -84,4 +90,37 @@ it("CDS-RINGSCOVERED: A notification stays quiet only over the conversation the 
     ].join("\n"),
   );
   expect(conversationAsked({ type: "mate-bell-open", conversation: "env/talk" })).toBeNull();
+});
+
+// witness: apps/web/src/appShell/bell.logic.ts | if (conversation.startsWith("crew/")) → if (false)
+it("CDS-CREWCOVERED: HQ's push of a crew's ask stays quiet over the chat of its Mate where the crew asks, and rings over any other and where the page does not say; breaks: it rings in front of a person who reads the very question", () => {
+  const { tag } = ringOf({ title: "Lark", kind: "wait", orgId: "o", tag: "crew:lark" });
+  const over = (page: string, covers: number) => {
+    const window = { location: { pathname: page } };
+    Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+    const ask = seenAsk(tag, page);
+    if (ask === null) return "rings";
+    const back = Array.from({ length: covers }, () => coverConversation());
+    const said: unknown[] = [];
+    const port = { postMessage: (answer: unknown) => said.push(answer) } as unknown as MessagePort;
+    hearWorker({ data: seesMessage(ask.conversation), ports: [port] }, () => {});
+    for (const uncover of back) uncover();
+    return said[0] === true ? "quiet" : "rings";
+  };
+  const unknown = over("/org/o/env/main", 0);
+  crewsAskIn(new Map([["lark", "env/main"]]));
+  expect({
+    unknown,
+    "its Mate's main chat": over("/org/o/env/main", 0),
+    "the menu over it": over("/org/o/env/main", 1),
+    "another chat": over("/org/o/env/next", 0),
+    "no answer": seenAsk(tag, "/org/o/env/main")?.unanswered,
+  }).toEqual({
+    unknown: "rings",
+    "its Mate's main chat": "quiet",
+    "the menu over it": "rings",
+    "another chat": "rings",
+    "no answer": false,
+  });
+  crewsAskIn(new Map());
 });

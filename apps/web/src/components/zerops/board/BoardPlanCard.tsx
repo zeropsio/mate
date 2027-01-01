@@ -45,6 +45,7 @@ export function BoardPlanCardView({
   onPut,
   onNotNow,
   put,
+  already = false,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -66,16 +67,22 @@ export function BoardPlanCardView({
    * swapped and no height changed.
    */
   readonly put: boolean;
+  /** The card made its tasks before this press: the draft stays, beside the way to those tasks. */
+  readonly already?: boolean | undefined;
 }) {
   const watching = use(ConversationWatchContext);
   const listed = use(AskUnderRowContext);
   const editable = mayEdit && !watching;
   const held = state.kind === "working";
-  // Its fields open at Edit, and stand open where the put failed before HQ took it.
+  // Its fields open at Edit, and stand open where its words did not go: the put failed, or the tasks
+  // were on the Board before it.
   const [editing, setEditing] = useState(false);
-  const fields = editable && (editing || state.kind === "failed");
+  // The tasks an earlier press made, in place of the draft that did not go.
+  const [opened, setOpened] = useState(false);
+  const fields = editable && !opened && (editing || state.kind === "failed" || already);
   const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
-  const rows = told && put;
+  // An unchanged draft has nothing to keep: the tasks themselves stand at once.
+  const rows = put && (told || opened || (already && !editable));
   const overs = tasks.map(({ title, brief }) => taskPastLimitWords(title, brief));
   const over = overs.some((words) => words !== null);
   const list = (form: "fields" | "read" | "rows") => (
@@ -146,7 +153,18 @@ export function BoardPlanCardView({
         footer={
           <AskFooter
             action={
-              state.kind === "failed" ? (
+              already ? (
+                editable ? (
+                  <Button
+                    disabled={!put}
+                    onClick={() => setOpened((now) => !now)}
+                    size="md"
+                    variant="secondary"
+                  >
+                    {opened ? "Back to my draft" : "Open tasks"}
+                  </Button>
+                ) : undefined
+              ) : state.kind === "failed" ? (
                 // A refusal that a resend will not change has its way out beside Try again.
                 <span className="flex items-center gap-2">
                   <Button disabled={over} onClick={onPut} size="md" variant="secondary">
@@ -174,7 +192,7 @@ export function BoardPlanCardView({
             state={state}
           />
         }
-        details={fields || told ? undefined : list("read")}
+        details={fields || told || already ? undefined : list("read")}
         kind="board"
         label="Plan for the Board"
         note={
@@ -186,8 +204,8 @@ export function BoardPlanCardView({
         title={`Put this plan of ${String(tasks.length)} tasks on the Board`}
         where={{ scope: "project", detail: appName }}
         why={
-          // Where its tasks stand as rows or already unfolded, they say their titles.
-          rows || listed
+          // Where its tasks stand as rows, fields or already unfolded, they say their titles.
+          rows || fields || listed
             ? null
             : {
                 who: mateName,

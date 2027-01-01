@@ -110,3 +110,40 @@ it("PJ-DROPPEDTAKEN: A task dropped with its Draft offers Put back in line, also
     nobodys: { ...NONE, putBack: true },
   });
 });
+
+// witness: packages/shared/src/zeropsPermissions.ts | LIVE_TASK.has(task.stored) || task.retrying === true → LIVE_TASK.has(task.stored)
+it("PJ-RETRYSTOP: A failed task whose Try again has not begun offers Stop, whether it waits for its Mate or for the month's budget, and one nobody asked to try again does not; breaks: a Try again pressed by mistake cannot be taken back while its Mate is away", () => {
+  const failed = (word?: string) =>
+    presses(
+      takenTask({
+        state: "failed",
+        stored: "failed",
+        taker: { kind: "pool", mateProjectId: "mate-2" },
+        takenAt: null,
+        ...(word === undefined
+          ? {}
+          : {
+              stands: {
+                word,
+                label: "Waits",
+                line: "It waits.",
+                tone: "neutral",
+                moving: false,
+                since: null,
+                seen: null,
+              },
+            }),
+      }),
+    );
+  expect({
+    asked: failed("retry-asked"),
+    budget: failed("month-spent"),
+    ended: failed(),
+    other: failed("paused-by-owner"),
+  }).toEqual({
+    asked: { ...NONE, stop: true },
+    budget: { ...NONE, stop: true },
+    ended: NONE,
+    other: NONE,
+  });
+});

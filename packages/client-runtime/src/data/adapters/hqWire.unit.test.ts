@@ -1,3 +1,4 @@
+import { handRequests } from "@t3tools/shared/__fixtures__/changeOffers";
 import { assert, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -7,13 +8,7 @@ import { hqRequest } from "../../zerops/hq/request.ts";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { makePlatformSignals, type PageEvent } from "../../zerops/knowledge/signals.ts";
-import {
-  CHANGE_LINK,
-  CHANGE_PRESSES,
-  DRAFT_PIN,
-  MERGE_RECIPIENT,
-  VERSION_PIN,
-} from "../__fixtures__/hqProtocol2.ts";
+import { CHANGE_LINK, CHANGE_PRESSES } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { monthSpend } from "../projections/projectSpend.ts";
@@ -74,9 +69,9 @@ const withoutAsked = (answer: unknown) => {
 
 const acceptRoute = "POST /api/apps/:appId/changes/:n/accept";
 const press = { requestId: "change-press" };
-const versionPress = { ...press, ...VERSION_PIN };
+const versionPress = { ...press, ...handRequests.rebuild };
 const accept = (api: ReturnType<typeof hqAnswering>) =>
-  api.acceptRevision(CHANGE_LINK, { ...press, ...DRAFT_PIN });
+  api.acceptRevision(CHANGE_LINK, { ...press, ...handRequests.accept });
 
 const acceptRefusal =
   (status: 403 | 409, name: `change.accept.${string}`, refusal: { code: string; reason: string }) =>
@@ -129,7 +124,7 @@ it(
     "POST /api/apps/:appId/changes/:n/merge-ask",
     200,
     "change.merge-ask",
-    (api) => api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
+    (api) => api.askVersionMerge(CHANGE_LINK, { ...press, ...handRequests.ask }),
     withoutAsked,
   ),
 );
@@ -141,7 +136,7 @@ it(
     "DELETE /api/apps/:appId/changes/:n/merge-ask",
     200,
     "change.take-back",
-    (api) => api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
+    (api) => api.takeBackVersionMergeAsk(CHANGE_LINK, { ...press, basis: "take-back" }),
     withoutAsked,
   ),
 );
@@ -760,7 +755,7 @@ it("AD-SETTLEOLD: A missing settlement route gives no outcome", async () => {
   ).toMatchObject({ status: 404 });
 });
 
-// witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(HQ_WIRE_NUMBER)); → headers.append("X-HQ-Wire", String(HQ_WIRE_NUMBER));
+// witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(wire)); → headers.append("X-HQ-Wire", String(wire));
 it("AD-HQWIRE: Each ordinary HQ request says this build's number once across renewal, retry and upload", async () => {
   const asks: RequestInit[] = [];
   const api = makeHqApi({
@@ -786,12 +781,12 @@ it("AD-HQWIRE: Each ordinary HQ request says this build's number once across ren
   await api.publishArtifact("app", { files: [] }).catch(() => undefined);
   expect(asks.at(-1)?.body).toBeInstanceOf(FormData);
   expect(asks.map((init) => new Headers(init.headers).get("X-HQ-Wire"))).toEqual(
-    Array(6).fill("17"),
+    Array(6).fill("18"),
   );
   expect(asks.every((init) => init.redirect === "error")).toBe(true);
   expect(
     new Headers(hqRequest({ headers: new Headers({ "x-hq-wire": "1" }) }).headers).get("X-HQ-Wire"),
-  ).toBe("17");
+  ).toBe("18");
 });
 
 const limits = {

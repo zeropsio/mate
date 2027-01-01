@@ -283,9 +283,13 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
  * releasing): "#3 checking", in its card's own word, so the row and the card say one thing.
  */
 export function mateMotionLine(change: MateLineStanding | undefined): MateRowSecond | undefined {
-  if (change?.number === undefined || change.tone !== "busy" || change.word === "")
+  if (
+    change?.number === undefined ||
+    !(change.display?.moving ?? change.tone === "busy") ||
+    change.word === ""
+  )
     return undefined;
-  const name = change.word.startsWith("GitHub");
+  const name = change.display !== undefined || change.word.startsWith("GitHub");
   const word = name ? change.word : change.word.charAt(0).toLowerCase() + change.word.slice(1);
   return { kind: "motion", text: `#${String(change.number)} ${word}` };
 }

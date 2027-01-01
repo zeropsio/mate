@@ -173,7 +173,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
   "mateweb-mate-dax-loader-held": {
     ...dax,
     version: {
-      line: "Not updated: held by the organisation",
+      line: "Not updated: held by the organization",
       tone: "muted",
       press: "update-anyway",
       title: "Mate 0.16.111",

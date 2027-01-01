@@ -1,5 +1,7 @@
+import { handOffers, now } from "@t3tools/shared/__fixtures__/changeOffers";
+import { rowLook } from "./projectAutomation/taskBoard.logic";
 import { projectProduction } from "@t3tools/client-runtime/data/projections/project";
-import { type SetupMerged, workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { SetupMerged } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { changeCard, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
@@ -28,7 +30,6 @@ import {
   changeNoticeRows,
   changeStandingLine,
   changeReviewActions,
-  changeStandingWords,
   currentWorkLine,
   flowStandingLine,
   markedLine,
@@ -421,7 +422,18 @@ const reader = {
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge ?? button; → const label = button;
 it("MN306: The result box asks for the merge where the reader may ask and nobody is asked yet, opening Review on the list of whom to ask, and shows the change once somebody is; breaks: the box says nothing of whom it waits for.", () => {
-  const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
+  const offered = {
+    ...handOffers("ask", "review"),
+    now: { ...now, word: "mergeable-others" },
+    facts: { side: "change" },
+    seat: "ask",
+  } as const;
+  const change = {
+    ...N.accepted,
+    ...L.mergeableAuthorMayAsk,
+    mergeCandidates: ["a"],
+    said: offered,
+  };
   const author = {
     ...reader,
     userId: "dana",
@@ -438,6 +450,7 @@ it("MN306: The result box asks for the merge where the reader may ask and nobody
       {
         ...change,
         ...L.mergeableAuthorHasAsked,
+        said: { ...offered, seat: null, now: { ...now, word: "asked-by-you" } },
         mergeAsks: [{ userId: "ada", by: "dana", at: change.updatedAt }],
       },
       groupId,
@@ -578,6 +591,60 @@ it("MN-COMMENTNOROW: The notice of a person's comment that no card quotes takes 
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
 it("MN182: The chat uses the strip's standing phrase and offers for each HQ answer; breaks: the chat says ready to merge above a strip that says it conflicts.", () => {
+  const answer = {
+    ...navigationStandingLiteral(7, "Title", L.baseDropped),
+    next: { move: "review", who: ["a"] },
+    said: {
+      ...handOffers("review"),
+      now: { ...now, word: "base-not-accepted", tone: "warning" },
+      facts: { side: "change", reason: "base_not_accepted", related: 2 },
+    },
+  } as const;
+  const pull = flowChange(changeDetailLiteral(answer), "https://hq.example");
+  const [board] = overviewSections({
+    changes: [pull],
+    reader,
+    marks: {
+      "c:7": {
+        stop: 1,
+        title: "Title",
+        tone: "failed",
+        rung: "failed",
+        now: "said",
+        waits: false,
+        word: "unfinished",
+      },
+    },
+  }).inReview;
+  expect(board?.status.sentence).toBe("Waits for #2.");
+  expect(board?.tone).toBe("quiet");
+  expect(
+    rowLook({ item: { kind: "change", change: board!, work: "checked", task: null }, age: "" }).word
+      ?.text,
+  ).toBe("Waits for #2");
+  expect(chatStandingRow(answer, groupId, reader)?.change?.status).toMatchObject({
+    word: "waits for #2",
+    sentence: board?.status.sentence,
+  });
+  const ready = {
+    ...navigationStandingLiteral(8, "Title", L.ready),
+    said: handOffers("accept", "review"),
+    mateWork: { at: "changing", seen: null },
+  };
+  const detail = changeDetailLiteral(ready);
+  const marks = handedMarks({ rows: [ready], ended: [detail], mate: reader.mate });
+  expect(marks["c:8"]?.word).toBe(`${reader.mate.name} is changing it`);
+  expect(
+    markedLine(flowStandingLine(flowChange(detail, "https://hq.example"))!, marks["c:8"]).words,
+  ).toBe(marks["c:8"]?.word);
+  // The list and the card read the same answer twice, never as one object.
+  const again = { ...ready, said: { ...ready.said, now: { ...ready.said.now } } };
+  expect(markedLine(changeStandingLine(again)!, marks["c:8"]).words).toBe(marks["c:8"]?.word);
+  const later = {
+    ...ready,
+    said: { ...ready.said, facts: { side: "draft", reason: "future" } },
+  };
+  expect(markedLine(changeStandingLine(later)!, marks["c:8"]).status.display).toEqual(now);
   const chats = navigationStandingLiterals.map((change) =>
     chatStandingRow(change, groupId, reader),
   );
@@ -753,17 +820,18 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   ).toMatchObject({ number: change.number, title: change.title, tone: "quiet", asks: false });
   const look = changeReviewLook(detail, undefined, false);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
-  expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
-    "Dana",
+  expect(changeStandingLine(detail, { ...named, userId: "ada" })?.status.word).toBe(
+    detail.said?.now.label,
   );
   expect(changeReviewActions(detail, look)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | failed || waits || now.tone === "warning" → failed || waits || now.moving
 it("MN557: A change wears the ink its card stands it in on every compact row: a list's row and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
     navigationStandingLiteral(5, "Footer links", {
       ...L.conflictReader,
+      said: L.conflictTold.said,
       // HQ tells its Mate at once: bringing main in is its next move.
       next: { who: "mate", move: "merge-main" },
     }),
@@ -801,6 +869,14 @@ const setupCardSays = (
       ...work,
       step: step("checked"),
       at: "setup",
+      offered: {
+        reading: handOffers("merge"),
+        order: ["merge"],
+        waits: true,
+        accepts: [],
+        check: undefined,
+        mergeAsking: undefined,
+      },
       by: "merger",
       merger: { kind: "person", person: owner },
       mayMerge: true,
@@ -847,14 +923,10 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
   const surfaces = (app: (typeof reads)[keyof typeof reads], merged?: SetupMerged) => ({
     ...setupCardSays(app, merged),
   });
-  const steps = [workCellText("S5", { mate: "Wren" }), workCellText("S3", { mate: "Wren" })].map(
-    ({ explain }) => explain ?? "",
-  );
   const every = [
     ...Object.values(reads).flatMap((app) =>
       Object.values(surfaces(app)).map((words) => words ?? ""),
     ),
-    ...steps,
   ];
   expect({
     stands: surfaces(reads.stands),
@@ -866,7 +938,7 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     none: surfaces(reads.none, adds),
     untold: surfaces(reads.untold),
     outside: surfaces(reads.outside, adds),
-    steps: steps.some((words) => /production/i.test(words)),
+
     stage: every.some((words) => /stage/i.test(words)),
     live: workLiveStop("merged", { production: false, reason: "not-production" }),
   }).toEqual({
@@ -889,7 +961,7 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     },
     untold: { card: "Merged", tip: "Adds it to the merged code" },
     outside: { card: "Merged", tip: "Adds it to the merged code" },
-    steps: false,
+
     stage: false,
     live: false,
   });
@@ -988,7 +1060,7 @@ function readersOf(answer: keyof typeof L, stood?: DraftMark) {
   };
 }
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     ...(line.button !== undefined && goesOnAlone(now) ? { button: "View" as const } : {}), →
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: line.button && ("View" as const) → button: line.button
 it("MN-MARKEDROW: A change's row in a list offers View and wears busy ink while its card says it goes on by itself, whatever HQ's record alone would ask, and before its card is read it stands as the record says; breaks: the Git browser asks for a review of a change its Mate or the check still works on", () => {
   const pull = flowChange(
     changeDetailLiteral(navigationStandingLiteral(7, "Opening hours", L.rebuildFailedAuthor)),
@@ -996,9 +1068,17 @@ it("MN-MARKEDROW: A change's row in a list offers View and wears busy ink while 
   );
   const line = flowStandingLine(pull);
   if (line === undefined) throw new Error("no line");
+  const display = { ...now, label: "Lark is fixing it", moving: true };
   const row = markedLine(line, {
+    named: {
+      source: line.source,
+      ink: "busy",
+      rung: "busy",
+      words: display.label,
+      status: { word: display.label, kind: "building", sentence: display.line, display },
+    },
     stop: 2,
-    now: "worked-on",
+    now: "said",
     rung: "busy",
     word: "Lark is fixing it",
   });
@@ -1011,11 +1091,18 @@ it("MN-ONESTOP: One answer of HQ's on an open change stands at one stop and says
   const crew: DraftMark = {
     title: "Opening hours",
     stop: 1,
-    now: "worked-on",
+    now: "said",
     tone: "busy",
     rung: "busy",
     waits: false,
     word: "Night shift is working on it",
+    named: {
+      source: L.mergeWaitsChecks.said,
+      ink: "busy",
+      rung: "busy",
+      words: "Working",
+      status: { word: "Night shift is working on it", kind: "building", sentence: "Working" },
+    },
   };
   const cases = [
     readersOf("working"),

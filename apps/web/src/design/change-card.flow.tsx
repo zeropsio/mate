@@ -1,7 +1,6 @@
 import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessMergeAsk } from "@t3tools/client-runtime/zerops/work/mergeAsk";
-import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   noProductionGate,
   readyGate,
@@ -20,6 +19,11 @@ import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/Ch
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
 import { organizationEvidence } from "./add-mate.fixtures";
+import {
+  exampleProcess,
+  type ExampleWork as WorkProcess,
+} from "@t3tools/client-runtime/zerops/work/__fixtures__/exampleWork";
+import { sentences } from "@t3tools/client-runtime/zerops/work/__fixtures__/cardSentences";
 import { sketches } from "./request-pictures.fixtures";
 import { defineFlow } from "./mount";
 import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
@@ -66,6 +70,8 @@ interface CardState {
   readonly title?: string;
   /** Ask pressed, the composer under it aimed at the change. */
   readonly aimed?: boolean;
+  /** Every sentence a card can carry, a card each. */
+  readonly sentences?: boolean;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -117,7 +123,7 @@ const mayAsk = (...names: ReadonlyArray<"Jana Dvorak" | "Kim Park" | "Ada Lind">
   names.map((name) => ({ id: name, name, picture: null, last: false, declined: false }));
 const waitsToAsk = (mergeAsking: ProcessMergeAsk): WorkProcess => ({
   ...(checked as Extract<WorkProcess, { readonly at: "checked" }>),
-  step: hqStep("checked", "accepted by Dana Novak", { cell: "C4b" }),
+  step: hqStep("checked", "accepted by Dana Novak", { cell: "change" }),
   merger: { kind: "role", words: "a merger" },
   mayMerge: undefined,
   mergeAsking,
@@ -335,7 +341,7 @@ function cardProps({
     onMinimised: nothing,
     onOpen: nothing,
     onPress: nothing,
-    process,
+    process: exampleProcess(process),
     reader,
     onRelated: nothing,
     // HQ asks Dana for the step where its Work step is hers.
@@ -345,7 +351,21 @@ function cardProps({
   };
 }
 
-function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
+function ChangeCardView({
+  opens = false,
+  aimed = false,
+  sentences: all = false,
+  ...state
+}: CardState) {
+  if (all)
+    return (
+      <div className="grid gap-3">
+        {sentences(ready, checked).map((process) => {
+          const { label, line } = process.offered?.reading.now ?? {};
+          return <ChangeCard key={`${label} ${line}`} {...cardProps({ process })} />;
+        })}
+      </div>
+    );
   if (aimed)
     return (
       <div className="grid gap-3">
@@ -389,7 +409,6 @@ const waitsForLark: WorkProcess = {
   at: "checking",
   accepted: { by: dana, at: at("16:39") },
   check: [{ name: "app", state: "queued" }],
-  queued: true,
   waitsForMate: true,
 };
 
@@ -406,7 +425,7 @@ const checked: WorkProcess = {
 /** Accepted, then a clash with the merged code that HQ told Lark: no Merge until it is repaired. */
 const clashInReview: WorkProcess = {
   ...checked,
-  step: hqStep("checked", "clashes with main", { tone: "busy", cell: "C8" }),
+  step: hqStep("checked", "clashes with main", { tone: "busy", cell: "change" }),
   mayMerge: undefined,
   clashes: "mate",
 };
@@ -419,7 +438,7 @@ const githubDisconnected = (
     ...checked,
     step: hqStep("checked", "can’t merge · GitHub disconnected", {
       waits: who.kind === "person",
-      cell: "C13",
+      cell: "change",
     }),
     hold: {
       word: "can’t merge · GitHub disconnected",
@@ -435,7 +454,11 @@ const githubDisconnected = (
 /** Checked, then GitHub refused the accepted version's push (HQ's publicationRefusal), in its own words. */
 const githubRefused = {
   ...checked,
-  step: hqStep("checked", "GitHub refused the push", { tone: "failed", waits: true, cell: "C7" }),
+  step: hqStep("checked", "GitHub refused the push", {
+    tone: "failed",
+    waits: true,
+    cell: "change",
+  }),
   hold: {
     word: "GitHub refused the push",
     failed: true,
@@ -496,22 +519,22 @@ const buildFailed = (changing: boolean, reason?: string): WorkProcess => ({
   ...(changing ? { changing: true } : {}),
 });
 
-/** Behind main: Update and merge with Check again beside it for a merger, Check again alone for its author. */
+/** Behind main: Check again, and for a merger Check again and merge under its arrow. */
 const behindMain = (merger: boolean): WorkProcess => ({
   ...checked,
   step: hqStep("checked", "behind main", {
     summary: "behind main",
     waits: true,
-    cell: "C10-main-moved",
+    cell: "change",
   }),
   hold: {
     word: "behind main",
     failed: false,
     who: you,
-    press: merger
-      ? { act: "update-merge", label: "Check again and merge", look: "primary" }
-      : { act: "update-preview", label: "Check again", look: "primary" },
-    ...(merger ? { also: { act: "update-preview", label: "Check again", look: "secondary" } } : {}),
+    press: { act: "update-preview", label: "Check again", look: "primary" },
+    ...(merger
+      ? { also: { act: "update-merge", label: "Check again and merge", look: "secondary" } }
+      : {}),
   },
 });
 
@@ -532,6 +555,7 @@ export default defineFlow(states, {
       process: ready,
       said: PRESS_SAID.unanswered,
     },
+    sentences: { process: ready, sentences: true },
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": {
       process: {
@@ -569,7 +593,7 @@ export default defineFlow(states, {
     "mate-update": {
       process: {
         ...ready,
-        step: hqStep("making", "needs a Mate update", { cell: "D12" }),
+        step: hqStep("making", "needs a Mate update", { cell: "change" }),
         accepts: [],
       },
     },
@@ -630,7 +654,8 @@ export default defineFlow(states, {
       process: {
         ...work,
         maySendBack: undefined,
-        step: hqStep("checked", "checking", { tone: "busy", cell: "C2" }),
+        merges: true,
+        step: hqStep("checked", "checking", { tone: "busy", cell: "change" }),
         at: "checking",
         accepted: { by: dana, at: at("16:36") },
         check: [{ name: "app", state: "running" }],
@@ -668,7 +693,6 @@ export default defineFlow(states, {
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [{ name: "app", state: "queued" }],
-        queued: true,
       },
       facts: facts({ links: buildingParts("app") }),
     },
@@ -681,14 +705,16 @@ export default defineFlow(states, {
       process: {
         ...waitsForLark,
         mate: { ...lark, stopped: true },
-        step: hqStep("checked", "checking", { cell: "C2", tone: "busy" }),
+        merges: true,
+        step: hqStep("checked", "checking", { cell: "change", tone: "busy" }),
       },
       facts: facts({ links: buildingParts("app") }),
     },
     "minimised-mate-offline": {
       process: {
         ...waitsForLark,
-        step: hqStep("checked", "checking", { cell: "C2", tone: "busy" }),
+        merges: true,
+        step: hqStep("checked", "checking", { cell: "change", tone: "busy" }),
       },
       minimised: true,
     },
@@ -751,7 +777,7 @@ export default defineFlow(states, {
     // The same clash where its Mate takes no notice of it (an older Mate, or a recipe-only clash):
     // the clash said plainly beside the author's lit Accept, nobody claimed to be fixing it.
     "clash-draft-plain": signedIn({
-      process: { ...ready, clashes: "people" },
+      process: { ...ready, clashes: "people", clashIn: "api" },
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
@@ -856,7 +882,7 @@ export default defineFlow(states, {
     "checks-merges": signedIn({
       process: {
         ...checked,
-        step: hqStep("checked", "not merged", { tone: "failed", cell: "C9" }),
+        step: hqStep("checked", "not merged", { tone: "failed", cell: "change" }),
         mayMerge: undefined,
         mateFixes: true,
         fixMerges: true,
@@ -876,7 +902,7 @@ export default defineFlow(states, {
     "checks-merge-now": signedIn({
       process: {
         ...checked,
-        step: hqStep("checked", "not merged", { tone: "failed", cell: "C9" }),
+        step: hqStep("checked", "not merged", { tone: "failed", cell: "change" }),
         mateFixes: true,
         fixMerges: true,
         hold: {
@@ -895,7 +921,8 @@ export default defineFlow(states, {
     "again-merges": signedIn({
       process: {
         ...work,
-        step: hqStep("checked", "checking", { tone: "busy", cell: "C2" }),
+        merges: true,
+        step: hqStep("checked", "checking", { tone: "busy", cell: "change" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -933,6 +960,7 @@ export default defineFlow(states, {
         mayMerge: undefined,
         maySendBack: true,
         clashes: "people",
+        clashIn: "api",
       },
       facts: facts({
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
@@ -1058,7 +1086,7 @@ export default defineFlow(states, {
     "checked-any-merger": {
       process: {
         ...checked,
-        step: hqStep("checked", "accepted by Dana Novak", { cell: "C3" }),
+        step: hqStep("checked", "accepted by Dana Novak", { cell: "change" }),
         merger: { kind: "role", words: "a merger" },
         mayMerge: undefined,
       },
@@ -1095,7 +1123,7 @@ export default defineFlow(states, {
     "checked-nothing": {
       process: {
         ...checked,
-        step: hqStep("checked", "accepted by Dana Novak", { cell: "C3" }),
+        step: hqStep("checked", "accepted by Dana Novak", { cell: "change" }),
         merger: { kind: "role", words: "a merger" },
         mayMerge: undefined,
         nothingToMerge: true,
@@ -1108,6 +1136,10 @@ export default defineFlow(states, {
       process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
     },
     failed: signedIn({ process: failed, facts: facts({ links: FAILED_APP }) }),
+    "failed-why": signedIn({
+      process: { ...failed, hold: { ...failed.hold, reason: LONG_WHY } },
+      facts: facts({ links: FAILED_APP }),
+    }),
     "failed-told": signedIn({ process: failedTold, facts: facts({ links: FAILED_APP }) }),
     merged: {
       process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
@@ -1219,7 +1251,7 @@ export default defineFlow(states, {
     }),
     // Lark asked which of the two should stay: its question stands in the conversation.
     "clash-asks": {
-      process: { ...clashFixing, clashes: "mate-asks", mateAsks: true },
+      process: { ...clashFixing, clashes: "mate-asks" },
     },
     // Lark is offline: HQ's notice of the clash still waits for it.
     "clash-away": {
@@ -1236,17 +1268,17 @@ export default defineFlow(states, {
       },
     },
     "rule-stopped": {
-      process: { ...ready, step: hqStep("making", "", { cell: "D7" }), mayTryAgain: true },
+      process: { ...ready, step: hqStep("making", "", { cell: "change" }), mayTryAgain: true },
     },
-    "check-stopped": { process: { ...ready, endedCheck: { is: "stopped", by: dana } } },
-    "not-checked": { process: { ...ready, endedCheck: { is: "not-checked" } } },
+    "check-stopped": { process: exampleProcess(ready, "stopped") },
+    "not-checked": { process: exampleProcess(ready, "not_checked") },
     "held-by-draft": {
       process: { ...ready, step: hqStep("making", "waits"), accepts: [], heldBy: OTHER.number },
     },
     "github-checks": {
       process: {
         ...checked,
-        step: hqStep("checked", "waits for GitHub checks", { cell: "C6" }),
+        step: hqStep("checked", "waits for GitHub checks", { cell: "change" }),
         merger: { kind: "mate" },
         mayMerge: undefined,
       },
@@ -1255,7 +1287,7 @@ export default defineFlow(states, {
     "github-checks-merges": {
       process: {
         ...checked,
-        step: hqStep("checked", "GitHub checks running", { cell: "C6" }),
+        step: hqStep("checked", "GitHub checks running", { cell: "change" }),
         mayMerge: true,
         mergesItself: true,
       },
@@ -1279,7 +1311,7 @@ export default defineFlow(states, {
       title: "Design: Checkout",
       process: {
         ...work,
-        step: hqStep("checked", "merging by itself", { tone: "busy", cell: "S1" }),
+        step: hqStep("checked", "merging by itself", { tone: "busy", cell: "change" }),
         at: "setup",
         by: "hq",
         merger: { kind: "mate" },
@@ -1302,7 +1334,7 @@ export default defineFlow(states, {
     "minimised-merges": {
       process: {
         ...checked,
-        step: hqStep("checked", "GitHub checks running", { cell: "C6" }),
+        step: hqStep("checked", "GitHub checks running", { cell: "change" }),
         mayMerge: true,
         mergesItself: true,
       },

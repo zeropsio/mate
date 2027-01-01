@@ -27,6 +27,7 @@ import {
   creationSubsteps,
   newProjectComing,
   newProjectHandOver,
+  newProjectView,
 } from "~/zerops/newProjectBirth";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useBirthAddress } from "~/zerops/mateAddress";
@@ -200,7 +201,12 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
             <ComingBelow
               coming={coming}
               onTryAgain={() => {
-                if (birth !== undefined) tryCreationAgain(birth);
+                if (birth === undefined) return;
+                // Asked for under a new id, its view is there: this one is not let go of.
+                held.current = false;
+                const again = tryCreationAgain(birth);
+                if (again === undefined) held.current = true;
+                else void navigate({ ...newProjectView(again), replace: true });
               }}
               {...(birth === undefined ? {} : { addCredit: hqCreditUrl(birth.organizationId) })}
               {...(ends === null

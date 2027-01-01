@@ -48,11 +48,27 @@ export function useCoversConversation(
   useLayoutEffect(() => (hides ? coverConversation(reveal) : undefined), [hides, reveal]);
 }
 
-/** Whether this page shows the conversation, `<environment>/<thread>`, with nothing over it. */
-export const seesConversation = (conversation: string): boolean =>
-  conversation !== "" &&
-  covers === 0 &&
-  decodeURI(window.location.pathname).endsWith(`/${conversation}`);
+let crewChats: ReadonlyMap<string, string> = new Map();
+
+/** Says in which conversation the crews of each Mate ask, by its project. */
+export const crewsAskIn = (chats: ReadonlyMap<string, string>): void => {
+  crewChats = chats;
+};
+
+/**
+ * Whether this page shows the conversation, `<environment>/<thread>`, with nothing over it; for
+ * `crew/<project>` the one where that Mate's crews ask.
+ */
+export function seesConversation(asked: string): boolean {
+  const conversation = asked.startsWith("crew/")
+    ? (crewChats.get(asked.slice("crew/".length)) ?? "")
+    : asked;
+  return (
+    conversation !== "" &&
+    covers === 0 &&
+    decodeURI(window.location.pathname).endsWith(`/${conversation}`)
+  );
+}
 
 /** Written in, or framing a page, whose typed words cannot be seen from here: folded, both are lost. */
 export const mayFold = (

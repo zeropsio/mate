@@ -52,7 +52,7 @@ export function startChiefSetup(): void {
   runnerPresses?.start();
 }
 
-/** *Try again*: the mounted runner sends the same Create again, under the same birth id. */
+/** *Try again*: the mounted runner sends the same Create again. */
 export function tryChiefSetupAgain(): void {
   runnerPresses?.again();
 }
@@ -135,9 +135,9 @@ export function useChiefSetupRunner(): {
 
   const again = useCallback(() => {
     if (setup.phase !== "failed" || setup.action !== "try-again") return;
-    // The same Create, under the same birth id: only one is ever made.
-    if (creation?.failed != null) tryCreationAgain(creation);
-    dispatch({ type: "again" });
+    // The same Create under its birth id, or under a new one where HQ refused that one for good.
+    const birthId = creation?.failed == null ? undefined : tryCreationAgain(creation);
+    dispatch({ type: "again", ...(birthId === undefined ? {} : { birthId }) });
   }, [creation, setup]);
 
   // Its Create: HQ's refusal, or its silence, stops the setup in HQ's words.

@@ -1,3 +1,4 @@
+import { handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
 import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
@@ -16,7 +17,7 @@ import {
   gitTagPushes,
 } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
-import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
+import { askingPeople, changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -41,7 +42,9 @@ import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { hqDeliveryKey } from "./applied.ts";
+import { holdStandingDemands } from "./standing.ts";
 import { OPERATION_KINDS, operationKind } from "./kinds.ts";
+import { PROJECT_PRESS_KINDS } from "./projectPress.ts";
 import type { SavedPress } from "./kind.ts";
 import { makeOperations, type PressEvent } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
@@ -408,9 +411,9 @@ function offeredWrite(press: HqChangePress): ChangePressIntent {
       : press === "try-again"
         ? { ...DRAFT_CHANGE, standing: { draft: { kind: "rule-stopped" }, change: null } }
         : DRAFT_CHANGE;
-  const change = decodeChange({ ...answer, may: [press] });
+  const change = decodeChange({ ...answer, said: handOffers(press) });
   const [action] = changeReviewActions(change, changeReviewLook(change, undefined));
-  if (action === undefined || action.press === "review")
+  if (action === undefined || !("write" in action))
     throw new Error(`The sheet does not offer ${press}`);
   return { orgId: ORG, ...action.write };
 }
@@ -431,11 +434,19 @@ const pressIntents: Record<Press, ChangePressIntent> = {
   stop: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stop.pin },
   stopRebuild: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stopRebuild.pin },
   rebuild: { kind: "rebuild-version", ...reviewed, ...CHANGE_PRESSES.rebuild.pin },
-  merge: { kind: "merge-reviewed-change", ...reviewed, ...CHANGE_PRESSES.merge.pin },
+  merge: {
+    kind: "merge-reviewed-change",
+    ...reviewed,
+    variant: "code",
+    version: 2,
+    ...CHANGE_PRESSES.merge.pin,
+  },
   mergeRecipe: {
     kind: "merge-reviewed-change",
     orgId: ORG,
     link: CHANGE_PRESSES.mergeRecipe.link,
+    variant: "setup",
+    head: HEAD,
     ...CHANGE_PRESSES.mergeRecipe.pin,
   },
   ask: { kind: "ask-version-merge", ...reviewed, ...CHANGE_PRESSES.ask.pin },
@@ -468,7 +479,14 @@ function declareProtocol(store: AccountStore, protocol: number) {
 
 function changeOperations(
   store: AccountStore,
-  respond: (request: { method?: string; path: string; body: unknown }) => Response,
+  respond: (
+    request: {
+      method?: string;
+      path: string;
+      body: unknown;
+    },
+    wire: string | null,
+  ) => Response,
   protocol: number | null = 2,
   onPress?: (press: SavedPress, event: PressEvent) => void,
 ) {
@@ -487,11 +505,14 @@ function changeOperations(
       const path = new URL(url).pathname;
       if (path === "/api/door") return Response.json({ session: "session", expiresAt });
       const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-      return respond({
-        path,
-        body,
-        ...(init?.method === undefined ? {} : { method: init.method }),
-      });
+      return respond(
+        {
+          path,
+          body,
+          ...(init?.method === undefined ? {} : { method: init.method }),
+        },
+        new Headers(init?.headers).get("X-HQ-Wire"),
+      );
     },
   });
   let requests = 0;
@@ -742,7 +763,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts | return committed !== undefined && committedReached(read, intent.orgId, committed) → return true
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (attempt !== undefined && latest.id !== attempt.id) → if (false)
 it.effect(
   "OP136: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
   () =>
@@ -780,7 +801,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts | ? MERGE_DISPLACED → ? null
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | return claimRead ? MERGE_DISPLACED : null; → return null;
 it.effect(
   "OP-MERGE-DISPLACED: A Merge whose own claim the read already holds, shown with a newer attempt in its place, is unresolved and never credited with that attempt's end, while one in a read from before its claim is an older one it still waits past; breaks: a Merge press says merged for another attempt, or waits for ever on one a newer press displaced",
   () =>
@@ -792,6 +813,12 @@ it.effect(
       const operations = changeOperations(store, () =>
         Response.json({ ...body, committed }, { status }),
       );
+      let held = 0;
+      const demandDetail = () => {
+        held += 1;
+        return () => void (held -= 1);
+      };
+      const stop = holdStandingDemands({ store, demandDetail, revalidate: () => {} });
       const requestId = yield* operations.submit(pressIntents.merge);
       const progress = () => operationProgress.derive(readsOfState(store.state()), requestId);
       const newer = {
@@ -807,6 +834,8 @@ it.effect(
       expect(progress().stage).toBe("accepted");
       detail(store, newer, "7");
       expect(progress()).toMatchObject({ stage: "unresolved", operationId: merge.id });
+      expect(held).toBe(0);
+      stop();
     }),
 );
 
@@ -1088,19 +1117,19 @@ const refusedPress = (code: keyof typeof CHANGE_REFUSALS) => () =>
     expect(writes).toEqual([{ requestId, ...CHANGE_PRESSES[refusal.press].pin }]);
   });
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "merge",
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...request, wish: intent.wish } → ...request, wish: "merge" }
 it.effect(
   "OP75: Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds",
   () => exercisePress("accept"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "change",
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...request, wish: intent.wish } → ...request, wish: "change" }
 it.effect(
   "OP124: Accept and merge sends the merge wish with the reviewed revision under the same request id when sent again; breaks: the press only accepts",
   () => exercisePress("acceptAndMerge"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }) → api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, request) → api.stopAutomaticMerge(link, { ...request, basis: requestId })
 it.effect(
   "OP125: Not now pins the version the person reviewed under the same request id when sent again; breaks: it stops a different automatic merge",
   () => exercisePress("notNow"),
@@ -1124,31 +1153,31 @@ it.effect(
   () => exercisePress("rebuild"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { expectedVersion: intent.expectedVersion } → ? { expectedVersion: intent.expectedVersion + 1 }
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.mergeReviewedChange(link, intent.variant, request) → api.mergeReviewedChange(link, intent.variant, { ...request, basis: requestId })
 it.effect(
-  "OP78: Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands",
+  "OP78: Merge sends the basis of the reviewed version or setup; breaks: another version or recipe head lands",
   () => Effect.andThen(exercisePress("merge"), exercisePress("mergeRecipe")),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | userIds: intent.userIds, → userIds: [requestId],
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | userIds: intent.userIds } → userIds: [requestId] }
 it.effect(
   "OP79: Ask passes the reviewed version and the people picked; breaks: the request can ask someone else to merge",
   () => exercisePress("ask"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, { requestId, ...mergePin(intent) }) → api.takeBackVersionMergeAsk(link, { requestId })
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, request) → api.takeBackVersionMergeAsk(link, { ...request, basis: requestId })
 it.effect(
-  "OP80: Take back deletes the reader's asks for the version they reviewed; breaks: it creates an ask or takes back a newer version's",
+  "OP80: Take back withdraws the offered set of asks; breaks: it creates an ask or takes back a newer version's",
   () => exercisePress("takeBack"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | askedAt: intent.askedAt → askedAt: requestId
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.declineVersionMergeAsk(link, request) → api.declineVersionMergeAsk(link, { ...request, basis: requestId })
 it.effect(
-  "OP-MERGE-NOTNOW: Not now answers the ask on screen by when it was made; breaks: it answers a newer ask the person never saw",
+  "OP-MERGE-NOTNOW: Not now answers the ask on screen by its basis; breaks: it answers a newer ask the person never saw",
   () => exercisePress("notNowToAsk"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts |           ...(intent.note === undefined ? {} : { note: intent.note }), →           ...(intent.note === undefined ? {} : { note: intent.note.toLowerCase() }),
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | { note: intent.note }), → { note: intent.note.toLowerCase() }),
 it.effect(
   "OP140: Send back sends the person's note to the Draft's send-back route under the same request id when sent again; breaks: the Mate gets other words, or the note twice",
   () => exercisePress("sendBack"),
@@ -1532,7 +1561,7 @@ it.effect("OP-KEPTBEFORE: A converted press attempts to save its ID before the f
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | yield* resumePress(press); → yield* reconcile(requestId,intent,false,false);
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (saved(requestId, intent)) return yield* resumePress(press); → if (saved(requestId, intent)) return yield* reconcile(requestId, intent, false, false);
 it.effect(
   "OP-KEPTEND: A lost converted press settles after its resend minute under its original ID",
   () =>
@@ -1620,7 +1649,7 @@ it.effect("OP-KEPTAGAIN: An interrupted settlement retries only settlement", () 
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | return (!press || kept) && → return true &&
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | (!press || kept) && → true &&
 it.effect("OP-KEPTDENIED: A later denial cannot erase an earlier unanswered send", () =>
   Effect.gen(function* () {
     for (const status of [403, 404]) {
@@ -1631,7 +1660,41 @@ it.effect("OP-KEPTDENIED: A later denial cannot erase an earlier unanswered send
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | return (!press || kept) && → return !press &&
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | // Files the answer, then tells its end. → if (answer && "acceptance" in answer) options.onPress?.(saved(requestId, store.state().operations.get(requestId)!.intent)!, { became: "done", committed: [] });
+it.effect(
+  "OP-KEPTRECEIPT: A press whose answer comes has its receipt when its end is told; breaks: whoever lets the press go takes an answered one for unanswered, and its next press starts under a new ID",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const received: Array<string | undefined> = [];
+      const operations = makeOperations({
+        store,
+        makeId: () => saved.requestId,
+        executors: {
+          hq: {
+            submit: (requestId) =>
+              Effect.succeed({
+                requestId,
+                operationId: requestId,
+                executor: "hq",
+                affected: [],
+                handles: [],
+                acceptance: { kind: "accepted", committed: [] },
+                outcome: { kind: "pending" },
+              }),
+          },
+        },
+        onPress: ({ requestId }, event) => {
+          if (typeof event === "object")
+            received.push(store.state().operations.get(requestId)?.receipt?.acceptance.kind);
+        },
+      });
+      yield* operations.submit(pressIntents.accept);
+      expect(received).toEqual(["accepted"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | (!press || kept) && → !press &&
 it.effect(
   "OP-KEPTANSWERED: A refusal HQ kept ends a lost press at its next send; breaks: a changed Draft is said to have changed a minute later",
   () =>
@@ -1671,6 +1734,18 @@ it.effect(
   "OP-KEPTREFUSED: A recovered refusal gives its own reason and frees the next intention",
   () =>
     Effect.gen(function* () {
+      const refusal = { code: "conflict", reason: "changed", line: "Open the updated change." };
+      for (const press of [
+        windowPress(undefined, () => Response.json(refusal, { status: 409 })),
+        windowPress(() => Response.json({ ...refusal, became: "refused" })),
+      ]) {
+        const request = yield* afterResends(press.operations.submit(pressIntents.accept));
+        expect(operationProgress.derive(readsOfState(press.store.state()), request)).toMatchObject({
+          stage: "refused",
+          code: refusal.reason,
+          reason: refusal.line,
+        });
+      }
       const p = windowPress(() =>
         Response.json({ became: "refused", code: "revision_moved", reason: "revision_moved" }),
       );
@@ -1711,7 +1786,7 @@ plainIt(
   },
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | outcome: admitted, → outcome: {kind:"succeeded",evidence:"Admitted"},
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | ? ({ kind: "pending" } as const) → ? ({ kind: "succeeded", evidence: "Admitted" } as const)
 it.effect("OP-KEPTMERGE: Admission alone cannot identify a Merge's successful attempt", () =>
   Effect.gen(function* () {
     const p = windowPress();
@@ -1729,6 +1804,56 @@ it.effect("OP-KEPTMERGE: Admission alone cannot identify a Merge's successful at
       operationId: id,
     });
   }),
+);
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (attempt === undefined && !claimRead) return null; → if (attempt === undefined) return null;
+it.effect(
+  "OP-KEPTMERGEEND: A Merge settled after its answer was lost ends with the attempt a read of HQ's commit shows, and then lets the application's detail go; breaks: a merged change says Merging until the account closes, its detail held all that time",
+  () =>
+    Effect.gen(function* () {
+      const committed = [
+        { scope: { kind: "navigation" }, cursor: "7" },
+        { scope: { kind: "app-work", appId: "shop" }, cursor: "7" },
+        { scope: { kind: "app-detail", appId: "shop" }, cursor: "7" },
+      ];
+      const { merge } = yield* decodeMerge(CHANGE_PRESSES.merge.body);
+      for (const [state, outcome] of [
+        ["merged", "succeeded"],
+        ["refused", "failed"],
+      ] as const) {
+        const p = windowPress(() => Response.json({ became: "done", committed }));
+        let held = 0;
+        const stop = holdStandingDemands({
+          store: p.store,
+          demandDetail: () => {
+            held += 1;
+            return () => void (held -= 1);
+          },
+          revalidate: () => {},
+        });
+        const id = yield* afterResends(p.operations.submit(pressIntents.merge));
+        const shows = (attempt: typeof merge.state, cursor: string) => {
+          detail(
+            p.store,
+            {
+              changes: {
+                kind: "changes",
+                value: [{ ...draftChange, merge: { ...merge, state: attempt } }],
+                unread: 0,
+              },
+            },
+            cursor,
+          );
+          return operationProgress.derive(readsOfState(p.store.state()), id);
+        };
+        expect(shows(state, "6")).toMatchObject({ stage: "accepted" });
+        expect(shows("claimed", "7")).toMatchObject({ stage: "accepted" });
+        expect(held).toBe(1);
+        expect(shows(state, "8")).toMatchObject({ stage: "done", outcome });
+        expect(held).toBe(0);
+        stop();
+      }
+    }),
 );
 
 /** Every send of a release loses its answer; HQ settles it, and says at a later send what it made. */
@@ -1818,7 +1943,12 @@ it.effect("OP-KEPTACTS: Only the converted route variants can close an unanswere
     );
     expect(kinds.sort()).toEqual(
       [
-        ...new Set([...Object.values(pressIntents).map((i) => i.kind), "close-reviewed-change"]),
+        ...new Set([
+          ...Object.values(pressIntents).map((i) => i.kind),
+          "close-reviewed-change",
+          "task-source",
+        ]),
+        ...PROJECT_PRESS_KINDS,
       ].sort(),
     );
     for (const intent of Object.values(pressIntents)) {
@@ -1875,4 +2005,99 @@ it.effect("OP-KEPTACTS: Only the converted route variants can close an unanswere
     );
     expect(calls).not.toContain("settle");
   }),
+);
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | endTask: picture.endTask → endTask: !picture.endTask
+it.effect("OP-OFFERBODY: Each new write sends the captured offer and only its choices.", () =>
+  Effect.gen(function* () {
+    const old = decodeChange(DRAFT_CHANGE);
+    const look = changeReviewLook(old, undefined);
+    expect(changeReviewActions(old, look)).toEqual([]);
+    const offered = handOffers("force-merge", "review", "ask", "rebuild-merge", "stop", "drop");
+    const change = decodeChange({ ...DRAFT_CHANGE, said: offered, may: ["accept"] });
+    const actions = changeReviewActions(change, changeReviewLook(change, undefined));
+    expect(actions.map(({ press }) => press)).toEqual([
+      "force-merge",
+      "review",
+      "ask",
+      "rebuild-merge",
+      "drop",
+    ]);
+    const ask = actions[2]!;
+    expect(askingPeople(ask, [])).toBeUndefined();
+    expect(askingPeople(ask, [""])).toBeUndefined();
+    expect(askingPeople(ask, Array(201).fill("a"))).toBeUndefined();
+    expect(askingPeople(ask, ["b", "a"])).toMatchObject({
+      write: { basis: "ask", userIds: ["b", "a"] },
+    });
+    const action = actions.find((a) => a.press === "drop");
+    expect(action).toBeDefined();
+    if (!action || !("write" in action)) return;
+    const bodies: unknown[] = [];
+    const ops = changeOperations(makeAccountStore(AtomRegistry.make()), ({ body }) => {
+      bodies.push(body);
+      return Response.json({ state: "closed" });
+    });
+    const requestId = yield* afterResends(ops.submit({ ...action.write, orgId: ORG }));
+    expect(bodies).toEqual([{ requestId, basis: "drop", endTask: true }]);
+    const current = decodeChange({
+      ...DRAFT_CHANGE,
+      said: {
+        ...offered,
+        may: [{ act: "drop", basis: "changed" }],
+        drop: { ...offered.drop, endTask: false },
+      },
+    });
+    const [later] = changeReviewActions(current, changeReviewLook(current, undefined));
+    expect(later).toMatchObject({ write: { basis: "changed", endTask: false } });
+    if (!later || !("write" in later)) return;
+    const next = yield* afterResends(ops.submit({ ...later.write, orgId: ORG }));
+    expect(bodies.at(-1)).toEqual({ requestId: next, basis: "changed", endTask: false });
+  }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { basis: intent.basis } → ? { basis: requestId }
+it.effect(
+  "OP-SAVEDBACK: A delayed Send back preserves message, identity and original subject through recovery.",
+  () =>
+    Effect.gen(function* () {
+      const change = decodeChange({
+        ...DRAFT_CHANGE,
+        may: ["send-back"],
+        said: handOffers("send-back"),
+      });
+      const [action] = changeReviewActions(change, changeReviewLook(change, undefined));
+      expect(action).toMatchObject({ write: { basis: "send-back", link: CHANGE_LINK } });
+      if (!action || !("write" in action)) return;
+      if (action.write.kind !== "send-back-draft") throw new Error("Missing Send back");
+      const bodies: unknown[] = [];
+      const wires: unknown[] = [];
+      const ops = changeOperations(
+        makeAccountStore(AtomRegistry.make()),
+        ({ path, body }, wire) => {
+          if (path === "/api/presses/settle") return Response.json({ became: "done" });
+          wires.push(wire);
+          bodies.push(body);
+          throw new Error("Lost answer");
+        },
+      );
+      const requestId = yield* afterResends(
+        ops.submit({ ...action.write, orgId: ORG, note: "Check the worker." }),
+      );
+      expect(bodies).toEqual(
+        Array(5).fill({ requestId, basis: "send-back", note: "Check the worker." }),
+      );
+      const pins = { expectedText: "Originally saved", expectedHeads: { web: HEAD } };
+      const legacy = changeOperations(makeAccountStore(AtomRegistry.make()), ({ body }, wire) => {
+        wires.push(wire);
+        bodies.push(body);
+        return Response.json({});
+      });
+      const saved = yield* afterResends(
+        legacy.submit({ kind: "send-back-draft", orgId: ORG, link: CHANGE_LINK, ...pins }),
+      );
+      expect(bodies.at(-1)).toEqual({ requestId: saved, ...pins });
+      // HQ takes pins only under the number they were written for.
+      expect(wires).toEqual([...Array(5).fill("18"), "17"]);
+    }),
 );

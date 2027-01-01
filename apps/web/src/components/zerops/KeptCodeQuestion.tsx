@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from "react";
-import type { KeptGitQuestionView } from "@t3tools/client-runtime/data";
+import {
+  pressSaid,
+  type KeptGitQuestionView,
+  type ProjectPress,
+} from "@t3tools/client-runtime/data";
 import { CHANGED_SINCE_SEEN } from "@t3tools/client-runtime/zerops/hq";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -34,10 +38,13 @@ export function useKeptCodeAnswer() {
 export function KeptCodeQuestion({
   view,
   answer,
+  deletion,
   children,
 }: {
   readonly view: KeptGitQuestionView;
   readonly answer?: ((answer: "keep" | "delete") => Promise<void>) | undefined;
+  /** The one answer about the project's deletion: while it is held, the code waits with it. */
+  readonly deletion?: ProjectPress | undefined;
   readonly children: (slots: {
     readonly presses: ReactNode;
     readonly lines: ReactNode;
@@ -48,7 +55,10 @@ export function KeptCodeQuestion({
   const confirmDelete = confirmed === view.question.askedAt;
   const changed = confirmed !== null && !confirmDelete;
   const trouble = view.message ?? (changed ? CHANGED_SINCE_SEEN : null);
-  const busy = view.pending;
+  // HQ unread answers the question itself; only what is known to hold the deletion holds it here.
+  const held = deletion?.kind === "held" && deletion.unread !== true ? deletion.why : undefined;
+  const said = held ?? (deletion?.kind === "offered" ? pressSaid(deletion) : undefined);
+  const busy = view.pending || held !== undefined;
   const send = async (choice: "keep" | "delete") => {
     if (busy || answer === undefined) return;
     const current = captureAccountLifetime();
@@ -88,7 +98,7 @@ export function KeptCodeQuestion({
             <Button
               size="sm"
               variant="secondary"
-              disabled={busy}
+              disabled={view.pending}
               onClick={() => setConfirmed(null)}
             >
               Cancel
@@ -104,6 +114,7 @@ export function KeptCodeQuestion({
           </div>
         </>
       ) : null}
+      {said === undefined ? null : <Text variant="description">{said}</Text>}
       {trouble ? <Failure size="line" cause={trouble} /> : null}
     </div>
   );

@@ -1,3 +1,5 @@
+import { reposToldApart } from "./changeRepos.ts";
+import { changeCheck, checkWords, type CheckWords } from "./checkWords.ts";
 /**
  * A piece of work's card in its Mate's conversation: what leads it, what it is called, its Draft's
  * number, and where no chapter head says them the line and the card's word. One derivation for
@@ -7,39 +9,28 @@
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
+import { requestedChangesOf } from "../githubWait.ts";
 import type { ChangeReleaseHistory } from "../changeHistory.ts";
+import { changeListTone, type ChangeWords } from "../changeWords.ts";
 import { nextReleaseOthers } from "../nextReleaseLinks.ts";
 import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { Says } from "@t3tools/shared/says";
-import {
-  changeWorkKey,
-  type HqWork,
-  type HqWorkAsk,
-  type HqWorkReach,
-} from "@t3tools/shared/hqWork";
+import { changeWorkKey, type HqWork, type HqWorkReach } from "@t3tools/shared/hqWork";
 
 import { changePressWords, type PressContext } from "../applicationLadder.ts";
 import type { CrewOnTask } from "../crew/crews.ts";
 import { crewOnTaskWords } from "../crew/phrases.ts";
-import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
+import { offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import type { ProcessMergeAsk } from "./mergeAsk.ts";
+import { workBuildFailed, type WorkStep, type WorkStepPress } from "./workStep.ts";
 import type { MergedGateState } from "./mergedGate.ts";
-import {
-  WORK_ASK_PRESSES,
-  previewCheckRuns,
-  workBuildFailed,
-  type ClashTurn,
-  type WorkStep,
-  type WorkStepPress,
-} from "./workStep.ts";
 
 import {
-  PLACE_WORDS,
   PROCESS_STEP_WORDS,
   ROLE_ACTORS,
   WORK_PHASE,
@@ -47,16 +38,13 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
   WORK_CARD_WORDS,
-  workCellText,
   workPhaseLine,
-  workWordWithoutTurn,
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import { partName } from "../recipeTier.ts";
 import { acceptedTime } from "../acceptedTime.ts";
 import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
 import type {
-  EndedCheck,
   ProcessAccept,
   ProcessCheckPart,
   ProcessPullRequest,
@@ -134,6 +122,18 @@ function standing(
  * Mate still builds or left short of a Draft stands at Draft in the conversation's own words.
  */
 export function cardStanding(process: WorkProcess): WorkStanding {
+  if (process.offered && "step" in process) {
+    const {
+      reading: { now },
+      waits,
+    } = process.offered;
+    return stepStanding({
+      state: process.step.state,
+      word: now.label,
+      tone: changeListTone(now),
+      waits,
+    });
+  }
   switch (process.at) {
     case "planning":
     case "building":
@@ -151,7 +151,7 @@ export function cardStanding(process: WorkProcess): WorkStanding {
       return process.merging === true
         ? stepStanding({
             state: process.step.state,
-            word: workCellText("C11", { mate: process.mate.name }).word,
+            word: "merging",
             tone: "busy",
             waits: false,
           })
@@ -206,15 +206,6 @@ export function stepInks(step: WorkStep): {
   return { ink, rung: standingRungTone(card) };
 }
 
-/** How the card runs what HQ asks of the reader; its label is its act's press (`WORK_ASK_PRESSES`). */
-const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
-  fix: "ask-to-fix",
-  retry: "ask-to-fix",
-  accept: "accept-draft",
-  "accept-merge": "accept-merge",
-  merge: "merge",
-};
-
 /** The acts that free a change GitHub holds (C13), by the step's press. */
 const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   "accept-installation": "github-settings",
@@ -243,10 +234,9 @@ function holdReviewPress(press: WorkStepPress | undefined): ProcessPress | undef
     : { act: "open-review", label: press.label, look: "secondary", url };
 }
 
-/** Behind main: HQ's Check again and merge first, Check again beside it, as it offers them. */
 const updatePresses = (offers: ReadonlyArray<HqChangePress>): ReadonlyArray<ProcessPress> =>
-  (["rebuild-merge", "rebuild"] as const)
-    .filter((press) => offers.includes(press))
+  offers
+    .filter((press) => press === "rebuild-merge" || press === "rebuild")
     .map((press, index) => ({
       act: press === "rebuild" ? "update-preview" : "update-merge",
       label: changePressWords(press).label,
@@ -269,140 +259,57 @@ function holdPress(
     : { act, label: press.label, look, ...(target === undefined ? {} : { target }) };
 }
 
-/**
- * What stops an accepted change short of its merge, from HQ's record: its standing line's step
- * (`changeWorkStep`, the step the strip and Needs you read) where that is a failure, a merge
- * GitHub's lost connection holds (C13), a change brought over before the Preview existed
- * (C10-not-yet), or a turn of the reader's with a press its moment does not have, and HQ's Work ask as that turn's press. On C13 only the reader that HQ asks
- * gets the repair press. `who` is whose step it is: the reader
- * where HQ gives them the turn (`changeWorkPeople`). None where the moment says it all (a check
- * that runs, a merge to press).
- */
-export function workHold(
-  step: Pick<
-    WorkStep,
-    "cell" | "word" | "explain" | "tone" | "waits" | "primary" | "secondary" | "github"
-  >,
-  ask: HqWorkAsk | null | undefined,
-  {
-    mateName,
-    who,
-    reason,
-    repo,
-    clashIn,
-    told,
-    newer,
-    offers = [],
-  }: {
-    readonly mateName: string;
-    /** HQ's offers for the reader (`may`), where the step's own presses come from no read. */
-    readonly offers?: ReadonlyArray<HqChangePress> | undefined;
-    readonly who: ProcessWho;
-    /**
-     * Newer work in its Draft that its Mate has not handed over (HQ stands the Draft working): who
-     * holds it, as HQ names its describer, and the accepted version a press here still takes.
-     */
-    readonly newer?: { readonly by: string; readonly version?: number | undefined } | undefined;
-    /** Why its check failed, where its build says. */
-    readonly reason?: string | undefined;
-    /** The repository whose check failed (`previewFailedRepo`), or, on C9, whose Merge HQ refused, where there are several. */
-    readonly repo?: string | undefined;
-    /** Where it clashes with main, for a change of several repositories. */
-    readonly clashIn?: string | undefined;
-    /** Its Mate took HQ's notice of the failure. */
-    readonly told?: boolean | undefined;
-  },
+/** What the Mate is asked to fix: what the build itself wrote where it did, else what the card names. */
+function failureOf(
+  { word, label, line }: ChangeWords["now"],
+  check: CheckWords | undefined,
+): string {
+  if (word === "github-checks-people") return label;
+  if (!word.endsWith("failed-people") || check?.failure !== true) return line;
+  const [first] = check.failed ?? [];
+  if (first?.reason === undefined || first.reason === null)
+    return check.detail ?? check.cause ?? label;
+  return (check.parts?.length ?? 0) > 1 ? `${first.reason} (${first.part})` : first.reason;
+}
+
+export function offeredHold(
+  reading: ChangeWords,
+  step: WorkStep,
+  who: ProcessWho,
+  offers: readonly HqChangePress[],
+  standing: HqChange["standing"] | undefined,
+  repos?: readonly { readonly repo: string }[],
+  check?: CheckWords,
 ): ProcessHold | undefined {
-  const word = workWordWithoutTurn(step.word);
-  // Behind main (C10-main-moved) as on GitHub's lost connection: the step's own presses, Update
-  // and merge for a merger with Check again beside it, Check again alone for its author.
-  // Waiting for an approving review on GitHub (C6b): the pull request where it is given, beside it.
-  if (step.cell === "C6b" && step.tone !== "failed") {
-    const review = holdReviewPress(step.primary);
-    return review === undefined
-      ? undefined
-      : {
-          word,
-          failed: false,
-          who,
-          also: review,
-          ...(step.github === undefined ? {} : { github: step.github }),
-        };
-  }
-  // GitHub refused the accepted head's push (C7): its words, and Check again once fixed there.
-  const refusedPush = step.cell === "C7" && step.primary?.id === "check-github";
-  if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) {
-    const [
-      press = holdPress(step.primary, "primary"),
-      also = holdPress(step.secondary, "secondary"),
-    ] = step.cell === "C10-main-moved" ? updatePresses(offers) : [];
-    const remark =
-      step.cell === "C10-main-moved" && newer !== undefined
-        ? newerWorkRemark(newer, press)
-        : undefined;
-    return {
-      word,
-      failed: refusedPush,
-      who,
-      ...(refusedPush && step.explain !== undefined ? { reason: step.explain } : {}),
-      ...(press === undefined ? {} : { press }),
-      ...(also === undefined ? {} : { also }),
-      ...(remark === undefined ? {} : { remark }),
-      ...(step.github === undefined ? {} : { github: step.github }),
-    };
-  }
-  const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];
-  // Its rule stopping its automatic Accept (D7) is no failure: its Accepts stay the reader's.
-  const failed = step.tone === "failed" && step.cell !== "D7";
-  // Brought over before the Preview existed (C10-not-yet), it never ran there: nothing failed, yet
-  // it holds the change short of its merge until an Accept puts it there.
-  if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
-  const review = holdReviewPress(step.primary);
-  // A Merge that did not land (C9) failed at the merge, its check passed: why is the merge's own.
-  const merge = step.cell === "C9";
-  const why = merge ? step.explain : reason;
+  const { now, facts } = reading;
+  const repository = now.word === "github-off" || now.word === "github-refused";
+  const review = requestedChangesOf(standing?.change, reading);
+  const [press, also] = repository
+    ? [holdPress(step.primary, "primary"), holdPress(step.secondary, "secondary")]
+    : updatePresses(offers);
+  const link: ProcessPress | undefined = review?.url
+    ? { act: "open-review", label: "Open the review", look: "secondary", url: review.url }
+    : (review || now.word === "github-review") && step.primary?.id === "open-pr"
+      ? holdReviewPress(step.primary)
+      : undefined;
+  const failed = now.tone === "danger";
+  const stands = failed || (now.tone === "warning" && !now.moving);
+  if (!stands && !press && !link) return;
   return {
-    word,
+    word: now.label,
     failed,
     who,
-    ...(review === undefined ? {} : { also: review }),
-    ...(merge ? { merge: true } : {}),
-    ...(step.cell === "C8" ? { clash: true } : {}),
-    ...(step.cell === "C8" && clashIn !== undefined ? { clashIn } : {}),
-    ...(failed && why !== undefined ? { reason: why } : {}),
-    ...(failed && repo !== undefined ? { repo } : {}),
-    ...(failed && told === true ? { told: true } : {}),
-    ...(act === undefined || ask == null
-      ? {}
-      : {
-          press: {
-            act,
-            // The press asks the Mate in the reader's conversation, whichever ask HQ named: it
-            // says so (Ask ‹Mate› to fix it), never Let ‹Mate› try again, which HQ runs.
-            label: WORK_ASK_PRESSES[act === "ask-to-fix" ? "fix" : ask.kind].label(mateName),
-            look: "primary",
-          },
-        }),
+    press,
+    also: link ?? also,
+    ...(stands && { reason: failureOf(now, check) }),
+    ...(repository && step.github && { github: step.github }),
+    ...((now.word === "clash-people" || now.word === "clash-handed") && {
+      clash: true,
+      clashIn: reposToldApart(facts.repos ?? [], repos),
+    }),
   };
 }
 
-/**
- * Behind main while its Mate holds newer work not handed over: HQ rebuilds only the accepted
- * version, so the line says whose newer work waits and which version the hold's press takes.
- */
-function newerWorkRemark(
-  newer: { readonly by: string; readonly version?: number | undefined },
-  press: ProcessPress | undefined,
-): string {
-  const held = `${newer.by} has newer work not handed over`;
-  if (press === undefined) return held;
-  const act = press.act === "update-merge" ? changePressWords("merge").label : press.label;
-  const version =
-    newer.version === undefined ? "the accepted version" : `version ${String(newer.version)}`;
-  return `${held}; this ${act} takes ${version}`;
-}
-
-/** Whom HQ names for a change's next move (`workNamed`). */
 export interface WorkNamed {
   /**
    * Whose move it is: the reader where HQ names them among others, else its first person; its
@@ -453,7 +360,7 @@ export interface ChangeWorkPeople {
   readonly merger: ProcessWho;
   /** Whom HQ names next, whatever it offers the reader; `nobody` where it names none. */
   readonly turn: ProcessWho;
-  /** Whose move it is now: a hold's step (`workHold`'s `who`) and the Board row's lead. */
+  /** Whose move it is now: a hold's step and the Board row's lead. */
   readonly holder: ProcessWho;
 }
 
@@ -562,6 +469,7 @@ export interface WorkFrame {
  * carries it stand with it.
  */
 export interface WorkChangeRecord {
+  readonly said?: HqChange["said"];
   /** HQ's Work row of the change. */
   readonly work?:
     | {
@@ -576,6 +484,7 @@ export interface WorkChangeRecord {
     | undefined;
   readonly acceptedVersion?:
     | {
+        readonly buildId?: string | undefined;
         /** Its number: the Accept build that made it carries it (`previewBuild.version`). */
         readonly number?: number | undefined;
         readonly acceptedBy?: string | undefined;
@@ -652,9 +561,10 @@ const NO_CANDIDATE: ReadonlySet<MergedGateState["g"]> = new Set([
 
 /** A change as HQ reports it, in the facts its card draws. */
 export interface WorkChangeFacts {
+  readonly offered?: WorkProcess["offered"];
   readonly number: number;
   /**
-   * HQ's Work step of it (`changeWorkStep`): where HQ stands its work, in its cell's words. A state
+   * HQ's Work step of it (`workStep`): where HQ stands its work, in its cell's words. A state
    * absent or unknown until HQ's verdict is read stands nowhere.
    */
   readonly step: Omit<ProcessWorkStep, "state"> &
@@ -692,7 +602,7 @@ export interface WorkChangeFacts {
   readonly nextRelease?: WorkNextRelease | undefined;
   /** Its way through Production's releases (`changeReleaseHistory`). */
   readonly releases?: ChangeReleaseHistory | undefined;
-  /** What stops it short of its merge, as HQ says it (`workHold`). */
+  /** What stops it short of its merge, as HQ says it. */
   readonly hold?: ProcessHold | undefined;
   /** This tab pressed its Merge, or it merges by itself now; HQ's own merging standing is read from the record. */
   readonly merging?: boolean | undefined;
@@ -710,15 +620,6 @@ export interface WorkChangeFacts {
   readonly maySendBack?: boolean | undefined;
   /** Whom HQ names next (`changeWorkPeople`). */
   readonly turn?: ProcessWho | undefined;
-  /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
-  readonly clashes?: ClashTurn | undefined;
-  /** HQ's next move is its Mate's, which waits for a person's answer about it. */
-  readonly mateAsks?: true | undefined;
-  /** Where it clashes, and where main moved since its check, told apart among several repositories. */
-  readonly clashIn?: string | undefined;
-  readonly movedIn?: string | undefined;
-  /** HQ offers the reader Stop on its open build (`may`). */
-  readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
   readonly mayMerge?: boolean | undefined;
   /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
@@ -739,34 +640,14 @@ export interface WorkChangeFacts {
   readonly setupWith?: number | undefined;
 }
 
-/**
- * Who takes an open setup change into main, by HQ's step of it (`workStep`'s setup cells): a clash
- * is its Mate's only while it brings main in.
- */
-function setupLander(
-  step: Pick<WorkChangeFacts["step"], "cell" | "tone">,
-): "hq" | "setup" | "mate" | "merger" | "review" | "no-merger" | "nobody" {
-  switch (step.cell) {
-    case "S1":
-      return "hq";
-    case "C6d":
-      return "setup";
-    case "S2":
-      return "mate";
-    case "C8":
-      return step.tone === "busy" ? "mate" : "nobody";
-    case "S6":
-    case "S7":
-      return "review";
-    case "S3":
-    case "S4":
-      return "merger";
-    case "S8":
-      return "no-merger";
-    default:
-      return "nobody";
-  }
-}
+const MERGES: ReadonlySet<string> = new Set(["merge", "ask", "take-back"]);
+
+/** What HQ offers while a crew works in the change: no merge, nor an ask for one. */
+const withoutMerge = (offered: NonNullable<WorkProcess["offered"]>) => ({
+  ...offered,
+  order: offered.order.filter((act) => !MERGES.has(act)),
+  mergeAsking: undefined,
+});
 
 /**
  * The moment a change stands at: a Draft until accepted, and again while a crew's run is in it,
@@ -776,27 +657,21 @@ function setupLander(
  */
 export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const record = change.record ?? {};
-  // HQ says where a change stands (`work.state`). A Draft handed over that nobody accepted is a
-  // Draft even where HQ still calls the version before it checked: its Accept is the press.
-  const newerWork = record.standing?.change?.kind === "newer-work";
-  const accepting = record.standing?.draft?.kind === "accepting";
+  const { offered } = change;
+  const word = offered?.reading.now.word;
   const newerDraft =
-    change.step.state === "checked" &&
-    change.step.readyDraft === true &&
-    (newerWork || !previewCheckRuns(record)) &&
-    !accepting &&
-    change.merging !== true;
-  // Newer work HQ still calls checked is its Mate's repair under the Accept HQ keeps for it: it
-  // stays where HQ says, and the check of the version before is no longer its check.
-  const repairing = change.step.state === "checked" && newerWork && !newerDraft && !accepting;
-  // Its merge is HQ's to make now: under way, or due by itself (C11, before HQ claims it).
+    offered?.reading.facts.side === "draft" &&
+    offered.reading.besideFacts?.side === "change" &&
+    offered.check?.origin !== "accept";
+  const repairing = word === "failed-mate" || word === "recheck-failed-mate";
   const merging =
     change.merging === true ||
-    record.standing?.change?.kind === "merging" ||
-    change.step.cell === "C11";
-  // An Accept and merge (or Update and merge) whose build runs: the person chose its merge, and
-  // its Stop is the way back.
-  const mergeFollows = change.step.cell === "C2";
+    word === "merging" ||
+    word === "merging-part" ||
+    word === "merging-asked";
+  const mergeFollows =
+    offered?.check?.active &&
+    (offered.check.origin === "accept" ? record.acceptWish === "merge" : record.automaticMerge);
   // A crew's run on in an open change (`ProcessCrew.run`) lands its pieces on its branch and hands
   // them over when it ends: newer work HQ does not know of yet. It stays where HQ stands it, and
   // until the run ends nobody accepts or merges it and it is nobody's turn. A merge already under
@@ -810,47 +685,37 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const state = newerDraft ? "making" : change.step.state;
   const work = {
     process: "work",
+    ...(offered && { offered: crewAtIt ? withoutMerge(offered) : offered }),
     ...frame,
     liveStop: workLiveStop(state, change.reach),
     // A change on its way into main cannot go back: no Send back while its merge is under way.
-    ...(change.maySendBack === true && !merging && !mergeFollows
+    ...(change.maySendBack === true && !merging && (offered || !mergeFollows)
       ? { maySendBack: true as const }
       : {}),
     ...(change.turn === undefined ? {} : { turn: change.turn }),
-    ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
-    ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
-    ...(change.mateAsks === undefined ? {} : { mateAsks: change.mateAsks }),
-    ...(record.standing?.change?.kind === "not-merged" &&
+    ...(word === "github-optional-mate" &&
     record.next?.who === "mate" &&
     record.next.move === "describe"
       ? { mateFixes: true as const }
       : {}),
-    ...(record.acceptWish === "merge" || record.acceptWish === "live"
-      ? { fixMerges: true as const }
-      : {}),
+    ...(record.acceptWish === "merge" ? { fixMerges: true as const } : {}),
     ...(record.automaticMerge === true ? { mergesItself: true as const } : {}),
-    ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.design === true ? { design: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
       : {}),
   } as const;
-  const accepted = acceptedOf(record, change, repairing);
-  const ended = endedCheck(record, change);
-  const checkRuns = previewCheckRuns(record);
+  const check = state === "merged" || state === "live" ? changeCheck(record) : offered?.check;
+  const accepted = acceptedOf(record, change, check, newerDraft);
+  const checkRuns = check?.active === true;
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.number, change.nextRelease);
   const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
   // Each time a release took it live and a roll back took it out, before where it stands now.
   const before = change.releases?.before ?? [];
-  // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
-  // under way; with no build at all its one part only waits, and nothing runs.
-  const checking = checkRuns || change.check.some((part) => part.state === "running");
-  // Once merged, the steps before main stay on its sheet. A check counts as passed only when all
-  // its parts passed, so a change merged unchecked never shows one.
-  const checkPassed =
-    change.check.length > 0 && change.check.every(({ state }) => state === "done");
+  const checking = checkRuns;
+  const checkPassed = check?.says.word === "passed";
   const way: ProcessWayIn = {
     ...(accepted === undefined ? {} : { accepted }),
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
@@ -865,7 +730,11 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       return null;
   }
   // A crew's run in it makes its step nobody's turn until the run ends.
-  const step: ProcessWorkStep = { ...change.step, state, ...(crewAtIt ? { waits: false } : {}) };
+  const step: ProcessWorkStep = {
+    ...change.step,
+    state,
+    ...(crewAtIt && !offered ? { waits: false } : {}),
+  };
   // An open setup change is never a Draft: no Accept and no Preview check stand on it.
   if (change.setup === true && (state === "making" || state === "checked"))
     return {
@@ -873,7 +742,20 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       step,
       at: "setup",
       ...(change.builtMs === undefined ? {} : { tookMs: change.builtMs }),
-      by: setupLander(change.step),
+      by:
+        word === "waits-setup"
+          ? "setup"
+          : word === "filling" || word === "judging"
+            ? "hq"
+            : word === "refused-mate" || word === "clash-mate"
+              ? "mate"
+              : word === "refused-people"
+                ? "review"
+                : word === "setup-mergeable"
+                  ? "merger"
+                  : word === "nobody-merges"
+                    ? "no-merger"
+                    : "nobody",
       ...(change.setupWith === undefined ? {} : { setupWith: change.setupWith }),
       merger: change.merger,
       ...(change.mayMerge === true ? { mayMerge: true } : {}),
@@ -897,8 +779,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             at: "checking",
             accepted,
             check: change.check,
-            ...runningCheck(record),
-            ...(change.mayStop === true ? { mayStop: true } : {}),
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
             ...(change.hold?.failed === true && change.changing === true ? { changing: true } : {}),
@@ -917,8 +797,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.changing === true && change.mateWait !== undefined
               ? { mateWait: change.mateWait }
               : {}),
-            ...(changedSinceAccept(record) ? { changedSinceAccept: true as const } : {}),
-            ...(ended === undefined ? {} : { endedCheck: ended }),
+            ...(newerDraft || word === "accept-undone"
+              ? { changedSinceAccept: true as const }
+              : {}),
             ...(change.includes === undefined || change.includes.length === 0
               ? {}
               : { includes: change.includes }),
@@ -935,8 +816,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           // Checked with no accept HQ recorded: done, by nobody named, at no time.
           accepted: accepted ?? {},
           check: change.check,
-          ...runningCheck(record),
-          ...(change.mayStop === true ? { mayStop: true } : {}),
           ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
           ...(crewAtIt ? { changing: true } : {}),
         };
@@ -946,16 +825,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "checked",
         accepted: accepted ?? {},
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
-        checkParts: change.check.length,
-        checkNames: change.check.map(({ name }) => name),
-        // Its accepted version's recheck failed, or the check of the version its kept Accept took
-        // (HQ keeps a failed Accept for its fix, and stands it checked): no check passed.
-        ...(record.standing?.change?.kind === "rebuild-failed" ||
-        record.standing?.draft?.kind === "failed" ||
-        repairing
-          ? { checkNotPassed: true }
-          : {}),
-        ...(record.previewBuild?.state === "skipped" ? { unchecked: true } : {}),
+        ...(!checkPassed ? { checkNotPassed: true } : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
@@ -1066,7 +936,7 @@ export function draftAccepts(
   presses: ReadonlyArray<HqChangePress>,
   context: PressContext,
 ): ReadonlyArray<ProcessAccept> {
-  const first = firstAcceptOf(presses);
+  const first = presses.find((press) => press === "accept" || press === "accept-merge");
   return presses.flatMap((press): ReadonlyArray<ProcessAccept> =>
     press === "accept" || press === "accept-merge" || press === "force-merge"
       ? [
@@ -1146,15 +1016,12 @@ function releaseCarries(
 function acceptedOf(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,
-  /** HQ keeps that Accept for its Mate's repair. */
-  kept: boolean,
+  check: ReturnType<typeof checkWords>,
+  newerDraft: boolean,
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
   const build = change.previewBuild;
-  const running =
-    change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
-      ? { at: build.at }
-      : undefined;
-  if (change.standing?.change?.kind === "newer-work" && !kept) return running;
+  const running = check?.active && build?.origin === "accept" ? { at: build.at } : undefined;
+  if (newerDraft) return running;
   const version = change.acceptedVersion;
   if (version !== undefined) {
     const at = acceptedTime({ acceptedVersion: version, previewBuild: build });
@@ -1163,26 +1030,6 @@ function acceptedOf(
       : { by: namedPerson(version.acceptedBy, names), at };
   }
   return running;
-}
-
-/**
- * Whether its Draft waits for its Accept again: a void ended the Accept of this Draft
- * (`voidedAccept`), or new work stands since the accepted version (`newer-work`).
- */
-const changedSinceAccept = ({ standing }: WorkChangeRecord): boolean =>
-  standing?.draft?.voidedAccept !== undefined || standing?.change?.kind === "newer-work";
-
-/** How its Accept's check ended without a verdict: HQ keeps it as its ready Draft's note until the next Accept or a clash. */
-function endedCheck(
-  change: WorkChangeRecord,
-  names: Pick<WorkChangeFacts, "person" | "picture">,
-): EndedCheck | undefined {
-  const draft = change.standing?.draft;
-  if (draft?.kind !== "ready") return undefined;
-  if (draft.note === "could not build") return { is: "not-checked" };
-  if (draft.note !== "stopped") return undefined;
-  const by = change.previewBuild?.stoppedBy;
-  return { is: "stopped", ...(by === undefined ? {} : { by: namedPerson(by, names) }) };
 }
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
@@ -1194,114 +1041,60 @@ export function openedPullRequest(
     : { number: pullRequest.number, url: pullRequest.url };
 }
 
-/**
- * The check that runs: its build's start, whether HQ builds it again because main moved, whether
- * its build still waits queued, and whether its Mate waits to try its build again. A build that
- * runs goes on while its Mate's link is down, so only a queued one waits for its Mate.
- */
-function runningCheck(change: WorkChangeRecord): {
-  checkFrom?: string;
-  rebuilding?: true;
-  queued?: true;
-  waitsForMate?: true;
-  retry?: { at?: string };
-} {
-  const build = change.previewBuild;
-  const queued = build?.state === "queued";
-  const open = build !== undefined && (queued || build.state === "building");
-  const draft = change.standing?.draft;
-  const away =
-    build?.wait === "offline" || (draft?.kind === "accepting" && draft.wait === "offline");
-  return {
-    ...(open ? { checkFrom: build.at } : {}),
-    ...(queued ? { queued: true as const } : {}),
-    ...(queued && away ? { waitsForMate: true as const } : {}),
-    ...(open && build.wait === "unavailable"
-      ? { retry: build.retryAt === undefined ? {} : { at: build.retryAt } }
-      : {}),
-    ...(change.standing?.change?.kind === "rebuilding" ||
-    (change.standing?.draft?.kind === "accepting" && change.acceptedVersion !== undefined)
-      ? { rebuilding: true as const }
-      : {}),
-  };
-}
-
-/**
- * Its Preview check part by part (`partName`): each part's last step, done once its health check
- * passed. A part runs only while its build is open: once the build ended, a step it left started
- * reads done where the build passed and failed where it did not. While it runs, its parts are
- * counted only where the set is known from the start, the parts its Mate stated it builds
- * (`selection`); without one the build reports parts as it reaches them, so it is the Preview alone,
- * failed where a part already failed, and no count grows while it counts.
- */
 export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<ProcessCheckPart> {
-  if (build === undefined) return [{ name: PLACE_WORDS.preview, state: "queued" }];
-  const open = build.state === "queued" || build.state === "building";
+  const check = checkWords(build);
+  if (!check) return [];
   const parts = new Map<string, ProcessCheckPart["state"]>();
-  for (const { part } of open ? (build.selection ?? []) : []) parts.set(part, "queued");
-  for (const step of build.steps ?? []) {
-    if (parts.get(step.part) === "failed") continue;
+  for (const { part, phase, state } of check.steps ?? []) {
+    if (parts.get(part) === "failed") continue;
     parts.set(
-      step.part,
-      step.state === "failed"
-        ? "failed"
-        : (step.state === "passed" && step.phase === "health") || build.state === "passed"
-          ? "done"
-          : open
+      part,
+      state === "passed" && phase === "health"
+        ? "done"
+        : state === "failed" || state === "stopped" || state === "unfinished"
+          ? state
+          : check.active && check.says.moving
             ? "running"
-            : "failed",
+            : "queued",
     );
   }
-  if (open && build.selection === undefined && parts.size > 0)
-    return [
-      {
-        name: PLACE_WORDS.preview,
-        state: [...parts.values()].includes("failed") ? "failed" : "running",
-      },
-    ];
-  if (parts.size > 0)
-    return [...parts].map(([hostname, state]) => ({ name: partName(hostname), state }));
-  const state =
-    build.state === "passed"
-      ? "done"
-      : build.state === "queued"
-        ? "queued"
-        : build.state === "building"
-          ? "running"
-          : "failed";
-  return [{ name: PLACE_WORDS.preview, state }];
+  for (const { part, outcome } of check.parts ?? []) {
+    parts.set(part, outcome === "ok" ? "done" : outcome === "failed" ? "failed" : "unfinished");
+  }
+  return [...parts].map(([hostname, state]) => ({ name: partName(hostname), state }));
 }
 
-/** One phase of a Draft's check, a failed one with why. */
 type CheckStep = ProcessCheckPart & { readonly reason?: string | undefined };
 
-/** A build's phases in the order Zerops runs them. */
-const CHECK_PHASES = ["build", "deploy", "health"] as const;
-
-/**
- * A Draft's check step by step, as its sheet's Checks fold lists it: each phase the build reported,
- * in the order Zerops runs them, in the worst state any part reached it (failed, then running, then
- * done), a failed one carrying the part's reason; a build that waits with nothing reported yet is
- * one queued Build. HQ reports no phase's time, so none carries one.
- */
 export function previewCheckSteps(build: HqChange["previewBuild"]): ReadonlyArray<CheckStep> {
-  if (build === undefined) return [];
-  const steps = build.steps ?? [];
-  if (steps.length === 0)
-    return build.state === "queued" || build.state === "building"
-      ? [{ name: BUILD_PHASE_WORDS.build, state: "queued" }]
-      : [];
-  return CHECK_PHASES.flatMap((phase): ReadonlyArray<CheckStep> => {
-    const reached = steps.filter((step) => step.phase === phase);
-    if (reached.length === 0) return [];
+  const check = checkWords(build);
+  if (!check) return [];
+  const phases = ["build", "deploy", "health"] as const;
+  return phases.flatMap((phase): CheckStep[] => {
+    const reached = check.steps?.filter((step) => step.phase === phase) ?? [];
+    const failed = check.failed?.filter((part) => part.phase === phase) ?? [];
     const name = BUILD_PHASE_WORDS[phase];
-    if (reached.some((step) => step.state === "failed")) {
-      const reason = build.parts?.find(
-        (part) => part.outcome === "failed" && part.phase === phase,
-      )?.reason;
-      return [{ name, state: "failed", ...(reason === undefined ? {} : { reason }) }];
+    if (failed.length || reached.some((step) => step.state === "failed")) {
+      const reason = failed
+        .map((part) => [partName(part.part), part.reason].filter(Boolean).join(" · "))
+        .join("\n");
+      return [{ name, state: "failed", ...(reason && { reason }) }];
     }
-    return [{ name, state: reached.some((step) => step.state === "started") ? "running" : "done" }];
+    if (!reached.length) return [];
+    const state = reached.find((step) => step.state !== "passed")?.state;
+    return [
+      {
+        name,
+        state:
+          state === "started"
+            ? check.says.moving
+              ? "running"
+              : "queued"
+            : state === "stopped" || state === "unfinished"
+              ? state
+              : "done",
+      },
+    ];
   });
 }
 

@@ -103,6 +103,7 @@ import {
   type RowLead,
   type RowLook,
   type TaskVerb,
+  REPAIR_WORDS,
   TAKEN_TASK_PRESSES,
 } from "./taskBoard.logic";
 
@@ -144,6 +145,14 @@ export function faceOfRow(
 /** The name a task's Mate goes by: its face's, else what HQ named it. */
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
+}
+
+/** Its Try again: with its Mate's name, or the bare word where HQ says whom it waits for. */
+function retryWords(row: BoardRow, board: Parameters<typeof faceOfRow>[1]): string {
+  const { retry } = WORK_ASK_PRESSES;
+  return row.response === undefined
+    ? retry.label(holderName(row, faceOfRow(row, board)) ?? "its Mate")
+    : retry.word;
 }
 
 /**
@@ -409,8 +418,18 @@ export function VerbPress({
           size={size}
           variant={variant}
         >
-          {WORK_ASK_PRESSES.retry.label(holderName(row, faceOfRow(row, board)) ?? "its Mate")}
+          {retryWords(row, board)}
         </Button>
+      );
+    case "repair":
+      return row.repair === undefined ? null : (
+        <OpenPress
+          href={AUTOMATION_SETTINGS}
+          label={REPAIR_WORDS[row.repair.kind].press}
+          onOpen={board.onOpen}
+          size={size}
+          variant={variant}
+        />
       );
     case "answer":
       // Answered on the Board: its panel, its field focused; else in its conversation.
@@ -622,7 +641,7 @@ function RowWords({ look }: { readonly look: RowLook }) {
   // What the task waits for says more than that it has no Draft.
   const word = waits !== null && look.word?.text === MATE_BAR_WORDS.noDraft ? null : look.word;
   const failed = word?.tone === "failed";
-  const wrap = failed || reason !== null;
+  const wrap = failed || reason !== null || waits !== null || word?.wraps === true;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
@@ -638,7 +657,12 @@ function RowWords({ look }: { readonly look: RowLook }) {
         )}
         {word === null ? (
           waits === null ? null : (
-            <Text aria-hidden="true" render={<span />} truncate variant="meta">
+            <Text
+              aria-hidden="true"
+              className="min-w-0 wrap-anywhere sm:text-end"
+              render={<span />}
+              variant="meta"
+            >
               {waits.said}
             </Text>
           )
@@ -658,12 +682,22 @@ function RowWords({ look }: { readonly look: RowLook }) {
   );
 }
 
+/** Where the key and the limits of automated Mates are set. */
+const AUTOMATION_SETTINGS = "/settings/automation";
+
 /**
  * The presses a row offers: Take, and every move that is the reader's, so a row that waits on them
  * shows what to press. Marking done and dropping a need stay in the task's panel, where what they
  * end is read first; so does Accept, which a row's Review opens (`TaskItem`).
  */
-const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry", "review", "answer"]);
+const ROW_VERBS: ReadonlySet<TaskVerb> = new Set([
+  "approve",
+  "take",
+  "retry",
+  "repair",
+  "review",
+  "answer",
+]);
 
 /**
  * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):
@@ -847,14 +881,35 @@ function ChangeItem({
     else changes.onOpenChange(pull, from);
   };
   const look = rowLook({ item, age: task?.age ?? item.age ?? "", heading });
-  const ask = changeRowAsk(item);
+  // While its key or limit waits for its repair, its Mate can fix nothing.
+  const ask = task?.repair === undefined ? changeRowAsk(item) : null;
+  // A webhook's or a schedule's task is answered and tried again through HQ, also by a helper.
+  const helped =
+    (task?.response?.may === true || task?.repair !== undefined) && board.verbs !== undefined
+      ? taskVerbs({
+          row: task,
+          offer: board.verbs.offerOf(task.id),
+          press: board.verbs.pressOf(task.id),
+        }).primary
+      : null;
   return (
     <BoardItemRow
       after={
         <ChangeBylineMark byline={change.byline} className="shrink-0" face={face} state={state} />
       }
       end={
-        ask !== null && mate !== undefined ? (
+        task !== null &&
+        board.verbs !== undefined &&
+        (helped === "answer" || helped === "retry" || helped === "repair") ? (
+          <VerbPress
+            align="end"
+            board={board}
+            row={task}
+            variant="secondary"
+            verb={helped}
+            verbs={board.verbs}
+          />
+        ) : ask !== null && mate !== undefined ? (
           <AskChangeMate appId={changes.appId} ask={ask} item={item} mateName={mate.name} />
         ) : change.button !== undefined && item.heldOnBoard !== true ? (
           <Button

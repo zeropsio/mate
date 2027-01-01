@@ -1,140 +1,113 @@
+import { Schema } from "effect";
 import { listWords } from "@t3tools/shared/listWords";
-import type {
-  ChangeLink,
-  ChangeRevisionPin,
-  HqChange,
-  HqChangePress,
-  StopBuildPin,
+import {
+  type ChangeLink,
+  type HqChange,
+  type HqChangePress,
+  changeLandings,
 } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { changeReference } from "./baseNote.ts";
-import type { ChangeReviewLook } from "./draftLook.ts";
 import { isRecipeChange } from "./projectFlow.ts";
 
 import type { OperationProgress } from "./operationProgress.ts";
 import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
-/** Stop names the accepted version for a Rebuild and the described revision for an Accept. */
-function stopPreviewBuildPin(
-  build: HqChange["previewBuild"],
-  described: ChangeRevisionPin | undefined,
-): StopBuildPin | undefined {
-  if (build === undefined) return undefined;
-  const rebuilt = build.version === undefined ? undefined : { expectedVersion: build.version };
-  const pin = build.origin === "rebuild" ? rebuilt : described;
-  return pin === undefined ? undefined : { buildId: build.id, ...pin };
-}
+import { wordsOfChange, type ChangeContext } from "./changeWords.ts";
 
+const buildId = Schema.is(Schema.String.check(Schema.isUUID()));
 const NOBODY: ReadonlyArray<string> = [];
 
-/** Pin each offered write to the Draft, Accepted version or setup head on screen. */
-function reviewWrite(
-  press: HqChangePress,
-  change: HqChange,
-  look: ChangeReviewLook,
-  readerId: string | undefined,
+type OfferedRecord = Pick<
+  HqChange,
+  "appId" | "number" | "said" | "mateWork" | "next" | "previewBuild"
+> &
+  Parameters<typeof changeLandings>[0];
+interface OfferedView {
+  readonly title: string;
+  readonly version: { readonly number: number } | undefined;
+  readonly heads?: Readonly<Record<string, string>>;
+}
+
+function offeredChange(
+  press: Exclude<HqChangePress, "review">,
+  change: OfferedRecord,
+  look: OfferedView,
 ) {
-  const revision =
-    look.revision ??
-    (look.version === undefined ? undefined : { heads: look.heads, text: look.version.text });
-  const described: ChangeRevisionPin | undefined =
-    revision === undefined || Object.keys(revision.heads).length === 0
-      ? undefined
-      : { expectedHeads: revision.heads, expectedText: revision.text };
-  // A recipe change pins its one head in the recipe repository.
-  const recipeHead = isRecipeChange(change) ? (look.heads[RECIPE_REPO] ?? null) : undefined;
-  const version = look.version === undefined ? undefined : { expectedVersion: look.version.number };
-  // What a merge takes, and an ask for one: the accepted version, a recipe change's head.
-  const mergePin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
   switch (press) {
-    case "review":
-      return undefined;
     case "accept":
     case "accept-merge":
     case "force-merge":
-      return described === undefined
-        ? undefined
-        : {
-            kind: "accept-revision" as const,
-            ...described,
-            wish:
-              press === "accept"
-                ? ("change" as const)
-                : press === "force-merge"
-                  ? ("force" as const)
-                  : ("merge" as const),
-          };
+      return {
+        kind: "accept-revision",
+        wish: press === "accept" ? "change" : press === "force-merge" ? "force" : "merge",
+      } as const;
     case "not-now":
-      return version === undefined
-        ? undefined
-        : { kind: "stop-automatic-merge" as const, ...version };
+      return { kind: "stop-automatic-merge" } as const;
     case "try-again":
-      return { kind: "resume-draft-rule" as const };
-    case "stop": {
-      const pin = stopPreviewBuildPin(change.previewBuild, described);
-      return pin === undefined ? undefined : { kind: "stop-preview-build" as const, ...pin };
-    }
+      return { kind: "resume-draft-rule" } as const;
+    case "stop":
+      return change.previewBuild && buildId(change.previewBuild.id)
+        ? ({ kind: "stop-preview-build", buildId: change.previewBuild.id } as const)
+        : undefined;
     case "rebuild":
-      return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };
+      return { kind: "rebuild-version" } as const;
     case "rebuild-merge":
-      return version === undefined
-        ? undefined
-        : { kind: "rebuild-version" as const, ...version, wish: "merge" as const };
+      return { kind: "rebuild-version", wish: "merge" } as const;
     case "merge":
-      return mergePin === undefined
-        ? undefined
-        : { kind: "merge-reviewed-change" as const, ...mergePin };
-    // Whom it asks is picked at the press (`askingPeople`).
-    case "ask":
-      return mergePin === undefined
-        ? undefined
-        : { kind: "ask-version-merge" as const, ...mergePin, userIds: NOBODY };
-    case "take-back":
-      return mergePin === undefined
-        ? undefined
-        : { kind: "take-back-version-merge-ask" as const, ...mergePin };
-    // It answers the reader's own ask on screen, so a newer one still asks.
-    case "decline-ask": {
-      const asked = change.mergeAsks?.find(
-        ({ userId, declinedAt }) => userId === readerId && declinedAt === undefined,
+      if (isRecipeChange(change))
+        return {
+          kind: "merge-reviewed-change",
+          variant: "setup",
+          head: look.heads?.[RECIPE_REPO] ?? null,
+        } as const;
+      return (
+        look.version &&
+        ({ kind: "merge-reviewed-change", variant: "code", version: look.version.number } as const)
       );
-      return asked === undefined
-        ? undefined
-        : { kind: "decline-version-merge-ask" as const, askedAt: asked.at };
-    }
-    // It answers the revision on screen; a note, where the person writes one, is added at the press.
-    case "send-back": {
-      if (described === undefined) return undefined;
-      const back: { readonly kind: "send-back-draft"; readonly note?: string } & ChangeRevisionPin =
-        { kind: "send-back-draft", ...described };
-      return back;
-    }
+    case "ask":
+      return { kind: "ask-version-merge", userIds: NOBODY } as const;
+    case "take-back":
+      return { kind: "take-back-version-merge-ask" } as const;
+    case "decline-ask":
+      return { kind: "decline-version-merge-ask" } as const;
+    case "send-back":
+      return { kind: "send-back-draft" } as {
+        readonly kind: "send-back-draft";
+        readonly note?: string;
+      };
     case "drop": {
-      const kind = "close-reviewed-change" as const;
-      // With a newer Draft beside the version, its revision goes too, whichever of them is on screen:
-      // the sheet shows both, and unseen newer work is never dropped.
-      if (change.acceptedVersion !== undefined) {
-        const newer = look.revision ?? change.revision;
-        const draft =
-          newer === undefined ? {} : { expectedHeads: newer.heads, expectedText: newer.text };
-        return { kind, expectedVersion: change.acceptedVersion.number, ...draft };
-      }
-      if (recipeHead !== undefined) return { kind, expectedHead: recipeHead };
-      if (look.revision !== undefined) {
-        return { kind, expectedHeads: look.revision.heads, expectedText: look.revision.text };
-      }
-      return undefined;
+      const picture = change.said?.drop;
+      if (!picture) return;
+      const landed =
+        change.said?.facts.landed ??
+        change.said?.besideFacts?.landed ??
+        changeLandings(change).map(({ repo }) => repo);
+      return {
+        kind: "close-reviewed-change",
+        endTask: picture.endTask,
+        picture,
+        landed: landed.toSorted(),
+        title: look.title,
+      } as const;
     }
   }
 }
 
-type ReviewWrite = NonNullable<ReturnType<typeof reviewWrite>> & { readonly link: ChangeLink };
+type WritePress = Exclude<HqChangePress, "review">;
 export type ReviewAction =
   | { readonly press: "review"; readonly version: number | undefined }
-  | { readonly press: Exclude<HqChangePress, "review">; readonly write: ReviewWrite };
+  | { readonly press: WritePress; readonly held: string }
+  | {
+      readonly press: WritePress;
+      readonly write: NonNullable<ReturnType<typeof offeredChange>> & {
+        readonly link: ChangeLink;
+        readonly basis: string;
+      };
+    };
 
-export function reviewChangeVersion(
+function reviewChangeVersion(
   version: number | undefined,
 ): Extract<ReviewAction, { press: "review" }> {
   return { press: "review", version };
@@ -146,22 +119,30 @@ export function askingPeople<Action extends ReviewAction>(
   people: ReadonlyArray<string> = NOBODY,
 ): Action | undefined {
   if (!("write" in action) || action.write.kind !== "ask-version-merge") return action;
-  return people.length === 0
+  return people.length === 0 ||
+    people.length > 200 ||
+    people.some((id) => !id.trim() || id.length > 255)
     ? undefined
     : { ...action, write: { ...action.write, userIds: people } };
 }
 
 /** Ordered exactly as HQ offers each press. */
 export function changeReviewActions(
-  change: HqChange,
-  look: ChangeReviewLook,
-  readerId?: string,
+  change: OfferedRecord,
+  look: OfferedView,
+  context?: ChangeContext,
 ): ReadonlyArray<ReviewAction> {
   const link = { appId: change.appId, number: change.number };
-  return (look.row?.presses ?? []).flatMap<ReviewAction>((press) => {
+  const reading = wordsOfChange(
+    change,
+    context ?? { reader: "", mate: "Mate", person: () => undefined, now: 0 },
+  );
+  return (reading?.may ?? []).flatMap<ReviewAction>((offer) => {
+    const press = offer.act;
     if (press === "review") return [reviewChangeVersion(look.version?.number)];
-    const write = reviewWrite(press, change, look, readerId);
-    return write === undefined ? [] : [{ press, write: { ...write, link } }];
+    if ("not" in offer) return [{ press, held: offer.line }];
+    const write = offeredChange(press, change, look);
+    return write === undefined ? [] : [{ press, write: { ...write, link, basis: offer.basis } }];
   });
 }
 

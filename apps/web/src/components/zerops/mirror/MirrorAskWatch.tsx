@@ -14,7 +14,7 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { showAskInConversation } from "../../ask/askReveal";
+import { showAskInConversation } from "../../ask/askPress";
 import { rememberSeen } from "../github/githubConnect.logic";
 import { githubReturn } from "../github/githubReturn";
 import { mirrorDeclinePending, useTellMirror } from "./mirrorAnswers";

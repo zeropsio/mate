@@ -276,6 +276,61 @@ async function newPage(devTools: DevTools): Promise<string> {
 
 const firstLine = (text: string) => text.split(/\r?\n/u, 1)[0] || "console.error";
 
+/**
+ * What `[data-whole]` holds of its page that its room cuts, at the widths of a phone and a desk. A
+ * card in a column narrower than any phone's is the kit's own room, not the product's.
+ */
+const cut = `[...document.querySelectorAll("[data-whole]")]
+  .filter((part) => part.clientWidth > 0 && !(part.closest("[data-change-card]")?.clientWidth < 300))
+  .filter((part) => part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1)
+  .map((part) => part.textContent)`;
+const widths = [390, 1440];
+
+async function cutWords(devTools: DevTools, sessionId: string): Promise<string | undefined> {
+  const read = async (expression: string) =>
+    (
+      await devTools.send<{ result: { value?: unknown } }>(
+        "Runtime.evaluate",
+        { expression, returnByValue: true, awaitPromise: true },
+        sessionId,
+      )
+    ).result.value;
+  const held = 'document.querySelector("[data-whole]") !== null';
+  if (!(await read(held))) return undefined;
+  const found: string[] = [];
+  for (const width of widths) {
+    await devTools.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 },
+      sessionId,
+    );
+    // A phone is touched, and a touched page draws its words larger.
+    await devTools.send(
+      "Emulation.setTouchEmulationEnabled",
+      { enabled: width < 768, maxTouchPoints: 5 },
+      sessionId,
+    );
+    // Loaded again at the width: a page resized while it stands keeps some of the old room.
+    await devTools.send("Page.reload", {}, sessionId);
+    for (let wait = 0; wait < 50; wait++) {
+      await NodeTimersPromises.setTimeout(100, undefined, { signal: devTools.signal });
+      if (await read(held)) break;
+    }
+    // The card's own room folds and opens in 260 ms, later on a busy machine: what is cut for good
+    // is still cut at the last look.
+    let words: readonly string[] = [];
+    for (let look = 0; look < 6; look++) {
+      await NodeTimersPromises.setTimeout(400, undefined, { signal: devTools.signal });
+      words = (await read(cut)) as readonly string[];
+      if (words.length === 0) break;
+    }
+    found.push(...words.map((line) => `${String(width)} px cuts “${line}”`));
+  }
+  await devTools.send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+  await devTools.send("Emulation.setTouchEmulationEnabled", { enabled: false }, sessionId);
+  return found.length > 0 ? found.join("; ") : undefined;
+}
+
 async function visit(
   devTools: DevTools,
   sessionId: string,
@@ -333,7 +388,8 @@ async function sweep(devTools: DevTools, origin: string, paths: string[]) {
     Array.from({ length: pageCount }, async () => {
       const page = await newPage(devTools);
       for (const [index, path] of queue) {
-        const error = await visit(devTools, page, `${origin}/${path}`);
+        const error =
+          (await visit(devTools, page, `${origin}/${path}`)) ?? (await cutWords(devTools, page));
         if (error !== undefined) errors.set(index, error);
       }
     }),

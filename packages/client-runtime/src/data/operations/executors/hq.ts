@@ -1,5 +1,4 @@
 import type { HqServiceDeletion } from "@t3tools/contracts";
-import type { MergeChangePin } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { hqNavigation, hqEnvironmentOffers } from "../../projections/hqNavigation.ts";
@@ -351,12 +350,6 @@ function flowWrite(
 
 const FLOW_KINDS: ReadonlySet<string> = new Set(FLOW_WRITE_KINDS.map(({ kind }) => kind));
 
-/** What a merge, an ask for it and its take-back pin: the version on screen, a recipe change's head. */
-const mergePin = (intent: MergeChangePin): MergeChangePin =>
-  "expectedVersion" in intent
-    ? { expectedVersion: intent.expectedVersion }
-    : { expectedHead: intent.expectedHead };
-
 /** HQ holds everything the person saw under the basis, so the press names nothing else. */
 const seenRelease = (requestId: string, api: FlowWrites, intent: SeenReleaseIntent) => {
   const press = { requestId, basis: intent.basis };
@@ -376,7 +369,7 @@ function changePress(
   api: FlowWrites,
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
-  const { kind, link } = intent;
+  const { link } = intent;
   const handle = changeHandle(link);
   const result = <Answer extends OperationResult & Partial<HqWriteCommit>>(
     call: () => Promise<Answer>,
@@ -386,98 +379,54 @@ function changePress(
     );
   const committedOnly = (call: () => Promise<Partial<HqWriteCommit> | void>) =>
     Effect.map(write(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
-  // Only the reviewed request and the operation's identity cross the HQ boundary.
-  switch (kind) {
+  if (intent.kind === "send-back-draft") {
+    return result(() =>
+      api.sendBack(link, {
+        requestId,
+        ...("basis" in intent
+          ? { basis: intent.basis }
+          : { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }),
+        ...(intent.note === undefined ? {} : { note: intent.note }),
+      }),
+    );
+  }
+  const request = { requestId, basis: intent.basis };
+  switch (intent.kind) {
     case "accept-revision":
-      return result(() =>
-        api.acceptRevision(link, {
-          requestId,
-          expectedHeads: intent.expectedHeads,
-          expectedText: intent.expectedText,
-          wish: intent.wish,
-        }),
-      );
+      return result(() => api.acceptRevision(link, { ...request, wish: intent.wish }));
     case "stop-automatic-merge":
-      return committedOnly(() =>
-        api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }),
-      );
+      return committedOnly(() => api.stopAutomaticMerge(link, request));
     case "resume-draft-rule":
-      return committedOnly(() => api.resumeDraftRule(link, { requestId }));
+      return committedOnly(() => api.resumeDraftRule(link, request));
     case "stop-preview-build":
-      return result(() =>
-        api.stopPreviewBuild(
-          link,
-          "expectedVersion" in intent
-            ? { requestId, buildId: intent.buildId, expectedVersion: intent.expectedVersion }
-            : {
-                requestId,
-                buildId: intent.buildId,
-                expectedHeads: intent.expectedHeads,
-                expectedText: intent.expectedText,
-              },
-        ),
-      );
+      return result(() => api.stopPreviewBuild(link, { ...request, buildId: intent.buildId }));
     case "rebuild-version":
       return result(() =>
         api.rebuildVersion(link, {
-          requestId,
-          expectedVersion: intent.expectedVersion,
+          ...request,
           ...(intent.wish === undefined ? {} : { wish: intent.wish }),
         }),
       );
     case "merge-reviewed-change":
       return Effect.map(
-        write(() => api.mergeReviewedChange(link, { requestId, ...mergePin(intent) })),
+        write(() => api.mergeReviewedChange(link, intent.variant, request)),
         ({ committed, ...answer }) =>
-          "merge" in answer
+          intent.variant === "code" && "merge" in answer
             ? receipt(requestId, answer.merge.id, answer, PENDING, committed)
             : answered(requestId, handle, answer, committed),
       );
     case "ask-version-merge":
-      return result(() =>
-        api.askVersionMerge(link, {
-          requestId,
-          ...mergePin(intent),
-          userIds: intent.userIds,
-        }),
-      );
+      return result(() => api.askVersionMerge(link, { ...request, userIds: intent.userIds }));
     case "take-back-version-merge-ask":
-      return result(() => api.takeBackVersionMergeAsk(link, { requestId, ...mergePin(intent) }));
+      return result(() => api.takeBackVersionMergeAsk(link, request));
     case "decline-version-merge-ask":
-      return result(() => api.declineVersionMergeAsk(link, { requestId, askedAt: intent.askedAt }));
-    case "send-back-draft":
-      return result(() =>
-        api.sendBack(link, {
-          requestId,
-          ...(intent.note === undefined ? {} : { note: intent.note }),
-          expectedHeads: intent.expectedHeads,
-          expectedText: intent.expectedText,
-        }),
-      );
-    case "close-reviewed-change": {
-      const pin =
-        "expectedVersion" in intent
-          ? {
-              expectedVersion: intent.expectedVersion,
-              ...(intent.expectedHeads === undefined || intent.expectedText === undefined
-                ? {}
-                : { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }),
-            }
-          : "expectedHeads" in intent
-            ? { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }
-            : { expectedHead: intent.expectedHead };
-      return result(() =>
-        api.closeReviewedChange(link, {
-          requestId,
-          ...pin,
-          ...(intent.endTask === undefined ? {} : { endTask: intent.endTask }),
-        }),
-      );
-    }
+      return result(() => api.declineVersionMergeAsk(link, request));
+    case "close-reviewed-change":
+      return result(() => api.closeReviewedChange(link, { ...request, endTask: intent.endTask }));
   }
 }
 
-function faultOf(cause: unknown, keepCode = false): SubmissionFault {
+export function faultOf(cause: unknown, keepCode = false): SubmissionFault {
   const message = failureWords(cause, String(cause));
   if (!(cause instanceof HqError) || cause.kind === "uncertain")
     return { outcome: "uncertain-acceptance", message };
@@ -496,6 +445,26 @@ function faultOf(cause: unknown, keepCode = false): SubmissionFault {
     };
   return { outcome: "transient", message };
 }
+
+/** Asks HQ how a kept press ended; an API that changed meanwhile answers nothing. */
+export const settlePressOf =
+  (
+    apiOf: (orgId: string) => Pick<HqApi, "settlePress"> | null,
+  ): NonNullable<OperationExecutor["settlePress"]> =>
+  (press, signal) =>
+    Effect.tryPromise({
+      try: async () => {
+        const api = apiOf(press.orgId);
+        if (!api) throw new Error(HQ_NOT_OPEN);
+        const answer = await api.settlePress(press.requestId, signal);
+        if (apiOf(press.orgId) !== api) throw new Error(HQ_NOT_OPEN);
+        return answer;
+      },
+      catch: (cause) =>
+        cause instanceof HqError && cause.status === 404
+          ? ("missing" as const)
+          : ("retry" as const),
+    });
 
 /** HQ's answer to who merges as a fault: its refusal in plain words. */
 function mergersFault(cause: unknown): StreamFault | UncertainAcceptance {
@@ -1157,21 +1126,7 @@ export function makeHqExecutor(ports: {
           }),
         });
       }),
-    settlePress: (press, signal) =>
-      Effect.tryPromise({
-        try: async () => {
-          const api = ports.apiOf(press.orgId);
-          if (!api || ports.active?.() === false) throw new Error(HQ_NOT_OPEN);
-          const answer = await api.settlePress(press.requestId, signal);
-          if (ports.apiOf(press.orgId) !== api || ports.active?.() === false)
-            throw new Error(HQ_NOT_OPEN);
-          return answer;
-        },
-        catch: (cause) =>
-          cause instanceof HqError && cause.status === 404
-            ? ("missing" as const)
-            : ("retry" as const),
-      }),
+    settlePress: settlePressOf((orgId) => (ports.active?.() === false ? null : ports.apiOf(orgId))),
     isCurrent: (intent) =>
       (!isHqGitTargetIntent(intent) || gitCurrent(intent)) && ports.active?.() !== false,
     submit: (requestId, intent: OperationIntent, canSend) =>
@@ -1394,9 +1349,10 @@ export function makeHqExecutor(ports: {
               outcome: "definitive-refusal",
               message: HQ_NOT_OPEN,
             });
-          // HQ's `409 conflict` here is a refusal it names (`not_active_member`), never a lost write.
+          // HQ's `409 conflict` here is a refusal it names (`not_active_member`, `changed_since_seen`),
+          // never a lost write.
           const mergers = yield* Effect.tryPromise({
-            try: () => api.setMergers(intent.appId, intent.people),
+            try: () => api.setMergers(intent.appId, { seen: intent.seen, people: intent.people }),
             catch: mergersFault,
           });
           return {

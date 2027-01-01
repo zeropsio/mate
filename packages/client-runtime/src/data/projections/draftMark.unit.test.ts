@@ -38,12 +38,11 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/draftMark.ts | (running ?? workPhaseLine(line.step)) → workPhaseLine(line.step)
-it("PJ-DRAFT-MERGING: A change nothing holds and HQ merges by itself says in its mark what its card's seat says, Merging…; breaks: the menu says #98 ready to merge beside a card that is merging it", () => {
+// witness: packages/client-runtime/src/data/projections/work/draftMark.ts |         word: display.label, →         word: undefined,
+it("PJ-DRAFT-MERGING: A change HQ is merging says in its mark what HQ says of it, Merging; breaks: the menu says #98 ready to merge beside a card that is merging it", () => {
   const row = {
     ...navigationStandingLiteral(1, "Menu", {
-      ...standingLiterals.mergeableAuthor,
-      asks: false,
+      ...standingLiterals.mergingClaimed,
       next: { who: null, move: "wait-merge" },
     }),
     automaticMerge: true,
@@ -56,10 +55,10 @@ it("PJ-DRAFT-MERGING: A change nothing holds and HQ merges by itself says in its
     people: { ada: "Ada" },
   });
   const mark = draftMarkOf(reading, 1);
-  expect([mark?.word, mark?.waits]).toEqual(["Merging…", false]);
+  expect([mark?.word, mark?.waits]).toEqual(["Merging", false]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/draftMark.ts | open && move !== undefined && repo !== undefined → open && move === "reconnect" && repo !== undefined
+// witness: packages/client-runtime/src/data/projections/work/draftMark.ts | freeing?.mine && repo → freeing?.move === "reconnect" && repo
 it("PJ-DRAFT-HOLD: A Draft's mark carries what holds it where the reader's one press frees every Draft its repository holds alike (GitHub's lost connection, its Reconnect), and none for any other step; breaks: a list of several Drafts held by GitHub's lost connection cannot say it once, and repeats it on every row", () => {
   const held = navigationStandingLiteral(1, "Menu", standingLiterals.blockedGitHubDisconnected);
   const rows = [

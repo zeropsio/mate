@@ -5,6 +5,7 @@ import {
   changePressOutcomeStands,
   changePressResolved,
   changePressSaid,
+  changePressShown,
   changePressState,
   changePressUnderWay,
   type ChangePressesSent,
@@ -222,4 +223,11 @@ it("WSA-PRESSLISTED: A press acts on the change as the application's detail list
   for (const read of [{ kind: "gone" }, { kind: "refused", reason: "no" }] as const)
     expect(changePressRecord(read, KIT_CHANGE)).toBe(read);
   expect(changePressRecord({ kind: "reading" }, undefined)).toEqual({ kind: "reading" });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts | offers === undefined || → offers !== undefined &&
+it("WSA-ROWPRESS: A row HQ asks the reader by draws its press while the change is still read and wherever HQ offers it, and not once HQ offers it no more; breaks: the tasks panel lists a Draft that waits for the reader and nothing to press", () => {
+  expect(changePressShown(undefined, "accept")).toBe(true);
+  expect(changePressShown([{ press: "send-back" }, { press: "accept" }], "accept")).toBe(true);
+  expect(changePressShown([{ press: "send-back" }], "accept")).toBe(false);
 });

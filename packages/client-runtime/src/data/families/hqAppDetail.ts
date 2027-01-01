@@ -6,7 +6,7 @@
  *
  * @module data/families/hqAppDetail
  */
-import { HqChange, withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
+import { HqChange } from "@t3tools/shared/hqChanges";
 import { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -63,9 +63,8 @@ const readConnects = Schema.decodeUnknownOption(HqAppDetailFields.connects);
 const changeName = (change: { readonly number: number }) => String(change.number);
 const readChanges = (raw: unknown) =>
   Option.fromUndefinedOr(
-    readEach(HqChange.from.fields, {
+    readEach(HqChange.fields, {
       list: "changes",
-      finish: withoutUnknownStandingOffers,
       nameOf: changeName,
     })(raw),
   );

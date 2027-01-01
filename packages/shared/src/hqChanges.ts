@@ -67,12 +67,19 @@
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
+import { ChangeFields, CheckFields, HqChangeOffers, RunInstant } from "./hqChangeSaid.ts";
+import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import { Says } from "./says.ts";
-import { GITHUB_REPAIR_MOVES, HqWorkVerdict } from "./hqWorkVerdict.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";
 import { HqDirectGitTarget, HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
+export {
+  RunInstant,
+  type HqChangeOffer,
+  type HqChangePress,
+  type HqChangeNext,
+} from "./hqChangeSaid.ts";
 
 /** An id the git layer takes for an application or a repository (mate-hq `hq-git`, mirrored). */
 const ID = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
@@ -294,18 +301,20 @@ const HqAcceptedVersion = Schema.Struct({
   try: Schema.optionalKey(Schema.Array(HqTryItem)),
   buildId: Schema.String,
   latestBuildId: Schema.String,
-  snapshot: Schema.NullOr(
-    Schema.Struct({
-      services: Schema.Array(
-        Schema.Struct({
-          name: Schema.String,
-          type: Schema.String,
-          version: Schema.optionalKey(Schema.String),
-        }),
-      ),
-      vaultDigest: Schema.String,
-      lockfileDigest: Schema.optionalKey(Schema.String),
-    }),
+  snapshot: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        services: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            type: Schema.String,
+            version: Schema.optionalKey(Schema.String),
+          }),
+        ),
+        vaultDigest: Schema.String,
+        lockfileDigest: Schema.optionalKey(Schema.String),
+      }),
+    ),
   ),
 });
 
@@ -324,6 +333,7 @@ const BuildPhase = Schema.Literals(["build", "deploy", "health"]);
 /** A build queued while its Mate is offline, or a taken one waiting for its next bounded attempt. */
 const BuildWait = Schema.Literals(["offline", "unavailable"]);
 const HqPreviewBuild = Schema.Struct({
+  ...CheckFields,
   id: Schema.String,
   number: ChangeNumber,
   /**
@@ -698,79 +708,6 @@ export const HqChangeStanding = Schema.Struct({
 });
 export type HqChangeStanding = typeof HqChangeStanding.Type;
 
-const HqChangePress = Schema.Literals([
-  "review",
-  "accept",
-  "accept-merge",
-  /** Force: merges the Draft now, with no Preview build and no wait for GitHub checks. */
-  "force-merge",
-  "send-back",
-  "not-now",
-  "try-again",
-  "stop",
-  "rebuild",
-  "rebuild-merge",
-  "merge",
-  "ask",
-  "take-back",
-  /** Not now, to whoever asked the reader to merge it. */
-  "decline-ask",
-  "drop",
-]);
-export type HqChangePress = typeof HqChangePress.Type;
-// End-task modifies a Drop. It has no press or next move of its own.
-const HqChangeOffer = Schema.Union([HqChangePress, Schema.Literal("end-task")]);
-export type HqChangeOffer = typeof HqChangeOffer.Type;
-const isChangeOffer = Schema.is(HqChangeOffer);
-const HqChangeOffers = Schema.Array(Schema.String).pipe(
-  Schema.decodeTo(
-    Schema.Array(HqChangeOffer),
-    SchemaTransformation.transform<ReadonlyArray<HqChangeOffer>, ReadonlyArray<string>>({
-      decode: (offers) => offers.filter(isChangeOffer),
-      encode: (offers) => offers,
-    }),
-  ),
-);
-
-const HqChangeNext = Schema.Struct({
-  who: Schema.NullOr(
-    Schema.Union([
-      Schema.Array(Schema.String),
-      Schema.Literals(["mate", "mergers", "structure-writers"]),
-    ]),
-  ),
-  move: Schema.Union([
-    HqChangePress,
-    Schema.Literals([
-      ...GITHUB_REPAIR_MOVES,
-      "describe",
-      "merge-main",
-      "build-preview",
-      "wait-mate",
-      "wait-build",
-      "wait-base",
-      // For the change `with` names, or a change carrying the setup it waits for, to land.
-      "wait-setup",
-      "wait-checks",
-      "wait-review",
-      "wait-github",
-      "wait-merge",
-      // HQ judges a setup change's latest push: it lands it on main by itself, or says why not.
-      "wait-core",
-    ]),
-  ]),
-  /** The Mate whose move it is asked a person something about it and waits for the answer. */
-  waitsAnswer: Schema.optionalKey(Schema.Boolean),
-});
-export type HqChangeNext = typeof HqChangeNext.Type;
-/** A next move whose `who` or `move` this build does not know reads as `null`, so its change stays readable. */
-const UnreadChangeNext = Schema.Struct({ move: Schema.String }).pipe(
-  Schema.decodeTo(
-    Schema.Null,
-    SchemaTransformation.transform({ decode: () => null, encode: () => ({ move: "unknown" }) }),
-  ),
-);
-
 /** A port of a listener or a page: 1-65535. */
 const ListenerPort = Schema.Number.check(
   Schema.isInt(),
@@ -948,16 +885,6 @@ export type PagesAt = typeof PagesAt.Type;
 
 /** A Zerops service or app version id, as a run names it. */
 export const RunIdentity = Identity;
-
-/** An RFC 3339 time, as a dev copy's lease acquisition is named. */
-export const RunInstant = Schema.String.check(
-  Schema.makeFilter((at: string) =>
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(at) &&
-    !Number.isNaN(Date.parse(at))
-      ? undefined
-      : "Expected an RFC 3339 time",
-  ),
-);
 
 /**
  * One thing that runs for a Mate's application in its project, as zcp composes it (HQ's protocol,
@@ -1140,25 +1067,12 @@ export const HqChangeLifecycleFields = {
   /** The one of them who merged a change of the application last; its own record says it alone. */
   lastMerger: Schema.optionalKey(Schema.String),
   standing: HqChangeStanding,
-  may: HqChangeOffers,
+  may: HqChangeOffers.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   asks: Schema.Boolean,
-  next: Schema.optionalKey(Schema.Union([Schema.Null, HqChangeNext, UnreadChangeNext])),
+  ...ChangeFields,
   /** The address the change offers to open, `null` for none. */
   open: Schema.NullOr(HqOpen),
 };
-
-export function withoutUnknownStandingOffers<
-  T extends {
-    readonly standing?: HqChangeStanding;
-    readonly may?: ReadonlyArray<HqChangeOffer>;
-    readonly asks?: boolean;
-    readonly next?: HqChangeNext | null;
-  },
->(change: T): T {
-  return change.standing?.draft?.kind === "unknown" || change.standing?.change?.kind === "unknown"
-    ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) }
-    : change;
-}
 
 /** Where an open change merges in one repository; it awaits a pull request while HQ records none. */
 export const HqMergeRoute = Schema.Struct({
@@ -1321,15 +1235,7 @@ const HqChangeRecord = Schema.Struct({
     Schema.NullOr(Schema.Struct({ reason: Schema.Literals(["tries", "no-agent", "usage-limit"]) })),
   ),
 });
-export const HqChange = HqChangeRecord.pipe(
-  Schema.decodeTo(
-    Schema.toType(HqChangeRecord),
-    SchemaTransformation.transform({
-      decode: withoutUnknownStandingOffers,
-      encode: (change) => change,
-    }),
-  ),
-);
+export const HqChange = HqChangeRecord;
 export type HqChange = typeof HqChange.Type;
 
 /** Whether the change holds a head in any repository it touches. */
@@ -1969,6 +1875,10 @@ export const HqChangeComment = Schema.Struct({
   createdAt: Instant,
   /** HQ handed this comment to the named Mate at this time. */
   told: Schema.optionalKey(Schema.Struct({ mateProjectId: Schema.String, at: Instant })),
+  /** The named Mate's agent does not have it, and why (`untoldWords`). */
+  untold: Schema.optionalKey(
+    Schema.Struct({ mateProjectId: Schema.String, because: Schema.String }),
+  ),
 });
 export type HqChangeComment = typeof HqChangeComment.Type;
 
@@ -1982,39 +1892,15 @@ export interface ChangeRevisionPin {
   readonly expectedText: string;
 }
 
-export interface ChangeVersionPin {
-  readonly expectedVersion: number;
-}
-
-/** An Update Preview that also carries the presser's merge wish: it merges once it passes. */
-export type RebuildChangePin = ChangeVersionPin & { readonly wish?: "merge" };
-
 export type AcceptChangeWish = "change" | "merge" | "force";
-export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
-export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
-/** A code change merges its Accepted version; a recipe change its reviewed head. */
-export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
-/** An ask to merge what the reader sees, of each of `userIds`. */
-export type MergeRecipientsPin = MergeChangePin & { readonly userIds: ReadonlyArray<string> };
-/** Not now answers one ask: the `at` of the ask on screen. */
-export type MergeAskPin = { readonly askedAt: string };
-/**
- * Send back's note, the presser's comment HQ hands the change's Mate, and the revision it answers:
- * HQ refuses it (`revision_moved`) once another revision stands. With no note the person's next
- * message is the ask.
- */
-export type SendBackNote = { readonly note?: string } & ChangeRevisionPin;
-/**
- * An Accepted change closes at its version, and with the newer Draft on screen at that revision too;
- * a Draft at its revision (`expectedHeads` `{}` with no head), a recipe change at its reviewed head
- * (`null` with none).
- */
-export type CloseChangePin = (
-  | (ChangeVersionPin & Partial<ChangeRevisionPin>)
-  | ChangeRevisionPin
-  | { readonly expectedHead: string | null }
-) & { readonly endTask?: boolean };
-export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
+export type ChangeBasis = { readonly basis: string };
+export type ChangeAccept = ChangeBasis & { readonly wish: AcceptChangeWish };
+export type ChangeRebuild = ChangeBasis & { readonly wish?: "merge" };
+export type ChangeStop = ChangeBasis & { readonly buildId: string };
+export type ChangeAsk = ChangeBasis & { readonly userIds: ReadonlyArray<string> };
+export type ChangeDrop = ChangeBasis & { readonly endTask: boolean };
+export type SendBackNote = { readonly note?: string } & (ChangeBasis | ChangeRevisionPin);
+export type ChangePressRequest<Body = ChangeBasis> = Body & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
   acceptanceId: Schema.String,

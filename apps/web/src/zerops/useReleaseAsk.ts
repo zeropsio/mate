@@ -152,20 +152,19 @@ export function useReleaseNotNow(
   );
 }
 
-/** The reader's Not now to whoever asked them at `askedAt` to merge the change; none where nobody did. */
 export function useMergeNotNow(
   appId: string,
   number: number,
-  askedAt: string | undefined,
+  basis: string | undefined,
 ): ReleaseAskAct | undefined {
   const orgId = useAccountDataOptional()?.orgId ?? null;
   return useAct(
     useMemo(
       (): PressIntent | undefined =>
-        orgId === null || askedAt === undefined
+        orgId === null || basis === undefined
           ? undefined
-          : { kind: "decline-version-merge-ask", orgId, link: { appId, number }, askedAt },
-      [appId, askedAt, number, orgId],
+          : { kind: "decline-version-merge-ask", orgId, link: { appId, number }, basis },
+      [appId, basis, number, orgId],
     ),
     NOT_NOW,
   );

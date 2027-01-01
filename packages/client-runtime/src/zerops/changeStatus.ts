@@ -1,23 +1,23 @@
+import { changeCheck } from "./work/checkWords.ts";
+import { changeListTone, listChangeWords, type ChangeWords } from "./changeWords.ts";
 import { acceptedTime } from "./acceptedTime.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
-import { buildWords, type BuildState, type PreviewBuildOrigin } from "./buildWords.ts";
+import { buildWords, type BuildState } from "./buildWords.ts";
 import { deployFollowText } from "./hq/deployAnswer.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
-  changeWorkStep,
-  MERGEABLE_CELLS,
-  previewFailureReason,
+  namedWorkRow,
+  repairAsk,
+  workStep,
   type WorkChangeEvidence,
   type WorkStep,
 } from "./work/workStep.ts";
-import { CHECKING_WORD } from "./phaseWords.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { stepInks } from "./work/workCard.ts";
 import { changeOnStage, type StageEnvironment, type StageLandings } from "./stageMarks.ts";
-import { standingFacts, type StandingFacts } from "./standingTable.ts";
+import { changeRow } from "./standingTable.ts";
 
 import { mergedByOf } from "./work/changeByline.ts";
 import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
@@ -84,6 +84,8 @@ type ChangeFacts = ChangeIdentity &
     readonly [
       Field in
         | "asks"
+        | "said"
+        | "mateWork"
         | "may"
         | "merge"
         | "next"
@@ -115,6 +117,8 @@ export interface ChangePlacement {
 }
 
 export interface ChangeStatus {
+  readonly display?: ChangeWords["now"];
+  readonly beside?: ChangeWords["beside"];
   /** The place reported for the change, or the destination of its displayed build. */
   readonly place?: "draft" | "preview" | "stage" | "production";
   readonly kind:
@@ -150,7 +154,7 @@ const previewOpen = (change: Pick<ChangeFacts, "copyAt">): boolean => change.cop
  * shows: a preview runs only the latest.
  */
 export function previewReplacementNote(
-  change: Pick<ChangeFacts, "copyAt" | "acceptedVersion"> & {
+  change: Pick<ChangeFacts, "copyAt" | "acceptedVersion" | "open"> & {
     readonly versions?: ReadonlyArray<{ readonly number: number }> | undefined;
   },
   version: number | undefined,
@@ -162,7 +166,9 @@ export function previewReplacementNote(
   if (version === undefined || latest === 0 || latest === version) return undefined;
   return previewOpen(change)
     ? `This version is no longer ${ON_PREVIEW}. Version ${latest} is there now.`
-    : undefined;
+    : change.copyAt === "draft" && change.open?.address
+      ? "This version is not on the Preview now."
+      : undefined;
 }
 
 /** A deploy counts as Stage for a merge only at an environment the ladder says follows main. */
@@ -183,7 +189,7 @@ export function stageWorkStatus(
   change: ChangeFacts,
   placement: ChangePlacement,
 ): ChangeStatus | undefined {
-  const step = changeWorkStep(change, unnamedStandingReader);
+  const step = workStep(namedWorkRow(change), unnamedStandingReader);
   const failed = step.cell === "M2";
   const busy = step.cell === "M1";
   const observed = changeStageDeployment({ repos: change.repos ?? [] }, placement);
@@ -227,110 +233,88 @@ export function stageWorkStatus(
         : {}),
   };
 }
-
-function previewBuildState(
-  change: ChangeFacts,
-  step: WorkStep,
-  facts: StandingFacts | undefined,
-  reader: StandingReader,
-):
-  | { readonly origin: PreviewBuildOrigin; readonly state: Exclude<BuildState, { kind: "live" }> }
-  | undefined {
-  const { cell } = step;
-  const draft = change.standing?.draft;
-  const side = change.standing?.change;
-  const build = change.previewBuild;
-  // The check of the accepted version on today's main: C1 checks either version, HQ's standing
-  // says which.
-  const rebuilding = draft == null && side?.kind === "rebuilding";
-  const rebuildFailed = cell === "C10" || cell === "C10-unavailable";
-  const unstated = draft == null && side == null;
-  const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
-  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept";
-  const accepting = draft?.kind === "accepting";
-  if (
-    cell === "D6" ||
-    draft?.kind === "failed" ||
-    rebuildFailed ||
-    (cell === "D7" && build?.state === "failed")
-  ) {
-    const part = build?.parts?.find(({ outcome }) => outcome === "failed");
-    const failed = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
-    const reason = previewFailureReason(build, reader.mateName);
-    return {
-      origin,
-      state: {
-        kind: "failed",
-        ...(failed === undefined ? {} : { step: failed }),
-        ...(reason === undefined ? {} : { reason }),
-        ...(facts?.notice === "taken" ? { told: reader.mateName } : {}),
-      },
-    };
-  }
-  if (
-    (draft?.kind === "ready" && draft.note === "stopped") ||
-    (accepting && build?.state === "stopped")
-  ) {
-    const actor = changePastActor(build?.stoppedBy, reader);
-    const stoppedBy = actor === "you" ? "You" : actor;
-    return {
-      origin,
-      state: { kind: "stopped", ...(stoppedBy === undefined ? {} : { stoppedBy }) },
-    };
-  }
-
-  // HQ can report Rebuild before its standing arrives.
-  const reporting =
-    (build?.state === "building" || build?.state === "queued") && rebuild && unstated;
-  if (!accepting && !rebuilding && !reporting) return undefined;
-
-  const mate = reader.mateName;
-  if (accepting && draft.reason === "unavailable") {
-    return {
-      origin,
-      state: { kind: "waiting", reason: { kind: "retry", mate, at: reader.clock(draft.retryAt) } },
-    };
-  }
-  const waits = accepting && draft.reason === "waiting" ? draft.wait : undefined;
-  if (waits === "offline" || build?.wait === "offline") {
-    // HQ waits for its Mate's link; a Mate Zerops lists stopped is said as it stands.
-    const kind = reader.mate?.stopped === true ? "stopped" : "offline";
-    return { origin, state: { kind: "waiting", reason: { kind, mate } } };
-  }
-  // Zerops or a part's preview did not answer: the Mate tries again at `retryAt`.
-  if (build?.wait === "unavailable" || build?.retryAt !== undefined) {
-    const at = build.retryAt === undefined ? undefined : reader.clock(build.retryAt);
-    return {
-      origin,
-      state: {
-        kind: "waiting",
-        reason: { kind: "retry", mate, ...(at === undefined ? {} : { at }) },
-      },
-    };
-  }
-  if (build?.state === "queued" || (rebuild && build?.state !== "building")) {
-    return { origin, state: { kind: "waiting", reason: { kind: "queued" } } };
-  }
-  return { origin, state: previewBuildInProgress(build?.steps) };
-}
-
 /** The status word said on its own, as a title or a same-line status detail. */
 export function changeStatusWord(status: Pick<ChangeStatus, "word">): string {
   return status.word.charAt(0).toUpperCase() + status.word.slice(1);
 }
 
-export function changeCheckingWords(status: ChangeStatus | undefined) {
-  const build = status?.build;
-  return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;
-}
-
 /** Work's standing with whether HQ's `open` is the change's preview, and its pinned Stop, when present. */
-export function changeWorkStatus(
+export function statusOfWork(
   change: ChangeFacts,
   reader: StandingReader = unnamedStandingReader,
   placement: ChangePlacement = {},
+  reading = listChangeWords(change, reader),
 ): ChangeStatus & { readonly step: WorkStep } & ReturnType<typeof stepInks> {
-  const status = workStatus(change, reader, placement);
+  const step = workStep(namedWorkRow(change), reader);
+  if (reading && step.state !== "merged" && step.state !== "live") {
+    const { now, beside, facts } = reading;
+    const waits =
+      change.asks === true &&
+      (repairAsk(change.work?.ask) !== undefined ||
+        !reading.may.some((item) => "not" in item && item.not === "mate-works"));
+    const tone = changeListTone(now);
+    const failed = tone === "failed";
+    const ended = step.state === "ended";
+    const check = changeCheck(change, {
+      mate: reader.mateName,
+      ...(reader.mate?.stopped && { host: { stopped: true, canStart: true } }),
+    });
+    const build = check?.progress;
+    const mergeable = now.word === "mergeable" || now.word === "mergeable-others";
+    const place = build
+      ? "preview"
+      : facts.side === "draft"
+        ? "draft"
+        : previewOpen(change)
+          ? "preview"
+          : undefined;
+    return {
+      ...(build && { build }),
+      ...(mergeable &&
+        change.open?.address != null &&
+        change.copyAt !== undefined && {
+          previewNote: previewOpen(change) ? ON_PREVIEW : OFF_PREVIEW,
+        }),
+      display: now,
+      beside,
+      word: now.label,
+      summary: now.label,
+      sentence: now.line,
+      kind:
+        ended || now.word === "ready-stopped"
+          ? "stopped"
+          : failed
+            ? "failed"
+            : waits
+              ? "asks"
+              : build?.kind === "waiting"
+                ? "waiting"
+                : now.moving
+                  ? "building"
+                  : "open",
+      ...(place && { place }),
+      ...(waits ? { press: "Review" as const } : build ? { press: "View" as const } : {}),
+      step,
+      ink:
+        failed || waits || now.tone === "warning"
+          ? "attention"
+          : now.moving
+            ? "busy"
+            : now.tone === "success"
+              ? "ok"
+              : "off",
+      rung: failed ? "failed" : waits ? "your-turn" : tone,
+    };
+  }
+  const status = workStatus(change, reader, placement, step);
+  if (reading)
+    return {
+      ...status,
+      ...stepInks(step),
+      display: reading.now,
+      beside: reading.beside,
+      sentence: reading.now.line,
+    };
   return { ...status, ...stepInks(status.step) };
 }
 
@@ -338,10 +322,10 @@ function workStatus(
   change: ChangeFacts,
   reader: StandingReader,
   placement: ChangePlacement,
+  step: WorkStep,
 ): ChangeStatus & { readonly step: WorkStep } {
   const title = changeWorkTitle(change);
-  const facts = standingFacts(change);
-  const step = changeWorkStep(change, reader);
+  const facts = changeRow(change);
   const { word, waits: asks } = step;
   if (step.state === "merged" || step.state === "live") {
     const status = step.state === "merged" ? stageWorkStatus(change, placement) : undefined;
@@ -358,42 +342,10 @@ function workStatus(
       sentence,
     };
   }
-  const preview = previewBuildState(change, step, facts, reader);
-  if (preview !== undefined && change.state !== "closed") {
-    const { origin, state: build } = preview;
-    const input = {
-      place: "preview",
-      title: previewBuildTitle(change),
-      origin,
-      state: build,
-    } as const;
-    const words = buildWords(input);
-    const place = build.kind === "stopped" ? "draft" : "preview";
-    return {
-      step,
-      place,
-      kind: build.kind,
-      build,
-      word,
-      sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
-      ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
-      press: build.kind === "failed" || asks ? "Review" : "View",
-    };
-  }
-  const mergeable = MERGEABLE_CELLS.has(step.cell);
   const version = change.acceptedVersion?.number;
   const draft = facts?.draft || (facts === undefined && version === undefined);
   const onPreview = version !== undefined && previewOpen(change);
   const place = draft ? "draft" : onPreview ? "preview" : undefined;
-  // Where HQ names what the change offers to open: whether that is its preview, by its runs. Nothing
-  // to open, or runs not read yet, says nothing: a passed check's preview is offered once its Mate
-  // reports it runs.
-  const previewNote =
-    mergeable && change.open?.address != null && change.copyAt !== undefined
-      ? onPreview
-        ? ON_PREVIEW
-        : OFF_PREVIEW
-      : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {
@@ -402,17 +354,7 @@ function workStatus(
     kind,
     word,
     ...(step.summary === undefined ? {} : { summary: step.summary }),
-    ...(mergeable && change.acceptedVersion !== undefined
-      ? {
-          accepted: changeAcceptedWords(
-            { acceptedVersion: change.acceptedVersion, previewBuild: change.previewBuild },
-            reader,
-          ),
-        }
-      : {}),
     sentence: word === "" ? `"${title}"` : `"${title}" · ${word}`,
-    ...(previewNote === undefined ? {} : { previewNote }),
-    ...(asks ? { press: "Review" as const } : {}),
   };
 }
 

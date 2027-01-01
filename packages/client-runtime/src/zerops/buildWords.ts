@@ -17,20 +17,60 @@ const MERGE_CONFLICT = /^merge conflict(?::\s*(.*?))?\.?$/iu;
  * Why a build failed, in the person's words, read wherever a build's reason is (its parts, the
  * Preview's failure, its notice's quote): a merge with main that stopped on a conflict ("merge
  * conflict: a.js, b.js") clashes with main, in the files it names, by their own names up to two;
- * HQ's own codes for a build its Mate never took or stopped reporting name the Mate; any other
- * reason as the build says it.
+ * other reasons stay as reported.
  */
-export function buildReasonWords(reason: string, mate = "Its Mate"): string {
-  if (reason === "not_taken") return `${mate} didn’t take it in two hours`;
-  if (reason === "no_report") return `${mate} stopped reporting`;
-  const conflict = MERGE_CONFLICT.exec(reason.trim());
-  if (conflict === null) return reason;
-  const files = (conflict[1] ?? "")
-    .split(",")
-    .map((path) => path.trim().split("/").at(-1) ?? "")
-    .filter((name) => name !== "");
+export function buildReasonWords(reason: string): string {
+  const files = clashingFiles(reason);
+  if (files === undefined) return reason;
   if (files.length === 0) return CLASH_WORDS;
   return `${CLASH_WORDS} in ${files.length <= 2 ? listWords(files) : countWords(files.length, "file")}`;
+}
+
+/** The files a merge conflict names, by their own names; undefined for another reason. */
+function clashingFiles(reason: string): readonly string[] | undefined {
+  const conflict = MERGE_CONFLICT.exec(reason.trim());
+  return conflict === null
+    ? undefined
+    : (conflict[1] ?? "")
+        .split(",")
+        .map((path) => path.trim().split("/").at(-1) ?? "")
+        .filter((name) => name !== "");
+}
+
+/** A file's own name in a card's sentence; a longer one is counted, and named in the details. */
+const FILE_HOLDS = 24;
+
+const TESTS_FAILED = /^\d+ tests? failed\b/iu;
+
+/**
+ * What failed, in one short name a card carries: the clash, the count of tests, or the part and the
+ * step it fell at. What the build itself wrote stays in the details.
+ */
+export function shortFailureWords(
+  {
+    part,
+    reason,
+    phase,
+  }: { part: string; reason?: string | undefined; phase?: string | undefined },
+  several: boolean,
+): string | undefined {
+  const files = reason === undefined ? undefined : clashingFiles(reason);
+  if (files) {
+    const [file] = files;
+    if (file === undefined) return "It clashes";
+    return `Clashes in ${files.length === 1 && file.length <= FILE_HOLDS ? file : countWords(files.length, "file")}`;
+  }
+  const tests = TESTS_FAILED.exec(reason ?? "")?.[0];
+  if (tests) return several ? `${tests} in ${part}` : tests;
+  switch (phase) {
+    case "build":
+      return `${part} didn’t build`;
+    case "deploy":
+      return `${part} didn’t deploy`;
+    case "health":
+      return `${part} failed its health check`;
+  }
+  return undefined;
 }
 
 const goingOnStage = "going on Stage";

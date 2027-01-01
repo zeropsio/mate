@@ -1,10 +1,12 @@
+import { previewBuildTitle } from "./changeStatus.ts";
+import { handCheck } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { expect, it } from "vite-plus/test";
 import { HqEnvironmentId } from "@t3tools/contracts";
 
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStageDeployment, changeWorkStatus } from "./changeStatus.ts";
+import { changeStageDeployment, statusOfWork } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import {
   changeNoticeLiterals,
@@ -31,7 +33,7 @@ const building = {
 
 // witness: packages/client-runtime/src/zerops/buildProgress.ts | return { kind: "building", step, progress }; → return { kind: "building", step };
 it("ZV476: An accepting Draft's Preview status carries the reported step and its phase count", () => {
-  const status = changeWorkStatus(building, reader);
+  const status = statusOfWork(building, reader);
   expect(status).toMatchObject({
     place: "preview",
     kind: "building",
@@ -45,14 +47,12 @@ it("ZV476: An accepting Draft's Preview status carries the reported step and its
     ...acceptingPreviewBuild,
     steps: [{ ...steps[0], state: "passed" }],
   } as const;
-  expect(
-    changeWorkStatus({ ...building, previewBuild: betweenPhases }, reader).build,
-  ).toMatchObject({
+  expect(statusOfWork({ ...building, previewBuild: betweenPhases }, reader).build).toMatchObject({
     progress: { number: 1, total: 3 },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/buildWords.ts | return step?.phase === undefined ? "" : BUILD_PHASE_WORDS[step.phase]; → return step?.phase === undefined ? "" : step.part;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts |       word: now.label, →       word: `${now.label} ${change.previewBuild?.steps?.[0]?.part}`,
 it("ZV477: A Preview status omits reported part names with one part or several", () => {
   const other = { part: "apistage", phase: "build", state: "passed" } as const;
   for (const reports of [
@@ -63,7 +63,7 @@ it("ZV477: A Preview status omits reported part names with one part or several",
       { ...other, state: "started" },
     ],
   ] as const) {
-    const { word, sentence } = changeWorkStatus(
+    const { word, sentence } = statusOfWork(
       { ...building, previewBuild: { ...acceptingPreviewBuild, steps: reports } },
       reader,
     );
@@ -74,47 +74,24 @@ it("ZV477: A Preview status omits reported part names with one part or several",
   }
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (build?.wait === "unavailable" || build?.retryAt !== undefined) { → if (build?.retryAt !== undefined) {
-it("ZV478: Offline, a taken build waiting on a preview that did not answer and an unavailable Acceptance retain their different wait reasons", () => {
-  const retryAt = "2026-01-15T08:21:00.000Z";
-  const cases = [
-    [
-      { ...building, ...standingLiterals.acceptingOffline },
-      { kind: "offline", mate: reader.mateName },
-      reader.mateName,
-    ],
-    [
-      { ...building, previewBuild: { ...acceptingPreviewBuild, wait: "unavailable" } },
-      { kind: "retry", mate: reader.mateName },
-      "did not answer",
-    ],
-    [
-      { ...building, ...standingLiterals.acceptingUnavailable },
-      { kind: "retry", at: reader.clock(retryAt) },
-      reader.clock(retryAt),
-    ],
-  ] as const;
-  for (const [change, reason, word] of cases) {
-    const status = changeWorkStatus(change, reader);
-    expect(status).toMatchObject({ place: "preview", kind: "waiting", build: { reason } });
-    expect(status.sentence).toContain(word);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const kind = reader.mate?.stopped === true ? "stopped" : "offline"; → const kind = "offline";
+// witness: packages/client-runtime/src/zerops/work/checkWords.ts | const line = host?.stopped → const line = false
 it("ZV-DRAFTSTOPPED: An Accept HQ holds for its Mate's link says its Mate is stopped where Zerops lists that Mate stopped, and offline only where it is not; breaks: a stopped Mate's Draft says its Mate is offline forever, as if it would come back on its own", () => {
-  const change = { ...building, ...standingLiterals.acceptingOffline };
-  const stopped = changeWorkStatus(change, { ...reader, mate: { id: "theo", stopped: true } });
+  const change = {
+    ...building,
+    ...standingLiterals.acceptingOffline,
+    previewBuild: { ...acceptingPreviewBuild, check: handCheck("mate_offline", "queued") },
+  };
+  const stopped = statusOfWork(change, { ...reader, mate: { id: "theo", stopped: true } });
   expect(stopped.build).toEqual({ kind: "waiting", reason: { kind: "stopped", mate: "Theo" } });
   expect(stopped.sentence).toContain("Theo is stopped");
   expect(stopped.sentence).not.toContain("offline");
-  expect(changeWorkStatus(change, reader).build).toEqual({
+  expect(statusOfWork(change, reader).build).toEqual({
     kind: "waiting",
     reason: { kind: "offline", mate: "Theo" },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason; → const reason = build?.reason;
+// witness: packages/client-runtime/src/zerops/work/checkWords.ts | first?.reason ?? build.reason → build.reason
 it("ZV479: A failed Preview retains the reported phase and refusal and offers Review", () => {
   const part = {
     repo,
@@ -125,11 +102,16 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
     phase: steps[0].phase,
     reason: "npm run build exited 1",
   } as const;
-  const status = changeWorkStatus(
+  const status = statusOfWork(
     {
       ...building,
       ...standingLiterals.failed,
-      previewBuild: { ...acceptingPreviewBuild, state: "failed", parts: [part] },
+      previewBuild: {
+        ...acceptingPreviewBuild,
+        state: "failed",
+        check: handCheck("failed", "build"),
+        parts: [part],
+      },
     },
     reader,
   );
@@ -139,27 +121,31 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
     build: { step: { phase: part.phase }, reason: part.reason },
     press: "Review",
   });
-  expect(status.sentence).toContain(part.reason);
-  expect(status.word).not.toContain(part.part);
+  expect(status.build).toMatchObject({ reason: part.reason });
+  expect(status.word).toBe(`${part.part} didn’t build`);
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | (draft?.kind === "ready" && draft.note === "stopped") || → false ||
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | ended || now.word === "ready-stopped" → ended
 it("ZV480: A stopped Accept returns to the Draft", () => {
-  const status = changeWorkStatus(
+  const status = statusOfWork(
     {
       ...building,
       ...standingLiterals.readyStopped,
-      previewBuild: { ...acceptingPreviewBuild, state: "stopped" },
+      previewBuild: {
+        ...acceptingPreviewBuild,
+        check: handCheck("stopped", "by_person"),
+        state: "stopped",
+      },
     },
     reader,
   );
   expect(status).toMatchObject({ place: "draft", kind: "stopped" });
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const { word, waits: asks } = step; → const { word } = step; const asks = facts?.tone === "asks";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | change.asks === true && → true &&
 it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
   expect(
-    changeWorkStatus(
+    statusOfWork(
       {
         ...draft,
         ...standingLiterals.ready,
@@ -186,7 +172,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
     copyAt: "preview",
   } as const;
   expect(
-    changeWorkStatus(
+    statusOfWork(
       {
         ...accepted,
         ...standingLiterals.mergeableAuthor,
@@ -205,16 +191,17 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
     kind: "asks",
     press: "Review",
   });
-  const other = changeWorkStatus(
+  const other = statusOfWork(
     { ...accepted, ...standingLiterals.mergeableReader, next: { move: "merge", who: ["mira"] } },
     reader,
   );
   expect(other).toMatchObject({ place: "preview", kind: "open" });
   expect(other.word).toContain(reader.person("mira"));
-  const current = changeWorkStatus(
+  const current = statusOfWork(
     {
       ...draft,
       ...standingLiterals.ready,
+      asks: false,
       work: {
         key: `c:${number}`,
         title: "Work title",
@@ -279,7 +266,7 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept"; → const origin: PreviewBuildOrigin = "accept";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | version.title → change.title
 it("ZV483: A Try reports the accepted version's title and uses different build words", () => {
   const rebuild = {
     ...rebuildingPreviewLiteral,
@@ -287,17 +274,18 @@ it("ZV483: A Try reports the accepted version's title and uses different build w
     previewBuild: {
       ...acceptingPreviewBuild,
       origin: "rebuild",
+      check: handCheck("checking_again", "taken", true, "Checking again"),
       version: rebuildingPreviewLiteral.acceptedVersion.number,
     },
   } as const;
-  const status = changeWorkStatus(rebuild, reader);
+  const status = statusOfWork(rebuild, reader);
   expect(status).toMatchObject({
     place: "preview",
     kind: "building",
   });
-  expect(status.sentence).not.toBe(changeWorkStatus(building, reader).sentence);
-  expect(status.sentence).toContain("again on today’s merged code");
-  expect(status.sentence).toContain(rebuild.acceptedVersion.title);
+  expect(status.sentence).not.toBe(statusOfWork(building, reader).sentence);
+  expect(status.sentence).toContain("Checking again");
+  expect(previewBuildTitle(rebuild)).toBe(rebuild.acceptedVersion.title);
   expect(status.sentence).not.toContain(rebuild.title);
 });
 
@@ -311,32 +299,32 @@ const devOpen = {
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | change.copyAt === "preview"; → change.copyAt !== undefined;
 it("ZV489: An accepted change stands at its preview only while HQ's open copy runs on that preview; breaks: a change whose newer work stopped its preview says it runs there", () => {
-  expect(changeWorkStatus(acceptedChange, reader).place).toBe("preview");
+  expect(statusOfWork(acceptedChange, reader).place).toBe("preview");
   expect(
-    changeWorkStatus({ ...acceptedChange, open: devOpen, copyAt: "draft" }, reader).place,
+    statusOfWork({ ...acceptedChange, open: devOpen, copyAt: "draft" }, reader).place,
   ).toBeUndefined();
   expect(
-    changeWorkStatus({ ...acceptedChange, open: null, copyAt: undefined }, reader).place,
+    statusOfWork({ ...acceptedChange, open: null, copyAt: undefined }, reader).place,
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | mergeable && change.open?.address != null && change.copyAt !== undefined → mergeable && change.copyAt !== undefined
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | change.open?.address != null && → true &&
 it("ZV490: A mergeable accepted version HQ offers to open somewhere else than its Preview keeps its merge standing and says it no longer runs there; with nothing to open, as after a passed check before its Mate reports the preview, it says nothing of it; breaks: a check that just passed reads as not on the Preview", () => {
-  const status = changeWorkStatus({ ...acceptedChange, open: devOpen, copyAt: "draft" }, reader);
+  const status = statusOfWork({ ...acceptedChange, open: devOpen, copyAt: "draft" }, reader);
   expect(status.place).toBeUndefined();
-  expect(status.word).toBe(changeWorkStatus(acceptedChange, reader).word);
-  expect(status.previewNote).not.toBe(changeWorkStatus(acceptedChange, reader).previewNote);
+  expect(status.word).toBe(statusOfWork(acceptedChange, reader).word);
+  expect(status.previewNote).not.toBe(statusOfWork(acceptedChange, reader).previewNote);
   expect(status.previewNote).toBeDefined();
   expect(
-    changeWorkStatus({ ...acceptedChange, open: null, copyAt: undefined }, reader).previewNote,
+    statusOfWork({ ...acceptedChange, open: null, copyAt: undefined }, reader).previewNote,
   ).toBeUndefined();
   const runsUnaddressed = { ...devOpen, slot: null, address: null, state: null };
   expect(
-    changeWorkStatus({ ...acceptedChange, open: runsUnaddressed, copyAt: "preview" }, reader)
+    statusOfWork({ ...acceptedChange, open: runsUnaddressed, copyAt: "preview" }, reader)
       .previewNote,
   ).toBeUndefined();
   const { open: _open, ...unsaid } = acceptedChange;
-  expect(changeWorkStatus(unsaid, reader).previewNote).toBeUndefined();
+  expect(statusOfWork(unsaid, reader).previewNote).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)), → environments,

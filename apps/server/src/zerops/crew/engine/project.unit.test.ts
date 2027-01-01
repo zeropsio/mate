@@ -603,7 +603,7 @@ it("CD-HELDFORUPDATE: A crewmate whose turn the Mate's update holds back says so
   ]).toEqual([["backend"], [], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | const accept = crewAccept(state, task); → const accept = crewAccept({ ...state, mate: { ...state.mate, runId: null } }, task);
+// witness: apps/server/src/zerops/crew/engine/project.ts |     accept, →     accept: crewAccept({ ...state, mate: { ...state.mate, runId: null } }, task),
 it("CD-ACCEPTEDGES: A Mate turn removes and restores Accept without a piece moving", () => {
   const state = withTasks(applied(), [
     task("piece", 1, {

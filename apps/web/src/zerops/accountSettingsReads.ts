@@ -9,13 +9,14 @@ import { createContext, useContext, useLayoutEffect, useMemo, useState } from "r
 import { randomUUID } from "../lib/utils";
 import { browserPlatformSignals } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
+import { taskPressPort } from "./taskPressPort";
 
 export const SettingsReadHostsContext = createContext<AccountSettingsReads | null>(null);
 
 export function useAccountSettingsReads(store: AccountStore) {
   const hq = useOfficialHq();
   const { show } = useMemo(
-    () => makeAccountSettingsReads(store, randomUUID, browserPlatformSignals),
+    () => makeAccountSettingsReads(store, randomUUID, browserPlatformSignals, taskPressPort(store)),
     [store],
   );
   const [held, setHeld] = useState<{

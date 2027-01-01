@@ -1,3 +1,5 @@
+import type { HqProjectMay } from "@t3tools/shared/hqStream";
+import { PRESS_UNCONFIRMED, setUpOffer, UNCONFIRMED } from "@t3tools/client-runtime/data";
 import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
 import {
   deriveZeropsCandidates,
@@ -7,7 +9,7 @@ import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
-import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
+import { MAY_NOT_CREATE } from "~/design/evidence-may.fixtures";
 import { addMateDoor } from "../../zerops/addMateDoor.ts";
 import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
@@ -738,18 +740,21 @@ it("MN177: Add a Mate follows the offer and yields to Set up Mate, with HQ's rea
   }
 });
 
-// witness: apps/web/src/zerops/addMateDoor.ts | if (input.createProject) return { kind: "offered" }; → if (!input.createProject) return { kind: "offered" };
-it("MN178: New project explains a creation refusal to a person who works on projects and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project", () => {
+// witness: apps/web/src/zerops/addMateDoor.ts | why = input.createProject.reason; → why = "Ask an Owner or Admin.";
+it("MN178: New project explains to a person who works on projects what holds a creation, a refusal or an unanswered press, and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project", () => {
   for (const [reach, kind] of [
     ["none", "none"],
     ["read", "none"],
     ["work", "off"],
     ["administer", "off"],
   ] as const) {
-    expect(addMateDoor({ createProject: false, reach }), reach).toEqual(
-      kind === "off" ? { kind, why: ASK_TO_CREATE_PROJECTS } : { kind },
-    );
-    expect(addMateDoor({ createProject: true, reach }), reach).toEqual({ kind: "offered" });
+    for (const reason of [MAY_NOT_CREATE, PRESS_UNCONFIRMED])
+      expect(addMateDoor({ createProject: { kind: "refused", reason }, reach }), reach).toEqual(
+        kind === "off" ? { kind, why: reason } : { kind },
+      );
+    expect(addMateDoor({ createProject: { kind: "allowed" }, reach }), reach).toEqual({
+      kind: "offered",
+    });
   }
 });
 
@@ -791,6 +796,32 @@ it("MN49: HQ's Set up Mate offer is drawn on a Mate the person may only see list
     }).kind;
   expect(listed(true)).toBe("set-up-mate");
   expect(listed(false)).toBe("none");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/projectPress.ts | return answer.why === PRESS_UNCONFIRMED ? { setUpOffered: true, setUpHeld: answer.why } : {}; → return {};
+it("MN-PRESS-SET-UP: Set up Mate whose answer was lost stays on its row, held with that reason, and offered again with why once refused; breaks: the press vanishes and nobody says whether the Mate is being made", () => {
+  const hq = { appId: "app", appName: "Shop", kind: "plain", mate: null } as const;
+  const action = (may: HqProjectMay) =>
+    deriveZeropsRowAction({
+      power: stateOf(running).power,
+      candidate: {
+        ...running,
+        project: { ...running.project, hq: { ...hq, ...setUpOffer({ may }) } },
+      },
+      health: "ready",
+      nowMs: 0,
+      visibility: "listed",
+      can: every,
+    });
+  const act = "set_up_mate";
+  expect(action([{ act, not: UNCONFIRMED, line: PRESS_UNCONFIRMED }])).toMatchObject({
+    kind: "set-up-mate",
+    held: PRESS_UNCONFIRMED,
+  });
+  expect(action([{ act, line: "Zerops is busy." }])).toMatchObject({
+    kind: "set-up-mate",
+    note: "Zerops is busy.",
+  });
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return candidates.filter( → return candidates.slice(0, 1).filter(

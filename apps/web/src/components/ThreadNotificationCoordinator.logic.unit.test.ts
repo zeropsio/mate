@@ -72,10 +72,11 @@ const background = {
   permitted: true,
   sound: true,
 };
-const quiet = { notice: null, sound: false };
+// Its sound is HQ's, as long as HQ's ring comes.
+const quiet = { notice: null, sound: "unlessRung" };
 
 // witness: apps/web/src/zerops/bellDevice.logic.ts | ring.kind === "crew" && !covered → ring.kind === "crew"
-it("RPB-CREWPUSH: A registered background browser leaves covered crew asks and their sound to HQ", () => {
+it("RPB-CREWPUSH: A registered background browser leaves covered crew asks to HQ, and their sound as long as HQ's ring comes", () => {
   const registered = { ...background, ringsHere: true };
   for (const [row, covered] of [
     ["plan", true],
@@ -115,12 +116,12 @@ it("RPB-CREWDESKTOP: Without push, a crew ask keeps the sound the person chose, 
   expect(localAlert(ring, { ...background, desktop: false })).toEqual(heard);
 });
 
-// witness: apps/web/src/zerops/bellDevice.logic.ts | (foreground && !sameThread) || →
-it("RPB-CREWFRONT: In front of another chat a crew question sounds as the person chose, whoever rings this device; in its own chat only where HQ does not ring it; breaks: a second question, or one on a phone that refuses alerts, is heard by nobody", () => {
+// witness: apps/web/src/zerops/bellDevice.logic.ts | const own = foreground || → const own =
+it("RPB-CREWFRONT: In front of any chat, its own too, a crew question sounds as the person chose, whoever rings this device; breaks: a second question, or one on a phone that refuses alerts, is heard by nobody", () => {
   const ring = crewRing({ kind: "row", rowId: "row", row: "question" });
   for (const ringsHere of [true, false]) {
     const front = { ...background, foreground: true, ringsHere };
-    const unshown = { notice: null, sound: !ringsHere };
+    const unshown = { notice: null, sound: true };
     expect(localAlert(ring, front)).toEqual({ notice: "inApp", sound: true });
     expect(localAlert(ring, { ...front, sameThread: true })).toEqual(unshown);
     expect(localAlert(ring, { ...front, inApp: false })).toEqual({ notice: null, sound: true });
@@ -143,7 +144,7 @@ it("RPB-BLOCKED: A browser HQ still lists but whose person has since blocked its
     heard("here", "granted"),
     heard("here", null),
     heard(null, "granted"),
-  ]).toEqual([true, true, false, false, true]);
+  ]).toEqual([true, true, "unlessRung", "unlessRung", true]);
 });
 
 // witness: apps/web/src/zerops/bellDevice.logic.ts | (view === undefined || view.devices.some(({ id }) => id === kept)); → true;
@@ -157,7 +158,7 @@ it("RPB-REMOVED: A laptop removed from the phone keeps a crew question's sound, 
         devices: devices.map((id) => ({ id })),
       }),
     }).sound;
-  expect([heard("phone"), heard("phone", "laptop")]).toEqual([true, false]);
+  expect([heard("phone"), heard("phone", "laptop")]).toEqual([true, "unlessRung"]);
 });
 
 const ada = EnvironmentId.make("ada");

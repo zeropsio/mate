@@ -37,8 +37,8 @@ export interface ShellBell {
   readonly onPressed: (listener: () => void) => () => void;
   /**
    * Asks as a notification comes while the app is open whether it stays quiet: its `conversation`
-   * (`<environment>/<thread>`), empty where it speaks of none or a window of the app's own hides the
-   * page. Returns the way to stop.
+   * (`<environment>/<thread>`, or `crew/<project>`), empty where it speaks of none or a window of the
+   * app's own hides the page. Returns the way to stop.
    */
   readonly onRinging?: (quiet: (conversation: string) => boolean) => () => void;
 }

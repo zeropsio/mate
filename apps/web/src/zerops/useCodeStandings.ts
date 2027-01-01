@@ -1,10 +1,10 @@
 import {
-  pressRight,
   projectPress,
   hqKeptGitQuestions,
   hqOperationOf,
   operationFailureWords,
   type KeptGitQuestionView,
+  type ProjectPress,
 } from "@t3tools/client-runtime/data";
 import {
   codeStanding,
@@ -28,6 +28,8 @@ export interface CodeStandingView {
   readonly standing: CodeStanding;
   readonly offers: CodeStandingOffers;
   readonly addMateWhy?: string | undefined;
+  /** The one answer about the project's deletion, whose code goes with it. */
+  readonly deletion: ProjectPress;
   readonly stopped?: string | undefined;
 }
 
@@ -59,15 +61,16 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
               deletion: deletion.kind,
             });
       const door = addMateDoor(appId);
-      const right = pressRight(projectPress(app, "app_deletion"));
+      const answer = projectPress(app, "app_deletion");
       const offers = codeStandingOffers(standing, {
-        // Its page says what holds it; only a missing right takes the way there.
-        deleteApp: right === "unknown" ? "unknown" : right === "yes" ? "allowed" : "refused",
+        deleteApp:
+          answer.kind === "offered" ? "allowed" : answer.kind === "held" ? "held" : "refused",
         addMate: door.kind === "unknown" ? "none" : door.kind,
       });
       return {
         standing,
         offers,
+        deletion: answer,
         ...(door.kind === "off" ? { addMateWhy: door.why } : {}),
         ...(deletion.kind === "failed"
           ? { stopped: operationFailureWords(deletion.failure, "app_deletion") }

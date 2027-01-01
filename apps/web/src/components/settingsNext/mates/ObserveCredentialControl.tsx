@@ -4,7 +4,7 @@
  * its one press. While it reads them, while HQ has not answered, or to a reader who cannot give
  * it, the page draws nothing.
  */
-import { observeMissing, projectOperator } from "@t3tools/client-runtime/data";
+import { mateOperator, observeMissing } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
 import { Button } from "~/components/ui/button";
@@ -28,7 +28,7 @@ export function ObserveNotice({
   const { metadata } = useObserveCredential(projectId).state;
   const orgId = useAccountOrgId();
   const operates = useProjection(
-    projectOperator,
+    mateOperator,
     orgId === null ? null : { orgId, projectId },
     UNDECIDED,
   );

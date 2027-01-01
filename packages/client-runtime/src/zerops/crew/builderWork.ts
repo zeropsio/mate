@@ -239,7 +239,7 @@ export function handedPieceMoment(
     /** Its builder's next turn waits for the Mate's update (`Crewmate.heldForUpdate`). */
     readonly heldForUpdate: boolean;
     /**
-     * Its builder has a turn running now, as its crew's pulse says (`crewPulseWho`); `null` where
+     * Its builder has a turn running now, as its crew says (`crewAtWorkLastSaid`); `null` where
      * its Mate sends no pulse, and the piece's state alone says whether it is built.
      */
     readonly working: boolean | null;
@@ -280,7 +280,7 @@ export function handedPieceProcess(input: {
   /** Its builder's next turn waits for the Mate's update (`Crewmate.heldForUpdate`). */
   readonly heldForUpdate: boolean;
   /**
-   * Its builder has a turn running now, as its crew's pulse says (`crewPulseWho`); `null` where its
+   * Its builder has a turn running now, as its crew says (`crewAtWorkLastSaid`); `null` where its
    * Mate sends no pulse, and the piece's state alone says whether it is built.
    */
   readonly working: boolean | null;

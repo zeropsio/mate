@@ -594,15 +594,15 @@ export function CrewSectionHost({
   };
 
   // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
-  // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
+  // let go of it; HQ's refusal is said on the line. It waits until the Board is read.
   const upNextTask = snapshot?.upNext?.from?.task;
   const upNextKey = snapshot?.upNext?.key;
-  const putUpNextBack = async (taskId: string) => {
+  const putUpNextBack = async (taskId: string, take: number | undefined) => {
     if (putBack === null) return;
     setFailure(null);
     setPuttingBack(true);
     try {
-      const refused = await putBack(taskId);
+      const refused = await putBack(taskId, take);
       if (refused !== null) setFailure(refused);
     } finally {
       setPuttingBack(false);
@@ -773,7 +773,7 @@ export function CrewSectionHost({
     const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
     return { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName };
   };
-  const pressing = busy || give.giving !== null || (upNextTask !== undefined && putBack === null);
+  const pressing = busy || give.giving !== null;
   // A plan its lead asks about first waits on the line's own press (`need`) until it is accepted.
   const planned = (snapshot === null ? [] : crewPlannedPieces(snapshot)).flatMap((piece) => {
     const face = crewPieceRead(piece).stage === "queued" ? faceOf(piece.owner) : null;
@@ -927,7 +927,8 @@ export function CrewSectionHost({
               ? {
                   label: TAKEN_TASK_PRESSES.release,
                   name: TAKEN_TASK_PRESSES.releaseName,
-                  press: () => void putUpNextBack(upNextTask),
+                  press: () => void putUpNextBack(upNextTask, snapshot?.upNext?.from?.take),
+                  waits: putBack === null,
                 }
               : upNextKey === undefined
                 ? null

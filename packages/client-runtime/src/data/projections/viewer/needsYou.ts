@@ -79,6 +79,10 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
        * Sign in.
        */
       readonly signIn?: true;
+      /** The mark of the words a Take reads. */
+      readonly wordsMark?: string;
+      /** The task's mark as this ask was listed: an answer names the question it was read as. */
+      readonly basis?: string;
       /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its change's own. */
       readonly title?: string;
       /**
@@ -176,6 +180,15 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly name: string;
       /** When it would run, where this build reads it. */
       readonly rule?: HqWaitRule;
+      readonly since?: string;
+    }
+  | {
+      /** A change a Mate proposes for a person to decide on its card: its key is the proposal's. */
+      readonly kind: "proposal";
+      readonly projectId: string;
+      readonly threadId: string;
+      /** What it would do, in HQ's words. */
+      readonly title: string;
       readonly since?: string;
     }
   | {
@@ -604,6 +617,17 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 ...(row.since === undefined ? {} : { since: row.since }),
               };
             }
+            case "proposal":
+              return row.conversation === undefined || row.name === undefined
+                ? null
+                : {
+                    kind: "proposal",
+                    projectId,
+                    sourceKey: row.key,
+                    threadId: row.conversation,
+                    title: row.name,
+                    ...(row.since === undefined ? {} : { since: row.since }),
+                  };
             case "services": {
               if (row.need !== "answer" || row.key !== projectId) return null;
               const services = serviceAsksOf(read, projectId);
@@ -668,12 +692,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 kind: "work",
                 appId,
                 sourceKey: row.key,
-                ask: { kind: row.need, since: row.since },
+                ask: {
+                  kind: row.need,
+                  since: row.since,
+                  ...(ask?.kind === row.need && ask.decline && { decline: ask.decline }),
+                },
                 projectId: row.mate ?? told?.mateProjectId ?? null,
                 ...(title === undefined ? {} : { title }),
                 ...(row.repo === undefined ? {} : { repo: row.repo }),
                 ...(told?.standing.draft != null ? { draft: true as const } : {}),
                 ...(ask?.task === undefined ? {} : { task: ask.task }),
+                ...(ask?.wordsMark === undefined ? {} : { wordsMark: ask.wordsMark }),
+                ...(ask?.basis === undefined ? {} : { basis: ask.basis }),
                 ...(by === undefined ? {} : { by }),
                 ...(row.stopped === true ? { stopped: true as const } : {}),
                 ...(row.signIn === true ? { signIn: true as const } : {}),
@@ -811,8 +841,13 @@ export interface NeedsYouApp {
   readonly changes: ReadonlyArray<number>;
   /** The tasks an ask is about, by id. */
   readonly tasks: ReadonlyArray<string>;
-  /** When each question the reader answers on a task was asked, by the task's id. */
-  readonly questions: Readonly<Record<string, string>>;
+  /**
+   * Each question the reader answers on a task, by the task's id: when it was asked, and the
+   * task's mark their answer says back.
+   */
+  readonly questions: Readonly<
+    Record<string, { readonly at: string; readonly basis?: string | undefined }>
+  >;
 }
 
 export const needsOfApp: Projection<
@@ -834,7 +869,9 @@ export const needsOfApp: Projection<
       questions: Object.fromEntries(
         work.flatMap((item) => {
           const task = askedTask(item);
-          return item.ask.kind === "answer" && task !== null ? [[task, item.ask.since]] : [];
+          return item.ask.kind === "answer" && task !== null
+            ? [[task, { at: item.ask.since, basis: item.basis }]]
+            : [];
         }),
       ),
     };

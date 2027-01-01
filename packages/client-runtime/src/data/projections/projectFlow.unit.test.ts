@@ -36,7 +36,11 @@ function fixture(
   productionTag = "v1.2.3",
   releaseOffers?: Parameters<typeof seedHqNavigation>[2]["releaseOffers"],
   standing: "standing" | "removing" | "absent" = "standing",
-  first?: { readonly places: ReadonlyArray<object>; readonly next: object },
+  first?: {
+    readonly places: ReadonlyArray<object>;
+    readonly next: object;
+    readonly keyless?: true;
+  },
 ) {
   const registry = AtomRegistry.make();
   const store = mountRoster(
@@ -80,7 +84,7 @@ function fixture(
               target: { kind: "zerops" as const, projectId: ProjectId.make("prod") },
               sources: ["release"],
               order: 1,
-              keyHeld: true,
+              keyHeld: first?.keyless !== true,
               keyInvalid: false,
               jobs: [],
               release: null,
@@ -669,4 +673,41 @@ it("PJ-ONE-WAIT: A first release that waits for its maker moves nowhere and one 
   expect(surfaces("first_making", true)).toEqual(surfaces("first_making", false));
   expect(surfaces("first_stopped", true)).toEqual(["rest", "unverified", undefined]);
   expect(surfaces("first_making", false)).toEqual(["releasing", "creating", "Being created"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | !FIRST_UNDER_WAY.has(next?.word ?? "") → true
+it("PJ-MAKING-KEY: A first production HQ makes, or whose making stopped, is said by that making while its deploy key is yet to come, and one that stands without its key says the key; breaks: Production reads No deploy key for the minute its own creation makes that key, and its maker's Continue is gone", () => {
+  const offer = {
+    gate: { allow: true as const },
+    releaser: { allow: true as const },
+    head: SHA,
+    suggestion: "v0.1.0",
+    summary: { total: 1, changeCount: 1, atLeast: false },
+    inFlight: null,
+    fromRoot: false,
+    repos: [],
+  };
+  const said = (word: string) => {
+    const next = { ...readyNext, word, moving: word === "first_making", may: [] };
+    const { store } = fixture("v1.2.3", { shop: offer }, "standing", {
+      places: [],
+      next,
+      keyless: true,
+    });
+    const read = readsOfState(store.state());
+    const application = {
+      organization: { organizationId: "org" } as never,
+      appId: "shop",
+      hqAddress: key.hqAddress,
+      viewer: key.viewer,
+    };
+    return [
+      releaseOfProject.derive(read, { orgId: "org", appId: "shop" }).next?.word,
+      placeLineOf(read, application).production?.state,
+    ];
+  };
+  expect(said("first_making")).toEqual(["first_making", "creating"]);
+  expect(said("first_stopped")[0]).toBe("first_stopped");
+  expect(said("first_failed")[0]).toBe("first_failed");
+  expect(said("ready")).toEqual(["held", "missing-key"]);
 });

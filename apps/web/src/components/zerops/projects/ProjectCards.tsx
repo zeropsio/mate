@@ -8,6 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import { PressBeside } from "../place/PressBeside";
 import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { carriedWords } from "@t3tools/client-runtime/zerops/carriedWords";
@@ -719,12 +720,9 @@ function CardMates<T>({
         />
       ) : null}
       {setUps.map((setUp) => (
-        <ZeropsMateVerb
-          disabled={setUp.disabled}
-          key={setUp.key}
-          label={setUp.label}
-          onClick={setUp.onPress}
-        />
+        <PressBeside key={setUp.key} why={setUp.why}>
+          <ZeropsMateVerb disabled={setUp.disabled} label={setUp.label} onClick={setUp.onPress} />
+        </PressBeside>
       ))}
       {/* Standing off, Add a Mate says why under its words, where the label has no room. */}
       {onAdd === undefined || addWhy === null ? null : (

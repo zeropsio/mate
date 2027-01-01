@@ -505,7 +505,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   (`hqOrgWaits`, whose rows only Owners and Admins get). The Needs you projection
   lists exactly those rows, so the number is the same in every tab. It takes a row's title, Mate and
   people from the ask, the change, the crew's report or the question beside it in Navigation, and
-  decides nothing by them. A row of a kind or a need this build does not know is left out.
+  decides nothing by them. A change a Mate proposes on a card is such a row: the Mate's attention
+  tells HQ which cards of the last 14 days its record holds (`proposals`, never their words or
+  values), HQ drops the decided ones, and the row's press shows the card, which alone decides it.
+  The Mate leaves out an MCP server it already has. A row of a kind or a need this build does not know is left out.
   If HQ refuses navigation or has yet to list every application's waits, the count is unknown.
   The organization's own rows are optional. A lost connection keeps the last count, but opening
   a release from a notification needs a live answer. A card may hide its press sooner, while this tab
@@ -608,6 +611,17 @@ handles and never a clock, and keeps a refusal's words. A further owner's record
 A converted change press (`keptPress`) is saved in the browser under its request ID before it leaves.
 Its lost answer is asked for with `settlePress`, ten seconds after the first send at the earliest, also
 after a reload, and never sent as another press.
+A press on a Board task (Take, Release, Done, Accept, Dismiss, Try again) is kept the same way, with
+the mark of what the person saw: its words' `wordsMark`, or the `basis` of its take or failure. While
+it waits, the same act shares it and another act is refused; a new press after its answer is a new ID.
+The Board is read again once, after the answer, whoever learned it. A crew's start values are never
+saved: a reloaded Take is only asked about.
+A make on the Board or in its settings (a card's task, a plan, a schedule, a webhook, an edit, a
+question's answer) is sent again under its own request id until HQ answers (`isReplayedWrite`), and HQ
+returns its first answer. HQ says whether the press made the task (`made`): where the card made it
+before, the web opens that task and keeps the draft, and compares no title or brief. A question's
+answer and an edit carry the mark of what the person saw (`basis`, `wordsMark`), so HQ refuses one
+meant for an earlier question or text.
 
 Resolve any other lost answer by its original request identity or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A write its owner answers again

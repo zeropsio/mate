@@ -21,7 +21,8 @@ import {
 } from "../../zerops/standingLiterals.ts";
 import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
-import { changeWorkStep } from "../../zerops/work/workStep.ts";
+import { namedWorkRow, workStep } from "../../zerops/work/workStep.ts";
+import { handDecline } from "@t3tools/shared/__fixtures__/changeOffers";
 import {
   HqNavigationMate,
   HqNavigationOrgWaits,
@@ -52,7 +53,7 @@ import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
-import { changeWaitsOnYou, crewWaits, needsYou, releaseWait } from "./viewer/index.ts";
+import { changeWaitsOnYou, crewWaits, appNeedsYou, needsYou, releaseWait } from "./viewer/index.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
@@ -230,6 +231,44 @@ it("PJ-WAITSLATER: A row of a kind or a need this build does not know leaves the
     { kind: "work", key: "c:9", need: "accept", since: at },
   ]);
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:9"]);
+});
+
+/** A question of a task a schedule made, which has a change already. */
+const LINKED = {
+  key: "c:7",
+  ask: { kind: "answer", since: at, task: "nightly", basis: "asked-1" },
+} as const;
+const ofApp = ({ store, registry }: ReturnType<typeof account>) => {
+  const view = store.data.project(appNeedsYou, { orgId, appId });
+  return () => registry.get(view);
+};
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ? [[task, { at: item.ask.since, basis: item.basis }]] → ? [[item.sourceKey, { at: item.ask.since, basis: item.basis }]]
+it("PJ-SOURCECOUNT: The question of a scheduled task that has a change is one row for whom HQ asks, about the task and at its Work; breaks: it counts twice, once as the task and once as its change, or its row opens the change, where nothing is answered", () => {
+  const made = account();
+  app(made.store, { asks: { [LINKED.key]: LINKED.ask } }, [
+    { kind: "work", key: LINKED.key, need: "answer", since: at },
+  ]);
+  const { items, tasks, questions } = ofApp(made)();
+  expect({ keys: items.map(({ sourceKey }) => sourceKey), tasks, questions }).toEqual({
+    keys: ["c:7"],
+    tasks: ["nightly"],
+    questions: { nightly: { at, basis: "asked-1" } },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const rows = waits.value.rows ?? []; → const rows = waits.value.rows?.length ? waits.value.rows : Object.entries(knownAppChanges(read, appId)?.asks ?? {}).map(([key, ask]) => ({ kind: "work", key, need: ask.kind, since: ask.since }));
+it("PJ-SOURCEADOPT: Once HQ moves a scheduled task's question to a new maker, the former one's open list lets it go, and gets it back when HQ asks them again; breaks: the former maker is still asked", () => {
+  const made = account();
+  const row = { kind: "work", key: LINKED.key, need: "answer", since: at } as const;
+  app(made.store, { asks: { [LINKED.key]: LINKED.ask } }, [row]);
+  const read = ofApp(made);
+  const asked = () => read().tasks;
+  expect(asked()).toEqual(["nightly"]);
+  waits(made.store, []);
+  expect(asked()).toEqual([]);
+  waits(made.store, [row]);
+  expect(asked()).toEqual(["nightly"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | turnId: question?.turnId ?? null, → turnId: null,
@@ -535,6 +574,14 @@ it("PJ-RELEASESWAITING: An application's release waits on the reader while Needs
   expect(read().items).toHaveLength(1);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ask?.kind === row.need && ask.decline → false
+it("PJ-ASKDECLINE: An ask that can be declined keeps its Not now in Needs you; breaks: a merge somebody asked for cannot be put off from the place that lists it", () => {
+  const { store, read } = account();
+  const ask = handDecline("asked-again");
+  app(store, { asks: { "c:1": ask } }, [{ kind: "work", key: "c:1", need: "merge", since: at }]);
+  expect(read().items).toMatchObject([{ ask: { kind: "merge", decline: ask.decline } }]);
+});
+
 const unknownRelease = { kind: "release-unknown", key: "release:v1.0.0" };
 
 function releaseAccount() {
@@ -805,27 +852,30 @@ function wrenAsks({ detail = true } = {}) {
   };
   const waiting = () => read().items.map(({ sourceKey }) => sourceKey);
   /** What each conversation at work works on and holds, as every Draft's card and sheet read it. */
-  const atWork = () =>
-    mateTurnsAtWork(readsOfState(store.state()), { orgId, appId, mateProjectId: projectId }).map(
-      ({ known, held }) => ({
-        known: known.map((draft) => draft.number),
-        held: held.map((draft) => draft.number),
-      }),
-    );
+  const atWork = (directOnly = false) =>
+    mateTurnsAtWork(
+      readsOfState(store.state()),
+      { orgId, appId, mateProjectId: projectId },
+      directOnly,
+    ).map(({ known, held }) => ({
+      known: known.map((draft) => draft.number),
+      held: held.map((draft) => draft.number),
+    }));
   /** The word each Draft's mark carries, and whether its Mate is at work on it. */
   const marks = () =>
     [3, 4].map((number) => {
       const mark = readsOfState(store.state()).derived(draftMark, { orgId, appId, number });
-      return { number, word: mark?.word, now: mark?.now };
+      return { number, word: mark?.word, now: mark?.named?.status.display?.word };
     });
   /** The Drafts whose card a turn at work does not hold: a press on it reaches the reader now. */
   const free = () =>
-    marks().flatMap(({ number, now }) => (now === "worked-on" || now === "paused" ? [] : [number]));
+    marks().flatMap(({ number, now }) => (now?.startsWith("ready-") ? [] : [number]));
   /** Which Drafts' cards wear the reader's mark on their stop (`changeWaitsOnYou`). */
   const cardWaits = () =>
     [3, 4].filter((number) =>
       readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
     );
+  link("live");
   return {
     turn,
     link,
@@ -892,16 +942,19 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     (row) => !live || !own.has(engineFactId(environmentId, row.conversationId)), →     (row) => !live || own.has(engineFactId(environmentId, row.conversationId)),
 it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, the project's page, another Mate's conversation), HQ's relay of their rows tells the Mate's turns as its own rows do: while it relays a turn about a Draft, or a turn going on in the conversation that holds the Draft's copy, the Draft's mark says its Mate works on it; once the Mate's own row is held it outranks the relay; breaks: the work sheet off the Mate's conversation offers Accept and merge on a Draft its card in the conversation holds while its Mate pushes to it", () => {
-  const { turn, link, relay, copies, free, marks } = wrenAsks();
+  const { turn, link, relay, copies, free, atWork } = wrenAsks();
+  link("let go");
   const working = { kind: "working", since: 0, waitsOnHelpers: false } as const;
   relay({ ...working, about: [d(3)] });
-  expect([free(), marks()[0]?.now], "relayed, about #3").toEqual([[4], "worked-on"]);
+  expect(atWork()[0]?.known).toEqual([3]);
+  expect(atWork(true)).toEqual([]);
   copies([4], 1);
   relay(working);
-  expect([free(), marks()[1]?.now], "relayed, its copy bound to #4").toEqual([[3], "worked-on"]);
+  expect(atWork()[0]?.held).toEqual([4]);
   link("live");
   turn({ kind: "idle" }, 1);
   expect(free(), "its own row says it is idle").toEqual([3, 4]);
+  expect(atWork(), "the relay says nothing more").toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts | read.phase(engineRowsScope(environmentId)) === "live" → read.phase(engineRowsScope(environmentId)) !== "idle"
@@ -912,7 +965,7 @@ it("PJ-ATWORKLETGO: Once a Mate's own link is cut or no page holds it, HQ's rela
   turn(working, 1);
   expect(free(), "its own live row").toEqual([4]);
   link("cut");
-  expect(free(), "cut, nothing relayed").toEqual([4]);
+  expect(free(), "cut, nothing relayed").toEqual([3, 4]);
   relay({ kind: "idle" });
   expect(free(), "cut, relayed as ended").toEqual([3, 4]);
   link("live");
@@ -945,19 +998,19 @@ it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's
   expect(atWork()).toEqual([{ known: [], held: [4] }]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | atWork(at.mate, does === "fixing" ? "is fixing it" : "is working") → atWork(at.mate, does === "fixing" ? "is fixing it" : "is changing it")
-it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its Mate is working, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
+// witness: packages/client-runtime/src/zerops/changeWords.ts | case "holds": → case "unknown-hold":
+it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it waits for its Mate, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
   const { turn, copies, marks } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
   copies([3], 1);
   turn(free, 1);
   expect(marks()[0], "waits, claiming no change").toEqual({
     number: 3,
-    word: "Wren is working",
-    now: "worked-on",
+    word: "waits for Wren",
+    now: "ready-held",
   });
   turn({ ...free, about: [d(3)] }, 2);
-  expect(marks()[0]?.word, "known to be about it").toBe("Wren is working");
+  expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null }; →   if (false) return { resumesAt: paused.resumesAt ?? null };
@@ -968,8 +1021,8 @@ it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader n
   expect(free(), "paused, about #3").toEqual([4]);
   expect(marks()[0], "waits until it resumes").toEqual({
     number: 3,
-    word: "Wren resumes at 2026-12-06T19:00:00.000Z",
-    now: "paused",
+    word: "paused until 2026-12-06T19:00:00.000Z",
+    now: "ready-paused",
   });
   turn({ kind: "paused" }, 2, { about: [], resetsAt: null });
   expect(free(), "paused, about none").toEqual([3, 4]);
@@ -980,7 +1033,7 @@ it("PJ-ATWORKWAITING: A Draft whose rework waits on the person's approval asks t
   const { turn, free, marks } = wrenAsks();
   turn({ kind: "waiting", on: "approval", words: "pnpm build", about: [d(3)] }, 1);
   expect(free(), "waiting, about #3").toEqual([4]);
-  expect(marks()[0]?.word).toBe("Wren is working");
+  expect(marks()[0]?.word).toBe("Wren is changing it");
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |     state?.kind === "waiting" || state?.kind === "paused" →     state?.kind === "waiting"
@@ -988,7 +1041,7 @@ it("PJ-PAUSEBUILD: A Draft whose rework's build still runs while a usage limit p
   const { turn, free, marks } = wrenAsks();
   turn({ kind: "paused", about: [d(3)] }, 1, { about: [], resetsAt: null });
   expect(free(), "paused, its build on").toEqual([4]);
-  expect(marks()[0]?.word).toBe("Wren is working");
+  expect(marks()[0]?.word).toBe("Wren is changing it");
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (pause !== undefined && waitsOut) → if (pause !== undefined && state.kind === "paused")
@@ -1000,7 +1053,7 @@ it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting un
     resetsAt,
   });
   expect(free()).not.toContain(3);
-  expect(marks()[0]?.word).toBe("Wren resumes at 2026-12-06T19:00:00.000Z");
+  expect(marks()[0]?.word).toBe("paused until 2026-12-06T19:00:00.000Z");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: listed(draftsHeld(lines, conversationId, appId)),
@@ -1028,8 +1081,8 @@ it("PJ-ATWORKOPEN: A Draft HQ's navigation no longer lists as open (merged or dr
   expect(atWork()).toEqual([{ known: [3], held: [] }]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts |   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined)); →   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined || crew.built !== undefined));
-it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft's mark says the crew is working on it and waits on nobody, until the run is stopped; breaks: the app bar and the Draft's card offer Accept on a Draft the crew's next landing changes", () => {
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts |   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined)); →   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run === undefined));
+it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft's mark says its Mate is changing it and waits on nobody, until the run is stopped; breaks: the app bar and the Draft's card offer Accept on a Draft the crew's next landing changes", () => {
   const { store, registry } = account();
   const environmentId = EnvironmentId.make("wren-environment");
   seedHqNavigation(store, orgId, {
@@ -1114,16 +1167,16 @@ it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft's mark says the
     );
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.named?.status.display?.word, word: mark?.word, waits: mark?.waits };
   };
   runIn3("running", 1);
-  expect(marked()).toEqual({ now: "worked-on", word: "game is working on it", waits: false });
+  expect(marked()).toEqual({ now: "ready-changing", word: "Wren is changing it", waits: false });
   runIn3("stopped", 2);
-  expect(marked().now).not.toBe("worked-on");
+  expect(marked().now).not.toBe("ready-changing");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     if (held.some((snapshot) => snapshot.crewId === run.crew)) continue; →     if (!held.some((snapshot) => snapshot.crewId === run.crew)) continue;
-it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest tells a crew's run in a Draft: while it names the run, the Draft's mark says the crew is working on it, until it names none; breaks: the Draft's card offers Accept on a Draft another Mate's crew is still landing into", () => {
+it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest tells a crew's run in a Draft: while it names the run, the Draft's mark says its Mate is changing it, until it names none; breaks: the Draft's card offers Accept on a Draft another Mate's crew is still landing into", () => {
   const { store, registry } = account();
   const environmentId = EnvironmentId.make("wren-environment");
   const seed = (runs?: ReadonlyArray<{ crew: string; name: string; draft: number }>) =>
@@ -1189,19 +1242,19 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
   });
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.named?.status.display?.word, word: mark?.word, waits: mark?.waits };
   };
   seed([{ crew: "night", name: "Night shift", draft: 3 }]);
   expect(marked()).toEqual({
-    now: "worked-on",
-    word: "Night shift is working on it",
+    now: "ready-changing",
+    word: "Wren is changing it",
     waits: false,
   });
   seed();
-  expect(marked().now).not.toBe("worked-on");
+  expect(marked().now).not.toBe("ready-changing");
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = ask !== undefined; →     const waits = ask !== undefined || mark?.tone === "failed";
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = ask !== undefined; →     const waits = true;
 it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen exactly where HQ asks them to have it fixed, whatever HQ says of its Mate's notice: Needs you, its Mate's count, the card's mark, the app bar and its step; breaks: one screen marks a change while its Mate repairs it, or stays silent once the repair ended without success", () => {
   const ask = { kind: "fix", since: at } as const;
   const screens = (asked: boolean) => {
@@ -1209,6 +1262,7 @@ it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen ex
     const change = {
       ...navigationStandingLiteral(7, "Sold out label", {
         ...failedDraftTold,
+        ...(asked && { said: standingLiterals.failed.said }),
         asks: asked,
         next: asked ? { who: [viewer], move: "review" } : { who: "mate", move: "describe" },
       }),
@@ -1265,7 +1319,7 @@ it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen ex
       mate: (read().byMate[projectId]?.changes ?? []).includes(7),
       card: reads.derived(changeWaitsOnYou, { orgId, appId, number: 7 }),
       bar: pill.inProgress?.map(({ waits }) => waits),
-      step: changeWorkStep(change, {
+      step: workStep(namedWorkRow(change), {
         mateName: "Wren",
         userId: viewer,
         person: () => "Dana",
@@ -1282,7 +1336,7 @@ it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen ex
   expect([screens(false), screens(true)]).toEqual([all(false), all(true)]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts |     failed: mark === undefined ? step.tone === "failed" : mark.failed, →     failed: work.failed.length > 0,
+// witness: packages/client-runtime/src/zerops/mateLine.ts |       failed: tone === "failed", →       failed: work.failed.length > 0,
 it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: the menu or the pill count it failed while its card, its sheet and its token stand it In review", () => {
   const { store, registry } = account();
   const ask = { kind: "accept", since: at } as const;
@@ -1368,8 +1422,8 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts |           ...(open ? { motion: moves ? (word ?? null) : null } : {}), →           ...(open ? { motion: null } : {}),
-it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, and says no motion where the card says a person's or its Mate's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
+// witness: packages/client-runtime/src/zerops/mateLine.ts |       word: reading.now.label, →       word: title,
+it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, as while its Mate works on it, and says no motion where the card says a person's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
   const motionOf = (answer: "mergeWaitsChecks" | "conflictReader" | "working") => {
     const { store, registry } = account();
     const row = {
@@ -1416,7 +1470,7 @@ it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itsel
   };
   expect(motionOf("mergeWaitsChecks")).toEqual({ busy: true, cards: true });
   expect(motionOf("conflictReader").busy).toBe(false);
-  expect(motionOf("working").busy).toBe(false);
+  expect(motionOf("working").busy).toBe(true);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |         change === null || letGo → change === null
@@ -1686,8 +1740,8 @@ it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work tit
       strip(own(45, "Add forecast widget")),
       strip(own(46, "Fix the footer")),
       // This client cannot read how it stands: nothing of it opens.
-      strip({
-        ...own(47, "Rename the logo"),
+      (({ said: _said, ...old }) => old)({
+        ...strip(own(47, "Rename the logo")),
         ...standingLiterals.unknownDraft,
       }),
     ],
@@ -1815,6 +1869,35 @@ it("PJ-KEYWAIT: The wait on a refused key says when the key has no access to its
   expect(read().items).toEqual([
     { kind: "mate-key", projectId, sourceKey: projectId, keyWithoutProject: true },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | return row.conversation === undefined || row.name === undefined → return row.conversation === undefined && row.name === undefined
+it("PJ-PROPOSALOPEN: Needs you lists a change a Mate proposes in HQ's words, with the proposal whose card its press shows and the conversation it stands in, and counts it on the Mate; one HQ gives no words or conversation is left out alone; breaks: only a person who opens the conversation knows a change waits for them, or a row opens nothing", () => {
+  const { store, read } = account();
+  const proposal = { kind: "proposal", need: "review", since: at, mate: projectId };
+  seedHqNavigation(store, orgId, {
+    person,
+    mates: { [projectId]: { presence } },
+    waits: {
+      [projectId]: [
+        { ...proposal, key: "p-1", conversation: "main", name: "Restart api" },
+        { ...proposal, key: "p-2", conversation: "main" },
+        { ...proposal, key: "p-3", name: "Restart api" },
+      ],
+    },
+  });
+  const listed = read();
+  expect(listed.items).toEqual([
+    {
+      kind: "proposal",
+      projectId,
+      sourceKey: "p-1",
+      threadId: "main",
+      title: "Restart api",
+      since: at,
+    },
+  ]);
+  expect(listed.byMate[projectId]?.count).toBe(1);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const row of own.value.rows ?? []) { → for (const row of []) {

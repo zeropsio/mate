@@ -130,3 +130,11 @@ export function operationKind(
   if (kind === undefined) throw new Error(`No operation kind ${intent.kind} is registered.`);
   return kind;
 }
+
+/** Whether an intent's lost answer is asked for by sending the same request again. */
+export function replays(kind: RegisteredOperationKind, intent: OperationIntent): boolean {
+  const { replayByRequestId } = kind;
+  return typeof replayByRequestId === "function"
+    ? (replayByRequestId as (intent: OperationIntent) => boolean)(intent)
+    : replayByRequestId === true;
+}

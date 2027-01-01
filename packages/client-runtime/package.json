@@ -179,6 +179,14 @@
       "types": "./src/zerops/work/changeFold.ts",
       "default": "./src/zerops/work/changeFold.ts"
     },
+    "./zerops/work/__fixtures__/exampleWork": {
+      "types": "./src/zerops/work/__fixtures__/exampleWork.ts",
+      "default": "./src/zerops/work/__fixtures__/exampleWork.ts"
+    },
+    "./zerops/work/__fixtures__/cardSentences": {
+      "types": "./src/zerops/work/__fixtures__/cardSentences.ts",
+      "default": "./src/zerops/work/__fixtures__/cardSentences.ts"
+    },
     "./zerops/work/__fixtures__/mergedGate": {
       "types": "./src/zerops/work/__fixtures__/mergedGate.ts",
       "default": "./src/zerops/work/__fixtures__/mergedGate.ts"
@@ -270,6 +278,10 @@
     "./zerops/work/workCard": {
       "types": "./src/zerops/work/workCard.ts",
       "default": "./src/zerops/work/workCard.ts"
+    },
+    "./zerops/work/taskStanding": {
+      "types": "./src/zerops/work/taskStanding.ts",
+      "default": "./src/zerops/work/taskStanding.ts"
     },
     "./zerops/work/taskWork": {
       "types": "./src/zerops/work/taskWork.ts",

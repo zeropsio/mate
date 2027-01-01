@@ -19,7 +19,6 @@ import {
   CHANGE_PRESSES,
   DRAFT_CHANGE,
   HEAD,
-  LATER_DRAFT_CHANGE,
   NAVIGATION,
   scopeReady,
 } from "../__fixtures__/hqProtocol2.ts";
@@ -772,30 +771,6 @@ it.effect(
       yield* settle;
       const scope = hqAppDetailScope("org", "shop");
       expect(readsOfState(store.state()).members(scope).ids).toEqual(["shop/changes"]);
-      release();
-      link.stop();
-    }),
-);
-
-// witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) } → ? change
-it.effect(
-  "AD96: An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand",
-  () =>
-    Effect.gen(function* () {
-      const { store, fixture, link } = yield* opened("org");
-      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
-      yield* settle;
-      yield* fixture.send(draftFrame([LATER_DRAFT_CHANGE]));
-      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
-      yield* settle;
-      expect(draftsOf(store)).toMatchObject([
-        {
-          title: DRAFT_CHANGE.title,
-          standing: { draft: { kind: "unknown" }, change: null },
-          may: [],
-          asks: false,
-        },
-      ]);
       release();
       link.stop();
     }),

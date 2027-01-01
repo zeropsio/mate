@@ -28,6 +28,7 @@ export const suggestedChoice = (choices: ReadonlyArray<AskChoice>): AskChoice | 
 
 /** Where a change stands with asking for its merge, for one reader. */
 export interface ProcessMergeAsk {
+  readonly offer?: import("./workDrop.ts").ChangeWrite | undefined;
   /** Whom the reader may ask now; nobody where HQ takes no ask of theirs. */
   readonly choices: ReadonlyArray<AskChoice>;
   /** Who owes an answer, whoever asked them. */

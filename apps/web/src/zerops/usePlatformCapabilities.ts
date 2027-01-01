@@ -4,7 +4,6 @@ import {
   platformCapabilities,
   platformViewer,
   projectRoleOffers,
-  teamOffers,
 } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -57,12 +56,6 @@ export function usePlatformCapabilities(environmentId: EnvironmentId | null) {
 export function useRoleOffers() {
   const offered = useOrgOffers()("create_app").kind !== "refused";
   return useMemo(() => ({ newProject: offered }), [offered]);
-}
-
-/** Whether the viewer brings people into the organization (`teamOffers`): Invite. */
-export function useTeamOffers() {
-  const capabilities = usePlatformCapabilities(null);
-  return useMemo(() => teamOffers(capabilities), [capabilities]);
 }
 
 /** Whether the organization's credit is the viewer's to add in HQ (`creditOffers`). */

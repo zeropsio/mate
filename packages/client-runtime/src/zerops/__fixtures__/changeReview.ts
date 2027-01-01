@@ -3,6 +3,7 @@
  * `release-review`): what HQ recorded of a made-up change, read the way the app reads it, and the
  * pictures its description shows, as account rows. Fixtures only.
  */
+import { withHandOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import type { CrewTask } from "@t3tools/contracts";
 import type {
   ChangeCommit,
@@ -308,7 +309,9 @@ export function reviewChange({
       : {
           change: {
             ...KIT_CHANGE,
-            ...standingLiterals[standing ?? (item.merged ? "mergedInMate" : "mergeableAuthor")],
+            ...withHandOffers(
+              standingLiterals[standing ?? (item.merged ? "mergedInMate" : "mergeableAuthor")],
+            ),
             repos: item.repos.map(({ repo, pullRequest }) => ({
               ...KIT_CHANGE.repos[0]!,
               repo,

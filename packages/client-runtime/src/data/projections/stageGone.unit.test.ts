@@ -4,7 +4,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { applicationLadder } from "../../zerops/applicationLadder.ts";
-import { changeWorkStatus, stageWorkStatus } from "../../zerops/changeStatus.ts";
+import { statusOfWork, stageWorkStatus } from "../../zerops/changeStatus.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { stageLine } from "../../zerops/work/stageLine.ts";
 import { withWorkBuilds } from "../../zerops/work/workStep.ts";
@@ -198,7 +198,7 @@ function told(
       { ...listed, work: withWorkBuilds(listed.work, work.rows.get("c:9")) },
       { environments, ladder: applicationLadder({ environments }) },
     )?.word,
-    change: changeWorkStatus(own!).word,
+    change: statusOfWork(own!).word,
     task: taskStageStanding(() => listed.work, { change: null, changes: [9] } as never),
     ask: listed.work?.ask?.kind,
     place: stageLine(standing, { kind: "board", canAdd: true })?.text,

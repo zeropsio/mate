@@ -1,3 +1,4 @@
+import { handBuildId, handRequests } from "@t3tools/shared/__fixtures__/changeOffers";
 import type { HqScope } from "@t3tools/shared/hqStream";
 
 export const PROTOCOL_2_CORE = {
@@ -10,10 +11,6 @@ const AT = "2026-11-28T10:00:00Z";
 /** The Draft fixture's head in its one repository, `web`. */
 export const HEAD = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 export const CHANGE_LINK = { appId: "shop", number: 7 };
-
-export const DRAFT_PIN = { expectedHeads: { web: HEAD }, expectedText: "text-3" };
-export const VERSION_PIN = { expectedVersion: 2 };
-export const MERGE_RECIPIENT = { ...VERSION_PIN, userIds: ["user-9"] };
 
 const changeRepo = {
   repo: "web",
@@ -49,11 +46,6 @@ export const DRAFT_CHANGE = {
   open: null,
 };
 
-export const LATER_DRAFT_CHANGE = {
-  ...DRAFT_CHANGE,
-  standing: { draft: { kind: "describing" }, change: null },
-};
-
 const groupChange = {
   ...changeRecord,
   repos: [
@@ -73,8 +65,8 @@ const groupChange = {
   open: null,
 };
 
-const acceptance = { acceptanceId: "acceptance-3", buildId: "build-4" };
-const stop = { buildId: "build-4", state: "stopped" };
+const acceptance = { acceptanceId: "acceptance-3", buildId: handBuildId };
+const stop = { buildId: handBuildId, state: "stopped" };
 const rebuild = { buildId: "build-5" };
 const merge = {
   merge: {
@@ -92,57 +84,81 @@ export const CHANGE_PRESSES = {
   accept: {
     method: "POST",
     path: "accept",
-    pin: { ...DRAFT_PIN, wish: "change" as const },
+    pin: handRequests.accept,
     status: 202,
     body: acceptance,
   },
   acceptAndMerge: {
     method: "POST",
     path: "accept",
-    pin: { ...DRAFT_PIN, wish: "merge" as const },
+    pin: handRequests.acceptAndMerge,
     status: 202,
     body: acceptance,
   },
-  notNow: { method: "POST", path: "not-now", pin: VERSION_PIN, status: 204, body: undefined },
-  tryAgain: { method: "POST", path: "try-again", pin: {}, status: 204, body: undefined },
+  notNow: {
+    method: "POST",
+    path: "not-now",
+    pin: handRequests.notNow,
+    status: 204,
+    body: undefined,
+  },
+  tryAgain: {
+    method: "POST",
+    path: "try-again",
+    pin: handRequests.tryAgain,
+    status: 204,
+    body: undefined,
+  },
   stop: {
     method: "POST",
     path: "stop",
-    pin: { ...DRAFT_PIN, buildId: "build-4" },
+    pin: handRequests.stop,
     status: 200,
     body: stop,
   },
   stopRebuild: {
     method: "POST",
     path: "stop",
-    pin: { ...VERSION_PIN, buildId: "build-4" },
+    pin: handRequests.stopRebuild,
     status: 200,
     body: stop,
   },
-  rebuild: { method: "POST", path: "rebuild", pin: VERSION_PIN, status: 202, body: rebuild },
-  merge: { method: "POST", path: "merge", pin: VERSION_PIN, status: 202, body: merge },
+  rebuild: {
+    method: "POST",
+    path: "rebuild",
+    pin: handRequests.rebuild,
+    status: 202,
+    body: rebuild,
+  },
+  merge: { method: "POST", path: "merge", pin: handRequests.merge, status: 202, body: merge },
   mergeRecipe: {
     method: "POST",
     path: "merge",
     link: { ...CHANGE_LINK, number: 8 },
-    pin: { expectedHead: HEAD },
+    pin: handRequests.mergeRecipe,
     status: 200,
     body: { ...groupChange, deploys: { jobs: [], note: null } },
     result: { made: groupChange, deploys: { jobs: [], note: null } },
   },
-  ask: { method: "POST", path: "merge-ask", pin: MERGE_RECIPIENT, status: 200, body: ask },
-  takeBack: { method: "DELETE", path: "merge-ask", pin: VERSION_PIN, status: 200, body: takeBack },
+  ask: { method: "POST", path: "merge-ask", pin: handRequests.ask, status: 200, body: ask },
+  takeBack: {
+    method: "DELETE",
+    path: "merge-ask",
+    pin: handRequests.takeBack,
+    status: 200,
+    body: takeBack,
+  },
   notNowToAsk: {
     method: "POST",
     path: "merge-ask/not-now",
-    pin: { askedAt: AT },
+    pin: handRequests.notNowToAsk,
     status: 200,
     body: takeBack,
   },
   sendBack: {
     method: "POST",
     path: "send-back",
-    pin: { note: "Keep the old prices on the menu.", ...DRAFT_PIN },
+    pin: handRequests.sendBack,
     status: 202,
     body: {},
   },

@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  accessRole,
   invitableTeamRoles,
   membershipLocks,
   presetMembership,
@@ -83,6 +84,21 @@ it("ZV70: A Zerops role no team role names, working on or seeing every project, 
   expect(teamRoleOf({ roleCode: "READ_ONLY" })).toBe(null);
   expect(teamRoleOf({ roleCode: "NO_ACCESS" })).toBe("guest");
   expect(teamRoleOf({ roleCode: "SOMETHING_NEW", canCreateProjects: true })).toBe("developer");
+});
+
+// witness: packages/client-runtime/src/zerops/teamRoles.ts | may || !roleAtLeast(roleCode, "ADMIN") ? roleCode : undefined; → roleCode;
+it("ZV-RIGHT-ROLE: Where HQ keeps the access right from an Owner or Admin, nobody's role or removal is offered to them, and the rest of the team reads as before; breaks: the Team page offers changes HQ refuses", () => {
+  const over = (roleCode: string, may: boolean) => {
+    const role = accessRole(roleCode, may);
+    return teamActions({
+      viewer: { membershipId: "me", ...(role === undefined ? {} : { roleCode: role }) },
+      member: { id: "jan", roleCode: "NO_ACCESS", pending: false },
+    });
+  };
+  expect(over("ADMIN", true)).not.toBeNull();
+  expect(over("ADMIN", false)).toBeNull();
+  expect(over("OWNER", false)).toBeNull();
+  expect(accessRole("READ_ONLY", false)).toBe("READ_ONLY");
 });
 
 // witness: packages/client-runtime/src/zerops/teamRoles.ts | && roleAtLeast(member.roleCode, "ADMIN")) return null; → && false) return null;

@@ -951,7 +951,7 @@ it("MN-PLAN: The project's deletion page draws HQ's parts as HQ answers them: ea
         PARTS[0]!,
         { ...PARTS[3]!, fate: "goes", line: "The repository goes." },
         { part: "production", id: "Z_LIVE", fate: "let_go", may: ["let_go"], line: "Let go." },
-        { part: "setup", fate: "goes", may: [], line: "Setup files go with the application." },
+        { part: "setup", fate: "goes", may: [], line: "Setup files go with the project." },
       ],
     }),
   );

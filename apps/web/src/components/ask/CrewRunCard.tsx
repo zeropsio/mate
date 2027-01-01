@@ -14,7 +14,7 @@ import {
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewRunLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewAtWorkLastSaid } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type CrewCommand,
@@ -140,6 +140,7 @@ export function CrewRunChangeCard({
   unread,
   where = null,
   putOff = null,
+  takenAgain = false,
   pick,
   refused = null,
   pressing = null,
@@ -183,6 +184,8 @@ export function CrewRunChangeCard({
   readonly where?: string | null | undefined;
   /** The reader put the proposal off, in the words of how. */
   readonly putOff?: string | null | undefined;
+  /** Its Board task was taken again since the card's own take (`ChapterTask.takenAgain`). */
+  readonly takenAgain?: boolean | undefined;
   /** The Mate's crews the person picks among, while the card cannot tell which is meant. */
   readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }> | undefined;
   /** Why the reader's last press did not take, until the next one. */
@@ -210,6 +213,7 @@ export function CrewRunChangeCard({
         asked,
         where,
         putOff,
+        takenAgain,
         pick,
         endedWhen: endedWhen(endedAt, nowMs, clock),
         mateName: frame.mate.name,
@@ -227,6 +231,7 @@ export function CrewRunChangeCard({
       pressed,
       proposal,
       putOff,
+      takenAgain,
       removed,
       taskWays,
       upNext,
@@ -402,9 +407,7 @@ function useCrewRunSurface({
   // A piece's row and a face claim no work the crew denies. A frame that is not current keeps its
   // words, as it last said them, and its faces work as HQ says (`relayed`), else none does (`told`).
   const told = current || relayed !== null;
-  const workingKey = [
-    ...crewAtWorkNow({ snapshot, view, current: current || !told, relayed }),
-  ].join("\n");
+  const workingKey = [...crewAtWorkLastSaid({ snapshot, view, current, relayed })].join("\n");
   const working = useMemo(
     () => new Set(workingKey === "" ? [] : workingKey.split("\n")),
     [workingKey],

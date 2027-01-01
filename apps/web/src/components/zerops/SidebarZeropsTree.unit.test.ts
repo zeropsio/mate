@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { mateDeletionOf, mateGoing, type MateDeletion } from "@t3tools/client-runtime/data";
 import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
-import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
+import { MAY_NOT_CREATE } from "~/design/evidence-may.fixtures";
 import {
   menuEmptyOffer,
   rowMarks,
@@ -158,13 +158,13 @@ it("MN24: A Mate whose deletion stopped on its maker's lapsed sign-in is theirs 
 it("MN252: The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list", () => {
   const doors = {
     offered: { kind: "offered" },
-    off: { kind: "off", why: ASK_TO_CREATE_PROJECTS },
+    off: { kind: "off", why: MAY_NOT_CREATE },
     none: { kind: "none" },
   } as const;
   const nothing: MenuEmptyOffer = { kind: "nothing" };
   const cases = [
     ["no-mate", "known", "offered", { kind: "new-project" }],
-    ["no-mate", "known", "off", { kind: "new-project-off", why: ASK_TO_CREATE_PROJECTS }],
+    ["no-mate", "known", "off", { kind: "new-project-off", why: MAY_NOT_CREATE }],
     ["no-mate", "known", "none", { kind: "line" }],
     ["no-mate", "refused", "offered", nothing],
     ["no-mate", "refused", "off", nothing],

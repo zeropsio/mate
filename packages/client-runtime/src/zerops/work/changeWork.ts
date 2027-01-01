@@ -1,7 +1,7 @@
 /**
  * A change's moment, assembled once from HQ's record of it: its card in the conversation, its
  * task's head and its sheet all read this one answer. Each surface hands over HQ's record, its
- * standing (`changeWorkStep`'s step, `changeWorkPeople`, the presses HQ offers the reader) and
+ * standing (`workStep`'s step, `changeWorkPeople`, the presses HQ offers the reader) and
  * what only that surface knows (the crew that built it, a Merge this tab pressed); none builds the
  * moment's facts itself.
  */
@@ -9,17 +9,17 @@ import type { HqChange, HqChangePress, HqMergeRoute } from "@t3tools/shared/hqCh
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
+import { listChangeWords } from "../changeWords.ts";
+import { changeCheck } from "./checkWords.ts";
 import { baseNote } from "../baseNote.ts";
 import { changeRepoWords, isDesignChange, isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { mergedByOf } from "./changeByline.ts";
-import { standingFacts } from "../standingTable.ts";
 import type {
   ProcessCrew,
   ProcessHold,
   ProcessMainCheck,
   ProcessMate,
-  ProcessMateWait,
   ProcessNamedDraft,
   WorkProcess,
 } from "./processSteps.ts";
@@ -27,30 +27,20 @@ import {
   draftAccepts,
   namedPerson,
   openedPullRequest,
+  offeredHold,
   previewCheck,
-  workHold,
   workMoment,
-  workNamed,
   type ChangeWorkPeople,
   type WorkChangeFacts,
   type WorkChangeRecord,
   type WorkNextRelease,
 } from "./workCard.ts";
-import { workRevisionInProgress } from "./changeReviewOffers.ts";
-import { reposToldApart } from "./changeRepos.ts";
 import { mergeAskOf } from "./mergeAsk.ts";
 import type { DraftWork } from "./turnSubject.ts";
-import {
-  clashTurn,
-  copyStanding,
-  draftClashes,
-  previewFailedRepo,
-  previewFailureReason,
-  type WorkStep,
-} from "./workStep.ts";
-
+import type { WorkStep } from "./workStep.ts";
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
+  readonly mateWork?: HqChange["mateWork"];
   readonly number: number;
   readonly title?: string | undefined;
   /** HQ's Work verdict: its detail record's, which navigation never carries. */
@@ -71,7 +61,7 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
     | undefined;
   readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos" | "state" | "by"> | undefined;
   /** Why HQ refused its last Merge, and in which repository. */
-  readonly mergeRefusal?: Pick<NonNullable<HqChange["mergeRefusal"]>, "repo"> | undefined;
+  readonly mergeRefusal?: HqChange["mergeRefusal"];
   readonly mergedAt?: string | null | undefined;
   /** Who is asked to merge it, and whom a reader who may not could ask. */
   readonly mergeAsks?: HqChange["mergeAsks"] | undefined;
@@ -97,6 +87,7 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
 
 /** Where HQ stands the change for this reader: its step, whom it names, what it offers them. */
 export interface ChangeWorkStanding {
+  readonly actions?: ReadonlyArray<import("../changeAct.ts").ReviewAction>;
   readonly step: WorkStep;
   readonly people: ChangeWorkPeople;
   readonly presses: ReadonlyArray<HqChangePress>;
@@ -104,6 +95,8 @@ export interface ChangeWorkStanding {
 
 /** What only the surface drawing the change knows. */
 export interface ChangeWorkLocal {
+  readonly mainBuilding?: boolean | undefined;
+  readonly reading?: ReturnType<typeof listChangeWords>;
   /** How long the run that opened it worked: its Draft's build. */
   readonly builtMs?: number | undefined;
   /** The Stage environments a merge feeds, for the Accept and Merge words. */
@@ -120,62 +113,11 @@ export interface ChangeWorkLocal {
   readonly atWork?: DraftWork | null | undefined;
 }
 
-/** A change's moment and what holds it short of its merge (`workHold`). */
+/** A change's moment and what holds it short of its merge. */
 export interface ChangeWorkMoment {
   /** The moment it stands at; `null` where it has no steps. */
   readonly process: WorkProcess | null;
   readonly hold: ProcessHold | undefined;
-}
-
-/**
- * Whether its Mate is at work on a change, as its card reads it, which may hold a press before HQ
- * takes the change's row out of Needs you: its Mate's turn is known to work on it (`draftAtWork`'s `changing`, or its `resumesAt`: a rework paused for
- * a usage limit, which resumes on it), before any push, so nobody accepts what is still being
- * worked on, nor presses an ask the paused rework would be replaced by at its reset. Where HQ asks
- * someone (a failed check's fix, bringing main in), that ask stands until a turn of its Mate takes
- * it up: a standing left over from the notice its Mate took and set aside is no work, and neither
- * is a conversation that only holds its copy (`waits`), which claims no change. Where HQ asks
- * nobody for its next step, also HQ's word: its Mate pushes to its Draft, a watcher sees it at
- * work that is not ready yet, or its standing says a failed check is being revised; else its
- * copy's conversation goes on (`waits`).
- */
-export function changeBeingChanged(input: {
-  readonly atWork: DraftWork | null | undefined;
-  readonly cell: WorkStep["cell"];
-  readonly readyDraft: boolean;
-  readonly hold: ProcessHold | undefined;
-  readonly revising: boolean;
-}): boolean {
-  const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits";
-  if (known) return true;
-  if (input.hold?.press !== undefined) return false;
-  return (
-    input.atWork === "waits" ||
-    input.cell === "D1" ||
-    input.cell === "D10" ||
-    input.cell === "D11" ||
-    (input.cell === "D9" && !input.readyDraft) ||
-    (input.hold?.failed === true && input.revising)
-  );
-}
-
-/**
- * The newer work its Draft holds that its Mate has not handed over (HQ stands the Draft working):
- * named for whom HQ asks to describe it, else its Mate, with the accepted version it stands beside.
- */
-function newerWorkOf(
-  change: Pick<ChangeWorkRecord, "standing" | "next" | "acceptedVersion">,
-  reader: Pick<StandingReader, "mateName" | "person">,
-): { readonly by: string; readonly version?: number | undefined } | undefined {
-  if (change.standing?.draft?.kind !== "working") return undefined;
-  const describer =
-    change.next?.move === "describe" ? workNamed(change.next, reader)?.name : undefined;
-  return { by: describer ?? reader.mateName, version: change.acceptedVersion?.number };
-}
-
-/** The repository HQ refused its Merge in, where it touches several (the one C9's words name). */
-function mergeRefusedRepo(change: ChangeWorkRecord): string | undefined {
-  return (change.repos?.length ?? 0) > 1 ? change.mergeRefusal?.repo : undefined;
 }
 
 /**
@@ -211,65 +153,64 @@ export const changeReach = (
  */
 export function changeWorkProcess(
   change: ChangeWorkRecord,
-  { step, people, presses }: ChangeWorkStanding,
-  reader: Pick<StandingReader, "mateName" | "userId" | "person" | "picture"> & {
-    readonly mate: ProcessMate;
-  },
+  { step, people, presses: admitted, actions }: ChangeWorkStanding,
+  reader: Omit<StandingReader, "clock"> &
+    Partial<Pick<StandingReader, "clock">> & {
+      readonly mate: ProcessMate;
+    },
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
-  const mergeAsking = mergeAskOf(change, presses, reader);
-  const { clashes, behind } = copyStanding(change);
-  // A Draft ready to accept: its own clash, never the accepted version's, which it may settle.
-  const clashing = step.readyDraft === true ? draftClashes(change) : clashes;
-  const clashIn = reposToldApart(clashing ?? [], change.repos);
-  const movedIn = reposToldApart(behind ?? [], change.repos);
-  const asked = workHold(step, change.work?.ask, {
-    mateName: reader.mateName,
-    who: people.holder,
-    reason: previewFailureReason(change.previewBuild, reader.mateName),
-    repo: step.cell === "C9" ? mergeRefusedRepo(change) : previewFailedRepo(change.previewBuild),
-    told:
-      standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
-      "taken",
-    clashIn,
-    newer: newerWorkOf(change, reader),
-    offers: presses,
-  });
-  const being = {
-    cell: step.cell,
-    readyDraft: step.readyDraft === true,
-    hold: asked,
-    revising: workRevisionInProgress(change.standing),
-  };
-  const changing = changeBeingChanged({ ...being, atWork: local.atWork });
-  // A setup change waiting for the setup it builds on: the change HQ names as bringing it.
-  const setupWaits = change.standing?.change;
-  // Held only by its copy's conversation going on, or by its rework's usage limit: nothing else
-  // says its Mate is changing it now. A Draft HQ stands not handed over (D1), or a newer version
-  // beside its accepted one not handed over (D10), with no turn of its Mate known at work on it
-  // waits for its Mate to finish it: its turn may have ended without a handover, and only a known
-  // turn says its Mate is changing it now.
-  const atWork = local.atWork;
-  const mateWait: ProcessMateWait | undefined =
-    !changing || atWork === "changing"
-      ? undefined
-      : atWork === undefined || atWork === null
-        ? step.cell === "D1" || step.cell === "D10"
-          ? { on: "finish" }
-          : undefined
-        : changeBeingChanged({ ...being, atWork: null })
-          ? undefined
-          : atWork === "waits"
-            ? { on: "work" }
-            : { on: "resume", at: atWork.resumesAt };
-  // A turn of its Mate at work on it takes up what HQ asked: the ask's press waits until it stops.
-  // A failed check says so itself (`failedModel`).
-  const hold =
-    changing && asked?.press !== undefined && !asked.failed
-      ? { ...asked, press: undefined }
-      : asked;
+  const open =
+    change.said && (step.state === "making" || step.state === "checked") ? change.said : undefined;
+  const check = open
+    ? changeCheck(change, {
+        mate: reader.mateName,
+        person: reader.person,
+        ...(reader.clock && { time: reader.clock }),
+        ...(local.mainBuilding && { mainPreviewBuilding: true }),
+        ...(reader.mate.stopped && { host: { stopped: true, canStart: true } }),
+      })
+    : undefined;
+  const reading =
+    open &&
+    (local.reading ??
+      listChangeWords(
+        { ...change, atWork: local.atWork ?? undefined, crew: local.crew },
+        {
+          ...reader,
+          userId: people.reader.id,
+        },
+        check,
+      ));
+  const presses = reading
+    ? reading.may.flatMap(({ act }) => {
+        if (!admitted.includes(act)) return [];
+        if (act !== "stop") return [act];
+        const shown =
+          check?.active &&
+          actions?.some(
+            (action) =>
+              "write" in action &&
+              action.write.kind === "stop-preview-build" &&
+              action.write.buildId === check.id,
+          );
+        return shown ? [act] : [];
+      })
+    : [];
+  const ask = mergeAskOf(change, presses, reader);
+  const offer = actions?.find((action) => action.press === "ask");
+  const mergeAsking = ask && offer && "write" in offer ? { ...ask, offer } : ask;
+  const hold = reading
+    ? offeredHold(reading, step, people.holder, presses, change.standing, change.repos, check)
+    : undefined;
+  const word = reading?.now.word;
+  // A Draft not handed over yet: its Work stands open, running only where a turn is known to be at it.
+  const unfinished = word === "making" && local.atWork !== "changing";
+  const changing =
+    word === "making" ||
+    (reading?.may.some((item) => "not" in item && item.not === "mate-works") ?? false);
   const includes = baseNote({ holds: change.holds }).find(({ kind }) => kind === "includes");
-  const waitsOn = step.cell === "C6c" ? change.base?.number : undefined;
+  const waitsOn = word?.startsWith("waits-base") ? reading?.facts.related : undefined;
   const named = (number: number): ProcessNamedDraft => {
     const title = change.named?.[number];
     return title === undefined ? { number } : { number, title };
@@ -282,17 +223,34 @@ export function changeWorkProcess(
   const design = isDesignChange({ repos, title: change.title });
   const reach = changeReach(change);
   const setupVerdict = change.work?.setup;
+  const accepts = draftAccepts(presses, {
+    ...local.ladder,
+    github: changeUsesGithub(change),
+    mateName: reader.mateName,
+  });
   const facts: WorkChangeFacts = {
     number: change.number,
     builtMs: local.builtMs,
     step,
+    ...(reading && {
+      offered: {
+        waits: change.asks === true && !changing,
+        reading,
+        order: presses,
+        check,
+        accepts,
+        mergeAsking,
+      },
+    }),
     ...(reach === undefined ? {} : { reach }),
     ...(setupVerdict === undefined ? {} : { setupVerdict }),
     record: change,
     person: reader.person,
     picture: reader.picture,
     ...(pullRequest === undefined ? {} : { pullRequest }),
-    check: previewCheck(change.previewBuild),
+    check: previewCheck(
+      check || step.state === "merged" || step.state === "live" ? change.previewBuild : undefined,
+    ),
     merger: people.merger,
     turn: people.turn,
     // Several repositories merge one after another, in HQ's order: the Merge step names those left
@@ -312,9 +270,7 @@ export function changeWorkProcess(
     mergeSays: local.mergeSays,
     // Nothing holds it any more and HQ merges it by itself: in the seconds before HQ takes it, its
     // merge is under way for every reader.
-    merging:
-      local.merging === true ||
-      (change.automaticMerge === true && change.standing?.change?.kind === "mergeable"),
+    merging: local.merging === true,
     mergedAt: change.mergedAt,
     ...mergedWhoOf(change, reader),
     ...mainChecksOf(change),
@@ -322,39 +278,27 @@ export function changeWorkProcess(
     ...(change.releases === undefined ? {} : { releases: change.releases }),
     ...(hold === undefined ? {} : { hold }),
     // Every Accept HQ offers the reader, in HQ's order, in the words every surface gives them.
-    accepts: draftAccepts(presses, {
-      ...local.ladder,
-      github: changeUsesGithub(change),
-      mateName: reader.mateName,
-    }),
+    accepts,
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
     mayDrop: presses.includes("drop"),
     nothingToMerge: repos.length > 0 && repos.every(({ mergeability }) => mergeability === "empty"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
-    ...(clashing === undefined ? {} : { clashes: clashTurn(change) }),
-    ...(clashIn === undefined ? {} : { clashIn }),
-    ...(change.next?.waitsAnswer === true ? { mateAsks: true as const } : {}),
-    ...(movedIn === undefined ? {} : { movedIn }),
-    mayStop: presses.includes("stop"),
+
     mayMerge: presses.includes("merge"),
     ...(mergeAsking === undefined ? {} : { mergeAsking }),
     changing,
-    mateWait,
+    ...(unfinished && { mateWait: { on: "finish" } }),
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
     setup: isRecipeChange({ repos }),
     ...(design ? { design } : {}),
-    ...(setupWaits?.kind === "merge-waits" &&
-    setupWaits.reason === "setup" &&
-    setupWaits.with != null
-      ? { setupWith: setupWaits.with }
+    ...(word === "waits-setup" && reading?.facts.related
+      ? { setupWith: reading.facts.related }
       : {}),
   };
-  return {
-    process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),
-    hold,
-  };
+  const process = workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts);
+  return { process, hold };
 }
 
 /**

@@ -1,8 +1,8 @@
 /**
  * An accepted operation is a standing demand at its owner: the detail that holds its
  * handle — declared by its kind's `observedIn` — and the one that shows the write (`reflectedIn`)
- * are held through the same `demandDetail` screens use, from acceptance until the operation is done
- * or refused. An end that came while the account was away is then read in that detail's next
+ * are held through the same `demandDetail` screens use, from acceptance until the operation is
+ * done, refused, or shown never to name its own end. An end that came while the account was away is then read in that detail's next
  * baseline, and settles the operation. Where its kind says so (`followsProcess`), the processes
  * Zerops answered with are followed to their end by id (`DetailListing.follow`). A write shown
  * before its end has `observedIn` read afresh, once; one whose processes ended before it shows has
@@ -114,6 +114,8 @@ export function holdStandingDemands(options: {
   const readAtReflection = new Set<string>();
   /** The operations whose write was read afresh once their processes ended. */
   const readAtEnd = new Set<string>();
+  /** The operations their owner's facts showed will never name their own end. */
+  const endless = new Set<string>();
 
   // Holding or releasing dispatches to the store, which calls back here: such a call only asks for
   // one more pass once this one ends, so a hold is never taken twice.
@@ -172,7 +174,12 @@ export function holdStandingDemands(options: {
         record.shown !== true
       )
         shown.push(requestId);
-      if (stage === "refused") continue;
+      if (
+        stage === "unresolved" &&
+        kind.settledBy?.(read, record.intent, receipt)?.kind === "unresolved"
+      )
+        endless.add(requestId);
+      if (stage === "refused" || endless.has(requestId)) continue;
       if (stage === "done") {
         if (
           (record.intent.kind === "enable-subdomain-access" ||

@@ -1,33 +1,45 @@
 import {
+  appTaskWrites,
+  makeAccountSettingsReads,
   makeAccountStore,
+  readsOfState,
+  type SavedChangePress,
+  showTaskWrites,
   type SavedPress,
   type OperationExecutor,
 } from "@t3tools/client-runtime/data";
+import { HqError, type HqApi } from "@t3tools/client-runtime/zerops/hq";
+import type { HqTaskPressRequests } from "@t3tools/shared/hqIntake";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
 import { noticeDoor } from "~/lib/notices";
 import { accountOperations } from "./accountOperations";
-import {
-  accountLocalStorage,
-  accountStorageKey,
-  openAccountLifetime,
-  closeAccountLifetime,
-} from "./accountLifetime";
+import { accountBrowser } from "./accountBrowser.testing";
+import { browserPlatformSignals } from "./browserSignals";
+import { taskPressPort } from "./taskPressPort";
+import { sendTakeGiven } from "./useTaskSourceSettings";
+import { accountLocalStorage, accountStorageKey, openAccountLifetime } from "./accountLifetime";
 
-const values = new Map<string, string>();
-const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+const values = accountBrowser();
 const address = "https://hq.invalid:443/";
 const link = { appId: "app", number: 3 };
-const press = {
+const press: SavedChangePress = {
   kind: "accept-revision",
   orgId: "org",
   requestId: "one",
   sentAt: 1,
   link,
-} as const satisfies SavedPress;
-const next = { kind: "merge-reviewed-change", orgId: "org", link, expectedVersion: 2 } as const;
+};
+const next = {
+  kind: "merge-reviewed-change",
+  orgId: "org",
+  link,
+  variant: "code",
+  basis: "merge",
+  version: 2,
+} as const;
 const key = (id: string) => "hq-press:https%3A%2F%2Fhq.invalid:org:" + id;
 const NOW = 1_800_000_000_000;
 const realNow = Date.now;
@@ -35,31 +47,9 @@ const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
   Date.now = () => NOW;
-  values.clear();
-  const localStorage = {
-    get length() {
-      return values.size;
-    },
-    key: (i: number) => [...values.keys()][i] ?? null,
-    getItem: (k: string) => values.get(k) ?? null,
-    setItem: (k: string, v: string) => void values.set(k, v),
-    removeItem: (k: string) => void values.delete(k),
-  };
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: Object.assign(new EventTarget(), {
-      localStorage,
-      CustomEvent,
-      document: new EventTarget(),
-    }),
-  });
-  openAccountLifetime("viewer");
 });
-afterEach(async () => {
+afterEach(() => {
   Date.now = realNow;
-  await closeAccountLifetime();
-  if (original) Object.defineProperty(globalThis, "window", original);
-  else Reflect.deleteProperty(globalThis, "window");
 });
 
 function tab(orgId = "org", submit: OperationExecutor["submit"] = kitExecutors.hq.submit) {
@@ -67,7 +57,8 @@ function tab(orgId = "org", submit: OperationExecutor["submit"] = kitExecutors.h
   const asked: string[] = [];
   const said: string[] = [];
   const answers = new Map<string, (result: "done" | "refused" | "lost") => void>();
-  const ops = accountOperations(makeAccountStore(registry), registry, {
+  const store = makeAccountStore(registry);
+  const ops = accountOperations(store, registry, {
     ...kitExecutors,
     hq: {
       ...kitExecutors.hq,
@@ -93,6 +84,7 @@ function tab(orgId = "org", submit: OperationExecutor["submit"] = kitExecutors.h
   ops.onPressAnswer(press, (message) => said.push(message));
   const stop = ops.observePresses(orgId, address);
   return {
+    store,
     ops,
     stop,
     asked,
@@ -211,7 +203,7 @@ it("CDS-PRESSFULL: A press leaves under its own ID even when browser storage is 
     try {
       const answer = page.ops.press(next);
       await started.promise;
-      expect(page.ops.pressId({ ...next, expectedVersion: 3 }).requestId).toBe(requestId);
+      expect(page.ops.pressId({ ...next, basis: "later", version: 3 }).requestId).toBe(requestId);
       await answer;
       expect(sent).toEqual([requestId, requestId]);
     } finally {
@@ -292,7 +284,7 @@ const letGo = (press: SavedPress) =>
     }),
   );
 
-// witness: apps/web/src/zerops/pressWindow.ts | if (held.leave === undefined) check(held); → if (held) check(held);
+// witness: apps/web/src/zerops/pressWindow.ts | if (kept.leave === undefined) check(kept); → if (kept) check(kept);
 it("CDS-TABENDED: A press its own window let go of holds nothing in another, which asks nothing; breaks: an ordinary press blocks a second window, or that window closes the ID of a press HQ never took and its next try is refused", async () => {
   const fresh = { ...press, sentAt: NOW };
   accountLocalStorage.setItem(key("one"), JSON.stringify(fresh));
@@ -360,7 +352,7 @@ it("CDS-NOTNOWLOST: A Not now whose answer HQ could not give stands free and ask
     kind: "decline-version-merge-ask",
     orgId: "org",
     link,
-    askedAt: "2026-12-30T10:00:00Z",
+    basis: "decline",
   } as const;
   accountLocalStorage.setItem(key("one"), JSON.stringify({ ...press, kind: notNow.kind }));
   const page = tab();
@@ -389,8 +381,7 @@ it("CDS-BACKNEWER: A Send back of a newer version goes after the one on its way 
       kind: "send-back-draft",
       orgId: "org",
       link,
-      expectedHeads: { code: head },
-      expectedText: "text",
+      basis: head,
     }) as const;
   void page.ops.press(back("old"));
   await turn();
@@ -398,6 +389,14 @@ it("CDS-BACKNEWER: A Send back of a newer version goes after the one on its way 
   expect((await page.ops.press(back("new"))).progress.stage).toBe("unsent");
   expect(sent).toHaveLength(1);
   page.stop();
+  values.clear();
+  // Sent by another tab: this one cannot tell of which version, so its own was not sent.
+  const elsewhere = { ...press, kind: "send-back-draft" as const };
+  accountLocalStorage.setItem(key("one"), JSON.stringify(elsewhere));
+  const other = tab();
+  await turn();
+  expect((await other.ops.press(back("new"))).progress.stage).toBe("unsent");
+  other.stop();
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | : body.kind !== "send-back-draft") → : true)
@@ -426,7 +425,7 @@ it("CDS-BACKELSEWHERE: A Send back waits behind one another window sent, whose v
   page.stop();
 });
 
-// witness: apps/web/src/zerops/pressWindow.ts | seen.delete(held.press.requestId); →
+// witness: apps/web/src/zerops/pressWindow.ts | seen.delete(kept.press.requestId); →
 it("CDS-SENTAGAIN: A press let go of and sent again under its ID is followed again in a second window; breaks: the second window shows the change as free while it is being accepted", async () => {
   const fresh = { ...press, sentAt: NOW };
   const page = tab();
@@ -511,4 +510,289 @@ it("CDS-NOTESAVED: A Send back with a note is saved as one that had words, witho
   expect(JSON.parse(kept ?? "{}")).toMatchObject({ kind: "send-back-draft", withNote: true });
   expect(kept).not.toContain("private words");
   page.stop();
+});
+
+const lostDone: SavedPress = {
+  kind: "task-source",
+  orgId: "org",
+  requestId: "one",
+  sentAt: 1,
+  appId: "app",
+  write: { kind: "task-done", taskId: "tea", basis: "take-1" },
+};
+
+/** The Board's presses of one page, each send answered by `answer`. */
+function boardOf(page: ReturnType<typeof tab>, answer: () => Promise<object>, orgId = "org") {
+  const sent: Array<readonly [string, HqTaskPressRequests[keyof HqTaskPressRequests]]> = [];
+  let ids = 0;
+  const api = {
+    pressAppTask: (_app: string, _task: string, verb: string, request: never) => {
+      sent.push([verb, request]);
+      return answer();
+    },
+    appTasks: () => new Promise(() => {}),
+  } as unknown as HqApi;
+  const scope = makeAccountSettingsReads(
+    page.store,
+    () => `press-${++ids}`,
+    browserPlatformSignals,
+    taskPressPort(page.store),
+  ).show({ orgId, api });
+  const host = scope?.settingsReadHost(api, "taskSources");
+  if (!host) throw new Error("no task host");
+  return { sent, host };
+}
+const TEA = { orgId: "org", appId: "app" };
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (held?.intent.kind === "task-source" && awaitsAnswer(held)) { → if (held?.intent.kind === "task-source" && !awaitsAnswer(held)) {
+it("CDS-PRESSRETURN: A reloaded lost Done settles before another send; breaks: another Done leaves while HQ still has the first one's answer", async () => {
+  accountLocalStorage.setItem(key("one"), JSON.stringify(lostDone));
+  const page = tab();
+  const { sent, host } = boardOf(page, async () => ({}));
+  await turn();
+  expect(page.asked).toEqual(["one"]);
+  const again = await host.doneTask(TEA, "tea", "take-1");
+  const other = await host.releaseTask(TEA, "tea", "take-1");
+  expect([again.kind, other, sent]).toEqual([
+    "unknown",
+    { kind: "refused", words: "Mate is checking what happened." },
+    [],
+  ]);
+  page.answers.get("one")?.("done");
+  await turn();
+  expect(accountLocalStorage.getItem(key("one"))).toBeNull();
+  expect(await host.doneTask(TEA, "tea", "take-2")).toEqual({ kind: "done" });
+  expect(sent).toEqual([["done", { requestId: "press-1", basis: "take-2" }]]);
+  page.stop();
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | if (view === null) letTaskPressGo(store, press); → if (view === null) return;
+it("CDS-TASKLETGO: A task's press another window let go of holds nothing here, and the next press on the task leaves; breaks: after a Take in one window its Put back in the other says Mate is checking until the page is loaded again", async () => {
+  const taken: SavedPress = {
+    ...lostDone,
+    sentAt: NOW,
+    write: { kind: "task-take", taskId: "tea", mateProjectId: "mate", wordsMark: "words" },
+  };
+  const page = tab();
+  const { sent, host } = boardOf(page, async () => ({}));
+  const body = JSON.stringify(taken);
+  accountLocalStorage.setItem(key("one"), body);
+  window.dispatchEvent(
+    Object.assign(new Event("storage"), {
+      key: accountStorageKey(key("one")),
+      oldValue: null,
+      newValue: body,
+    }),
+  );
+  expect((await host.releaseTask(TEA, "tea", "take-1")).kind).toBe("refused");
+  accountLocalStorage.removeItem(key("one"));
+  letGo(taken);
+  expect(await host.releaseTask(TEA, "tea", "take-1")).toEqual({ kind: "done" });
+  expect([page.asked, sent]).toEqual([
+    [],
+    [["release", { requestId: "press-1", basis: "take-1" }]],
+  ]);
+  page.stop();
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (held.submission !== "uncertain" && held.submission !== "uncertain-unasked") return; → if (held.submission !== "uncertain") return;
+it("CDS-TASKUNASKED: A task's press another window let go of after HQ could not be asked about it here holds nothing here; breaks: after a Take in one window its Put back in the other sends nothing until the page is loaded again", async () => {
+  const taken: SavedPress = {
+    ...lostDone,
+    sentAt: NOW - 120_000,
+    write: { kind: "task-take", taskId: "tea", mateProjectId: "mate", wordsMark: "words" },
+  };
+  accountLocalStorage.setItem(key("one"), JSON.stringify(taken));
+  const page = tab();
+  const { sent, host } = boardOf(page, async () => ({}));
+  await turn();
+  expect(page.asked).toEqual(["one"]);
+  page.answers.get("one")?.("lost");
+  await turn();
+  expect((await host.releaseTask(TEA, "tea", "take-1")).kind).toBe("refused");
+  accountLocalStorage.removeItem(key("one"));
+  letGo(taken);
+  expect(await host.releaseTask(TEA, "tea", "take-1")).toEqual({ kind: "done" });
+  expect(sent).toEqual([["release", { requestId: "press-1", basis: "take-1" }]]);
+  page.stop();
+});
+
+// witness: packages/client-runtime/src/data/operations/boardRefusal.ts | if (cause.reason === "failure_moved") → if (cause.reason === "failure-moved")
+it("CDS-PRESSREAD: A Retry whose answer was lost goes again for the failure the person saw, and only the next press starts on the latest; breaks: a new failure is retried by a press made on the one before it", async () => {
+  const page = tab();
+  const refused = new HqError({
+    kind: "refused",
+    code: "conflict",
+    reason: "failure_moved",
+    status: 409,
+    message: "conflict",
+  });
+  const lost = new HqError({ kind: "uncertain", code: "uncertain", message: "lost" });
+  const answers = [() => Promise.reject(lost), () => Promise.reject(refused), async () => ({})];
+  const { sent, host } = boardOf(page, () => answers.shift()!());
+  const wait = globalThis.setTimeout;
+  globalThis.setTimeout = ((then: () => void) => wait(then, 0)) as typeof setTimeout;
+  try {
+    const first = host.retryTask(TEA, "tea", "failure-1");
+    expect(await host.retryTask(TEA, "tea", "failure-2")).toEqual({
+      kind: "refused",
+      words: "This task failed again. Check the latest failure.",
+    });
+    expect((await first).kind).toBe("refused");
+    expect(await host.retryTask(TEA, "tea", "failure-2")).toEqual({ kind: "done" });
+  } finally {
+    globalThis.setTimeout = wait;
+  }
+  expect(sent).toEqual([
+    ["retry", { requestId: "press-1", basis: "failure-1" }],
+    ["retry", { requestId: "press-1", basis: "failure-1" }],
+    ["retry", { requestId: "press-2", basis: "failure-2" }],
+  ]);
+  page.stop();
+});
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (refused) yield* settleFault(fault, requestId, intent); → if (press && kept) options.onPress?.(press, "forget"); if (refused) yield* settleFault(fault, requestId, intent);
+it("CDS-RETRYREFUSED: A Retry whose answer was lost and which HQ then refuses says so on its task, whether the same press heard it or a later page asked; breaks: the press ends and the Board says nothing", async () => {
+  const shown = (page: ReturnType<typeof tab>) =>
+    appTaskWrites.derive(readsOfState(page.store.state()), { ...TEA, taskIds: ["tea"] })["tea"];
+  const page = tab();
+  const lost = new HqError({ kind: "uncertain", code: "uncertain", message: "lost" });
+  const refused = new HqError({
+    kind: "refused",
+    code: "conflict",
+    reason: "failure_moved",
+    status: 409,
+    message: "conflict",
+  });
+  const answers = [lost, refused];
+  const { host } = boardOf(page, () => Promise.reject(answers.shift()));
+  host.demandApp("hqAppTasks", TEA);
+  const wait = globalThis.setTimeout;
+  globalThis.setTimeout = ((then: () => void) => wait(then, 0)) as typeof setTimeout;
+  try {
+    await host.retryTask(TEA, "tea", "failure-1");
+  } finally {
+    globalThis.setTimeout = wait;
+  }
+  const same = shown(page);
+  const kept = values.size;
+  page.stop();
+
+  const retry = { kind: "task-retry", taskId: "tea", basis: "failure-1" };
+  accountLocalStorage.setItem(key("one"), JSON.stringify({ ...lostDone, write: retry }));
+  const later = tab();
+  boardOf(later, async () => ({})).host.demandApp("hqAppTasks", TEA);
+  await turn();
+  later.answers.get("one")?.("refused");
+  await turn();
+  expect({ same, kept, later: shown(later) }).toEqual({
+    same: {
+      kind: "failed",
+      verb: "task-retry",
+      words: "This task failed again. Check the latest failure.",
+    },
+    kept: 0,
+    later: { kind: "failed", verb: "task-retry", words: expect.any(String) },
+  });
+  later.stop();
+});
+
+/** Runs `act` and names the notices it gave, none of them drawn. */
+async function noticesOf(act: () => Promise<void>) {
+  const { add } = noticeDoor;
+  const told: unknown[] = [];
+  Object.assign(noticeDoor, {
+    add: ({ title, description }: Parameters<typeof add>[0]) => {
+      told.push([title, description]);
+      return "notice";
+    },
+  });
+  try {
+    await act();
+  } finally {
+    Object.assign(noticeDoor, { add });
+  }
+  return told;
+}
+
+// witness: apps/web/src/zerops/accountOperations.ts | if (press.kind === "task-source") return taskWritesShown(store, press); → if (press.kind === "task-source") return readsOfState(store.state()).demanded(settingScope("hqAppTasks", press));
+it("CDS-REFUSEDUNSEEN: A lost press HQ then refuses is told in a notice unless a screen saying where that task's writes stand is open; breaks: a reading of the Board nobody sees passes for the person having read it", async () => {
+  const told = (open: (page: ReturnType<typeof tab>) => void) =>
+    noticesOf(async () => {
+      accountLocalStorage.setItem(key("one"), JSON.stringify(lostDone));
+      const page = tab();
+      boardOf(page, async () => ({})).host.demandApp("hqAppTasks", TEA);
+      open(page);
+      await turn();
+      page.answers.get("one")?.("refused");
+      await turn();
+      page.stop();
+    });
+  const show = (page: ReturnType<typeof tab>, taskId: string, says: "every" | "task-take") =>
+    showTaskWrites(page.store, TEA, [taskId], says);
+  const notice = [["Board", expect.any(String)]];
+  expect({
+    readOnly: await told(() => {}),
+    shown: await told((page) => void show(page, "tea", "every")),
+    closed: await told((page) => {
+      show(page, "tea", "every")();
+    }),
+    anotherTask: await told((page) => void show(page, "cup", "every")),
+    anotherPress: await told((page) => void show(page, "tea", "task-take")),
+  }).toEqual({
+    readOnly: notice,
+    shown: [],
+    closed: notice,
+    anotherTask: notice,
+    anotherPress: notice,
+  });
+});
+
+// witness: apps/web/src/zerops/useTaskSourceSettings.ts | if (answer.kind !== "done") → if (answer.kind === "done")
+it("CDS-TAKEGIVEN: A task taken where Needs you says it, which HQ refuses, is told once in a notice that names it; breaks: the ask leaves and nobody says why the Mate has no task", async () => {
+  const take = (answer: () => Promise<object>) =>
+    noticesOf(async () => {
+      const page = tab();
+      const { host } = boardOf(page, answer);
+      await sendTakeGiven(host, page.store, TEA, {
+        taskId: "tea",
+        title: "Tea",
+        mateProjectId: "mate",
+        wordsMark: "words",
+      });
+      page.stop();
+    });
+  const refused = new HqError({
+    kind: "refused",
+    code: "conflict",
+    reason: "task_taken",
+    status: 409,
+    message: "conflict",
+  });
+  expect([await take(() => Promise.reject(refused)), await take(async () => ({}))]).toEqual([
+    [["Tea", expect.any(String)]],
+    [],
+  ]);
+});
+
+// witness: apps/web/src/zerops/taskPressPort.ts | return window.orgId === orgId ? window.pressSignal(orgId) : inactive; → return alone;
+it("CDS-PRESSACCOUNT: A pending task press stays with its account and organisation; breaks: recovery crosses an account switch, or the old page sends after it", async () => {
+  accountLocalStorage.setItem(key("one"), JSON.stringify(lostDone));
+  const first = tab();
+  const { sent, host } = boardOf(first, async () => ({}));
+  await turn();
+  first.stop();
+  void host.releaseTask(TEA, "cup", "take-1");
+  await turn();
+  const elsewhere = tab("other");
+  openAccountLifetime("another");
+  const stranger = tab();
+  first.answers.get("one")?.("done");
+  await turn();
+  expect([sent, elsewhere.asked, stranger.asked, values.size]).toEqual([[], [], [], 1]);
+  openAccountLifetime("viewer");
+  const back = tab();
+  await turn();
+  expect(back.asked).toEqual(["one"]);
+  back.stop();
 });

@@ -42,7 +42,7 @@ const facts: WaitingRowFacts = {
   sharedAccounts: new Set(),
 };
 const asked = (
-  kind: "answer" | "merge" | "take",
+  kind: "answer" | "merge" | "take" | "mark-done",
   task?: string,
 ): Extract<NeedsYouItem, { kind: "work" }> => ({
   kind: "work",
@@ -94,6 +94,18 @@ it("CDS-TASKASK: An ask of a task that has a change already opens the task: its 
   expect(waitingRowOf(asked("merge"), facts)).toMatchObject({
     kind: "change",
     mate: { change: { groupId: "tea", number: 17, need: "merge" } },
+  });
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | if (need === "answer" && task != null && view !== undefined) { → if (false && need === "answer" && task != null && view !== undefined) {
+it("CDS-SOURCEOPEN: A question of the task a Mate is on opens that task on the Board of its application, whoever put it; breaks: the one asked for a schedule's task lands in the Mate's chat, where nothing answers it", () => {
+  const juno = facts.mates.get("juno");
+  if (juno === undefined) throw new Error("Missing Mate");
+  const task = { id: "gifts", title: "Gift notes", url: null };
+  const held = { ...facts, mates: new Map([["juno", { ...juno, task }]]) };
+  expect(waitingRowOf(asked("answer", "gifts"), held)).toMatchObject({
+    kind: "task",
+    task: { appId: "tea", taskId: "gifts", title: "Gift notes" },
   });
 });
 
@@ -442,6 +454,26 @@ it("CDS-SAMEACCOUNT: Two installations that wait on one GitHub account are opene
   ]);
 });
 
+// witness: apps/web/src/zerops/waitingRow.ts | proposal: { id: item.sourceKey, title: item.title }, →
+it("CDS-PROPOSALWAIT: A change a Mate proposes is a row of that Mate in HQ's words, whose press reviews the card it names in its conversation; breaks: the row says nothing of what would change, or its press opens the conversation's end", () => {
+  const row = waitingRowOf(
+    {
+      kind: "proposal",
+      projectId: "juno",
+      sourceKey: "p-1",
+      threadId: "main",
+      title: "Restart api",
+      since,
+    },
+    facts,
+  );
+  expect(needsYouRow(row)).toEqual({ title: "Restart api", word: "Review" });
+  expect(row).toMatchObject({
+    since,
+    mate: { projectId: "juno", threadId: "main", proposal: { id: "p-1" } },
+  });
+});
+
 // witness: apps/web/src/zerops/waitingKinds.ts | return `${name} proposes a schedule: ${schedule.name}${when}`; → return `${name} proposes a schedule: ${schedule.name}`;
 it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it would run, and a refused key whose it is and what brings the Mate back, each with its press; breaks: the row does not say which Mate, or a schedule whose time is not read says a wrong one", () => {
   const schedule = {
@@ -637,4 +669,13 @@ it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair cou
     search: { appId: "b", repo: "next" },
   });
   expect(destination("github-settings", moved)).toEqual({ to: "/settings/automation" });
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | ...(item.basis === undefined ? {} : { basis: item.basis }), → ...{},
+it("CDS-REPLYTAKE: A reply's row keeps the take its ask was listed for, which its Mark done names; breaks: Mark done on an old reply ends the task for whoever has it now", () => {
+  const replied = { ...asked("mark-done", "gifts"), basis: "41" };
+  expect(waitingRowOf(replied, facts)).toMatchObject({
+    kind: "replied",
+    mate: { boardTask: { appId: "tea", taskId: "gifts", basis: "41" } },
+  });
 });

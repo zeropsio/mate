@@ -58,7 +58,7 @@ it("PJ-SHEETPRODUCTION: A change's sheet reads its application's Production from
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | (press === "drop" && !nothingLeft ? → (press === "drop" ?
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | press === "drop" && !nothingLeft ? → press === "drop" ?
 it("PJ-SHEETNOTHING: A checked change main already holds whole ends its sheet's steps with Drop and offers no other check, as its card does, and one main moved past keeps its Check again; breaks: the sheet says there is nothing to merge over a Check again that leads nowhere", () => {
   const offers = (id: string) => {
     const { detail, sources } = changeSheetKit(CHANGE_SHEET_KIT.find((state) => state.id === id)!);
@@ -71,7 +71,6 @@ it("PJ-SHEETNOTHING: A checked change main already holds whole ends its sheet's 
       asksMate: true,
       asksChange: true,
       canViewBase: false,
-      writeRefused: false,
       moved: false,
       merging: false,
       builtMs: undefined,
@@ -87,7 +86,7 @@ it("PJ-SHEETNOTHING: A checked change main already holds whole ends its sheet's 
   expect(offers("B-main-moved").steps).toContain("update-preview");
 });
 
-// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts |         ...mergeAskPressesOf(look), →
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | press === "drop" && !nothingLeft ? → press === "ask" || (press === "drop" && !nothingLeft) ?
 it("PJ-SHEETASK: A change's sheet offers whom HQ lets the reader ask for its merge, and names who is asked, under the Merge step as its card does; breaks: a Board row says Ask for a merge… and opens a sheet that offers nobody", () => {
   const asks = (id: string) => {
     const { detail, sources } = changeSheetKit(CHANGE_SHEET_KIT.find((state) => state.id === id)!);
@@ -100,7 +99,6 @@ it("PJ-SHEETASK: A change's sheet offers whom HQ lets the reader ask for its mer
       asksMate: true,
       asksChange: true,
       canViewBase: false,
-      writeRefused: false,
       moved: false,
       merging: false,
       builtMs: undefined,
@@ -115,4 +113,35 @@ it("PJ-SHEETASK: A change's sheet offers whom HQ lets the reader ask for its mer
   };
   expect(asks("B-mergeable-other")).toEqual({ choices: ["u-ada", "u-sam"], asked: [], holds: 1 });
   expect(asks("B-asked-merger")).toEqual({ choices: [], asked: ["u-ada"], holds: 1 });
+});
+
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | item.remark === words.body → item.remark === words.title
+it("PJ-SHEETCHECK: A running check is said once in its sheet, by its own step; breaks: its word and sentence stand on the step and again under the steps", () => {
+  const state = CHANGE_SHEET_KIT.find(({ id }) => id === "B-accepting-merges")!;
+  const { detail, sources, viewerId } = changeSheetKit(state);
+  const change = detail.change;
+  const says = change.previewBuild?.check?.says;
+  const sheet = changeSheetOf(
+    {
+      ...detail,
+      change: { ...change, said: { ...change.said!, now: { ...change.said!.now, ...says! } } },
+    },
+    sources,
+    {
+      selectedVersion: undefined,
+      viewerId,
+      now: Date.parse("2026-12-25T00:00:00Z"),
+      clock: () => "12:00",
+      watching: undefined,
+      asksMate: true,
+      asksChange: true,
+      canViewBase: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    },
+  );
+  expect(sheet.steps).toContainEqual(expect.objectContaining({ key: "check", remark: says!.line }));
+  expect([sheet.heading, sheet.words.body]).toEqual([undefined, ""]);
+  expect(sheet.notes).not.toContain(says!.line);
 });

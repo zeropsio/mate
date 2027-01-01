@@ -117,7 +117,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | return kindOf(intent).replayByRequestId === true → return kindOf(intent).kind !== ""
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | return press || replays(kindOf(intent), intent) → return press || kindOf(intent).kind !== ""
 it.effect(
   "OP-RESEND-ENDS: With no answer in a minute the press is the person's again, never said as not taken, and an owner that would do it twice is never sent it again; breaks: the slider turns for ever, or one press makes two of what it asked",
   () =>

@@ -25,8 +25,6 @@ import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useSendCard } from "~/zerops/useSendCard";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useMateRows } from "~/zerops/useMateRows";
-import { rowAppId } from "~/zerops/mateRowFallback";
 import { useTakeGiven } from "~/zerops/useTaskSourceSettings";
 import { openCrewWait } from "~/zerops/waitingOpens";
 import { useOpenReview } from "~/zerops/review";
@@ -49,6 +47,7 @@ import {
   type NeedsYouAct,
 } from "~/zerops/waitingKinds";
 
+import { showProposalInConversation } from "../../ask/askPress";
 import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
 import { Spinner } from "../../ui/spinner";
@@ -238,7 +237,7 @@ function MergeAskedWait({
   readonly change: NonNullable<ReturnType<typeof mergeAskedOf>>;
   readonly go: ReturnType<typeof useGoTo>;
 }) {
-  const notNow = useMergeNotNow(change.groupId, change.number, change.askedAt);
+  const notNow = useMergeNotNow(change.groupId, change.number, change.decline?.basis);
   return <AskedWait entry={entry} go={go} notNow={notNow} />;
 }
 
@@ -534,7 +533,6 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
   const navigate = useNavigate();
   const askToFix = useAskMateToFix();
   const takeGiven = useTakeGiven();
-  const mateRows = useMateRows();
   return (entry: NeedsYouEntry, from: HTMLElement) => {
     if (entry.kind === "hold") {
       void navigate(githubHoldLocation(entry.groupId, entry.hold));
@@ -581,14 +579,11 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           { kind: "task", groupId: item.board.appId, taskId: item.board.taskId },
           { from },
         );
-      case "task": {
-        const { projectId, put, taskId } = item.task;
-        const groupId = rowAppId(mateRows, projectId);
-        // The viewer answers a task they put on the Board on its own card there.
-        if (put === true && groupId !== undefined)
-          return openReview({ kind: "task", groupId, taskId }, { from });
-        return openMate(projectId);
-      }
+      case "task":
+        return openReview(
+          { kind: "task", groupId: item.task.appId, taskId: item.task.taskId },
+          { from },
+        );
       case "crew":
         return openMate(item.crew.projectId, (thread) => openCrewWait(thread, item.crew));
       case "change": {
@@ -610,7 +605,12 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           takeGiven === null
         )
           return openMate(projectId);
-        return takeGiven(given.appId, given.taskId, projectId);
+        return takeGiven(given.appId, {
+          taskId: given.taskId,
+          title: given.title,
+          mateProjectId: projectId,
+          wordsMark: given.wordsMark,
+        });
       }
       case "failed": {
         const request = fixRequest(item.mate);
@@ -620,6 +620,9 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
       case "question":
       case "repo":
       case "schedule":
+        return askMate(item.mate.projectId, "", conversationAsking(item.mate));
+      case "proposal":
+        showProposalInConversation(item.mate);
         return askMate(item.mate.projectId, "", conversationAsking(item.mate));
       case "plan":
       case "sign-in":
@@ -697,7 +700,11 @@ function ReplyBody({
 }) {
   const { mate } = item;
   // Its Board is read while the reply is open: the offer of Mark done is the Board's.
-  const markDone = useTaskMarkDone(mate.boardTask?.appId ?? null, mate.boardTask?.taskId);
+  const markDone = useTaskMarkDone(
+    mate.boardTask?.appId ?? null,
+    mate.boardTask?.taskId,
+    mate.boardTask?.basis,
+  );
   const reply = useTaskReply(mate.environmentId, mate.threadId);
   return (
     <>

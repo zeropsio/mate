@@ -1718,7 +1718,13 @@ export const makeZeropsHqLink = (
               ? Effect.void
               : followUp(
                   frame.taskId,
-                  tasks.message(frame.taskId, frame.message, frame.change, frame.take),
+                  tasks.message(
+                    frame.taskId,
+                    frame.message,
+                    frame.change,
+                    frame.take,
+                    frame.limits,
+                  ),
                   frame.delivery,
                 );
           case "task-stop":

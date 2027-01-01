@@ -93,6 +93,7 @@ import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 import { drawingItems } from "./read/drawingItems.ts";
 import { saidInRun } from "./read/saidInRun.ts";
+import { readProposalCards } from "./read/proposalCards.ts";
 import { readScheduleAsks } from "./read/scheduleAsks.ts";
 import { readSendCards } from "./read/sendCards.ts";
 
@@ -565,6 +566,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       );
 
+    const proposalCards: MateEngineService["proposalCards"] = (conversationId, held) =>
+      readProposalCards(conversationId, held).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.catch((cause) =>
+          Effect.logWarning("engine: the proposed changes could not be read", cause).pipe(
+            Effect.as(held),
+          ),
+        ),
+      );
+
     const scheduleAsks: MateEngineService["scheduleAsks"] = (conversationId, held) =>
       readScheduleAsks(conversationId, held).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -915,6 +926,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       callData,
       askedIn,
       sendCards,
+      proposalCards,
       scheduleAsks,
       lastDrawn,
       runOf,

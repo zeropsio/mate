@@ -10,7 +10,7 @@
  *
  * @module hq/placement
  */
-import { projectPress } from "./projectPress.ts";
+import { setUpOffer } from "./projectPress.ts";
 import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 import { type ZeropsMateFace, readMateFace } from "@t3tools/shared/mateFaces";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
@@ -43,6 +43,10 @@ export type HqPlacement = {
       readonly operation?: HqOperation;
       /** HQ offers the reader Set up Mate on it (a project's `offers`). */
       readonly setUpOffered?: true;
+      /** A press of it whose answer was lost holds it: what stands beside it. */
+      readonly setUpHeld?: string;
+      /** What became of the last press of it. */
+      readonly setUpNote?: string;
     }
   /** A Mate HQ holds in no application (`HqStructure.ungrouped`). */
   | {
@@ -52,6 +56,10 @@ export type HqPlacement = {
       readonly mate: HqMate;
       readonly operation?: HqOperation;
       readonly setUpOffered?: true;
+      /** A press of it whose answer was lost holds it: what stands beside it. */
+      readonly setUpHeld?: string;
+      /** What became of the last press of it. */
+      readonly setUpNote?: string;
     }
 );
 
@@ -105,9 +113,7 @@ export function placementsOf(
         ...(project.mate != null && project.name !== undefined ? { mateName: project.name } : {}),
         ...(project.operation === undefined ? {} : { operation: project.operation }),
         ...(project.may ? { may: project.may } : {}),
-        ...(projectPress(project, "set_up_mate").kind === "offered"
-          ? { setUpOffered: true as const }
-          : {}),
+        ...setUpOffer(project),
       });
     }
   }
@@ -120,9 +126,7 @@ export function placementsOf(
       ...(name === undefined ? {} : { mateName: name }),
       ...(operation === undefined ? {} : { operation }),
       ...(may ? { may } : {}),
-      ...(projectPress({ may }, "set_up_mate").kind === "offered"
-        ? { setUpOffered: true as const }
-        : {}),
+      ...setUpOffer({ may }),
     });
   }
   return placements;

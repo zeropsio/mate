@@ -18,6 +18,7 @@ import { sameValue } from "../projections/equal.ts";
 import { streamOf } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
+import type { PressPort } from "../operations/coordinator.ts";
 import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import { credentialFailure } from "./hqGitCredentialReads.ts";
 
@@ -40,6 +41,7 @@ interface SettingsReadPorts {
   readonly store: AccountStore;
   readonly api: HqApi;
   readonly makeId: () => string;
+  readonly presses?: PressPort;
 }
 
 /** The settings adapters live with the account's shown organization. */
@@ -48,6 +50,7 @@ export function makeSettingsReadHosts<Hosts extends Record<string, { readonly cl
   makeId: () => string,
   signals: PlatformSignals,
   factories: { readonly [Kind in keyof Hosts]: (ports: SettingsReadPorts) => Hosts[Kind] },
+  presses?: PressPort,
 ) {
   let shown: { readonly scope: SettingsReadScope<Hosts>; readonly close: () => void } | null = null;
 
@@ -69,6 +72,7 @@ export function makeSettingsReadHosts<Hosts extends Record<string, { readonly cl
             orgId: target.orgId,
             makeId,
             signals,
+            ...(presses === undefined ? {} : { presses }),
           }));
         },
       };
@@ -357,9 +361,11 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
     /**
      * Our own write answered with the setting as it stands now: that answer is its value,
      * numbered after every read started, so none of them landing later replaces it. An answer
-     * that repeats the value held, with no read left to land over it, says nothing new.
+     * that repeats the value held, with no read left to land over it, says nothing new. One asked
+     * for apart from the write names the last read `started` as it was (`since`), and stands
+     * between that read and the next: whichever of them lands first, a later read says more.
      */
-    answered: <F extends Family>(spec: SettingRead<F>, value: FamilyValues[F]) => {
+    answered: <F extends Family>(spec: SettingRead<F>, value: FamilyValues[F], since?: number) => {
       if (closed) return;
       const entry = readings.get(keyOf(spec));
       const held = factOf(spec);
@@ -370,8 +376,11 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
         (entry?.started ?? 0) <= committed(spec)
       )
         return;
-      const number = Math.max(entry?.started ?? 0, committed(spec)) + 1;
-      if (entry !== undefined) entry.started = number;
+      const number =
+        since === undefined
+          ? Math.max(entry?.started ?? 0, committed(spec)) + 1
+          : (Math.max(since, committed(spec)) + Math.floor(since) + 1) / 2;
+      if (entry !== undefined && since === undefined) entry.started = number;
       store.dispatch({
         kind: "rows",
         scope: spec.scope,

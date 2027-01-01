@@ -71,6 +71,7 @@ import {
   MatePersona,
   MateTask,
   MateTaskBrief,
+  MateTaskLimits,
   MateTaskMessage,
   MateTaskReport,
   OrchestrationLatestTurn,
@@ -842,6 +843,8 @@ const TaskMessageDown = Schema.Struct({
       branch: TrimmedNonEmptyString,
     }),
   ),
+  /** What the task may spend now, on a Try again: the limits may have moved since it was given. */
+  limits: Schema.optionalKey(MateTaskLimits),
 });
 
 /** HQ ended a person's take or stopped an automated assignment. */

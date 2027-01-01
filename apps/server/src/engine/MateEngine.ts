@@ -14,9 +14,11 @@ import type * as Stream from "effect/Stream";
 import type { RecordText } from "./read/recordTexts.ts";
 import type { RunRecord } from "./domain/state.ts";
 import type { SaidInRun } from "./read/saidInRun.ts";
+import type { ProposalCards } from "./read/proposalCards.ts";
 import type { ScheduleProposals } from "./read/scheduleAsks.ts";
 import type { SendCards } from "./read/sendCards.ts";
 export type { RecordText } from "./read/recordTexts.ts";
+export type { ProposalCard, ProposalCards } from "./read/proposalCards.ts";
 export type { ScheduleProposal, ScheduleProposals } from "./read/scheduleAsks.ts";
 export { NO_PROPOSALS } from "./read/scheduleAsks.ts";
 export type { ReleaseAsk, SendCard, SendCards } from "./read/sendCards.ts";
@@ -359,6 +361,14 @@ export interface MateEngineService {
    * when it cannot be read, so the next read tries again.
    */
   readonly sendCards: (conversationId: ConversationId, after: number) => Effect.Effect<SendCards>;
+  /**
+   * The changes the conversation proposes on cards a person decides: `held` brought to now (none
+   * for the calls that still ask); `held` itself when the record cannot be read.
+   */
+  readonly proposalCards: (
+    conversationId: ConversationId,
+    held: ProposalCards | undefined,
+  ) => Effect.Effect<ProposalCards | undefined>;
   /**
    * The schedules the conversation proposes on cards nobody set aside: `held` brought to now
    * (`NO_PROPOSALS` for all of it); `held` itself when the record cannot be read.

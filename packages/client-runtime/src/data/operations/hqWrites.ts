@@ -26,6 +26,7 @@ import { removedForViewer, type OperationIntent } from "../model.ts";
 import { operationById } from "../projections/placeOperations.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
+import { keptProjectPress, type ProjectPressKind } from "./projectPress.ts";
 import { shownInFacts } from "./shownInFacts.ts";
 import { birthDeletionAcknowledgementId } from "../projections/birthDeletion.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
@@ -262,6 +263,13 @@ function started<Kind extends keyof import("../model.ts").OperationIntents & str
   return { ...shown(...declared), replayByRequestId: true };
 }
 
+/** A start whose answer the window waits for across a reload (`PROJECT_PRESS_KINDS`). */
+function startedPress<Kind extends ProjectPressKind>(
+  ...declared: Parameters<typeof started<Kind>>
+): OperationKind<Kind> {
+  return { ...started(...declared), keptPress: keptProjectPress };
+}
+
 /** The birth whose operation is `id`, in whichever application of the organization holds it. */
 const operationBirth = (read: ProjectionReads, orgId: string, id: string) =>
   read
@@ -291,6 +299,7 @@ const createBirth: OperationKind<"create-birth"> = {
   kind: "create-birth",
   executor: "hq",
   replayByRequestId: true,
+  keptPress: keptProjectPress,
   // In the application it names, or, for a new one, the application HQ answered with; a Mate on a
   // project that exists, where HQ places it: the project's open birth holds the id.
   reflected: (read, intent, receipt) => {
@@ -393,7 +402,7 @@ const endOperation = shown(
  * HQ's answer is its end: its operation runs on without the tab. Navigation showing this operation's id on the project, whatever its state, or the project
  * no longer placed, adopts a lost answer.
  */
-const startMateDeletion = started(
+const startMateDeletion = startedPress(
   "start-mate-deletion",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -430,7 +439,7 @@ const startMateRename = started("start-mate-rename", (intent) => intent.projectI
  * HQ's answer is its end. Navigation showing the production's removal open, or the production no
  * longer among its application's environments, adopts a lost answer.
  */
-const startProductionRemoval = started(
+const startProductionRemoval = startedPress(
   "start-production-removal",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -454,7 +463,7 @@ const startProductionRemoval = started(
  * HQ's answer is its end. Navigation showing this removal's id on the application, or the Stage no
  * longer among its application's environments, adopts a lost answer.
  */
-const startStageRemoval = started(
+const startStageRemoval = startedPress(
   "start-stage-removal",
   (intent) => intent.appId,
   (read, intent) => {
@@ -473,7 +482,7 @@ const startStageRemoval = started(
  * HQ's answer is its end. Navigation showing this operation's id on the application, whatever its state, or the
  * application gone, adopts a lost answer.
  */
-const startAppDeletion = started(
+const startAppDeletion = startedPress(
   "start-app-deletion",
   (intent) => intent.appId,
   (read, intent) => {
@@ -488,7 +497,7 @@ const startAppDeletion = started(
  * under its id on the application, open or ended, adopts a lost answer; the same id sent again is
  * answered as taken.
  */
-const startEnvironment = started(
+const startEnvironment = startedPress(
   "start-environment",
   (intent) => intent.appId,
   (read, { appId, start }) => appOperation(read, appId, start.id) !== undefined,
@@ -511,7 +520,7 @@ const startPutLive = started(
  * with this move (`id`), or placed where it moves in an application that stands (the start writes
  * the placement, and a move that ended done shows no operation), adopts a lost answer.
  */
-const startProjectMove = started(
+const startProjectMove = startedPress(
   "start-project-move",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -554,6 +563,7 @@ const deleteBirth: OperationKind<"delete-birth"> = {
   kind: "delete-birth",
   executor: "hq",
   replayByRequestId: true,
+  keptPress: keptProjectPress,
   reflected: (read, intent) => {
     const fact = read.fact("hqBirthDeletion", intent.id);
     return fact.kind === "known" && fact.value.birthId === intent.birthId;

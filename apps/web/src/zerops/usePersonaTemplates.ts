@@ -17,7 +17,7 @@ import { randomUUID } from "~/lib/utils";
 import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
-import { usePlatformCapabilities } from "./usePlatformCapabilities";
+import { useOrgRight } from "./useHqOffers";
 
 export interface OrgPersonaTemplatesView {
   readonly state: "loading" | "ready" | "failed";
@@ -38,13 +38,13 @@ export function useOrgPersonaTemplates(open = true): OrgPersonaTemplatesView {
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
   const activeOrganization = useZeropsSessionOptional()?.activeOrganization ?? null;
-  const { manageOrganization } = usePlatformCapabilities(null);
+  const mayWrite = useOrgRight("structure");
   const read = useProjection(orgPersonaTemplates, open ? orgId : null, UNREAD);
   return {
     state: read.state,
     templates: read.state === "ready" ? read.templates : [],
     orgName: activeOrganization?.name ?? null,
-    mayWrite: manageOrganization,
+    mayWrite,
     failure: read.state === "ready" || read.state === "failed" ? read.failure : null,
     retry: () => account?.retry(),
   };

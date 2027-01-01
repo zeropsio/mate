@@ -6,7 +6,7 @@
  * same row and dialog: the dialog says that Mate goes with it, and its press deletes that Mate,
  * since HQ removes such a Stage only with its Mate (`mate_inside`).
  */
-import { mateGoing, pressWhy } from "@t3tools/client-runtime/data";
+import { mateGoing, pressNote, projectPressRefused, pressWhy } from "@t3tools/client-runtime/data";
 import { useState } from "react";
 
 import { Text } from "~/components/ui/text";
@@ -104,8 +104,9 @@ export function StageRemovalView({
       />
       <ZeropsDeleteDialog
         asksName={stage.movedAway !== true}
-        error={refused ?? null}
+        error={refused ?? projectPressRefused(press) ?? null}
         held={pressWhy(press)}
+        note={pressNote(press)}
         name={said.name}
         onCancel={onCancel}
         onConfirm={remove}

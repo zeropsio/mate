@@ -62,7 +62,7 @@ import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { mateMovedAwaySince, movedAwayProjects } from "@t3tools/client-runtime/zerops/movedAway";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
-import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
+import { pressTrouble } from "~/zerops/zeropsWrite";
 import { NOTHING_DEPLOYED, stopTone } from "@t3tools/client-runtime/zerops/flow";
 import {
   knownPresentation,
@@ -886,7 +886,7 @@ export function ZeropsProjectsContent({
       try {
         await createMateBirth(candidate, isCurrent);
       } catch (cause) {
-        if (isCurrent()) setConnectError(zeropsErrorMessage(cause));
+        if (isCurrent()) setConnectError(pressTrouble(cause));
       } finally {
         // Unconditionally: a stale clear only unblocks a verb, while a clear
         // that does not happen leaves every "Set up Mate" on the account dead
@@ -1108,14 +1108,18 @@ export function ZeropsProjectsContent({
           action.kind === "set-up-mate"
             ? setUpMateVerb({ candidateKey: candidate.key, settingUpKey })
             : { disabled: busy, label: action.label };
+        const held = action.kind === "set-up-mate" ? action.held : undefined;
+        const note = action.kind === "set-up-mate" ? action.note : undefined;
         return (
-          <ZeropsMateVerb
-            disabled={verb.disabled}
-            label={verb.label}
-            onClick={() => {
-              runRowAction(candidate, action.kind);
-            }}
-          />
+          <PressBeside why={held ?? note}>
+            <ZeropsMateVerb
+              disabled={verb.disabled || held !== undefined}
+              label={verb.label}
+              onClick={() => {
+                runRowAction(candidate, action.kind);
+              }}
+            />
+          </PressBeside>
         );
       }
       // A re-probe, nothing that writes (H9) — never disabled by any
@@ -1177,7 +1181,7 @@ export function ZeropsProjectsContent({
             open(candidate);
           })
           .catch((cause: unknown) => {
-            setConnectError(zeropsErrorMessage(cause));
+            setConnectError(pressTrouble(cause));
           })
           .finally(() => {
             setEnablingCandidateKey(null);
@@ -1203,19 +1207,27 @@ export function ZeropsProjectsContent({
   // A group is offered more once its first Mate is up (`groupAddsOffered`).
   // This gates another Mate; HQ's own offers decide stage and production.
   const addMateOffer = useAddMateOffer();
+  // Held for a passing reason it stays in its place, grey, with why.
+  const addMateStands = useCallback(
+    (groupId: string) => {
+      const offer = addMateOffer(groupId);
+      return offer.kind === "allowed" || (offer.kind === "refused" && offer.passing === true);
+    },
+    [addMateOffer],
+  );
   const addsOfferedFor = useCallback(
     (group: Pick<CanonicalGroup, "groupId">) => {
       const entry = groupTree.groups.find((entry) => entry.group.groupId === group.groupId);
       return (
         entry !== undefined &&
-        addMateOffer(group.groupId).kind === "allowed" &&
+        addMateStands(group.groupId) &&
         groupAddsOffered(
           entry.environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.id])),
           (projectId) => mateFacts[projectId],
         )
       );
     },
-    [addMateOffer, mateFacts, groupTree.groups],
+    [addMateStands, mateFacts, groupTree.groups],
   );
 
   // Which tiers HQ offers this person to add to the group (`add_stage` / `add_production`).
@@ -1602,13 +1614,15 @@ export function ZeropsProjectsContent({
         action={
           // A row's verb is the page's verb: 28px, outline, like Merge beside it.
           action.kind === "set-up-mate" || action.kind === "remove" ? (
-            <PressBeside why={deleteEntry?.disabled === true ? deleteEntry.why : undefined}>
+            <PressBeside
+              why={action.kind === "remove" ? deleteEntry?.why : (action.held ?? action.note)}
+            >
               <Button
                 data-zerops-primary-action={action.label}
                 disabled={
                   action.kind === "remove"
                     ? deleteEntry === undefined || deleteEntry.disabled
-                    : busy
+                    : busy || action.held !== undefined
                 }
                 onClick={() => {
                   runRowAction(candidate, action.kind);
@@ -1700,7 +1714,7 @@ export function ZeropsProjectsContent({
     // The failed setup's Remove opens the same Delete as its menu.
     const removeAction =
       action.kind === "remove" ? (
-        <PressBeside why={deleteEntry?.disabled === true ? deleteEntry.why : undefined}>
+        <PressBeside why={deleteEntry?.why}>
           <Button
             disabled={deleteEntry === undefined || deleteEntry.disabled}
             onClick={() => {
@@ -1809,10 +1823,16 @@ export function ZeropsProjectsContent({
     const { group, flow } = entry;
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
-    const mateWhy = addMateWhy(group.groupId);
+    const mateOffer = addMateOffer(group.groupId);
+    const mateHeld = mateOffer.kind === "refused" ? mateOffer.reason : null;
+    const mateWhy = mateHeld ?? addMateWhy(group.groupId);
+    const mateLast = mateOffer.kind === "allowed" ? mateOffer.refused : undefined;
+    const mateSaid = mateWhy ?? mateLast;
+    const firstMateSaid = mateHeld ?? mateLast;
     const app = knownStructure?.apps.find((app) => app.id === group.groupId);
     const deletion = projectPress(app, "app_deletion");
     const stageHold = environmentsOf(group)?.stageHeld;
+    const stageWhy = stageHold ?? environmentsOf(group)?.stageRefused;
     const canonicalGroup = groupTree.groups.find(
       (entry) => entry.group.groupId === group.groupId,
     )?.group;
@@ -1827,11 +1847,13 @@ export function ZeropsProjectsContent({
       })),
       ...(vaults.length === 0 ? [] : [{ id: "vaults-end", separator: true as const }]),
       // A project with nothing in it is offered its first Mate, and nothing more.
-      ...(groupIsEmpty(group) && addMateOffer(group.groupId).kind === "allowed"
+      ...(groupIsEmpty(group) && addMateStands(group.groupId)
         ? [
             {
               id: "add-mate",
               label: "Add Mate",
+              disabled: mateHeld !== null,
+              ...(firstMateSaid === undefined ? {} : { why: firstMateSaid }),
               onSelect: () => {
                 addMate(group.groupId);
               },
@@ -1844,7 +1866,7 @@ export function ZeropsProjectsContent({
               id: "add-mate",
               label: "Add Mate",
               disabled: mateWhy !== null,
-              ...(mateWhy === null ? {} : { why: mateWhy }),
+              ...(mateSaid === undefined ? {} : { why: mateSaid }),
               onSelect: () => {
                 addMate(group.groupId);
               },
@@ -1857,7 +1879,7 @@ export function ZeropsProjectsContent({
               id: "add-stage",
               label: "Add stage",
               disabled: stageHold !== undefined,
-              ...(stageHold ? { why: stageHold } : {}),
+              ...(stageWhy ? { why: stageWhy } : {}),
               onSelect: () => {
                 openAddStage(group.groupId);
               },
@@ -2079,7 +2101,8 @@ export function ZeropsProjectsContent({
             const verb = setUpMateVerb({ candidateKey: candidate.key, settingUpKey });
             return {
               key: candidate.key,
-              disabled: verb.disabled,
+              disabled: verb.disabled || candidate.project.hq?.setUpHeld !== undefined,
+              why: candidate.project.hq?.setUpHeld ?? candidate.project.hq?.setUpNote,
               // Two on one card are told apart by their project.
               label:
                 offered.length > 1

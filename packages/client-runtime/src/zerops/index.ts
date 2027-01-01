@@ -121,7 +121,8 @@ export {
   namedChangeNumbers,
   type ChangesByNumber,
 } from "./changeLinks.ts";
-export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
+export { changeCheck, checkWords } from "./work/checkWords.ts";
+export { changeNoticeRows, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   NEEDS_YOU_WORD,
   PHASE_WORDS,
@@ -140,9 +141,8 @@ export { knownWorkState, type WorkState } from "./phaseWords.ts";
 export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
-  changeCheckingWords,
   changeStatusWord,
-  changeWorkStatus,
+  statusOfWork,
   stageWorkStatus,
   changeMerger,
   changePastActor,
@@ -176,20 +176,16 @@ export {
   typeWord,
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
+export { changeUsesClock } from "./changeWords.ts";
+export { changeOutcome } from "./work/workStep.ts";
 export {
-  changeNextWords,
   changeNoticeWords,
   changeStandingLine,
-  changeStandingWords,
   canOpenNamedChange,
   canViewChange,
   flowStandingLine,
   markedLine,
-  flowWorkStep,
   mateStartQuestion,
-  newerWorkTitle,
-  previewNotYetWords,
-  standingTitle,
   startCandidateStanding,
   type ChangeStandingLine,
   type MateStartQuestion,
@@ -453,7 +449,6 @@ export {
   askingPeople,
   changeReviewActions,
   changeReviewReceipt,
-  reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
 export {

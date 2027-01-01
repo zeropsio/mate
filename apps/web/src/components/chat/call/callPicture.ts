@@ -11,7 +11,7 @@ import type { ComputersView } from "@t3tools/client-runtime/zerops/computers";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { placeStands } from "@t3tools/client-runtime/data";
-import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -188,15 +188,15 @@ export const cardModel = ({ process, person, facts }: ChangeCardRead, at: number
   changeCard(process, { person, now: at, clock: (iso) => clock(Date.parse(iso), at) }, facts);
 
 /** What of a change is worth a sentence as it begins to be, the furthest first. */
-function truthsOf(card: ChangeCardRead, { now }: ChangeCardModel): ReadonlyArray<ChangeTruth> {
+function truthsOf(card: ChangeCardRead): ReadonlyArray<ChangeTruth> {
   const { process, check, mergesAlone } = card;
   const merged = { is: "merged" } as const;
   if (process.at === "live") return [{ is: "live", tag: process.live?.tag }, merged];
   if (process.at === "merged")
     return process.release?.state === "failed" ? [{ is: "release-failed" }, merged] : [merged];
-  const trouble = "trouble" in now ? now.trouble : undefined;
+  const trouble = process.offered?.reading.now;
   return [
-    ...(trouble?.is === "not-merged" ? [{ is: "not-merged", why: trouble.why } as const] : []),
+    ...(trouble?.word === "not-merged" ? [{ is: "not-merged", why: trouble.line } as const] : []),
     ...(check === undefined
       ? []
       : [
@@ -205,7 +205,7 @@ function truthsOf(card: ChangeCardRead, { now }: ChangeCardModel): ReadonlyArray
             build: check.id,
             passed: check.passed,
             runs: check.runs === true,
-            why: trouble?.is === "failed" ? trouble.why : undefined,
+            why: check.passed ? undefined : process.offered?.check?.says.line,
             mergesAlone: mergesAlone === true,
           } as const,
         ]),
@@ -214,12 +214,12 @@ function truthsOf(card: ChangeCardRead, { now }: ChangeCardModel): ReadonlyArray
 
 export const changesStand = (
   cards: ReadonlyArray<ChangeCardRead>,
-  at: number,
+  _at: number,
 ): ReadonlyArray<ChangeStands> =>
   cards.map((card) => ({
     number: card.number,
     title: card.title,
-    truths: truthsOf(card, cardModel(card, at)),
+    truths: truthsOf(card),
   }));
 
 /** For the voice, or for the head: English, with numbers and how long ago. */
@@ -227,15 +227,14 @@ export type PictureFor = "cs" | "en" | "head";
 
 function cardLine(card: ChangeCardRead, at: number, reads: PictureFor, whose: boolean): string {
   const words = WORDS[reads === "cs" ? "cs" : "en"];
-  const { now, stop, status, press } = cardModel(card, at);
+  const { stop, status, press } = cardModel(card, at);
   const meter = status?.meter;
   const numbered = reads === "head";
   const names = (status?.drafts ?? []).flatMap(({ title }) =>
     title === undefined ? [] : [named(title)],
   );
   const since = meter?.since === undefined ? undefined : Date.parse(meter.since);
-  const first =
-    now.is === "yours" && press !== undefined && "offers" in press ? press.offers[0] : undefined;
+  const first = press !== undefined && "offers" in press ? press.offers[0] : undefined;
   const parts = [
     STOP_WORDS[stop],
     status?.wrong,

@@ -12,7 +12,7 @@ import { create } from "zustand";
 
 import { watchIntersections } from "../../lib/restingIntersections";
 import { useThreadDetail } from "../../state/entities";
-import { showAskInConversation } from "../ask/askReveal";
+import { showAskInConversation } from "../ask/askPress";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { DrawnWork } from "./drawnWork";
 import { vaultAskRecords, vaultAskRecordsKey } from "./runResultFacts";

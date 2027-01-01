@@ -244,13 +244,20 @@ import {
 import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
-  manualTaskResult,
+  cardAfterPut,
+  draftStands,
   putAtItem,
   taskModeExit,
   type ComposerMode,
   type ComposerTaskChoice,
 } from "~/zerops/composerTask";
-import { type ComposerBoardTask, useManualTaskPut } from "~/zerops/useComposerTask";
+import {
+  type ComposerBoardTask,
+  useDraftStillReads,
+  useManualTaskPut,
+} from "~/zerops/useComposerTask";
+import { useOpenReview } from "~/zerops/review";
+import { alreadyWords } from "../zerops/board/boardAsk.logic";
 import { ComposerAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
@@ -274,7 +281,7 @@ import {
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
 import { openDoom, writtenCheat } from "../doom/doom";
 import { ComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
@@ -1367,6 +1374,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // The card a manual put is recorded and sent under: one per task, so a second press or a Try
   // again after a lost answer is the same put and HQ makes one task.
   const [taskCard, setTaskCard] = useState(() => randomUUID());
+  // The task that card made before the last press, with the words that press held: they stay, and
+  // once changed they are another task, under a new card.
+  const [madeBefore, setMadeBefore] = useState<{
+    readonly appId: string;
+    readonly taskId: string;
+    readonly title: string;
+    readonly prompt: string;
+  } | null>(null);
+  const madeWordsStand = useDraftStillReads(composerDraftTarget, madeBefore?.prompt);
+  const alreadyMade = madeWordsStand && madeBefore?.title === taskTitle ? madeBefore : null;
+  const openReview = useOpenReview();
   const taskWrites = useManualTaskPut(boardTask?.appId ?? null, taskCard);
   const taskPut = taskWrites.put;
   // What stops a manual put, or what became of the last press: said over the toolbar.
@@ -1384,6 +1402,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setTaskChoice(next.choice);
       setTaskTitle(next.title);
       setTaskRefusal(null);
+      setMadeBefore(null);
     },
     [taskTitle],
   );
@@ -1393,7 +1412,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const picturesWait = composerPictures.blockReason;
   const putManualTask = useCallback(async () => {
     if (boardTask === null || !taskWrites.ready || activeThreadId === null) return;
-    if (taskPut.kind === "working") return;
+    if (taskPut.kind === "working" || alreadyMade !== null) return;
     const draft = promptRef.current;
     const images = composerImagesRef.current;
     const put = taskWrites.check({
@@ -1415,26 +1434,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     setTaskRefusal(null);
+    setMadeBefore(null);
     const made = await taskWrites.send(
       put.request,
       images.map((image) => image.file),
     );
-    const result = manualTaskResult(
-      put.request,
-      made,
-      { prompt: draft, images },
-      getComposerDraft(composerDraftTarget),
-    );
-    if (result === "pending") return;
-    if (result === "unverified") {
-      setTaskRefusal(
-        "This task is already on the Board. Check its pictures there, then clear this draft.",
-      );
+    setTaskCard((card) => cardAfterPut(card, made, randomUUID));
+    if (made === null) return;
+    if (!made.made) {
+      setMadeBefore({
+        appId: boardTask.appId,
+        taskId: made.taskId,
+        title: taskTitle,
+        prompt: draft,
+      });
       return;
     }
-    setTaskCard(randomUUID());
-    if (result === "different") {
-      setTaskRefusal("The Board has a different version. Sending this draft creates another task.");
+    if (!draftStands({ prompt: draft, images }, getComposerDraft(composerDraftTarget))) {
+      setTaskRefusal(
+        "The task is on the Board without what you changed since. Put on board makes another one.",
+      );
       return;
     }
     clearComposerDraftPromptAndImages(composerDraftTarget);
@@ -1444,6 +1463,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     leaveTaskMode("put");
   }, [
     activeThreadId,
+    alreadyMade,
     boardTask,
     clearComposerDraftPromptAndImages,
     composerDraftTarget,
@@ -4076,7 +4096,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <ComposerPromptLengthValidation
                 message={providerInputSubmissionError ?? composerSubmissionError}
               />
-              {composerMode === "manual" && manualPutTrouble !== null ? (
+              {composerMode === "manual" && alreadyMade !== null ? (
+                <Text
+                  className="mx-3 mb-2 sm:mx-4"
+                  render={<p />}
+                  role="status"
+                  variant="description"
+                >
+                  {alreadyWords("task", true)}{" "}
+                  <InlineButton
+                    onClick={() =>
+                      openReview({
+                        kind: "task",
+                        groupId: alreadyMade.appId,
+                        taskId: alreadyMade.taskId,
+                      })
+                    }
+                  >
+                    Open task
+                  </InlineButton>
+                </Text>
+              ) : composerMode === "manual" && manualPutTrouble !== null ? (
                 <Failure
                   className="mx-3 mb-2 sm:mx-4"
                   cause={manualPutTrouble}
@@ -4272,7 +4312,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
                     {showMobilePendingAnswerActions ? null : callEntryPlace}
                     {showChatActions || resumeCompaction ? contextMeter : null}
-                    {composerMode === "chat" ? null : (
+                    {composerMode === "chat" ||
+                    (composerMode === "manual" && alreadyMade !== null) ? null : (
                       <Button
                         data-chat-composer-put={composerMode}
                         disabled={

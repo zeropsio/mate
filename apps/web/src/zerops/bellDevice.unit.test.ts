@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { bellUpkeep } from "./bellDevice.logic";
+import { bellUpkeep, deviceBell } from "./bellDevice.logic";
 
 const day = 24 * 60 * 60_000;
 const listed = { id: "phone", kind: "web", label: "Safari on iOS", addedAt: "", seenAt: "" };
@@ -20,4 +20,29 @@ it("CDS-BELL-REMOVED: A device its person removed in another place stays removed
   expect(upkeep({ view: gone })).toBe("removed");
   expect(upkeep({ view: gone, ringing: false })).toBe("keep");
   expect(upkeep({ view: gone, nowEpochMs: 61 * day })).toBe("keep");
+});
+
+// witness: apps/web/src/zerops/bellDevice.logic.ts | stopped === null && (heard || alerts) → heard
+it("CDS-BELL-ONE-SWITCH: Notifications are On where HQ lists this device or the window shows its own, and Off where the browser refuses them; breaks: the menu says Off over a switch that is on", () => {
+  const rung = {
+    ability: "can",
+    permission: "granted",
+    alerts: false,
+    heard: true,
+  } as const;
+  const on = (over: Partial<Parameters<typeof deviceBell>[0]>) =>
+    deviceBell({ ...rung, ...over }).on;
+  expect({
+    listed: on({}),
+    "the desktop window's own": on({ ability: "none", alerts: true, heard: false }),
+    "the browser's own, not HQ's yet": on({ alerts: true, heard: false }),
+    "refused since": on({ ability: "blocked", permission: "denied", alerts: true }),
+    never: on({ heard: false }),
+  }).toEqual({
+    listed: true,
+    "the desktop window's own": true,
+    "the browser's own, not HQ's yet": true,
+    "refused since": false,
+    never: false,
+  });
 });

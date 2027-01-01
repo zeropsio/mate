@@ -1,3 +1,4 @@
+import { ChangeFields } from "./hqChangeSaid.ts";
 import * as Schema from "effect/Schema";
 
 import { HqChangeStanding } from "./hqChanges.ts";
@@ -33,6 +34,7 @@ export const HqWorkRow = Schema.Struct({
   title: Schema.String,
   state: HqWorkState,
   at: Schema.optionalKey(Schema.String),
+  ...ChangeFields,
   standing: Schema.NullOr(HqChangeStanding),
   ask: HqWorkAskOrNone,
   acceptedBy: Schema.optionalKey(Schema.String),

@@ -8,14 +8,19 @@ import {
   type TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
 import { useReleaseStanding } from "../../zerops/useAppWork";
 import { useAppTaskSource, useOrgTaskSource } from "../../zerops/useTaskSourceSettings";
+import type { BoardFace } from "../../zerops/useBoardTasks";
+import { useNowMs } from "../../zerops/useNowMs";
 import { InlineButton } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { TaskStandsNote } from "../zerops/board/TaskLine";
+import type { BoardContext } from "../zerops/projectAutomation/taskBoard.logic";
+import { useTaskFacts } from "../zerops/projectAutomation/useTaskFacts";
 import { PersonAvatar } from "../zerops/primitives/PersonAvatar";
 import {
   USAGE_TASKS_CUT_WORDS,
@@ -61,6 +66,40 @@ function TaskTitle({ row }: { readonly row: UsageTaskRow }) {
   );
 }
 
+/** A task's line: its title, where it stands as the Board says it, how long it worked and its cost. */
+function UsageTaskLine({
+  row,
+  face,
+  nested,
+}: {
+  readonly row: ComponentProps<typeof TaskTitle>["row"];
+  readonly face: BoardFace | undefined;
+  readonly nested: TaskDepth;
+}) {
+  return (
+    <div
+      className={cn(
+        // On a phone its state and time go under its title, whole.
+        "flex min-h-10 items-baseline gap-x-2 py-2 pe-12 text-caption max-sm:flex-wrap",
+        taskIndent(nested),
+      )}
+    >
+      <span className="flex min-w-0 max-sm:flex-1">
+        <TaskTitle row={row} />
+      </span>
+      <Text className="min-w-40 flex-1 max-sm:order-1 max-sm:basis-full" variant="note">
+        <TaskStandsNote face={face} row={row.row} />
+      </Text>
+      <span className="shrink-0 max-sm:order-2">
+        <Text variant="meta">{row.worked === null ? "—" : `${row.worked} worked`}</Text>
+      </span>
+      <span className="w-24 shrink-0 text-end tabular-nums max-sm:w-auto">{row.cost ?? "—"}</span>
+    </div>
+  );
+}
+
+const NO_FACTS: BoardContext = {};
+
 /** One line in the task rows' place: what is not a task list yet, at a task row's height. */
 function TaskNote({
   nested,
@@ -96,9 +135,13 @@ export function UsageMateTaskRows({
 }) {
   const { read, again } = useAppTaskSource("hqAppTasks", appId);
   const released = useReleaseStanding(appId);
+  const held = read.setting.state === "known" ? read.setting.held : null;
+  const { facts, faces } = useTaskFacts(appId, held);
   return (
     <UsageMateTaskRowsView
       again={again}
+      faces={faces}
+      facts={facts}
       released={released}
       mateProjectId={mateProjectId}
       nested={nested}
@@ -114,6 +157,8 @@ export function UsageMateTaskRowsView({
   setting,
   again,
   released,
+  facts = NO_FACTS,
+  faces,
   mateProjectId,
   nested,
   since,
@@ -123,11 +168,15 @@ export function UsageMateTaskRowsView({
   readonly again: () => void;
   /** Where a merged task's change stands in production (`useReleaseStanding`); none: merged. */
   readonly released?: ReleaseStandingOf;
+  /** What a task's standing is read from beside HQ's record (`useTaskFacts`); none: the record alone. */
+  readonly facts?: BoardContext;
+  readonly faces?: ReadonlyMap<string, BoardFace>;
   readonly mateProjectId: string;
   readonly nested: TaskDepth;
   readonly since: string | null;
   readonly until: string;
 }) {
+  const nowMs = useNowMs();
   if (setting.state === "failed")
     return (
       <TaskNote nested={nested}>
@@ -151,11 +200,12 @@ export function UsageMateTaskRowsView({
       </div>
     );
   const rows = usageMateTasks({
+    nowMs,
+    facts: released === undefined ? facts : { ...facts, released },
     tasks: setting.held,
     mateProjectId,
     since,
     until,
-    ...(released === undefined ? {} : { released }),
   });
   // HQ lists only an application's newest ended tasks: never "none" where the period is older.
   const cut = usageTaskListCut({ tasks: setting.held, since });
@@ -166,20 +216,12 @@ export function UsageMateTaskRowsView({
       </TaskNote>
     );
   const listed = rows.map((row) => (
-    <div
-      className={cn(
-        "flex min-h-10 items-baseline gap-2 py-2 pe-12 text-caption",
-        taskIndent(nested),
-      )}
+    <UsageTaskLine
+      face={row.row.holder === null ? undefined : faces?.get(row.row.holder.projectId)}
       key={row.id}
-    >
-      <TaskTitle row={row} />
-      <Text variant="note">{row.state}</Text>
-      <span className="ms-auto shrink-0">
-        <Text variant="meta">{row.worked === null ? "—" : `${row.worked} worked`}</Text>
-      </span>
-      <span className="w-24 shrink-0 text-end tabular-nums">{row.cost ?? "—"}</span>
-    </div>
+      nested={nested}
+      row={row}
+    />
   ));
   return cut ? (
     <>

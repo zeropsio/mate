@@ -8,14 +8,14 @@ import {
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
+import { useOrgRight } from "~/zerops/useHqOffers";
 
 /**
  * Inviting a person into the organization from a project, on its access page and its own page:
- * the press for who may (`teamOffers`, and the account can write), and the dialog it opens.
+ * the press for whom HQ lets change access (`useOrgRight`, and the account can write), and the dialog it opens.
  */
 export function useProjectInvite(groupId: string, writable: boolean) {
-  const { invite } = useTeamOffers();
+  const invite = useOrgRight("access");
   const [inviting, setInviting] = useState(false);
   return {
     open:

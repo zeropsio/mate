@@ -1,0 +1,93 @@
+import { expect, it } from "vite-plus/test";
+import { wordsOfChange } from "../changeWords.ts";
+
+import { handDraft, handOffers, now } from "@t3tools/shared/__fixtures__/changeOffers";
+import { changeReviewActions } from "../changeAct.ts";
+import { changeReviewLook } from "../draftLook.ts";
+const subject = { appId: "app", mateId: "m", link: "link", number: 2 };
+const context = { reader: "a", mate: "Mate", person: (id: string) => id, now: 0, subject };
+const acts = ["accept", "accept-merge", "force-merge", "send-back"] as const;
+const said = handOffers(...acts);
+const seen = "2026-12-30T12:00:00Z";
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts | || act === "force-merge" → || act === "merge"
+it("WSA-ACCEPTHOLD: An observed active Mate dims every Accept route with its reason.", () => {
+  for (const [at, line] of [
+    ["changing", "Mate is changing it."],
+    ["holds", "Waits for Mate. It is on other work here."],
+    ["paused", "Mate waits for its usage limit to end."],
+    ["asking", "Mate asks you."],
+  ] as const) {
+    const mateWork = { at, seen, asks: "a" };
+    const change = { ...handDraft, said, mateWork, may: acts };
+    const actions = changeReviewActions(change, changeReviewLook(change, undefined), context);
+    expect(actions.map((action) => ("held" in action ? action.held : action.press))).toEqual([
+      line,
+      line,
+      line,
+      "send-back",
+    ]);
+    const reading = wordsOfChange({ said, mateWork }, context);
+    expect(reading?.now.line).toBe(line);
+    expect(reading?.seat).toBe("accept");
+    expect(reading?.may).toEqual([
+      ...acts.slice(0, 3).map((act) => ({ act, not: "mate-works", line })),
+      said.may[3],
+    ]);
+  }
+  const blocked = {
+    ...said,
+    now: { ...now, word: "github-off" },
+    facts: { side: "change", repos: ["api"] },
+    beside: now,
+    besideFacts: said.facts,
+    seat: null,
+  };
+  const stopped = { ...said, now: { ...now, word: "ready-stopped" } };
+  for (const [view, at, cause] of [
+    [blocked, "changing", "is changing it"],
+    [stopped, "paused", "usage limit"],
+  ] as const) {
+    const reading = wordsOfChange({ said: view, mateWork: { at, seen } }, context);
+    expect
+      .soft(reading?.may, at)
+      .toEqual([
+        ...acts
+          .slice(0, 3)
+          .map((act) => ({ act, not: "mate-works", line: expect.stringContaining(cause) })),
+        said.may[3],
+      ]);
+    expect(reading?.now.word).toBe(view.now.word);
+  }
+  const mateWork = { at: "asking", asks: "b", seen };
+  expect(wordsOfChange({ said, mateWork }, context)?.now.line).toBe("Mate asks b.");
+  expect(wordsOfChange({ said, mateWork }, { ...context, person: () => undefined })?.now.line).toBe(
+    "Mate waits for an answer.",
+  );
+  const held = { at: "holds", seen };
+  expect(
+    wordsOfChange(
+      { said: { ...said, may: [] }, mateWork: held },
+      { ...context, offline: true, time: () => "14:05" },
+    )?.now,
+  ).toMatchObject({
+    line: "Waits for Mate. It is on other work here. Last report 14:05.",
+    moving: false,
+  });
+  const direct = { ...subject, work: { at: "idle", seen: "2026-12-30T12:01:00Z" } };
+  expect(wordsOfChange({ said, mateWork }, { ...context, direct })?.may).toEqual(said.may);
+  for (const other of [{ appId: "other" }, { link: "other" }, { mateId: "other" }, { number: 3 }]) {
+    expect(
+      wordsOfChange({ said, mateWork }, { ...context, direct: { ...direct, ...other } })?.now.line,
+    ).toBe("Mate asks b.");
+  }
+  expect(wordsOfChange({ said }, context)?.may).toEqual(said.may);
+  expect(wordsOfChange({ said, mateWork: { at: "asking", seen } }, context)?.may).toEqual([
+    ...acts.slice(0, 3).map((act) => ({
+      act,
+      not: "mate-works",
+      line: "Mate waits for an answer.",
+    })),
+    said.may[3],
+  ]);
+});

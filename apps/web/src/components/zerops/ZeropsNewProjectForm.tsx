@@ -109,6 +109,8 @@ export interface NewProjectFormInput {
    * the projects the person can open.
    */
   readonly closed?: { readonly reason: string; readonly browse: () => void } | undefined;
+  /** What became of an earlier Create whose answer came after its page was gone. */
+  readonly said?: string | undefined;
   readonly onCreate: (choice: NewProjectChoice) => void;
   /** Who will reach its first Mate's project, as people chips; absent, nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
@@ -261,7 +263,8 @@ export function useNewProjectForm(
     mateRefused ??
     refused ??
     input.locationError ??
-    (stalled?.ends === true ? stalled.line : undefined);
+    (stalled?.ends === true ? stalled.line : undefined) ??
+    (creating ? undefined : input.said);
   // The names are read in the background: a press waiting on them says so on the button.
   const line = failed;
   const slow = stalled?.ends === false ? stalled.line : undefined;

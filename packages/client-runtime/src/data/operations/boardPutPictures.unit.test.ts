@@ -1,38 +1,16 @@
 import { expect, it } from "@effect/vitest";
-import type { HqAppTask, HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { taskPicturePath } from "@t3tools/shared/taskPictures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
 import { HqError } from "../../zerops/hq/client.ts";
-import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import { makeAccountStore } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeTaskSourceExecutor, type TaskSourceWrites } from "./executors/hqTaskSources.ts";
 
 const APP = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
 const KEPT = ["9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4", "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"];
-
-const task = (brief: string): HqAppTask => ({
-  id: "task-1",
-  title: "Fix the header",
-  label: "the Board",
-  url: null,
-  state: "queued",
-  mate: null,
-  requestedBy: null,
-  createdAt: "2026-12-01T10:00:00Z",
-  startedAt: null,
-  endedAt: null,
-  spentUsd: null,
-  workedMs: null,
-  detail: null,
-  change: null,
-  pullRequest: null,
-  link: null,
-  ...hqFiled("task-1", "Fix the header", "queued"),
-  brief,
-});
 
 /** HQ as the put sees it: the pictures it keeps, refusing the second while `tooLarge`, and the Board. */
 function boardSetup() {
@@ -55,7 +33,7 @@ function boardSetup() {
     },
     putAppTask: async (_appId: string, request: HqPutTaskRequest) => {
       board.push(request.brief);
-      return task(request.brief);
+      return { taskId: "task-1", made: true };
     },
   } as unknown as TaskSourceWrites;
   const store = makeAccountStore(AtomRegistry.make());
@@ -74,6 +52,7 @@ function boardSetup() {
         answeredTask: () => {},
         answeredPlan: () => {},
         away: () => null,
+        called: () => undefined,
       }),
     },
   });

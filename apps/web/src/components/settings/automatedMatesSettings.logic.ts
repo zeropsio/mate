@@ -94,8 +94,8 @@ export function sourceReading(
       : down === null
         ? {
             word: "unknown",
-            label: "Unknown",
-            line: "It is unknown whether anything has come from it.",
+            label: "",
+            line: "",
             tone: "neutral" as const,
             since: null,
           }

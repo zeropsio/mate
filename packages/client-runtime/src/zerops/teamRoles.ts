@@ -50,6 +50,13 @@ export function viewerOffers(session: OfferSession | null | undefined) {
   };
 }
 
+/**
+ * The role the access rules read of the viewer: their own, and none where HQ's `access` right is
+ * not theirs, so an Owner or Admin HQ refuses is offered no change of anyone.
+ */
+export const accessRole = (roleCode: string | undefined, may: boolean): string | undefined =>
+  may || !roleAtLeast(roleCode, "ADMIN") ? roleCode : undefined;
+
 export type TeamRole = "owner" | "admin" | "developer" | "guest";
 
 /** A membership's role and its one right Mate sets. */

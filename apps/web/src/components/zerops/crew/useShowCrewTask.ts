@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
 import { buildThreadRouteParams } from "../../../threadRoutes";
-import { showAskInConversation } from "../../ask/askReveal";
+import { showAskInConversation } from "../../ask/askPress";
 import type { CrewTaskCardPlace } from "../../chat/conversationCards.logic";
 
 export function useShowCrewTask(environmentId: EnvironmentId): (place: CrewTaskCardPlace) => void {

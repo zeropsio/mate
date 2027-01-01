@@ -6,6 +6,9 @@ import {
   operationFailureDetails,
   operationFailureWords,
   type AppEnvironmentsRead,
+  ownTrouble,
+  pressNote,
+  projectPressRefused,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
@@ -312,7 +315,7 @@ function ZeropsProductionRemoval({
       if (trouble !== null) throw new Error(trouble);
       return true;
     } catch (cause) {
-      setNotice(failureWords(cause, String(cause)));
+      setNotice(ownTrouble(failureWords(cause, String(cause))));
       return false;
     } finally {
       setBusy(false);
@@ -405,7 +408,7 @@ function ZeropsProductionRemoval({
         title="Remove Production"
       />
       <ZeropsDeleteDialog
-        error={asking ? (notice ?? null) : null}
+        error={asking ? (notice ?? projectPressRefused(press) ?? null) : null}
         name={said.name}
         onCancel={() => {
           setAsking(false);
@@ -420,6 +423,7 @@ function ZeropsProductionRemoval({
         pending={busy}
         held={pressWhy(press)}
         asksName={!movedAway}
+        note={pressNote(press)}
         subject="Production"
         words={said.words}
       />

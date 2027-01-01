@@ -14,7 +14,7 @@ import { listWords } from "@t3tools/shared/listWords";
  * a line while something outside the card finishes (`null`: a device to confirm on, a sign-in
  * tab), counting up from `since` where the wait has no step to show. `done`: the real result and who; `told` is what the Mate hears of it. `notNow`: who and
  * when. `failed`: the source's own sentence. `othersToAnswer`: who can, by name. `replaced`: what
- * took its place. `reading`: its source has not answered yet, so it offers nothing and says nothing.
+ * took its place. `already`: another press did it first; nothing went wrong. `reading`: its source has not answered yet, so it offers nothing and says nothing.
  */
 export type AskState =
   | { readonly kind: "reading" }
@@ -36,6 +36,7 @@ export type AskState =
       /** It ends by itself, so there is nothing left to put off. */
       readonly endsItself?: boolean;
     }
+  | { readonly kind: "already"; readonly words: string }
   | { readonly kind: "replaced"; readonly words: string };
 
 export type AskStateKind = AskState["kind"];
@@ -57,6 +58,7 @@ export function askStanding(state: AskStateKind): AskStanding {
     case "reading":
     case "failed":
     case "othersToAnswer":
+    case "already":
       return "open";
     case "done":
     case "notNow":

@@ -61,7 +61,7 @@ function Remarks({
 }) {
   return (
     <ol className="mb-3.5 grid gap-3.5">
-      {rows.map(({ comment, by, told }) => (
+      {rows.map(({ comment, by, told, untold }) => (
         <li
           className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 *:first:row-span-2"
           data-zerops-surface="zerops-change-remark"
@@ -73,8 +73,10 @@ function Remarks({
             <span className="font-normal text-muted-foreground tabular-nums">
               {historyAge(comment.createdAt, now)}
             </span>
-            {told === undefined ? null : (
-              <span className="font-normal text-muted-foreground">{told.mate} was told</span>
+            {told === undefined && untold === undefined ? null : (
+              <span className="font-normal text-muted-foreground">
+                {untold ?? `${told?.mate ?? "Mate"} was told`}
+              </span>
             )}
           </span>
           <p className="col-start-2 text-body leading-5.5 wrap-anywhere whitespace-pre-wrap">

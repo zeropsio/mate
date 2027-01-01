@@ -226,6 +226,58 @@ export const DROPPED_TASK = sheetTask({
   },
 });
 
+/** A schedule's task whose Mate asks: HQ asks the schedule's maker, and Dana may answer it too. */
+export const SCHEDULE_ASKS_TASK = sheetTask({
+  id: "84",
+  title: "Check the prices of the week's plants",
+  label: "the Weekly prices schedule",
+  state: "waiting",
+  brief: "Compare every plant's price with the supplier's list and correct ours.",
+  source: {
+    kind: "schedule",
+    name: "Weekly prices",
+    title: "Check the prices of the week's plants",
+  },
+  mate: { projectId: "p-sol", name: "Sol" },
+  taker: { kind: "pool", mateProjectId: "p-sol" },
+  startedAt: minutesAgo(25),
+  detail: "The supplier lists two prices for the olive tree. Which one do we follow?",
+  response: { kind: "answer", askedOf: "schedule-maker", maker: "u-rhea", since: minutesAgo(12) },
+  link: `${MATE_WEB}/mate/p-sol`,
+});
+
+/** A webhook's task that failed: the key its Mate works with was refused. */
+export const WEBHOOK_FAILED_TASK = sheetTask({
+  id: "85",
+  title: "Checkout answers with an error",
+  label: "the Shop alerts webhook",
+  state: "failed",
+  brief: "The checkout answered 500 four times in ten minutes.",
+  source: {
+    kind: "webhook",
+    name: "Shop alerts",
+    title: "Checkout answers with an error",
+    url: null,
+    author: null,
+  },
+  mate: { projectId: "p-sol", name: "Sol" },
+  taker: { kind: "pool", mateProjectId: "p-sol" },
+  startedAt: minutesAgo(50),
+  endedAt: minutesAgo(18),
+  detail: "The organization's API key was refused.",
+  response: { kind: "retry", askedOf: "owners-admins", since: minutesAgo(18) },
+  repair: "key",
+  link: `${MATE_WEB}/mate/p-sol`,
+});
+
+/** The same task, failed on its own work: nothing is repaired before it is tried again. */
+const { repair: _, ...FAILED_ITSELF } = WEBHOOK_FAILED_TASK;
+export const WEBHOOK_RETRY_TASK: HqAppTask = {
+  ...FAILED_ITSELF,
+  id: "86",
+  detail: "The order service didn't start, so nothing could be checked.",
+};
+
 /** Dana's Board of the plant shop: a task in every lane the Board draws. */
 export const LANES_TASKS: ReadonlyArray<HqAppTask> = [
   sheetTask({ id: "70", title: "Show opening hours", state: "queued", position: 1 }),

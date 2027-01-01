@@ -1,20 +1,18 @@
 /**
  * Who merges a project's changes, read from HQ's navigation and set by whoever HQ's structure verb
- * lets (an Owner or Admin): one write through the account's operations (`set-mergers`), whose
- * answer is the limit as it stands. HQ's navigation says nothing of who merges until a project
- * limits it.
+ * lets (an Owner or Admin): one write through the account's operations (`set-mergers`) that names
+ * the list its edit began from, whose answer is the limit as it stands. HQ's navigation says
+ * nothing of who merges until a project limits it.
  */
 import {
-  shownMergers,
-  type MergersPeople,
   initialStream,
   organizationMembers,
-  sameMergers,
+  OperationStopped,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
+import type { HqMergers, HqMergersRequest } from "@t3tools/shared/hqMergers";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
-import { useState } from "react";
 
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
@@ -29,19 +27,26 @@ export type MergingPress =
   | { readonly kind: "saving"; readonly sinceMs: number }
   | { readonly kind: "refused"; readonly words: string };
 
+/** Who merges as HQ holds it, and since when; `null`: it limits nothing. */
+export type StandingMergers = Pick<HqMergers, "people" | "setAt"> | null;
+
+/** What HQ answered a Save: the limit as it stands after, or the refusal and HQ's code for it. */
+export type MergersSaved =
+  | { readonly kind: "saved"; readonly mergers: StandingMergers }
+  | { readonly kind: "refused"; readonly words: string; readonly code: string | undefined };
+
 export interface AppMergers {
+  /** The project, in its organization: an edit belongs to this one alone. */
+  readonly target: string;
   /** `undefined` while HQ's navigation has not named the project; `null`: it limits nothing. */
-  readonly people: MergersPeople | undefined;
+  readonly held: StandingMergers | undefined;
   /** Whether the person changes it; `undefined` while their role is not read. */
   readonly editable: boolean | undefined;
-  readonly press: MergingPress;
-  /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
-  readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
+  /** Sets who merges, over the list its edit began from. Absent outside an account. */
+  readonly save: ((request: HqMergersRequest) => Promise<MergersSaved>) | undefined;
   /** The draft settings on the same section; their write state lasts across closing it. */
   readonly drafts: ReturnType<typeof useAppDraftSettings>;
 }
-
-const IDLE: MergingPress = { kind: "idle" };
 
 export function useAppMergers(appId: string): AppMergers {
   const navigation = useHqNavigation();
@@ -50,40 +55,29 @@ export function useAppMergers(appId: string): AppMergers {
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
-  const [press, setPress] = useState(IDLE);
-  const [answer, setAnswer] = useState<Parameters<typeof shownMergers>[1]>(null);
-  const held = app === undefined ? undefined : (app.mergers?.people ?? null);
-  // The answer stands in only until HQ's navigation moves: from then on the navigation is read,
-  // whatever it says later.
-  if (answer !== null && held !== undefined && !sameMergers(held, answer.over)) setAnswer(null);
-  const save = (people: MergersPeople, onSaved: () => void) => {
-    if (operations === null || orgId === null || held === undefined) return;
-    setPress({ kind: "saving", sinceMs: Date.now() });
-    operations
-      .run(
-        { kind: "set-mergers", orgId, appId, people },
-        { orgId, unobserved: "No answer. Check who can merge before trying again." },
-      )
-      .then(
-        ({ mergers }) => {
-          setAnswer({ over: held, now: mergers?.people ?? null });
-          setPress(IDLE);
-          onSaved();
-        },
-        (cause: unknown) => {
-          setPress({
-            kind: "refused",
-            words: failureWords(cause, "The change wasn't saved."),
-          });
-        },
-      );
-  };
+  const save =
+    operations === null || orgId === null
+      ? undefined
+      : (request: HqMergersRequest): Promise<MergersSaved> =>
+          operations
+            .run(
+              { kind: "set-mergers", orgId, appId, ...request },
+              { orgId, unobserved: "No answer. Check who can merge before trying again." },
+            )
+            .then(
+              ({ mergers }) => ({ kind: "saved", mergers }),
+              (cause: unknown) => ({
+                kind: "refused",
+                words: failureWords(cause, "The change wasn't saved."),
+                code: cause instanceof OperationStopped ? cause.code : undefined,
+              }),
+            );
   const editable = offer.kind === "unknown" ? undefined : offer.kind === "allowed";
   return {
-    people: held === undefined ? undefined : shownMergers(held, answer),
+    target: `${orgId ?? ""}:${appId}`,
+    held: app === undefined ? undefined : (app.mergers ?? null),
     editable,
-    press,
-    save: operations === null || orgId === null ? undefined : save,
+    save,
     drafts,
   };
 }

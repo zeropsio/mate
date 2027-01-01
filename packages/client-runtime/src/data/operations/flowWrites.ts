@@ -11,23 +11,20 @@
 import { ProjectId } from "@t3tools/contracts";
 import type {
   AcceptChangeReceipt,
-  AcceptChangeWish,
   ChangeLink,
-  ChangeRevisionPin,
-  ChangeVersionPin,
-  RebuildChangePin,
-  CloseChangePin,
+  ChangeAccept,
+  ChangeBasis,
+  ChangeRebuild,
+  ChangeDrop,
   CloseChangeReceipt,
   HqChange,
-  MergeChangePin,
-  MergeAskPin,
   MergeAsksReceipt,
-  MergeRecipientsPin,
+  ChangeAsk,
   MergeVersionReceipt,
   RebuildChangeReceipt,
   SendBackNote,
   SendBackReceipt,
-  StopBuildPin,
+  ChangeStop,
   StopBuildReceipt,
 } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -45,7 +42,9 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
-import type { SavedPress } from "./kind.ts";
+import type { SavedChangePress, SavedPress } from "./kind.ts";
+import { pressRequestId, savedTaskPress } from "./hqTaskSources.ts";
+import { savedProjectPress } from "./projectPress.ts";
 import { committedReached, type Committed, hqDeliveryKey } from "./committed.ts";
 import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { knownAppChanges } from "../families/hqNavigation.ts";
@@ -129,18 +128,22 @@ declare module "../model.ts" {
       readonly tag: string;
       readonly repo: string;
     };
-    readonly "accept-revision": ChangePressTarget &
-      ChangeRevisionPin & { readonly wish: AcceptChangeWish };
-    readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
-    readonly "resume-draft-rule": ChangePressTarget;
-    readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
-    readonly "rebuild-version": ChangePressTarget & RebuildChangePin;
-    readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
-    readonly "ask-version-merge": ChangePressTarget & MergeRecipientsPin;
-    readonly "take-back-version-merge-ask": ChangePressTarget & MergeChangePin;
-    readonly "decline-version-merge-ask": ChangePressTarget & MergeAskPin;
+    readonly "accept-revision": ChangePressTarget & ChangeAccept;
+    readonly "stop-automatic-merge": ChangePressTarget & ChangeBasis;
+    readonly "resume-draft-rule": ChangePressTarget & ChangeBasis;
+    readonly "stop-preview-build": ChangePressTarget & ChangeStop;
+    readonly "rebuild-version": ChangePressTarget & ChangeRebuild;
+    readonly "merge-reviewed-change": ChangePressTarget &
+      ChangeBasis &
+      (
+        | { readonly variant: "code"; readonly version: number }
+        | { readonly variant: "setup"; readonly head: string | null }
+      );
+    readonly "ask-version-merge": ChangePressTarget & ChangeAsk;
+    readonly "take-back-version-merge-ask": ChangePressTarget & ChangeBasis;
+    readonly "decline-version-merge-ask": ChangePressTarget & ChangeBasis;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
-    readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
+    readonly "close-reviewed-change": ChangePressTarget & ChangeDrop;
     /**
      * A person opened a change's asleep previews, or its Draft's asleep dev copy: HQ delivers the
      * wake to its Mate, which wakes what the change's `open` is.
@@ -422,33 +425,37 @@ const CHANGE_PRESS_KINDS = [
   "close-reviewed-change",
 ] as const;
 
-const savedPressOf = {
-  requestId: Schema.String.check(
-    Schema.isPattern(/^[^\0]{1,256}$/u),
-    Schema.makeFilter((id) => id.isWellFormed() && id !== "." && id !== ".."),
-  ),
+const savedChangePress = Schema.Struct({
+  requestId: pressRequestId,
+  orgId: Schema.NonEmptyString,
+  kind: Schema.Literals(CHANGE_PRESS_KINDS),
+  link: Schema.Struct({
+    appId: Schema.NonEmptyString,
+    number: Schema.Int.check(Schema.isGreaterThan(0)),
+  }),
+  sentAt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  withNote: Schema.optionalKey(Schema.Literal(true)),
+});
+const savedReleasePress = Schema.Struct({
+  requestId: pressRequestId,
   orgId: Schema.NonEmptyString,
   sentAt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-};
+  kind: Schema.Literals(["release", "roll-back"]),
+  appId: Schema.NonEmptyString,
+  tag: Schema.NonEmptyString,
+});
 export const savedPress = Schema.Union([
-  Schema.Struct({
-    ...savedPressOf,
-    kind: Schema.Literals(CHANGE_PRESS_KINDS),
-    link: Schema.Struct({
-      appId: Schema.NonEmptyString,
-      number: Schema.Int.check(Schema.isGreaterThan(0)),
-    }),
-    withNote: Schema.optionalKey(Schema.Literal(true)),
-  }),
-  Schema.Struct({
-    ...savedPressOf,
-    kind: Schema.Literals(["release", "roll-back"]),
-    appId: Schema.NonEmptyString,
-    tag: Schema.NonEmptyString,
-  }),
+  savedChangePress,
+  savedReleasePress,
+  savedTaskPress,
+  savedProjectPress,
 ]);
 
-function changePressKey(intent: ChangePressIntent, requestId: string, sentAt: number): SavedPress {
+function changePressKey(
+  intent: ChangePressIntent,
+  requestId: string,
+  sentAt: number,
+): SavedChangePress {
   const { orgId, kind, link } = intent;
   const saved = {
     requestId,
@@ -524,35 +531,38 @@ const MERGE_DISPLACED: Settlement = {
  * A versioned Merge follows the exact HQ attempt named by its claim: refused as that attempt ends,
  * merged once it ended merged and the record the change's card stands from (`navigationRowDrawn`)
  * no longer stands open, and unresolved once a read that holds its claim shows a newer attempt in
- * its place.
+ * its place. A Merge settled after its answer was lost names no attempt: it ends with the one a
+ * read holding its claim shows.
  */
 function mergeSettled(
   read: ProjectionReads,
   intent: ChangePressIntent,
   receipt: OperationReceipt,
 ): Settlement | null {
-  if (intent.kind !== "merge-reviewed-change" || !("expectedVersion" in intent)) return null;
-  const result = receipt.acceptance.kind === "accepted" ? receipt.acceptance.result : undefined;
-  if (result === undefined || !("merge" in result)) return null;
+  if (intent.kind !== "merge-reviewed-change" || intent.variant !== "code") return null;
+  if (receipt.acceptance.kind !== "accepted") return null;
+  const { result, committed = [] } = receipt.acceptance;
+  const claimed = result !== undefined && "merge" in result ? result.merge : undefined;
   const { appId, number } = intent.link;
+  // The record is read from the application's detail: nothing else the commit moved need arrive.
+  const claim = committed.filter(
+    ({ scope }) => scope.kind === "app-detail" && scope.appId === appId,
+  );
+  const claimRead = claim.length > 0 && committedReached(read, intent.orgId, claim);
   const fact = read.fact("hqAppDetail", `${appId}/changes`);
   const record =
     fact.kind === "known" && fact.value.kind === "changes"
       ? fact.value.value.find((change) => change.number === number)
       : undefined;
-  let attempt = result.merge;
-  if (attempt.state === "claimed" || attempt.state === "unknown") {
+  let attempt = claimed;
+  if (attempt === undefined || attempt.state === "claimed" || attempt.state === "unknown") {
     const latest = record?.merge;
     if (latest === undefined) return null;
-    if (latest.id !== attempt.id) {
-      // Another attempt in a read that already holds this claim is a newer one that took its
-      // place: its end is that attempt's, never this press's. Before that, it is an older one.
-      const committed =
-        receipt.acceptance.kind === "accepted" ? receipt.acceptance.committed : undefined;
-      return committed !== undefined && committedReached(read, intent.orgId, committed)
-        ? MERGE_DISPLACED
-        : null;
-    }
+    // Another attempt in a read that already holds this claim is a newer one that took its
+    // place: its end is that attempt's, never this press's. Before that, it is an older one.
+    if (attempt !== undefined && latest.id !== attempt.id)
+      return claimRead ? MERGE_DISPLACED : null;
+    if (attempt === undefined && !claimRead) return null;
     attempt = latest;
   }
   if (attempt.state === "merged") {
@@ -573,7 +583,9 @@ function mergeSettled(
 }
 
 function mergeObservedIn(intent: ChangePressIntent): DetailDemand | null {
-  return "expectedVersion" in intent ? appDetail(intent.link.appId) : null;
+  return intent.kind === "merge-reviewed-change" && intent.variant === "code"
+    ? appDetail(intent.link.appId)
+    : null;
 }
 
 export const FLOW_WRITE_KINDS = [

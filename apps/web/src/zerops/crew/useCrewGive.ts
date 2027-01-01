@@ -70,7 +70,8 @@ export function crewGivableTasks<Task extends GivableTask>(
 
 interface CrewGiveTo {
   readonly crewId: string;
-  readonly tasks: CrewGive["tasks"];
+  /** The tasks it may be given, each with the mark of the words the person read (`wordsMark`). */
+  readonly tasks: ReadonlyArray<{ readonly id: string; readonly wordsMark?: string | undefined }>;
   readonly writes: Pick<BoardTaskWrites, "take"> | null;
   readonly mateProjectId: string | undefined;
 }
@@ -99,9 +100,11 @@ export async function giveCrewTask(
 ): Promise<CrewGiven> {
   const { crewId, writes, mateProjectId } = to;
   const refused = (why: CrewGiveRefusal): CrewGiven => ({ given: false, why });
-  if (!to.tasks.some((row) => row.id === taskId)) return refused({ kind: "task-gone" });
+  const task = to.tasks.find((row) => row.id === taskId);
+  if (task === undefined) return refused({ kind: "task-gone" });
   if (writes === null || mateProjectId === undefined) return refused({ kind: "board-unwritable" });
-  const taken = await writes.take(taskId, mateProjectId, crewTakeOf(crewId, start));
+  const crew = crewTakeOf(crewId, start);
+  const taken = await writes.take(taskId, mateProjectId, task.wordsMark, crew);
   if (taken.kind === "done") return { given: true };
   return refused(
     taken.kind === "refused" ? { kind: "board", words: taken.words } : { kind: "take-unanswered" },

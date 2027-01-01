@@ -34,7 +34,6 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { CheckIcon } from "lucide-react";
@@ -73,7 +72,7 @@ import { ChangeCard } from "../zerops/process/ChangeCard";
 import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
 import type { MessagesTimelineRow } from "./timelineRows/row";
-import { changeRow } from "./runResult.logic";
+import { resultRow } from "./runResult.logic";
 import { useRunMate } from "./runResultFacts";
 import { TEXT_EDGE_OUT } from "./runTray";
 
@@ -130,8 +129,6 @@ export function BuilderPieceRow({
     task,
     mate?.name ?? MATE_FALLBACK,
   );
-  // Who of the crew has a turn running, as its pulse says: only they build anything now.
-  const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
   const openDrafts = useHeldHqAppDetail(groupId ?? null).openChanges;
@@ -155,7 +152,7 @@ export function BuilderPieceRow({
         },
     NO_WORK,
   );
-  const turn = useBuilderTurn(environmentId, crewId, builder?.handle ?? null);
+  const { turn, works } = useBuilderTurn(environmentId, crewId, builder?.handle ?? null);
   const piecePart = useMemo(
     () =>
       task === undefined || builder === null ? null : builderPiecePart(task, builder, nowMs, turn),
@@ -167,7 +164,7 @@ export function BuilderPieceRow({
     () =>
       draft === undefined || reading === undefined || groupId === undefined
         ? undefined
-        : changeRow({ number: draft.number }, { groupId, reading, clock: reader.clock }, builtMs)
+        : resultRow({ number: draft.number }, { groupId, reading, clock: reader.clock }, builtMs)
             ?.change,
     [builtMs, draft, groupId, reader.clock, reading],
   );
@@ -210,8 +207,7 @@ export function BuilderPieceRow({
       crew: snapshot,
       mate: mate?.name ?? MATE_FALLBACK,
       heldForUpdate: builder.heldForUpdate === true,
-      // With no pulse to read, no run of this conversation's builds it: its foot stands only then.
-      working: pulseWho !== null && pulseWho.has(builder.handle),
+      working: works,
     });
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard

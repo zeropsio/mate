@@ -3,7 +3,6 @@
  * copy of the merged app is brought up to date (`FollowRules` at the organization's level), the
  * personas a Mate can start from, and the upkeep that keeps Mates and HQ running.
  */
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import type { ComponentProps, ReactNode } from "react";
 
 import { askConfirm } from "~/confirmDialog";
@@ -14,6 +13,7 @@ import { useAutoUpdatePolicy } from "~/zerops/useAutoUpdatePolicy";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
 import { useOrgTierTags } from "~/zerops/useOrgTierTags";
 import { useOrgPersonaTemplates, usePersonaTemplateWriter } from "~/zerops/usePersonaTemplates";
+import { useOrgRight } from "~/zerops/useHqOffers";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Button } from "../ui/button";
@@ -34,13 +34,16 @@ export function MatesSettings() {
   return activeOrganization === null ? (
     <MatesSettingsView organization={null} />
   ) : (
-    <WiredMatesSettings key={activeOrganization.id} orgId={activeOrganization.id} />
+    <WiredMatesSettings
+      key={activeOrganization.id}
+      name={activeOrganization.name}
+      orgId={activeOrganization.id}
+    />
   );
 }
 
-function WiredMatesSettings({ orgId }: { readonly orgId: string }) {
-  const { activeOrganization } = useZeropsSession();
-  const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
+function WiredMatesSettings({ name, orgId }: { readonly name: string; readonly orgId: string }) {
+  const admin = useOrgRight("structure");
   const follow = useFollowSettings({ level: "organisation" });
   const personas = useOrgPersonaTemplates();
   const writer = usePersonaTemplateWriter();
@@ -83,7 +86,7 @@ function WiredMatesSettings({ orgId }: { readonly orgId: string }) {
                 editable: admin && !assistants.saving,
                 saving: assistants.saving,
                 trouble: assistants.trouble,
-                organization: activeOrganization?.name ?? "the organization",
+                organization: name,
                 onSet: assistants.set,
               },
       }}

@@ -28,8 +28,9 @@ import type { HqPressSettlement } from "@t3tools/shared/hqStream";
 import { knownRefusalWords } from "../../zerops/hq/refusals.ts";
 import { CHANGE_PRESS_WORDS } from "../../zerops/work/changePress.ts";
 import type { RegisteredOperationKind, SavedPress } from "./kind.ts";
-import { OPERATION_KINDS, operationKind } from "./kinds.ts";
+import { OPERATION_KINDS, operationKind, replays } from "./kinds.ts";
 import { adoptedProcessReceipt } from "./processEnd.ts";
+import { isSavedProjectPress, projectRecordOf } from "./projectPress.ts";
 
 /**
  * The owner can no longer observe the operation — who must act, the named next action, the handles
@@ -142,16 +143,22 @@ export const RESEND_WITHIN_MS = 60_000;
 const notSent = (fault: SubmissionFault): boolean =>
   "writeNotSent" in fault && fault.writeNotSent === true;
 
-export function makeOperations(options: {
-  readonly store: AccountStore;
+/** What keeps presses past this page, and ends their reads with the organization shown. */
+export interface PressPort {
   readonly onPress?: (press: SavedPress, event: PressEvent) => void;
   readonly pressSignal?: (orgId: string) => AbortSignal;
-  /** Each owner's executor; an intent goes to the one its kind names. */
-  readonly executors: Partial<Readonly<Record<Authority, OperationExecutor>>>;
-  /** The operation kinds it submits; the account's registry unless a test brings its own. */
-  readonly kinds?: ReadonlyArray<RegisteredOperationKind>;
-  readonly makeId: () => string;
-}): Operations {
+}
+
+export function makeOperations(
+  options: PressPort & {
+    readonly store: AccountStore;
+    /** Each owner's executor; an intent goes to the one its kind names. */
+    readonly executors: Partial<Readonly<Record<Authority, OperationExecutor>>>;
+    /** The operation kinds it submits; the account's registry unless a test brings its own. */
+    readonly kinds?: ReadonlyArray<RegisteredOperationKind>;
+    readonly makeId: () => string;
+  },
+): Operations {
   const { store } = options;
   const kindOf = (intent: OperationIntent) =>
     operationKind(options.kinds ?? OPERATION_KINDS, intent);
@@ -187,12 +194,43 @@ export function makeOperations(options: {
   const checking = new Map<string, AbortSignal>();
   const signalOf = (press: SavedPress) =>
     options.pressSignal?.(press.orgId) ?? new AbortController().signal;
-  const recovered = (press: SavedPress, answer: HqPressSettlement) => {
-    const { requestId } = press;
+  const registeredFor = (press: SavedPress) =>
+    (options.kinds ?? OPERATION_KINDS).find((k) => k.kind === press.kind);
+  /** A creation's attempt is recorded under an id of its own, never its press's. */
+  const recordOf = (press: SavedPress) => {
+    const { operations } = store.state();
+    return isSavedProjectPress(press) ? projectRecordOf(operations, press) : press.requestId;
+  };
+  /** HQ took it and keeps its whole answer: the same request under the same ID reads it. */
+  const readAnswer = (press: SavedPress, recordId: string, intent: OperationIntent) =>
+    Effect.matchEffect(executorOf(intent).executor.submit(recordId, intent), {
+      onSuccess: (answer) => admit(answer, recordId),
+      onFailure: (fault) => {
+        if (fault.outcome === "definitive-refusal" && (fault.kept || fault.closed)) {
+          return Effect.andThen(
+            settleFault(fault, recordId, intent),
+            Effect.sync(() => options.onPress?.(press, "forget")),
+          );
+        }
+        store.dispatch({ kind: "operation-lookup-failed", requestId: recordId });
+        options.onPress?.(press, "retry");
+        return Effect.void;
+      },
+    });
+  const recovered = (press: SavedPress, answer: HqPressSettlement): Effect.Effect<void> => {
+    const recordId = recordOf(press);
+    const requestId = recordId ?? press.requestId;
     const record = store.state().operations.get(requestId);
+    const registered = registeredFor(press);
     if (answer.became === "done") {
+      if (record && recordId !== undefined && isSavedProjectPress(press))
+        return readAnswer(press, recordId, record.intent);
       const committed = answer.committed ?? [];
-      const admitted = { kind: "pending" } as const;
+      // Only a kind its own scope or facts end stays open past HQ's answer.
+      const followed = registered?.endsReflected === true || registered?.settledBy !== undefined;
+      const outcome = followed
+        ? ({ kind: "pending" } as const)
+        : ({ kind: "succeeded", evidence: "This change was answered." } as const);
       if (record)
         store.dispatch({
           kind: "operation-receipt",
@@ -203,21 +241,24 @@ export function makeOperations(options: {
             affected: [],
             handles: [],
             acceptance: { kind: "accepted", committed },
-            outcome: admitted,
+            outcome,
           },
         });
       options.onPress?.(press, { became: "done", committed, recovered: true });
-      return;
+      return Effect.void;
     }
     const code = answer.reason ?? answer.code ?? "";
     const message =
       answer.became === "never_arrived"
         ? CHANGE_PRESS_WORDS.notSent
-        : code === "revision_moved"
-          ? CHANGE_PRESS_WORDS.moved
-          : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
-            CHANGE_PRESS_WORDS.refused);
-    options.onPress?.(press, { became: answer.became, message, code });
+        : (registered?.pressRefusal?.(press, { code: answer.code ?? "", reason: answer.reason }) ??
+          (answer.line?.trim()
+            ? answer.line
+            : code === "revision_moved"
+              ? CHANGE_PRESS_WORDS.moved
+              : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
+                CHANGE_PRESS_WORDS.refused)));
+    // Its receipt first: a press let go of while it has none is taken for unanswered.
     if (record)
       store.dispatch({
         kind: "operation-receipt",
@@ -231,6 +272,8 @@ export function makeOperations(options: {
           outcome: { kind: "pending" },
         },
       });
+    options.onPress?.(press, { became: answer.became, message, code });
+    return Effect.void;
   };
 
   /** Its organisation was left before the answer: a press again there asks the owner for it. */
@@ -240,9 +283,23 @@ export function makeOperations(options: {
   const resumePress = (press: SavedPress) =>
     Effect.gen(function* () {
       const { requestId } = press;
-      const registered = (options.kinds ?? OPERATION_KINDS).find((k) => k.kind === press.kind);
+      const registered = registeredFor(press);
       const settle = registered?.keptPress && options.executors[registered.executor]?.settlePress;
       if (!settle) return;
+      const recordId = recordOf(press);
+      const held = recordId === undefined ? undefined : store.state().operations.get(recordId);
+      if (isSavedProjectPress(press) && held && held.receipt !== null) {
+        const { acceptance } = held.receipt;
+        options.onPress?.(
+          press,
+          acceptance.kind === "accepted"
+            ? { became: "done", committed: acceptance.committed ?? [] }
+            : "forget",
+        );
+        return;
+      }
+      /** Its window closed while HQ was asked: the person's Try again asks for it. */
+      const left = recordId === undefined ? Effect.void : unasked(recordId);
       const signal = signalOf(press);
       if (signal.aborted || checking.get(requestId)?.aborted === false) return;
       checking.set(requestId, signal);
@@ -250,12 +307,12 @@ export function makeOperations(options: {
       try {
         const remaining = press.sentAt + CHECK_AFTER_MS - (yield* Clock.currentTimeMillis);
         if (remaining > 0) yield* Effect.sleep(remaining);
-        if (signal.aborted) return yield* unasked(requestId);
+        if (signal.aborted) return yield* left;
         let result = yield* Effect.match(settle(press, signal), {
           onFailure: (failure) => failure,
           onSuccess: (answer) => answer,
         });
-        if (signal.aborted) return yield* unasked(requestId);
+        if (signal.aborted) return yield* left;
         const record = store.state().operations.get(requestId);
         if (
           typeof result === "object" &&
@@ -277,27 +334,32 @@ export function makeOperations(options: {
               onSuccess: (answer) => answer,
             },
           );
-          if (signal.aborted) return yield* unasked(requestId);
+          if (signal.aborted) return yield* left;
           if (typeof said === "object" && said !== null) return yield* admit(said, requestId);
           // What it made can't be told to this person any more; that it was made still is.
           if (said === "retry") result = said;
         }
         if (typeof result === "string") {
-          if (store.state().operations.has(requestId))
-            store.dispatch({ kind: "operation-lookup-failed", requestId });
+          yield* left;
           options.onPress?.(press, result);
-        } else recovered(press, result);
+        } else yield* recovered(press, result);
       } finally {
         if (checking.get(requestId) === signal) checking.delete(requestId);
       }
     });
 
-  const saved = (requestId: string, intent: OperationIntent) =>
-    kindOf(intent).keptPress?.(
+  const saved = (requestId: string, intent: OperationIntent) => {
+    const press = kindOf(intent).keptPress?.(
       intent,
       requestId,
       store.state().operations.get(requestId)?.sentAt ?? 0,
     );
+    // With no window open, a project's press is this tab's alone, as any other start.
+    return press && isSavedProjectPress(press) && signalOf(press).aborted ? undefined : press;
+  };
+  /** A change's or a task's answer is its window's alone; a project's is its record's too, window or none. */
+  const boundTo = (press: SavedPress | undefined) =>
+    press && !isSavedProjectPress(press) ? signalOf(press) : undefined;
 
   /** `lost`: an earlier send of this request may have been taken. */
   const send = (
@@ -308,7 +370,7 @@ export function makeOperations(options: {
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       const press = saved(requestId, intent);
-      const signal = press && signalOf(press);
+      const signal = boundTo(press);
       if (signal?.aborted) return unasked(requestId);
       if (press) options.onPress?.(press, "save");
       return Effect.matchEffect(
@@ -327,21 +389,24 @@ export function makeOperations(options: {
             if (fault.outcome === "uncertain-acceptance") {
               if (press) options.onPress?.(press, "lost");
               store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
-              return kindOf(intent).replayByRequestId === true
+              return press || replays(kindOf(intent), intent)
                 ? sendAgain(requestId, intent)
                 : reconcile(requestId, intent, resend, false);
             }
             if (press && fault.closed)
-              return Effect.sync(() =>
-                recovered(press, {
-                  became: "never_arrived",
-                  code: "never_arrived",
-                  reason: "never_arrived",
-                }),
-              );
-            if (press) options.onPress?.(press, "forget");
-            if (lost && notSent(fault)) return admit(null, requestId);
-            return settleFault(fault, requestId, intent);
+              return recovered(press, {
+                became: "never_arrived",
+                code: "never_arrived",
+                reason: "never_arrived",
+              });
+            return Effect.andThen(
+              lost && notSent(fault)
+                ? admit(null, requestId)
+                : settleFault(fault, requestId, intent),
+              Effect.sync(() => {
+                if (press) options.onPress?.(press, "forget");
+              }),
+            );
           },
         },
       );
@@ -356,7 +421,7 @@ export function makeOperations(options: {
     Effect.gen(function* () {
       const { owner, executor } = executorOf(intent);
       const press = saved(requestId, intent);
-      const signal = press && signalOf(press);
+      const signal = boundTo(press);
       const clock = yield* Clock.Clock;
       const lostAt = press?.sentAt ?? (yield* Clock.currentTimeMillis);
       for (const wait of RESEND_AFTER_MS) {
@@ -381,32 +446,37 @@ export function makeOperations(options: {
           onFailure: (fault) => {
             if (signal?.aborted) return Effect.as(unasked(requestId), true);
             if (press && fault.outcome !== "uncertain-acceptance" && fault.closed) {
-              recovered(press, {
-                became: "never_arrived",
-                code: "never_arrived",
-                reason: "never_arrived",
-              });
-              return Effect.succeed(true);
+              return Effect.as(
+                recovered(press, {
+                  became: "never_arrived",
+                  code: "never_arrived",
+                  reason: "never_arrived",
+                }),
+                true,
+              );
             }
             // The owner keeps this answer under the ID: a later settle would say the same.
             const kept = fault.outcome === "definitive-refusal" && fault.kept === true;
-            if (press && kept) options.onPress?.(press, "forget");
-            return (!press || kept) &&
+            const refused =
+              (!press || kept) &&
               (fault.outcome === "definitive-refusal" ||
                 fault.outcome === "authoritative-denial") &&
-              !notSent(fault)
-              ? Effect.as(settleFault(fault, requestId, intent), true)
-              : Effect.succeed(false);
+              !notSent(fault);
+            return Effect.gen(function* () {
+              if (refused) yield* settleFault(fault, requestId, intent);
+              // Let go only once its refusal is recorded: one still unanswered is another window's to end.
+              if (press && kept) options.onPress?.(press, "forget");
+              return refused;
+            });
           },
         });
         if (settled) return;
       }
-      if (press) {
+      if (press && saved(requestId, intent)) {
         const left = lostAt + RESEND_WITHIN_MS - (yield* Clock.currentTimeMillis);
         if (left > 0) yield* Effect.sleep(left);
         if (signal?.aborted) return yield* unasked(requestId);
-        yield* resumePress(press);
-        return;
+        if (saved(requestId, intent)) return yield* resumePress(press);
       }
       yield* reconcile(requestId, intent, false, false);
     });
@@ -505,15 +575,8 @@ export function makeOperations(options: {
   /** Files the owner's answer under this account's request id, whatever id the owner knows. */
   const admit = (answer: OwnerAnswer, requestId: string) =>
     Effect.sync(() => {
-      if (answer && "acceptance" in answer && answer.acceptance.kind === "accepted") {
-        const record = store.state().operations.get(requestId);
-        const press = record && saved(requestId, record.intent);
-        if (press)
-          options.onPress?.(press, {
-            became: "done",
-            committed: answer.acceptance.committed ?? [],
-          });
-      }
+      // Files the answer, then tells its end.
+      const record = store.state().operations.get(requestId);
       if (answer !== null && "unobservable" in answer && answer.receipt !== undefined)
         store.dispatch({ kind: "operation-receipt", receipt: { ...answer.receipt, requestId } });
       store.dispatch(
@@ -538,6 +601,14 @@ export function makeOperations(options: {
               }
             : { kind: "operation-receipt", receipt: { ...answer, requestId } },
       );
+      if (answer === null || !("acceptance" in answer) || answer.acceptance.kind !== "accepted")
+        return;
+      const press = record && saved(requestId, record.intent);
+      if (press)
+        options.onPress?.(press, {
+          became: "done",
+          committed: answer.acceptance.committed ?? [],
+        });
     });
 
   /**
@@ -566,7 +637,7 @@ export function makeOperations(options: {
         requestId,
       );
     // Shown by the owner's facts, it was taken; else the person's own press sends it again.
-    if (kindOf(intent).replayByRequestId === true) {
+    if (replays(kindOf(intent), intent)) {
       const adopted = adoptable(requestId, intent, false);
       return admit(
         adopted === null || adopted === "none"
@@ -661,7 +732,7 @@ export function makeOperations(options: {
           return record.submission === "uncertain-unasked" ? resumePress(press) : Effect.void;
         const replayed =
           record.submission === "uncertain-unasked" &&
-          kindOf(record.intent).replayByRequestId === true;
+          replays(kindOf(record.intent), record.intent);
         // The owner's facts may have come to show it since.
         const adopted = replayed ? adoptable(requestId, record.intent, false) : null;
         if (adopted !== null && adopted !== "none")

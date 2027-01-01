@@ -11,20 +11,16 @@ import type { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import { withStageServices } from "../placedServices.ts";
 import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
-import {
-  actOnBasePress,
-  askingPeople,
-  changeReviewActions,
-  type ReviewAction,
-} from "../../../zerops/changeAct.ts";
+import { actOnBasePress } from "../../../zerops/changeAct.ts";
 import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
 import { changeReleaseHistory, type LandedRelease } from "../../../zerops/changeHistory.ts";
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
-import { changeReviewLook } from "../../../zerops/draftLook.ts";
+import { changeReviewLook, selectedChange } from "../../../zerops/draftLook.ts";
 import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { productionMoved } from "../placeOperations.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
+import { changeCheck } from "../../../zerops/work/checkWords.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { reviewedRepo } from "../../../zerops/work/changeRepos.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
@@ -45,22 +41,16 @@ import {
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetSendsBack } from "../../../zerops/work/changeCard.ts";
-import { mergeAskPressesOf } from "../../../zerops/work/changeReviewOffers.ts";
 import { sheetFootPresses } from "../../../zerops/work/actPresses.ts";
 import {
   changeWorkPeople,
   previewCheckSteps,
   type WorkNextRelease,
 } from "../../../zerops/work/workCard.ts";
-import {
-  workDropConfirmation,
-  type ChangeWrite,
-  type DropStage,
-} from "../../../zerops/work/workDrop.ts";
+import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/workDrop.ts";
 import { workLine } from "../../../zerops/work/workLadder.ts";
-import { changeWorkStep } from "../../../zerops/work/workStep.ts";
+import { namedWorkRow, workStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
-import { hqStructuresScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appOpenChanges } from "../appOpenChanges.ts";
@@ -115,8 +105,6 @@ export interface ChangeSheetSources {
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
   readonly pausedRepos: ReadonlyArray<string>;
-  /** The application's setting that a person's Drop also deletes the GitHub branch; off keeps it. */
-  readonly dropDeletesBranch: boolean;
   /** The application's changes a note of it may name, by number, with their Work titles. */
   readonly related: ReadonlyArray<RelatedChange & { readonly number: number }>;
   /**
@@ -145,8 +133,6 @@ export interface ChangeSheetAsk {
   readonly signsIn?: boolean | undefined;
   /** The sheet opens the change it builds on. */
   readonly canViewBase: boolean;
-  /** HQ refused the last write, or the base repair could not be handed over. */
-  readonly writeRefused: boolean;
   /** It changed since the reader opened it. */
   readonly moved: boolean;
   /** Its Merge is on its way to HQ. */
@@ -172,7 +158,10 @@ export function changeSheetOf(
   sources: ChangeSheetSources,
   ask: ChangeSheetAsk,
 ) {
-  const change = { ...detail.change, copyAt: sources.copyAt };
+  const change = { ...selectedChange(detail.change, ask.selectedVersion), copyAt: sources.copyAt };
+  const latest = ask.selectedVersion === undefined;
+  const atWork = latest ? sources.atWork : null;
+  const crew = latest ? sources.crew : undefined;
   const mateName = sources.mate.name;
   const nameOf = (id: string): string | undefined => sources.people[id];
   const pictureOf = (id: string): string | undefined => sources.pictures[id];
@@ -180,16 +169,22 @@ export function changeSheetOf(
     sources.related.find((related) => related.number === number);
   const pausedRepo = change.repos.find(({ repo }) => sources.pausedRepos.includes(repo))?.repo;
   const look = changeReviewLook(change, ask.selectedVersion, ask.asksMate);
-  const parts = previewBuildParts(change.previewBuild);
+  const displayed = changeCheck(change) ? change.previewBuild : undefined;
+  const parts = previewBuildParts(displayed);
   const githubCheck = reviewGithubCheck(change, look);
-  const githubRecovery = ask.asksMate ? reviewGithubRecovery(change, pausedRepo) : undefined;
+  const githubRecovery =
+    latest && ask.asksMate && !ask.watching && !crew?.run && change.said
+      ? reviewGithubRecovery(change, pausedRepo)
+      : undefined;
   const words = changeSheetVerdict(change, look, {
+    atWork,
+    crewActive: crew?.run !== undefined,
     canViewBase: ask.canViewBase,
     conflictCount: detail.review.conflictPaths.length,
     delivery: sources.delivery,
     mate: sources.mate,
     mateName,
-    mirrorPaused: pausedRepo !== undefined,
+    mainBuilding: sources.mainBuilding,
     nameOf,
     now: ask.now,
     clock: ask.clock,
@@ -197,10 +192,9 @@ export function changeSheetOf(
     relatedChange,
     viewerId: ask.viewerId,
     watching: ask.watching,
-    writeRefused: ask.writeRefused,
   });
   const { firstAccept, writes } = words;
-  const mergeOffered = writes.some((action) => action.press === "merge");
+  const mergeOffered = words.buttons.some((action) => action.press === "merge");
   const standingReader = {
     mateName,
     userId: ask.viewerId,
@@ -208,8 +202,11 @@ export function changeSheetOf(
     picture: pictureOf,
     watching: ask.watching,
   };
-  // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
-  const step = changeWorkStep(change, standingReader);
+  // Where HQ stands its work, read as every surface reads it (`workStep`).
+  const visible = ask.canViewBase && change.base && relatedChange(change.base.number);
+  const { base: _base, ...withoutBase } = change;
+  const admitted = visible ? change : withoutBase;
+  const step = workStep(namedWorkRow(admitted), standingReader);
   // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
   // Merge is the reader's only where this read offers it: its Work and its offers are one record.
   const people = changeWorkPeople(
@@ -227,37 +224,39 @@ export function changeSheetOf(
   // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
   // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens. Where
   // main already holds all of it, Drop is the one press left, so its step offers it as the card does.
-  const nothingLeft =
-    !mergeOffered &&
-    change.repos.length > 0 &&
-    change.repos.every(({ mergeability }) => mergeability === "empty");
+  const nothingLeft = words.reading?.now.word === "nothing-left";
   const moment = changeWorkProcess(
     {
-      ...change,
+      ...admitted,
       nextRelease: sources.nextRelease,
       releases: changeReleaseHistory(change.number, change.work, sources.releasesLanded),
     },
     {
       step,
       people,
-      presses: [
-        ...writes.flatMap(({ press }) => (press === "drop" && !nothingLeft ? [] : [press])),
-        ...mergeAskPressesOf(look),
-      ],
+      actions: words.buttons,
+      presses: words.buttons.flatMap(({ press }) =>
+        press === "drop" && !nothingLeft ? [] : [press],
+      ),
     },
     {
       mateName,
+      now: ask.now,
+      clock: ask.clock,
+      relatedChange,
       person: nameOf,
       picture: pictureOf,
       mate: { ...sources.mate, id: change.mateProjectId },
     },
     {
+      reading: words.reading,
+      mainBuilding: sources.mainBuilding,
       builtMs: ask.builtMs,
       ladder: sources.delivery?.ladder,
-      crew: sources.crew,
+      crew,
       mergeSays: writes.find((action) => action.press === "merge")?.sentence,
       merging: ask.merging,
-      atWork: sources.atWork,
+      atWork,
     },
   );
   const hold = moment.hold;
@@ -268,6 +267,9 @@ export function changeSheetOf(
       ? { stops: [], at: -1 }
       : workLine(step.state, changeReach(change));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
+  // A check's own step says its word and sentence, so nothing under the steps says them again.
+  const checkTold =
+    words.body !== "" && steps.some((item) => "remark" in item && item.remark === words.body);
   // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
   const tone: "danger" | "neutral" =
     words.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
@@ -283,10 +285,11 @@ export function changeSheetOf(
   // What the block draws no step for stays the sheet's: the standing's own words and presses.
   const unmapped = process === undefined && !ask.moved;
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
-  const footReconnect = process !== undefined && step.cell === "C13" ? undefined : words.reconnect;
+  const footReconnect =
+    process !== undefined && step.github !== undefined ? undefined : words.reconnect;
   return {
     look,
-    words,
+    words: checkTold ? { ...words, body: "" } : words,
     githubCheck,
     githubRecovery,
     pausedRepo,
@@ -312,27 +315,32 @@ export function changeSheetOf(
     notes: ask.moved ? [] : words.notes,
     stage: ask.moved ? undefined : words.stage,
     // Its Merge's own step says that HQ still compares it with main.
-    speaks: unmapped || (!ask.moved && words.speaks && step.cell !== "C3-judging"),
+    speaks: !ask.moved && words.speaks,
     // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.
     heading:
       sources.fold !== undefined
         ? WORK_CARD_WORDS.foldedInto(sources.fold)
-        : steps.some((item) => item.key === "hold")
+        : checkTold || steps.some((item) => item.key === "hold")
           ? undefined
           : words.title,
-    footPresses: sheetFootPresses(writes, {
-      unmapped,
-      steps,
-      ...(process === undefined ? {} : { sendsBack: sheetSendsBack(process, reader, ask.footed) }),
-    }),
+    footPresses: sheetFootPresses(
+      words.buttons.filter((button) => button.press !== "ask" && button.press !== "take-back"),
+      {
+        unmapped,
+        steps,
+        ...(process === undefined
+          ? {}
+          : { sendsBack: sheetSendsBack(process, reader, ask.footed) }),
+      },
+    ),
     /** What its path says of the changes it was built on or clashes with, each once. */
     // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for
     // the moment this record and the one the fold read disagree.
     relations: mergeNotes(
       baseNote({
-        ...change,
+        ...admitted,
         heldBy: change.heldBy ?? (sources.fold?.carried === true ? undefined : sources.fold?.into),
       }),
     ),
@@ -341,32 +349,11 @@ export function changeSheetOf(
      * Now, nor on a Draft, whose last build checked an earlier version.
      */
     checkSteps:
-      words.previewProgress === undefined && process?.at !== "draft"
-        ? previewCheckSteps(change.previewBuild)
-        : [],
+      words.previewProgress === undefined && displayed ? previewCheckSteps(displayed) : [],
     /** Its files and history as HQ recorded them, where no comparison was read. */
     readout: changeReadoutOfRecord(change, detail.review),
     /** Drop's question and consequences for the drop the reader pressed. */
-    dropConfirmation: (action: ChangeSheetWrite) =>
-      workDropConfirmation({
-        action,
-        change,
-        title: look.title,
-        mateName,
-        deletesBranch: sources.dropDeletesBranch,
-        stage: dropStageOf(sources.delivery),
-      }),
-    /**
-     * A press about asking for its merge, asking whom the reader picked: it stands on the card
-     * alone, never among the sheet's writes. None where HQ offers none, or nobody is picked.
-     */
-    askWrite: (press: string, people: ReadonlyArray<string> | undefined) => {
-      const offer = changeReviewActions(change, look, ask.viewerId).find(
-        (action): action is Extract<ReviewAction, { readonly write: unknown }> =>
-          "write" in action && action.press === press,
-      );
-      return offer && askingPeople(offer, people);
-    },
+    dropConfirmation: (action: ChangeSheetWrite) => workDropConfirmation(action, mateName),
     /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
     actOnBase: (
       press: ChangeBasePress,
@@ -382,18 +369,6 @@ export function changeSheetOf(
         ...to,
       }),
   };
-}
-
-/** The Stages a merge feeds, as Drop's question names them. */
-function dropStageOf(delivery: ChangeReviewDelivery | undefined): DropStage {
-  const fed = delivery?.ladder?.mainStages ?? [];
-  if (fed.length === 0) return "none";
-  const byHand = fed.every(
-    ({ id }) =>
-      delivery?.environments?.find((environment) => environment.id === id)?.stage?.follow
-        .afterMerge === "manual",
-  );
-  return byHand ? "by-hand" : "follows";
 }
 
 /**
@@ -449,9 +424,6 @@ export function changeSheetSourcesOf(
   const environments = told.environments;
   const appProduction = appProductionOf(told, productionMoved(read, appId));
   const listed = read.derived(appOpenChanges, { orgId, appId }) ?? [];
-  const structure = read.members(hqStructuresScope(orgId)).ids.includes(appId)
-    ? read.fact("hqStructure", appId)
-    : undefined;
   const crew = mateCrewsInDrafts(read, { orgId, mateProjectId }).get(number);
   const repo = reviewedRepo(
     detail.changes?.find((change) => change.number === number)?.repos ?? [],
@@ -459,6 +431,7 @@ export function changeSheetSourcesOf(
   const checkUsualMs = repo === undefined ? undefined : previewCheckUsualMs(detail.changes, repo);
   const related = [...(detail.changes ?? []), ...listed].map((change) => ({
     number: change.number,
+    accept: change.said?.may.some((offer) => offer.act === "accept" && "basis" in offer) === true,
     authorUserId: "authorUserId" in change ? change.authorUserId : undefined,
     mateProjectId: change.mateProjectId,
     title: changeWorkTitle(change),
@@ -490,7 +463,10 @@ export function changeSheetSourcesOf(
         ),
     },
     releasesLanded: read.derived(releasesLanded, { orgId, appId, viewer }),
-    atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
+    atWork: draftAtWork(
+      { appId, number },
+      mateTurnsAtWork(read, { orgId, appId, mateProjectId }, true),
+    ),
     ...(crew === undefined ? {} : { crew }),
     ...(appProduction === undefined ? {} : { appProduction }),
     mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
@@ -499,7 +475,5 @@ export function changeSheetSourcesOf(
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],
     ),
     related,
-    dropDeletesBranch:
-      structure?.kind === "known" && structure.value.dropDeletesBranch?.value === true,
   };
 }

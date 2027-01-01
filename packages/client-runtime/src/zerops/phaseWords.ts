@@ -4,8 +4,6 @@ import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
-import { ACCEPTANCE_MODE_WORDS, WAIT_FOR_GITHUB, type GithubFreeMove } from "./standingTable.ts";
-import { repoListWords } from "./mergeRefusal.ts";
 import { PRODUCTION_MOVED_DETAIL, PRODUCTION_MOVED_HEAD } from "./movedAway.ts";
 import { statusLabel } from "./statusWords.ts";
 import { SIGN_IN_WORDS } from "./signInWords.ts";
@@ -15,7 +13,7 @@ export const WORK_ENDED_WORD = statusLabel("done");
 export const BACKLOG_WORD = "Backlog";
 export const STOPPED_WORD = "Stopped";
 /** A check that Zerops, a preview or its Mate left without a verdict. */
-export const NOT_CHECKED_WORDS = "Couldn’t be checked";
+
 export const DROPPED_WORD = "Dropped";
 export const FAILED_WORD = statusLabel("failed");
 
@@ -57,11 +55,6 @@ export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== nu
 
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
-export const READY_TO_ACCEPT_WORD = "ready to accept";
-/** A ready Draft whose Accept HQ withholds until its Mate is updated (`needs a Mate update`). */
-export const MATE_UPDATE_WORD = "needs a Mate update";
-/** A check that did not pass, with no reason: the failure itself, nothing more to say of it. */
-export const CHECK_NOT_PASSED_WORD = "check didn’t pass";
 
 /**
  * The stop a place's work stands at, the one place-to-stop rule every surface reads: a Draft at
@@ -241,57 +234,6 @@ export const WORK_CONVERSATION_WORDS = {
   current: "this conversation",
 } as const;
 
-/** What a Mate does while a person's answer holds its work on a change. */
-export const WAITS_FOR_ANSWER = "waits for an answer";
-
-/** How a clash's sentence says its Mate settles it, now or once it is back. */
-export const clashMateWords = (turn: "mate" | "mate-asks" | "mate-away", mate: string): string => {
-  switch (turn) {
-    case "mate":
-      return `${mate} is bringing in the merged code.`;
-    case "mate-asks":
-      return `${mate} ${WAITS_FOR_ANSWER}.`;
-    case "mate-away":
-      return `${mate} brings in the merged code once it picks this up.`;
-  }
-};
-
-/**
- * Whose turn commits pushed only to GitHub are: its Mate's, its Mate's once a person answers it, its
- * people's, or its Mate's once updated.
- */
-export type GithubTurn = "mate" | "mate-asks" | "people" | "update";
-
-/** What comes next on a change whose branch on GitHub has commits its Mate lacks. */
-export const githubWorkWords = ({
-  mate,
-  githubTurn,
-  watcher,
-  owner,
-}: {
-  readonly mate: string;
-  readonly githubTurn?: GithubTurn | undefined;
-  readonly watcher?: boolean | undefined;
-  readonly owner?: string | undefined;
-}): string => {
-  const pushed = "Someone pushed to its branch on GitHub";
-  switch (githubTurn) {
-    case "mate":
-      return `${pushed}. ${mate} brings that work in next, as a new version to accept.`;
-    case "mate-asks":
-      return `${pushed}. ${mate} ${WAITS_FOR_ANSWER}.`;
-    case "people":
-      return watcher
-        ? `${pushed}, and ${mate} can’t bring that work in now. ${owner ?? "Its owner"} reviews it.`
-        : `${pushed}, and ${mate} can’t bring that work in now. Review it.`;
-    case "update":
-      return `${pushed}. ${mate} brings that work in after its update.`;
-    default:
-      return `${pushed}.`;
-  }
-};
-
-/** The roles HQ names in place of people, as a line names them. */
 export const ROLE_ACTORS = {
   mergers: "a merger",
   "structure-writers": "an Owner or Admin",
@@ -659,7 +601,6 @@ const running = (word: string, explain: string): CellText => ({
 const working = "building";
 const turn = "waits its turn";
 const untaken = "not taken";
-const checked = "checked";
 const inMain = "not live yet";
 
 /**
@@ -1052,9 +993,6 @@ export function setupMergedWhere(
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
-/** HQ builds an accepted change's preview again because main moved under it. */
-export const BUILDING_AGAIN_WORD = "Checking again on today’s merged code";
-const checking = "checking";
 const because = (line: string, reason?: string) =>
   reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
 
@@ -1072,26 +1010,12 @@ export const VALUES_UNREAD = "Mate couldn’t read Production’s values";
 
 interface CellEvidence {
   readonly mate: string;
-  readonly owner?: string | undefined;
-  readonly actor?: string | undefined;
-  readonly acceptance?: keyof typeof ACCEPTANCE_MODE_WORDS | undefined;
-  readonly at?: string | undefined;
   readonly tag?: string | undefined;
   /** Why its Merge and put live stopped (M20): HQ's `goal.end`. */
   readonly end?: string | undefined;
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
-  /** GitHub's own words for the push it refused (C7, `github_refused`). */
-  readonly githubSaid?: string | undefined;
-  /** The repository whose merge HQ refused, in a change touching several. */
-  readonly refusedIn?: string | undefined;
-  /** The repositories of a change touching several already in their `main`. */
-  readonly mergedIn?: ReadonlyArray<string> | undefined;
-  /** The repositories of such a change its Merge did not try, behind the refused one. */
-  readonly notTriedIn?: ReadonlyArray<string> | undefined;
-  /** The repositories of such a change whose merge HQ has not learned yet. */
-  readonly unknownIn?: ReadonlyArray<string> | undefined;
   readonly count?: number | undefined;
   readonly stage?:
     | {
@@ -1101,51 +1025,12 @@ interface CellEvidence {
         readonly tone?: CellText["tone"] | "attention" | undefined;
       }
     | undefined;
-  readonly rebuilding?: boolean | undefined;
-  /** A running Accept that merges and then releases (HQ's note "then puts live", Merge and release). */
-  readonly goesLive?: boolean | undefined;
-  /** The repositories whose `main` moved under the accepted version's check: "api", "api and web". */
-  readonly moved?: string | undefined;
-  readonly taken?: boolean | undefined;
-  /** Whose turn a clash with main is (`clashTurn`). */
-  readonly clashTurn?: "mate" | "mate-asks" | "mate-away" | "people" | "nobody" | undefined;
-  /** Who brings in the commits only GitHub has (`githubTurn`). */
-  readonly githubTurn?: GithubTurn | undefined;
-  readonly checksFailed?: boolean | undefined;
-  /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
-  readonly required?:
-    | { readonly failed: ReadonlyArray<string>; readonly waiting: ReadonlyArray<string> }
-    | undefined;
-  /** A GitHub review that asked for changes (C6b): its words. */
-  readonly requested?: { readonly said: string } | undefined;
-  readonly baseDropped?: boolean | undefined;
-  /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
-  readonly clashWith?: number | undefined;
-  /** Where it clashes, for a change of several repositories: "api", "api and web". */
-  readonly clashIn?: string | undefined;
-  /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
-  readonly setupWith?: number | undefined;
-  /** A design's own change (`isDesignChange`): it has no setup files (S0, S1, S5). */
-  readonly design?: boolean | undefined;
-  readonly watcher?: boolean | undefined;
-  readonly canMerge?: boolean | undefined;
-  /** HQ offers the reader Drop on it (S6). */
-  readonly canDrop?: boolean | undefined;
-  readonly canReconnect?: boolean | undefined;
-  /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
-  readonly move?: GithubFreeMove | undefined;
   readonly observed?: CellText | undefined;
 }
 
 function liveLine({ tag }: CellEvidence) {
   return tag === undefined ? "Production runs this work." : `Live in ${tag}.`;
 }
-
-const tryFirst = () =>
-  quiet(
-    READY_TO_ACCEPT_WORD,
-    "Look at it first. Accept checks this version with a clean build; you merge it after.",
-  );
 
 /** The Work matrix. The classifier selects a cell and supplies only evidence from the owning reads. */
 export const WORK_CELLS = {
@@ -1183,329 +1068,8 @@ export const WORK_CELLS = {
   T12: () => quiet("stopped"),
   T13: () => running("starting", "The Mate is starting the task."),
   T14: () => running("stopping", "The Mate is stopping the task."),
-  D1: ({ mate }) =>
-    quiet(working, `${mate} hasn’t finished it yet. Accept appears when it’s ready.`),
-  D3: tryFirst,
-  D4: () =>
-    quiet(
-      READY_TO_ACCEPT_WORD,
-      "Look at it first. Accept and merge checks this version and merges it when it passes.",
-    ),
-  // HQ withholds its Accept until its Mate is updated: nobody accepts it before.
-  D12: ({ mate }) =>
-    quiet(
-      MATE_UPDATE_WORD,
-      `${mate} needs an update before it can put this on the Preview: update ${mate}, then accept it.`,
-    ),
-  D6: ({ reason }) =>
-    failed(
-      CHECK_NOT_PASSED_WORD,
-      because("The check didn’t pass", reason) + " The merged code stays as it was.",
-    ),
-  D7: ({ reason }) =>
-    failed(
-      "automatic accept stopped",
-      because("The rule stopped", reason) + " You can accept it yourself or let it try again.",
-    ),
-  D8: ({ mate, reason }) =>
-    failed("couldn’t prepare it", because(`${mate} couldn’t prepare it`, reason)),
-  D9: ({ owner, mate, reason }) =>
-    quiet(
-      reason === "ready" ? READY_TO_ACCEPT_WORD : working,
-      owner === undefined ? `Work with ${mate}.` : `${owner}’s work with ${mate}.`,
-    ),
-  // Nothing builds until its Mate hands the newer version over: it says whom it waits on.
-  D10: ({ mate }) =>
-    quiet(
-      `waits for ${mate}`,
-      `${mate} made a newer version and hasn’t handed it over yet. Accept appears once it does.`,
-    ),
-  // A Draft its Mate did not push: a person's push names them; a reason HQ adds later names nobody.
-  D11: ({ mate, actor }) =>
-    actor === undefined
-      ? quiet(working, `It was changed outside ${mate}. Accept appears once ${mate} takes it in.`)
-      : quiet(
-          `${actor} pushed to it`,
-          `${actor === "you" ? "You" : actor} pushed to its branch. ${mate} takes that push into its work; Accept appears when it’s ready.`,
-        ),
-  C1: ({ mate, rebuilding, moved }) =>
-    rebuilding === true
-      ? running(
-          BUILDING_AGAIN_WORD,
-          (moved === undefined ? "" : `Other work reached ${moved} since it was built. `) +
-            "Merge waits for it; nothing is merged until you do.",
-        )
-      : running(
-          checking,
-          `${mate} checks the accepted version with a clean build. Nothing is merged until you merge.`,
-        ),
-  C2: ({ goesLive }) =>
-    goesLive === true
-      ? running(
-          `${checking} · then it merges and goes out with the next release`,
-          "When the check passes it merges, then goes out with the next release.",
-        )
-      : running(`${checking} · then it merges`, "When the check passes it merges."),
-  C3: ({ actor, acceptance, at, canMerge }) => {
-    const text = quiet(
-      actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,
-      canMerge === false
-        ? "Checked."
-        : "Checked. Merge adds it to the merged code; the next release can take it live.",
-    );
-    if (canMerge === false) return text;
-    return {
-      ...text,
-      summary:
-        acceptance === undefined
-          ? "ready to merge"
-          : `ready to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
-    };
-  },
-  "C3-judging": () =>
-    running(
-      "comparing with the merged code",
-      "Checked. It’s being compared with the merged code; Merge appears once that’s done.",
-    ),
-  C4: ({ actor }) =>
-    quiet(
-      actor === undefined ? checked : `waits for ${actor}`,
-      `Checked. Only named people merge here${actor === undefined ? "." : `; ${actor} has it waiting.`}`,
-    ),
-  C4b: () => quiet(checked, "Checked. Only named people merge here; you can ask one to merge it."),
-  C5: ({ actor }) =>
-    quiet(
-      actor === undefined ? checked : `${actor} asks you to merge`,
-      `${actor ?? "The person who accepted it"} asks you to merge.`,
-    ),
-  C6: ({ taken, checksFailed, required }) => {
-    if (required !== undefined) {
-      const failedNames = repoListWords(required.failed);
-      const waitingNames = repoListWords(required.waiting);
-      const plural = (names: ReadonlyArray<string>) => oneOrMany(names.length, "check", "checks");
-      return required.failed.length > 0
-        ? failed(
-            `required ${plural(required.failed)} ${failedNames} failed`,
-            `GitHub needs ${repoListWords([...required.failed, ...required.waiting])} to pass before this can merge.`,
-          )
-        : running(
-            `waits for ${waitingNames}`,
-            `GitHub needs the required ${plural(required.waiting)} ${waitingNames} to pass before this can merge. It is running or has not reported yet.`,
-          );
-    }
-    return checksFailed
-      ? failed("GitHub checks failed", "GitHub needs passing checks before this can merge.")
-      : running(
-          taken ? "GitHub checks running" : "waits for GitHub checks",
-          "GitHub runs its checks before this can merge.",
-        );
-  },
-  C6b: ({ requested }) => {
-    if (requested === undefined)
-      return quiet("waits for a GitHub review", "GitHub needs an approving review first.");
-    return failed(
-      "changes requested on GitHub",
-      `Changes requested on GitHub${requested.said === "" ? "." : `: “${requested.said}”`} It can merge once a review approves it.`,
-    );
-  },
-  C6c: ({ title, baseDropped }) =>
-    baseDropped
-      ? failed("base was dropped", "It still contains the dropped work.")
-      : quiet(
-          title === undefined ? "waits for another work" : `waits for ${title}`,
-          title === undefined
-            ? "It builds on another work that must merge first."
-            : `It builds on “${title}”, which must merge first.`,
-        ),
-  // HQ merges it by itself once the setup it needs is in main; a merger may merge it before.
-  C6d: ({ setupWith, canMerge }) => {
-    const after = setupWith === undefined ? undefined : `#${String(setupWith)}`;
-    const now = canMerge === true ? " You can merge it now." : "";
-    return quiet(
-      after === undefined
-        ? "merges once the code it needs is merged"
-        : `merges once ${after} is merged`,
-      after === undefined
-        ? `It needs setup that isn’t merged yet, and merges by itself once that is merged.${now}`
-        : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
-    );
-  },
-  C7: ({ mate, reason, repo, githubSaid, githubTurn, watcher, owner }) =>
-    reason === "github_refused"
-      ? failed(
-          "GitHub refused the push",
-          githubSaid === undefined
-            ? `GitHub refused this version on its branch${repo === undefined ? "" : ` in ${repo}`}. Change that on GitHub, then Check again.`
-            : // What to do leads: a narrow line cut at its end still says it; GitHub's words follow.
-              `Fix it on GitHub, then Check again. GitHub said “${githubSaid}”.`,
-        )
-      : reason === "unrelated_history"
-        ? failed(
-            "can’t go to GitHub",
-            `Its code${repo === undefined ? "" : ` in ${repo}`} shares no history with the GitHub repository it follows. Ask ${mate} to make it again from the current main.`,
-          )
-        : reason === "diverged"
-          ? failed("changed on GitHub", githubWorkWords({ mate, githubTurn, watcher, owner }))
-          : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, clashTurn, watcher, clashWith, clashIn }) => {
-    const place = clashIn === undefined ? "" : ` in ${clashIn}`;
-    const clash = `${clashWith === undefined ? "the merged code" : `#${String(clashWith)}`}${place}`;
-    const word = `clashes with ${clash}`;
-    switch (clashTurn) {
-      case "mate":
-      case "mate-away":
-        return running(word, clashMateWords(clashTurn, mate));
-      case "mate-asks":
-        return quiet(word, clashMateWords(clashTurn, mate));
-      case "people":
-        return quiet(
-          word,
-          watcher
-            ? `It clashes with ${clash}. ${owner ?? "Its owner"} reviews it.`
-            : `It clashes with ${clash}, and ${mate} isn’t bringing in the merged code. Review it.`,
-        );
-      default:
-        return quiet(word, `It clashes with ${clash}.`);
-    }
-  },
-  C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>
-    failed(
-      "didn’t merge",
-      (refusedIn === undefined ? "" : `${refusedIn} didn’t merge. `) +
-        (reason ?? "It hasn’t merged.") +
-        (mergedIn === undefined
-          ? ""
-          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already merged.`) +
-        (unknownIn === undefined
-          ? ""
-          : ` Whether ${repoListWords(unknownIn)} merged isn’t known yet.`) +
-        (notTriedIn === undefined
-          ? ""
-          : ` ${repoListWords(notTriedIn)} ${oneOrMany(notTriedIn.length, "wasn’t", "weren’t")} tried; the next Merge takes ${oneOrMany(notTriedIn.length, "it", "them")}.`),
-    ),
-  C10: () =>
-    failed(
-      "doesn’t build on today’s merged code",
-      "This change no longer builds on today’s merged code. The merged code stays as it was.",
-    ),
-  /** Brought over before the Preview existed: no version of it was ever built there. */
-  "C10-not-yet": ({ mate }) =>
-    quiet(
-      "not on the Preview yet",
-      `${mate} built it before the Preview existed. Accept puts it there.`,
-    ),
-  /**
-   * Built on a `main` that moved since, and no build runs again: Merge waits for one, which the
-   * card's Check again starts where HQ offers it to the reader.
-   */
-  "C10-main-moved": ({ moved }) =>
-    quiet(
-      "out of date",
-      `Other changes merged${moved === undefined ? "" : ` into ${moved}`} since this Preview was built. Update its Preview before it merges.`,
-    ),
-  "C10-unavailable": () =>
-    failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
-  C11: ({ repo }) => running("merging", repo === undefined ? "Merging." : `Merging ${repo}…`),
-  C12: ({ stage }) =>
+  dropped: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
-  C13: ({ repo, canReconnect, move }) => {
-    if (move === undefined)
-      return quiet(
-        "can’t merge · GitHub disconnected",
-        "Mate cannot tell what will restore the GitHub connection.",
-      );
-    if (move !== "reconnect" && move !== "disconnect" && move !== "unarchive")
-      return quiet(
-        "can’t merge · GitHub disconnected",
-        !canReconnect
-          ? WAIT_FOR_GITHUB[move]
-          : move === "accept-installation"
-            ? "Accept the installation in GitHub settings."
-            : "Open the repository to see how to restore the GitHub connection.",
-      );
-    return move === "disconnect"
-      ? quiet(
-          "can’t merge · GitHub repo gone",
-          canReconnect
-            ? `${repo} was deleted on GitHub, or is out of the app's reach: give the app access to it again, or disconnect it and keep working in Mate.`
-            : "Waits for an organisation owner or admin to disconnect GitHub.",
-        )
-      : move === "unarchive"
-        ? quiet(
-            "can’t merge · archived on GitHub",
-            canReconnect
-              ? `${repo} is archived on GitHub. Unarchive it there, or disconnect it to merge in Mate.`
-              : "Waits for an organisation owner or admin to unarchive it on GitHub or disconnect it.",
-          )
-        : quiet(
-            "can’t merge · GitHub disconnected",
-            canReconnect
-              ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
-              : "Waits for an organisation owner or admin to reconnect GitHub.",
-          );
-  },
-  /**
-   * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
-   * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
-   * reader's or someone else's; one HQ can't land and its Mate won't repair (gone, or never told),
-   * the person HQ asks to review it, offered Merge and Drop as HQ offers them; nobody HQ lets merge it,
-   * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
-   * Production (`setupMergedWhere`), which only its card and its project's rows read.
-   */
-  S0: ({ design }) =>
-    quiet(
-      "not merged yet",
-      design === true ? "The design isn’t merged yet." : "Its setup files aren’t merged yet.",
-    ),
-  S1: ({ design }) =>
-    running(
-      "merging by itself",
-      design === true
-        ? "The design merges by itself. If it can’t, it says why here."
-        : "Its setup files are checked, then merge by themselves. If they can’t, it says why here.",
-    ),
-  S2: ({ mate }) =>
-    running(`${mate} is fixing it`, `It can’t be merged as it is. ${mate} is fixing it.`),
-  S3: () =>
-    quiet("ready to merge", "This one doesn’t merge by itself. Merge adds it to the merged code."),
-  S4: ({ actor }) =>
-    quiet(
-      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
-      "This one doesn’t merge by itself: someone who may merge it does.",
-    ),
-  S5: ({ design }) =>
-    quiet(
-      "merged",
-      design === true
-        ? "Merged. The design is in the merged code."
-        : "Merged. Its setup files are in the merged code.",
-    ),
-  /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
-  S6: ({ canMerge, canDrop }) =>
-    quiet(
-      "asks you to review it",
-      canMerge === true && canDrop === true
-        ? "It can’t be merged as it is. Review it: merge it, or drop it."
-        : canMerge === true
-          ? "It can’t be merged as it is. Review it, and merge it if it’s right."
-          : canDrop === true
-            ? "It can’t be merged as it is. Review it, and drop it if it’s no longer needed."
-            : "It can’t be merged as it is. Review it.",
-    ),
-  /** HQ can't land it and asks someone else to review it. */
-  S7: ({ actor }) =>
-    quiet(
-      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
-      "It can’t be merged as it is: someone who may merge it reviews it.",
-    ),
-  /** HQ can't land it, its Mate won't repair it and HQ lets nobody merge it: Drop where HQ offers it. */
-  S8: ({ canDrop }) =>
-    quiet(
-      "nobody may merge it",
-      canDrop === true
-        ? "Nobody here may merge it. Drop it if it’s no longer needed."
-        : "Nobody here may merge it.",
-    ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

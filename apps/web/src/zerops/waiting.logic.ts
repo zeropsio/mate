@@ -27,11 +27,15 @@ import {
   type NeedsYouRow,
 } from "./waitingKinds";
 
-/** A Mate's question on a Board task the viewer answers: the task, and which question (`at`, HQ's `askedAt`). */
+/**
+ * A Mate's question on a Board task the viewer answers: the task, and which question (`at`, HQ's
+ * `askedAt`; `basis`, the task's mark their answer says back).
+ */
 export interface TaskAnswer {
   readonly appId: string;
   readonly taskId: string;
   readonly at: string;
+  readonly basis?: string | undefined;
 }
 
 /** A Board task that waits on the viewer, with its application's name. */
@@ -45,8 +49,8 @@ export interface BoardWait extends TaskAnswer {
  * its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`), its question to
  * another Mate that goes once a person sends it, its question about a repository's GitHub that only
  * an Owner or Admin may answer (`repo`), a task
- * somebody put for it on the Board, which HQ asks its owner to take (`take`), a schedule it
- * proposes, or its key Zerops refuses, which a hand-over makes anew (`mate-key`).
+ * somebody put for it on the Board, which HQ asks its owner to take (`take`), a schedule or a
+ * change it proposes on a card, or its key Zerops refuses, which a hand-over makes anew (`mate-key`).
  */
 export type WaitingKind =
   | "plan"
@@ -59,6 +63,7 @@ export type WaitingKind =
   | "send"
   | "repo"
   | "schedule"
+  | "proposal"
   | "mate-key";
 
 /**
@@ -69,6 +74,8 @@ export interface WaitingGiven {
   readonly appId: string;
   readonly taskId: string;
   readonly title: string;
+  /** The mark of the words shown, which its Take names. */
+  readonly wordsMark?: string | undefined;
   /** Who put it; absent where the member list does not hold them. */
   readonly by?: NeedsYouPerson | undefined;
   /** The Mate is stopped: the task taken into it waits until it starts. */
@@ -90,7 +97,7 @@ export interface WaitingChange {
   readonly need?: HqWorkAsk["kind"] | undefined;
   /** Who asked the person for it by name, as the author of a change asks one merger. */
   readonly askedBy?: NeedsYouPerson | undefined;
-  /** When they asked: what Not now answers. */
+  readonly decline?: HqWorkAsk["decline"];
   readonly askedAt?: string | undefined;
   /** Its ask would wake its Mate, which needs the person's sign-in first: they Sign in. */
   readonly signIn?: true | undefined;
@@ -150,8 +157,17 @@ export interface WaitingMate {
   readonly held?: WaitingMate["repo"];
   /** The schedule a `schedule` wait proposes: its name, and when it would run where that is read. */
   readonly schedule?: { readonly name: string; readonly rule?: HqWaitRule | undefined } | undefined;
+  /** The change a `proposal` wait asks about: its card's proposal, and what it would do in HQ's words. */
+  readonly proposal?: { readonly id: string; readonly title: string } | undefined;
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
-  readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
+  readonly boardTask?:
+    | {
+        readonly appId: string;
+        readonly taskId: string;
+        /** The take its ask was listed for; absent from an older HQ. */
+        readonly basis?: string;
+      }
+    | undefined;
 }
 
 /** A release that the viewer needs to check. */
@@ -293,11 +309,8 @@ export interface WaitingTask {
   readonly url: string | null;
   /** When it last asked (`HqNavigationMateTask.askedAt`): a new question is a new revision. */
   readonly askedAt?: string | undefined;
-  /**
-   * The viewer put it on the Board from a chat: they answer it on their own card there (or on the
-   * Board), not in the pool Mate's conversation.
-   */
-  readonly put?: true | undefined;
+  /** The application whose Board it is on, where its sheet opens and it is answered. */
+  readonly appId: string;
 }
 
 /** `since`: when it began asking, where that is known (HQ's ask, a Mate's question). */
