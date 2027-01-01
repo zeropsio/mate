@@ -61,6 +61,7 @@ import ChatMarkdown, {
   MarkdownPictureSizesContext,
   WordsOfAnotherMateContext,
 } from "../ChatMarkdown";
+import { AgentCardFence } from "../ask/AgentCardFence";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/timelineRows/row";
 import { TimelineRowCtx } from "../chat/timelineContext";
@@ -386,6 +387,7 @@ function PeerMessageRow({
               cwd={markdownCwd}
               skills={skills}
               text={text}
+              AgentCard={AgentCardFence}
               threadRef={threadRef}
               variant="answer"
             />
@@ -431,6 +433,7 @@ function AssistantMessageRow({
             cwd={markdownCwd}
             skills={skills}
             text={text}
+            AgentCard={AgentCardFence}
             threadRef={threadRef}
             variant="answer"
           />
@@ -625,6 +628,7 @@ export function PanelMessageRow({
           cwd={ctx.markdownCwd}
           skills={ctx.skills}
           text={row.text}
+          AgentCard={AgentCardFence}
           threadRef={ctx.threadRef ?? undefined}
           variant="answer"
         />

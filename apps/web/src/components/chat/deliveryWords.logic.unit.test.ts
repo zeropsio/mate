@@ -38,6 +38,27 @@ it("CS-DELIVERY-WHY: A message sent while the Mate worked says under it where it
       "Ellis judged it a separate task and runs it after the current one.",
     ],
     [{ kind: "queued", by: "person" }, "Queued", "Ellis starts it as soon as it can."],
+    // No Send again beside it (another composer has the words, or archived): none is advised.
+    [
+      { kind: "refused", again: false },
+      "Not delivered to Ellis",
+      "Ellis did not get this message.",
+    ],
+    [
+      { kind: "unknown", again: false },
+      "May not have reached Ellis",
+      "Sending it broke off, so Ellis may or may not have it.",
+    ],
+    [
+      { kind: "stopped", mine: true, waits: true, again: false },
+      "Not read: you stopped Ellis",
+      "You stopped Ellis before it read this message, so Ellis never got it, and nothing runs after a Stop by itself.",
+    ],
+    [
+      { kind: "refused", again: true },
+      "Not delivered to Ellis",
+      "Ellis did not get this message. Send it again if you still want it.",
+    ],
   ];
   for (const [delivery, line, why] of rows)
     expect(deliveryWords(delivery, "Ellis", time), JSON.stringify(delivery)).toEqual({ line, why });

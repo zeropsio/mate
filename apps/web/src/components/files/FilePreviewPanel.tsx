@@ -548,6 +548,7 @@ function RenderedMarkdownSurface({
       <ChatMarkdown
         text={contents}
         cwd={codeFolder}
+        AgentCard={null}
         threadRef={threadRef}
         className="mx-auto max-w-4xl px-6 py-5"
         onTaskListChange={

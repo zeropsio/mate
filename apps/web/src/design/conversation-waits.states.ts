@@ -18,6 +18,13 @@ export default {
     { id: "refused", label: "A message the agent refused", group: "Not delivered" },
     { id: "unknown", label: "A message whose sending broke off", group: "Not delivered" },
     {
+      id: "refused-list-unread",
+      label: "Refused, before the page knows who has its words",
+      group: "Not delivered",
+    },
+    { id: "refused-archived", label: "Refused, in an archived chat", group: "Not delivered" },
+    { id: "stopped-archived", label: "Unread at a Stop, in an archived chat", group: "Stopped" },
+    {
       id: "never-arrived",
       label: "A message that never arrived, to send again",
       group: "Not delivered",

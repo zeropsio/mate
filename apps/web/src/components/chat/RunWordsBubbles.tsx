@@ -7,6 +7,7 @@ import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
 import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
+import { AgentCardFence } from "../ask/AgentCardFence";
 import { ChangeChipMomentContext } from "../zerops/changeChipMoment";
 import { MateAnswerFrame } from "../zerops/MateMessageRow";
 import { shouldPreserveAssistantLineBreaks } from "./timelineRows/words.logic";
@@ -42,6 +43,7 @@ function NoteWords({ message }: { readonly message: ChatMessage }) {
           onRunShellCommand={ctx.onRunShellCommand}
           skills={ctx.skills}
           text={noteText(message.text, Boolean(message.streaming))}
+          AgentCard={AgentCardFence}
           threadRef={ctx.threadRef ?? undefined}
         />
       </MarkdownPictureSizesContext>
@@ -76,6 +78,7 @@ function ThoughtParagraphs({ messages }: { readonly messages: ReadonlyArray<Chat
           isStreaming={paragraph.streaming}
           skills={ctx.skills}
           text={paragraph.text}
+          AgentCard={AgentCardFence}
           threadRef={ctx.threadRef ?? undefined}
         />
       ))}

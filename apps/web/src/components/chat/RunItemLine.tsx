@@ -25,7 +25,7 @@ import { CrewSeamActivity, CrewToldLine, CrewToldMark } from "../zerops/crew/Cre
 import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
-import { SendAgain } from "./SendAgain";
+import { useSendAgain } from "./SendAgain";
 import { mayTakeBack } from "./timelineRows/words.logic";
 import type { ChatMessage } from "../../types";
 import { MateFace } from "../zerops/primitives";
@@ -73,21 +73,23 @@ function ReadYourMessage({
 }) {
   const { asker, speaker, timestampFormat } = use(TimelineRowCtx);
   const author = useRecordedPerson(message?.by ?? null);
+  const sendAgain = useSendAgain(
+    message,
+    message !== undefined && mayTakeBack({ recorded: message.by !== undefined, author }),
+  );
   // Under a message sent into the run, its delivery in words (R3): held by the running step, read
   // when the model took it, or only sent where nobody told; one moved to a task of its own says so.
   if (into !== undefined) {
-    const words = deliveryWords(moved === true ? { kind: "moved" } : into, speaker.name, (at) =>
-      formatDayAwareTimestamp(at, timestampFormat),
+    const not = moved !== true && (into.kind === "refused" || into.kind === "unknown");
+    const words = deliveryWords(
+      moved === true ? { kind: "moved" } : not ? { ...into, again: sendAgain !== null } : into,
+      speaker.name,
+      (at) => formatDayAwareTimestamp(at, timestampFormat),
     );
-    const again =
-      moved !== true &&
-      (into.kind === "refused" || into.kind === "unknown") &&
-      message !== undefined &&
-      mayTakeBack({ recorded: message.by !== undefined, author });
     return (
       <Text className="flex items-center justify-end gap-3" variant="meta">
         <DeliveryWhy words={words} />
-        {again ? <SendAgain message={message} /> : null}
+        {not ? sendAgain : null}
       </Text>
     );
   }

@@ -10,7 +10,7 @@ import { ChangeToken } from "./zerops/ChangeToken";
 import { namesChangeElsewhere } from "./chat/changeMentions";
 import { useTimelineRowReading } from "./chat/timelineRowReads";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
-import { AgentCardFence } from "./ask/AgentCardFence";
+import type { AgentCardFence } from "./ask/AgentCardFence";
 import { ExpressDesignLinkChip } from "./express/ExpressDesignLinkChip";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -166,10 +166,18 @@ import { noticeDoor } from "~/lib/notices";
 /** A markdown heading's level under its message's author (for the accessibility tree only). */
 export const MESSAGE_HEADING_LEVEL = 3;
 
-interface ChatMarkdownProps {
+/**
+ * The conversation the text stands in, and what draws the cards its Mate wrote there
+ * (`AgentCardFence`; null: a card's fence stays code). Given by the caller: a card holds briefs,
+ * which are markdown themselves.
+ */
+type ChatMarkdownPlace =
+  | { threadRef?: undefined; AgentCard?: undefined }
+  | { threadRef: ScopedThreadRef | undefined; AgentCard: typeof AgentCardFence | null };
+
+type ChatMarkdownProps = ChatMarkdownPlace & {
   text: string;
   cwd: string | undefined;
-  threadRef?: ScopedThreadRef | undefined;
   /** Environment that owns non-thread markdown, such as a pull request panel. */
   environmentId?: EnvironmentId | undefined;
   onTaskListChange?: ((input: { markerOffset: number; checked: boolean }) => void) | undefined;
@@ -198,7 +206,7 @@ interface ChatMarkdownProps {
   linkChangeNumbers?: boolean | undefined;
   /** Opens a picture in the image viewer, the text's other pictures beside it. */
   onOpenImage?: ((preview: ExpandedImagePreview) => void) | undefined;
-}
+};
 
 type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log" | "remark";
 
@@ -2369,6 +2377,7 @@ function useChatMarkdownState({
   text,
   cwd,
   threadRef,
+  AgentCard = null,
   environmentId: explicitEnvironmentId,
   onTaskListChange,
   isStreaming = false,
@@ -2593,8 +2602,10 @@ function useChatMarkdownState({
       skills,
       text,
       threadRef,
+      AgentCard,
     }),
     [
+      AgentCard,
       cwd,
       diffThemeName,
       fileLinkChip,
@@ -3020,6 +3031,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       resolvedTheme,
       text,
       threadRef,
+      AgentCard,
     } = use(ChatMarkdownRendererContext);
     const variant = use(ChatMarkdownVariantContext);
     const codeBlock = extractCodeBlock(children);
@@ -3055,10 +3067,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
       isAgentCard(language) &&
       variant !== "person" &&
       threadRef !== undefined &&
+      AgentCard !== null &&
       onTaskListChange === undefined
     ) {
       return isStreaming ? null : (
-        <AgentCardFence code={codeBlock.code} kind={language} threadRef={threadRef} />
+        <AgentCard code={codeBlock.code} kind={language} threadRef={threadRef} />
       );
     }
     if (language === "mermaid") {

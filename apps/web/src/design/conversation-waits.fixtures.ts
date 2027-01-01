@@ -214,6 +214,21 @@ const brief = [
   0,
 ] as const;
 
+/** Where the page stands on who has an unsent message's words (`sendAgainBy`). */
+const again = (
+  fixture: EvidenceFixture<WaitsProps>,
+  sendAgainFrom: NonNullable<WaitsProps["timeline"]["timeline"]["sendAgainFrom"]>,
+): EvidenceFixture<WaitsProps> => ({
+  ...fixture,
+  props: {
+    ...fixture.props,
+    timeline: {
+      ...fixture.props.timeline,
+      timeline: { ...fixture.props.timeline.timeline, sendAgainFrom },
+    },
+  },
+});
+
 export const waitsStates = {
   starting: waits({
     runs: [...answered, waiting(2, 90, { state: "admitted", admittedAt: s(90) })],
@@ -289,6 +304,29 @@ export const waitsStates = {
   ),
   refused: notDelivered({ state: "refused", why: "the turn had just ended" }),
   unknown: notDelivered({ state: "unknown" }),
+  "refused-list-unread": again(notDelivered({ state: "refused", why: "the turn had just ended" }), {
+    back: [],
+    keeps: undefined,
+    inBox: [],
+  }),
+  "refused-archived": again(notDelivered({ state: "refused", why: "the turn had just ended" }), {
+    back: [],
+    keeps: true,
+    inBox: null,
+  }),
+  "stopped-archived": again(
+    waits({
+      runs: [stoppedBy(me)],
+      items: inOrder(...atWork, [
+        said(1, 3, next, {
+          delivery: { state: "steered", at: s(30), unread: "waits" },
+        } as PersonPatch),
+        30,
+      ]),
+      header: { waits: [] },
+    }),
+    { back: [], keeps: true, inBox: null },
+  ),
   "crew-sends": notDelivered({ state: "refused", crew: true }),
   "sign-in-expired": waits({ runs: [briefRefused], items: inOrder(brief), header: { waits: [] } }),
   "signed-in-again": waits({

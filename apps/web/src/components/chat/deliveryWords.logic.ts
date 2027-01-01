@@ -1,3 +1,4 @@
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { MessageWaitsFor } from "@t3tools/client-runtime/data";
 
 /**
@@ -13,8 +14,11 @@ export type MessageDelivery =
   | { readonly kind: "taken"; readonly at: string }
   /** Steered; no pickup time came: nothing says whether the agent read it. */
   | { readonly kind: "sent" }
-  /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
-  | { readonly kind: "refused" | "unknown"; readonly why?: string }
+  /**
+   * Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason.
+   * `again`: whether a Send again stands beside it.
+   */
+  | { readonly kind: "refused" | "unknown"; readonly why?: string; readonly again?: boolean }
   /** Its agent did not read it, and its crew sends it again: its author has nothing to do. */
   | { readonly kind: "crew" }
   /**
@@ -27,6 +31,7 @@ export type MessageDelivery =
       readonly mine: boolean;
       readonly waits: boolean;
       readonly by?: string;
+      readonly again?: boolean;
     }
   /** The agent moved it behind the run as another task (`queue_after_this`). */
   | { readonly kind: "moved" }
@@ -79,7 +84,7 @@ export function deliveryWords(
         why: [
           `${speaker} did not get this message.`,
           delivery.why,
-          "Send it again if you still want it.",
+          delivery.again === false ? undefined : "Send it again if you still want it.",
         ]
           .filter((part) => part !== undefined)
           .join(" "),
@@ -90,7 +95,7 @@ export function deliveryWords(
         why: [
           `Sending it broke off, so ${speaker} may or may not have it.`,
           delivery.why,
-          "Send it again if the answer does not take it up.",
+          delivery.again === false ? undefined : "Send it again if the answer does not take it up.",
         ]
           .filter((part) => part !== undefined)
           .join(" "),
@@ -114,7 +119,7 @@ export function deliveryWords(
       return {
         line: `Not read: you stopped ${speaker}`,
         why: delivery.waits
-          ? `You stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself. Send it again, or take it back to change it. Sent again, it goes as a new message with what ${speaker} should know now, not what went with it first.`
+          ? `You stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself.${delivery.again === false ? "" : ` Send it again, or take it back to change it. Sent again, it goes as a new message with what ${speaker} should know now, not what went with it first.`}`
           : `You stopped ${speaker} before it read this message, so ${speaker} never got it. You sent more since; it stays here as it was.`,
       };
     case "moved":
@@ -153,8 +158,8 @@ function waitWords(
       const ahead = wait.ahead ?? 0;
       if (ahead < 1) return QUEUED(speaker);
       return {
-        line: `Queued · after ${ahead === 1 ? "1 other message" : `${ahead} other messages`}`,
-        why: `${speaker} takes messages in the order they came, and ${ahead === 1 ? "one waits" : `${ahead} wait`} before this one.`,
+        line: `Queued · after ${countWords(ahead, "other message")}`,
+        why: `${speaker} takes messages in the order they came, and ${oneOrMany(ahead, "one waits", `${ahead} wait`)} before this one.`,
       };
     }
     case "crew":

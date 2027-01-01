@@ -181,6 +181,7 @@ function UserMessageWords(props: UserMessageBodyProps) {
           <ChatMarkdown
             text={content}
             cwd={props.markdownCwd}
+            AgentCard={null}
             threadRef={ctx.threadRef ?? undefined}
             skills={props.skills}
             className="text-message-foreground"
@@ -206,6 +207,7 @@ function UserMessageWords(props: UserMessageBodyProps) {
                 <ChatMarkdown
                   text={segment.text.trim()}
                   cwd={props.markdownCwd}
+                  AgentCard={null}
                   threadRef={ctx.threadRef ?? undefined}
                   skills={props.skills}
                   className="text-message-foreground"
@@ -297,6 +299,7 @@ function UserMessageWords(props: UserMessageBodyProps) {
           key="user-message-terminal-context-inline-text"
           text={props.text}
           cwd={props.markdownCwd}
+          AgentCard={null}
           threadRef={ctx.threadRef ?? undefined}
           skills={props.skills}
           className="text-message-foreground"
@@ -325,6 +328,7 @@ function UserMessageWords(props: UserMessageBodyProps) {
     <ChatMarkdown
       text={props.text}
       cwd={props.markdownCwd}
+      AgentCard={null}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
       className="text-message-foreground"
@@ -359,6 +363,7 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
         <ChatMarkdown
           text={formatReviewCommentFence(fenceLanguage, comment.diff)}
           cwd={ctx.markdownCwd}
+          AgentCard={null}
           threadRef={ctx.threadRef ?? undefined}
           skills={ctx.skills}
           className="text-message-foreground"

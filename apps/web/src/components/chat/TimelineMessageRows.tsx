@@ -22,10 +22,11 @@ import {
 } from "../../session-logic";
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
+import { AgentCardFence } from "../ask/AgentCardFence";
 import { queuedBubbleState } from "../../queuedMessageStore";
 import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
-import { SendAgain } from "./SendAgain";
+import { useSendAgain } from "./SendAgain";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -322,8 +323,13 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       ? () => ctx.onWithdrawHeldMessage?.(row.message.id, heldRunId)
       : null;
   const { notDelivered, stoppedUnread } = row.message;
+  const sendAgain = useSendAgain(row.message, own);
+  // Archived, no composer stands to take its words: Restore comes first.
   const takeBackStopped =
-    own && stoppedUnread?.waits === true && ctx.onTakeBackStopped
+    own &&
+    stoppedUnread?.waits === true &&
+    ctx.onTakeBackStopped &&
+    ctx.sendAgainFrom?.inBox !== null
       ? (again: boolean) =>
           ctx.onTakeBackStopped?.(row.message.id, stoppedUnread.runId, stoppedUnread.itemId, again)
       : null;
@@ -538,11 +544,9 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         <StoppedMessageLine
           why={sayDelivery({
             kind: "stopped",
-            mine:
-              own &&
-              ctx.onTakeBackStopped != null &&
-              (stoppedUnread?.by === undefined || stopper === "you"),
+            mine: own && (stoppedUnread?.by === undefined || stopper === "you"),
             waits: stoppedUnread?.waits === true,
+            again: takeBackStopped !== null,
             // Its author reads whose Stop it was while they may still act on it.
             ...(takeBackStopped !== null && stopper !== null && stopper !== "you"
               ? { by: stopper }
@@ -564,11 +568,10 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               : {
                   kind: notDelivered.state,
                   ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
+                  again: sendAgain !== null,
                 }),
           })}
-          sendAgain={
-            own && notDelivered.state !== "crew" ? <SendAgain message={row.message} /> : null
-          }
+          sendAgain={sendAgain}
           onTakeBack={null}
         />
       ) : null}
@@ -646,6 +649,7 @@ function MateProseWords({
         variant="answer"
         text={words}
         cwd={ctx.markdownCwd}
+        AgentCard={AgentCardFence}
         threadRef={ctx.threadRef ?? undefined}
         isStreaming={streaming}
         lineBreaks={shouldPreserveAssistantLineBreaks(words)}

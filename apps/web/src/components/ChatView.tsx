@@ -6502,9 +6502,7 @@ function ConversationView(props: ChatViewProps) {
                         onWithdrawHeldMessage:
                           !watching && engineConversation ? handed.withdrawHeldMessage : null,
                         onTakeBackStopped:
-                          !watching && engineConversation && composerPlace === null
-                            ? handed.takeBackStopped
-                            : null,
+                          !watching && engineConversation ? handed.takeBackStopped : null,
                         onSendAgain:
                           !watching && admission.canSend && engineConversation
                             ? handed.sendMessageAgain

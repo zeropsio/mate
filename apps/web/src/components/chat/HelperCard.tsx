@@ -27,6 +27,7 @@ import { useHourClock } from "~/hooks/useHourClock";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import ChatMarkdown from "../ChatMarkdown";
+import { AgentCardFence } from "../ask/AgentCardFence";
 import {
   helperCallsLeftOut,
   helperModelWords,
@@ -263,6 +264,7 @@ export function HelperCard({
                 )}
                 cwd={undefined}
                 text={report ?? ""}
+                AgentCard={AgentCardFence}
                 threadRef={threadRef}
               />
             ) : null}
