@@ -2,7 +2,6 @@
  * What the project page says of who reaches the project and what it cost, in words.
  */
 import { reachedPeople, type AccessTableView } from "@t3tools/client-runtime/zerops/accessTable";
-import { formatUsd } from "@t3tools/shared/usageFormat";
 
 /**
  * Who reaches the project, as its Who has access heading counts them, and how many of them have
@@ -16,9 +15,4 @@ export function peopleCount(
   const { count, invited, atLeast } = reachedPeople(view);
   const lead = atLeast ? "At least " : "";
   return { count: `${lead}${String(count)}`, invited };
-}
-
-/** A spend figure in words: "at least" leads one that holds tokens HQ has no price for. */
-function spendFigure(usd: number, atLeast: boolean): string {
-  return `${atLeast ? "at least " : ""}${formatUsd(usd)}`;
 }

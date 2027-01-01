@@ -209,7 +209,6 @@ export function putLiveSays(input: {
   readonly lost: string | undefined;
   readonly stopped: boolean;
 }): PlaceSays<PutLiveNotice> {
-  const foot = (words: string) => ({ notice: undefined, foot: { kind: "reason", words } }) as const;
   if (input.sending) return { notice: undefined, foot: NONE };
   if (input.ahead) return { notice: undefined, foot: NONE };
   if (input.findings) return { notice: "findings", foot: NONE };

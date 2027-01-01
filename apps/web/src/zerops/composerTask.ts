@@ -17,7 +17,7 @@
  * Reader's); elsewhere the composer is Chat alone.
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { HqAppTask, HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { briefPictures, briefWithPictures } from "@t3tools/shared/taskPictures";
 
@@ -52,11 +52,13 @@ interface TaskContent {
 
 export function manualTaskResult(
   request: HqPutTaskRequest,
-  made:
-    | (Pick<HqAppTask, "title" | "brief" | "forMate" | "urgent"> & {
-        readonly sentBrief?: string;
-      })
-    | null,
+  made: {
+    readonly title: string;
+    readonly brief?: string | undefined;
+    readonly forMate?: string | null | undefined;
+    readonly urgent?: boolean | undefined;
+    readonly sentBrief?: string;
+  } | null,
   sent: TaskContent,
   current: TaskContent | null,
 ) {
