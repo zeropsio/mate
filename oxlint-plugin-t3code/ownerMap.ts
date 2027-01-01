@@ -2134,6 +2134,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The crew writes a person's message into the conversation itself, minutes later at times.
+    concept: "a person's message on its way to a crewmate",
+    owner: [`${WEB}/components/chat/crewSending.ts`],
+    answer: ["beginCrewSending", "crewSendingOf", "useCrewSending"],
+    derive: [],
+    read: "both senders (`useConversationSend`, `LeftSend`) begin it with `beginCrewSending`; the conversation draws what `useCrewSending` from `components/chat/crewSending.ts` still holds",
+  },
+  {
     // The Crew tab's card and the crews' card under the top bar give a crew a task by one press, and
     // say the same of a crew that has none.
     concept: "a crew with no task, and giving it one",
@@ -3172,7 +3180,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "a built piece's Accept that waits",
     owner: [`${RUNTIME}/crew/builderWork.ts`, `${WEB}/zerops/crew/useCrew.ts`],
-    answer: ["crewAcceptWaits", "useCrewAcceptWaits"],
+    answer: ["crewAcceptWaits", "handedAcceptWaits", "useCrewAcceptWaits"],
     derive: [],
     read: "`crewAcceptWaits` from `@t3tools/client-runtime/zerops/crew/builderWork`: the piece's sheet and its builder's card hold Accept by it, the card through `useCrewAcceptWaits`",
   },

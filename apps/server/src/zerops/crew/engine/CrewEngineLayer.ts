@@ -1841,10 +1841,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 ? mate?.shown
                 : yield* cardPictures(start, starts);
             const id = key?.commandId ?? (yield* commandId("Press"));
-            const release = Effect.forEach([claimed, start == null ? undefined : carried], (files) =>
-              files === undefined
-                ? Effect.void
-                : withFiles(releaseClaimedAttachments(files)).pipe(Effect.ignore),
+            const release = Effect.forEach(
+              [claimed, start == null ? undefined : carried],
+              (files) =>
+                files === undefined
+                  ? Effect.void
+                  : withFiles(releaseClaimedAttachments(files)).pipe(Effect.ignore),
             );
             const placed = yield* placedFrom(
               press,
