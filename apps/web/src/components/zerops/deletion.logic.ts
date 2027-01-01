@@ -365,6 +365,8 @@ export interface DeletionReview {
   /** What each slid row said when it was slid: a row that says something else asks again. */
   readonly slid: Readonly<Record<string, string>>;
   readonly projectName: string;
+  /** What the deletion that stopped was to do, until HQ's first plan says it as choices. */
+  readonly recorded?: DeletionProject["steps"] | undefined;
 }
 
 /** The review the page holds now: the same one, asked again where the project's facts changed. */
@@ -372,6 +374,8 @@ export function deletionReviewFor(
   held: DeletionReview | undefined,
   form: string,
   facts: string,
+  /** The steps of the deletion that stopped, where this form asks for it again. */
+  recorded?: DeletionProject["steps"],
 ): DeletionReview {
   if (held === undefined || held.form !== form)
     return {
@@ -385,6 +389,7 @@ export function deletionReviewFor(
       moved: false,
       slid: {},
       projectName: "",
+      recorded,
     };
   return held.facts === facts ? held : deletionAskedAgain({ ...held, facts });
 }
@@ -403,8 +408,34 @@ export function deletionAskedAgain(held: DeletionReview, moved = false): Deletio
 const CODE_PARTS: ReadonlySet<string> = new Set(["repo", "environment"]);
 
 /**
- * The person's choice of one part. HQ's own fate is said by no choice, and what a project's fate
- * decides (the repositories, the environment records) is chosen anew.
+ * The choices of a deletion that stopped, over what HQ offers now: a project it named goes or is
+ * let go as it was to, and everything it did not name stays.
+ */
+function choicesAgain(
+  plan: HqDeletionPlan,
+  steps: NonNullable<DeletionProject["steps"]>,
+): ReadonlyArray<HqDeletionChoice> {
+  const code = steps.find(({ part }) => part === "code");
+  return plan.parts.flatMap(({ part, id, may }): ReadonlyArray<HqDeletionChoice> => {
+    if (id === undefined) return [];
+    if (CODE_PARTS.has(part)) {
+      const named = part === "repo" ? code?.deleteRepos : code?.deleteEnvironments;
+      const goes = code?.nothingStays === true || named?.includes(id) === true;
+      return goes ? [] : [{ part, id, fate: "stays" }];
+    }
+    const step = steps.find(({ projectId }) => projectId === id);
+    const fate = may.find((each) =>
+      step === undefined
+        ? each === "stays"
+        : each === "let_go" || (each === "goes" && step.part !== "kept_production"),
+    );
+    return fate === undefined || fate === may[0] ? [] : [{ part, id, fate }];
+  });
+}
+
+/**
+ * The person's choice of one part. HQ's own fate is said by no choice. Code they kept stays kept
+ * whatever a project's fate is changed to, and a part chosen again is slid again.
  */
 export function chooseDeletionFate(
   held: DeletionReview,
@@ -416,10 +447,12 @@ export function chooseDeletionFate(
   const kept = held.choices.filter(
     (choice) =>
       !(choice.part === part && choice.id === id) &&
-      (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part)),
+      (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part) || choice.fate === "stays"),
   );
+  const { [`${part}:${id}`]: _slid, ...slid } = held.slid;
   return {
     ...held,
+    slid,
     choices: fate === row.may[0] ? kept : [...kept, { part, id, fate }],
     ask: held.ask + 1,
     own: true,
@@ -435,6 +468,13 @@ export function deletionAnswered(
   plan: HqDeletionPlan,
 ): DeletionReview {
   if (ask !== held.ask) return held;
+  if (held.recorded !== undefined && !isUnread(plan)) {
+    const choices = choicesAgain(plan, held.recorded);
+    const first = { ...held, recorded: undefined };
+    return choices.length === 0
+      ? deletionAnswered(first, ask, plan)
+      : { ...first, plan, choices, answered: ask, ask: ask + 1, own: true };
+  }
   const changed =
     !held.own &&
     held.plan !== undefined &&
@@ -452,7 +492,8 @@ export function deletionAnswered(
 
 /**
  * No plan for question `ask`. Where HQ says a choice is not open any more (`invalid`), the person's
- * last choice is asked alone and then none, so a project that changed never closes the page.
+ * last choice is asked alone and then none, so a project that changed never closes the page; what
+ * they confirmed is asked again, since a choice they made is gone.
  */
 export function deletionUnanswered(
   held: DeletionReview,
@@ -467,7 +508,10 @@ export function deletionUnanswered(
     ...held,
     choices,
     ask: ask + 1,
-    ...(choices.length > 0 ? {} : { own: false, moved: true, slid: {}, projectName: "" }),
+    own: choices.length > 0,
+    moved: true,
+    slid: {},
+    projectName: "",
   };
 }
 
@@ -484,9 +528,10 @@ export function deletionHoldPasses(held: DeletionReview | undefined): boolean {
 export function deletionReadFault(held: DeletionReview): string | null {
   if (held.failure !== null) return held.failure;
   if (held.plan === undefined || held.answered !== held.ask) return null;
-  const { may } = held.plan;
-  return "not" in may && may.not === "unread" ? may.line : null;
+  return isUnread(held.plan) && "line" in held.plan.may ? held.plan.may.line : null;
 }
+
+const isUnread = ({ may }: HqDeletionPlan): boolean => "not" in may && may.not === "unread";
 
 const basisOf = (plan: HqDeletionPlan): string | undefined =>
   "basis" in plan.may ? plan.may.basis : undefined;

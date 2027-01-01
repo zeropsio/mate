@@ -571,6 +571,7 @@ export function ZeropsDeletionPageContainer({
     appId,
     state.kind === "form" ? (formId ?? "first") : undefined,
     JSON.stringify([project, all?.map(({ name, role }) => [name, role]), openChanges]),
+    failedFormId === undefined ? undefined : project?.steps,
   );
   const active = useRef(true);
   const landed = useRef(false);

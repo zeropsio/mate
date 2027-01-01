@@ -9,6 +9,7 @@ import {
   deletionHoldPasses,
   deletionReviewFor,
   deletionUnanswered,
+  type DeletionProject,
   type DeletionReview,
 } from "./deletion.logic";
 
@@ -17,13 +18,19 @@ const HOLD_ASKED_AGAIN_MS = 4_000;
 
 /**
  * The person's review of the deletion, answered by HQ: its plan of exactly their choices, asked
- * again whenever they change one or the project's `facts` do. `form` names the form on the page.
+ * again whenever they change one or the project's `facts` do. `form` names the form on the page,
+ * `recorded` the steps of the deletion that stopped and is asked for again there.
  */
-export function useDeletionReview(appId: string, form: string | undefined, facts: string) {
+export function useDeletionReview(
+  appId: string,
+  form: string | undefined,
+  facts: string,
+  recorded: DeletionProject["steps"],
+) {
   const api = useOfficialHq()?.api;
   const [held, setHeld] = useState<DeletionReview>();
   const review =
-    form === undefined ? undefined : deletionReviewFor(held, `${appId}:${form}`, facts);
+    form === undefined ? undefined : deletionReviewFor(held, `${appId}:${form}`, facts, recorded);
   if (review !== undefined && review !== held) setHeld(review);
   const onReview = (change: (held: DeletionReview) => DeletionReview) =>
     setHeld((now) => (now === undefined ? now : change(now)));

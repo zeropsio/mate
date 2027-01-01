@@ -1009,7 +1009,7 @@ it("MN-PLAN-PLACE: A project that outlives its deletion with only what the perso
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | ...(changed ? { moved: true, slid: {}, projectName: "" } : {}), →
-it("MN-PLAN-MOVED: When the project changes under the review the page keeps the choices, says so and asks for the slide and the name again; an answer to an earlier question changes nothing, a changed row is slid again, and a choice HQ no longer knows never closes the page; breaks: a name typed over one plan starts another", () => {
+it("MN-PLAN-MOVED: When the project changes under the review the page keeps the choices, says so and asks for the slide and the name again; an answer to an earlier question changes nothing, a changed row is slid again, and a choice HQ no longer knows never closes the page nor goes unsaid; breaks: a name typed over one plan starts another", () => {
   const live = { part: "production", id: "Z_LIVE", may: ["stays", "goes"] } as const;
   const chosen = chooseDeletionFate({ ...answered(), projectName: "bakery" }, live, "goes");
   const reviewed = {
@@ -1054,7 +1054,7 @@ it("MN-PLAN-MOVED: When the project changes under the review the page keeps the 
     choices: [{ part: "stage", id: "Z_STAGE", fate: "stays" as const }, ...chosen.choices],
   };
   const last = deletionUnanswered(two, two.ask, invalid);
-  expect([last.choices, last.moved]).toEqual([chosen.choices, false]);
+  expect([last.choices, last.moved, last.slid]).toEqual([chosen.choices, true, {}]);
   const none = deletionUnanswered(last, last.ask, invalid);
   expect([none.choices, none.moved, none.ask]).toEqual([[], true, last.ask + 1]);
   expect(deletionUnanswered(none, none.ask, invalid).failure).toBe("Invalid.");
@@ -1062,6 +1062,57 @@ it("MN-PLAN-MOVED: When the project changes under the review the page keeps the 
     choices: [],
     projectName: "",
   });
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part) || choice.fate === "stays") → (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part))
+it("MN-PLAN-KEPT: A repository the person kept stays kept when they change a project's fate, and a part set to go again is slid again; breaks: code somebody asked to keep is deleted", () => {
+  const web = { part: "repo", id: "web", may: ["goes", "stays"] } as const;
+  const live = { part: "production", id: "Z_LIVE", may: ["stays", "goes"] } as const;
+  const kept = { part: "repo", id: "web", fate: "stays" };
+  const gone = { part: "production", id: "Z_LIVE", fate: "goes" };
+  const slid = { "production:Z_LIVE": "said", "stage:Z_STAGE": "said" };
+  const first = {
+    ...chooseDeletionFate(chooseDeletionFate(answered(), live, "goes"), web, "stays"),
+    slid,
+  };
+  expect(first.choices).toEqual([gone, kept]);
+  const back = chooseDeletionFate(first, live, "stays");
+  expect([back.choices, back.slid]).toEqual([[kept], { "stage:Z_STAGE": "said" }]);
+  expect(chooseDeletionFate(back, live, "goes").choices).toEqual([kept, gone]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (held.recorded !== undefined && !isUnread(plan)) { → if (!isUnread(plan) && false) {
+it("MN-PLAN-AGAIN: A deletion that stopped is reviewed again with what its person chose: a Stage and a repository they kept stay, a Production they chose goes, and HQ is asked about exactly that; breaks: Delete again takes what the first press kept", () => {
+  const steps = [
+    { part: "mate", projectId: "Z_RYE", state: "gone" },
+    { part: "production", projectId: "Z_LIVE", state: "deleting" },
+    { part: "code", deleteRepos: ["api"], state: "pending" },
+  ];
+  const asks = deletionReviewFor(undefined, "bakery:op-1", "facts", steps);
+  const api = { ...PARTS[3]!, id: "api", name: "api" };
+  const read = deletionAnswered(asks, asks.ask, planOf({ parts: [...PARTS, api] }));
+  expect(read.choices).toEqual([
+    { part: "stage", id: "Z_STAGE", fate: "stays" },
+    { part: "production", id: "Z_LIVE", fate: "goes" },
+    { part: "repo", id: "web", fate: "stays" },
+  ]);
+  expect([read.ask, read.answered, read.moved]).toEqual([asks.ask + 1, asks.ask, false]);
+  expect(view({ ...read, projectName: "bakery" }).start).toBeUndefined();
+  const once = deletionAnswered(read, read.ask, planOf({ parts: [...PARTS, api] }));
+  expect([once.choices, once.ask]).toEqual([read.choices, read.ask]);
+
+  const unread = { act: "app_deletion", not: "unread", line: "HQ is still reading." } as const;
+  const waits = deletionAnswered(asks, asks.ask, planOf({ parts: [], may: unread }));
+  expect(deletionAnswered(waits, waits.ask, planOf()).choices).toHaveLength(3);
+
+  const kept = deletionReviewFor(undefined, "bakery:op-2", "facts", [
+    { part: "kept_production", projectId: "Z_LIVE", state: "deleting" },
+  ]);
+  const choices = (may: HqDeletionPart["may"]) =>
+    deletionAnswered(kept, kept.ask, planOf({ parts: partsWith({ Z_LIVE: { may } }) })).choices;
+  const live = (fate: string) => ({ part: "production", id: "Z_LIVE", fate });
+  expect(choices(["stays", "let_go"])).toContainEqual(live("let_go"));
+  expect(choices(["stays", "goes"])).not.toContainEqual(live("goes"));
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | review.answered !== review.ask → false
