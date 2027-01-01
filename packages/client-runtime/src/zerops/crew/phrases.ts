@@ -1283,7 +1283,8 @@ export const CREW_TASK_WORDS = {
   /** Folds the pieces open and closed from the meter. */
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",
-  /** The groups of a crew's pieces under those at work. */
+  /** The groups of a crew's pieces. What goes on now heads them, named only where it is read aloud. */
+  piecesNow: "At work",
   piecesNext: "Next",
   piecesIn: "Done",
   /** What a run its person stopped left begun, on the crew's card, and in its line in the bar's list. */

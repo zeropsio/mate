@@ -2,14 +2,14 @@
  * The rows of a crew at its task, one answer wherever they are drawn: its card in the conversation,
  * the crews' card in the app bar, the work's sheets and the Crew tab.
  *
- * A row is a place. One stands for whoever works now or asks: the piece they are on, or what their
- * seat is at where it is none of the plan's; its lead's only while nobody is at a piece, or where
- * it asks. As many stand as have stood (`stood`), never fewer than the crew's builders could fill,
- * and one more for what is being checked: a row keeps its place for as long as what it says is
- * worth one, a finished piece until whoever starts next takes it, and as a run starts a builder's
- * first piece holds theirs. So no row comes or goes as a piece ends, or as its lead speaks. Under
- * them stand the next pieces nobody is at (`next`), and the rest of the plan is folded (`later`,
- * `over`).
+ * Three groups, and a piece stands in the one that is true of it: what goes on now (`rows`), what comes
+ * (`next`, and `later` behind the fold) and what is over (`over`). A row of the first stands for
+ * whoever works or asks and for what is being checked: the piece they are on, or what their seat is at
+ * where it is none of the plan's. What the crew is at before its plan and after its last piece is one
+ * row, its lead's, for as long as that lasts; while the plan has pieces left the ring on its face says
+ * it works, for its turns are short and a row would come and go with each. The next pieces have the
+ * room the rows leave, so that the two together are as many while the plan has any: a piece that ends
+ * leaves for what is over and the card stays as tall.
  */
 import type { CrewPieceTime } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
 import {
@@ -53,18 +53,15 @@ export const crewRowWaits = ({ asks, piece, works }: CrewRow): boolean =>
 
 export interface CrewBodyRows {
   readonly rows: ReadonlyArray<CrewRow>;
-  /** The pieces that come next, the first of those nobody is at. */
+  /** The pieces that come next, as many as the rows leave room for. */
   readonly next: ReadonlyArray<CrewRow>;
   /** Every open piece after those. */
   readonly later: ReadonlyArray<CrewRow>;
   /** What was finished, then what was not added. */
   readonly over: ReadonlyArray<CrewRow>;
-  /** The rows by id, in their places, as the next answer keeps them (`stood`). */
-  readonly places: ReadonlyArray<string>;
 }
 
-const NO_PLACES: ReadonlyArray<string> = [];
-/** So many of the next pieces stand under the rows; more of them is the plan, a press away. */
+/** So many of the next pieces stand while every builder has a row; more of them is the plan, a press away. */
 const NEXT_SHOWN = 3;
 
 /** What someone of `kind` is at while it is none of the plan's pieces. */
@@ -79,7 +76,7 @@ const notAdded = ({ piece }: CrewRow): boolean => piece?.tone === "off" || piece
 
 /**
  * Where a piece nobody is at stands, past what its marks say: what a planned one waits for, a word for
- * one built or not added; nothing for a finished one, whose check says it.
+ * one built or not added; nothing for a finished one, whose group says it.
  */
 const pieceStands = (piece: CrewRunPiece): string | null =>
   piece.tone === "off"
@@ -90,9 +87,7 @@ const pieceStands = (piece: CrewRunPiece): string | null =>
         ? piece.place
         : piece.words;
 
-export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): CrewBodyRows {
-  // Another plan's places are not this one's.
-  const stood = crew.pieces.some((piece) => kept.includes(piece.id)) ? kept : NO_PLACES;
+export function crewBodyRows(crew: CrewOnCard): CrewBodyRows {
   const faces = crew.seats.flatMap((seat) => seat.faces.map((face) => ({ ...face, seat })));
   const asking = new Set(faces.flatMap((face) => (face.corner === "asks" ? [face.handle] : [])));
   // An ask is one: of everything an asker has begun, the piece it is about, else the first.
@@ -142,176 +137,95 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
   const ended = shelves.over
     .map(pieceRow)
     .toSorted((a, b) => Number(notAdded(a)) - Number(notAdded(b)));
+  const planned = shelves.next.map(pieceRow);
   // A plan that waits for its Accept is read whole, in its colours: it is what its reader agrees to.
-  if (now.length === 0 && shelves.next.length > 0 && shelves.next.every((piece) => piece.proposed))
+  if (now.length === 0 && planned.length > 0 && shelves.next.every((piece) => piece.proposed))
     return {
       rows: [],
-      next: crew.pieces.map((piece) => ({ ...pieceRow(piece), rests: piece.dropped })),
+      next: planned.map((row) => ({ ...row, rests: false })),
       later: [],
-      over: [],
-      places: NO_PLACES,
+      over: ended,
     };
   // At rest nobody is at anything: the whole plan is behind the crew's own line.
   if (!crew.unfolds && crew.progress === null)
     return {
       rows: [],
       next: [],
-      later: [...now, ...shelves.next].map(pieceRow),
+      later: [...now.map(pieceRow), ...planned],
       over: ended,
-      places: NO_PLACES,
     };
 
   const begun = now.map(pieceRow);
-  // What is being checked stands where what waits does: its builder's next piece has the place.
-  const live = begun.filter((row) => !row.rests && !row.checks);
   const told = new Set(begun.flatMap((row) => (row.rests || row.who === null ? [] : [row.who])));
   const lead = faces.find((face) => face.seat.kind === "lead");
-  const built = live.some((row) => row.works);
-  // Whoever works or asks beside the plan, last. Its lead has a row while nobody is at a piece, and
-  // where it asks: beside pieces being worked on, the ring on its face says it works, for a row of
-  // its own would come and go with every word it has for a builder.
+  // Whoever works or asks beside the plan, last; its lead only where it asks.
   const beside = faces
     .filter(
       (face) =>
-        (face.corner === "working" || face.corner === "asks") &&
-        !told.has(face.handle) &&
-        (face !== lead || face.corner === "asks" || !built),
+        (face.corner === "asks" || (face.corner === "working" && face !== lead)) &&
+        !told.has(face.handle),
     )
     .toSorted((a, b) => Number(a === lead) - Number(b === lead))
     .map((face): CrewRow => {
+      const asks = face.corner === "asks";
       const said = crew.doing[face.handle];
-      // Before there is a plan, what the crew is at is its lead's work.
-      const plans = face === lead ? crew.progress : null;
-      const since = plans?.startedAt ?? said?.since;
       return {
         id: `who:${face.handle}`,
-        title:
-          plans?.label ??
-          (face === lead && crew.end?.kind === "meter" && crew.end.last !== undefined
-            ? crew.end.last.word
-            : crewSeatAt(face.seat.kind)),
+        title: crewSeatAt(face.seat.kind),
         piece: null,
         who: face.handle,
-        works: face.corner === "working",
+        works: !asks,
         reviews: false,
         checks: false,
-        asks: face.corner === "asks",
+        asks,
         rests: false,
-        says: face.corner === "asks" ? CREW_WAITING_ON_YOU : (said?.words ?? null),
-        time: since == null ? null : { since },
+        says: asks ? CREW_WAITING_ON_YOU : (said?.words ?? null),
+        time: said?.since == null ? null : { since: said.since },
       };
     });
-  // What the crew is at before its pieces or after them. Its plan and its wrapping up are its lead's,
-  // between two of the lead's turns too; nobody is named while its copies are made.
+  // What the crew is at before its pieces or after them, between two turns too. Its plan and its
+  // wrapping up are its lead's; nobody is named while its copies are made.
   const run = crew.progress;
+  const wraps = crew.end?.kind === "meter" ? crew.end.last?.word : undefined;
+  const step = run === null ? wraps : (run.steps[run.at] ?? run.label);
   const leads =
-    lead !== undefined &&
-    (run?.label === CREW_TASK_WORDS.planning || run?.label === CREW_WRAPPING_UP);
+    run === null || run.label === CREW_TASK_WORDS.planning || run.label === CREW_WRAPPING_UP;
+  const by = leads ? lead : undefined;
+  const since = run?.startedAt;
   const steps: ReadonlyArray<CrewRow> =
-    run === null || beside.length > 0
+    step === undefined || lead?.corner === "asks"
       ? []
       : [
           {
-            id: leads ? `who:${lead.handle}` : "crew",
-            title: run.steps[run.at] ?? run.label,
+            id: "step",
+            title: step,
             piece: null,
-            who: leads ? lead.handle : null,
-            works: crew.pulse,
+            who: by?.handle ?? null,
+            works: crew.pulse || by?.corner === "working",
             reviews: false,
             checks: false,
             asks: false,
             rests: false,
             says: null,
-            time: run.startedAt === undefined ? null : { since: run.startedAt },
+            time: since === undefined ? null : { since },
           },
         ];
-  const busy = [...live, ...beside, ...steps];
+  const rows = [...begun, ...beside, ...steps];
   const builders = crew.seats.find((seat) => seat.kind === "writer")?.faces.length ?? 0;
-  const waiting = begun.filter((row) => !live.includes(row));
-  const room = Math.max(
-    busy.length,
-    Math.min(builders, crew.pieces.length),
-    Math.min(busy.length + waiting.length, builders + 1),
-  );
-  const planned = shelves.next.map(pieceRow);
-  // What was finished, the last first.
-  const added = ended.filter((row) => !notAdded(row)).toReversed();
-  const known = new Map([...busy, ...waiting, ...added, ...planned].map((row) => [row.id, row]));
-  const working = new Set(busy.map(({ id }) => id));
-  const starting = busy.filter(({ id }) => !stood.includes(id));
-  /** The first of those starting that is `who`'s, taken from them. */
-  const starts = (who: string | null | undefined): CrewRow | undefined => {
-    const index = who == null ? -1 : starting.findIndex((row) => row.who === who);
-    return index < 0 ? undefined : starting.splice(index, 1)[0];
-  };
-  // A place is its person's: whoever starts takes the place their own last piece left, and what
-  // nobody is at stays where it stood.
-  const places: Array<{ row: CrewRow | undefined; held: boolean }> = stood.map((id) => {
-    const row = known.get(id);
-    if (row !== undefined && working.has(id)) return { row, held: true };
-    const next = starts(row?.piece?.who ?? row?.who);
-    return next === undefined ? { row, held: false } : { row: next, held: true };
-  });
-  // Whoever else starts takes a place nobody is at: an empty one, else one a finished piece kept,
-  // else one of a piece that waits; a builder's first piece keeps theirs, and the row is new.
-  for (const row of starting) {
-    const free = places.filter((place) => !place.held);
-    const place =
-      free.find((each) => each.row === undefined) ??
-      free.find((each) => each.row?.piece?.done === true) ??
-      free.find((each) => each.row !== undefined && waiting.includes(each.row));
-    if (place === undefined) places.push({ row, held: true });
-    else Object.assign(place, { row, held: true });
-  }
-  const has = new Set(places.flatMap(({ row }) => (row === undefined ? [] : [row.id])));
-  const whose = new Set(places.map(({ row }) => row?.who));
-  /** Puts `row` where a place stands empty, else in a new one where `grows`. */
-  const put = (row: CrewRow, grows: boolean): void => {
-    const empty = places.find((place) => place.row === undefined);
-    if (empty === undefined && !grows) return;
-    if (empty === undefined) places.push({ row, held: false });
-    else empty.row = row;
-    has.add(row.id);
-    whose.add(row.who);
-  };
-  // What is being checked has a place of its own beside its builder's next piece.
-  for (const row of waiting) if (!has.has(row.id)) put(row, places.length < room);
-  // A place left empty, and a card drawn for the first time, is filled by whoever has no row yet:
-  // with the last piece they finished, and as a run starts with the first one they will take.
-  const first = stood.length === 0;
-  for (const row of added)
-    if (!has.has(row.id) && !whose.has(row.who)) put(row, first && room > places.length);
-  for (const row of planned)
-    if (!has.has(row.id) && !whose.has(row.who)) put(row, room > places.length);
-  // Everyone has one: another finished piece fills it, and never makes a standing card taller.
-  for (const row of added) if (!has.has(row.id)) put(row, first && room > places.length);
-  const rows = places.flatMap(({ row }) => (row === undefined ? [] : [row]));
-  const open = [...waiting, ...planned].filter((row) => !has.has(row.id));
-  return {
-    rows,
-    next: open.slice(0, NEXT_SHOWN),
-    later: open.slice(NEXT_SHOWN),
-    over: ended.filter((row) => !has.has(row.id)),
-    places: rows.map((row) => row.id),
-  };
+  const room = Math.max(1, builders + NEXT_SHOWN - rows.length);
+  return { rows, next: planned.slice(0, room), later: planned.slice(room), over: ended };
 }
 
-/**
- * The line that folds the rest of the plan: what is behind it, group by group. Its pieces done are
- * counted as the meter over it counts them, those whose rows still stand included, so the card
- * says one number of them.
- */
+/** The line that folds the rest of the plan: what is behind it, group by group. */
 export function crewFoldWords({
-  rows,
   later,
   over,
-}: Pick<CrewBodyRows, "rows" | "later" | "over">): string | null {
+}: Pick<CrewBodyRows, "later" | "over">): string | null {
   const off = over.filter(notAdded).length;
-  const folded = over.length - off;
-  const stand = rows.filter((row) => row.piece?.done === true && !notAdded(row)).length;
+  const done = over.length - off;
   const words = [
     later.length === 0 ? null : CREW_TASK_WORDS.foldedLater(later.length),
-    folded === 0 ? null : CREW_TASK_WORDS.foldedDone(folded + stand),
+    done === 0 ? null : CREW_TASK_WORDS.foldedDone(done),
     off === 0 ? null : CREW_TASK_WORDS.foldedNotAdded(off),
   ].filter((each) => each !== null);
   return words.length === 0 ? null : words.join(" \u00b7 ");

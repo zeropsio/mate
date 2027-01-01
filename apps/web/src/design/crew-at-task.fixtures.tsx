@@ -199,6 +199,34 @@ export const CHECKS_RUN = runWith(
   }),
   { working: new Set<string>() },
 );
+/** One of two builders is done and has not begun the next, the other's piece is being reviewed. */
+export const ONE_ENDED = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN.filter(({ handle }) => !["theo", "edda", "pax"].includes(handle)),
+    board: {
+      tasks: [
+        made(1, "Grid: every product on one page", "kit", "landed"),
+        made(2, "Pictures: three sizes of each", "mira", "landed"),
+        made(3, "Search: find a product by its name", "kit", "landed"),
+        made(4, "Zoom: a closer look at a picture", "mira", "landed"),
+        made(5, "Badges: sold out and the last few", "kit", "landed"),
+        made(6, "Prices: in the shopper's currency", "mira", "landed"),
+        made(7, "Compare: two products side by side", "kit", "discarded"),
+        made(13, "Product page: every picture opens and closes again", "kit", "review", {
+          reviewing: ["vale"],
+        }),
+        made(8, "Side menu: space between the items, and three repairs", "mira", "landed"),
+        made(9, "Filters: size, colour and price in one row", "kit", "queued"),
+        made(10, "Phone: the grid under a thumb", "kit", "queued"),
+        made(11, "Stock: nobody buys what is already gone", "mira", "queued"),
+        made(12, "Empty pages say what to do next", "mira", "queued"),
+        REVIEW_OF_13,
+      ],
+    },
+  }),
+  { working: new Set(["vale"]), doing: { vale: AT_WORK_DOING.vale } },
+);
 /** Accepted a moment ago: one of the five has begun. */
 export const BEGUN = runWith(
   "working",

@@ -90,9 +90,12 @@ export function CrewSeated({
   onFold,
   faceOpens,
   rows = NO_ROWS,
+  atTask = false,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
+  /** It has pieces under way or to come, between two turns too: whoever is at none of them is grey. */
+  readonly atTask?: boolean;
   /** A crewmate's face (`CrewCardActions.faceOpens`); absent, its faces are not presses. */
   readonly faceOpens?: CrewCardActions["faceOpens"];
   /** Opens and closes the pieces from the meter; `null` where it is only a figure. */
@@ -107,9 +110,9 @@ export function CrewSeated({
       ? { kind: meter.kind, meter: meter.meter }
       : crew.end;
   // A face says here what it says on its row: its ring, the mark of what waits on the reader, or grey
-  // where it is at nothing. With no rows nobody is at anything, and the crew stands in its colours.
+  // where it is at nothing. A crew that is at no task stands in its colours.
   const seats = crewLineUpSeats(crew);
-  const atTask = rows.length > 0 || seats.some(({ state }) => state === "working");
+  const greys = atTask || seats.some(({ state }) => state === "working");
   const waits = new Set(rows.filter(crewRowWaits).map(({ who }) => who));
   const works = new Set(rows.filter((row) => row.works).map(({ who }) => who));
   const people = seats.map((seat) =>
@@ -119,7 +122,7 @@ export function CrewSeated({
         ? { ...seat, state: "working" as const }
         : waits.has(seat.handle)
           ? { ...seat, state: "asks" as const }
-          : atTask
+          : greys
             ? { ...seat, state: "rests" as const }
             : seat,
   );
