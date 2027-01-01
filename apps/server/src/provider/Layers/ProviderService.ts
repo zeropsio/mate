@@ -954,7 +954,18 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
         const routed = yield* resolveRoute({
           threadId: input.threadId,
           operation: "ProviderService.stopSession",
-        });
+        }).pipe(
+          // Its login was removed from the Mate, and its agent ended with it: nothing runs to stop.
+          Effect.catchTags({ ProviderUnsupportedError: () => Effect.succeed(undefined) }),
+        );
+        if (routed === undefined) {
+          const binding = Option.getOrThrow(yield* directory.getBinding(input.threadId));
+          return yield* directory.upsert({
+            ...binding,
+            status: "stopped",
+            runtimePayload: { activeTurnId: null },
+          });
+        }
         metricProvider = routed.adapter.provider;
         yield* Effect.annotateCurrentSpan({
           "provider.operation": "stop-session",
