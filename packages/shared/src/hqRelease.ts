@@ -507,6 +507,8 @@ export const ReleaseServicePlan = Schema.Struct({
   ),
   /** The services it leaves on the version somebody put there by hand. */
   leftByHand: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The running services it stops: releases listed them, and its setup no longer does. */
+  stops: Schema.optionalKey(Schema.Array(Schema.String)),
   readAt: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
@@ -621,6 +623,8 @@ export type CreateReleaseRequest = typeof CreateReleaseRequest.Type;
 export const RollbackPlan = Schema.Struct({
   basis: Schema.optionalKey(Schema.String),
   leftByHand: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The running services it stops: the release it goes back to has none of them. */
+  stops: Schema.optionalKey(Schema.Array(Schema.String)),
   operations: Schema.Array(SettingsOperation),
   containers: Schema.Array(ServiceContainers),
 });

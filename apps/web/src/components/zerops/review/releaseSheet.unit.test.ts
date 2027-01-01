@@ -13,6 +13,7 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
   ReleaseServicePlan,
+  RollbackPlan,
   type HqGitReleasePreflight,
   type ReleaseRollout,
 } from "@t3tools/shared/hqRelease";
@@ -40,6 +41,7 @@ import { ReleaseEffectsSaid } from "./ReleaseEffects";
 import { ReleaseReviewView, RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 const decodePlan = Schema.decodeUnknownSync(ReleaseServicePlan);
+const decodeRollback = Schema.decodeUnknownSync(RollbackPlan);
 
 /** What a reviewed plan's sheet says before its press. */
 const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan }).lines;
@@ -154,6 +156,30 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
   const leaves = rollback.indexOf("Roll back leaves api on the version put there by hand.");
   expect(leaves).toBeGreaterThan(-1);
   expect(leaves).toBeLessThan(rollback.indexOf("slide to roll back to"));
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | const stops = tag === undefined ? [] : (plan?.stops ?? []); → const stops: string[] = [];
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | const stops = (plan?.stops ?? []).map((service) => ({ → const stops = [].map((service) => ({
+it("RV-STOPS: Before the slide a release and a roll back name each running service they stop; breaks: a person rolls back and loses a running service nobody named", () => {
+  const plan = decodePlan({
+    hash: "b".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [],
+    tags: [],
+    stops: ["cache", "worker"],
+  });
+  const release = renderToStaticMarkup(
+    createElement(ReleaseEffectsSaid, { effects: releaseEffectsSaid({ plan, tag: "v1.0.0" }) }),
+  );
+  expect(release).toContain("This release stops cache.");
+  expect(release).toContain("This release stops worker.");
+  const rollback = rollbackMarkup({
+    state: "known",
+    plan: decodeRollback({ basis: "rb1.x", operations: [], containers: [], stops: ["cache"] }),
+  });
+  const stops = rollback.indexOf("Roll back stops cache.");
+  expect(stops).toBeGreaterThan(-1);
+  expect(stops).toBeLessThan(rollback.indexOf("slide to roll back to"));
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)) → entries

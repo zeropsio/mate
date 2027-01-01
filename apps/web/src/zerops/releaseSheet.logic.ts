@@ -125,7 +125,7 @@ type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 /** What HQ's plan of a release or a rollback says it does to Production, as far as a sheet says it. */
 type EffectsPlan = Pick<
   ReleaseSheetServicePlan,
-  "operations" | "containers" | "notCarried" | "byHand" | "leftByHand"
+  "operations" | "containers" | "notCarried" | "byHand" | "leftByHand" | "stops"
 > & {
   readonly vault?: Pick<ReleaseSheetServicePlan["vault"], "state" | "buildMisses">;
 };
@@ -390,7 +390,12 @@ export function releaseEffectsSaid(
   const tag = "tag" in input ? input.tag : undefined;
   const replacements = tag === undefined ? [] : (plan?.byHand ?? []);
   const left = tag === undefined ? [] : (plan?.leftByHand ?? []);
+  const stops = tag === undefined ? [] : (plan?.stops ?? []);
   const lines = [
+    ...stops.map((service) => ({
+      key: `stops-${service}`,
+      words: `This release stops ${service}.`,
+    })),
     ...replacements.map(({ service, serviceId }) => ({
       key: `replace-${serviceId}`,
       words: `${service} runs a version put there by hand. This release replaces it with ${tag}.`,
@@ -475,13 +480,17 @@ export function rollbackLeaves(
 export function rollbackEffectsSaid(read: RollbackPlanRead, entries?: ReadonlyArray<ReleaseEntry>) {
   const plan = read.state === "known" ? read.plan : undefined;
   const effects = releaseEffectsSaid({ plan });
+  const stops = (plan?.stops ?? []).map((service) => ({
+    key: `stops-${service}`,
+    words: `Roll back stops ${service}.`,
+  }));
   const kept = (plan?.leftByHand ?? []).map((service) => ({
     key: `kept-${service}`,
     words: `Roll back leaves ${service} on the version put there by hand.`,
   }));
   return {
     ...effects,
-    lines: [...effects.lines, ...kept],
+    lines: [...stops, ...effects.lines, ...kept],
     entries: entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)),
     plan,
     held: plan?.basis === undefined,
