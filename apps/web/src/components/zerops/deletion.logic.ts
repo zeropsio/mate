@@ -428,6 +428,9 @@ export function deletionAskedAgain(held: DeletionReview, moved = false): Deletio
 
 const CODE_PARTS: ReadonlySet<string> = new Set(["repo", "environment"]);
 
+const chosen = (choices: ReadonlyArray<HqDeletionChoice>, { part, id }: HqDeletionChoice) =>
+  choices.some((choice) => choice.part === part && choice.id === id);
+
 /**
  * The choices of a deletion that stopped, over what HQ offers now: a project it named goes or is
  * let go as it was to, and everything it did not name stays.
@@ -438,8 +441,7 @@ function choicesAgain(plan: HqDeletionPlan, steps: RecordedSteps): ReadonlyArray
     if (id === undefined) return [];
     if (CODE_PARTS.has(part)) {
       const named = part === "repo" ? code?.deleteRepos : code?.deleteEnvironments;
-      const goes = code?.nothingStays === true || named?.includes(id) === true;
-      return goes ? [] : [{ part, id, fate: "stays" }];
+      return named?.includes(id) === true ? [] : [{ part, id, fate: "stays" }];
     }
     const step = steps.find(({ projectId }) => projectId === id);
     const fate = may.find((each) =>
@@ -490,7 +492,10 @@ export function deletionAnswered(
   if (ask !== held.ask) return held;
   // A plan HQ stopped short (unread, or a missing right) names no code yet: all of it would go.
   if (held.recorded !== undefined && plan.parts.some(({ part }) => part === "setup")) {
-    const choices = choicesAgain(plan, held.recorded);
+    const choices = [
+      ...choicesAgain(plan, held.recorded).filter((choice) => !chosen(held.choices, choice)),
+      ...held.choices,
+    ];
     const first = { ...held, recorded: undefined };
     return choices.length === 0
       ? deletionAnswered(first, ask, plan)
@@ -498,9 +503,15 @@ export function deletionAnswered(
   }
   if (held.refused !== undefined && plan.parts.some(({ part }) => part === "setup")) {
     const again = held.refused.filter(
-      ({ part, id, fate }) =>
-        !held.choices.some((choice) => choice.part === part && choice.id === id) &&
-        plan.parts.some((row) => row.part === part && row.id === id && row.may.includes(fate)),
+      (choice) =>
+        !chosen(held.choices, choice) &&
+        plan.parts.some(
+          ({ part, id, may }) =>
+            part === choice.part &&
+            id === choice.id &&
+            // Code a project's stay keeps has no fate to choose, and HQ takes the person's "stays".
+            (may.includes(choice.fate) || (CODE_PARTS.has(part) && choice.fate === "stays")),
+        ),
     );
     if (again.length > 0) {
       const choices = [...again, ...held.choices];
