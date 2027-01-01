@@ -1,5 +1,5 @@
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
-import { createElement, useState } from "react";
+import { createElement, useMemo, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -75,4 +75,33 @@ it("RV-PRESS-NOTE: A confirmed release says what HQ noted of it, also where it h
   const note = "worker could not be stopped: Zerops refused";
   expect(readOf([], { note })?.note).toBe(note);
   expect(readOf([job("v0.1.4", "live")], { note })?.note).toBe(note);
+});
+
+// witness: apps/web/src/zerops/useReleaseSheet.ts | standing ?? (known?.ref === ref ? known?.id : undefined) → standing
+it("RV-PRESS-LATER: A window left open keeps what HQ noted of its release once the next one goes out; breaks: the note disappears from under its reader", () => {
+  const note = "worker could not be stopped: Zerops refused";
+  const at = (release: { id: string; tag: string }) => ({
+    "app-1": {
+      environments: [{ name: "production", jobs: [], release }],
+      rollouts: [{ id: "42", planned: true, note }],
+    },
+  });
+  const press = {
+    kind: "done" as const,
+    deploys: undefined,
+    rollout: { appId: "app-1", cause: "release", ref: "v0.1.4" } as const,
+  };
+  let read: ReturnType<typeof useReleaseDeployAnswer> | undefined;
+  const Sheet = () => {
+    const [later, setLater] = useState(false);
+    held.environments = useMemo(
+      () => at(later ? { id: "43", tag: "v0.1.5" } : { id: "42", tag: "v0.1.4" }),
+      [later],
+    );
+    read = useReleaseDeployAnswer(press);
+    if (!later) setLater(true);
+    return null;
+  };
+  renderToStaticMarkup(createElement(Sheet));
+  expect(read?.note).toBe(note);
 });

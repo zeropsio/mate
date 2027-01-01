@@ -462,11 +462,16 @@ function answeredDeploys(press: ReviewPress) {
 function useAnswerByEvent(rollout: AppDeployRollout | undefined): HqDeployAnswer | undefined {
   const environments = useAppsEnvironments(useEveryAppId());
   const ref = rollout?.ref;
-  const id =
+  const [known, setKnown] = useState<{ readonly ref: string; readonly id: string }>();
+  const standing =
     rollout === undefined
       ? undefined
       : environments[rollout.appId]?.environments?.find(({ release }) => release?.tag === ref)
           ?.release?.id;
+  // The environment names its newest release alone, and this press stays its own release.
+  const id = standing ?? (known?.ref === ref ? known?.id : undefined);
+  if (ref !== undefined && id != null && (known?.ref !== ref || known.id !== id))
+    setKnown({ ref, id });
   return useMemo(
     () =>
       ref === undefined
