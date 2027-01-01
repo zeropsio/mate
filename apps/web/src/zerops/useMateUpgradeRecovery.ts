@@ -10,8 +10,8 @@
  * This door uses the verified platform inventory, so it also works before a Mate connection.
  */
 import {
-  mateOutsideHq,
   mateRestartIntent,
+  mateRestartsAtZerops,
   mateUpgradeRecovery,
   type MateUpgradeRecovery,
 } from "@t3tools/client-runtime/data";
@@ -142,8 +142,12 @@ export function useMateUpgradeRecovery(
         orgId,
         projectId: candidate.project.id,
         serviceId: candidate.service.id,
-        outsideHq: registry.get(
-          data.project(mateOutsideHq, { orgId, projectId: candidate.project.id }),
+        atZerops: registry.get(
+          data.project(mateRestartsAtZerops, {
+            orgId,
+            projectId: candidate.project.id,
+            serviceId: candidate.service.id,
+          }),
         ),
         id,
       });

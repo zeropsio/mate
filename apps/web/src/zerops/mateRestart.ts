@@ -1,6 +1,6 @@
 /**
  * Restarting a Mate's container, whatever state it is in (`mateRestartIntent`): HQ's restart, whose
- * operation every device reads from navigation, or for a container HQ holds no Mate for Zerops' own.
+ * operation every device reads from navigation, or Zerops' own where HQ cannot carry it.
  * Its container is then intended to come up as a restart's is (`intendContainer`).
  */
 import { containerFailed } from "@t3tools/client-runtime/data";

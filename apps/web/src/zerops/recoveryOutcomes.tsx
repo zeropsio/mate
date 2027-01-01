@@ -5,8 +5,8 @@ import {
   presentOutcomes,
   recoveryOutcome,
   recoveryPreparationFailure,
-  mateOutsideHq,
   mateRestartIntent,
+  mateRestartsAtZerops,
   type RecoveryOutcome,
 } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
@@ -138,8 +138,12 @@ export function useRecoveryCommand(origin: RecoveryOrigin) {
             orgId,
             projectId: target.projectId,
             serviceId: target.serviceId,
-            outsideHq: registry.get(
-              account.data.project(mateOutsideHq, { orgId, projectId: target.projectId }),
+            atZerops: registry.get(
+              account.data.project(mateRestartsAtZerops, {
+                orgId,
+                projectId: target.projectId,
+                serviceId: target.serviceId,
+              }),
             ),
             id: requestId,
           })

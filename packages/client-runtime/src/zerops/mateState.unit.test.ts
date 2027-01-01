@@ -250,7 +250,7 @@ it("ZV159: Start, Stop and Restart are offered only to a viewer who may operate 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (project.hq === undefined) return undefined; → return undefined;
-it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is away, keeps its Start, Restart and Stop drawn and held, the outage with its reason, and a finished one or a project outside HQ holds none; breaks: a second window restarts a Mate mid-restart, or the verbs vanish while HQ is down", () => {
+it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is away, keeps its Start, Restart and Stop drawn and held, the outage with its reason and a running computer's Restart still pressable, and a finished one or a project outside HQ holds none; breaks: a second window restarts a Mate mid-restart, or a hanging Mate cannot be restarted while HQ is down", () => {
   const at = "2026-12-31T10:00:00Z";
   const failure = { step: "restart", code: "stopped", at, origin: "hq" };
   const under = (kind: string, more: object = {}): ZeropsCandidate => ({
@@ -293,10 +293,15 @@ it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is a
     held: {},
     verbs: { restart: false, stop: false },
   });
+  // Zerops holds the computer and restarts one that runs; a failed one needs HQ's stop and start.
   expect(mateState(facts({ hqAway: "HQ is away." }))).toMatchObject({
-    held: { why: "HQ is away." },
+    held: { why: "HQ is away.", restarts: true },
     verbs: { restart: true, stop: true },
   });
+  const failed = { ...RUNNING, service: { ...RUNNING.service!, status: "ACTION_FAILED" } };
+  expect(
+    mateState(facts({ candidate: failed as ZeropsCandidate, hqAway: "HQ is away." })).held,
+  ).toEqual({ why: "HQ is away." });
   expect(mateState(facts({ hqAway: null })).held).toBeUndefined();
   const { hq: _placed, ...outside } = RUNNING.project;
   expect(

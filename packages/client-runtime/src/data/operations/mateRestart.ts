@@ -3,12 +3,12 @@
  * its row in the process family reflects it, and its terminal status ends it. The platform refuses
  * to restart a service that has failed (`serviceStackIsFailed`, measured on three Mates after a
  * platform outage, 2026-10-01). A Mate HQ holds is restarted by HQ (the account's
- * `start-mate-restart`), which every window sees and which stops and starts a failed one.
+ * `start-mate-restart`), which every window sees and which stops and starts a failed one; here only
+ * while HQ is away.
  *
  * @module data/operations/mateRestart
  */
 import { platformWord } from "../../zerops/platformStatus.ts";
-import { platformTone, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { OperationIntent } from "../model.ts";
 import type { OperationKind } from "./kind.ts";
 import {
@@ -31,24 +31,19 @@ declare module "../model.ts" {
   }
 }
 
-/** Whether Zerops says the container failed: such a one is stopped and started, not asked again. */
-export const containerFailed = (status: ServiceStatus | undefined): boolean =>
-  status !== undefined && platformTone(status) === "failed";
-
 /**
  * The one intent that restarts a Mate, whichever screen offers it: HQ's restart, under the press's
- * own `id`. Only a container HQ is known to hold no Mate for (`mateOutsideHq`) is restarted at
- * Zerops directly.
+ * own `id`, or Zerops' own where HQ cannot carry it (`mateRestartsAtZerops`).
  */
 export function mateRestartIntent(input: {
   readonly orgId: string;
   readonly projectId: string;
   readonly serviceId: string;
-  readonly outsideHq: boolean;
+  readonly atZerops: boolean;
   readonly id: string;
 }): OperationIntent {
-  const { orgId, projectId, serviceId, outsideHq, id } = input;
-  return outsideHq
+  const { orgId, projectId, serviceId, atZerops, id } = input;
+  return atZerops
     ? { kind: "mate-restart", orgId, projectId, serviceId }
     : { kind: "start-mate-restart", orgId, projectId, id };
 }

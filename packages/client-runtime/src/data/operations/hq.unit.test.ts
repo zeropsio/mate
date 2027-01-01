@@ -13,7 +13,7 @@ import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
-import { mateOutsideHq } from "../projections/mateRestart.ts";
+import { mateRestartsAtZerops } from "../projections/mateRestart.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
 import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
@@ -237,9 +237,10 @@ it.effect(
         orgId: ORG,
         projectId: "mate-1",
         serviceId: "s",
-        outsideHq: mateOutsideHq.derive(readsOfState(store.state()), {
+        atZerops: mateRestartsAtZerops.derive(readsOfState(store.state()), {
           orgId: ORG,
           projectId: "mate-1",
+          serviceId: "s",
         }),
         id: "ours",
       });

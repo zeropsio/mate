@@ -2,13 +2,14 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
-import { containerFailed, mateRestartIntent } from "../data/operations/mateRestart.ts";
+import { mateRestartIntent } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
 import { buildCancelable } from "../data/projections/pipeline.ts";
 import { readPipeline } from "./activity/pipelineReadout.ts";
 import { processStep } from "./operations/phrases.ts";
 import {
+  containerFailed,
   appVersionRunning,
   appVersionStatusOf,
   platformLabel,
@@ -99,7 +100,7 @@ it("ZV-RUNSCASES: Whether a service runs is one table, held to the recorded case
   expect(serviceStands(undefined)).toBe("not known");
 });
 
-// witness: packages/client-runtime/src/data/operations/mateRestart.ts | platformTone(status) === "failed" → platformTone(status) !== "ok"
+// witness: packages/client-runtime/src/zerops/platformStatus.ts | platformTone(status) === "failed" → platformTone(status) !== "ok"
 it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed words with or without the SERVICE_ prefix, is one to bring back, and one in a word this build does not know is not; breaks: opening a Mate in a new status stops and starts it as if it had failed", () => {
   expect(
     ["SERVICE_ACTION_FAILED", "REPAIR_FAILED", "ACTIVE", "STOPPED", "HIBERNATING"].map((word) =>
@@ -109,10 +110,10 @@ it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed wo
   expect(containerFailed(undefined)).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/operations/mateRestart.ts | return outsideHq → return !outsideHq
-it("ZV-RESTARTINTENT: Every screen's restart of a Mate submits HQ's restart under the press's own id, and only one HQ holds no Mate for restarts its service at Zerops; breaks: a restart pressed in one window is invisible in every other", () => {
+// witness: packages/client-runtime/src/data/operations/mateRestart.ts | return atZerops → return !atZerops
+it("ZV-RESTARTINTENT: Every screen's restart of a Mate submits HQ's restart under the press's own id, and only one HQ cannot carry restarts its service at Zerops; breaks: a restart pressed in one window is invisible in every other", () => {
   const press = { orgId: "org", projectId: "project", serviceId: "service", id: "press" };
-  expect([false, true].map((outsideHq) => mateRestartIntent({ ...press, outsideHq }))).toEqual([
+  expect([false, true].map((atZerops) => mateRestartIntent({ ...press, atZerops }))).toEqual([
     { kind: "start-mate-restart", orgId: "org", projectId: "project", id: "press" },
     { kind: "mate-restart", orgId: "org", projectId: "project", serviceId: "service" },
   ]);

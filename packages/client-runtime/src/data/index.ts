@@ -350,7 +350,7 @@ export {
   type MateDeletion,
 } from "./projections/mateDeletion.ts";
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";
-export { mateOutsideHq, mateRestartOf } from "./projections/mateRestart.ts";
+export { mateRestartOf, mateRestartsAtZerops } from "./projections/mateRestart.ts";
 export { hqWritesAway } from "./projections/hqLink.ts";
 export {
   holdsMateDeletion,
@@ -418,7 +418,8 @@ export {
   isChangePress,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
-export { containerFailed, mateRestartIntent } from "./operations/mateRestart.ts";
+export { containerFailed } from "../zerops/platformStatus.ts";
+export { mateRestartIntent } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";
 export {
   REVEAL_NOT_RECORDED,

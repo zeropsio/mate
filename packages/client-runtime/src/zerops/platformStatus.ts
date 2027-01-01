@@ -277,6 +277,10 @@ export function platformTone(status: ServiceStatus): ZeropsServiceTone {
   return bareStatus(status) === "DELETED" ? "off" : TONE[serviceStands(status)];
 }
 
+/** Whether Zerops says the container failed: such a one is stopped and started, not asked again. */
+export const containerFailed = (status: ServiceStatus | undefined): boolean =>
+  status !== undefined && platformTone(status) === "failed";
+
 /** The platform is at work on it: starting, stopping, restarting, creating, deleting or the like. */
 export function platformMoves(status: ServiceStatus | ProjectStatus): boolean {
   return platformTone(status) === "busy";

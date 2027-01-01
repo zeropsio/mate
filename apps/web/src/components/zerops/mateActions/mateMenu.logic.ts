@@ -318,12 +318,14 @@ export function mateMenuOffers(
   const canRetry = operates && mateOperation?.standing.kind === "failed";
   const handingOver = mateHandOverOf(project);
   const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
+  // HQ cannot be asked now: what only HQ carries out waits for it, a Restart Zerops takes does not.
+  const away = state.held?.why;
   const deleteAction: MateMenuAction | undefined = verbs.delete
     ? {
         id: "delete",
         label: deleteMateVerb(row.name),
         variant: "destructive",
-        disabled: busy || holdsMateDeletion(project.hq?.operation),
+        disabled: busy || away !== undefined || holdsMateDeletion(project.hq?.operation),
         intent: { kind: "delete", candidate },
       }
     : undefined;
@@ -332,14 +334,16 @@ export function mateMenuOffers(
     return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
   }
 
-  // One reason stands for the group, on its first entry.
-  const computerVerb = (
-    entry: Pick<MateMenuAction, "id" | "label" | "intent">,
-  ): MateMenuAction => ({
-    ...entry,
-    disabled: busy || state.held !== undefined,
-    ...(entries.length > 0 || state.held?.why === undefined ? {} : { why: state.held.why }),
-  });
+  // One reason stands for the group, on its first held entry.
+  const computerVerb = (entry: Pick<MateMenuAction, "id" | "label" | "intent">): MateMenuAction => {
+    const held = state.held !== undefined && !(entry.id === "restart" && state.held.restarts);
+    const said = entries.some((one) => "why" in one);
+    return {
+      ...entry,
+      disabled: busy || held,
+      ...(!held || away === undefined || said ? {} : { why: away }),
+    };
+  };
   if (
     verbs.start ||
     (canRetry && mateOperation?.kind === "mate_start" && mateStartOwner(candidate) !== null)
@@ -362,7 +366,7 @@ export function mateMenuOffers(
     entries.push({
       id: "rename-agent",
       label: "Rename Mate",
-      disabled: busy || changeRuns,
+      disabled: busy || changeRuns || away !== undefined,
       intent: { kind: "rename", candidate },
     });
   }
@@ -428,7 +432,7 @@ export function mateMenuOffers(
     entries.push({
       id: "move",
       label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
-      disabled: busy || moveRuns || verbs.move === "held",
+      disabled: busy || moveRuns || away !== undefined || verbs.move === "held",
       intent: { kind: "move", candidate },
     });
   }
@@ -436,7 +440,7 @@ export function mateMenuOffers(
     entries.push({
       id: "leave",
       label: "Leave the project",
-      disabled: busy || moveRuns || verbs.leave === "held",
+      disabled: busy || moveRuns || away !== undefined || verbs.leave === "held",
       intent: { kind: "leave", candidate },
     });
   }

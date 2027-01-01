@@ -10,6 +10,8 @@
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
+import { containerFailed } from "../../zerops/platformStatus.ts";
+import { hqWritesAway } from "./hqLink.ts";
 import { hqOperationOf, type HqOperationStanding } from "./hqOperation.ts";
 
 const MATE_RESTART = "mate_restart";
@@ -24,7 +26,7 @@ export function mateRestartOf(project: {
 }
 
 /**
- * Whether HQ is known to hold no Mate for the project, which alone lets a restart go to Zerops past
+ * Whether HQ is known to hold no Mate for the project, so its restart goes to Zerops past
  * HQ. While its placements are unread the answer is no: HQ is asked, and answers for itself.
  */
 export const mateOutsideHq: Projection<
@@ -39,6 +41,28 @@ export const mateOutsideHq: Projection<
     if (!read.members(scope).ids.includes(projectId)) return true;
     const placement = read.fact("placement", projectId);
     return placement.kind === "known" && placement.value.mate == null;
+  },
+  equals: Object.is,
+};
+
+/**
+ * Whether a restart goes to Zerops and not through HQ: HQ holds no Mate for the project, or is away
+ * while the computer stands. A failed one waits for HQ, which stops and starts it.
+ */
+export const mateRestartsAtZerops: Projection<
+  { readonly orgId: string; readonly projectId: string; readonly serviceId: string },
+  boolean
+> = {
+  name: "mateRestartsAtZerops",
+  keyOf: ({ orgId, projectId, serviceId }) => `${orgId}/${projectId}/${serviceId}`,
+  derive: (read, { orgId, projectId, serviceId }) => {
+    if (read.derived(mateOutsideHq, { orgId, projectId })) return true;
+    const service = read.fact("service", serviceId);
+    return (
+      read.derived(hqWritesAway, orgId) !== null &&
+      service.kind === "known" &&
+      !containerFailed(service.value.status)
+    );
   },
   equals: Object.is,
 };

@@ -18,7 +18,7 @@ import {
 } from "../../zerops/environments/index.ts";
 import { hqMateLink } from "./hqMates.ts";
 import { mateRecovery } from "./mateRecovery.ts";
-import { mateOutsideHq } from "./mateRestart.ts";
+import { mateOutsideHq, mateRestartsAtZerops } from "./mateRestart.ts";
 
 const key = { orgId: ORG, projectId: "p", serviceId: "s" };
 
@@ -78,6 +78,41 @@ it("PJ-OUTSIDEHQ: Only a project HQ's whole placement leaves out, or holds as no
     } as never,
   });
   expect(["p", "live", "elsewhere"].map(outside)).toEqual([false, true, true]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateRestart.ts | read.derived(hqWritesAway, orgId) !== null && → false &&
+it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Zerops, and a failed or unread one, or any while HQ answers, by HQ; breaks: a hanging Mate cannot be restarted in an HQ outage, or HQ misses a restart it could have taken", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [],
+      ungrouped: [{ projectId: "p", name: "Rook", kind: "mate", mate: { face: "sky" } }],
+    } as never,
+  });
+  liveZerops({
+    projects: [{ id: "p" }],
+    services: [
+      { id: "runs", projectId: "p", status: "ACTIVE" },
+      { id: "failed", projectId: "p", status: "ACTION_FAILED" },
+    ],
+    running: [],
+  }).forEach(store.dispatch);
+  const atZerops = () =>
+    ["runs", "failed", "unread"].map((serviceId) =>
+      mateRestartsAtZerops.derive(readsOfState(store.state()), {
+        orgId: ORG,
+        projectId: "p",
+        serviceId,
+      }),
+    );
+  expect(atZerops()).toEqual([false, false, false]);
+  store.dispatch({
+    kind: "stream",
+    key: linkKeys.hq(ORG),
+    now: 1_000,
+    event: { kind: "fault", fault: { outcome: "transient", message: "reset" }, jitter: 0 },
+  });
+  expect(atZerops()).toEqual([true, false, false]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key), → null,

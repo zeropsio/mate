@@ -219,23 +219,37 @@ it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a res
   ]);
 });
 
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | entries.length > 0 || state.held?.why === undefined → true
-it("MMO-HQAWAY: While HQ is away a Mate's Restart and Stop stand disabled with the reason said once, on the first; breaks: Restart goes grey with no word why, or says the same twice", () => {
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | !(entry.id === "restart" && state.held.restarts) → true
+it("MMO-HQAWAY: While HQ is away what only HQ carries out stands disabled with the reason said once, on the first held, and a Restart Zerops takes is pressable; breaks: a hanging Mate cannot be restarted in an outage, or a press goes grey with no word why", () => {
   const why = "Mate's servers aren't reachable. Try again shortly.";
-  const { entries } = mateMenuOffers(
-    mate,
-    tags,
-    noDeletion,
-    noBirths,
-    null,
-    { ...viewer, state: { ...viewer.state, held: { why } } },
-    row,
-  );
-  expect(entries.slice(0, 2)).toMatchObject([
-    { id: "restart", disabled: true, why },
-    { id: "stop", disabled: true },
+  const read = (held: { why: string; restarts?: true }) => {
+    const state = { ...viewer.state, held };
+    const offers = mateMenuOffers(
+      mate,
+      tags,
+      noDeletion,
+      noBirths,
+      null,
+      { ...viewer, state },
+      row,
+    );
+    return offers.entries.flatMap((entry) =>
+      "intent" in entry && ["restart", "stop", "rename-agent", "move", "delete"].includes(entry.id)
+        ? [[entry.id, entry.disabled, entry.why]]
+        : [],
+    );
+  };
+  const rest = [
+    ["rename-agent", true, undefined],
+    ["move", true, undefined],
+    ["delete", true, undefined],
+  ];
+  expect(read({ why })).toEqual([["restart", true, why], ["stop", true, undefined], ...rest]);
+  expect(read({ why, restarts: true })).toEqual([
+    ["restart", false, undefined],
+    ["stop", true, why],
+    ...rest,
   ]);
-  expect(entries[1]).not.toHaveProperty("why");
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | !entry.disabled && → true &&

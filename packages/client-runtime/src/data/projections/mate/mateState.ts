@@ -9,6 +9,7 @@
  */
 import {
   bareStatus,
+  containerFailed,
   serviceStands,
   type ProjectStatus,
   type RunWord,
@@ -183,7 +184,7 @@ export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | nu
 }
 
 /** HQ's verbs on a computer stand unpressable while HQ carries one out, or cannot be asked. */
-function heldOf({ candidate: { project }, hqAway }: MateFacts): MateState["held"] {
+function heldOf({ candidate: { project, service }, hqAway }: MateFacts): MateState["held"] {
   if (project.hq === undefined) return undefined;
   const restart = mateRestartOf(project).kind;
   if (
@@ -192,7 +193,10 @@ function heldOf({ candidate: { project }, hqAway }: MateFacts): MateState["held"
     mateProjectChangeOf(project.hq.operation)?.open
   )
     return {};
-  return hqAway == null ? undefined : { why: hqAway };
+  if (hqAway == null) return undefined;
+  return service === undefined || containerFailed(service.status)
+    ? { why: hqAway }
+    : { why: hqAway, restarts: true };
 }
 
 export function mateState(facts: MateFacts): MateState {

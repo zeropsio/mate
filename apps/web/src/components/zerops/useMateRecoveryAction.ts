@@ -76,7 +76,9 @@ export function useMateRecoveryAction(projectId: string | null) {
       ...(verbs.start ? { start: press("start") } : {}),
       ...(verbs.restart ? { restart: press("restart") } : {}),
       // A running stop, start or rename returned above, so a hold without a reason is a restart's.
-      ...(held === undefined ? {} : { held: held.why ?? "Its restart is already under way." }),
+      ...(held === undefined || (held.restarts === true && !verbs.start)
+        ? {}
+        : { held: held.why ?? "Its restart is already under way." }),
     };
   };
   const presses = pressesOf();
