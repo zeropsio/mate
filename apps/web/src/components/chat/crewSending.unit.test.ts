@@ -69,6 +69,8 @@ it("CS-SENDINGWORDLESS: A message that is only a picture stands until the crew's
   const thread = ref("wordless");
   press(thread, "[Picture 1]", []);
   expect(crewSendingOf(thread, [item("m1", "Another device's words")])).toHaveLength(1);
+  // Another message without words, a file alone, is not its copy either.
+  expect(crewSendingOf(thread, [item("m1", "")])).toHaveLength(1);
   expect(crewSendingOf(thread, [item("m1", "[Picture 1]")])).toEqual([]);
 });
 
