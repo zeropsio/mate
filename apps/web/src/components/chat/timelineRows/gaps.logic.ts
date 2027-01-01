@@ -166,8 +166,10 @@ export function rowGap(
   // stands under that turn: in the copy line's room under words, a part's room under anything
   // else, and a line from the step before it. A turn's room on both sides left one grey line
   // adrift between two turns; what opens the next turn keeps its turn's room under it.
+  // A crew's errand follows from nothing above it: a crewmate opens a turn of its own, in its room.
   if (isQuietLine(row)) {
     if (isQuietLine(previous)) return "line";
+    if (row.kind === "crew-errand") return turnAfter(previous);
     return endsInCopyLine(previous) ? "none" : "part";
   }
   // Something that happened outside the turn before it (a change landing, a release, a command,
