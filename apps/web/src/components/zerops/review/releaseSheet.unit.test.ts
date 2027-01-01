@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import * as Schema from "effect/Schema";
 import {
   canonicalEnvironmentRowInputsOf,
@@ -85,6 +85,7 @@ it("RV-STAGEHISTORY: A ready release lists how many changes went on Stage when o
 function rollbackMarkup(
   plan: Parameters<typeof rollbackEffectsSaid>[0],
   untold: string[] = [],
+  outcome: ComponentProps<typeof RollbackReviewView>["outcome"] = { kind: "offered" },
 ): string {
   const empty = { state: "known", rows: [], count: 0, atLeast: false } as const;
   const entries = untold.map((service) => ({ service, commit: "a".repeat(40) }));
@@ -111,7 +112,7 @@ function rollbackMarkup(
     untold: comparison.untold,
     permission: { allowed: true },
     press: { kind: "idle" },
-    outcome: { kind: "offered" },
+    outcome,
     reader: { person: { id: "dana", name: "Dana" }, now: 0, clock: () => "" },
     now: 0,
     onClose: () => {},
@@ -119,6 +120,14 @@ function rollbackMarkup(
   });
   return renderToStaticMarkup(view);
 }
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | props.replaces.kind === "release" && !delivered → props.replaces.kind === "release"
+it("RV-ROLLED-BACK: A roll back names the version Production runs until it went live, and no longer then; breaks: beside Rolled back to v1.0.9 the sheet still says Production runs v1.0.10", () => {
+  const plan = { state: "reading" } as const;
+  expect(rollbackMarkup(plan)).toContain("Production runs v");
+  const live = rollbackMarkup(plan, [], { kind: "released", at: "2026-12-06T16:40:00Z" });
+  expect(live).not.toContain("Production runs v");
+});
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | plan?.byHand ?? [] → plan?.byHand?.slice(0, 1) ?? []
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |       also={<ReleaseEffectsSaid effects={props.effects} />} →

@@ -1066,8 +1066,8 @@ function ReleaseSheet(props: {
       }
       line={
         props.rollback === true ? (
-          // A roll back names what Production runs now; its title, the version it goes back to.
-          props.replaces.kind === "release" ? (
+          // A roll back names what Production runs until it is live; its title, the version it goes back to.
+          props.replaces.kind === "release" && !delivered ? (
             <Text render={<p />} variant="description">
               {RELEASE_CARD_WORDS.runs(props.replaces.tag)}
             </Text>
