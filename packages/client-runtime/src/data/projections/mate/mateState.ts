@@ -26,9 +26,9 @@ import type { MateVisibility } from "../../../zerops/mateAccess.ts";
 import { hasMate, PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 import { readZeropsMembership } from "../../../zerops/groups.ts";
 import { projectPress, type ProjectPress } from "../../../zerops/hq/projectPress.ts";
-import type { HqOperationStanding } from "../hqOperation.ts";
+import { standsOpen } from "../hqOperation.ts";
 import { mateProjectChangeOf } from "../mateProjectChange.ts";
-import { mateRestartOf } from "../mateRestart.ts";
+import { hqHoldsRestart, mateRestartOf } from "../mateRestart.ts";
 import type { HqVerb, MateState, MateStopStanding, MateVerbs } from "./index.ts";
 
 /** Who is looking, as much as their verbs need. */
@@ -185,9 +185,6 @@ export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | nu
   return null;
 }
 
-const isOpen = (standing: HqOperationStanding | undefined): boolean =>
-  standing?.kind === "going" || standing?.kind === "waiting";
-
 /** What only HQ carries out waits while it cannot be asked; a Restart Zerops takes does not. */
 function heldOf({ candidate, hqAway }: MateFacts): MateState["held"] {
   if (candidate.project.hq === undefined || hqAway == null) return undefined;
@@ -197,11 +194,7 @@ function heldOf({ candidate, hqAway }: MateFacts): MateState["held"] {
 /** Whether Zerops itself takes a Mate's Restart, as `mateRestartsAtZerops` sends it. */
 function zeropsRestarts({ project, service }: ZeropsCandidate, away: boolean): boolean {
   if (service === undefined || containerFailed(service.status)) return false;
-  if (
-    isOpen(mateRestartOf(project)) ||
-    isOpen(mateProjectChangeOf(project.hq?.operation)?.standing)
-  )
-    return false;
+  if (hqHoldsRestart(project.hq?.operation)) return false;
   return (
     away ||
     project.hq?.mate?.may?.some(
@@ -283,9 +276,9 @@ export function mateState(facts: MateFacts): MateState {
   const operation = candidate.project.hq?.operation;
   const restart = mateRestartOf(candidate.project);
   const turning =
-    isOpen(restart) ||
+    standsOpen(restart) ||
     (operation?.kind === "mate_stop" &&
-      isOpen(mateProjectChangeOf(operation)?.standing) &&
+      standsOpen(mateProjectChangeOf(operation)?.standing) &&
       power.word !== "stopped");
   return state("verbs", {
     start:

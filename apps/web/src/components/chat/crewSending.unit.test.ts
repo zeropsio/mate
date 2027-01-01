@@ -80,6 +80,7 @@ it("CS-SENDINGONCE: While its answer is lost, the crew's own copy takes the send
     crewSendingOf(thread, drawn).map(({ text }) => text);
   expect(words([item("m1", "Another device's words")])).toEqual(["Fix the footer"]);
   expect(words([item("m1", "Kept words\n\nFix the  footer")])).toEqual([]);
+  expect(words([item("m1", "Fix the footer on mobile")])).toEqual(["Fix the footer"]);
   const why = "Fix the footer";
   const card = { taskId: null, number: null, title: "Footer", why, doneWhen: null, links: [] };
   expect(words([item("m1", "", { crewCard: { kind: "message", ...card } })])).toEqual([]);

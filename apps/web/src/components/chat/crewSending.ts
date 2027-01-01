@@ -98,6 +98,14 @@ const spaced = (text: string) => text.replace(/\s+/gu, " ").trim();
 /** Its words alone: a picture's label is numbered again where its message is joined with another. */
 const plain = (text: string) => spaced(withoutAttachmentLabels(text));
 
+/** Each paragraph on its own line: the crew joins kept messages by an empty line, so words that stand inside another sentence are not this message. */
+const paragraphs = (text: string, read: (part: string) => string) =>
+  `\n${text
+    .split(/\n\s*\n/u)
+    .map(read)
+    .filter(Boolean)
+    .join("\n")}\n`;
+
 /**
  * Whether the conversation draws it: its own words, after what stood there at the press, alone, in
  * a task's card or joined with others the crew kept. Nothing else ends it, since the crew can write
@@ -106,13 +114,13 @@ const plain = (text: string) => spaced(withoutAttachmentLabels(text));
 function isDrawn({ message, before }: CrewSending, drawn: ReadonlyArray<Drawn>): boolean {
   // A message of pictures alone has no words: its labels stand for it.
   const read = plain(message.text) === "" ? spaced : plain;
-  const words = read(message.text);
+  const words = paragraphs(message.text, read);
   const last = drawn.findLastIndex(({ id }) => before.has(id));
   return drawn
     .slice(last + 1)
     .some(
       ({ role, text, crewCard }) =>
-        role === "user" && read(`${text}\n${crewCard?.why ?? ""}`).includes(words),
+        role === "user" && paragraphs(`${text}\n\n${crewCard?.why ?? ""}`, read).includes(words),
     );
 }
 

@@ -81,15 +81,19 @@ it("PJ-OUTSIDEHQ: Only a project HQ's whole placement leaves out, or holds as no
 });
 
 // witness: packages/client-runtime/src/data/projections/mateRestart.ts | read.derived(hqWritesAway, orgId) !== null || → false ||
-it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Zerops, and a failed or unread one, or any while HQ answers, by HQ; breaks: a hanging Mate cannot be restarted in an HQ outage, or HQ misses a restart it could have taken", () => {
+it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Zerops, and a failed or unread one, or any while HQ answers or still restarts it, by HQ; breaks: a hanging Mate cannot be restarted in an HQ outage, or is restarted twice over HQ's own restart", () => {
   const store = makeAccountStore(AtomRegistry.make());
-  seedHqNavigation(store, ORG, {
-    structure: {
-      apps: [],
-      ungrouped: [{ projectId: "p", name: "Rook", kind: "mate", mate: { face: "sky" } }],
-    } as never,
-    served: { p: { serviceId: "runs" } },
-  });
+  const seed = (operation?: object) =>
+    seedHqNavigation(store, ORG, {
+      structure: {
+        apps: [],
+        ungrouped: [
+          { projectId: "p", name: "Rook", kind: "mate", mate: { face: "sky" }, operation },
+        ],
+      } as never,
+      served: { p: { serviceId: "runs" } },
+    });
+  seed();
   liveZerops({
     projects: [{ id: "p" }],
     services: [
@@ -106,14 +110,22 @@ it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Z
         serviceId,
       }),
     );
+  const lost = () =>
+    store.dispatch({
+      kind: "stream",
+      key: linkKeys.hq(ORG),
+      now: 1_000,
+      event: { kind: "fault", fault: { outcome: "transient", message: "reset" }, jitter: 0 },
+    });
   expect(atZerops()).toEqual([false, false, false]);
-  store.dispatch({
-    kind: "stream",
-    key: linkKeys.hq(ORG),
-    now: 1_000,
-    event: { kind: "fault", fault: { outcome: "transient", message: "reset" }, jitter: 0 },
-  });
+  lost();
   expect(atZerops()).toEqual([true, false, false]);
+  seed({
+    ...{ id: "o", kind: "mate_restart", phase: "restarting" },
+    ...{ at: "2026-11-20T20:04:30Z", acceptedAt: "2026-11-20T20:04:30Z" },
+  });
+  lost();
+  expect(atZerops()).toEqual([false, false, false]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key), → null,

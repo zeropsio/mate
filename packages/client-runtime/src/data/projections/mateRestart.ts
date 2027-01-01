@@ -13,7 +13,8 @@ import type { Projection } from "../store.ts";
 import { containerFailed } from "../../zerops/platformStatus.ts";
 import { hqWritesAway } from "./hqLink.ts";
 import { placedMate, projectContainers } from "./mate/mateContainers.ts";
-import { hqOperationOf, type HqOperationStanding } from "./hqOperation.ts";
+import { hqOperationOf, standsOpen, type HqOperationStanding } from "./hqOperation.ts";
+import { mateProjectChangeOf } from "./mateProjectChange.ts";
 
 const MATE_RESTART = "mate_restart";
 
@@ -25,6 +26,11 @@ export function mateRestartOf(project: {
   // HQ retains the last restart on the project. Its End press closes a waiting restart.
   return restart.kind === "failed" && restart.failure.code === "ended" ? { kind: "none" } : restart;
 }
+
+/** Whether HQ has the Mate's computer in hand, so nothing else may start it again. */
+export const hqHoldsRestart = (operation: HqOperation | undefined): boolean =>
+  standsOpen(mateRestartOf({ hq: { operation } })) ||
+  standsOpen(mateProjectChangeOf(operation)?.standing);
 
 /**
  * Whether HQ is known to hold no Mate for the project, so its restart goes to Zerops past
@@ -64,6 +70,8 @@ export const mateRestartsAtZerops: Projection<
       .derived(projectContainers, key)
       .services?.find(({ id }) => id === serviceId);
     if (container === undefined || containerFailed(container.status)) return false;
+    const placed = read.fact("placement", projectId);
+    if (placed.kind === "known" && hqHoldsRestart(placed.value.operation)) return false;
     return (
       read.derived(hqWritesAway, orgId) !== null || placedMate(read, key)?.serviceId !== serviceId
     );
