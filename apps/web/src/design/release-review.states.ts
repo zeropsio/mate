@@ -33,6 +33,7 @@ export default {
       id: "release-by-hand",
       label: "Release · one service runs a version put there by hand, which the release replaces",
     },
+    { id: "release-stops", label: "Release · the recipe no longer runs one service: it stops" },
     {
       id: "release-tag-workflows",
       label: "Release · its tag push to GitHub may start two workflows: named",
@@ -235,6 +236,7 @@ export default {
     { id: "rollback-containers", label: "Roll back, containers turned" },
     { id: "rollback-containers-unread", label: "Roll back, containers not read" },
     { id: "rollback-by-hand", label: "Roll back, one service left on its version put by hand" },
+    { id: "rollback-stops", label: "Roll back to a version without one service: it stops" },
     { id: "rollback-comparing", label: "Roll back, HQ comparing" },
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
     {
