@@ -26,14 +26,18 @@ export type ShownRepo = Pick<RepoListEntry, "name" | "remote" | "follows" | "cre
 /** Where a repository's code goes, or came from once, with HQ's word of its connection. */
 export type RepoAtHost = Pick<RepoListEntry, "remote" | "follows" | "connection">;
 
-export function sameRepoConnection(shown: ShownRepo, entry: ShownRepo) {
+/** Whether the repository still goes to the same one on its host, whoever connected it since. */
+export function sameRepoAddress(shown: ShownRepo, entry: ShownRepo) {
   return (
     shown.name === entry.name &&
     shown.createdAt === entry.createdAt &&
     shown.remote?.url === entry.remote?.url &&
-    shown.remote?.keptAt === entry.remote?.keptAt &&
     shown.remote?.repositoryId === entry.remote?.repositoryId
   );
+}
+
+export function sameRepoConnection(shown: ShownRepo, entry: ShownRepo) {
+  return sameRepoAddress(shown, entry) && shown.remote?.keptAt === entry.remote?.keptAt;
 }
 
 /** A repository kept on GitHub, and GitHub's default branch there, which HQ's `main` follows. */

@@ -43,6 +43,7 @@ import {
   FIX_WORDS,
   hostWords,
   repoState,
+  sameRepoAddress,
   sameRepoConnection,
   type RepoPress,
   type RepoState,
@@ -231,6 +232,14 @@ function useRepositoryUpkeepSlots(
   const opener = useRef<HTMLElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
   const limitFocus = useRef<HTMLElement>(null);
+  const latest = useRef<ShownRepo | null>(null);
+  useEffect(() => {
+    latest.current = input?.entry ?? null;
+  });
+  // A token's test that ended shows its panel the connection that stands now.
+  const showAgain = () => {
+    if (shown && latest.current && sameRepoAddress(shown, latest.current)) setShown(latest.current);
+  };
   const open = (next: Exclude<Panel, null | "limit">, from: HTMLElement | null) => {
     opener.current = from ?? more.current;
     setAnchor(more.current ?? from);
@@ -334,9 +343,13 @@ function useRepositoryUpkeepSlots(
   const groups = upkeep.repositoryUpkeepGroups(
     state.offers ? upkeep.repositoryMenu(offered, fixes) : offered,
   );
+  // A typed token outlives another person's new token: HQ refuses its press, and the panel says so.
   const panelAllowed =
     panel === "disconnect" || panel === "token"
-      ? shown !== null && (busy || (sameRepoConnection(shown, entry) && offered.includes(panel)))
+      ? shown !== null &&
+        (busy ||
+          ((panel === "token" ? sameRepoAddress : sameRepoConnection)(shown, entry) &&
+            offered.includes(panel)))
       : panel !== "fix" || state.fix === "how-to-fix";
   const menuItem = (item: RepositoryUpkeepEntry) => {
     switch (item) {
@@ -455,6 +468,7 @@ function useRepositoryUpkeepSlots(
               actions={actions}
               busy={busy}
               onDone={() => setPanel(null)}
+              onRefused={showAgain}
               projectName={projectName}
               setBusy={setBusy}
               shown={shown}
@@ -864,6 +878,7 @@ function ReplaceToken({
   busy,
   setBusy,
   onDone,
+  onRefused,
 }: {
   readonly shown: ShownRepo;
   readonly url: string;
@@ -872,19 +887,21 @@ function ReplaceToken({
   readonly busy: boolean;
   readonly setBusy: (busy: boolean) => void;
   readonly onDone: () => void;
+  readonly onRefused: () => void;
 }) {
   const [token, setToken] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
   const submit = async () => {
     if (actions.replaceToken === undefined || token === "") return;
-    const candidate = token;
-    setToken("");
     setBusy(true);
     setRefusal(null);
     try {
-      const answer = await actions.replaceToken(shown, candidate);
+      const answer = await actions.replaceToken(shown, token);
       if (answer.ok) onDone();
-      else setRefusal(answer.reason);
+      else {
+        setRefusal(answer.reason);
+        onRefused();
+      }
     } catch (cause) {
       setRefusal(
         cause instanceof OperationStopped ||
@@ -892,6 +909,7 @@ function ReplaceToken({
           ? cause.message
           : "The token change wasn't confirmed. Check the row before trying again.",
       );
+      onRefused();
     } finally {
       setBusy(false);
     }

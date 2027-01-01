@@ -260,6 +260,51 @@ it("MN-CONNECTARCHIVED: Connecting a repository archived on GitHub ends stopped,
   ]).toEqual(["stopped", "stopped"]);
 });
 
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | const candidate = token; → const candidate = token; setToken("");
+it("MN593: A token GitHub refuses at a first connect stays typed beside the reason; breaks: its person types it again", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const sent: string[] = [];
+  flushSync(() =>
+    root.render(
+      pickerElement(imported, false, {
+        actions: {
+          connectToken: async (_url, token) => {
+            sent.push(token);
+            return "The remote refused the token.";
+          },
+          connectViaApp: async () => null,
+          install: async () => false,
+          again: () => {},
+          checking: false,
+          leaving: () => {},
+          dismiss: () => {},
+        },
+      }),
+    ),
+  );
+  const pressed = (words: string) =>
+    flushSync(() =>
+      [...host.querySelectorAll("button")]
+        .find((each) => each.textContent?.trim() === words)!
+        .click(),
+    );
+  const type = (selector: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(selector)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+  };
+  pressed("Use a token");
+  const secret = "input[type=password], input[data-secret]";
+  type("input[placeholder]", "https://gitlab.com/acme/weather");
+  type(secret, "typed");
+  pressed("Verify and connect");
+  await expect.poll(() => host.textContent).toContain("The remote refused the token.");
+  expect(sent).toEqual(["typed"]);
+  expect(host.querySelector<HTMLInputElement>(secret)?.value).toBe("typed");
+  root.unmount();
+});
+
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | if (blocked) { → if (blocked && working !== null) {
 it("MN-CONNECTION: An open picker loses its connect press when the repository starts catching up on another device", () => {
   const entry = {

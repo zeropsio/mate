@@ -606,11 +606,11 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   const connectToken = async () => {
     if (actions.connectToken === undefined || token === "" || working !== null) return;
     const candidate = token;
-    setToken("");
     setRefusal(null);
     setSent({ target: url, app: null });
     const stopped = await actions.connectToken(url, candidate);
-    if (stopped !== null) {
+    if (stopped === null) setToken("");
+    else {
       setSent(null);
       setRefusal(stopped);
     }

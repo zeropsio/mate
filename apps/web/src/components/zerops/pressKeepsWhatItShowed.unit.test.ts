@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { OperationStopped } from "@t3tools/client-runtime/data";
 import { CHANGED_SINCE_SEEN } from "@t3tools/client-runtime/zerops/hq";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -166,6 +167,90 @@ it("MN591: The environment form tests a token against the connection its token s
     await press("Test");
     expect(sent[1]).toEqual([true, "2026-12-01T00:00:00Z"]);
     expect(field().value).toBe("typed");
+  });
+});
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | if (answer.ok) onDone(); → setToken(""); if (answer.ok) onDone();
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | (panel === "token" ? sameRepoAddress : sameRepoConnection) → sameRepoConnection
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | sameRepoAddress(shown, latest.current)) setShown(latest.current) → sameRepoAddress(shown, latest.current)) setShown(shown)
+// witness: packages/client-runtime/src/zerops/repoState.ts | shown.remote?.url === entry.remote?.url → shown.name === entry.name
+it("MN592: Replace token sends the connection its panel opened on, a refused token stays typed there, and none is sent to another address; breaks: a token replaces the one another admin saved meanwhile, its person types it again, or another host gets it", async () => {
+  const at = (keptAt: string, url = "https://github.com/acme/weather") => ({
+    ...weather,
+    remote: {
+      url,
+      repositoryId: "7",
+      keptAt,
+      keptBy: "Alex",
+      expiresAt: null,
+      invalidSince: null,
+      via: "token" as const,
+      githubAppId: null,
+    },
+  });
+  const sent: Array<readonly [keptAt: string | undefined, token: string]> = [];
+  const answers = [
+    () => Promise.reject(new OperationStopped(CHANGED_SINCE_SEEN, "conflict")),
+    () => Promise.resolve({ ok: false as const, reason: "The remote refused the token." }),
+  ];
+  const view = (entry: ReturnType<typeof at>) =>
+    createElement(RepositoryUpkeepView, {
+      actions: {
+        replaceToken: (shown, token) => {
+          sent.push([shown.remote?.keptAt, token]);
+          return answers.shift()!();
+        },
+      },
+      admin: true,
+      apps: null,
+      dependencies: [],
+      entry,
+      now: NOW,
+      onSetUpGithub: () => {},
+      orgId: "org",
+      orgName: "Org",
+      pressState: { kind: "none" },
+      project: "kettle",
+      projectName: "Kettle",
+      storage: {
+        view: { state: "withheld" },
+        offer: { kind: "refused", reason: "role" },
+        set: undefined,
+      },
+      writes: true,
+      children: ({ menu }) => createElement("div", null, menu),
+    });
+  const field = () =>
+    document.body.querySelector<HTMLInputElement>("input[type=password], input[data-secret]");
+  const [old, newer] = ["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"];
+  await mounted(async (render) => {
+    await render(view(at(old)));
+    await act(async () =>
+      document.body.querySelector<HTMLElement>("[aria-label='More for weather']")!.click(),
+    );
+    await act(async () =>
+      [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")]
+        .find((each) => each.textContent === "Replace token…")!
+        .click(),
+    );
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        field(),
+        "typed",
+      );
+      field()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await render(view(at(newer)));
+    await press("Verify and keep token");
+    expect(sent).toEqual([[old, "typed"]]);
+    expect(document.body.textContent).toContain(CHANGED_SINCE_SEEN);
+    expect(field()?.value).toBe("typed");
+    await press("Verify and keep token");
+    expect(sent[1]).toEqual([newer, "typed"]);
+    expect(document.body.textContent).toContain("The remote refused the token.");
+    expect(field()?.value).toBe("typed");
+    await render(view(at(newer, "https://gitlab.com/acme/weather")));
+    expect(button("Verify and keep token")).toBeUndefined();
   });
 });
 
