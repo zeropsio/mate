@@ -1,3 +1,4 @@
+import { githubConnectionLocation } from "~/components/zerops/gitMirror.logic";
 import { mateServiceAsks } from "@t3tools/client-runtime/zerops/mateServiceAsks";
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -234,7 +235,7 @@ it("CDS-ORGWAITS: What waits in the organization names the GitHub account to acc
     waitingRowOf({ kind: "installation", sourceKey: "8" }, facts),
     waitingRowOf({ kind: "model-key", sourceKey: "nebius", since }, facts),
   ];
-  expect(rows[0]).toMatchObject({ installationId: 7, since });
+  expect(rows[0]).toMatchObject({ installationId: "7", since });
   expect(rows.map((row) => needsYouRow(row))).toEqual([
     { title: "leaf-labs added Mate on GitHub and waits for your OK", word: "Accept" },
     { title: "A GitHub account added Mate and waits for your OK", word: "Open" },
@@ -545,4 +546,55 @@ it("CDS-READASK: Each read ask opens its own row on its application's Access tab
   expect(needsYouRow(unknown).title).toBe("Somebody asks to read a place");
   expect(needsYouEntries(needsYouList([unknown])).map(isOrgWait)).toEqual([true]);
   expect(readAccessLocation(unknown)).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | connection: item.connection, → connection: undefined,
+it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair count beside old Work and installation rows", () => {
+  const connection = { appId: "a", repo: "code", count: 10, word: "not_accepted" };
+  const sourceKey = "9007199254740993";
+  const installation = waitingRowOf(
+    { kind: "installation", sourceKey, connection, account: "account" },
+    facts,
+  );
+  expect(installation).toMatchObject({ installationId: sourceKey, unclear: false });
+  expect(needsYouRow(installation).word).toBe("Accept");
+  expect(needsYouRow(installation).title).toContain("10 repositories");
+  const repair = waitingRowOf(
+    {
+      kind: "connection",
+      sourceKey: "installation/31/124",
+      need: "resume-installation",
+      connection: { ...connection, word: "suspended" },
+    },
+    facts,
+  );
+  expect(needsYouRow(repair).title).toContain("Resume the GitHub app for 10 repositories");
+  const old = waitingRowOf(
+    { ...asked("merge"), ask: { kind: "reconnect", since }, repo: "code" },
+    facts,
+  );
+  const list = needsYouList([
+    installation,
+    repair,
+    old,
+    waitingRowOf({ kind: "installation", sourceKey: "8" }, facts),
+  ]);
+  expect(list.count).toBe(4);
+  expect(needsYouEntries(list).filter(isOrgWait)).toHaveLength(3);
+  if (repair.kind !== "connection") throw new Error("Missing connection");
+  const moved = { ...connection, appId: "b", repo: "next", count: 9, word: "suspended" };
+  const destination = (need: typeof repair.need, target: typeof connection) => {
+    const row = waitingRowOf({ ...repair, need, connection: target }, facts);
+    if (row.kind !== "connection") throw new Error("Missing connection");
+    return githubConnectionLocation(row);
+  };
+  expect(destination("resume-installation", repair.connection)).toEqual({
+    to: "/git",
+    search: { appId: "a", repo: "code" },
+  });
+  expect(destination("resume-installation", moved)).toEqual({
+    to: "/git",
+    search: { appId: "b", repo: "next" },
+  });
+  expect(destination("github-settings", moved)).toEqual({ to: "/settings/automation" });
 });

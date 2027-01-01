@@ -124,6 +124,10 @@ it("SH-NEXT-UNKNOWN: A change whose next move this build does not know is read, 
   ])
     for (const change of read(next)) expect(change).toMatchObject({ ...kept, next: null });
   for (const change of read(known)) expect(change).toMatchObject({ ...kept, next: known });
+  for (const move of ["install", "accept-installation", "resume-installation", "check"]) {
+    const next = { who: "structure-writers", move };
+    for (const change of read(next)) expect(change?.next).toEqual(next);
+  }
 });
 
 // witness: packages/shared/src/hqChanges.ts | notes: Schema.optionalKey(Schema.Array(Schema.Literal("checks state"))), → notes: Schema.optionalKey(Schema.Array(Schema.Literals(["checks state", "accepted by rule"]))),

@@ -907,6 +907,12 @@ export function ChangeReviewView({
       case "check-github":
         props.onCheckGithub?.(route.repo);
         return;
+      case "github-settings":
+        props.onClose?.();
+        return void navigate({ to: "/settings/automation" });
+      case "open-repository":
+        props.onClose?.();
+        return void navigate(repoPageLocation(change.appId, route.repo));
       case "reconnect-github":
         props.onClose?.();
         void navigate(githubConnectLocation(change.appId, route.repo));

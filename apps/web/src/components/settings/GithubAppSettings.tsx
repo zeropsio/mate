@@ -78,11 +78,11 @@ interface GithubAppControls {
   /** HQ forgets an app and its installations. */
   readonly forget: (githubAppId: number) => void;
   /** Mate acts on a waiting installation's repositories. */
-  readonly accept: (installationId: number) => void;
+  readonly accept: (installationId: string) => void;
   /** GitHub suspends an installation. */
-  readonly suspend: (installationId: number) => void;
+  readonly suspend: (installationId: string) => void;
   /** GitHub resumes an installation an app suspended. */
-  readonly resume: (installationId: number) => void;
+  readonly resume: (installationId: string) => void;
 }
 
 /** An HQ application's name by its id, as HQ's structure names it. */
@@ -432,9 +432,9 @@ function BotProblems({
   readonly underWay: string | null;
   readonly onRemove: () => void;
   readonly onMakeAnother: () => void;
-  readonly onAccept: (installationId: number) => void;
-  readonly onSuspend: (installationId: number) => void;
-  readonly onResume: (installationId: number) => void;
+  readonly onAccept: (installationId: string) => void;
+  readonly onSuspend: (installationId: string) => void;
+  readonly onResume: (installationId: string) => void;
 }) {
   return (
     <>
@@ -491,7 +491,7 @@ function BotProblems({
             key={installation.id}
             line="Suspended on GitHub: Mate does nothing there"
             surface="settings-github-suspended"
-            title={installation.account ?? `Installation ${String(installation.id)}`}
+            title={installation.account ?? `Installation ${installation.id}`}
           />
         ))}
       {app.waiting.map((installation) => (
@@ -658,7 +658,7 @@ function BotGroup({
               >
                 <AccountFace account={installation.account} type={installation.accountType} />
                 <Text className="max-sm:min-w-0 max-sm:flex-1" variant="heading">
-                  {installation.account ?? `Installation ${String(installation.id)}`}
+                  {installation.account ?? `Installation ${installation.id}`}
                 </Text>
                 <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:w-full max-sm:flex-none max-sm:ps-7.5">
                   {installation.line}

@@ -1,3 +1,5 @@
+import { HqNavigationOrgWaits } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
 import {
   type ConversationRow,
   EnvironmentId,
@@ -2030,4 +2032,98 @@ it("PJ-READASKWAIT: Each request to read a place stays separate while placements
     { ...second, place: { appId, kind: "production" } },
   ]);
   expect(read().byMate).toEqual({});
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | "resume-installation", → "disconnect",
+it("PJ-ONEAPP: One repair counts once across repositories, follows its current target and leaves other accounts and installations alone", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, { person });
+  let said = 100;
+  const show = (...rows: HqWait[]) => {
+    baseline(store, hqOrgWaitsScope(orgId), [
+      {
+        family: "hqOrgWaits",
+        id: orgId,
+        revision: { ...revision, incarnation: "seed", revision: ++said },
+        value: Schema.decodeSync(HqNavigationOrgWaits)({ rows }),
+      },
+    ]);
+    return read();
+  };
+  const connection = { appId: "a", repo: "code", count: 10, word: "suspended" };
+  const repair = {
+    kind: "connection",
+    key: "installation/31/124",
+    need: "resume-installation",
+    connection,
+  };
+  expect(show(repair)).toMatchObject({ count: 1, items: [{ sourceKey: repair.key, connection }] });
+  const ask = { kind: "resume-installation", since: at } as const;
+  const changes = [1, 2].map((number) => {
+    const row = navigationStandingLiteral(number, "Menu", {
+      ...standingLiterals.blockedGitHubDisconnected,
+      next: { who: "structure-writers", move: ask.kind },
+    });
+    return changeDetailLiteral({ ...row, work: { ...row.work!, ask } }, connection.appId);
+  });
+  baseline(store, hqAppDetailScope(orgId, connection.appId), [
+    {
+      family: "hqAppDetail",
+      id: `${connection.appId}/changes`,
+      revision,
+      value: { kind: "changes", value: changes, unread: 0 },
+    },
+  ]);
+  const reads = readsOfState(store.state());
+  const bar = mateBar({
+    mateProjectId: "mate",
+    tasks: [],
+    openWork: changes.map(({ number, title }) => ({
+      task: null,
+      change: number,
+      title,
+      state: "checked",
+      mate: "mate",
+      ask,
+    })),
+    asks: new Map(),
+    builderWork: [],
+    crews: [],
+    live: null,
+    release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
+  });
+  expect({
+    count: read().count,
+    bar: bar.inReview?.map((row) => row.waits),
+    chat: changes.map(({ number }) =>
+      reads.derived(changeWaitsOnYou, { orgId, appId: connection.appId, number }),
+    ),
+  }).toEqual({ count: 1, bar: [true, true], chat: [true, true] });
+  const moved = { ...connection, appId: "b", repo: "next", count: 9 };
+  const installation = { kind: "installation", key: "125", need: "accept" };
+  const waiting = { ...connection, count: 2, word: "not_accepted" };
+  const install = {
+    ...repair,
+    need: "install",
+    connection: { ...connection, word: "not_installed" },
+  };
+  expect(
+    show(
+      { ...repair, connection: moved },
+      { ...install, key: "account/31/a" },
+      { kind: "future", key: "x" },
+      { ...repair, need: "later" },
+      { ...install, key: "account/31/b" },
+      { ...installation, connection: waiting },
+    ),
+  ).toMatchObject({
+    count: 4,
+    items: [
+      { connection: moved },
+      { sourceKey: "account/31/a" },
+      { sourceKey: "account/31/b" },
+      { kind: "installation", sourceKey: "125", connection: waiting },
+    ],
+  });
+  expect(show(installation)).toMatchObject({ count: 1, items: [{ sourceKey: "125" }] });
 });

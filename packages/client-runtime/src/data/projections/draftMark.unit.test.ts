@@ -1,3 +1,4 @@
+import { GITHUB_REPAIR_MOVES } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -58,10 +59,17 @@ it("PJ-DRAFT-MERGING: A change nothing holds and HQ merges by itself says in its
   expect([mark?.word, mark?.waits]).toEqual(["Merging…", false]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/draftMark.ts |     action.kind === "reconnect" && → action.kind === "places" &&
+// witness: packages/client-runtime/src/data/projections/work/draftMark.ts | open && move !== undefined && repo !== undefined → open && move === "reconnect" && repo !== undefined
 it("PJ-DRAFT-HOLD: A Draft's mark carries what holds it where the reader's one press frees every Draft its repository holds alike (GitHub's lost connection, its Reconnect), and none for any other step; breaks: a list of several Drafts held by GitHub's lost connection cannot say it once, and repeats it on every row", () => {
+  const held = navigationStandingLiteral(1, "Menu", standingLiterals.blockedGitHubDisconnected);
   const rows = [
-    navigationStandingLiteral(1, "Menu", standingLiterals.blockedGitHubDisconnected),
+    held,
+    ...GITHUB_REPAIR_MOVES.map((kind, index) => ({
+      ...held,
+      number: index + 3,
+      next: { who: "structure-writers" as const, move: kind },
+      work: { ...held.work!, key: `c:${index + 3}`, ask: { kind, since: held.updatedAt } },
+    })),
     navigationStandingLiteral(2, "FAQ", standingLiterals.mergeableAuthor),
   ];
   const reading = handedReading({
@@ -71,6 +79,9 @@ it("PJ-DRAFT-HOLD: A Draft's mark carries what holds it where the reader's one p
     userId: "ada",
     people: { ada: "Ada" },
   });
+  expect(GITHUB_REPAIR_MOVES.map((_, i) => draftMarkOf(reading, i + 3)?.hold?.need)).toEqual(
+    GITHUB_REPAIR_MOVES,
+  );
   expect([draftMarkOf(reading, 1)?.hold, draftMarkOf(reading, 2)?.hold]).toEqual([
     { need: "reconnect", cause: "GitHub disconnected", press: "Reconnect GitHub…", repo: "web" },
     undefined,

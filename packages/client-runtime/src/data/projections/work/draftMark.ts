@@ -7,6 +7,7 @@
  *
  * @module data/projections/work/draftMark
  */
+import { githubFreeMove } from "../../../zerops/standingTable.ts";
 import { workPhaseLine } from "../../../zerops/phaseWords.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
 import { changeNow } from "../../../zerops/work/changeNow.ts";
@@ -57,14 +58,9 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
   // Its step's press is the reader's and frees every Draft its repository holds alike.
   const action = line.step.primary?.action;
   const repo = changeHoldRepo(change);
+  const move = action && "kind" in action ? githubFreeMove(action.kind) : undefined;
   const hold =
-    open &&
-    action !== undefined &&
-    "kind" in action &&
-    action.kind === "reconnect" &&
-    repo !== undefined
-      ? sharedHold(action.kind, repo)
-      : undefined;
+    open && move !== undefined && repo !== undefined ? sharedHold(move, repo) : undefined;
   return {
     title: line.title,
     stop,

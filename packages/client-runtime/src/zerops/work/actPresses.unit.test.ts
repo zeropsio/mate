@@ -28,6 +28,8 @@ const DOES: { readonly [Act in ProcessAct]: unknown } = {
   "open-live-release": { to: "live-release", tag: "t" },
   "open-review": { to: "page", url: "https://github.com/x" },
   "check-github": { to: "check-github", repo: "t" },
+  "github-settings": { to: "github-settings" },
+  "open-repository": { to: "open-repository", repo: REPO },
   "reconnect-github": { to: "reconnect-github", repo: REPO },
   "disconnect-github": { to: "disconnect-github", repo: REPO },
   "unarchive-github": { to: "unarchive-github", repo: REPO },

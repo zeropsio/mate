@@ -27,6 +27,7 @@ import { stageLacksSentence, type StageLacks } from "./stageLacks.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import type { WorkStanding } from "./work/workCard.ts";
 import {
+  repairAsk,
   sameHold,
   workAskPress,
   workStep,
@@ -315,10 +316,7 @@ export interface MateBarInput {
    * and branches are never a row.
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
-  /**
-   * What each work waits on the reader for, by Work key: Needs you's items of the application, so
-   * a row waits exactly where Needs you lists it.
-   */
+  /** The application's counted waits by Work key. */
   readonly asks: ReadonlyMap<string, Pick<HqWorkAsk, "kind">>;
   /**
    * Where each open Draft's card stands (`draftMarks`), by Work key: its row's stop, and the one
@@ -622,7 +620,7 @@ export function mateBar(input: MateBarInput): MateBar {
   // The Draft the run's work is in: its task's, else the one the run works in.
   const runDraft = runTask?.change?.number ?? runDoing?.draft ?? null;
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
-  // with what Needs you asks of the reader on them.
+  // with their repair asks and counted waits.
   const listed = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const change = work.change;
     if (change === null || work.mate !== mateProjectId) return [];
@@ -630,7 +628,7 @@ export function mateBar(input: MateBarInput): MateBar {
     const stop = openStopOf(work.state, mark);
     if (stop === undefined) return [];
     const failed = mark?.tone === "failed";
-    const ask = input.asks.get(changeWorkKey(change));
+    const ask = repairAsk(work.ask) ?? input.asks.get(changeWorkKey(change));
     const waits = ask !== undefined;
     const act = actOf(ask);
     const row = {

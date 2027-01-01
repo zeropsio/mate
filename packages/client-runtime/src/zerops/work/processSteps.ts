@@ -773,6 +773,8 @@ export type ProcessAct =
   | "open-log"
   | "open-release"
   | "open-live-release"
+  | "github-settings"
+  | "open-repository"
   | "reconnect-github"
   | "disconnect-github"
   | "unarchive-github"

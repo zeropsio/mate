@@ -65,7 +65,7 @@ const installation = (
   repositories: Answered["repositories"],
   more: Partial<Answered> = {},
 ): Installation => ({
-  id,
+  id: String(id),
   account,
   accountType,
   repositorySelection: "selected",

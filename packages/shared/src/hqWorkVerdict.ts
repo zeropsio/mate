@@ -11,6 +11,16 @@ export const HqWorkState = Schema.Literals([
 ]);
 export type HqWorkState = typeof HqWorkState.Type;
 
+export const GITHUB_REPAIR_MOVES = [
+  "reconnect",
+  "disconnect",
+  "unarchive",
+  "install",
+  "accept-installation",
+  "resume-installation",
+  "check",
+] as const;
+
 export const HqWorkAskKind = Schema.Literals([
   "fix",
   "retry",
@@ -25,9 +35,7 @@ export const HqWorkAskKind = Schema.Literals([
   "review",
   "try-again",
   "rebuild",
-  "reconnect",
-  "disconnect",
-  "unarchive",
+  ...GITHUB_REPAIR_MOVES,
   // A task put for a Mate the reader owns, still on the Board: Take is their step.
   "take",
   // Merged work somebody asked the reader to put live: the reader may release, they may not.

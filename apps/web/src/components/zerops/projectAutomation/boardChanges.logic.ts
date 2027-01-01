@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { inMatesHands } from "@t3tools/client-runtime/zerops/work/changeNow";
-import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
+import { repairAsk, withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import {
   changeNextWords,
   changeWorkStatus,
@@ -163,7 +163,7 @@ export function overviewSections(input: {
       const mark = input.marks?.[key];
       const line = markedLine(told, mark);
       const state = mark?.stop === 1 ? "making" : mark?.stop === 2 ? "checked" : step.state;
-      const ask = input.workAsks?.get(key);
+      const ask = repairAsk(pull.work?.ask) ?? input.workAsks?.get(key);
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
       const authorName = author === undefined ? undefined : reader.person(author);

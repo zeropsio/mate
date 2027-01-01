@@ -1467,11 +1467,20 @@ export const HqNavigationAppReleases = Schema.Struct({
   asks: Schema.optionalKey(HqNavigationAsks),
 });
 export type HqNavigationAppReleases = typeof HqNavigationAppReleases.Type;
+const HqConnectionTarget = Schema.Struct({
+  appId: Schema.NonEmptyString,
+  repo: Schema.NonEmptyString,
+  count: Schema.Int.check(Schema.isGreaterThan(0)),
+  word: Schema.String,
+});
+export type HqConnectionTarget = typeof HqConnectionTarget.Type;
+
 /**
  * One thing that waits for the reader (`zeropsio/mate-hq:spec/live.md` "What waits"): `kind`, `key`
  * and `need` name it within the value that carries it.
  */
 export const HqWait = Schema.Struct({
+  connection: Schema.optionalKey(HqConnectionTarget),
   kind: Schema.String,
   key: Schema.String,
   need: Schema.optionalKey(Schema.String),

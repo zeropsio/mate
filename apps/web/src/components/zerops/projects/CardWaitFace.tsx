@@ -52,6 +52,7 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
     case "asked":
     case "held":
       return <SquareKanbanIcon className="size-4" />;
+    case "connection":
     case "installation":
       return <GitHubIcon className="size-4" />;
     case "model-key":

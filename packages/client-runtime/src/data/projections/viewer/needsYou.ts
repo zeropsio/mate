@@ -1,8 +1,10 @@
+import { repairAsk } from "../../../zerops/work/workStep.ts";
+import { namedWork } from "../appWork.ts";
 import { serviceAsksOf } from "../mate/serviceAsks.ts";
 import type { MateServiceAsks } from "../../../zerops/mateServiceAsks.ts";
 import { MateAttentionQuestion } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import { HqWaitRule, type HqWait } from "@t3tools/shared/hqStream";
+import { HqWaitRule, type HqConnectionTarget, type HqWait } from "@t3tools/shared/hqStream";
 import { changeWorkKey, HqWorkAsk, workReference } from "@t3tools/shared/hqWork";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -46,6 +48,16 @@ type CrewWait = {
   | { readonly need: "chat"; readonly turnId: string | undefined }
   | { readonly need: "ready" }
 );
+
+const ConnectionNeed = Schema.Literals([
+  "reconnect",
+  "github-settings",
+  "install",
+  "resume-installation",
+  "check",
+  "unarchive",
+]);
+const isConnectionNeed = Schema.is(ConnectionNeed);
 
 /** Who asks the reader, as every surface calls and draws them. */
 export type NeedsYouPerson = Pick<ZeropsPerson, "called" | "avatarUrl">;
@@ -180,6 +192,14 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
       /** A GitHub account Mate was added on, which the reader accepts: its key is the installation's id. */
       readonly kind: "installation";
+      readonly connection?: HqConnectionTarget;
+      readonly account?: string;
+      readonly since?: string;
+    }
+  | {
+      readonly kind: "connection";
+      readonly need: typeof ConnectionNeed.Type;
+      readonly connection: HqConnectionTarget;
       readonly account?: string;
       readonly since?: string;
     }
@@ -431,12 +451,18 @@ const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
 /** What waits in the organization itself; null for a kind this build does not know. */
 function orgItem(
   read: ProjectionReads,
-  { kind, key, name, project, need, since, person: userId }: HqWait,
+  { kind, key, name, project, need, since, connection, person: userId }: HqWait,
   people: ReturnType<typeof zeropsPeople>,
 ): NeedsYouItem | null {
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
-  if (kind === "installation")
-    return { ...base, kind, ...(name === undefined ? {} : { account: name }) };
+  if (kind === "installation" || kind === "connection") {
+    const account = name === undefined ? {} : { account: name };
+    if (kind === "installation")
+      return { ...base, kind, ...account, ...(connection === undefined ? {} : { connection }) };
+    return connection !== undefined && isConnectionNeed(need)
+      ? { ...base, kind, ...account, connection, need }
+      : null;
+  }
   if (kind === "read-access" && project !== undefined) {
     const person = personOf(people, userId);
     const item = {
@@ -826,15 +852,17 @@ export interface ReaderChangeKey {
 }
 
 /**
- * The change waits on the reader: Needs you lists its Work, the reader's mark on the change's
- * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft HQ leaves out (its Mate
- * at work on it, or stopped) wears no mark either.
+ * The change waits on the reader, the mark on its phase glyph (`WaitsOnYou`): Needs you lists its
+ * Work, so a Draft HQ leaves out (its Mate at work on it, or stopped) wears none, or HQ asks the
+ * reader to repair its GitHub connection, which Needs you counts once for the organization.
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, { orgId, appId, number }) => {
     const sourceKey = changeWorkKey(number);
+    const { works } = read.derived(namedWork, { orgId, appId, keys: [sourceKey] });
+    if (repairAsk(works.get(sourceKey)?.ask)) return true;
     return read
       .derived(needsOfViewer, orgId)
       .items.some(

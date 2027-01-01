@@ -216,6 +216,10 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
 
 /** The acts that free a change GitHub holds (C13), by the step's press. */
 const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
+  "accept-installation": "github-settings",
+  "resume-installation": "open-repository",
+  install: "open-repository",
+  check: "open-repository",
   reconnect: "reconnect-github",
   disconnect: "disconnect-github",
   unarchive: "unarchive-github",
@@ -268,8 +272,8 @@ function holdPress(
  * What stops an accepted change short of its merge, from HQ's record: its standing line's step
  * (`changeWorkStep`, the step the strip and Needs you read) where that is a failure, a merge
  * GitHub's lost connection holds (C13), a change brought over before the Preview existed
- * (C10-not-yet), or a turn of the reader's with a press its moment does not have, and HQ's Work ask as that turn's press. On C13 the press is the step's own Reconnect
- * GitHub, offered only to a reader HQ asks to reconnect. `who` is whose step it is: the reader
+ * (C10-not-yet), or a turn of the reader's with a press its moment does not have, and HQ's Work ask as that turn's press. On C13 only the reader that HQ asks
+ * gets the repair press. `who` is whose step it is: the reader
  * where HQ gives them the turn (`changeWorkPeople`). None where the moment says it all (a check
  * that runs, a merge to press).
  */

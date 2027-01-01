@@ -1100,6 +1100,34 @@ it("MN571: A change on the Board marks its phase glyph where HQ asks the reader 
 it("MN570: Where two or more of the Board's changes wait for the one press that frees them all, in one repository, the Board says the cause and that press once over its lanes and those rows drop the words, whatever else waits beside them; a different wait, or a change that waits alone, keeps its own words; breaks: changes GitHub's lost connection holds each end in the same words, or a different wait loses its word to the heading", () => {
   const [, accepted] = literals.author;
   const held = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
+  const changes = [41, 42].map((number) => {
+    const change = withWork({ ...held, number });
+    const ask = { kind: "resume-installation", since: accepted.updatedAt } as const;
+    return flowChange(
+      {
+        ...change,
+        next: { who: "structure-writers", move: ask.kind },
+        work: { ...change.work!, ask },
+      },
+      "https://hq.example",
+    );
+  });
+  const sections = overviewSections({
+    changes,
+    workAsks: new Map(),
+    reader: { userId: "reader", person: () => undefined, clock: (at) => at },
+  });
+  const shared = boardLanes(
+    { state: "known", board: boardOf([], 0, {}) },
+    { state: "known", sections },
+    new Set(),
+  );
+  expect(shared.hold).toMatchObject({ need: "resume-installation", press: "Resume installation" });
+  expect(
+    shared.lanes
+      .flatMap((lane) => lane.items)
+      .map((item) => item.kind === "change" && item.heldOnBoard && item.change.need),
+  ).toEqual(["resume-installation", "resume-installation"]);
   const lane = (asks: ReadonlyArray<readonly [number, HqWorkAsk["kind"]]>) => {
     const changes = asks.map(([number, kind]) =>
       kind === "reconnect"

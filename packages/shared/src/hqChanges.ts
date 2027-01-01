@@ -68,7 +68,7 @@ import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { Says } from "./says.ts";
-import { HqWorkVerdict } from "./hqWorkVerdict.ts";
+import { GITHUB_REPAIR_MOVES, HqWorkVerdict } from "./hqWorkVerdict.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";
@@ -742,11 +742,7 @@ const HqChangeNext = Schema.Struct({
   move: Schema.Union([
     HqChangePress,
     Schema.Literals([
-      "reconnect",
-      // A disconnected remote whose repository GitHub deleted (or put out of the app's reach), and
-      // one GitHub archived: the organisation's Owner and Admins disconnect it, or unarchive it.
-      "disconnect",
-      "unarchive",
+      ...GITHUB_REPAIR_MOVES,
       "describe",
       "merge-main",
       "build-preview",

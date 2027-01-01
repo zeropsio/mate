@@ -148,11 +148,13 @@ export function useGitMirrorApps(shown = true): {
       installations: setting.held.apps.flatMap((app) =>
         app.installations.flatMap((installation) => {
           if (installation.state === "unknown") return [];
+          const installationId = Number(installation.id);
+          if (!Number.isSafeInteger(installationId)) return [];
           const standing = installationStanding(installation);
           if (standing === "unknown") return [];
           return [
             {
-              installationId: installation.id,
+              installationId,
               appId: app.appId,
               account: installation.account,
               accountType: installation.accountType,

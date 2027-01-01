@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { waitingWords, type NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { githubFreeMove } from "@t3tools/client-runtime/zerops/standingTable";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
@@ -124,12 +125,13 @@ export function reviewWork(counts: WaitingMate["reviewCounts"]): {
   return { words: listWords(parts), single: false };
 }
 
-/** The asks a lost connection makes: one press frees what it holds. */
-const CONNECTION_ASKS: ReadonlySet<NonNullable<WaitingChange["need"]>> = new Set([
-  "reconnect",
-  "disconnect",
-  "unarchive",
-]);
+function connectionPhrase({ need, connection, account }: ItemOf<"connection">) {
+  const repos = countWords(connection.count, "repository", "repositories");
+  const target = account === undefined ? repos : `${repos} on ${account}`;
+  if (need === "github-settings") return `Open GitHub settings for ${target}`;
+  if (need === "unarchive") return `Unarchive ${connection.repo} on GitHub`;
+  return workNeedPhrase(need, target);
+}
 
 /** Who asked the viewer for it by name; none where a Mate asks, or nobody by name. */
 export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
@@ -278,7 +280,7 @@ const ofMate = {
 
 function changeSoon(item: WaitingItem): number {
   const need = waitingChangeOf(item)?.need;
-  if (need !== undefined && CONNECTION_ASKS.has(need)) return SOON.stuck;
+  if (githubFreeMove(need) !== undefined) return SOON.stuck;
   return waitAskers(item).length > 0 ? SOON.asked : SOON.finished;
 }
 
@@ -572,15 +574,26 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
     label: ({ mate }, where) => `Hand over ${mate.name}, in ${where}`,
   },
+  connection: {
+    place: () => "your organization",
+    soon: () => SOON.stuck,
+    phrase: connectionPhrase,
+    row: (item) => ({
+      title: `Merging waits. ${connectionPhrase(item)}.`,
+      word: NEED_WORDS.open,
+    }),
+  },
   installation: {
     place: () => "your organization",
     soon: () => SOON.asked,
     phrase: ({ account }) => `Accept ${account ?? "a GitHub account"}`,
-    row: ({ account, unclear }) => ({
+    row: ({ account, unclear, connection }) => ({
       title:
-        account === undefined
-          ? "A GitHub account added Mate and waits for your OK"
-          : `${account} added Mate on GitHub and waits for your OK`,
+        connection !== undefined
+          ? `Accept the GitHub installation${account ? ` on ${account}` : ""} for ${countWords(connection.count, "repository", "repositories")}.`
+          : account === undefined
+            ? "A GitHub account added Mate and waits for your OK"
+            : `${account} added Mate on GitHub and waits for your OK`,
       word: unclear ? NEED_WORDS.open : NEED_WORDS.accept,
     }),
   },

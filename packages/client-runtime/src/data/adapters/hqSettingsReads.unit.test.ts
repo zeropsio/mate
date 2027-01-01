@@ -22,12 +22,19 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
-const hqAnswering = (status: number, body: unknown) =>
+const hqAnswering = (
+  status: number,
+  body: unknown,
+  requests?: Array<{ method: string | undefined; path: string }>,
+) =>
   makeHqApi({
     reloadRequired: () => {},
     address: "https://hq.invalid",
     orgId: "org",
-    fetch: () => Promise.resolve(Response.json(body, { status })),
+    fetch: (url, init) => {
+      requests?.push({ method: init?.method, path: new URL(String(url)).pathname });
+      return Promise.resolve(Response.json(body, { status }));
+    },
     accessToken: () => Promise.reject(new Error("no door")),
     openSocket: () => {
       throw new Error("no socket");
@@ -91,6 +98,24 @@ it("AD2: The organization's GitHub apps, as HQ sends them, are held whole when a
     release();
     settings.close();
   }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | encodeURIComponent(installationId)}/accept → Number(installationId)}/accept
+it("AD-INSTALL: Accept sends the exact installation id that Settings read for the waiting account", async () => {
+  const view = recorded("GET /api/org/github 200", "mate-hq/org-github.connected");
+  const app = view.apps[0]!;
+  const id = "9007199254740993";
+  const waiting = { ...app.installations[0], id, account: "account", state: "waiting" };
+  const requests: Array<{ method: string | undefined; path: string }> = [];
+  const api = hqAnswering(200, { apps: [{ ...app, installations: [waiting] }] }, requests);
+  const installation = (await api.github()).apps[0]?.installations[0];
+  if (installation?.state !== "waiting") throw new Error("Missing waiting installation");
+  expect(installation.account).toBe("account");
+  await api.githubAcceptInstallation(installation.id);
+  expect(requests.at(-1)).toEqual({
+    method: "POST",
+    path: `/api/org/github/installations/${id}/accept`,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | const silent = response.status >= 500 || → const silent = response.status >= 400 ||

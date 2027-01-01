@@ -4,7 +4,7 @@ import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
-import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
+import { ACCEPTANCE_MODE_WORDS, WAIT_FOR_GITHUB, type GithubFreeMove } from "./standingTable.ts";
 import { repoListWords } from "./mergeRefusal.ts";
 import { PRODUCTION_MOVED_DETAIL, PRODUCTION_MOVED_HEAD } from "./movedAway.ts";
 import { statusLabel } from "./statusWords.ts";
@@ -1128,7 +1128,7 @@ interface CellEvidence {
   readonly canDrop?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
   /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
-  readonly move?: "reconnect" | "disconnect" | "unarchive" | undefined;
+  readonly move?: GithubFreeMove | undefined;
   readonly observed?: CellText | undefined;
 }
 
@@ -1403,8 +1403,22 @@ export const WORK_CELLS = {
   C11: ({ repo }) => running("merging", repo === undefined ? "Merging." : `Merging ${repo}…`),
   C12: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
-  C13: ({ repo, canReconnect, move }) =>
-    move === "disconnect"
+  C13: ({ repo, canReconnect, move }) => {
+    if (move === undefined)
+      return quiet(
+        "can’t merge · GitHub disconnected",
+        "Mate cannot tell what will restore the GitHub connection.",
+      );
+    if (move !== "reconnect" && move !== "disconnect" && move !== "unarchive")
+      return quiet(
+        "can’t merge · GitHub disconnected",
+        !canReconnect
+          ? WAIT_FOR_GITHUB[move]
+          : move === "accept-installation"
+            ? "Accept the installation in GitHub settings."
+            : "Open the repository to see how to restore the GitHub connection.",
+      );
+    return move === "disconnect"
       ? quiet(
           "can’t merge · GitHub repo gone",
           canReconnect
@@ -1423,7 +1437,8 @@ export const WORK_CELLS = {
             canReconnect
               ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
               : "Waits for an organisation owner or admin to reconnect GitHub.",
-          ),
+          );
+  },
   /**
    * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
    * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the

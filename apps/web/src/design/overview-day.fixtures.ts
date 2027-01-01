@@ -1092,8 +1092,13 @@ export const READ_ASK: HqWait = {
   since: minutesAgo(5),
 };
 
-/** What waits in the organization itself: a GitHub account to accept, a model provider's refused key. */
 export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
+  {
+    kind: "connection",
+    key: "installation/31/124",
+    need: "resume-installation",
+    connection: { appId: "tea", repo: "app", count: 10, word: "suspended" },
+  },
   { kind: "installation", key: "481516", need: "accept", since: minutesAgo(60), name: "leaf-labs" },
   { kind: "model-key", key: "nebius", need: "replace", since: minutesAgo(90) },
 ];

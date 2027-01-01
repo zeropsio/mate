@@ -9,6 +9,7 @@ import type {
   HqDraftStanding,
   HqNotMergedReason,
 } from "@t3tools/shared/hqChanges";
+import { GITHUB_REPAIR_MOVES } from "@t3tools/shared/hqWork";
 import { mateTaskSourceLabel } from "@t3tools/contracts";
 
 import { blockingHolds } from "./baseNote.ts";
@@ -39,15 +40,19 @@ export const DISCONNECT_GITHUB = "Disconnect GitHub";
 export const UNARCHIVE_ON_GITHUB = "Unarchive on GitHub";
 
 /** HQ's moves that free a change its GitHub remote holds, by what GitHub last told of it. */
-export type GithubFreeMove = "reconnect" | "disconnect" | "unarchive";
+export type GithubFreeMove = (typeof GITHUB_REPAIR_MOVES)[number];
 
 /** The move HQ names to free a change its GitHub remote holds; none for any other. */
 export function githubFreeMove(move: string | undefined): GithubFreeMove | undefined {
-  return move === "reconnect" || move === "disconnect" || move === "unarchive" ? move : undefined;
+  return GITHUB_REPAIR_MOVES.find((kind) => kind === move);
 }
 
 /** Who a held change waits for where the reader may not free it, by HQ's move. */
 export const WAIT_FOR_GITHUB: Readonly<Record<GithubFreeMove, string>> = {
+  install: "Waits for an Owner or Admin to install the GitHub app",
+  "accept-installation": "Waits for an Owner or Admin to accept the GitHub installation",
+  "resume-installation": "Waits for an Owner or Admin to resume the GitHub installation",
+  check: "Waits for an Owner or Admin to check the GitHub connection",
   reconnect: "Waits for an Owner or Admin to reconnect GitHub",
   disconnect: "Waits for an Owner or Admin to disconnect GitHub",
   unarchive: "Waits for an Owner or Admin to unarchive it on GitHub or disconnect it",
@@ -232,7 +237,7 @@ function isReaderMove(move: string): move is ReaderMove {
 }
 
 /**
- * HQ's ask to free a change its GitHub remote holds (reconnect, disconnect, unarchive) is the
+ * HQ's ask to free a change its GitHub remote holds is the
  * reader's structure permission for this change: the move, and whether the reader may make it.
  */
 export function changeGithubFree(change: {

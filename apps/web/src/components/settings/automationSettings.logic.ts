@@ -50,7 +50,7 @@ export interface GithubAppRow {
   readonly uses: ReadonlyArray<GithubAppUse>;
   /** The GitHub accounts Mate works in through it, or GitHub suspended it on. */
   readonly installations: ReadonlyArray<{
-    readonly id: number;
+    readonly id: string;
     /** The GitHub account; `null` for one GitHub did not answer about. */
     readonly account: string | null;
     /** An organization's account or a person's own; `null` where GitHub did not answer. */
@@ -68,7 +68,7 @@ export interface GithubAppRow {
    * GitHub is its account's, which the organization's admins cannot open.
    */
   readonly waiting: ReadonlyArray<{
-    readonly id: number;
+    readonly id: string;
     readonly account: string;
     readonly accountType: "Organization" | "User";
     /** Its repositories, by `owner/name`. */

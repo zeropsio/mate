@@ -41,6 +41,8 @@ const ACT_PRESSES = {
   "open-log": null,
   "open-release": null,
   "open-live-release": null,
+  "github-settings": null,
+  "open-repository": null,
   "reconnect-github": null,
   "disconnect-github": null,
   "unarchive-github": null,
@@ -92,11 +94,17 @@ export type PressRoute =
   | { readonly to: "page"; readonly url: string }
   /** HQ asks GitHub again for the repository's refused push, or the person frees it there. */
   | {
-      readonly to: "check-github" | "reconnect-github" | "disconnect-github" | "unarchive-github";
+      readonly to:
+        | "open-repository"
+        | "check-github"
+        | "reconnect-github"
+        | "disconnect-github"
+        | "unarchive-github";
       readonly repo: string;
     }
   | {
       readonly to:
+        | "github-settings"
         | "drop"
         | "release"
         | "crew"
@@ -158,6 +166,9 @@ export function pressRoute(
       return url === undefined ? { to: "nowhere" } : { to: "page", url };
     case "check-github":
       return target === undefined ? { to: "nowhere" } : { to: act, repo: target };
+    case "github-settings":
+      return { to: act };
+    case "open-repository":
     case "reconnect-github":
     case "disconnect-github":
     case "unarchive-github":

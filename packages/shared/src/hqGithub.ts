@@ -29,6 +29,7 @@
  * @module hqGithub
  */
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** A repository an app is installed on. */
 export const HqGithubRepository = Schema.Struct({
@@ -57,9 +58,16 @@ export const HqGithubRepository = Schema.Struct({
 });
 export type HqGithubRepository = typeof HqGithubRepository.Type;
 
+const InstallationId = Schema.Union([Schema.String, Schema.Int]).pipe(
+  Schema.decodeTo(
+    Schema.String.check(Schema.isPattern(/^[1-9]\d*$/)),
+    SchemaTransformation.transform<string, string | number>({ decode: String, encode: (id) => id }),
+  ),
+);
+
 /** Where an app is installed, as GitHub answered HQ's read: an account and the repositories it may reach there. */
 export const HqGithubReadInstallation = Schema.Struct({
-  id: Schema.Number,
+  id: InstallationId,
   account: Schema.String,
   accountType: Schema.Literals(["Organization", "User"]),
   repositorySelection: Schema.Literals(["all", "selected"]),
@@ -84,7 +92,7 @@ export type HqGithubReadInstallation = typeof HqGithubReadInstallation.Type;
 
 /** An installation GitHub did not answer about at HQ's read: it exists, and nothing else is known. */
 export const HqGithubUnreadInstallation = Schema.Struct({
-  id: Schema.Number,
+  id: InstallationId,
   state: Schema.Literal("unknown"),
 });
 

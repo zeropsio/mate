@@ -8,7 +8,7 @@ import { useOrgTaskSource } from "./useTaskSourceSettings";
  * alone, so `words`, why this one did not go through, are said only after a press here, and no other
  * is pressed (`busy`) while one is under way.
  */
-export function useInstallationAccept(installationId: number): {
+export function useInstallationAccept(installationId: string): {
   readonly working: boolean;
   readonly busy: boolean;
   readonly words: string | null;
@@ -19,7 +19,7 @@ export function useInstallationAccept(installationId: number): {
 }
 
 export function useInstallationAction(
-  installationId: number | string,
+  installationId: string,
   verb: "github-accept" | "github-resume",
 ) {
   const { read, write } = useOrgTaskSource("hqGithub", false);

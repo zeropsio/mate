@@ -14,6 +14,7 @@ import {
 } from "./hqWorkVerdict.ts";
 
 export {
+  GITHUB_REPAIR_MOVES,
   HqNotCarried,
   HqSettingChange,
   HqWorkAsk,

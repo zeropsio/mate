@@ -185,11 +185,13 @@ function rowOf(
       kind: "mate-key",
       mate: { ...mate("mate-key"), keyWithoutProject: item.keyWithoutProject },
     };
+  if (item.kind === "connection") return { ...item, key };
   if (item.kind === "installation")
     return {
       key,
       kind: "installation",
-      installationId: Number(item.sourceKey),
+      installationId: item.sourceKey,
+      connection: item.connection,
       account: item.account,
       unclear: item.account === undefined || sharedAccounts.has(item.account),
     };

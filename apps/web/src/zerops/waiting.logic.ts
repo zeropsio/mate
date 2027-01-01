@@ -335,11 +335,13 @@ export type WaitingItem = {
     })
   | { readonly kind: "release-asked"; readonly key: string; readonly asked: WaitingReleaseAsk }
   | { readonly kind: "old-key"; readonly key: string; readonly oldKey: WaitingOldKey }
+  | (Extract<NeedsYouItem, { kind: "connection" }> & { readonly key: string })
   /** A GitHub account Mate was added on, for an Owner or Admin to accept: its installation's id. */
   | {
       readonly kind: "installation";
       readonly key: string;
-      readonly installationId: number;
+      readonly installationId: string;
+      readonly connection?: Extract<NeedsYouItem, { kind: "installation" }>["connection"];
       readonly account?: string | undefined;
       /** Its row cannot tell it from another: it is accepted in Settings, which names its app. */
       readonly unclear: boolean;
@@ -385,6 +387,7 @@ export const isOrgWait = (entry: NeedsYouEntry): boolean =>
     (entry.item.kind === "read-access" && entry.item.place === undefined));
 
 const ORG_WAITS: ReadonlySet<WaitingItem["kind"]> = new Set([
+  "connection",
   "installation",
   "model-key",
   "voice-ask",

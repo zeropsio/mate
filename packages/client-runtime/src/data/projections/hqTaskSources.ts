@@ -216,7 +216,7 @@ export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;
   /** Which GitHub installation the person accepts or resumes. */
-  readonly installationId?: number | string;
+  readonly installationId?: string;
 };
 
 /**

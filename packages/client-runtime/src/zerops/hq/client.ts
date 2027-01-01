@@ -1596,11 +1596,11 @@ export interface HqApi {
     request: HqGithubInstallRequest,
   ) => Promise<HqGithubInstallView>;
   /** HQ acts on a waiting installation's repositories (`POST …/installations/:id/accept`). */
-  readonly githubAcceptInstallation: (installationId: number | string) => Promise<void>;
+  readonly githubAcceptInstallation: (installationId: string) => Promise<void>;
   /** GitHub suspends an installation of the app (`POST …/installations/:id/suspend`). */
-  readonly githubSuspendInstallation: (installationId: number) => Promise<void>;
+  readonly githubSuspendInstallation: (installationId: string) => Promise<void>;
   /** GitHub resumes an installation the app suspended (`POST …/installations/:id/resume`). */
-  readonly githubResumeInstallation: (installationId: number | string) => Promise<void>;
+  readonly githubResumeInstallation: (installationId: string) => Promise<void>;
   /**
    * A repository mirrored to one an organization's GitHub app is installed on, or to an empty
    * private one HQ creates there first, with no token: HQ's operation, carried to its end without
@@ -4216,7 +4216,7 @@ export function makeHqApi(input: {
     },
     githubSuspendInstallation: async (installationId) => {
       await authorized(
-        `/api/org/github/installations/${String(installationId)}/suspend`,
+        `/api/org/github/installations/${encodeURIComponent(installationId)}/suspend`,
         { method: "POST", body: JSON.stringify({}) },
         true,
       );

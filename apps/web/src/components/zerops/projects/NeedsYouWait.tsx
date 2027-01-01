@@ -48,7 +48,7 @@ import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { githubHoldLocation } from "../gitMirror.logic";
+import { githubConnectionLocation, githubHoldLocation } from "../gitMirror.logic";
 import { namesOriginReturn } from "../github/githubReturn";
 import { ActButton, ActSaid } from "../AskPeople";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
@@ -150,6 +150,10 @@ export function NeedsYouWait({
     <WaitRow
       face={<CardWaitFace wait={entry} />}
       text={words}
+      whole={
+        entry.kind === "one" &&
+        (entry.item.kind === "connection" || entry.item.kind === "installation")
+      }
       verb={
         <Button
           aria-expanded={act.press === "open" ? open : undefined}
@@ -468,7 +472,7 @@ function InstallationWait({
   installationId,
 }: {
   readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
-  readonly installationId: number;
+  readonly installationId: string;
 }) {
   const { working, busy, words, accept } = useInstallationAccept(installationId);
   return (
@@ -540,6 +544,8 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
       case "services":
       case "operation":
         return;
+      case "connection":
+        return void navigate(githubConnectionLocation(item));
       case "installation":
       case "model-key":
         return void navigate({ to: "/settings/automation" });

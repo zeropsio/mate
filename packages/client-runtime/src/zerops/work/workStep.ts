@@ -37,6 +37,7 @@ import {
 import { mergedInWords } from "../mergeRefusal.ts";
 import { isDesignChange, isRecipeChange } from "../projectFlow.ts";
 import { reposRead, reposToldApart, sideRepos } from "./changeRepos.ts";
+import { FIX_WORDS } from "../repoConnection.ts";
 import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
@@ -275,6 +276,10 @@ export const WORK_ASK_PRESSES = {
     label: () => changePressWords("rebuild").label,
     phrase: (what: string) => `Check ${what} again`,
   },
+  install: repairPress("install", "Install the GitHub app"),
+  "accept-installation": repairPress("accept-installation", "Accept the GitHub installation"),
+  "resume-installation": repairPress("resume-installation", "Resume the GitHub app"),
+  check: repairPress("check", "Check the GitHub connection"),
   reconnect: {
     word: RECONNECT_GITHUB,
     label: () => `${RECONNECT_GITHUB}…`,
@@ -305,6 +310,15 @@ export const WORK_ASK_PRESSES = {
     readonly cause?: string;
   }
 >;
+
+function repairPress(move: GithubFreeMove, phrase: string) {
+  return {
+    word: FIX_WORDS[move],
+    label: () => FIX_WORDS[move],
+    phrase: (what: string) => `${phrase} for ${what}`,
+    cause: GITHUB_DISCONNECTED,
+  };
+}
 
 /** Why a Preview build failed: its failed part's reason, else the build's own. */
 export function previewFailureReason(
@@ -373,6 +387,11 @@ export interface SharedHold {
   readonly cause: string;
   readonly press: string;
   readonly repo: string;
+}
+
+/** HQ keeps each repair ask on Work when one organization wait replaces the application waits. */
+export function repairAsk(ask: HqWorkAsk | null | undefined) {
+  return ask && githubFreeMove(ask.kind) !== undefined ? ask : undefined;
 }
 
 /** A work's `SharedHold`; none where its ask's press frees that work alone. */
@@ -484,9 +503,7 @@ export type WorkStepAction =
   | ChangeWrite
   | WorkRecovery
   | { readonly kind: "task"; readonly verb: TaskWorkVerb }
-  | { readonly kind: "reconnect" }
-  | { readonly kind: "disconnect" }
-  | { readonly kind: "unarchive" }
+  | { readonly kind: GithubFreeMove }
   /** HQ asks GitHub again for the repository's refused push (`POST …/remote/check`). */
   | { readonly kind: "check-github"; readonly repo: string }
   | { readonly kind: "places" }
@@ -812,10 +829,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const recovery = (failure: WorkRecovery["failure"]) =>
     !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined;
 
+  const freeing = githubFreeMove(ask);
   const decision = classify();
   const here = keeps || (decision.cell === "T1" && !watcher);
   const waits =
-    !watcher &&
+    (!watcher || freeing !== undefined) &&
     ask !== undefined &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
@@ -888,16 +906,15 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       }
       return step;
     }
-    const freeing = githubFreeMove(ask);
     if (
       freeing !== undefined ||
       (change?.kind === "blocked" && change.reason === GITHUB_DISCONNECTED)
     ) {
       // What frees it, by what GitHub last told of the repository: HQ's ask, else its next move.
-      const move = freeing ?? githubFreeMove(evidence?.next?.move) ?? "reconnect";
-      const canReconnect = !watcher && freeing !== undefined;
+      const move = freeing ?? githubFreeMove(evidence?.next?.move);
+      const canReconnect = freeing !== undefined;
       const press = canReconnect
-        ? offered(move, WORK_ASK_PRESSES[move].label(), { kind: move })
+        ? offered(freeing, WORK_ASK_PRESSES[freeing].label(), { kind: freeing })
         : undefined;
       // Unarchiving happens on GitHub; Disconnect stands beside it, the way on in Mate.
       const secondary =
@@ -911,7 +928,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
           ...primary(press),
           ...(secondary === undefined ? {} : { secondary }),
           menu: [],
-          github: move,
+          ...(move === undefined ? {} : { github: move }),
         },
       );
     }

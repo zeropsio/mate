@@ -342,6 +342,10 @@ function useChangePresses({
       // GitHub refused its push: HQ asks GitHub again, once the person fixed it there.
       case "check-github":
         return checkGithub.check === undefined ? openReview(target) : checkGithub.check(route.repo);
+      case "github-settings":
+        return void navigate({ to: "/settings/automation" });
+      case "open-repository":
+        return void navigate(repoPageLocation(link.appId, route.repo));
       case "reconnect-github":
         return void navigate(githubConnectLocation(link.appId, route.repo));
       case "disconnect-github":

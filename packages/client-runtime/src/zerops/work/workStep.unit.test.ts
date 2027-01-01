@@ -1,3 +1,5 @@
+import { workHold } from "./workCard.ts";
+import { pressRoute } from "./actPresses.ts";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import {
   CLASHES_WITH_MAIN,
@@ -956,7 +958,7 @@ it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted ve
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const canReconnect = !watcher && freeing !== undefined; → const canReconnect = !watcher;
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const freeing = githubFreeMove(ask); → const freeing = githubFreeMove(ask ?? evidence?.next?.move);
 it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader", () => {
   const detail = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
   check({ ...change, detail, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect" });
@@ -966,7 +968,7 @@ it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader",
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const move = freeing ?? githubFreeMove(evidence?.next?.move) ?? "reconnect"; → const move = "reconnect";
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | canReconnect && move === "unarchive" → canReconnect && move === "disconnect"
 it("WSA-DISCONNECT: HQ's disconnect and unarchive moves give the reader it asks their own press on C13, Unarchive with Disconnect beside it, and anyone else none; breaks: a gone or archived repository's change offers Reconnect, which cannot free it", () => {
   const gone = { ...accepted, ...standingLiterals.blockedGitHubGone };
   const archived = { ...accepted, ...standingLiterals.blockedGitHubArchived };
@@ -1340,4 +1342,25 @@ it("WSA-SETUPNOBODY: A setup change HQ asks nobody to review says nobody may mer
     } as never,
     { cell: "S8", primary: "drop", menu: [] },
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | "accept-installation": "github-settings", → "accept-installation": "accept-draft",
+it("WSA-INSTALL: A connection ask opens GitHub settings for acceptance and the repository for other repairs, without accepting the change", () => {
+  const detail = { ...accepted, ...standingLiterals.blockedGitHubDisconnected, next: null };
+  const blocked = { ...change, detail, standing: detail.standing };
+  for (const kind of ["accept-installation", "install", "resume-installation", "check"] as const) {
+    const verdict = mergedVerdict({ state: "checked", ask: ask(kind) });
+    const step = workStep({ ...blocked, ask: verdict.ask ?? null }, reader);
+    expect(step.primary?.id).toBe(kind);
+    const hold = workHold(step, verdict.ask, { mateName: "", who: { kind: "nobody" } });
+    expect(hold?.press && pressRoute(hold.press, { hold, repo: "code" })).toEqual(
+      kind === "accept-installation"
+        ? { to: "github-settings" }
+        : { to: "open-repository", repo: "code" },
+    );
+  }
+  const unknown = workStep({ ...blocked, ask: null }, reader);
+  expect(unknown.cell).toBe("C13");
+  expect(unknown.github).toBeUndefined();
+  expect(unknown.explain).not.toMatch(/reconnect/i);
 });

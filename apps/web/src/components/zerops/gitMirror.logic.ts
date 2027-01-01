@@ -63,17 +63,29 @@ export function repoPageLocation(appId: string, repo: string, upkeep?: "disconne
   } as const;
 }
 
+export function githubConnectionLocation({
+  need,
+  connection,
+}: {
+  readonly need: string;
+  readonly connection: { readonly appId: string; readonly repo: string };
+}) {
+  if (need === "github-settings") return { to: "/settings/automation" } as const;
+  return repoPageLocation(connection.appId, connection.repo);
+}
+
 /**
  * Where a change GitHub holds is freed, by HQ's ask: a gone repository's page with Disconnect
- * open, an archived one's page (its line says how), else the reconnect picker.
+ * open, the reconnect picker, GitHub settings or the repository with its current offers.
  */
 export function githubHoldLocation(
   appId: string,
   hold: { readonly need: string; readonly repo: string },
 ) {
   if (hold.need === "disconnect") return repoPageLocation(appId, hold.repo, "disconnect");
-  if (hold.need === "unarchive") return repoPageLocation(appId, hold.repo);
-  return githubConnectLocation(appId, hold.repo);
+  if (hold.need === "reconnect") return githubConnectLocation(appId, hold.repo);
+  if (hold.need === "accept-installation") return { to: "/settings/automation" } as const;
+  return repoPageLocation(appId, hold.repo);
 }
 
 /** A repository's GitHub settings page, where it is unarchived; none for one not on GitHub. */

@@ -1268,7 +1268,7 @@ it("WSA118: A change's card and sheet name as a person only a person HQ names: t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) { →   if (step.cell === "C10-main-moved" || refusedPush) {
-it("WSA119: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
+it("WSA119: A watcher whom HQ asks can repair GitHub, and anyone without the ask sees who can repair it", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cases = [
     {
@@ -1279,7 +1279,8 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
       press: "Reconnect GitHub…",
     },
     { label: "member", asks: false, watching: false, waits: false, press: undefined },
-    { label: "watcher", asks: true, watching: true, waits: false, press: undefined },
+    { label: "watcher", asks: false, watching: true, waits: false, press: undefined },
+    { label: "admin", asks: true, watching: true, waits: true, press: "Reconnect GitHub…" },
   ];
   for (const { label, asks, watching, waits, press } of cases) {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...blocked, asks });
