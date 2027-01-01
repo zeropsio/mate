@@ -68,6 +68,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useEasedHeight } from "~/components/ui/useEasedHeight";
 import { BLEND_MODES } from "../inspector/inspector.logic";
+import { openCards } from "./openCards";
 import { startWalk, walkOn, type Brush, type PenSample, type Walk } from "./photoBrush.logic";
 import {
   createPhotoScreen,
@@ -2733,12 +2734,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     }
     // A press that closes an open card only closes it: one press, one outcome. A hand's standing
     // card stays while the hand works.
-    if (
-      document.querySelector(
-        '[data-slot="popover-popup"]:not([data-stands]),[data-slot="menu-popup"],[data-slot="select-popup"]',
-      )
-    )
-      return;
+    if (openCards().some((card) => !card.hasAttribute("data-stands"))) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     settleLook();
     if (tool === "move" && !spaceHeld.current) {
@@ -3163,10 +3159,7 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     };
     // Whether a card or menu stood open as the key came (before it closes itself on Esc).
     const before = () => {
-      cardAtKey.current =
-        document.querySelector(
-          '[data-slot="popover-popup"],[data-slot="menu-popup"],[data-slot="select-popup"]',
-        ) !== null;
+      cardAtKey.current = openCards().length > 0;
     };
     window.addEventListener("keydown", before, { capture: true });
     window.addEventListener("keydown", down);

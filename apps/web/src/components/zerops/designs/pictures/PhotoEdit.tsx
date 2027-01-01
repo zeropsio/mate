@@ -18,6 +18,7 @@ import { OpenPhotoEditor } from "../photo/photoEditorLazy";
 import { photoPlaceOf, type PhotoPlace } from "../photo/photoFile.logic";
 import type { PhotoInDesign } from "../photo/photoInDesign";
 import { openedPhoto, setOpenedPhoto, watchPhotoEditing, type OpenedPhoto } from "./photoOpened";
+import { layOverApp } from "./photoOver";
 
 type Page = Pick<DesignSession, "tree" | "files">;
 
@@ -113,11 +114,9 @@ function PhotoOver({ opened: o }: { readonly opened: OpenedPhoto }) {
     }),
     [o],
   );
-  // Over the canvas, outside its room: no key or press of the editor's is the canvas's. The
-  // focus stays in it (a press anywhere in it lands on it), so the canvas never takes keys from
-  // the focus being nowhere.
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => root.current?.focus({ preventScroll: true }), []);
+  const { store } = o;
+  useEffect(() => (root.current ? layOverApp(root.current, store) : undefined), [store]);
   return createPortal(
     <div className="fixed inset-0 z-50 outline-none" ref={root} tabIndex={-1}>
       <OpenPhotoEditor photo={photo} />
