@@ -226,7 +226,8 @@ export async function restartAskAtHq(
       ? "Mate didn't see the value in time"
       : operationFailureWords(failure, SERVICE_RESTARTS).replace(/\.$/u, "");
   const [first] = ask.restart;
-  return first === undefined ? reason : { hostname: first.hostname, reason };
+  // Only readers a deploy starts: none was to restart, and the value is there.
+  return first === undefined ? `It's saved. ${reason}.` : { hostname: first.hostname, reason };
 }
 
 /**

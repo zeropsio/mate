@@ -300,7 +300,7 @@ it("CDS-VAULTSTANDS: A lost answer is read back from the vault, each read awaite
 
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (failure === undefined) return null; → return null;
 it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services did not restart; breaks: the card waits forever for restarts HQ has ended", async () => {
-  const saved = async (failure?: object) => {
+  const saved = async (failure?: object, deploys = false) => {
     let written = 0;
     const said = await restartAskAtHq(
       async (intent) =>
@@ -315,8 +315,8 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
         requestId: "r",
         key: "K",
         scope: shared,
-        restart: [web],
-        deploying: [],
+        restart: deploys ? [] : [web],
+        deploying: deploys ? [web] : [],
       },
       async () => null,
       () => written++,
@@ -334,6 +334,10 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
     1,
   ]);
   expect(await saved()).toEqual([null, 1]);
+  expect(await saved({ step: "written", code: "not_written", at, origin: "hq" }, true)).toEqual([
+    "It's saved. Mate didn't see the value in time.",
+    1,
+  ]);
 });
 
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | behind, → false,

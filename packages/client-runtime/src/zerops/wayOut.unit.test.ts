@@ -19,7 +19,13 @@ import {
 } from "./flow/stopDetail.ts";
 import type { HqJob } from "./hq/environments.ts";
 import type { FlowReleaseRow } from "./release.ts";
-import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
+import {
+  failedDeployWayOut,
+  placeWayOut,
+  wayOutInputOf,
+  type WayOut,
+  type WayOutFacts,
+} from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
 
@@ -80,6 +86,11 @@ it("ZV-WAY-OUT: A failed deploy offers Run again first and no Mate where Zerops 
       { presses: [], heldBy: undefined },
     ],
     ["a release runs", { ...CODE, busy: true }, { presses: [], heldBy: undefined }],
+    [
+      "nothing created, key gap",
+      { ...CODE, notCreated: true, keyGap: { mayRenew: true } },
+      { presses: [{ act: "renew-key", look: "primary" }], heldBy: undefined },
+    ],
     ["nothing created", { ...CODE, notCreated: true }, { presses: [], heldBy: undefined }],
     [
       "sheet, the next release carries more",
@@ -617,4 +628,26 @@ it("ZV-WAY-OLD-JOB: An old offer cannot retry a replacement job, a commit the St
       deploy: { latest: displaced, live: displaced },
     })?.redeploy,
   ).toEqual({ service: "web", sha: displaced.sha, after: displaced.id });
+});
+
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | press.look === "primary" ? { ...press, look: "secondary" } : press → press
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | if (press.act === "ask-to-fix") return []; → if (press.act === "open-log") return [];
+it("ZV-WAY-OUT-DOWN: A place that is down asks the person's own Mate first and keeps the failed deploy's one Run again or its key's renewal beside it, quieter; without a Mate the failure's own press leads; breaks: a place down beside a failed deploy hides Run again, or shows two loud presses", () => {
+  const out = (input: Partial<Input>, fixer: boolean) =>
+    placeWayOut(failedDeployWayOut({ ...CODE, log: false, fixer, ...input }), {
+      down: true,
+      fixer,
+    }).presses.map(({ act, look }) => `${act} ${look}`);
+  expect(out({}, true)).toEqual(["ask-to-fix primary", "run-again quiet"]);
+  expect(out({ keyGap: { mayRenew: true } }, true)).toEqual([
+    "ask-to-fix primary",
+    "renew-key secondary",
+  ]);
+  expect(out({ cause: "deploy_not_built" }, true)).toEqual([
+    "ask-to-fix primary",
+    "run-again secondary",
+  ]);
+  expect(out({}, false)).toEqual(["run-again primary"]);
+  const up = failedDeployWayOut(CODE);
+  expect(placeWayOut(up, { down: false, fixer: true })).toBe(up);
 });

@@ -58,7 +58,9 @@ export interface StopVerdict {
    * carries no verb of its own (a release whose services were not created, `releaseNotCreated`).
    */
   readonly reviewNext?: true;
-  /** What the deploy key stops, on a place whose sentence says something worse of it (down, stopped). */
+  /** The deploy that failed, on a place whose sentence says something worse of it (down, stopped). */
+  readonly deploy?: string | undefined;
+  /** What the deploy key stops, on such a place. */
   readonly key?: string | undefined;
   /** HQ's own words for the cause the sentence names, where it recorded some. */
   readonly why?: string | undefined;
@@ -151,6 +153,55 @@ function keyBeside(keyGap: StopKeyGap | undefined): Partial<Pick<StopVerdict, "k
     : { key: `${stops} ${keyRenewedBy(`the ${keyGap.project} project`, keyGap.kind)}` };
 }
 
+/** A stop's failed deploys as one sentence, with why where there is one. */
+function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
+  const [first, ...more] = failed;
+  if (first === undefined) return undefined;
+  if (more.length > 0) {
+    // Several parts failed: each row says its own commit, words and *Run again*.
+    const labels = new Set(failed.map((entry) => entry.label));
+    const services = listWords(failed.map((entry) => entry.service));
+    return {
+      text: oneOrMany(
+        labels.size,
+        `The deploy of ${first.label} failed on ${services}.`,
+        `The deploys failed on ${services}.`,
+      ),
+      detail: undefined,
+      verb: null,
+    };
+  }
+  const { label, service, running, redeploy, message, mayRunAgain } = first;
+  return {
+    text: `The deploy of ${label} failed on ${service}.`,
+    // HQ's words for why say more than what still runs, which the service's row says too.
+    detail:
+      message ??
+      (running === undefined ? undefined : withSince(`${running.label} still runs`, running.since)),
+    verb: redeploy !== undefined && mayRunAgain ? ({ kind: "run-again" } as const) : null,
+  };
+}
+
+/** What failed there beside a worse sentence: a release that created nothing, else its deploys. */
+function failureBeside(
+  notCreated: ReleaseNotCreated | undefined,
+  failed: ReadonlyArray<StopFailure>,
+): Partial<Pick<StopVerdict, "deploy" | "why" | "reviewNext">> {
+  if (notCreated !== undefined)
+    return notCreated.state === "not-known"
+      ? { why: notCreated.reason, reviewNext: true }
+      : {
+          deploy: `${releaseNotCreatedWords(notCreated)}.`,
+          why: notCreated.reason,
+          reviewNext: true,
+        };
+  const said = failedDeploysSaid(failed);
+  // What still runs there is not said of a place that serves nothing.
+  return said === undefined
+    ? {}
+    : { deploy: said.text, why: failed.length > 1 ? undefined : failed[0]?.message };
+}
+
 /** What a stop's page says first: the first state that holds, in the order a person needs them. */
 export function stopVerdict(input: {
   readonly place: {
@@ -202,7 +253,6 @@ export function stopVerdict(input: {
   const { tier, view } = input;
   const { chip, state, second } = input.place;
   const text = state.word;
-  const quiet = { detail: undefined, verb: null } as const;
   if (chip.state === "creating")
     return { tone: "busy", text, detail: second, verb: null, settingUp: true };
   if (
@@ -240,7 +290,7 @@ export function stopVerdict(input: {
       detail: second,
       verb: null,
       ...(chip.git === undefined && (chip.state === "down" || chip.state === "stopped")
-        ? keyBeside(input.keyGap)
+        ? { ...failureBeside(input.notCreated, input.failed), ...keyBeside(input.keyGap) }
         : {}),
     };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
@@ -274,35 +324,8 @@ export function stopVerdict(input: {
       ...(reason === undefined ? {} : { why: reason }),
     };
   }
-  const [first, ...more] = chip.state === "failed" ? input.failed : [];
-  if (first !== undefined && more.length > 0) {
-    // Several parts failed: each row says its own commit, words and *Run again*.
-    const labels = new Set(input.failed.map((entry) => entry.label));
-    const services = listWords(input.failed.map((entry) => entry.service));
-    return {
-      tone: "failed",
-      text: oneOrMany(
-        labels.size,
-        `The deploy of ${first.label} failed on ${services}.`,
-        `The deploys failed on ${services}.`,
-      ),
-      ...quiet,
-    };
-  }
-  if (first !== undefined) {
-    const { label, service, running, redeploy, message, mayRunAgain } = first;
-    // HQ's words for why say more than what still runs, which the service's row says too.
-    return {
-      tone: "failed",
-      text: `The deploy of ${label} failed on ${service}.`,
-      detail:
-        message ??
-        (running === undefined
-          ? undefined
-          : withSince(`${running.label} still runs`, running.since)),
-      verb: redeploy !== undefined && mayRunAgain ? { kind: "run-again" } : null,
-    };
-  }
+  const said = chip.state === "failed" ? failedDeploysSaid(input.failed) : undefined;
+  if (said !== undefined) return { tone: "failed", ...said };
   const releaseVerb =
     tier === "production" &&
     (input.waiting > 0 || input.untold.length > 0) &&

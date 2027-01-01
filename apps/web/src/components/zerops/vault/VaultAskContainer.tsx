@@ -456,13 +456,17 @@ export function VaultAskHome({
   const vault = vaultAskState(view, ask);
   // Saved but not restarted (a restart failed, or a reload since the save): finishing says so —
   // never declined, for the value is there.
-  const savedUnrestarted = vault.kind === "filled" && (ask.restart ?? []).length > 0;
+  const unrestartedReaders = useMemo(
+    () => [...(ask.restart ?? []), ...deploying],
+    [ask.restart, deploying],
+  );
+  const savedUnrestarted = vault.kind === "filled" && unrestartedReaders.length > 0;
   const finishUnrestarted = useCallback(
     () =>
       void press("notNow", () =>
-        answer("saved", unrestarted ?? notRestartedYet(ask.restart ?? [])),
+        answer("saved", unrestarted ?? notRestartedYet(unrestartedReaders)),
       ),
-    [answer, ask.restart, press, unrestarted],
+    [answer, press, unrestarted, unrestartedReaders],
   );
   const onNotNow = useCallback(
     () => (savedUnrestarted ? finishUnrestarted() : void press("notNow", () => answer("declined"))),

@@ -2,7 +2,7 @@ import { applicationPlaceFacts, placeWords } from "../data/projections/place/pla
 import { expect, it } from "vite-plus/test";
 
 import { type Deployment, type StopService, stopView } from "./flow/deployment.ts";
-import { stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
+import { releaseNotCreatedWords, stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
 import { type GroupFlowInput, groupFlow } from "./groupFlow.ts";
 import type { Shown } from "./knowledge/known.ts";
 
@@ -259,6 +259,7 @@ it("ZV-KEY-BESIDE: A place that is down or stopped also says that its deploy key
       },
       tier: "stage",
       view: { version: { label: "v0.1.3" } },
+      failed: [],
       keyGap: kind === undefined ? undefined : { kind, project: "shop-stage", mayRenew },
     } as unknown as Parameters<typeof stopVerdict>[0]);
     return [key, verb?.kind];
@@ -274,4 +275,51 @@ it("ZV-KEY-BESIDE: A place that is down or stopped also says that its deploy key
     "renew-key",
   ]);
   expect(says("down")).toEqual([undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | { ...failureBeside(input.notCreated, input.failed), ...keyBeside(input.keyGap) } → keyBeside(input.keyGap)
+it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that failed there and why, or the release that created nothing; breaks: a place down beside a failed deploy tells only that it does not answer", () => {
+  const failure = (service: string) => ({
+    service,
+    label: "v0.1.4",
+    message: "port 3000 never opened",
+    running: undefined,
+    redeploy: undefined,
+    mayRunAgain: true,
+  });
+  const says = (state: string, failed: ReadonlyArray<object>, notCreated?: object) => {
+    const { deploy, why, reviewNext } = stopVerdict({
+      place: {
+        chip: { state },
+        state: { word: "Down", moving: false, tone: "danger" },
+        second: undefined,
+      },
+      tier: "production",
+      view: { version: { label: "v0.1.3" } },
+      failed,
+      notCreated,
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    return [deploy, why, reviewNext];
+  };
+  const one = ["The deploy of v0.1.4 failed on app.", "port 3000 never opened", undefined];
+  expect(says("down", [failure("app")])).toEqual(one);
+  expect(says("stopped", [failure("app")])).toEqual(one);
+  expect(says("down", [failure("app"), failure("api")])).toEqual([
+    "The deploy of v0.1.4 failed on app and api.",
+    undefined,
+    undefined,
+  ]);
+  const notCreated = {
+    tag: "v0.1.4",
+    missing: ["mailer"],
+    state: "failed",
+    reason: "No room",
+    deployed: false,
+  };
+  expect(says("down", [], notCreated)).toEqual([
+    `${releaseNotCreatedWords(notCreated as never)}.`,
+    "No room",
+    true,
+  ]);
+  expect(says("down", [])).toEqual([undefined, undefined, undefined]);
 });

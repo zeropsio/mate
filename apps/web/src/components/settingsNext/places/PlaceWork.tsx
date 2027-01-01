@@ -35,6 +35,7 @@ import {
   stopFailedDeploys,
   stopRunAgain,
   failedDeployWayOut,
+  placeWayOut,
   wayOutInputOf,
   type WayOutPress,
   stopKeyGap,
@@ -175,6 +176,14 @@ const NO_FAILED_DEPLOYS: ReadonlyArray<StopFailedDeploy> = [];
 /** A way-out press on the page, the place's own: its lead the page's dark press, the rest quiet. */
 const pressVariant = (press: WayOutPress | undefined) =>
   press?.look === "quiet" ? "ghost" : press?.look === "primary" ? "primary" : "secondary";
+
+/** Parts of one note as sentences, each but the last ended; `undefined` where none. */
+const sentences = (parts: ReadonlyArray<string>): string | undefined =>
+  parts.length === 0
+    ? undefined
+    : parts
+        .map((part, at) => (at === parts.length - 1 || /[.!?…]$/u.test(part) ? part : `${part}.`))
+        .join(" ");
 
 const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 
@@ -548,7 +557,7 @@ function usePlaceWork({
         };
   // The failure's presses, as a release's failed step offers them, from the same facts
   // (`wayOutInputOf`, `failedDeployWayOut`).
-  const wayOut = failedDeployWayOut(
+  const failureWayOut = failedDeployWayOut(
     wayOutInputOf({
       production,
       inFlight: flow.release.inFlight,
@@ -570,8 +579,6 @@ function usePlaceWork({
       log: false,
     }),
   );
-  const wayOutPress = (act: WayOutPress["act"]) =>
-    wayOut.presses.find((press) => press.act === act);
   // The code services as HQ deploys them, once the recipe and the whole platform listing are read.
   const codeServices =
     declared === undefined ||
@@ -604,11 +611,11 @@ function usePlaceWork({
   const verb = verdict.verb;
   // Where the key's renewal stands, while the verdict is still its key.
   const renewing = verb?.kind === "renew-key" ? renewKey.run : undefined;
-  // A place the platform says is down, where no deploy failed: said as a failure.
-  const down = headerLine.dot === "down" && verdict.tone !== "failed";
+  // A place the platform says is down: said as a failure, with the deploy that failed beside it.
+  const down = headerLine.dot === "down";
   // A release that created nothing it needed: the failure says it once, and its way out is the
   // next release's card in its ordinary form.
-  const reviewNext = !down && verdict.reviewNext === true;
+  const reviewNext = verdict.reviewNext === true;
   const nextRelease = reviewNext ? { ...release, failed: undefined } : release;
   const releasingNow = production && (releasing !== undefined || release.releasing);
   const laterLine = releasingNow ? laterChangesLine(onItsWay?.later ?? 0) : undefined;
@@ -625,6 +632,7 @@ function usePlaceWork({
       : verdict;
   const verdictShown =
     down ||
+    verdict.deploy !== undefined ||
     verdict.key !== undefined ||
     reviewNext ||
     making ||
@@ -648,24 +656,33 @@ function usePlaceWork({
       }),
     );
   };
+  const wayOut = placeWayOut(failureWayOut, { down, fixer: fixer !== undefined });
+  const wayOutPress = (act: WayOutPress["act"]) =>
+    wayOut.presses.find((press) => press.act === act);
   const actions = (
     <>
       {fixer === undefined ||
       panel.tone !== "failed" ||
-      // A place that is down asks the Mate; a failed deploy, as its way out says.
-      !(down || wayOutPress("ask-to-fix") !== undefined) ? null : (
+      wayOutPress("ask-to-fix") === undefined ? null : (
         <Button
           onClick={() => {
-            askToFix(panel.text, panel.detail, down);
+            askToFix(
+              panel.text,
+              sentences(
+                [panel.detail, ...(down ? [verdict.deploy, verdict.why] : [])].filter(
+                  (part) => part !== undefined,
+                ),
+              ),
+              down,
+            );
           }}
           size="sm"
-          variant={down ? "primary" : pressVariant(wayOutPress("ask-to-fix"))}
+          variant={pressVariant(wayOutPress("ask-to-fix"))}
         >
           {`Ask ${fixer.name} to fix it`}
         </Button>
       )}
-      {(verb?.kind === "renew-key" || !down) &&
-      wayOutPress("renew-key") !== undefined &&
+      {wayOutPress("renew-key") !== undefined &&
       renewKey.onRenew !== undefined &&
       renewing?.kind !== "renewed" ? (
         <Button
@@ -678,7 +695,7 @@ function usePlaceWork({
           {renewing?.kind === "working" ? "Renewing…" : keyRenewPress(renewing)}
         </Button>
       ) : null}
-      {!down && wayOutPress("run-again") !== undefined && runAgain !== undefined ? (
+      {wayOutPress("run-again") !== undefined && runAgain !== undefined ? (
         <Button
           data-zerops-primary-action="Run again"
           disabled={runAgain.running}
@@ -694,9 +711,10 @@ function usePlaceWork({
     </>
   );
   const notes = [
+    verdict.deploy,
+    verdict.why,
+    wayOut.heldBy,
     renewing?.kind === "renewed" ? undefined : verdict.key,
-    down || verdict.why === undefined ? undefined : verdict.why,
-    down ? undefined : wayOut.heldBy,
   ].filter((note) => note !== undefined);
   const refusals = [
     runAgain?.refused ?? undefined,
@@ -708,7 +726,7 @@ function usePlaceWork({
   const verdictRow = !verdictShown ? null : (
     <PlaceVerdictRow
       key="verdict"
-      line={[panel.detail, ...notes].filter((part) => part !== undefined).join(" ") || undefined}
+      line={sentences([panel.detail, ...notes].filter((part) => part !== undefined))}
       log={
         panel.tone !== "failed" || failedLog?.deployLog === undefined
           ? undefined

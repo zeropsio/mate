@@ -59,8 +59,8 @@ const NO_WAY_OUT: WayOut = { presses: [], heldBy: undefined };
 
 /**
  * What a failed deploy offers this person. Nothing while busy (a release on its way, a deploy
- * running there), nor where the release created nothing it needed (its next release is the way
- * out). A deploy key that keeps HQ from deploying offers only its renewal, to one who may. A build
+ * running there). A deploy key that keeps HQ from deploying offers only its renewal, to one who may.
+ * Nothing where the release created nothing it needed: its next release is the way out. A build
  * Zerops did not start (`deploy_not_built`, the platform's) offers *Run again* first and no Mate:
  * there is nothing of theirs to fix, and no log (`deployLogTarget`). A build or deploy that failed
  * in the code asks the person's own Mate to fix it first, then its log, with *Run again* quiet;
@@ -91,7 +91,7 @@ export function failedDeployWayOut(input: {
   /** The release's own go-on press, in its sheet; none on a place's page. */
   readonly goOn?: "release-again" | "review-next" | undefined;
 }): WayOut {
-  if (input.busy || input.notCreated) return NO_WAY_OUT;
+  if (input.busy) return NO_WAY_OUT;
   const may = input.may;
   if (input.keyGap !== undefined)
     return {
@@ -101,6 +101,7 @@ export function failedDeployWayOut(input: {
           : [],
       heldBy: undefined,
     };
+  if (input.notCreated) return NO_WAY_OUT;
   const again = may === undefined || may.includes("run-again") ? input.runAgain : undefined;
   const heldBy = again?.heldBy;
   const runAgain = again !== undefined && heldBy === undefined;
@@ -129,6 +130,27 @@ export function failedDeployWayOut(input: {
     presses.push({ act, look });
   }
   return { presses, heldBy };
+}
+
+/**
+ * The way out on a place's page. A place that is down asks the person's own Mate first, whatever
+ * failed there; what else it needs (its key renewed, the deploy run again) stands beside that.
+ */
+export function placeWayOut(
+  wayOut: WayOut,
+  place: { readonly down: boolean; readonly fixer: boolean },
+): WayOut {
+  if (!place.down || !place.fixer) return wayOut;
+  return {
+    ...wayOut,
+    presses: [
+      { act: "ask-to-fix", look: "primary" },
+      ...wayOut.presses.flatMap((press): ReadonlyArray<WayOutPress> => {
+        if (press.act === "ask-to-fix") return [];
+        return [press.look === "primary" ? { ...press, look: "secondary" } : press];
+      }),
+    ],
+  };
 }
 
 /**

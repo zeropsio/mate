@@ -295,8 +295,8 @@ function ProjectPlaces<T>({
       // away either way.
       <NextRelease
         {...next}
-        // A refused key takes the line's word: the release's failure is then the bar's to say.
-        failureSaid={line?.trouble === true && !keyGapOnLine(line)}
+        // Only the line that says Failed says the release's failure; under a worse word it is the bar's.
+        failureSaid={line?.dot === "failed" && !keyGapOnLine(line)}
       />
     );
   const fixVerb = (line: PlaceLineData) => {
@@ -364,7 +364,7 @@ function ProjectPlaces<T>({
   };
   /** *Add value* on a Stage that misses one: its page holds the field. */
   const valueVerb = (line: PlaceLineData, projectId = line.projectId) =>
-    line.state !== "lacking" || projectId === undefined ? undefined : (
+    line.lacks === undefined || line.lacks.restarting || projectId === undefined ? undefined : (
       <AddValue groupId={groupId} projectId={projectId} />
     );
   /**

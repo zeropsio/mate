@@ -58,7 +58,6 @@ import { hqOperationOf } from "../hqOperation.ts";
 import { placeCreations } from "../placeOperations.ts";
 import { releaseOfProject } from "../project/projectRelease.ts";
 import { projectFlow } from "../projectFlow.ts";
-import { placedServicesGone } from "../placedServices.ts";
 import { projectServices } from "../services.ts";
 import { placeAddressesOf } from "./applicationPlaces.ts";
 import { releasesEnded } from "../releasesEnded.ts";
@@ -560,8 +559,6 @@ export function applicationPlaceFacts(input: {
    * services stand already with nothing on them is still being created.
    */
   readonly productionBeingMade?: boolean | undefined;
-  /** A place's services Zerops answers are gone (`placedServicesGone`): their deploys stand nowhere. */
-  readonly goneOf?: ((stopId: string) => ReadonlyArray<string> | undefined) | undefined;
   /** Production's services whose commit cannot be told (`ZeropsReleaseOffer.untold`). */
   readonly untold: ReadonlyArray<string> | undefined;
   /** How the application's releases ended in Production (`releasesEnded`). */
@@ -601,8 +598,7 @@ export function applicationPlaceFacts(input: {
           stop.version?.label)
         : undefined;
     const building = versionRead ? deployBuilding(deployment) : undefined;
-    const gone = input.goneOf?.(stop.id) ?? [];
-    const services = (env?.services ?? []).filter(({ hostname }) => !gone.includes(hostname));
+    const services = env?.services ?? [];
     const jobs = prod
       ? []
       : services.flatMap(({ deploy }) =>
@@ -685,8 +681,11 @@ export function applicationPlaceFacts(input: {
       if (stop.lacks === undefined && serving.kind === "down")
         return { ...base, state: "down", ...wait };
       const gap = env && stopKeyGap({ ...env, project: stop.name });
-      if (gap !== undefined || stop.firstDeploy?.kind === "held")
-        return { label, state: gap?.kind === "invalid" ? "invalid-key" : "missing-key" };
+      if (gap !== undefined || stop.firstDeploy?.kind === "held") {
+        const state = gap?.kind === "invalid" ? "invalid-key" : "missing-key";
+        // The value it waits for stands beside the key: both are to be given.
+        return { label, state, lacks: stop.lacks };
+      }
       if (stop.lacks !== undefined)
         return {
           label,
@@ -827,7 +826,6 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
   const flow = groupFlow({ ...input, groupId: appId, mates: [], pending: [] });
   const putLive = placeCreations(knownStructure(read, appId), "production").at(-1)?.operation;
   const release = read.derived(releaseOfProject, { orgId, appId });
-  const gone = read.derived(placedServicesGone, { orgId, appId });
   const line = applicationPlaceFacts({
     flow,
     itemOf,
@@ -845,7 +843,6 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     releaseFailed: release.failedUnknown ? "not-known" : release.failed !== null,
     removing: stagesBeingRemovedOf(read, { orgId, appId }),
     productionBeingMade: hqOperationOf(putLive, "put_live").kind === "going",
-    goneOf: (stopId) => gone[stopId],
     untold: input.release.untold,
     ended: read.derived(releasesEnded, { orgId, appId, viewer }),
   });

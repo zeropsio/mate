@@ -82,7 +82,8 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
       // Missing a value, it cannot serve: what runs there is not said. Without its key it serves on.
       return {
         ...place,
-        addressLine: keyGapOnLine(line) ? addressLine : addressLine.slice(0, 1),
+        addressLine:
+          keyGapOnLine(line) && line.lacks === undefined ? addressLine : addressLine.slice(0, 1),
         tone: "warning",
         // Where the line is narrow, "Missing" alone, and the value it names beside it.
         pill:

@@ -178,8 +178,13 @@ const selected = (repo: string, sha: string, cause = "merge") => ({
   sourceSha: sha,
   behind: false,
 });
-const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
+const stageRow = (
+  jobs: ReadonlyArray<HqNavigationJob>,
+  recipe = "a",
+  gone?: ReadonlyArray<string>,
+) =>
   canonicalEnvironmentRowInputsOf({
+    gone: gone === undefined ? undefined : { stage: gone },
     environments: [
       {
         id: HqEnvironmentId.make("stage"),
@@ -464,4 +469,22 @@ it("ZV-TIER-REPOS: Stage and Production show the merged changes of their own rep
     [changes[0]],
     [changes[1]],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | !gone.has(hostname) && → true &&
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | filter((name) => !neverCreated.has(name)) → filter(() => true)
+it("ZV-SERVICE-GONE: A service removed from Zerops is in no row, so its old failure is nobody's, and one Zerops never created keeps its failure; breaks: a Stage reads Deploy failed for a part it no longer has, and its page asks to run it again", () => {
+  const failed = stageCreation({
+    kind: "deploy",
+    service: "api",
+    services: [],
+    sha: "a",
+    state: "failed",
+  });
+  const names = (jobs: ReadonlyArray<HqNavigationJob>, gone: ReadonlyArray<string>) =>
+    stageRow(jobs, "a", gone)?.services.map(({ hostname }) => hostname);
+  expect(names([failed], [])).toEqual(["api"]);
+  expect(names([failed], ["api"])).toEqual([]);
+  const never = stageCreation({ id: "2", services: ["api"] });
+  expect(names([never, failed], ["api"])).toEqual(["api"]);
 });

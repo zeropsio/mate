@@ -33,7 +33,7 @@ import { appEnvironments } from "./appEnvironments.ts";
 import { landedRelease } from "./appWork.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqOperationOf } from "./hqOperation.ts";
-import { activeVersionOf, deployableServices } from "./placedServices.ts";
+import { activeVersionOf, deployableServices, placedServicesGone } from "./placedServices.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { serviceRestartsOf } from "./serviceRestarts.ts";
 import {
@@ -238,6 +238,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
             },
             restarting: (projectId) =>
               read.derived(serviceRestartsOf, { orgId, projectId }) !== undefined,
+            gone: read.derived(placedServicesGone, { orgId, appId }),
           });
     const listedChanges = knownAppChanges(read, appId)?.changes;
     const changes =

@@ -404,9 +404,9 @@ const lacking = (restarting: boolean) => ({
   restarting,
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined → : facts.chip?.state === "stopped" && facts.chip.lacks !== undefined
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | facts.chip?.lacks !== undefined && !facts.chip.lacks.restarting → facts.chip?.state === "lacking" && facts.chip.lacks !== undefined
 it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value with what reads it, and says Restarting once it was given, never that it runs the merged code; breaks: a Stage whose app answers 503 for want of a key reads Running", () => {
-  const row = (state: "lacking" | "restarting") => {
+  const row = (state: "lacking" | "restarting" | "invalid-key") => {
     const read = rowOf(
       placeRowsOf(
         facts({
@@ -429,6 +429,7 @@ it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value 
     1,
   ]);
   expect(row("restarting")).toEqual(["Restarting", "info", undefined, 1]);
+  expect(row("invalid-key").slice(2)).toEqual(["Missing SMTP_KEY, read by web", 1]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !production && chip?.state === "changed" → chip?.state === "changed"

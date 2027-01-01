@@ -29,6 +29,7 @@ export type PlaceWorkKey =
   | "deploy-failed"
   | "stage-running"
   | "stage-failed"
+  | "stage-down"
   | "inside"
   | "many-parts"
   | "no-key"
@@ -326,6 +327,26 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
         }
         refusals={[]}
         text="Tagline under the shop name in the footer"
+        tone="failed"
+      />,
+    ],
+  }),
+  "stage-down": calm({
+    top: [
+      <PlaceVerdictRow
+        key="verdict"
+        line="app failed. The deploy of 4a1b2c3 failed on app. Port 3000 never opened. Its deploy key was refused: nothing new can be deployed here."
+        log={undefined}
+        presses={
+          <>
+            <Button size="sm">Ask Lark to fix it</Button>
+            <Button size="sm" variant="secondary">
+              Renew the key
+            </Button>
+          </>
+        }
+        refusals={[]}
+        text="Stage is down."
         tone="failed"
       />,
     ],

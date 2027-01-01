@@ -382,7 +382,7 @@ function placeRow(
         ? words?.second
         : back !== undefined
           ? rolledBackDescription(back)
-          : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined
+          : facts.chip?.lacks !== undefined && !facts.chip.lacks.restarting
             ? stageLacksWords(facts.chip.lacks)
             : !production && facts.follows !== undefined
               ? facts.follows

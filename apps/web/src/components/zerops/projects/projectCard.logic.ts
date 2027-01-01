@@ -68,6 +68,8 @@ export interface PlaceLine {
   readonly dot: PlaceDot;
   /** Its chip's state, where the shared place line answers it: what its row offers goes by it. */
   readonly state?: ProductionChip["state"] | undefined;
+  /** The values a Stage waits for, whatever word its chip takes: its row offers *Add value*. */
+  readonly lacks?: ProductionChip["lacks"];
   /** Said one after the other, `·` between. */
   readonly words: ReadonlyArray<string>;
   readonly second?: string | undefined;
@@ -157,6 +159,7 @@ export function placeLineStatus(chip: ProductionChip, name: string) {
   return {
     dot,
     state: chip.state,
+    lacks: chip.lacks,
     words:
       second === undefined || (chip.state === "releasing" && chip.lacks !== undefined)
         ? [state.word]

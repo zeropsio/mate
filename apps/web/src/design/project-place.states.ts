@@ -45,6 +45,10 @@ export default {
       label: "p2-red Stage: its deploy failed, why, and its two ways out",
     },
     {
+      id: "p2red-place-stage-down",
+      label: "p2-red Stage: down, with the deploy that failed and its refused key beside it",
+    },
+    {
       id: "teashop-place-no-key",
       label:
         "Tea shop Production: placed by a Put live that stopped at its deploy key; Renew the key",

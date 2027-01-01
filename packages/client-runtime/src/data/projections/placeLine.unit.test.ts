@@ -2,7 +2,7 @@ import { serviceStatusOf, type ServiceStatus } from "../../zerops/platformStatus
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
-import { applicationPlaceFacts, chipWords } from "./place/placeLine.ts";
+import { applicationPlaceFacts, chipWords, placeWords } from "./place/placeLine.ts";
 
 const version = (label: string) => ({
   name: label,
@@ -447,15 +447,24 @@ const stageOf = (
     readonly deploy?: unknown;
   }>,
   more: {
-    readonly gone?: ReadonlyArray<string>;
     readonly status?: ServiceStatus;
     readonly keyHeld?: boolean;
+    readonly lacks?: GroupFlowStop["lacks"];
   } = {},
 ) =>
   applicationPlaceFacts({
     flow: {
       production: { kind: "absent" },
-      stages: [{ ...failedDeploy, id: "qa", name: "Stage", state: "deployed", source: "merge" }],
+      stages: [
+        {
+          ...failedDeploy,
+          id: "qa",
+          name: "Stage",
+          state: "deployed",
+          source: "merge",
+          ...(more.lacks === undefined ? {} : { lacks: more.lacks }),
+        },
+      ],
       creatingStages: [],
       main: NO_MAIN,
     },
@@ -481,9 +490,8 @@ const stageOf = (
       ] as never,
     },
     releaseFailed: false,
-    goneOf: () => more.gone,
     untold: [],
-  }).places.qa?.chip?.state;
+  }).places.qa?.chip;
 
 const live = {
   id: "j1",
@@ -494,26 +502,31 @@ const live = {
   verifiedVersionId: "v1",
 };
 const running = { hostname: "app", activeVersionId: "v1", deploy: { latest: live, live } };
-const broke = { ...live, id: "j2", state: "failed", verifiedVersionId: null };
-
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | !gone.includes(hostname) → hostname !== ""
-it("PJ-STAGE-GONE-JOB: A failed deploy of a service removed from Zerops leaves the Stage at what its other services say; breaks: a Stage reads Deploy failed for a part it no longer has", () => {
-  const services = [running, { hostname: "old", deploy: { latest: broke, live: null } }];
-  expect(stageOf(services)).toBe("failed");
-  expect(stageOf(services, { gone: ["old"] })).toBe(stageOf([running]));
-});
-
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | (runs.every((run) => run.kind === "nothing") && → (
 it("PJ-STAGE-PARTEMPTY: A Stage with one service running and one whose version is gone is not empty; breaks: a Stage that serves people reads as having nothing deployed", () => {
   const bare = { hostname: "worker", activeVersionId: null, deploy: { latest: live, live } };
-  expect(stageOf([bare])).toBe("empty");
-  expect(stageOf([running, bare])).not.toBe("empty");
+  expect(stageOf([bare])?.state).toBe("empty");
+  expect(stageOf([running, bare])?.state).not.toBe("empty");
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (stop.lacks === undefined && serving.kind === "down") → if (false)
 it("PJ-STAGE-DOWN-KEY: A Stage that is down says so, also when its deploy key is missing; breaks: the row says No deploy key and nobody learns that the app does not answer", () => {
-  expect(stageOf([running], { keyHeld: false })).toBe("missing-key");
-  expect(stageOf([running], { keyHeld: false, status: serviceStatusOf("ACTION_FAILED") })).toBe(
-    "down",
-  );
+  expect(stageOf([running], { keyHeld: false })?.state).toBe("missing-key");
+  expect(
+    stageOf([running], { keyHeld: false, status: serviceStatusOf("ACTION_FAILED") })?.state,
+  ).toBe("down");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | return { label, state, lacks: stop.lacks }; → return { label, state };
+it("PJ-STAGE-KEY-LACKS: A Stage without its deploy key that also misses a value says both, the key as its word and the value beside it; breaks: the value is asked for only after the key is renewed", () => {
+  const lacks = {
+    missing: [
+      { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+    ],
+    restarting: false,
+  };
+  const chip = stageOf([running], { keyHeld: false, lacks });
+  expect(chip).toMatchObject({ state: "missing-key", lacks });
+  expect(placeWords(chip!).second).toBe("SMTP_KEY, read by web");
+  expect(stageOf([running], { keyHeld: false })?.lacks).toBeUndefined();
 });

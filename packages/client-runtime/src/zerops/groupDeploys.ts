@@ -300,7 +300,8 @@ export function appRecipeOf(files: {
  * Every environment HQ records for an application, in the order they were declared, in the shape
  * `environmentRowDisplay` takes: each service the account lists in its project, with what it runs and the
  * deploys HQ records for it by its hostname, then each service HQ records a deploy of that the
- * account does not list.
+ * account does not list: one not listed yet, or one never created, whose failure still stands.
+ * A service that was there and is gone from Zerops is in no row.
  *
  * Named by the Zerops project when the account can see it, and by HQ's name for it when it cannot:
  * an environment in a project this person may not read is still one the application has.
@@ -320,6 +321,8 @@ export function canonicalEnvironmentRowInputsOf(input: {
   readonly recipe?: AppRecipe | undefined;
   /** Whether HQ restarts the project's services after a value was saved (`service_restarts`). */
   readonly restarting?: ((projectId: ProjectId) => boolean) | undefined;
+  /** The services Zerops answers are gone, by environment (`placedServicesGone`). */
+  readonly gone?: Readonly<Record<string, ReadonlyArray<string>>> | undefined;
 }): ReadonlyArray<CanonicalGroupEnvironmentRowInput> {
   const zerops = (
     value: CanonicalHqEnvironment | HqGitNavigationEnvironment,
@@ -367,11 +370,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
           ...(left === true ? { left } : {}),
         };
       };
-      // A service HQ deploys stands in the row before the account lists it: how its deploy went
-      // is HQ's to say, whatever the account has read.
-      const unlisted = [...deploys.keys()].filter(
-        (hostname) => !listed.some((service) => service.hostname === hostname),
-      );
       const recipeServices = recipe?.declared.get(environment.tier);
       const named = new Set(environment.release?.jobs ?? []);
       const releaseJobs = environment.jobs.filter((job) => named.has(job.id));
@@ -404,6 +402,19 @@ export function canonicalEnvironmentRowInputsOf(input: {
       const recipeHead = environment.stage?.selection.find(({ repo }) => repo === RECIPE_REPO)?.sha;
       const notCreated =
         environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];
+      const neverCreated = new Set([
+        ...notCreated.map(({ service }) => service),
+        ...creationFailures.flatMap(({ services }) => services),
+      ]);
+      const gone = new Set(
+        (input.gone?.[environment.id] ?? []).filter((name) => !neverCreated.has(name)),
+      );
+      // A service HQ deploys stands in the row before the account lists it: how its deploy went
+      // is HQ's to say, whatever the account has read.
+      const unlisted = [...deploys.keys()].filter(
+        (hostname) =>
+          !gone.has(hostname) && !listed.some((service) => service.hostname === hostname),
+      );
       const missing = environment.stage?.missing;
       const lacks =
         missing === undefined || environment.target.kind !== "zerops"
@@ -472,6 +483,7 @@ export function canonicalGroupStopsOf(input: {
   /** Environments HQ sent that this build cannot read. */
   readonly unread?: ReadonlyArray<UnreadEnvironment>;
   readonly restarting?: Parameters<typeof canonicalEnvironmentRowInputsOf>[0]["restarting"];
+  readonly gone?: Parameters<typeof canonicalEnvironmentRowInputsOf>[0]["gone"];
 }): CanonicalGroupStops {
   const { recipe } = input;
   const hasZerops = input.environments.some((environment) => environment.target.kind === "zerops");
@@ -502,6 +514,7 @@ export function canonicalGroupStopsOf(input: {
       activeVersions: hasZerops ? input.activeVersions : undefined,
       recipe,
       restarting: input.restarting,
+      gone: input.gone,
     }),
   };
 }
