@@ -1335,6 +1335,10 @@ export const crewDefaultName = (count: number): string => oneOrMany(count, "Crew
 export const crewCreateOff = (missing: ReadonlyArray<"lead" | "writer">): string =>
   `Add ${listWords(missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")))} first`;
 
+/** Why a crewmate's copy of the code is not there: its red dot says so on hover. */
+export const crewSetUpFailed = (reason?: string): string =>
+  reason === undefined ? "Set-up failed" : `Set-up failed: ${reason}`;
+
 /**
  * A face in a crew's line-up: its name and its seat, then what its corner says where it says
  * anything: "Theo · Builds", "Ines · Leads · Needs you". The corner's mark is never the only
@@ -1351,7 +1355,7 @@ export const crewSeatTip = (
   const words = {
     working: statusLabel("working"),
     asks: CREW_MINI_NEEDS_WORD,
-    failed: reason === undefined ? "Set-up failed" : `Set-up failed: ${reason}`,
+    failed: crewSetUpFailed(reason),
   };
   return `${name} · ${seat} · ${words[corner]}`;
 };

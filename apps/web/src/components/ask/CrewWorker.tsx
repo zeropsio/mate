@@ -123,6 +123,7 @@ export function CrewSeated({
           const rests = people.some((seat) => seat.handle === handle && seat.state === "rests");
           return on === undefined ? null : <RunsOnGlyph quiet={rests} runsOn={on} />;
         }}
+        does={(handle) => crew.doing[handle]?.words ?? undefined}
         onFace={(handle) => faceOpens?.(handle)?.()}
         pressable={(handle) => (faceOpens?.(handle) ?? null) !== null}
         runsOn={(handle) => runsOn(handle)?.words}
@@ -197,6 +198,7 @@ export function CrewPeople({
   pressable,
   under,
   badge,
+  does,
   runsOn,
 }: {
   readonly seats: NonNullable<CrewOnCard["lineUp"]>["seats"];
@@ -212,7 +214,8 @@ export function CrewPeople({
   readonly under?: ((handle: string) => ReactNode) | undefined;
   /** On a face's lower corner (`CrewLineUpProps.badge`). */
   readonly badge?: ((handle: string) => ReactNode) | undefined;
-  /** What a crewmate runs on, in words, on its hover. */
+  /** On a face's hover: what its crewmate does at this moment, and what it runs on. */
+  readonly does?: ((handle: string) => string | undefined) | undefined;
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
 }) {
   return (
@@ -220,6 +223,7 @@ export function CrewPeople({
       lineUp={crewLineUp({ seats, you, size, open, marked, editing: false })}
       onFace={onFace}
       pressable={pressable}
+      does={does}
       runsOn={runsOn}
       even={size === 36}
       badge={badge}

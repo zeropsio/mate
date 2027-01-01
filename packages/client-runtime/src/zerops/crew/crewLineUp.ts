@@ -8,7 +8,7 @@
 import type { CrewMemberKind, ThreadId } from "@t3tools/contracts";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
-import { CREW_WORDS, crewSeatTip } from "./phrases.ts";
+import { CREW_WORDS, crewSeatTip, crewSetUpFailed } from "./phrases.ts";
 
 /** What a crewmate is at, as its face says it; `rests` at nothing while its crew is at a task. */
 export type CrewFaceState = "idle" | "rests" | "working" | "asks" | "failed" | "leaving";
@@ -84,8 +84,10 @@ export interface CrewLineUpFace {
   readonly marked: boolean;
   readonly open: boolean;
   readonly note: string | undefined;
-  /** Its name, its seat and what its corner says. */
+  /** Its name, its seat and what its corner says: how it is read out. */
   readonly tip: string;
+  /** What its face only hints at, on hover: why its set-up failed. */
+  readonly why: string | null;
 }
 
 export interface CrewLineUpGroup {
@@ -170,6 +172,7 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
         open: seat.handle === input.open,
         note: seat.note,
         tip: crewSeatTip(seat.name, CREW_WORDS.seats[kind], CORNER[seat.state], seat.reason),
+        why: CORNER[seat.state] === "failed" ? crewSetUpFailed(seat.reason) : null,
       })),
       you,
       ghost,

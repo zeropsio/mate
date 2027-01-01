@@ -9,7 +9,7 @@
  */
 import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { useKeptOpen, useKeptPlace } from "../chat/keptOpens";
@@ -19,7 +19,6 @@ import { Dot } from "../ui/dot";
 import { OpensSign } from "../ui/opens";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PieceClock } from "../zerops/crew/PieceClock";
 import { FACE_GREY } from "../zerops/menuFace";
 import { MateFace } from "../zerops/primitives";
@@ -101,35 +100,6 @@ function RowFace({
   );
 }
 
-/** What runs whoever a row is of, and what they do this moment or why it stands: what a row only hints at. */
-function RowTip({
-  row: { piece, says, title, works },
-  person,
-  children,
-}: {
-  readonly row: CrewRow;
-  readonly person: RowPerson | undefined;
-  readonly children: ReactElement;
-}) {
-  const over = piece !== null && (piece.done || piece.dropped);
-  const who = [
-    person?.name,
-    over ? undefined : person?.runsOn?.words,
-    works ? says : over ? undefined : piece?.words,
-  ]
-    .filter(Boolean)
-    .join(SEP);
-  return (
-    <Tooltip disabled={who === ""}>
-      {children}
-      <TooltipPopup className="max-w-sm" side="top">
-        <span className="block">{title}</span>
-        <span className="block text-muted-foreground">{who}</span>
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /** What a row is drawn in: a press where it opens something, its lit ground past its words. */
 function RowBox({
   row,
@@ -144,28 +114,23 @@ function RowBox({
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  return (
-    <RowTip person={person} row={row}>
-      <TooltipTrigger
-        render={
-          press === null ? (
-            <div className={ACROSS} />
-          ) : (
-            <Button
-              aria-label={[person?.name, row.title, row.says].filter(Boolean).join(SEP)}
-              className={cn("group/piece", ACROSS)}
-              onClick={(event) => press(event.currentTarget)}
-              variant="bare"
-            />
-          )
-        }
-      >
-        <span className={className}>
-          {press === null ? null : <span aria-hidden="true" className={GROUND} />}
-          {children}
-        </span>
-      </TooltipTrigger>
-    </RowTip>
+  const drawn = (
+    <span className={className}>
+      {press === null ? null : <span aria-hidden="true" className={GROUND} />}
+      {children}
+    </span>
+  );
+  return press === null ? (
+    <div className={ACROSS}>{drawn}</div>
+  ) : (
+    <Button
+      aria-label={[person?.name, row.title, row.says].filter(Boolean).join(SEP)}
+      className={cn("group/piece", ACROSS)}
+      onClick={(event) => press(event.currentTarget)}
+      variant="bare"
+    >
+      {drawn}
+    </Button>
   );
 }
 

@@ -53,8 +53,12 @@ export interface CrewLineUpProps {
   readonly under?: ((handle: string) => ReactNode) | undefined;
   /** On a face's lower corner: its agent's mark. */
   readonly badge?: ((handle: string) => ReactNode) | undefined;
-  /** What a crewmate runs on, in words: under what its face says, on hover. */
+  /**
+   * On a face's hover, only what the line does not show: what its crewmate does at this moment
+   * (`does`), then what it runs on. Its name, its seat and its state are read where they stand.
+   */
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
+  readonly does?: ((handle: string) => string | undefined) | undefined;
   /** Its faces stand one step apart, whatever their names and what stands under them take. */
   readonly even?: boolean | undefined;
   /** Places it (margin, width). */
@@ -149,6 +153,7 @@ export function CrewLineUp({
   under,
   badge,
   runsOn,
+  does,
   even = false,
   className,
 }: CrewLineUpProps) {
@@ -166,6 +171,7 @@ export function CrewLineUp({
           onFace={onFace}
           pressable={pressable}
           size={lineUp.size}
+          does={does}
           runsOn={runsOn}
           badge={badge}
           under={under}
@@ -204,6 +210,7 @@ function Group({
   under,
   badge,
   runsOn,
+  does,
 }: {
   readonly group: CrewLineUpGroup;
   readonly size: CrewLineUpSize;
@@ -213,6 +220,7 @@ function Group({
   readonly under: CrewLineUpProps["under"];
   readonly badge: CrewLineUpProps["badge"];
   readonly runsOn: CrewLineUpProps["runsOn"];
+  readonly does: CrewLineUpProps["does"];
 }) {
   const { drawn, arrived, faded } = useComings(itemsOf(group));
   // Builds alone gives up width: its faces wrap under its caption rather than the line overflow.
@@ -267,6 +275,7 @@ function Group({
                     pressable === undefined || pressable(item.face.handle) ? onFace : undefined
                   }
                   size={size}
+                  does={does?.(item.face.handle)}
                   runsOn={runsOn?.(item.face.handle)}
                   under={under?.(item.face.handle)}
                   badge={badge?.(item.face.handle)}
@@ -327,22 +336,6 @@ function useComings(items: ReadonlyArray<Item>) {
   return { drawn, arrived: seen.arrived, faded };
 }
 
-/** What a crewmate's face says on hover: who it is and what it is at, then what it runs on. */
-export function CrewmateTip({
-  words,
-  runsOn,
-}: {
-  readonly words: string;
-  readonly runsOn: string | undefined;
-}) {
-  return (
-    <>
-      {words}
-      {runsOn === undefined ? null : <span className="block opacity-75">{runsOn}</span>}
-    </>
-  );
-}
-
 /** A crewmate: its face over its name, one press where it opens something. */
 function FaceSeat({
   face,
@@ -353,6 +346,7 @@ function FaceSeat({
   under,
   badge,
   runsOn,
+  does,
 }: {
   readonly face: CrewLineUpFace;
   readonly kind: CrewMemberKind;
@@ -362,7 +356,9 @@ function FaceSeat({
   readonly under: ReactNode;
   readonly badge: ReactNode;
   readonly runsOn: string | undefined;
+  readonly does: string | undefined;
 }) {
+  const says = face.why ?? does;
   const marked = face.marked ? "" : undefined;
   const ground = cn(
     "absolute transition-colors duration-150 ease-out data-marked:bg-item-picked",
@@ -430,7 +426,7 @@ function FaceSeat({
   );
   return (
     <span className="relative flex" data-crew-line-up-face={face.handle} data-crew-seat={kind}>
-      <Tooltip>
+      <Tooltip disabled={says === undefined && runsOn === undefined}>
         <TooltipTrigger
           render={
             onFace === undefined ? (
@@ -448,7 +444,12 @@ function FaceSeat({
           {body}
         </TooltipTrigger>
         <TooltipPopup>
-          <CrewmateTip runsOn={runsOn} words={face.tip} />
+          {says === undefined ? null : <span className="block">{says}</span>}
+          {runsOn === undefined ? null : (
+            <span className={cn("block", says !== undefined && "text-muted-foreground")}>
+              {runsOn}
+            </span>
+          )}
         </TooltipPopup>
       </Tooltip>
     </span>
