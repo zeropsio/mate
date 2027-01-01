@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2027-01-01T06:30:46Z"
+    "recordedAt": "2027-01-01T11:24:42Z"
   },
   "value": {
     "refusals": {
@@ -71,6 +71,7 @@
         "",
         "Only Zerops service creation has an infrastructure review.",
         "Production declarations could not be read.",
+        "Production moved to another organization, so its vault could not be read. Remove it from the application in Projects, or move it back in Zerops, open Mate again and renew its deploy key in Projects.",
         "Production's vault could not be read, because Mate has no deploy key for it. Renew the key on Production's page.",
         "Production's vault could not be read, because Zerops refused its deploy key. Renew the key on Production's page.",
         "The settings of the services Production runs could not be compared with this release, so nothing was released. Review it again in a minute.",
