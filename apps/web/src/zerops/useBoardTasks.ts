@@ -39,7 +39,7 @@ function useAppKey(appId: string | null) {
   );
 }
 
-/** What the person may do on application `appId`'s Board; `undefined` until Zerops is read. */
+/** What the person may do on application `appId`'s Board; `undefined` until Zerops is read, and its `put` until HQ says. */
 export function useBoardOffers(appId: string | null): BoardOffers | undefined {
   return useProjection(boardOffers, useAppKey(appId), NO_OFFERS);
 }

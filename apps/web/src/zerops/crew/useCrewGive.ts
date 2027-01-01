@@ -41,8 +41,8 @@ export interface CrewGive {
    * the Board cannot be written, or the Mate is not known.
    */
   readonly newTaskMate: string | null;
-  /** HQ says the reader may put on the Board; `false` too while that is not read. */
-  readonly mayPut: boolean;
+  /** HQ says the reader may put on the Board; `undefined` while that is not read. */
+  readonly mayPut: boolean | undefined;
   /** A new task's Take in the same put, once the Mate's project is known. */
   readonly takeOnPut: ((start: CrewStartPress) => NonNullable<HqPutTaskRequest["take"]>) | null;
   /** Hands the task to the crew with `start`'s values. */
@@ -127,7 +127,7 @@ export function useCrewGive(environmentId: EnvironmentId, crewId: string): CrewG
   return {
     tasks: tasks.map((task) => ({ id: task.id, title: task.title })),
     newTaskMate: writes === null || mateProjectId === undefined ? null : mateProjectId,
-    mayPut: offers?.put === true,
+    mayPut: offers?.put,
     takeOnPut:
       mateProjectId !== undefined
         ? (start) => ({ mateProjectId, crew: crewTakeOf(crewId, start) })

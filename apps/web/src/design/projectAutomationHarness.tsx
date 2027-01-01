@@ -1381,6 +1381,7 @@ const STATES: ReadonlyArray<{
       "for-crew",
       "already",
       "checking",
+      "may-not",
     ] as const
   ).map((state) => ({
     id: `new-task-${state}`,
@@ -1399,6 +1400,7 @@ const STATES: ReadonlyArray<{
         "New task from a crew's Give it a task: the same dialog, its press gives it to the crew",
       already: "New task pressed again after its task was made: the draft stays, Open task beside",
       checking: "New task whose answer was lost: Mate asks what became of it",
+      "may-not": "New task whose writer may no longer put: the draft kept, the held press says why",
     }[state],
     view: <NewTask state={state} />,
   })),
@@ -3505,7 +3507,8 @@ type NewTaskState =
   | "picture-refused"
   | "for-crew"
   | "already"
-  | "checking";
+  | "checking"
+  | "may-not";
 const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
   "pictures",
   "pictures-too-long",
@@ -3542,7 +3545,7 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
           onBrief={setBrief}
           onCancel={nothing}
           onOpenMade={state === "already" ? nothing : undefined}
-          onPut={nothing}
+          onPut={state === "may-not" ? undefined : nothing}
           onTitle={setTitle}
           pictures={draft}
           put={
@@ -3557,6 +3560,7 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
                     : { kind: "idle" }
           }
           title={title}
+          waits={state === "may-not" ? "Only developers here can put tasks." : null}
         />
       </Dialog>
     </>

@@ -2,14 +2,14 @@
  * **New task**, the press at the Board's Backlog, where the task it puts lands: a dialog that is a composer for the task — its title on a
  * line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
  * which puts the task on the Board itself (source `board`, no conversation behind it). Offered to
- * everyone who sees the application (`BoardOffers.put`). It is the composer's task as written put
+ * whoever HQ says may put on that Board (`BoardOffers.put`). It is the composer's task as written put
  * from no conversation: the same check and write (`useManualTaskPut`), for any Mate, not urgent.
  *
  * A crew's *Give it a task* opens the same dialog written for the crew (`NewTaskFor`): its task is
  * the crew's Mate's alone, its press says it goes to the crew, and its put takes it for the crew.
  *
- * The draft lives while its press is drawn and nowhere else: each draft has the card its put is
- * recorded and sent under (`boardPutRequestId`), so a second press or a Try again after a lost
+ * The draft lives while its dialog's place is drawn, its press offered or not, and nowhere else: each
+ * draft has the card its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after a lost
  * answer is the same put and HQ makes one task; where HQ says the card made its task before, the
  * draft stays under a new card, beside the way to that task. Its pictures wait in the composer's
  * draft store under its own id (`useBriefPictures`), kept first at the put, each named in the brief where
@@ -120,10 +120,10 @@ export function NewBoardTask({ appId, at }: { readonly appId: string; readonly a
   const offers = useBoardOffers(appId);
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
-  const mayPut = offers?.put === true;
+  const mayPut = offers?.put;
   return (
     <>
-      {mayPut ? (
+      {mayPut === true ? (
         <NewTaskPress
           at={at}
           onClick={() => {
@@ -171,8 +171,11 @@ export function NewBoardTaskDialog({
   for: forCrew,
 }: {
   readonly appId: string;
-  /** HQ says the reader may put; while not, the draft stays and its press waits. */
-  readonly mayPut: boolean;
+  /**
+   * HQ says the reader may put; `undefined` while that is read. Until they may, the draft stays and
+   * its press waits, saying why.
+   */
+  readonly mayPut: boolean | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onPut?: () => void;
@@ -220,7 +223,7 @@ export function NewBoardTaskDialog({
         }}
         onCancel={cancel}
         onPut={
-          manual.ready && mayPut
+          manual.ready && mayPut === true
             ? () => {
                 const images =
                   useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
@@ -268,9 +271,16 @@ export function NewBoardTaskDialog({
         }
         put={put}
         title={draft.title}
+        waits={putWaits(mayPut)}
       />
     </Dialog>
   );
+}
+
+/** Why the reader cannot put a task now: their right to is read, or is not theirs; `null`: they can. */
+function putWaits(mayPut: boolean | undefined): string | null {
+  if (mayPut === true) return null;
+  return mayPut === false ? "Only developers here can put tasks." : "Checking your access…";
 }
 
 /**
@@ -285,6 +295,7 @@ function StatusLine({
   pictures,
   refused,
   preparing,
+  waits,
   onOpenMade,
 }: {
   readonly put: TaskWriteAction;
@@ -299,6 +310,8 @@ function StatusLine({
   readonly refused: string | null;
   /** Why it cannot be put while its pictures are fitted; `null`: they are ready. */
   readonly preparing: string | null;
+  /** Why the reader cannot put it now (`putWaits`); `null`: they can. */
+  readonly waits: string | null;
 }) {
   switch (put.kind) {
     case "working":
@@ -317,6 +330,7 @@ function StatusLine({
             {alreadyWords("task", true)} <InlineButton onClick={onOpenMade}>Open task</InlineButton>
           </span>
         );
+      if (waits !== null) return waits;
       if (refused !== null) return <Failure cause={refused} role="alert" size="line" />;
       if (over > 0)
         return (
@@ -348,6 +362,7 @@ export function NewBoardTaskView({
   pictures,
   givesTo,
   onOpenMade,
+  waits = null,
 }: {
   readonly title: string;
   readonly brief: string;
@@ -359,6 +374,8 @@ export function NewBoardTaskView({
   readonly put: TaskWriteAction;
   /** Opens the task the draft's card made before its last press; the draft stays, a new task once its words change. */
   readonly onOpenMade?: (() => void) | undefined;
+  /** Why the reader cannot put it now (`putWaits`), said on the quiet line. */
+  readonly waits?: string | null | undefined;
   /** Drops the draft and closes. */
   readonly onCancel: () => void;
   readonly onTitle: (title: string) => void;
@@ -454,6 +471,7 @@ export function NewBoardTaskView({
                 preparing={preparing}
                 put={put}
                 refused={refused}
+                waits={waits}
               />
             </Text>
           </div>

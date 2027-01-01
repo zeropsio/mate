@@ -25,9 +25,9 @@ vi.mock("~/zerops/accountEnvironments", async (original) => ({
   ...(await original<object>()),
   useMateOfEnvironment: () => ({ projectId: "mate" }),
 }));
-vi.mock("../../ComposerPromptEditor", () => ({ ComposerPromptEditor: () => null }));
-vi.mock("../../chat/useComposerPictures", async (original) => {
-  const real = await original<typeof import("../../chat/useComposerPictures")>();
+vi.mock("~/components/ComposerPromptEditor", () => ({ ComposerPromptEditor: () => null }));
+vi.mock("~/components/chat/useComposerPictures", async (original) => {
+  const real = await original<typeof import("~/components/chat/useComposerPictures")>();
   return {
     ...real,
     useComposerPictures: (input: Parameters<typeof real.useComposerPictures>[0]) => {
@@ -41,7 +41,10 @@ import { DraftId } from "~/composerDraftId";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useCrewGiving } from "~/zerops/crew/useCrewGiving";
 
-import { NewBoardTask, NewBoardTaskDialog } from "./NewBoardTask";
+import {
+  NewBoardTask,
+  NewBoardTaskDialog,
+} from "~/components/zerops/projectAutomation/NewBoardTask";
 
 function CrewPlace() {
   const { giving, newTask } = useCrewGiving({
@@ -94,8 +97,8 @@ const PLACES = [
   ["a crew", () => <CrewPlace />, "Give to Crew"],
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | const mayPut = offers?.put === true; → const mayPut = offers?.put !== false;
-// witness: apps/web/src/zerops/crew/useCrewGiving.ts | onNewTask: newTask === null || !mayPut ? null → onNewTask: newTask === null ? null
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | {mayPut === true ? ( → {mayPut !== false ? (
+// witness: apps/web/src/zerops/crew/useCrewGiving.ts | onNewTask: newTask === null || mayPut !== true ? null → onNewTask: newTask === null ? null
 it.each(PLACES)(
   "PJ-PUTUNREAD: New task is offered once HQ says the reader may put, on the Board and in a crew; breaks: a Reader is offered a press that vanishes as the answer lands (%s)",
   async (_, place) => {
@@ -112,7 +115,7 @@ it.each(PLACES)(
   },
 );
 
-// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | manual.ready && mayPut → manual.ready
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | manual.ready && mayPut === true → manual.ready
 // witness: apps/web/src/zerops/crew/useCrewGive.ts | newTaskMate: writes === null || mateProjectId === undefined ? null → newTaskMate: writes === null || offers?.put !== true || mateProjectId === undefined ? null
 it.each(PLACES)(
   "PJ-PUTDRAFT: A task being written keeps its words and pictures while the right to put it is read again, and its press waits; breaks: a lost connection throws away what the person wrote (%s)",
@@ -150,6 +153,28 @@ it.each(PLACES)(
         ["shot"],
         waits,
       ]);
+    }
+  },
+);
+
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | waits={putWaits(mayPut)} → waits={null}
+// witness: apps/web/src/zerops/crew/useCrewGive.ts | mayPut: offers?.put, → mayPut: offers?.put === true,
+it.each(PLACES)(
+  "PJ-PUTWHY: New task's held press says whether the right to put is being read or is not the reader's, on the Board and in a crew; breaks: the press is dead and nothing says why (%s)",
+  async (_, place, putWords) => {
+    const read = await opened(place);
+    await read(true);
+    await act(async () => pressOf("New task")?.click());
+    const reading = "Checking your access…";
+    const refused = "Only developers here can put tasks.";
+    for (const [put, why] of [
+      [undefined, [reading]],
+      [false, [refused]],
+      [true, []],
+    ] as const) {
+      await read(put);
+      const said = [reading, refused].filter((words) => document.body.textContent?.includes(words));
+      expect([said, pressOf(putWords)?.disabled]).toEqual([why, why.length > 0]);
     }
   },
 );
