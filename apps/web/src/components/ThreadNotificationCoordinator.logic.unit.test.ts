@@ -115,9 +115,7 @@ it("RPB-CREWDESKTOP: Without push, a crew ask keeps the sound the person chose, 
   expect(localAlert(ring, { ...background, desktop: false })).toEqual(heard);
 });
 
-// witness: apps/web/src/zerops/bellDevice.logic.ts | inApp && !sameThread → inApp && !sameThread && !ringsHere
 // witness: apps/web/src/zerops/bellDevice.logic.ts | (foreground && !sameThread) || →
-// witness: apps/web/src/zerops/bellDevice.logic.ts | !covered || !ringsHere || → !covered ||
 it("RPB-CREWFRONT: In front of another chat a crew question sounds as the person chose, whoever rings this device; in its own chat only where HQ does not ring it; breaks: a second question, or one on a phone that refuses alerts, is heard by nobody", () => {
   const ring = crewRing({ kind: "row", rowId: "row", row: "question" });
   for (const ringsHere of [true, false]) {
