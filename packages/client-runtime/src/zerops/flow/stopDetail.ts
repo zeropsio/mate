@@ -953,16 +953,17 @@ export function stopRunAgain(
 }
 
 /**
- * A stop's service rows with *Run again* on each failed part, where more than one failed: the
- * verdict's asks for them all, a row's for its own alone. One failed deploy is asked again from the
+ * A stop's service rows with *Run again* on each failed part, where more than one can run again:
+ * the verdict's asks for them all, a row's for its own alone. One that can is asked again from the
  * verdict.
  */
 export function rowsRunningAgain(
   rows: ReadonlyArray<StopServiceRow>,
   failed: ReadonlyArray<StopFailedDeploy>,
 ): ReadonlyArray<StopServiceRow> {
-  const [first] = failed;
-  if (failed.length < 2)
+  const again = failed.filter(({ redeploy }) => redeploy !== undefined);
+  const [first] = again;
+  if (again.length < 2)
     return rows.map((row) =>
       row.drift?.redeploy !== undefined && row.drift.redeploy.after === first?.redeploy?.after
         ? { ...row, drift: { ...row.drift, redeploy: undefined } }

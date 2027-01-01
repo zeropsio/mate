@@ -659,6 +659,20 @@ it("ZV-AGAIN-ONCE: One failed deploy over a version changed by hand is asked aga
   expect(offers([])).toEqual([row.drift]);
 });
 
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | again.length < 2 → failed.length < 2
+it("ZV-AGAIN-ONE-OF-TWO: Of two failed services the one HQ still lets run again is asked from the verdict alone, and two such are asked from their own rows too; breaks: the page shows two presses that ask for the same deploy", () => {
+  const part = (service: string, after?: string) =>
+    ({
+      service,
+      ...(after === undefined ? {} : { redeploy: { service, sha: "6190a98", after } }),
+    }) as StopFailedDeploy;
+  const rows = ["api", "web"].map((hostname) => ({ hostname, job: {} }) as StopServiceRow);
+  const offered = (failed: ReadonlyArray<StopFailedDeploy>) =>
+    rowsRunningAgain(rows, failed).flatMap(({ job }) => job?.redeploy?.service ?? []);
+  expect(offered([part("api"), part("web", "42")])).toEqual([]);
+  expect(offered([part("api", "41"), part("web", "42")])).toEqual(["api", "web"]);
+});
+
 const commit = "b".repeat(40);
 const productionRow = (tag: string, last: boolean, job: string) =>
   releaseRow(

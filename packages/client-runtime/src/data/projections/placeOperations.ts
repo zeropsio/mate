@@ -12,7 +12,7 @@ import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 import type { HqOperation, HqPlaceOperation } from "../../zerops/hq/client.ts";
 import { environmentKeyed } from "../../zerops/deployToken.ts";
-import { keylessNext, RELEASE_HELD } from "../../zerops/appOffers.ts";
+import { keylessNext, RELEASE_HELD, releaseAct } from "../../zerops/appOffers.ts";
 import { PROJECT_BEING_DELETED } from "../../zerops/stopComing.ts";
 import {
   knownAppDeploys,
@@ -139,7 +139,8 @@ export function releasesNow(read: ProjectionReads, appId: string): HqAppReleases
   if (releases === undefined) return undefined;
   const { releaseOffer: offer, putLive, next } = releases;
   if (!appBeingDeleted(knownStructure(read, appId))) {
-    const keyless = offer?.gate.allow === true ? productionKeyless(read, appId) : undefined;
+    const asked = offer != null && (offer.gate.allow || releaseAct(next, "ask_release").allowed);
+    const keyless = asked ? productionKeyless(read, appId) : undefined;
     return offer == null || keyless === undefined
       ? releases
       : {

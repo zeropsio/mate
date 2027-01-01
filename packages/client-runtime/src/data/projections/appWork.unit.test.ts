@@ -536,6 +536,24 @@ it("PJ-KEYLESS-NO-RELEASE: An application whose Production has no deploy key tha
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | (offer.gate.allow || releaseAct(next, "ask_release").allowed) → offer.gate.allow
+it("PJ-KEYLESS-NO-ASK: A person who may only ask for a release is offered no ask while Production has no deploy key that works, and reads why; breaks: the project's owner is asked for a release nobody can make", () => {
+  const { store, app, keys } = navigationStore();
+  start(store, hqAppDeploysScope(ORG));
+  const gate = { allow: false, code: "not_releaser", reason: "Somebody else releases." } as const;
+  const next = { ...readyNext, may: [{ act: "ask_release" }] } as const;
+  app({ ...releaseOffer, gate, releaser: gate }, 1, next);
+  const said = [true, false].map((keyHeld, index) => {
+    keys({ keyHeld: true, keyInvalid: false }, { keyHeld, keyInvalid: false }, index + 1);
+    const release = projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+    return [release.mayRequest, release.says];
+  });
+  expect(said).toEqual([
+    [true, expect.anything()],
+    [undefined, "Mate has no deploy key for Production. Renew the key on Production's page."],
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/placeOperations.ts | operation?.kind === "app_deletion" → operation?.kind === "app_gone"
 it("PJ-DELETING-NO-RELEASE: An application HQ deletes offers no release, neither while the deletion runs nor while it waits for its maker, and offers it again once the deletion ended or while HQ only renames it; breaks: Release stands free for a minute on a project being deleted and HQ refuses the press", () => {
   const { store, app, running } = navigationStore();

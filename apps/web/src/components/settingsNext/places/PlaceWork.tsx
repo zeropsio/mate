@@ -529,14 +529,16 @@ function usePlaceWork({
     ? (onItsWay?.unlisted ?? flow.release.summary?.subjects)?.map((subject) => ({ subject }))
     : undefined;
   const pending = verbs.pending;
-  const deployAgain = mayRunAgain
-    ? {
-        running: (service: string) =>
-          pending.has(flowVerbKey({ kind: "redeploy", groupId, projectId, service })),
-        onDeployAgain: (again: Parameters<typeof verbs.redeploy>[2]) =>
-          said(again.service, verbs.redeploy(flow, projectId, again)),
-      }
-    : undefined;
+  // None deploys while the key needs renewal, which the verdict asks for alone.
+  const deployAgain =
+    mayRunAgain && keyGap === undefined
+      ? {
+          running: (service: string) =>
+            pending.has(flowVerbKey({ kind: "redeploy", groupId, projectId, service })),
+          onDeployAgain: (again: Parameters<typeof verbs.redeploy>[2]) =>
+            said(again.service, verbs.redeploy(flow, projectId, again)),
+        }
+      : undefined;
   const runAgain =
     redeploys === undefined || (!mayRunAgain && runAgainHeld === undefined)
       ? undefined
