@@ -2026,7 +2026,7 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
           : step(
               fact.name,
               "waiting",
-              run.unreached === true ? PUT_LIVE_STEP.live : PUT_LIVE_STEP.liveAhead,
+              run.unreached === false ? PUT_LIVE_STEP.liveAhead : PUT_LIVE_STEP.live,
             );
     const act = rolloutStepAct(fact.name, fact.state, run.finding);
     if (fact.state === "failed")

@@ -17,7 +17,13 @@ import {
   type PlanEdits,
   type PlanService,
 } from "./productionPlan.logic";
-import { publicAsks, publicNames, publicPartsOf, publicSent } from "./publicParts.logic";
+import {
+  nobodyReaches,
+  publicAsks,
+  publicNames,
+  publicPartsOf,
+  publicSent,
+} from "./publicParts.logic";
 import { putLivePlanServices, type PutLiveShapeChoice } from "./putLive.logic";
 
 const app: PlanService = {
@@ -240,6 +246,14 @@ describe("productionPlan", () => {
     expect(
       productionServicesOf(productionPlan([old], "small", {}), "small", publicSent(parts)).api,
     ).toEqual({ cpuMode: "SHARED", maxCpu: 2, maxRam: 2, public: true });
+  });
+
+  // witness: apps/web/src/zerops/publicParts.logic.ts | parts?.every((part) => !part.public); → parts !== undefined && parts.every((part) => !part.public);
+  it("CDS-PUBLIC-UNREAD: Whether any part gets a public address is unknown before HQ's reading, and after it some part's or none's; breaks: Put live promises an address before HQ said any part gets one", () => {
+    const web = { service: "web", visitors: "yes", public: true };
+    expect(nobodyReaches(undefined)).toBeUndefined();
+    expect(nobodyReaches(publicPartsOf([web], {}))).toBe(false);
+    expect(nobodyReaches(publicPartsOf([web], { web: false }))).toBe(true);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts | service.declared?.most ?? 0) → 0)

@@ -420,8 +420,8 @@ it("WSA-PUTLIVE-STEPS: A first Put live keeps the same rows from ready to its st
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | run.unreached === true ? PUT_LIVE_STEP.live : PUT_LIVE_STEP.liveAhead → PUT_LIVE_STEP.liveAhead
-it("WSA-PUTLIVE-UNREACHED: A first Put live whose choice gives no part a public address ends in Live, and one that may get one in Live at its own address; breaks: the sheet says nobody outside can open it and then promises an address", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | run.unreached === false ? PUT_LIVE_STEP.liveAhead : PUT_LIVE_STEP.live → run.unreached === true ? PUT_LIVE_STEP.live : PUT_LIVE_STEP.liveAhead
+it("WSA-PUTLIVE-UNREACHED: A first Put live whose choice gives no part a public address ends in Live, one that gives some part one in Live at its own address, and one whose choice nobody read in Live; breaks: the sheet promises an address nobody asked for", () => {
   const last = (unreached: boolean | undefined) => {
     const run: PutLiveProcess = {
       process: "put-live",
@@ -437,7 +437,7 @@ it("WSA-PUTLIVE-UNREACHED: A first Put live whose choice gives no part a public 
   expect([last(true), last(false), last(undefined)]).toEqual([
     "Live",
     "Live at its own address",
-    "Live at its own address",
+    "Live",
   ]);
 });
 

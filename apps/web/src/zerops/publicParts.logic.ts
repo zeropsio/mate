@@ -27,6 +27,10 @@ export const publicPartsOf = (
     public: visitors !== "no" && (edits[service] ?? starts),
   }));
 
+/** Whether no part gets a public address; `undefined` before HQ's reading. */
+export const nobodyReaches = (parts: ReadonlyArray<PublicPart> | undefined): boolean | undefined =>
+  parts?.every((part) => !part.public);
+
 /** Longer than this the row's words would be cut on a phone. */
 const NAMES_FIT = 26;
 

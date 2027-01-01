@@ -175,7 +175,7 @@ export function usePutLiveSheet(groupId: string) {
     readonly by: string | undefined;
     readonly changes: typeof offeredChanges;
     /** No part of it gets a public address, as the press sent it. */
-    readonly unreached: boolean;
+    readonly unreached: boolean | undefined;
     /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
      * is tagged only once production is set up. */
     readonly at: number;

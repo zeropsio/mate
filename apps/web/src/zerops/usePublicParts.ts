@@ -6,6 +6,7 @@ import type { ServicePublic } from "@t3tools/shared/hqRelease";
 import { useState } from "react";
 
 import {
+  nobodyReaches,
   publicAsks,
   publicPartsOf,
   publicSent,
@@ -21,8 +22,8 @@ export interface PublicPartsState {
         readonly onSwitch: (hostname: string, open: boolean) => void;
       }
     | undefined;
-  /** No part gets a public address: nobody outside opens the app. */
-  readonly unreached: boolean;
+  /** No part gets a public address: nobody outside opens the app. `undefined` before HQ's answer. */
+  readonly unreached: boolean | undefined;
   /** The switches as the press sends them. */
   readonly sent: PublicEdits | undefined;
 }
@@ -42,7 +43,7 @@ export function usePublicParts(
             onSwitch: (hostname, open) => setEdits((now) => ({ ...now, [hostname]: open })),
           }
         : undefined,
-    unreached: parts?.every((part) => !part.public) === true,
+    unreached: nobodyReaches(parts),
     sent: parts === undefined ? undefined : publicSent(parts),
   };
 }
