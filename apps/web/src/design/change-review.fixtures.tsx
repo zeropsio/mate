@@ -642,6 +642,14 @@ export const changeReviewFixtures = {
     sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} works />,
   },
   "crew-rebuilt": { sheet: <Crew history={REBUILT_HISTORY} /> },
+  "crew-next": {
+    sheet: (
+      <Crew
+        crew={CREW_JUDGES(false)}
+        over={{ state: "queued", check: null, accept: null, report: null }}
+      />
+    ),
+  },
   "crew-checks": {
     sheet: (
       <Crew

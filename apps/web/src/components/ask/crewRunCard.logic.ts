@@ -225,7 +225,7 @@ export interface CrewRunPiece {
    * taken off it or finished with no code in · `null` at rest.
    */
   readonly tone: "attention" | "failed" | "busy" | "off" | null;
-  /** What pressing it opens: the piece's review, or nothing here. */
+  /** What pressing it opens: the piece's own panel, or nothing here: its crewmate is opened. */
   readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
   /** It is in the Mate's code, or finished with nothing of its own to add. */
   readonly done: boolean;
@@ -1098,6 +1098,11 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number);
     const needsReader = (piece: Placed) => piece.kind === "broke" || piece.kind === "asks";
+    // Its own panel: to judge it, or while nobody has begun it, since its crewmate's conversation
+    // holds nothing of it yet and its brief and *Drop it* stand there alone.
+    const reads = (piece: Placed) =>
+      (piece.kind === "ready" && runs) ||
+      (piece.kind === "next" && crewPieceRead(piece.task).stage !== "proposed");
     return inPlan
       .filter((piece) => crewCountsAsPiece(piece.task))
       .map((piece) => {
@@ -1141,7 +1146,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                   : drawn.lane === "off"
                     ? "off"
                     : null,
-          opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
+          opens: reads(piece) ? { kind: "review", taskId: piece.task.id } : null,
           // In the Mate's code, or off the plan finished with nothing of its own to add.
           done: piece.lane === "code" || (piece.lane === "off" && !discarded),
           built: piece.lane === "review",

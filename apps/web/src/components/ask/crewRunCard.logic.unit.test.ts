@@ -854,6 +854,24 @@ it("AK-ROWTIME: On a crew's list a piece under review counts that review's time,
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (piece.kind === "next" && crewPieceRead(piece.task).stage !== "proposed"); → false;
+it("AK-NEXTOPENS: A piece nobody has begun opens its own panel from its row, where its brief and Drop it are, while one being built opens its builder's conversation and one only proposed is read in the plan; breaks: a waiting piece can never be taken off the plan, and its run never finishes", () => {
+  const { begunAt: _begun, startedAt: _started, ...unbegun } = taskOf("task-12");
+  const of = (id: string, number: number, state: CrewTask["state"]): CrewTask => ({
+    ...unbegun,
+    id,
+    number,
+    state,
+  });
+  const tasks = [of("queued", 1, "queued"), of("working", 2, "working"), of("plan", 3, "proposed")];
+  const card = crewRunCard(input(crewOn({ attention: [], board: { tasks } })));
+  expect(Object.fromEntries(card!.pieces.map(({ id, opens }) => [id, opens?.taskId]))).toEqual({
+    queued: "queued",
+    working: undefined,
+    plan: undefined,
+  });
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         const time = crewPieceTime(piece.task, standing.board.busy, { →         const time = crewPieceTime(piece.task, phase === "running", {
 it("AK-FINISHTIME: A piece still under way on a card whose run wraps up counts its time on; breaks: the times of a crew's pieces vanish for as long as its push takes", () => {
   const begunAt = "2026-09-27T09:00:00.000Z";
