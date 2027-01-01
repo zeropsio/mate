@@ -43,6 +43,7 @@ import {
   type PictureType,
 } from "./exportFrame";
 import { pagesOfDesign, screensInOrder, slidesOf } from "./playing";
+import { download } from "./download";
 import { designFileAsData, type Drawn } from "./exportRuntime";
 
 export const EXPORT_FORMATS = [
@@ -192,17 +193,6 @@ function stemsOf(exported: ReadonlyArray<Exported>): (item: Exported) => string 
   }
   return (item) =>
     item.node === null ? (pages.get(item.screen) ?? fileStem(item.name)) : fileStem(item.name);
-}
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());

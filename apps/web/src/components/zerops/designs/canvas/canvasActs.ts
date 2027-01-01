@@ -134,8 +134,10 @@ export interface CanvasActHost {
   readonly openFile?: ((file: string) => void) | undefined;
   /** Copies a link that opens the conversation with this screen in view. */
   readonly copyLink?: ((file: string) => void) | undefined;
-  /** Renames, duplicates or deletes the open design itself; absent for one who only looks. */
-  readonly designAct?: ((act: "rename" | "duplicate" | "delete") => void) | undefined;
+  /** Renames, duplicates, copies out or deletes the open design itself; absent for one who only looks. */
+  readonly designAct?:
+    | ((act: "rename" | "duplicate" | "copy" | "download" | "delete") => void)
+    | undefined;
 }
 
 export type CanvasActGroup =
@@ -2208,6 +2210,26 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => session.mayEdit,
     offered: (host) => host.designAct !== undefined,
     run: (_store, host) => host.designAct?.("duplicate"),
+  },
+  {
+    id: "design-copy",
+    name: "Copy to another project",
+    words: "move clone export",
+    group: "Pages",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.designAct !== undefined,
+    run: (_store, host) => host.designAct?.("copy"),
+  },
+  {
+    id: "design-download",
+    name: "Download the design",
+    words: "export file backup save",
+    group: "Export",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.designAct !== undefined,
+    run: (_store, host) => host.designAct?.("download"),
   },
   {
     id: "design-delete",

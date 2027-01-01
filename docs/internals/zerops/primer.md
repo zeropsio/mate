@@ -60,6 +60,8 @@
   the side panel's canvas; its files are its only record, and git merges it like code. A **screen**
   is one HTML file of it: its `<title>` names it, its viewport says its size. A **component** is one
   of its parts (`parts/<name>.html`), used on a screen as `<x-name>`.
+- A **design file** (`Docs.mate`) is one design on its own, outside any project: its folder in one
+  file, with what it used of its library. Any project of any account makes a design from it.
 - A project's **code standing** is how its code stands in HQ: in use, asked, kept (nothing placed,
   with code or only setup held), or being deleted.
 - A **recipe** describes how an application is built and run in its environments.

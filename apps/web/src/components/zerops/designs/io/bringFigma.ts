@@ -14,6 +14,7 @@ import {
   THEME_FILE,
   writeManifest,
 } from "@t3tools/shared/design/format";
+import { joinTheme } from "@t3tools/shared/design/io/mateFile";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { madeMeanwhileLine } from "../people/clashLines";
@@ -88,15 +89,6 @@ export function joinCanvases(
     else pages.push({ name: page.name, screens: [...page.screens] });
   }
   return pages;
-}
-
-/** The design's theme with Figma's added: its imports first, as CSS needs them, then the rest. */
-export function joinTheme(current: string | null, added: string): string {
-  if (current === null || current.trim() === "") return added;
-  const imports = added.match(/^@import[^\n]*\n?/gmu) ?? [];
-  const rest = added.replace(/^@import[^\n]*\n?/gmu, "").trim();
-  const fresh = imports.filter((line) => !current.includes(line.trim()));
-  return `${fresh.join("")}${current.trimEnd()}\n\n${rest}\n`;
 }
 
 /**

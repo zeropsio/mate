@@ -38,8 +38,9 @@ import type { TerminalContextSelection } from "~/lib/terminalContext";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
-import { fileStem } from "../io/fileChoice";
+import { designFileOf, fileStem } from "../io/fileChoice";
 import { useStartsFromFile } from "../io/fileIn";
+import { mateFileName, useHandedDesign } from "../io/mateFile";
 import { libraryChoices } from "../libraries/library.logic";
 import { DesignLibrariesContext } from "../libraries/LibraryPress";
 import { designAgentOf } from "../agent";
@@ -116,6 +117,7 @@ import { useDesignVisitedAt } from "../canvas/designVisits";
 import { historyStanding } from "../history/HistoryCard";
 import { designsChangedLastFirst } from "./designOrder";
 import { DesignActDialog, type DesignAct } from "./DesignActs";
+import { CopyDesignDialog, DownloadDesign } from "./DesignOut";
 import { awayLine } from "../people/awayLine";
 import { MateSettingsLink } from "~/components/settingsNext/mates/MateSettingsLink";
 
@@ -683,9 +685,11 @@ export function DesignPanel(props: DesignPanelProps) {
       openDesign(at, called);
       return null;
     }
-    // From a Figma or pen.dev file: a design named by the file, which its canvas brings in.
+    // From a file: a design named by the file (a whole design has its own name), which its canvas
+    // brings in. A whole design brings its look with it: none of this project's stands under it.
     if (begin.kind === "file") {
-      const called = named(fileStem(begin.file.name));
+      const whole = designFileOf(begin.file) === "mate";
+      const called = named(whole ? await mateFileName(begin.file) : fileStem(begin.file.name));
       const at = newDesignPath(
         list.home,
         called,
@@ -698,7 +702,7 @@ export function DesignPanel(props: DesignPanelProps) {
           theme: null,
           screen: null,
           page: false,
-          ...(library === undefined ? {} : { library }),
+          ...(library === undefined || whole ? {} : { library }),
         }),
       );
       if (answer.kind === "failed") return answer.message;
@@ -768,6 +772,9 @@ export function DesignPanel(props: DesignPanelProps) {
     openDesign(to, named(begin.name || (look?.name ?? style?.name ?? "")));
     return null;
   };
+
+  // One copied here from another project: the list starts it as it would a file dropped on it.
+  const handed = useHandedDesign((state) => state.handed?.to === environmentId);
 
   // A design started from a file that did not come is taken away again, and why is said on the
   // list it was started from: nothing empty stays behind.
@@ -977,11 +984,25 @@ export function DesignPanel(props: DesignPanelProps) {
   };
 
   const actingOn = acting === null ? undefined : listed(acting.path);
+  const out =
+    acting === null || actingOn === undefined
+      ? null
+      : {
+          environmentId,
+          path: acting.path,
+          name: actingOn.name,
+          onClose: () => setActing(null),
+        };
   const actDialog =
     acting === null ||
     actingOn === undefined ||
+    out === null ||
     list.state !== "known" ||
-    list.home === null ? null : (
+    list.home === null ? null : acting.act === "copy" ? (
+      <CopyDesignDialog {...out} groupId={props.app.groupId} />
+    ) : acting.act === "download" ? (
+      <DownloadDesign {...out} key={acting.path} />
+    ) : (
       <DesignActDialog
         act={acting.act}
         environmentId={environmentId}
@@ -1142,6 +1163,7 @@ export function DesignPanel(props: DesignPanelProps) {
             onOpen={openDesign}
             onAct={mayAct ? (at, act) => setActing({ path: at, act }) : undefined}
             onStart={uses && read.saved === undefined ? start : undefined}
+            handed={handed ? () => useHandedDesign.getState().take(environmentId) : undefined}
             fromApp={props.codeFolder !== null}
             system={system}
             systemAt={systemAt}

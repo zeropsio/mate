@@ -29,7 +29,9 @@ import type { DesignEdit, DesignWriteAnswer } from "../source";
 import { useCopyDesignFiles, useDesignFilesOf } from "./designData";
 import { designName, newDesignPath } from "./designStart";
 
-export type DesignAct = "rename" | "duplicate" | "delete";
+type DesignFileAct = "rename" | "duplicate" | "delete";
+/** What a design's menu does to it; `copy` and `download` take one out of its project (`DesignOut`). */
+export type DesignAct = DesignFileAct | "copy" | "download";
 
 const NO_ASSETS: ReadonlyMap<string, { readonly revision: string }> = new Map();
 
@@ -40,7 +42,7 @@ const RENAME_TRIES = 3;
 
 export function DesignActDialog(props: {
   readonly environmentId: Parameters<typeof useCopyDesignFiles>[0];
-  readonly act: DesignAct;
+  readonly act: DesignFileAct;
   readonly path: string;
   readonly name: string;
   /** Where new designs go, and the folders taken: a duplicate's place. */

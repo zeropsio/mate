@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -101,6 +102,8 @@ export interface DesignPanelViewProps {
    * a colleague's Mate: nothing to start there.
    */
   readonly onStart?: ((start: DesignStart) => Promise<string | null>) | undefined;
+  /** A design copied here from another project waits: gives its file, once. */
+  readonly handed?: (() => File | undefined) | undefined;
   /** This conversation's code is known: "From your app" can start from it (else it waits). */
   readonly fromApp?: boolean;
   /** The app's own theme as read for "Your app's design system"; absent: being read. */
@@ -310,8 +313,21 @@ function StyleGrowing(props: {
   );
 }
 
+/** A design copied here starts as the list comes up, or as it is handed over while the list stands. */
+function TakesHanded(props: {
+  readonly take: () => File | undefined;
+  readonly onFile: (file: File) => void;
+}) {
+  const take = useEffectEvent(() => {
+    const file = props.take();
+    if (file !== undefined) props.onFile(file);
+  });
+  useEffect(() => take(), []);
+  return null;
+}
+
 /**
- * The list of designs takes a Figma or pen.dev file dropped on it as a press of From a file: while
+ * The list of designs takes a design's file (ours, Figma's, pen.dev's) dropped on it as a press of From a file: while
  * one is carried over it, it says it will take it.
  */
 function FileDrop(props: {
@@ -423,46 +439,55 @@ function WayIn(
   const page = !starts ? "list" : none && props.wayIn === "list" ? "start" : props.wayIn;
   const back = none ? undefined : () => props.onWayIn("list");
   if (none && !starts) return <Text variant="description">No designs here yet.</Text>;
-  if (page === "start") {
-    return (
-      <StartDesign
-        back={back}
-        fromApp={props.fromApp === true}
-        kept={list.home !== null}
-        looks={props.looks}
-        mate={props.mate}
-        name={name}
-        onName={setName}
-        onPick={(picked) => {
-          const system = props.system;
-          // The project's system stands: its card is the way to it, never to a second one.
-          if (picked.id === SYSTEM_PICK && typeof props.systemAt === "string")
-            return props.onOpen(props.systemAt);
-          props.onGrow(picked);
-          if (picked.id !== SYSTEM_PICK) return start({ kind: "style", style: picked.id });
-          start({
-            kind: "system",
-            app: system?.kind === "found" ? { file: system.file, css: system.css } : null,
-          });
-        }}
-        system={props.system ?? READING}
-        systemStands={typeof props.systemAt === "string"}
-        onSystem={props.onSystem}
-        onStart={start}
-        said={said}
-        starting={starting}
-      />
-    );
-  }
-  // A Figma or pen.dev file starts a design of its own, named by it: chosen, or dropped on the list.
+  // A file starts a design of its own, named by it: chosen, dropped on the list, or copied here
+  // from another project.
   const fromFile = (file: File | null) => {
     if (file === null) return;
     if (designFileOf(file) === null) return setFailure(NOT_A_DESIGN_FILE);
     start({ kind: "file", file });
   };
+  const handed =
+    !starts || props.handed === undefined ? null : (
+      <TakesHanded onFile={fromFile} take={props.handed} />
+    );
+  if (page === "start") {
+    return (
+      <>
+        {handed}
+        <StartDesign
+          back={back}
+          fromApp={props.fromApp === true}
+          kept={list.home !== null}
+          looks={props.looks}
+          mate={props.mate}
+          name={name}
+          onName={setName}
+          onPick={(picked) => {
+            const system = props.system;
+            // The project's system stands: its card is the way to it, never to a second one.
+            if (picked.id === SYSTEM_PICK && typeof props.systemAt === "string")
+              return props.onOpen(props.systemAt);
+            props.onGrow(picked);
+            if (picked.id !== SYSTEM_PICK) return start({ kind: "style", style: picked.id });
+            start({
+              kind: "system",
+              app: system?.kind === "found" ? { file: system.file, css: system.css } : null,
+            });
+          }}
+          system={props.system ?? READING}
+          systemStands={typeof props.systemAt === "string"}
+          onSystem={props.onSystem}
+          onStart={start}
+          said={said}
+          starting={starting}
+        />
+      </>
+    );
+  }
   const takesFiles = starts && !(props.listSaved === "read" && away !== null);
   return (
     <FileDrop disabled={!takesFiles || starting} onFile={fromFile}>
+      {handed}
       <header className="flex items-center gap-3">
         <Text className="flex-1" render={<h2 />} variant="heading">
           Designs
@@ -494,7 +519,7 @@ function WayIn(
                 <ChevronDownIcon aria-hidden="true" />
               </MenuTrigger>
               <MenuPopup align="end" side="bottom">
-                <MenuItem onClick={() => void chooseDesignFile().then(fromFile)}>
+                <MenuItem onClick={() => void chooseDesignFile(true).then(fromFile)}>
                   <FileUpIcon aria-hidden="true" />
                   From a file…
                 </MenuItem>

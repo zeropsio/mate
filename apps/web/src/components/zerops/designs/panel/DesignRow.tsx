@@ -5,7 +5,8 @@
  *
  * `size="small"`: the same card in a cell of a row (a project's page): its picture first, in a
  * frame of its own that `picture` fills, then its name on a line of its own, then one quiet line,
- * who drew it last and when, and its word only where it fits beside them whole. No acts.
+ * who drew it last and when, and its word only where it fits beside them whole. Of its acts only
+ * those that take it out of the project, in its picture's corner.
  */
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import { designStanding } from "@t3tools/client-runtime/zerops/designStanding";
@@ -54,8 +55,14 @@ export function DesignRow(props: {
     ...(pages === null ? [] : [countWords(pages, "page")]),
     ...(standing === null || !standing.listed ? [] : [standing.word]),
   ].join(" · ");
-  if (props.size === "small")
-    return (
+  const out = (
+    <>
+      <MenuItem onClick={() => props.onAct?.("copy")}>Copy to another project…</MenuItem>
+      <MenuItem onClick={() => props.onAct?.("download")}>Download</MenuItem>
+    </>
+  );
+  if (props.size === "small") {
+    const card = (
       <Button
         aria-label={design.name}
         className="flex w-full min-w-0 flex-col text-start"
@@ -83,6 +90,26 @@ export function DesignRow(props: {
         </span>
       </Button>
     );
+    return props.onAct === undefined ? (
+      card
+    ) : (
+      <span className="group/design relative flex min-w-0">
+        {card}
+        <span className="absolute end-1.5 top-1.5 flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/design:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 [@media(hover:none)]:opacity-100">
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button aria-label={`More for ${design.name}`} size="icon-xs" variant="secondary" />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">{out}</MenuPopup>
+          </Menu>
+        </span>
+      </span>
+    );
+  }
   return (
     <Row
       badges={<Text variant="meta">{said}</Text>}
@@ -105,6 +132,7 @@ export function DesignRow(props: {
             <MenuPopup align="end">
               <MenuItem onClick={() => props.onAct?.("rename")}>Rename</MenuItem>
               <MenuItem onClick={() => props.onAct?.("duplicate")}>Duplicate</MenuItem>
+              {out}
               <MenuItem onClick={() => props.onAct?.("delete")} variant="destructive">
                 Delete
               </MenuItem>

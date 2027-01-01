@@ -3943,10 +3943,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // The person's own Mates of a project, each with when they last opened it, for the rule that
-    // picks the one a press opens on (`fixMateChoice`): a project's design opens on it.
+    // picks the one a press opens on (`fixMateChoice`): a project's design opens on it, and is
+    // copied to another project that has one; its files are read while that Mate is connected.
     concept: "the person's Mates of a project, as the Mate a press opens on is picked from",
     owner: [`${WEB}/zerops/fixMates.ts`],
-    answer: ["useGroupMates"],
+    answer: ["useGroupMates", "useProjectsWithMate", "useConnectedMate"],
     derive: [],
   },
   {

@@ -2,8 +2,10 @@
  * A Figma or pen.dev file brought in by a press, as a drop on the canvas brings it: chosen with
  * the browser's own file chooser, into the design open (the design's More and ⌘P), or into a new
  * design named by the file (the list of designs, a press or a drop), which runs it once its canvas
- * stands. What is said while it reads and at its end is `bringFigma`'s and `bringPen`'s. A new
- * design whose file did not come is taken away again by the panel (`useStartsFromFile.failed`).
+ * stands. A whole design (`mateFile`) only ever makes a new one: its look would change every page
+ * of an open design. What is said while it reads and at its end is `bringFigma`'s, `bringPen`'s and
+ * `bringMate`'s. A new design whose file did not come is taken away again by the panel
+ * (`useStartsFromFile.failed`).
  */
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useEffect } from "react";
@@ -11,6 +13,7 @@ import { create } from "zustand";
 
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { bringFigma } from "./bringFigma";
+import { bringMate } from "./bringMate";
 import { bringPen } from "./bringPen";
 import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "./fileChoice";
 
@@ -31,6 +34,10 @@ export async function bringDesignFile(
     store.getState().say(NOT_A_DESIGN_FILE);
     return false;
   }
+  if (kind === "mate") {
+    store.getState().say("A whole design opens as its own: bring it in from the list of designs.");
+    return false;
+  }
   try {
     return kind === "pen"
       ? await bringPen(store, file, howFar)
@@ -45,6 +52,21 @@ export async function bringDesignFile(
 export async function chooseAndBring(store: DesignSessionStore): Promise<void> {
   const file = await chooseDesignFile();
   if (file !== null) await bringDesignFile(store, file);
+}
+
+/** A new design's file, a whole design's too: true once it is in, its words said either way. */
+async function startFromFile(
+  store: DesignSessionStore,
+  file: File,
+  howFar: (words: string) => void,
+): Promise<boolean> {
+  if (designFileOf(file) !== "mate") return bringDesignFile(store, file, howFar);
+  try {
+    return await bringMate(store, file, howFar);
+  } catch (error) {
+    store.getState().say(failureWords(error, "That design could not be brought in."));
+    return false;
+  }
 }
 
 interface StartsFromFile {
@@ -131,15 +153,15 @@ export function StartFromFile() {
     if (!ready || !marked) return;
     const file = useStartsFromFile.getState().take(path);
     if (file === undefined) return;
-    void bringDesignFile(store, file, (words) =>
-      useStartsFromFile.getState().tell(path, words),
-    ).then((came) => {
-      useStartsFromFile.getState().done(path);
-      if (!came)
-        useStartsFromFile
-          .getState()
-          .fail(path, store.getState().notice?.text ?? "That file could not be read.");
-    });
+    void startFromFile(store, file, (words) => useStartsFromFile.getState().tell(path, words)).then(
+      (came) => {
+        useStartsFromFile.getState().done(path);
+        if (!came)
+          useStartsFromFile
+            .getState()
+            .fail(path, store.getState().notice?.text ?? "That file could not be read.");
+      },
+    );
   }, [marked, path, ready, store]);
   return null;
 }

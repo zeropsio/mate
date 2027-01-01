@@ -10,6 +10,8 @@
  * is asked in the opening. A project with no design has no section, and none stands while HQ has
  * not said, nor once it withdraws them: never "none" before it knows, no waiting state.
  *
+ * A card's menu copies its design to another project or downloads it, in place (`DesignOut`).
+ *
  * A card's picture comes after the page has opened, and only for a card in sight
  * (`ProjectDesignPicture`). Until then the list's own waiting sheet stands.
  */
@@ -20,7 +22,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Section } from "~/components/ui/section";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useGroupMates } from "~/zerops/fixMates";
+import { useConnectedMate, useGroupMates } from "~/zerops/fixMates";
 import { fixMateChoice } from "~/zerops/fixRequest";
 import { useDesignDrawers } from "~/zerops/designs/useDesign";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -32,12 +34,20 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { DesignDrawers } from "../designs/panel/DesignDrawers";
+import type { DesignAct } from "../designs/panel/DesignActs";
 import { DesignRow } from "../designs/panel/DesignRow";
 
 const UNSAID = Atom.make<ProjectDesignsRead | undefined>(undefined);
 /** The pictures' code comes once the page has a design to picture: the opening never loads it. */
 const FirstPage = lazy(() =>
   import("./ProjectDesignPicture").then((module) => ({ default: module.FirstPage })),
+);
+
+const CopyDesignDialog = lazy(() =>
+  import("../designs/panel/DesignOut").then((module) => ({ default: module.CopyDesignDialog })),
+);
+const DownloadDesign = lazy(() =>
+  import("../designs/panel/DesignOut").then((module) => ({ default: module.DownloadDesign })),
 );
 
 export function ProjectDesigns(props: {
@@ -59,6 +69,22 @@ export function ProjectDesigns(props: {
   const mates = useGroupMates(groupId);
   const mate = useMemo(() => (mates === null ? null : (fixMateChoice(mates)[0] ?? null)), [mates]);
   const openMate = useOpenMate();
+  // A design's files are its Mate's to give: taken out of the project while that Mate is there.
+  const files = useConnectedMate(mate?.mateProjectId);
+  const [taking, setTaking] = useState<{
+    readonly act: DesignAct;
+    readonly path: string;
+    readonly name: string;
+  } | null>(null);
+  const out =
+    taking === null || files === null
+      ? null
+      : {
+          environmentId: files,
+          path: taking.path,
+          name: taking.name,
+          onClose: () => setTaking(null),
+        };
   // One press, one outcome: the person's own Mate, else the page's Add a Mate; nothing until known.
   const open = useCallback(
     (then: Parameters<typeof openMate>[1]) => {
@@ -118,6 +144,12 @@ export function ProjectDesigns(props: {
               drawers={<DesignDrawers by={drawersOf(design.summary)} />}
               mate=""
               now={now}
+              onAct={
+                files === null
+                  ? undefined
+                  : (act) =>
+                      setTaking({ act, path: design.summary.path, name: design.summary.name })
+              }
               onOpen={() =>
                 open((conversation) =>
                   useRightPanelStore
@@ -136,6 +168,15 @@ export function ProjectDesigns(props: {
           </li>
         ))}
       </ul>
+      {out === null ? null : (
+        <Suspense fallback={null}>
+          {taking?.act === "download" ? (
+            <DownloadDesign {...out} key={out.path} />
+          ) : (
+            <CopyDesignDialog {...out} groupId={groupId} />
+          )}
+        </Suspense>
+      )}
     </Section>
   );
 }

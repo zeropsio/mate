@@ -102,7 +102,8 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
     const design = designFileOf(file);
     if (design === "figma") return [{ kind: "figma-file", file }];
-    if (design === "pen") return [{ kind: "pen-file", file }];
+    // A whole design is none of an open one's: `bringDesignFile` says where it goes.
+    if (design === "pen" || design === "mate") return [{ kind: "pen-file", file }];
     if (/\.html?$/iu.test(file.name) || file.type === "text/html")
       return [{ kind: "html-file", file }];
     if (isFontFile(file)) return [{ kind: "font", file }];

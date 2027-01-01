@@ -13,10 +13,12 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { mateMovedAwaySince } from "@t3tools/client-runtime/zerops/movedAway";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { heldCandidates, listingSettled } from "@t3tools/client-runtime/zerops/projections";
 import { useMemo } from "react";
 
 import { useThreadShells } from "../state/entities";
+import { zeropsMateIdentityOf, type ZeropsMateIdentity } from "./mateIdentities";
 import { useUiStateStore } from "../uiStateStore";
 import { fixMateChoice, type FixMate } from "./fixRequest";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
@@ -176,6 +178,59 @@ export function useGroupMates(groupId: string): ReadonlyArray<FixMate> | null {
     if (!settled) return null;
     return groupMatesOf({ groupId, candidates, mine, visitedAt: visitedAtOf(shells, visits) });
   }, [candidates, groupId, mine, settled, shells, visits]);
+}
+
+/** A project the person has a Mate of their own in, and that Mate: the one they used last there. */
+export interface ProjectWithMate {
+  readonly groupId: string;
+  readonly name: string;
+  readonly mateProjectId: string;
+  readonly mate: Pick<ZeropsMateIdentity, "name" | "tint" | "shape">;
+}
+
+/**
+ * The projects of the organization in view where the person may open a Mate as theirs, by name;
+ * each with the one `useGroupMates` would open there. Null until that is known.
+ */
+export function useProjectsWithMate(): ReadonlyArray<ProjectWithMate> | null {
+  const { listing } = useZeropsCandidates();
+  const candidates = heldCandidates(listing).rows;
+  const mine = useMineMates();
+  const shells = useThreadShells();
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const settled = useFixMatesSettled();
+  return useMemo(() => {
+    if (!settled) return null;
+    const names = new Map<string, string>();
+    for (const { project } of candidates) {
+      const { groupId, label } = readZeropsMembership(project);
+      if (groupId !== undefined) names.set(groupId, label ?? names.get(groupId) ?? groupId);
+    }
+    const visitedAt = visitedAtOf(shells, visits);
+    return [...names]
+      .flatMap(([groupId, name]): ReadonlyArray<ProjectWithMate> => {
+        const [first] = fixMateChoice(groupMatesOf({ groupId, candidates, mine, visitedAt }));
+        const own = candidates.find(({ project }) => project.id === first?.mateProjectId);
+        return own === undefined
+          ? []
+          : [
+              {
+                groupId,
+                name,
+                mateProjectId: own.project.id,
+                mate: zeropsMateIdentityOf(own),
+              },
+            ];
+      })
+      .toSorted((a, b) => a.name.localeCompare(b.name));
+  }, [candidates, mine, settled, shells, visits]);
+}
+
+/** The environment of a Mate the app is connected to now; null while it is not. */
+export function useConnectedMate(projectId: string | undefined): EnvironmentId | null {
+  const { listing } = useZeropsCandidates();
+  const row = heldCandidates(listing).rows.find(({ project }) => project.id === projectId);
+  return row?.group === "connected" ? (row.environmentId ?? null) : null;
 }
 
 /**

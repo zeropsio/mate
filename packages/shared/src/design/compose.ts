@@ -238,7 +238,7 @@ const PLAIN_TAILWIND_IMPORT = /@import\s+["']tailwindcss["']\s*;/gu;
 const CSS_IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/g;
 const DARK_VARIANT = /@custom-variant\s+dark\b/;
 /** A theme variable namespace's reset: `--color-*: initial;`, `--*: initial;`. */
-const NAMESPACE_RESET = /--[a-z0-9-]*\*\s*:\s*initial\s*;?/giu;
+export const NAMESPACE_RESET = /--[a-z0-9-]*\*\s*:\s*initial\s*;?/giu;
 
 export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // Its own reading: what the page draws is written into the parsed document.

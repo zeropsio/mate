@@ -10,12 +10,13 @@ import {
   THEME_FILE,
   writeManifest,
 } from "@t3tools/shared/design/format";
+import { joinTheme } from "@t3tools/shared/design/io/mateFile";
 import type { PenImport } from "@t3tools/shared/design/io/pen";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
-import { broughtPlaces, joinCanvases, joinTheme } from "./bringFigma";
+import { broughtPlaces, joinCanvases } from "./bringFigma";
 import { pickPenScreens } from "./PenPicker";
 import type { PenAsk, PenTold } from "./penWorker";
 
