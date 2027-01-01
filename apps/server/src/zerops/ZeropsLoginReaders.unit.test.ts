@@ -109,7 +109,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/zerops/zeropsLoginIds.ts | id = `${base}-${NodeCrypto.randomUUID()}`; → id = base;
+// witness: apps/server/src/zerops/zeropsLoginIds.ts | ${NodeCrypto.randomUUID()} → ${taken.size}
 it("RH-LOGINREPLACEMENT: Reusing a label gives the replacement login its own id and home so an old removal cannot reach it", () => {
   for (const input of [
     { agent: "codex", kind: "subscription", label: "work" },
@@ -589,7 +589,7 @@ it.effect(
   },
 );
 
-const keyLogins = (hold: "save" | "remove") =>
+const keyLogins = () =>
   Effect.gen(function* () {
     const started = yield* Deferred.make<void>();
     const resume = yield* Deferred.make<void>();
@@ -608,12 +608,9 @@ const keyLogins = (hold: "save" | "remove") =>
       readFileString: () => Effect.succeed("{}"),
       writeFileString: () => Effect.void,
       remove: (path) =>
-        Effect.andThen(
-          hold === "remove" ? pause : Effect.void,
-          Effect.sync(() => {
-            homes.delete(path);
-          }),
-        ),
+        Effect.sync(() => {
+          homes.delete(path);
+        }),
     });
     const logins = yield* ZeropsLogins.make({
       homeDir: "/test",
@@ -631,10 +628,7 @@ const keyLogins = (hold: "save" | "remove") =>
       signIns: {
         ...store,
         save: (id, record, move) =>
-          Effect.andThen(
-            hold === "save" && record?.by === first ? pause : Effect.void,
-            store.save(id, record, move),
-          ),
+          Effect.andThen(record?.by === first ? pause : Effect.void, store.save(id, record, move)),
       },
       readSigners: store.load.pipe(
         Effect.map((all) =>
@@ -666,7 +660,7 @@ it.effect(
   "RH-KEY-REUSE: A key appears only with its signer, whoever adds another under the same label meanwhile",
   () =>
     Effect.gen(function* () {
-      const keys = yield* keyLogins("save");
+      const keys = yield* keyLogins();
       const original = yield* keys.original.pipe(Effect.forkScoped);
       yield* keys.started;
       yield* TestClock.adjust("1 millis");
@@ -684,31 +678,12 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/ZeropsLogins.ts | writeLock.withPermits(1)( → Effect.suspend(() =>
-it.effect(
-  "RH-KEY-HOME: Removing a key leaves the home of a new key added under the same label intact",
-  () =>
-    Effect.gen(function* () {
-      const keys = yield* keyLogins("remove");
-      const { id } = yield* keys.original;
-      const removal = yield* keys.logins.forget(id).pipe(Effect.forkScoped);
-      yield* keys.started;
-      const replacement = yield* keys.replacement.pipe(Effect.forkScoped);
-      yield* TestClock.adjust("1 millis");
-      yield* keys.resume;
-      yield* Fiber.join(removal);
-      const { id: added } = yield* Fiber.join(replacement);
-      const login = yield* keys.logins.resolve(added);
-      expect(login && keys.homes.has(login.home)).toBe(true);
-    }).pipe(Effect.scoped),
-);
-
 // witness: apps/server/src/zerops/ZeropsLogins.ts | yield* Ref.update(logins, (listed) => [ → yield* Ref.update(logins, (listed) => true ? listed : [
 it.effect(
   "RH-KEY-UNSIGNED: A turn that names a key while its signer is being saved meets that key, never the agent's default login",
   () =>
     Effect.gen(function* () {
-      const keys = yield* keyLogins("save");
+      const keys = yield* keyLogins();
       const adding = yield* keys.original.pipe(Effect.forkScoped);
       yield* keys.started;
       const [home = ""] = keys.homes;

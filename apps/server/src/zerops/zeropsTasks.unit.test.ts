@@ -377,7 +377,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTasks.ts | held === undefined || run === undefined || !isGiving(run, entry, number) → held !== undefined && (run === undefined || !isGiving(run, entry, number))
+// witness: apps/server/src/zerops/ZeropsTasks.ts | entry?.claims?.includes(number) === true → entry?.claims?.includes(number) === undefined
 it.effect(
   "RH-CLAIM-COMMENT: A comment on a Mate's first task, told while that task's claim has no answer, stays with HQ until the brief has started; breaks: the comment is acknowledged and no agent ever reads it",
   () =>

@@ -488,6 +488,7 @@ it("PJ-WORDSBACK-ADMITTED: A message stopped as it was let in goes back to its a
       personItem(run1, 1, "Fix the footer", { seq: 1 }),
       personItem(run2, 1, "Also the header", { seq: 2, ...(returned as object) }),
     ],
+    header: { latestRunId: run2 as never },
   });
   expect(engineWordsBack.derive(readsOfState(state), key)).toMatchObject([
     { text: "The oldest", withdrawn: true, byAnother: true },
@@ -495,6 +496,7 @@ it("PJ-WORDSBACK-ADMITTED: A message stopped as it was let in goes back to its a
   ]);
   expect(thread(state)?.messages.map(({ text }) => text)).toEqual(["Fix the footer"]);
   expect(thread(state)?.latestTurn?.turnId).toBe(run1);
+  expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.takenBack !== undefined && item.back?.why !== "refused") return null; → if (wordsBack && item.takenBack !== undefined) return null;
