@@ -2,6 +2,7 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import appBarFlow from "~/design/app-bar.flow";
@@ -115,6 +116,26 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
     await act(() => root.unmount());
     container.remove();
   }
+});
+
+// witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | status?.reason === undefined ? status?.wrong : undefined → status?.wrong
+it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says it after one cross, whole under its path, and nowhere else: not beside its presses, not on Open's corner, and with no list of Open's where its one part did not build; breaks: one failed check is told four times on one card", () => {
+  const told = (state: "try-fixing-why" | "try-fixing") => {
+    const card = document.createElement("div");
+    card.innerHTML = renderToStaticMarkup(stateElement(changeCardFlow, state));
+    return {
+      crossed: [...card.querySelectorAll("svg.text-status-failed")].map(
+        (cross) => cross.closest("p") !== null,
+      ),
+      dots: card.querySelectorAll('[data-open-app] [data-slot="dot"]').length,
+      presses: card.querySelectorAll("[data-open-app] button").length,
+    };
+  };
+  const { dots, presses } = told("try-fixing");
+  expect({ long: told("try-fixing-why"), short: { dots, presses } }).toEqual({
+    long: { crossed: [true], dots: 0, presses: 1 },
+    short: { dots: 0, presses: 2 },
+  });
 });
 
 // witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} /> → null

@@ -116,8 +116,8 @@ export interface CardPress {
 export interface CardStatus {
   readonly wrong?: string | undefined;
   /**
-   * Somebody else's words for what is wrong (GitHub's, a check's), too long for the card's one line:
-   * whole under it, never cut, and `wrong` says it short.
+   * What is wrong, too long for the card's one line: whole under its path after the one cross, and
+   * then nowhere else on the open card. `wrong` says it short where no room is for it.
    */
   readonly reason?: string | undefined;
   readonly who?:
@@ -903,8 +903,8 @@ function wrong(trouble: ChangeTrouble | undefined, at: Reading, said: CardStatus
   const reason =
     whole === undefined || whole.length <= LINE_HOLDS
       ? undefined
-      : trouble.is === "not-merged"
-        ? (trouble.why ?? whole)
+      : trouble.is === "failed" && trouble.word !== undefined
+        ? `${trouble.word}. ${whole}`
         : whole;
   const line =
     reason !== undefined

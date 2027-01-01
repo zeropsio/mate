@@ -95,6 +95,8 @@ interface OpenAppProps {
   readonly manage?: { readonly groupId: string; readonly environmentId: string } | undefined;
   /** Its list stands open as it draws, for a surface that shows it open. */
   readonly open?: boolean;
+  /** Its surface says what failed in words beside it, so its corner marks no failure again. */
+  readonly said?: boolean;
 }
 
 /** Its room with nothing in it: where nothing opens, or it is not read yet, the column stays. */
@@ -130,6 +132,7 @@ export function OpenAppView({
   lasts,
   manage,
   open: openAtFirst = false,
+  said = false,
 }: OpenAppProps & { readonly front: AppPart; readonly start?: Start | undefined }) {
   const [open, setOpen] = useState(openAtFirst);
   const outer = useContext(LeaveDialogContext);
@@ -146,7 +149,14 @@ export function OpenAppView({
     setOpen(false);
     outer?.();
   };
-  const wrong = reason !== undefined || parts.some(({ mark }) => mark === "failed");
+  const wrong = reason !== undefined || (!said && parts.some(({ mark }) => mark === "failed"));
+  // One part that did not build has nothing to list past what the button says of it.
+  const lists =
+    parts.length > 1 ||
+    front.mark !== "failed" ||
+    front.address !== undefined ||
+    start !== undefined ||
+    manage !== undefined;
   return (
     <span className={cn("relative flex shrink-0", SIZE[size].seat)} data-open-app={front.mark}>
       <Group className="min-w-0 flex-1">
@@ -161,34 +171,36 @@ export function OpenAppView({
         ) : (
           <StartPress size={size} start={start} />
         )}
-        <GroupSeparator />
-        <Popover onOpenChange={setOpen} open={open}>
-          <PopoverTrigger
-            render={
-              <Button
-                aria-label={OPEN_APP_WORDS.every}
-                className={size === "card" ? "pointer-coarse:w-9" : undefined}
-                size={SIZE[size].arrow}
-                variant="secondary"
-              />
-            }
-          >
-            <ChevronDownIcon aria-hidden="true" />
-          </PopoverTrigger>
-          <PopoverPopup
-            align="end"
-            aria-label={OPEN_APP_WORDS.every}
-            collisionPadding={8}
-            initialFocus={popup}
-            padding="compact"
-            ref={popup}
-            sideOffset={6}
-          >
-            <LeaveDialogContext value={leave}>
-              <EveryApp front={front} manage={manage} parts={parts} place={place} start={start} />
-            </LeaveDialogContext>
-          </PopoverPopup>
-        </Popover>
+        {!lists ? null : <GroupSeparator />}
+        {!lists ? null : (
+          <Popover onOpenChange={setOpen} open={open}>
+            <PopoverTrigger
+              render={
+                <Button
+                  aria-label={OPEN_APP_WORDS.every}
+                  className={size === "card" ? "pointer-coarse:w-9" : undefined}
+                  size={SIZE[size].arrow}
+                  variant="secondary"
+                />
+              }
+            >
+              <ChevronDownIcon aria-hidden="true" />
+            </PopoverTrigger>
+            <PopoverPopup
+              align="end"
+              aria-label={OPEN_APP_WORDS.every}
+              collisionPadding={8}
+              initialFocus={popup}
+              padding="compact"
+              ref={popup}
+              sideOffset={6}
+            >
+              <LeaveDialogContext value={leave}>
+                <EveryApp front={front} manage={manage} parts={parts} place={place} start={start} />
+              </LeaveDialogContext>
+            </PopoverPopup>
+          </Popover>
+        )}
       </Group>
       {wrong ? (
         <span className="pointer-events-none">

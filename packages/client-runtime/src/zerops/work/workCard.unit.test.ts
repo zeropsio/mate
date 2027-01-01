@@ -1587,7 +1587,7 @@ it("WSA-NOTMERGED: A change whose check passed and whose Merge did not land says
     return [shown.wrong, shown.reason, shown.short?.wrong];
   };
   expect([card(["web"]), card(["api", "web"])]).toEqual([
-    ["Didn’t merge", "Other work merged while it was merging.", "Didn’t merge"],
+    ["Didn’t merge", "Didn’t merge. Other work merged while it was merging.", "Didn’t merge"],
     [
       "Didn’t merge in web",
       "web didn’t merge. Other work merged while it was merging.",

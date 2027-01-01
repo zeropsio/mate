@@ -51,7 +51,12 @@ function NoticeQuote({
   readonly live: boolean;
 }) {
   const orgId = useAccountOrgId();
-  const words = useProjection(noticeQuote, orgId === null ? null : { orgId, about }, NO_WORDS);
+  // While its turn works, its Draft's card stands right over it with the reason whole.
+  const words = useProjection(
+    noticeQuote,
+    orgId === null ? null : { orgId, about, cardSays: live },
+    NO_WORDS,
+  );
   return (
     <Quote failed={live && !("commentId" in about)}>
       {"service" in about ? null : (

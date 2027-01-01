@@ -1115,8 +1115,18 @@ function useWhereItRuns(model: ChangeCardModel): {
   return { links, last: links ?? ran };
 }
 
+/** Whether its card or its sheet says what is wrong in words. */
+const saysWrong = ({ status }: ChangeCardModel): boolean => status?.wrong !== undefined;
+
 /** Opens where a change runs, among the presses of its card and its sheet alike (`OpenApp`). */
-function ChangeOpens({ links }: { readonly links: DrawnLinks }) {
+function ChangeOpens({
+  links,
+  said,
+}: {
+  readonly links: DrawnLinks;
+  /** The card says what is wrong in words of its own. */
+  readonly said: boolean;
+}) {
   return (
     <OpenApp
       lasts={
@@ -1126,6 +1136,7 @@ function ChangeOpens({ links }: { readonly links: DrawnLinks }) {
       }
       parts={links.parts}
       place={links.place}
+      said={said}
       size="card"
     />
   );
@@ -1354,8 +1365,15 @@ function OpenCard({
         <PathDots at={pathAt} last={model.last} names={leads ? "card" : "beside"} />
       </div>
       {leads || model.status?.reason === undefined ? null : (
-        <Text className="mt-1.5 ps-(--card-words)" render={<p />} variant="remark">
-          {model.status.reason}
+        <Text
+          className="mt-1.5 flex min-w-0 items-start gap-1.5 ps-(--card-words)"
+          render={<p />}
+          variant="remark"
+        >
+          <span className="flex h-lh w-4 shrink-0 items-center justify-center">
+            <XIcon aria-hidden="true" className="size-3.5 text-status-failed" />
+          </span>
+          <span className="min-w-0 text-pretty wrap-anywhere">{model.status.reason}</span>
         </Text>
       )}
       {/* Who does it, where solo work shows its Mate: the crew as every place draws it. */}
@@ -1405,7 +1423,11 @@ function OpenCard({
             onPress={list.press}
             open={seated}
             opened={links !== undefined}
-            opens={place === undefined ? undefined : <ChangeOpens links={place} />}
+            opens={
+              place === undefined ? undefined : (
+                <ChangeOpens links={place} said={saysWrong(model)} />
+              )
+            }
             presses={movePresses}
             pressing={pressing}
             standingOf={standingOf}
@@ -1688,7 +1710,7 @@ export function ChangeCardExpanded({
           <div className="pt-4 empty:hidden">
             {links === undefined || footed ? null : (
               <span className="flex">
-                <ChangeOpens links={links} />
+                <ChangeOpens links={links} said={saysWrong(model)} />
               </span>
             )}
           </div>
@@ -1760,7 +1782,9 @@ function SheetSeat({
         onPress={list.press}
         open
         opened={links !== undefined}
-        opens={links === undefined ? undefined : <ChangeOpens links={links} />}
+        opens={
+          links === undefined ? undefined : <ChangeOpens links={links} said={saysWrong(model)} />
+        }
         presses={presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask")}
         pressing={pressing}
         standingOf={standingOf}

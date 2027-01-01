@@ -197,6 +197,12 @@ const ofBuild = (
     { ...changed, changed: true },
   ],
 });
+/** A change of one part, which did not build. */
+const ONE_FAILED: ChangeCardLinks = {
+  kind: "failed",
+  place: "preview",
+  parts: [{ ...part("docs", undefined, { mark: "failed", words: "Didn’t build" }), changed: true }],
+};
 /** The entry part `app` that comes along unchanged, and the `api` the change changed. */
 const APP_DEV = "appdev-a001-3000.prg1.zerops.app";
 const API_DEV = "apidev-a001-8080.prg1.zerops.app";
@@ -477,7 +483,8 @@ const FAILED_APP: ChangeCardLinks = {
 };
 
 /** Its preview's build failed and HQ told Lark: Lark on it, or about to be. */
-const buildFailed = (changing: boolean): WorkProcess => ({
+const LONG_WHY = "npm run build exited with 1: Module not found ./map.css";
+const buildFailed = (changing: boolean, reason?: string): WorkProcess => ({
   ...work,
   step: hqStep("checked", "check didn’t pass", { tone: "failed" }),
   at: "checked",
@@ -485,7 +492,7 @@ const buildFailed = (changing: boolean): WorkProcess => ({
   checkParts: 2,
   checkNotPassed: true,
   merger: you,
-  hold: { word: "check didn’t pass", failed: true, who: you, told: true },
+  hold: { word: "check didn’t pass", failed: true, who: you, told: true, reason },
   ...(changing ? { changing: true } : {}),
 });
 
@@ -987,6 +994,15 @@ export default defineFlow(states, {
     "try-failed-many": signedIn({
       process: buildFailed(true),
       facts: facts({ links: FAILED_FIFTH }),
+    }),
+    // A reason longer than the card's one line, said whole under the path and nowhere else.
+    "try-fixing-why": signedIn({
+      process: buildFailed(true, LONG_WHY),
+      facts: facts({ links: ONE_FAILED }),
+    }),
+    "try-told-why": signedIn({
+      process: buildFailed(false, LONG_WHY),
+      facts: facts({ links: ONE_FAILED }),
     }),
     // The same card while Lark fixes it.
     "try-fixing": signedIn({

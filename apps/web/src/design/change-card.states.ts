@@ -174,6 +174,14 @@ export default {
     },
     { id: "try-fixing", label: "Its preview's build failed: its Mate fixing it" },
     {
+      id: "try-fixing-why",
+      label: "Its preview's build failed for a reason longer than a line: its Mate fixing it",
+    },
+    {
+      id: "try-told-why",
+      label: "Its preview's build failed for a reason longer than a line: its Mate told",
+    },
+    {
       id: "behind-main",
       label: "Other changes merged: Check again, and Check again and merge under its ▾",
     },

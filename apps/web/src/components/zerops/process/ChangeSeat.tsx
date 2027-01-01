@@ -520,7 +520,9 @@ export function CardWords({
       </Line>
     );
   }
-  const { wrong, says, who, drafts } = status ?? {};
+  const { says, who, drafts } = status ?? {};
+  // Too long for this line, what is wrong stands whole under the path, and is said there alone.
+  const wrong = status?.reason === undefined ? status?.wrong : undefined;
   if (seated && wrong === undefined) return null;
   if (wrong === undefined && says === undefined) {
     if (beside) return null;

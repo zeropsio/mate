@@ -43,6 +43,7 @@ function quoted(
   row: HqNavigationChange,
   failed: ReadonlyArray<"preview-build" | "github">,
   buildId: string,
+  cardSays?: boolean,
 ) {
   const store = makeAccountStore(AtomRegistry.make());
   const scope = hqAppChangesScope(ORG);
@@ -70,6 +71,7 @@ function quoted(
   return noticeQuote.derive(readsOfState(store.state()), {
     orgId: ORG,
     about: { appId, repo: "web", number: 14, branch: "status", head, failed, buildId },
+    cardSays,
   });
 }
 
@@ -98,6 +100,16 @@ it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed g
   expect(quoted(rowWithBuild("b-1", "no_report", "unavailable"), ["preview-build"], "b-1")).toBe(
     "couldn’t be built.",
   );
+});
+
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | cardSays || reason === undefined → reason === undefined
+it("PJ-QUOTEONCE: The words a working turn quotes for its Draft's failed check leave the reason to the Draft's card right over them; breaks: one failed check is read twice in a row", () => {
+  const quote = (cardSays: boolean) =>
+    quoted(rowWithBuild("b-1", "2 tests failed"), ["preview-build"], "b-1", cardSays);
+  expect([quote(true), quote(false)]).toEqual([
+    "failed its check.",
+    "failed its check: 2 tests failed.",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts |     colon !== -1 && FILE_LIST.test(reason.slice(colon + 2).trim()) →     colon !== -1

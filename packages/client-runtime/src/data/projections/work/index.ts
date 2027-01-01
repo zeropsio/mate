@@ -1595,6 +1595,8 @@ export interface NoticeKey {
   readonly orgId: string;
   /** The notice's change and what HQ asks the Mate to fix, as the notice carries it. */
   readonly about: typeof MateMessageAbout.Type;
+  /** The Draft's card stands right over the quote and says why: the quote says only what happened. */
+  readonly cardSays?: boolean | undefined;
 }
 
 /**
@@ -1605,7 +1607,7 @@ export interface NoticeKey {
  */
 export const noticeQuote: Projection<NoticeKey, string> = {
   name: "noticeQuote",
-  keyOf: ({ orgId, about }) =>
+  keyOf: ({ orgId, about, cardSays = false }) =>
     "service" in about
       ? JSON.stringify([orgId, "service", about.service.name, about.service.code ?? null])
       : JSON.stringify([
@@ -1623,15 +1625,16 @@ export const noticeQuote: Projection<NoticeKey, string> = {
                     [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
                   : about.failed,
           "buildId" in about ? about.buildId : null,
+          cardSays,
         ]),
-  derive: (read, { orgId, about }) => {
+  derive: (read, { orgId, about, cardSays }) => {
     if ("service" in about) return noticeQuoteOf(about, undefined);
     const { appId, number } = about;
     const named = (change: { readonly number: number }) => change.number === number;
     const change =
       read.derived(appOpenChanges, { orgId, appId })?.find(named) ??
       read.derived(hqAppDetail, { orgId, appId }).changes?.find(named);
-    return noticeQuoteOf(about, change?.previewBuild);
+    return noticeQuoteOf(about, change?.previewBuild, cardSays);
   },
   equals: sameValue,
 };

@@ -15,6 +15,8 @@ import { previewFailedRepo } from "../../../zerops/work/workStep.ts";
 export function noticeQuoteOf(
   about: typeof MateMessageAbout.Type,
   build: HqChange["previewBuild"] | undefined,
+  /** Its Draft's card stands right over it and says why. */
+  cardSays = false,
 ): string {
   if ("service" in about) return serviceNotBuiltWords(about.service);
   if ("conflict" in about) return "conflicts with the merged code.";
@@ -37,6 +39,6 @@ export function noticeQuoteOf(
   // A change across repositories names the one whose check did not pass (`previewFailedRepo`).
   const repo = previewFailedRepo(told);
   const head = repo === undefined ? "failed its check" : `failed its check in ${repo}`;
-  const failed = reason === undefined || reason === "" ? head : `${head}: ${reason}`;
+  const failed = cardSays || reason === undefined || reason === "" ? head : `${head}: ${reason}`;
   return github ? `${failed}, and its GitHub checks failed.` : `${failed}.`;
 }
