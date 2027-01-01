@@ -134,8 +134,11 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
 export function resolveUsageLimitsAfterProbe(input: {
   readonly published: ServerProviderUsageLimits | undefined;
   readonly probed: ServerProviderUsageLimits | undefined;
+  /** The probe read another account than the published limits are of: nothing of theirs is its. */
+  readonly accountChanged?: boolean;
 }): ServerProviderUsageLimits | undefined {
   const { published, probed } = input;
+  if (input.accountChanged === true) return probed;
   if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
     return published;
   }

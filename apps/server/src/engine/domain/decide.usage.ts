@@ -121,6 +121,17 @@ export const tryPastLimit = (b: StepBuilder, reason: string): void => {
   wakeFired(b, wake.id, undefined);
 };
 
+/**
+ * The agent instance whose usage limit holds the queue: the one its limited run was admitted for.
+ * A turn the agent started itself is admitted for none and runs on the session of the run it joins.
+ */
+export const agentAtLimit = (state: ConversationState): string | null => {
+  const wake = Object.values(state.wakes).find((candidate) => isUsageWake(candidate.kind));
+  let run = wake?.joins == null ? undefined : state.runs[wake.joins];
+  while (run?.preparedFor === null && run.joins !== null) run = state.runs[run.joins];
+  return run?.preparedFor ?? null;
+};
+
 export const cancelUsageWakes = (b: StepBuilder, reason: string): void => {
   for (const wake of Object.values(b.state.wakes)) {
     if (isUsageWake(wake.kind)) b.emit({ _tag: "WakeCancelled", wakeId: wake.id, reason });

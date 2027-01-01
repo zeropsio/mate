@@ -458,6 +458,35 @@ it("ED-LIMIT-PICKED: A message sent with another agent picked during a usage lim
   expect(play([assigned, ...pausedOn, to("claude")]).state.pausedUntil).toBe(reset);
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | agentAtLimit(b.state) ?? b.state.agent?.instanceId → b.state.agent?.instanceId
+it("ED-LIMIT-PICKED-BEFORE: A message goes at once also where the other login was picked before it was written, and waits again once the one at its limit is picked back; breaks: a person signs in with a second account during a limit, picks it, writes, and the message waits for the first account's reset", () => {
+  const login = (instanceId: string): Command => ({
+    _tag: "AssignAgent",
+    agent: { ...claude, instanceId },
+  });
+  const wrote = (...picks: ReadonlyArray<Command>) =>
+    play([login("claude"), ...pausedOn, ...picks, send("go on here")]).state;
+  const picked = wrote(login("claude-second"));
+  expect([picked.pausedUntil, picked.runs[r(2)]?.state]).toEqual([null, "admitted"]);
+  expect(wrote(login("claude-second"), login("claude")).pausedUntil).toBe(reset);
+  // Hit in a turn the agent started itself, which no admission prepared.
+  const ownLimited = [
+    ...proofRunning,
+    ended(1),
+    signal({ kind: "turn-started", turn: T(9), origin: "self", providerTurnId: "own-1" }),
+    signal({ kind: "usage-limit", resetsAt: reset, credentialFingerprint: "A" }),
+  ];
+  const own = play([login("claude"), ...ownLimited]).state;
+  expect([own.pausedUntil, own.runs[r(2)]?.preparedFor]).toEqual([reset, null]);
+  const went = play([
+    login("claude"),
+    ...ownLimited,
+    login("claude-second"),
+    send("go on here"),
+  ]).state;
+  expect([went.pausedUntil, went.runs[r(3)]?.state]).toEqual([null, "admitted"]);
+});
+
 // witness: apps/server/src/engine/domain/decide.usage.ts | if (!paused(b.state)) return admitNext(b); → if (!paused(b.state)) return;
 it("ED-PICKED-GOES: A message sent with another agent picked goes at once when no usage limit holds the conversation; breaks: it stays queued behind nothing, until the server restarts or the person writes again", () => {
   const assigned: Command = { _tag: "AssignAgent", agent: claude };

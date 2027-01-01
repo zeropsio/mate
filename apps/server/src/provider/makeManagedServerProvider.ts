@@ -75,6 +75,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   readonly checkProviderOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
   /** The agent's own files: a change the app did not make (a sign-in, an install by hand) moves its status. */
   readonly files?: ProviderFiles;
+  /** The account a snapshot was read under, where its provider names one. */
+  readonly credentialOf?: (snapshot: ServerProvider) => string | null;
   /** A kept answer was taken for this run: a provider that holds its own state starts from it. */
   readonly onKept?: (kept: ServerProvider) => Effect.Effect<void>;
 }): Effect.fn.Return<
@@ -244,11 +246,14 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
         const generation = input.enrichSnapshot
           ? state.enrichmentGeneration + 1
           : state.enrichmentGeneration;
+        const former = input.credentialOf?.(state.snapshot) ?? null;
+        const read = input.credentialOf?.(probedSnapshot) ?? null;
         const snapshot = withUsageLimits(
           probedSnapshot,
           resolveUsageLimitsAfterProbe({
             published: state.snapshot.usageLimits,
             probed: probedSnapshot.usageLimits,
+            accountChanged: former !== null && read !== null && former !== read,
           }),
         );
         return [

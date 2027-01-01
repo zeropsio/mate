@@ -42,7 +42,7 @@ import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto, steerSession, steerWords } from "./decide.steer.ts";
 import { loginBrief } from "./loginBrief.ts";
 import { takenBrief } from "./decide.taskChange.ts";
-import { cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
+import { agentAtLimit, cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
 import { isUsageWake } from "./evolve.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
@@ -78,7 +78,7 @@ export const send = (
   if (b.state.archived) throw new Rejected("archived");
   const attachments = command.attachments ?? [];
   if (command.text.trim() === "" && attachments.length === 0) throw new Rejected("empty-message");
-  const before = b.state.agent?.instanceId;
+  const before = agentAtLimit(b.state) ?? b.state.agent?.instanceId;
   applyTurnSettings(b, command.settings);
   const pickedAnother = before !== undefined && b.state.agent?.instanceId !== before;
   // A press that goes on with the run that broke off joins it: it works on what that run did.

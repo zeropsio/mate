@@ -213,6 +213,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
 
       // A public snapshot and its cached JSON never carry the engine's credential fingerprint.
       const credentialObservations = new WeakMap<ServerProvider["auth"], string>();
+      const credentialOf = (snapshot: ServerProvider) =>
+        credentialObservations.get(snapshot.auth) ?? null;
 
       // Start the TTL-gated refresh without delaying provider readiness. The
       // next check observes a remote manifest after the background fetch lands.
@@ -274,6 +276,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
             Effect.map(stampIdentity),
           ),
         checkProvider,
+        credentialOf,
         onKept: ({ auth }) =>
           keptClaudeFingerprint(auth, effectiveConfig, processEnv, cwd).pipe(
             Effect.map((fingerprint) => {
@@ -412,7 +415,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
           ...snapshot,
           refresh: forgetCapabilities.pipe(Effect.andThen(snapshot.refresh)),
         },
-        usageCredentialOf: (snapshot) => credentialObservations.get(snapshot.auth) ?? null,
+        usageCredentialOf: credentialOf,
         processEnvironment: processEnv,
         invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
         snapshotForCwd,

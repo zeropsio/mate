@@ -960,6 +960,13 @@ it.live(
       );
       const former = yield* claude.snapshot.refresh;
       expect(former.auth.email).toBe("used-up@example.com");
+      yield* claude.snapshot.applyUsageLimits({
+        windows: [session],
+        refusedUntil: "2099-01-01T00:00:00.000Z",
+        checkedAt: "2026-09-03T12:00:00.000Z",
+      });
+      const again = yield* claude.snapshot.refresh;
+      const refusedUntil = again.usageLimits?.refusedUntil;
 
       yield* signIn("with-room@example.com");
       const next = yield* Queue.take(reads).pipe(
@@ -968,6 +975,11 @@ it.live(
       );
       expect(next.auth.email).toBe("with-room@example.com");
       expect(claude.usageCredentialOf?.(next)).not.toBe(claude.usageCredentialOf?.(former));
+      // The refusal was the former account's: a read of the same one keeps it, the new one's does not.
+      expect([refusedUntil, next.usageLimits?.refusedUntil]).toEqual([
+        "2099-01-01T00:00:00.000Z",
+        undefined,
+      ]);
     }).pipe(
       Effect.scoped,
       Effect.provide(
