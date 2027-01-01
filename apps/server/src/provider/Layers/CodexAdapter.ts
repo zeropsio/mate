@@ -1941,6 +1941,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             ...(input.cwd ? { cwd: input.cwd } : {}),
           },
           input.modelSelection?.instanceId === boundInstanceId ? input.modelSelection : undefined,
+          {
+            binaryPath: codexConfig.binaryPath,
+            environment: options?.environment ?? process.env,
+          },
         ).pipe(Effect.provideService(Scope.Scope, sessionScope));
         const serviceTier = getCodexServiceTierOptionValue(thread.modelSelection);
         const contextWindow = getCodexContextWindowOptionValue(

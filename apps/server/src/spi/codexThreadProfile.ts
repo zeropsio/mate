@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Finds the folder of a program, as the shell would.
 /**
  * codexThreadProfile — the Codex extension of the thread tool policy SPI.
  *
@@ -18,9 +19,13 @@
  *
  * @module codexThreadProfile
  */
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as EffectCodexSchema from "effect-codex-app-server/schema";
 
@@ -362,6 +367,59 @@ const gatedZcpServer = (
   };
 };
 
+/** The program a Codex session is started with: its command and the variables it is found by. */
+export interface CodexProgram {
+  readonly binaryPath: string;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+}
+
+/** The folder that program is in, its npm packages together; nothing where it is not found. */
+const programFolder = ({ binaryPath, environment }: CodexProgram): string | undefined => {
+  const found = binaryPath.includes("/")
+    ? binaryPath
+    : (environment.PATH ?? "")
+        .split(NodePath.delimiter)
+        .map((folder) => NodePath.join(folder, binaryPath))
+        .find((file) => NodeFS.existsSync(file));
+  if (found === undefined || !NodeFS.existsSync(found)) return undefined;
+  const real = NodeFS.realpathSync(found);
+  const packages = "/node_modules/@openai";
+  const npm = real.indexOf(`${packages}/`);
+  return npm < 0 ? NodePath.dirname(real) : real.slice(0, npm + packages.length);
+};
+
+/** A closed path as it is closed while the program runs: one that holds the program is closed around it. */
+const closedAround = (path: string, program: string | undefined): ReadonlyArray<string> => {
+  if (path === program) return [];
+  if (program === undefined || !program.startsWith(`${path}/`)) return [path];
+  return NodeFS.readdirSync(path).flatMap((name) => closedAround(`${path}/${name}`, program));
+};
+
+/** The name of the permissions a thread that only reads runs with. */
+const READS = "mate-reads";
+
+/**
+ * A reading thread's sandbox by Codex's permissions, which alone can close a read: the system's own
+ * files, the folders it reads in and none of what is closed in them, nothing to write and no network.
+ * `program` is the folder Codex itself is in, which starts each command from inside the sandbox too.
+ * Every closed path is named: on Linux a pattern becomes an argument for each file it matches, and a
+ * home holds thousands.
+ */
+const readsOnly = (
+  { under, never }: NonNullable<ThreadToolProfile["reads"]>,
+  program: string | undefined,
+): Record<string, Schema.Json> => ({
+  default_permissions: READS,
+  [`permissions.${READS}.filesystem`]: {
+    ":minimal": "read",
+    ...Object.fromEntries(under.map((folder) => [folder, "read"])),
+    ...Object.fromEntries(
+      never.flatMap((path) => closedAround(path, program)).map((path) => [path, "deny"]),
+    ),
+    ...(program === undefined ? {} : { [program]: "read" }),
+  },
+});
+
 /**
  * What a thread with this profile runs with on Codex: an approval policy
  * that sends commands and file changes to the gate (the reviewer stated,
@@ -381,7 +439,7 @@ const gatedZcpServer = (
  * `scripts/tryAgents.ts` asks it of the newest Codex every night.
  *
  * A thread that only reads runs in Codex's read-only sandbox, where a command
- * reads anything and writes nothing, with network off. Under `on-request` a
+ * reads what the profile names (`reads`) and writes nothing, with network off. Under `on-request` a
  * plain command runs there unasked and is never retried outside it; Codex
  * asks only for a command that wants out of the sandbox, a file change or a
  * dangerous command, and the gate refuses those to a thread that only reads.
@@ -394,13 +452,16 @@ export function codexThreadSetup(
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
   hooks?: CodexHookConfig,
+  program?: string,
 ): CodexThreadSetup {
   const approvalPolicy = profile.readOnly ? "on-request" : "untrusted";
+  const reads = profile.readOnly ? profile.reads : undefined;
   return {
     thread: {
       approvalPolicy,
       approvalsReviewer: "user",
-      sandbox: profile.readOnly ? "read-only" : "workspace-write",
+      // Any sandbox named here or in a turn is taken over the permissions.
+      sandbox: reads !== undefined ? null : profile.readOnly ? "read-only" : "workspace-write",
       developerInstructions: [projectGuidance, profile.sessionContext, profile.exactCallsContext]
         .filter(Boolean)
         .join("\n\n"),
@@ -408,6 +469,7 @@ export function codexThreadSetup(
         ...gatedZcpServer(zcp, profile.unlistedTools ?? []),
         ...(tools === undefined ? {} : unaskedMcpServer(tools)),
         ...hooks,
+        ...(reads === undefined ? {} : readsOnly(reads, program)),
         ...(profile.contextWindow === undefined
           ? {}
           : { model_auto_compact_token_limit: profile.contextWindow }),
@@ -416,16 +478,19 @@ export function codexThreadSetup(
     turn: {
       approvalPolicy,
       approvalsReviewer: "user",
-      sandboxPolicy: profile.readOnly
-        ? { type: "readOnly" }
-        : {
-            type: "workspaceWrite",
-            networkAccess: true,
-            writableRoots:
-              profile.projectRoot === undefined
-                ? []
-                : ZCP_RUN_STATE.map((folder) => `${profile.projectRoot}/${folder}`),
-          },
+      sandboxPolicy:
+        reads !== undefined
+          ? null
+          : profile.readOnly
+            ? { type: "readOnly" }
+            : {
+                type: "workspaceWrite",
+                networkAccess: true,
+                writableRoots:
+                  profile.projectRoot === undefined
+                    ? []
+                    : ZCP_RUN_STATE.map((folder) => `${profile.projectRoot}/${folder}`),
+              },
     },
     decideCommand: ({ itemId, command }) =>
       command
@@ -465,6 +530,7 @@ export const codexThreadStart = (
   policies: Option.Option<ThreadToolPolicies>,
   thread: ThreadRef,
   selection: ModelSelection | undefined,
+  program: CodexProgram,
 ): Effect.Effect<
   {
     readonly setup: CodexThreadSetup | undefined;
@@ -503,6 +569,7 @@ export const codexThreadStart = (
               guidance,
               tools,
               hooks,
+              programFolder(program),
             )
           : undefined,
       tools:

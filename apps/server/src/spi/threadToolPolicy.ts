@@ -74,6 +74,15 @@ export interface ThreadToolProfile {
    */
   readonly readOnly?: boolean;
   /**
+   * What a thread that only reads reads beside the system's own files: these folders, but none of
+   * these paths in them. A driver whose reads are a sandbox's holds them to it from the session's
+   * start, where the others' reach `decideTool`; absent, its sandbox holds writes only.
+   */
+  readonly reads?: {
+    readonly under: ReadonlyArray<string>;
+    readonly never: ReadonlyArray<string>;
+  };
+  /**
    * How to write calls so the gate allows them as they are, for a driver
    * that cannot run a call the gate rewrote (Codex answers an approval with
    * a decision only). Such a driver adds it after `sessionContext`.

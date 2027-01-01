@@ -10,8 +10,8 @@
  *   verbs on its crew (`crewMateTools`), called under the thread's own
  *   approvals.
  * - **A crewmate whose stint is not live** — the deny-all profile: nothing
- *   it asks for runs, and it only reads (on Codex, its plain commands still
- *   read in the read-only sandbox).
+ *   it asks for runs, and on Codex its plain commands read no file but the
+ *   system's.
  * - **A live crewmate** — its prompt (`crewSessionContext`), its Runs-on
  *   overrides, its budget and window, whether it only reads, the gate, its
  *   kind's tools, and for a writer its commands' lane form, which a driver
@@ -42,6 +42,7 @@ import {
   ZEROPS_TOOL_PREFIX,
 } from "./CrewPolicy.ts";
 import { crewSessionContext } from "./crewPrompt.ts";
+import { crewReadable } from "./crewReadable.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -84,6 +85,9 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
     ...(member.model === undefined ? {} : { model: member.model }),
     ...(member.effort === undefined ? {} : { effort: member.effort }),
     readOnly: member.kind !== "writer",
+    ...(member.gate.kind === "live"
+      ? { reads: crewReadable(member.gate, member.gate.entriesOf) }
+      : {}),
     ...exactCalls(member.gate),
     ...(member.projectRoot === undefined ? {} : { projectRoot: member.projectRoot }),
     decideTool: (call) =>
@@ -118,6 +122,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
     sessionContext: CREW_RETIRED,
     ...(member.contextWindow === undefined ? {} : { contextWindow: member.contextWindow }),
     readOnly: true,
+    reads: { under: [], never: [] },
     decideTool: (call) => Effect.succeed(decideCrewTool(DENY_ALL, call)),
     tools: [],
   });

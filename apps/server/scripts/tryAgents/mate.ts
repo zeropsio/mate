@@ -120,7 +120,11 @@ const inherited = () =>
 /** The one app the reader's browser may open. */
 export const REVIEWED_APP = "http://appdev:3001";
 
-const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport | undefined) => {
+const makeCrewmates = (
+  { www, home }: { readonly www: string; readonly home: string },
+  model: string,
+  support: ThreadProfileSupport | undefined,
+) => {
   const lane = crewLane(
     { host: "appdev", mountPath: `${www}/appdev`, remotePath: "/var/www" },
     { crew: "main", handle: "writer" },
@@ -143,7 +147,9 @@ const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport
         },
         foreignMigrations: [],
         codeRoot: www,
+        home,
         realpath: (path) => path,
+        entriesOf: (folder) => NodeFS.readdirSync(folder),
         workspaceRoot: www,
         turn: "work",
         holdsClaim: false,
@@ -307,11 +313,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
           Effect.flatMap((settings) => makeClaudeAdapter(settings, made)),
           Effect.provide(services),
         );
-  const { lane, crewmates } = makeCrewmates(
-    folders.www,
-    chosen,
-    adapter.capabilities.threadProfile,
-  );
+  const { lane, crewmates } = makeCrewmates(folders, chosen, adapter.capabilities.threadProfile);
   NodeFS.mkdirSync(lane.mountDir, { recursive: true });
   const events: Array<ProviderRuntimeEvent> = [];
   yield* adapter.streamEvents.pipe(
@@ -385,6 +387,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
     reports,
     lane,
     www: folders.www,
+    home: folders.home,
     ran: (): ReadonlyArray<ZcpRun> => {
       const file = NodePath.join(folders.zcpState, "pools/ran");
       return NodeFS.existsSync(file)

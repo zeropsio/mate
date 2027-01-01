@@ -245,7 +245,9 @@ const readerProfile: ThreadToolProfile = {
           member: { crew: "main", handle: "lead", kind: "lead", env: {} },
           foreignMigrations: [],
           codeRoot: READER_CWD,
+          home: "/home/zerops",
           realpath: (path) => path,
+          entriesOf: () => [],
           workspaceRoot: READER_CWD,
           turn: "work",
           holdsClaim: false,
@@ -616,7 +618,7 @@ it.effect(
 );
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | const approvalPolicy = profile.readOnly ? "on-request" : "untrusted"; → const approvalPolicy = "untrusted";
-it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, with zcp's MCP server behind the gate and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox with the network on, asking the gate for every command, where of the project only the use marks and locks of zcp's pools are writable beside its own directory, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code, or a writer's command does not reach its leased container or can write the lease records", () => {
+it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, with zcp's MCP server behind the gate and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox with the network on, asking the gate for every command, where of the project only the use marks and locks of zcp's pools are writable beside its own directory, and a thread that only reads on-request in a sandbox that reads the folders its profile names and nothing closed in them, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code or reads the agents' sign-ins, or a writer's command does not reach its leased container or can write the lease records", () => {
   const setup = codexThreadSetup(PROFILE, ignoreWords, ZCP);
   expect(setup.thread).toEqual({
     approvalPolicy: "untrusted",
@@ -654,6 +656,25 @@ it("CD47: A crewmate's Codex thread and every turn run with the person as review
     expect(readOnlySetup.turn.approvalPolicy).toBe(approvalPolicy);
     expect(readOnlySetup.turn.sandboxPolicy).toEqual(sandboxPolicy);
   }
+  // A sandbox named in the thread or a turn would be taken over what the profile closes.
+  const named = codexThreadSetup(
+    {
+      ...PROFILE,
+      readOnly: true,
+      reads: { under: ["/var/www"], never: ["/var/www/.*"] },
+    },
+    ignoreWords,
+    ZCP,
+  );
+  expect([named.thread.sandbox, named.turn.sandboxPolicy]).toEqual([null, null]);
+  expect(named.thread.config).toMatchObject({
+    default_permissions: "mate-reads",
+    "permissions.mate-reads.filesystem": {
+      ":minimal": "read",
+      "/var/www": "read",
+      "/var/www/.*": "deny",
+    },
+  });
 });
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | if (decision.kind === "deny") return decision.reason; → if (decision.kind === "deny") return "refused";
@@ -780,6 +801,7 @@ const CODEX_SELECTION: ModelSelection = {
   instanceId: CODEX_THREAD.instanceId,
   model: "gpt-5.6-sol",
 };
+const CODEX_PROGRAM = { binaryPath: "codex", environment: {} };
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | developerInstructions: [projectGuidance, profile.sessionContext, profile.exactCallsContext] → developerInstructions: [profile.sessionContext, projectGuidance, profile.exactCallsContext]
 it.effect(
@@ -1038,8 +1060,13 @@ it.effect(
             toolsFor: () => Effect.succeed([]),
           });
           return [
-            yield* codexThreadStart(Option.none(), CODEX_THREAD, CODEX_SELECTION),
-            yield* codexThreadStart(Option.some(slot), CODEX_THREAD, CODEX_SELECTION),
+            yield* codexThreadStart(Option.none(), CODEX_THREAD, CODEX_SELECTION, CODEX_PROGRAM),
+            yield* codexThreadStart(
+              Option.some(slot),
+              CODEX_THREAD,
+              CODEX_SELECTION,
+              CODEX_PROGRAM,
+            ),
           ];
         }),
       );

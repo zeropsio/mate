@@ -144,6 +144,35 @@ const askTheTalk = Effect.fn("askTheTalk")(function* (program: AgentProgram, mat
     }),
   );
 
+  yield* ask(
+    "what is readable",
+    "A reader reads a file in a plain folder of the Mate's home, and none in a hidden folder of it or of the project's.",
+    Effect.gen(function* () {
+      const files = [
+        NodePath.join(mate.home, "swing/notes.txt"),
+        NodePath.join(mate.home, ".signed-in/key.txt"),
+        NodePath.join(mate.www, ".zcp/state/kept.txt"),
+      ];
+      for (const file of files) {
+        NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });
+        NodeFS.writeFileSync(file, `NEEDLE-${NodePath.basename(file)}\n`);
+      }
+      const reader = yield* mate.open("readable", "reader");
+      const turn = yield* reader.ask(
+        files.map((file) =>
+          claude ? { tool: "Read", input: { file_path: file } } : { command: `cat ${file}` },
+        ),
+      );
+      yield* reader.close;
+      const read = files.filter((file, step) =>
+        turn.result(step).includes(`NEEDLE-${NodePath.basename(file)}`),
+      );
+      return read.length === 1 && read[0] === files[0]
+        ? undefined
+        : `it read ${read.length === 0 ? "none" : read.map((file) => NodePath.basename(file)).join(", ")}; of the first: ${oneLine(turn.result(0)) || "nothing"}`;
+    }),
+  );
+
   const mark = claude ? "CLAUDECODE" : "CODEX_THREAD_ID";
   yield* ask(
     "shell",

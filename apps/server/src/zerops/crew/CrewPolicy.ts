@@ -43,12 +43,14 @@
  *   agent's own file tools, which reach this gate as `Read`, `Grep` and `Glob`;
  *   on Codex, which reads through commands, their plain commands run in its
  *   read-only sandbox and never reach this gate (`codexThreadProfile.ts`).
- * - **Inside the code:** a crewmate reads only under the Mate's tree, in its
- *   services' trees and the crewmates' copies there: never the tree's dot
- *   entries (the crew home, zcp's state), anything outside it (the agents'
- *   homes and logs, `/proc`, `/tmp`), or a `.git` internal. The one exception
+ * - **What a crewmate reads** is one rule for every agent (`crewReadable.ts`): the
+ *   services' trees and the crewmates' copies under the Mate's tree, and the
+ *   plain folders of the Mate's home, never a hidden entry of either or
+ *   anything else (`/proc`, `/tmp`); a Codex reader's sandbox holds its commands
+ *   to the same. Nor a `.git` internal. The one exception
  *   is Claude Code's saved output of a call in the caller's own session (`SAVED_OUTPUT`).
- *   A Codex reader's sandboxed commands read outside the code too: its sandbox holds writes only.
+ *   A writer's commands run on its service, so a plain one that only reads in
+ *   the Mate's home runs here (`decideHomeRead`).
  * - **Deny-all:** a crew thread without a live stint gets nothing it asks for.
  *
  * `zerops_deploy` is refused: previews by `sha=` are phase D.
@@ -70,6 +72,7 @@ import { isOwnAddress, ownAddressesOf } from "../frameCheck.logic.ts";
 import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
 import { keptPictureFile } from "../zcpPictures.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
+import { crewReadClosed, inMateHome } from "./crewReadable.ts";
 import {
   backToTreeCommand,
   backToTreeScript,
@@ -150,12 +153,16 @@ export interface LiveGateContext {
   /** Other crewmates' `migrations:` globs on this member's host, repo-relative. */
   readonly foreignMigrations: ReadonlyArray<string>;
   /**
-   * The Mate's tree: the services' trees and the crewmates' copies in them, the only place a
-   * crewmate reads. Its dot entries are not code: the crew home, zcp's state, agents' settings.
+   * The Mate's tree: the services' trees and the crewmates' copies in them. Its dot entries are not
+   * code: the crew home, zcp's state, agents' settings.
    */
   readonly codeRoot: string;
+  /** The home the Mate and its agents run in: its plain folders are the crew's to read (`crewReadable.ts`). */
+  readonly home: string;
   /** The canonical path of an absolute, normalized path (symlinks resolved). */
   readonly realpath: (path: string) => string;
+  /** What a folder holds, by name; nothing for one that cannot be read. */
+  readonly entriesOf: (folder: string) => ReadonlyArray<string>;
   /** The zcp container's cwd, which relative paths resolve against. */
   readonly workspaceRoot: string;
   readonly turn: GateTurn;
@@ -297,11 +304,11 @@ const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
   if (lane !== undefined && isWithin(path, "/tmp")) {
     return `${path} is closed to you here. A file your own command wrote is on your service: read a log there with a command (tail). For any other file: ${MATE_CAN}`;
   }
-  if (path === ctx.codeRoot || !isWithin(path, ctx.codeRoot)) {
-    return `${path} is closed to you: you read inside a service's directory under ${ctx.codeRoot}/. ${MATE_CAN}`;
-  }
-  const top = path.slice(ctx.codeRoot.length + 1).split("/")[0]!;
-  return top.startsWith(".") ? `${ctx.codeRoot}/${top} is closed to you. ${MATE_CAN}` : undefined;
+  const closed = crewReadClosed(path, ctx);
+  if (closed === undefined) return undefined;
+  return closed === "outside"
+    ? `${path} is closed to you: you read inside a service's directory under ${ctx.codeRoot}/, or inside a folder of ${ctx.home}/ with no dot before its name. ${MATE_CAN}`
+    : `${closed.hidden} is closed to you. ${MATE_CAN}`;
 };
 
 /**
@@ -1108,6 +1115,10 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
     "",
     `cd ${shellQuote(lane.mountDir)} && computer run --as 'Building the app' 'npm run build'`,
     "",
+    "A file your Mate names to you in its own home is on its machine, not on your service: read it with one plain command by itself (cat, head, tail, grep, ls) and its whole path:",
+    "",
+    `cat ${ctx.home}/shared/notes.md`,
+    "",
     // The card's one command is the same rule's (`claimTurnPayload`): the gate takes it as written.
     claim === undefined
       ? "One exception: a turn that shows your work on dev, or gives the dev service back, runs the one command its card names, exactly as the card writes it."
@@ -1217,6 +1228,51 @@ const decideComputer = (
   return plain === command ? allow : { kind: "allow", updatedInput: { ...args, command: plain } };
 };
 
+/** Programs that only read the files they are given, whatever their options say. */
+const PLAIN_READERS = new Set([
+  "ls",
+  "cat",
+  "head",
+  "tail",
+  "grep",
+  "wc",
+  "stat",
+  "diff",
+  "cmp",
+  "md5sum",
+  "sha256sum",
+]);
+
+/**
+ * A writer's command that only reads files of the Mate's home, which are on this machine and not on
+ * its service: one reading program by itself that names a file there and no path closed to a
+ * crewmate. It goes as plain words, each quoted anew, as nothing in it is this machine's shell's to
+ * act on. `undefined` for any other command.
+ */
+const decideHomeRead = (
+  ctx: LiveGateContext,
+  lane: CrewLane,
+  command: string,
+  args: Record<string, unknown>,
+): GateDecision | undefined => {
+  const words = shellWords(command);
+  if (words === undefined || !PLAIN_READERS.has(words[0] ?? "")) return undefined;
+  const paths = words
+    .slice(1)
+    .flatMap(namedPaths)
+    .map((path) => absolutePath(lane.mountDir, path));
+  if (!paths.some((path) => inMateHome(path, ctx))) return undefined;
+  if (words.some((word) => /^-.*\//u.test(word) && !word.includes("="))) return undefined;
+  const closed = paths
+    .flatMap((path) => [path, absolutePath("/", ctx.realpath(path))])
+    .map((path) => refusal(ctx, path))
+    .find((reason) => reason !== undefined);
+  if (closed !== undefined) return deny(closed);
+  const plain = words.map(shellQuote).join(" ");
+  // As it is where it is that already, so a driver that cannot rewrite a call runs it too.
+  return plain === command ? allow : { kind: "allow", updatedInput: { ...args, command: plain } };
+};
+
 const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): GateDecision => {
   const { lane } = ctx.member;
   if (ctx.member.kind !== "writer" || lane === undefined) {
@@ -1226,6 +1282,8 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   const command = typeof args.command === "string" ? args.command : "";
   const computer = COMPUTER_COMMAND.exec(command);
   if (computer !== null) return decideComputer(ctx, lane, computer, args);
+  const homeRead = decideHomeRead(ctx, lane, command, args);
+  if (homeRead !== undefined) return homeRead;
   const claimCommand = claimTurnCommand(ctx, lane);
   const addressed = addressedPayload(command, lane);
   if (addressed === "refused") return askRewrite(form);

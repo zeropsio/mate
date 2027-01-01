@@ -441,7 +441,7 @@ const crewArg = (of: { readonly crewName?: string }): string =>
 /** How the Mate gives a crewmate what is closed to it: with its answer, since git could take a copied file. */
 const MATE_GIVES =
   "Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you. " +
-  "A picture it has to see goes with your answer, named in its pictures: it then sees it itself, and no words of yours stand in for it. Any other file it only has to read never copy for it: open it yourself and say in your answer all its question needs. " +
+  "A picture it has to see goes with your answer, named in its pictures: it then sees it itself, and no words of yours stand in for it. Any other file it only has to read never copy for it: it opens one in a plain folder of your home (a name with no dot before it) itself, so name its path; of one in a hidden folder say in your answer all its question needs. " +
   "Put nothing for the crew into a copy you hold: a changed file there is offered to the person as their own work without a Draft. What must run for the crew goes into a folder outside every checkout. ";
 
 /** A question of the crew's to its Mate: a turn's words and its card, and how it joins one going. */

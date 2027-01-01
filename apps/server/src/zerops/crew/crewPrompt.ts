@@ -63,7 +63,7 @@ export interface CrewPromptInput {
 
 /** What is closed to a crewmate, or lacking in its copy, is its Mate's duty, never the person's. */
 const mateGives = (lacks: string): string =>
-  `- What you cannot open or use (a file outside the services' code, such as a picture the person gave the Mate, or a tool you do not have)${lacks} is the Mate's to give. ${MATE_CAN} It answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead.`;
+  `- What your Mate keeps for the crew is in a plain folder of its home, outside the services' code: read it there by the path it names. What you cannot open or use (a hidden folder, a picture the person gave the Mate, a tool you do not have)${lacks} is the Mate's to give. ${MATE_CAN} It answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead.`;
 
 const MATE_GIVES_READER = mateGives("");
 const MATE_GIVES_WRITER = `${mateGives(

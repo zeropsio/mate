@@ -10,6 +10,7 @@ import {
   MATE_CAN,
   type LiveGateContext,
 } from "./CrewPolicy.ts";
+import { crewReadable } from "./crewReadable.ts";
 import { showOnDevCommand, showOnDevScript } from "./crewShowOnDev.ts";
 
 const lane = crewLane(
@@ -44,7 +45,9 @@ const writer: LiveGateContext = {
   },
   foreignMigrations: ["db/migrations/**"],
   codeRoot: "/var/www",
+  home: "/home/zerops",
   realpath,
+  entriesOf: () => [],
   workspaceRoot: "/var/www",
   turn: "work",
   holdsClaim: false,
@@ -62,8 +65,55 @@ const lead: LiveGateContext = {
 const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, unknown>) =>
   decideCrewTool(ctx, { toolName, input });
 
+// witness: apps/server/src/zerops/crew/crewReadable.ts | return entry.name.startsWith(".") ? { hidden: → return entry.root === roots.codeRoot && entry.name.startsWith(".") ? { hidden:
+it("CM-READSALIKE: A crewmate of any kind reads a folder of the Mate's home with no dot before its name, where files for the crew are put, and never the agents' sign-ins, zcp's state, the kept pictures or the home itself, and the sandbox of an agent that reads with commands is given the same folders and the same closed ones; breaks: a file put there for the crew opens for a crewmate on one agent and not on another, or one of them reads a sign-in", () => {
+  const files = [
+    "/home/zerops/swing/players/hops.mjs",
+    "/home/zerops/.codex/auth.json",
+    "/home/zerops/swing/../.claude/.credentials.json",
+    "/var/www/.zcp/pictures/shot-3.png",
+    "/var/www/appdev/src/app.ts",
+  ];
+  const reads = (ctx: LiveGateContext) =>
+    files.filter((file) => decision(ctx, "Read", { file_path: file }).kind === "allow");
+  const open = [files[0], files[4]];
+  expect([reads(writer), reads(reader), reads(lead)]).toEqual([open, open, open]);
+  expect(decision(reader, "Grep", { pattern: "x", path: "/home/zerops" }).kind).toBe("deny");
+  const held: Readonly<Record<string, ReadonlyArray<string>>> = {
+    "/var/www": [".zcp", "appdev", "AGENTS.md"],
+    "/home/zerops": [".codex", "swing", ".claude"],
+  };
+  expect(crewReadable(reader, (folder) => held[folder] ?? [])).toEqual({
+    under: ["/var/www", "/home/zerops"],
+    never: ["/var/www/.zcp", "/home/zerops/.codex", "/home/zerops/.claude"],
+  });
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (!paths.some((path) => inMateHome(path, ctx))) return undefined; → if (paths.length > 0) return undefined;
+it("CM-HOMEREAD: A builder's plain command that only reads a file of the Mate's home runs there, as plain words, while one that also names what is closed is refused and any other command runs on its service; breaks: a builder whose agent reads with commands looks for the file on its service and finds none", () => {
+  const runs = (command: string) => {
+    const answer = decision(writer, "Bash", { command });
+    return answer.kind === "deny" ? "refused" : (answer.updatedInput?.command ?? "as it is");
+  };
+  expect([
+    runs("cat /home/zerops/swing/notes.md"),
+    runs('grep -n "hop back" /home/zerops/swing/notes.md'),
+    runs("cat /home/zerops/swing/notes.md /home/zerops/.codex/auth.json"),
+    runs("cat /home/zerops/swing/../.codex/auth.json /home/zerops/swing/notes.md"),
+    String(runs("rm /home/zerops/swing/notes.md")).startsWith(`zcp run ${lane.host}`),
+    String(runs("cat src/app.ts")).startsWith(`zcp run ${lane.host}`),
+  ]).toEqual([
+    "as it is",
+    "grep -n 'hop back' /home/zerops/swing/notes.md",
+    "refused",
+    "refused",
+    true,
+    true,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (hasGitSegment(path)) return → if (path.endsWith("/.git")) return
-it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path or with an absolute pattern outside them is refused", () => {
+it("CM43: A crewmate reads and searches only inside the services' trees, the crewmates' copies and the plain folders of the Mate's home: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path or with an absolute pattern outside them is refused", () => {
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/src/app.ts" }).kind).toBe("allow");
   expect(
     decision(reader, "Read", { file_path: "/var/www/appdev/.crew/main-backend/src/app.ts" }).kind,
@@ -878,15 +928,16 @@ it("CM-BUILDERHEAP: A builder's own command keeps the heap zcp run gives Node be
   ]).toEqual([true, true]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | `${ctx.codeRoot}/${top} is closed to you. ${MATE_CAN}` → `${ctx.codeRoot}/${top} is closed to you.`
-it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside the code, a tool it lacks, a workflow, a deploy) names its Mate as the way, and a builder's own /tmp the command that reaches it; breaks: a crewmate stands still, or asks the person for a picture its Mate can open", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | `${closed.hidden} is closed to you. ${MATE_CAN}` → `${closed.hidden} is closed to you.`
+it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside the code and the Mate's home, a tool it lacks, a workflow, a deploy) names its Mate as the way, and a builder's own /tmp the command that reaches it; breaks: a crewmate stands still, or asks the person for a picture its Mate can open", () => {
   const says = (ctx: LiveGateContext, toolName: string, input: Record<string, unknown> = {}) => {
     const answer = decision(ctx, toolName, input);
     return answer.kind === "deny" ? answer.reason : "";
   };
   const closed = [writer, reader, lead].flatMap((ctx) => [
     says(ctx, "Read", { file_path: "/var/www/.hidden/shot.png" }),
-    says(ctx, "Read", { file_path: "/home/zerops/shot.png" }),
+    says(ctx, "Read", { file_path: "/home/zerops/.shots/shot.png" }),
+    says(ctx, "Read", { file_path: "/opt/shot.png" }),
     says(ctx, "mcp__designs__get_screen"),
     says(ctx, "mcp__zerops__zerops_workflow", { action: "start" }),
     says(ctx, "mcp__zerops__zerops_deploy"),

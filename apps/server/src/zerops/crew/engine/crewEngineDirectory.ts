@@ -15,6 +15,7 @@
  */
 import { projectDesignsIn } from "@t3tools/shared/design/format";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as Effect from "effect/Effect";
@@ -74,6 +75,14 @@ const realpathOrNearest = (path: string): string => {
     return parent === path
       ? path
       : NodePath.join(realpathOrNearest(parent), NodePath.basename(path));
+  }
+};
+
+const entriesOrNone = (folder: string): ReadonlyArray<string> => {
+  try {
+    return NodeFS.readdirSync(folder);
+  } catch {
+    return [];
   }
 };
 
@@ -159,7 +168,9 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           )
           .flatMap((other) => other.migrations),
         codeRoot: inputs.workspaceRoot,
+        home: NodeOS.homedir(),
         realpath: realpathOrNearest,
+        entriesOf: entriesOrNone,
         workspaceRoot: inputs.workspaceRoot,
         turn,
         holdsClaim:
