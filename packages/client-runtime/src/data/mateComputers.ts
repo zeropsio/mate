@@ -1,14 +1,8 @@
 /**
- * HQ's states of the Mates' computers, held for the organization shown. HQ pushes no change of
- * them, so HQ is asked again whenever Zerops reports something that may have changed one:
- *
- * - a process on a placed Mate's project or container appears or changes status
- *   (`touchesComputer`);
- * - a container's own Zerops row, read where its project is, changes and then disagrees with HQ;
- * - HQ places a Mate it has not named a computer for.
- *
- * A Mate that never connected has no address HQ knows: its project's own listing is held until it
- * connects (`projections/mate/mateContainers.ts`).
+ * The placed Mates' computers, read by the person's own right from Zerops where HQ's word does not
+ * say that one runs (`ownReadNeeded`): one read of each such container, none of a Mate whose link
+ * stands. A project's process that touches its computer is followed too: the computer is read as it
+ * starts and again as it ends, and while HQ is silent it stays read.
  *
  * @module data/mateComputers
  */
@@ -17,93 +11,84 @@ import * as Effect from "effect/Effect";
 
 import { platformWord, processEnded, type ProcessStatus } from "../zerops/platformStatus.ts";
 import type { DetailDemand } from "./demand.ts";
-import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
-import { projectServicesDemand } from "./families/service.ts";
-import {
-  containersSaidTwice,
-  hqComputerOf,
-  hqComputersCurrent,
-  hqMayNameContainer,
-} from "./projections/mate/mateComputer.ts";
-import { neverLinked } from "./projections/mate/mateContainers.ts";
+import { navigationLive } from "./projections/mateAttention.ts";
+import { computerRead, ownReadNeeded, placedMate } from "./projections/mate/mateContainers.ts";
 import { derivedOverState, type AccountStore, type ProjectionReads } from "./store.ts";
 
-/** A process that ended longer ago than this when first seen ended before HQ was first asked. */
+/** A process that ended longer ago than this when first seen ended before anything was read. */
 const ENDED_BEFORE_MS = 120_000;
 
 interface ComputersView {
-  readonly hqStands: boolean;
-  /** The placed Mates HQ told no computer of. */
-  readonly untold: ReadonlyArray<string>;
-  /** The placed Mates that never connected: the project's own listing says them. */
-  readonly neverLinked: ReadonlyArray<string>;
-  /** Each container HQ names whose own Zerops row is read, by both. */
-  readonly containers: ReturnType<typeof containersSaidTwice>;
-  readonly processes: ReadonlyArray<{
-    readonly id: string;
-    readonly status: ProcessStatus;
-    readonly finished: string | undefined;
+  readonly hqSpeaks: boolean;
+  readonly mates: ReadonlyArray<{
+    readonly projectId: string;
+    readonly needed: DetailDemand | null;
+    /** The read a process on its computer asks for, whatever HQ says. */
+    readonly read: DetailDemand | null;
+    readonly processes: ReadonlyArray<{
+      readonly id: string;
+      readonly status: ProcessStatus;
+      readonly finished: string | undefined;
+    }>;
   }>;
 }
 
-/** The process may move the computer: it names the project alone, or one of its Mate containers. */
-function touchesComputer(
-  read: ProjectionReads,
-  process: { readonly projectId: string; readonly serviceStackIds: ReadonlyArray<string> } & {
-    readonly actionName: string;
-  },
-): boolean {
-  if (process.serviceStackIds.length === 0 || process.actionName.startsWith("project."))
-    return true;
-  return hqMayNameContainer(read, process.projectId, process.serviceStackIds);
-}
+/** The process may move the computer: it names the project alone, or the Mate's container. */
+const touchesComputer = (
+  serviceId: string | undefined,
+  process: { readonly serviceStackIds: ReadonlyArray<string>; readonly actionName: string },
+): boolean =>
+  process.serviceStackIds.length === 0 ||
+  process.actionName.startsWith("project.") ||
+  serviceId === undefined ||
+  process.serviceStackIds.includes(serviceId);
 
 function computersView(read: ProjectionReads, orgId: string): ComputersView {
-  const mates = read.members(placementsScope(orgId)).ids.filter((id) => {
-    const placement = read.fact("placement", id);
-    return placement.kind === "known" && placement.value.mate != null;
-  });
   return {
-    hqStands: read.derived(hqComputersCurrent, orgId),
-    untold: mates.filter((projectId) => hqComputerOf(read, { orgId, projectId }) === undefined),
-    neverLinked: mates.filter((projectId) => neverLinked(read, { orgId, projectId })),
-    containers: mates.flatMap((projectId) => containersSaidTwice(read, projectId)),
-    processes: mates.flatMap((projectId) =>
-      [...read.index("project", projectId)].flatMap((id) => {
-        const process = read.fact("process", id);
-        return process.kind === "known" && touchesComputer(read, process.value)
-          ? [{ id, status: process.value.status, finished: process.value.finished }]
-          : [];
-      }),
-    ),
+    hqSpeaks: read.derived(navigationLive, orgId),
+    mates: read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
+      const key = { orgId, projectId };
+      const mate = placedMate(read, key);
+      if (mate === undefined) return [];
+      return [
+        {
+          projectId,
+          needed: ownReadNeeded(read, key),
+          read: computerRead(read, key),
+          processes: [...read.index("project", projectId)].flatMap((id) => {
+            const process = read.fact("process", id);
+            return process.kind === "known" && touchesComputer(mate.serviceId, process.value)
+              ? [{ id, status: process.value.status, finished: process.value.finished }]
+              : [];
+          }),
+        },
+      ];
+    }),
   };
 }
 
-/** Holds HQ's states of the organization's Mates' computers; the result lets them go. */
+/** Holds the reads of the organization's Mates' computers; the result lets them go. */
 export function holdMateComputers(options: {
   readonly store: AccountStore;
   readonly orgId: string;
   readonly demandDetail: (demand: DetailDemand) => () => void;
-  readonly askAgain: (demand: DetailDemand) => void;
+  /** Reads a held detail again (`ZeropsLink.revalidate`). */
+  readonly revalidate: (demand: DetailDemand) => void;
   readonly wallNow?: () => number;
 }): () => void {
   const { store, orgId } = options;
   const wallNow = options.wallNow ?? (() => Effect.runSync(Clock.currentTimeMillis));
-  const demand = mateComputersDemand(orgId);
-  const release = options.demandDetail(demand);
   const viewOf = derivedOverState((read) => computersView(read, orgId));
 
   const processes = new Map<string, string>();
-  const rows = new Map<string, string>();
-  /** The own listing of each Mate that never connected. */
-  const listings = new Map<string, () => void>();
-  /** The placed Mates HQ was asked about untold; null until its first answer. */
-  let named: Set<string> | null = null;
+  const held = new Map<string, { readonly demand: DetailDemand; readonly stop: () => void }>();
+  /** The Mates whose computer a process moved since HQ was last heard. */
+  const moved = new Set<string>();
 
-  const processMoved = (view: ComputersView): boolean => {
-    let moved = false;
-    for (const { id, status, finished } of view.processes) {
+  const processMoved = (mate: ComputersView["mates"][number]): boolean => {
+    let changed = false;
+    for (const { id, status, finished } of mate.processes) {
       const word = platformWord(status);
       const before = processes.get(id);
       if (before === word) continue;
@@ -113,39 +98,43 @@ export function holdMateComputers(options: {
         processEnded(status) &&
         finished !== undefined &&
         wallNow() - Date.parse(finished) > ENDED_BEFORE_MS;
-      if (!endedBefore) moved = true;
+      if (!endedBefore) changed = true;
     }
-    return moved;
+    return changed;
   };
-  const rowMoved = (view: ComputersView): boolean => {
-    let moved = false;
-    for (const { id, hq, row } of view.containers) {
-      const before = rows.get(id);
-      rows.set(id, row);
-      if (before !== undefined && before !== row && row !== hq) moved = true;
+
+  const lookAt = (view: ComputersView) => {
+    if (view.hqSpeaks) moved.clear();
+    for (const mate of view.mates) {
+      const changed = processMoved(mate);
+      if (changed && !view.hqSpeaks) moved.add(mate.projectId);
+      const runs = mate.processes.some(({ status }) => !processEnded(status));
+      const demand = mate.needed ?? (runs || moved.has(mate.projectId) ? mate.read : null);
+      const before = held.get(mate.projectId);
+      if (
+        before !== undefined &&
+        before.demand.listing === demand?.listing &&
+        before.demand.ownerId === demand?.ownerId
+      ) {
+        if (changed) options.revalidate(before.demand);
+        continue;
+      }
+      if (demand === null) held.delete(mate.projectId);
+      // The next read is held before the last is let go, so what both list is never let go between.
+      else held.set(mate.projectId, { demand, stop: options.demandDetail(demand) });
+      before?.stop();
     }
-    return moved;
-  };
-  const matePlaced = (view: ComputersView): boolean => {
-    if (!view.hqStands) return false;
-    const untold = view.untold.filter((projectId) => named?.has(projectId) !== true);
-    const first = named === null;
-    named = new Set([...(named ?? []), ...view.untold]);
-    return !first && untold.length > 0;
-  };
-  const readNeverLinked = (view: ComputersView) => {
-    for (const [projectId, stop] of listings)
-      if (!view.neverLinked.includes(projectId)) {
-        listings.delete(projectId);
+    const placed = new Set(view.mates.map(({ projectId }) => projectId));
+    for (const [projectId, { stop }] of held)
+      if (!placed.has(projectId)) {
+        held.delete(projectId);
+        moved.delete(projectId);
         stop();
       }
-    for (const projectId of view.neverLinked)
-      if (!listings.has(projectId))
-        listings.set(projectId, options.demandDetail(projectServicesDemand(projectId)));
   };
 
   let seen: ComputersView | null = null;
-  // A listing held moves the store, which calls back here: the loop takes that view after this one.
+  // A read held moves the store, which calls back here: the loop takes that view after this one.
   let looking = false;
   const look = () => {
     if (looking) return;
@@ -157,17 +146,11 @@ export function holdMateComputers(options: {
       looking = false;
     }
   };
-  const lookAt = (view: ComputersView) => {
-    // Each reads the view whatever the others found, so none reports the same change later.
-    const moved = [processMoved(view), rowMoved(view), matePlaced(view)];
-    if (moved.includes(true)) options.askAgain(demand);
-    readNeverLinked(view);
-  };
   const stopListening = store.subscribe(look);
   look();
   return () => {
     stopListening();
-    for (const stop of listings.values()) stop();
-    release();
+    for (const { stop } of held.values()) stop();
+    held.clear();
   };
 }

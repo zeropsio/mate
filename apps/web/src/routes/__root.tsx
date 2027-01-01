@@ -98,6 +98,7 @@ import { RouteGateView } from "./-routeGate";
 import { staleChunkRecovery } from "../lib/staleChunk";
 import { installMateDiagnostics } from "~/zerops/diagnostics";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { validatePipelineSearch } from "~/zerops/pipelineSearch";
@@ -276,6 +277,7 @@ function SignedInRootRouteView() {
   );
   const speaksFor = openMate.environmentId;
   const hqKey = useAtomValue(serverEnvironment.hqKeyValueAtom(speaksFor));
+  const { automated } = useMateRow(speakingProjectId);
   const conversationShown = waited.kind === "outlet" && conversation.kind === "shown";
   const knownAhead = waited.kind === "wait" && conversationKnown;
   // One stretch however the lost link alternates between reconnecting and retrying, and only
@@ -309,6 +311,7 @@ function SignedInRootRouteView() {
           linkHeld,
           linkSlow,
           hqKey,
+          automated,
           deletion,
           nowMs,
           mateName: speakingName,

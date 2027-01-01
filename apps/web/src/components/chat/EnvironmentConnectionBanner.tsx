@@ -14,6 +14,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 
 import { FailureDetails } from "../ui/failure";
 import { Button } from "../ui/button";
+import { ContainerPress } from "../zerops/ContainerPress";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 /**
@@ -122,9 +123,13 @@ export function mateVoiceBannerItem(input: {
     containerAction === null || press === undefined ? (
       ways[0]?.("secondary")
     ) : (
-      <Button variant="primary" disabled={input.busy} size="sm" onClick={press}>
-        {mateRecoveryActionLabel(containerAction, input.busy)}
-      </Button>
+      <ContainerPress
+        busy={input.busy}
+        held={input.presses?.held}
+        label={mateRecoveryActionLabel(containerAction, input.busy)}
+        onPress={press}
+        variant="primary"
+      />
     );
   const quiet = (press === undefined ? ways.slice(1) : ways).map((way) => way("ghost"));
   return {

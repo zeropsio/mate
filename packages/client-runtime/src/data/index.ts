@@ -350,7 +350,8 @@ export {
   type MateDeletion,
 } from "./projections/mateDeletion.ts";
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";
-export { mateRestartOf } from "./projections/mateRestart.ts";
+export { mateOutsideHq, mateRestartOf } from "./projections/mateRestart.ts";
+export { hqWritesAway } from "./projections/hqLink.ts";
 export {
   holdsMateDeletion,
   mateProjectChangeOf,
@@ -417,7 +418,7 @@ export {
   isChangePress,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
-export { mateRestartIntent, restartWay } from "./operations/mateRestart.ts";
+export { containerFailed, mateRestartIntent } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";
 export {
   REVEAL_NOT_RECORDED,

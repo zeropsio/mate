@@ -48,6 +48,12 @@ const signIn = {
   canSignIn: true,
   waitsOnViewer: true,
 } as const;
+const colleagues = {
+  kind: "signed-in",
+  viewerCanRun: false,
+  signedInAgents: ["claude-code"],
+  keyAgents: [],
+} as const;
 function stand(change: Partial<MateStandsInput> = {}) {
   return mateStands({ ...base, ...change });
 }
@@ -104,6 +110,8 @@ it("WSB-ORDER: The first proved state decides the turn and only its permitted pr
     ],
     [work({ main: { ...main, failedRun: {} } }), "work_stopped", "owner", ["try-again", ...normal]],
     [work({ main }), "working", "mate", normal],
+    [work({ main, signIn: colleagues }), "working", "mate", normal],
+    [work({ asks: [ask], signIn: colleagues }), "waits_on", "recipient", normal],
     [{}, "free", "nobody", normal],
   ];
   for (const [facts, word, turn, actions] of rows)
@@ -114,6 +122,25 @@ it("WSB-ORDER: The first proved state decides the turn and only its permitted pr
     actions: [],
     beside: { keyRefused: true },
   });
+  const automated = stand({ ...off, automated: true });
+  expect(automated.actions).toEqual(["stop"]);
+  expect(automated.line).not.toContain("hands it over");
+  expect(stand({ ...off, automated: true, computer: "stopped" }).actions).toEqual(["start"]);
+  // A lost project is said before the Start that can't connect it.
+  for (const [who, second] of [
+    [{}, "hand the Mate over"],
+    [{ automated: true }, "delete the Mate"],
+  ] as const) {
+    const lost = stand({ ...off, ...who, keyWithoutProject: true, computer: "stopped" });
+    expect(lost.line).toMatch(
+      /^Stopped\. This Mate's key has no access to its project\. Give its key/,
+    );
+    expect(lost.line).toContain(second);
+    expect(lost.actions).toEqual(["start"]);
+  }
+  const made = { act: "no_computer", link: "down", computer: "running" } as const;
+  expect(stand({ ...made, fresh: true }).word).toBe("not_answering");
+  expect(stand({ ...made, fresh: false }).word).toBe("no_computer");
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | current || !fresh → current

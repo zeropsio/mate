@@ -5,13 +5,12 @@
  * facts of it — what it does (`mateActivityAtom`), a Stop pressed here (`useStopPress`), its
  * drafts and the clock. Its hooks (`mateFaceLine.ts`) read those inputs; this module is the rule.
  */
-import type { MateRowFacts, MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
+import type { MateRowFacts, mateStandingOf } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateDot,
   matePoseOf,
   type MateLife,
   type MateLineStanding,
-  type MatePoseFacts,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type {
@@ -22,11 +21,10 @@ import type {
   ProjectMove,
   ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
+import { mateFaceOf } from "@t3tools/client-runtime/data";
 
 import { withStopPress, type StopPress } from "~/zerops/conversationStop.logic";
 import type { CrewRowSaid } from "./crew/SidebarCrewMinis.logic";
-import type { MateAwayWord } from "~/zerops/mateMoments.logic";
 
 import {
   mateOffWords,
@@ -39,7 +37,8 @@ import {
   type mateProjectChangeLine,
   mateRestartLine,
   mateRowLife,
-  mateRowReading,
+  mateRowView,
+  type MateRowState,
   mateStopLine,
   mateTaskLine,
   type MateAutomationLine,
@@ -51,6 +50,8 @@ import {
 
 /** The listing's row of a Mate, as far as its face reads it: its project's life and its task. */
 export type MateFaceCandidate = Pick<ZeropsCandidate, "group" | "project">;
+
+type MenuStanding = Pick<NonNullable<ReturnType<typeof mateStandingOf>>, "word" | "label" | "line">;
 
 /** What a Mate's face is read from. */
 export interface MateFaceInputs {
@@ -70,15 +71,7 @@ export interface MateFaceInputs {
   /** Its own change waits on the reader's review. */
   readonly reviewWaits: boolean;
   readonly name?: string | undefined;
-  /** Since when it has been away, for its grace (`mateRowReading`); the row's alone. */
-  readonly away?:
-    | {
-        readonly offlineSince: string | undefined;
-        readonly nowMs: number;
-      }
-    | undefined;
-  /** Its update is restarting it, as its link says (`mateUpdating`). */
-  readonly updating?: boolean | undefined;
+  readonly standing: MenuStanding | undefined;
   /** Its crews, as the menu reads them (`CrewRowFacts`); absent: it has none, or none is read. */
   readonly crew?: MateCrewsGlance | undefined;
 }
@@ -93,12 +86,13 @@ export interface MateCrewsGlance {
 }
 
 export interface MateFaceView {
+  readonly free: boolean;
+  readonly word: MenuStanding["word"] | undefined;
   /** Its face and its words, in its life (`mateLifeRowView`). */
   readonly view: MateRowView;
   /** Its state is read, not a stand-in until it is: only then does it greet a change. */
   readonly known: boolean;
-  readonly life: MateLife;
-  readonly pose: MatePoseFacts;
+  readonly label: string | undefined;
 }
 
 /** What a surface asks of one Mate among many: its face (`useMateFaceViews`). */
@@ -149,43 +143,139 @@ export function mateWithCrews(
   return face === view.face && slot === view.slot ? view : { ...view, face, slot };
 }
 
-/**
- * What a Mate is at, as its project's row picks its lead (`leadReading`): its own run, else a crew
- * of it at work since its pulse says, the rule its row's clock keeps (`mateWithCrews`).
- */
-export function mateRunOf<
-  A extends { readonly kind: ThreadStatusKind; readonly runSince?: string },
->(
-  activity: A | undefined,
-  crew: MateCrewsGlance | undefined,
-): A | { readonly kind: "working"; readonly runSince: string } | undefined {
-  if (activity?.kind === "working" || crew?.works === undefined) return activity;
-  return { kind: "working", runSince: crew.works };
+/** The run whose clock the row shows, including a crew working on its own. */
+export function mateRunOf(view: MateRowView) {
+  if (view.slot.kind === "clock") return { kind: "working" as const, runSince: view.slot.since };
+  return view.state === "working" ? { kind: "working" as const } : undefined;
 }
 
-/** The face a Mate wears and the words its row reads of what it does. */
+export function standingFace(word: MenuStanding["word"] | undefined, up: boolean) {
+  switch (word) {
+    case "needs_you":
+      return "needs";
+    case "working":
+      return "working";
+    case "starting":
+    case "restarting":
+    case "being_made":
+    case "updating":
+      return "waking";
+    case "free":
+    case "waits_on":
+    case "work_stopped":
+    case "signed_out":
+    case "signing_in":
+      return "idle";
+    case "unknown":
+    case undefined:
+      return up ? "idle" : "sleep";
+    default:
+      return "sleep";
+  }
+}
+
 export function mateFaceView(facts: MateFaceInputs): MateFaceView {
-  const { candidate, activity } = facts;
-  const life = mateRowLife(facts.row.deleting, facts.coming);
+  const { candidate, standing } = facts;
+  const word = standing?.word;
+  const activity = withStopPress(facts.activity, facts.stopPress);
+  const coming =
+    standing && (word === "being_made" || word === "making_stopped")
+      ? (facts.coming ?? {
+          kind: "coming" as const,
+          line: standing.line ?? standing.label,
+          birth: { attention: word === "making_stopped" },
+        })
+      : standing === undefined
+        ? facts.coming
+        : undefined;
+  const life = mateRowLife(word === "being_deleted" || facts.row.deleting, coming);
   const pose = matePoseOf(candidate, facts.nowMs, life);
-  const read = mateRowReading({
-    name: facts.name,
-    connected: facts.row.up,
-    offlineSince: facts.away?.offlineSince,
-    nowMs: facts.away?.nowMs,
-    activity: withStopPress(activity, facts.stopPress),
-    reviewWaits: facts.reviewWaits,
-    mine: facts.row.actsForViewer,
-    pose,
-    updating: facts.updating,
-    free: mateAutomation(candidate.project.hq?.mate)?.task === null,
-  });
-  const known = activity !== undefined && activity.remembered !== true;
+  const rest = activity?.unread ? "unread" : "idle";
+  const read = (state: MateRowState | undefined, face: MateRowView["face"]) =>
+    mateRowView(activity, face, facts.name, state);
+  const face = standingFace(word, facts.row.up);
+  const own = (): MateRowView => {
+    switch (word) {
+      case "needs_you":
+        return read("needs", face);
+      case "waits_on":
+        return read("needs", face);
+      case "working":
+        return read("working", face);
+      case "paused":
+        return read("paused", face);
+      case "work_stopped": {
+        const failed = read("failed", face);
+        if (!standing?.line || activity?.standUp) return failed;
+        return {
+          ...failed,
+          reply: {
+            kind: "words",
+            text: standing.line,
+            tone: activity?.errorLine ? "failed" : "muted",
+          },
+        };
+      }
+      case "free":
+      case undefined: {
+        const at = mateFaceOf({
+          connected: standing !== undefined || facts.row.up,
+          activity:
+            standing === undefined
+              ? activity
+              : {
+                  face:
+                    activity?.face === "done" || activity?.face === "working"
+                      ? activity.face
+                      : "idle",
+                },
+          reviewWaits: facts.reviewWaits,
+          mine: facts.row.actsForViewer,
+          pose,
+          free: mateAutomation(candidate.project.hq?.mate)?.task === null,
+        });
+        // The dot and the clock read the state, so a waiting review and other work are in both.
+        const state = at === "needs" || at === "working" ? at : rest;
+        return read(standing ? state : undefined, at);
+      }
+      default:
+        return read(rest, face);
+    }
+  };
+  const known =
+    standing === undefined
+      ? activity !== undefined && activity.remembered !== true
+      : word !== "unknown";
+  const base = mateLifeRowView(own(), life, coming);
+  const dot =
+    word === "waits_on"
+      ? undefined
+      : word === "computer_failed" || word === "key_refused"
+        ? "failed"
+        : word === "needs_update"
+          ? "attention"
+          : base.dot;
+  const crew =
+    word === "free" ||
+    word === "working" ||
+    word === "paused" ||
+    word === "needs_you" ||
+    word === "waits_on" ||
+    word === undefined
+      ? facts.crew
+      : undefined;
   return {
-    view: mateWithCrews(mateLifeRowView(read, life, facts.coming), facts.crew, known, life),
+    view: mateWithCrews({ ...base, dot }, crew, known, life),
+    // Its word is its own conversation's; work in another one still keeps it from being free.
+    free: word === "free" && activity?.face !== "working",
+    word,
     known,
-    life,
-    pose,
+    label:
+      word === "free" || word === "unknown"
+        ? undefined
+        : word === "paused"
+          ? "Paused"
+          : standing?.label,
   };
 }
 
@@ -201,12 +291,6 @@ export function mateMotionLine(change: MateLineStanding | undefined): MateRowSec
   return { kind: "motion", text: `#${String(change.number)} ${word}` };
 }
 
-/** A Mate's line while it is away (`mateAwaySaid`): its update in place, or a restart. */
-const MATE_AWAY_LINE = {
-  restarting: { kind: "restarting", text: "Restarting…" },
-  updating: { kind: "updating", text: "Updating…" },
-} as const satisfies Record<MateAwayWord, MateRowSecond>;
-
 /**
  * The one line under a Mate's name (`MateRowSecond`'s table): what the row and the card say of it,
  * ranked, its last message where nothing ranks over it.
@@ -221,26 +305,16 @@ export function mateLineOf(input: {
   /** How HQ's restart of it stands (`mateRestartOf`); absent: none. */
   readonly restart?: HqOperationStanding | undefined;
   /** What HQ's stop, start or rename of it says (`mateProjectChangeLine`); absent: nothing. */
+  readonly renaming?: boolean | undefined;
   readonly projectChange?: ReturnType<typeof mateProjectChangeLine>;
   /** How HQ's hand-over of it stands (`mateHandOverOf`); absent: none. */
   readonly handOver?: MateHandOver | undefined;
-  /** Its container is away (`mateAwaySaid`): restarting, whoever restarted it, or updating. */
-  readonly away?: MateAwayWord | undefined;
-  /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
-  readonly stop?: MateStopStanding | undefined;
-  /** Who stopped it (`mateRow.stoppedBy`); absent: nobody is named. */
+  readonly standing?: MenuStanding | undefined;
   readonly stoppedBy?: MateRowFacts["stoppedBy"];
-  readonly keyRefused?: boolean | undefined;
   readonly keyWithoutProject?: true | undefined;
-  /** HQ has not heard it for longer than a restart takes. */
-  readonly notAnswering?: boolean | undefined;
   readonly outsideHq: boolean;
-  /**
-   * It has no computer (`mateRow.noContainer`, HQ's `no_container`, else `mateHasNoContainer`): no
-   * restart, stop or absence of the computer that was, nor anything it said before, stands over
-   * that on its menu row or its card.
-   */
-  readonly noContainer: boolean;
+  /** In no application, so no card nor settings say why HQ's last operation on it failed. */
+  readonly inNoApp?: boolean;
   /** The viewer's own Mate; `false` for a colleague's; `undefined` where nobody can say yet. */
   readonly mine: boolean | undefined;
   readonly startQuestion?: boolean;
@@ -271,43 +345,78 @@ export function mateLineOf(input: {
 }): MateRowSecond {
   const { view, change, automated } = input;
   if (view.coming !== undefined) return { kind: "coming" };
-  const deletionLine = mateDeletionLine(input.deletion);
-  if (deletionLine !== undefined) return deletionLine;
-  if (input.projectChange !== undefined) return input.projectChange;
-  if (input.movedAway === true) return { kind: "moved-away" };
-  // No computer: no restart, stop or absence of the one that was stands over that.
-  if (input.noContainer) return { kind: "no-container" };
-  // A project shows one HQ operation at a time: its hand-over, its restart or its move.
-  const moveLine =
-    mateHandOverLine(input.handOver) ??
-    mateRestartLine(input.restart) ??
-    mateMoveLine(input.move?.standing, input.move?.name ?? "");
-  const moveEnded =
-    moveLine?.kind === "moved" ||
-    moveLine?.kind === "move-failed" ||
-    moveLine?.kind === "restart-failed" ||
-    moveLine?.kind === "handover-failed";
-  if (moveLine !== undefined && !moveEnded) return moveLine;
-  if (input.keyRefused === true && input.stop === undefined)
-    return moveLine?.kind === "handover-failed"
-      ? moveLine
-      : { kind: "zerops-key-refused", keyWithoutProject: input.keyWithoutProject };
-  // A stop closes its link like a restart does, and HQ reads that as restarting for a minute: where
-  // its computer is said to stop, stand or start, that word is the true one.
-  if (input.away !== undefined && input.stop === undefined) return MATE_AWAY_LINE[input.away];
-  // Its computer stopping or starting is on its way; one that is off is not (`offLine`).
-  const stopLine = input.stop === "stopped" ? undefined : mateStopLine(input.stop);
-  if (stopLine !== undefined) return stopLine;
+  const { standing, stoppedBy } = input;
+  if (
+    standing?.word === "being_deleted" ||
+    input.deletion?.kind === "deleting" ||
+    input.deletion?.kind === "waiting"
+  )
+    return mateDeletionLine(
+      input.deletion?.kind === "waiting" ? input.deletion : { kind: "deleting" },
+    )!;
+  if (standing?.word === "moved_away") return { kind: "moved-away" };
+  if (standing) {
+    const { word } = standing;
+    if (word === "no_computer")
+      return { kind: "no-container", text: standing.line ?? standing.label };
+    if (word === "handing_over")
+      return (
+        (input.handOver?.kind === "waiting" ? mateHandOverLine(input.handOver) : undefined) ?? {
+          kind: "handing-over",
+          text: standing.label,
+        }
+      );
+    if (word === "restarting")
+      return (
+        (input.restart?.kind === "waiting" ? mateRestartLine(input.restart) : undefined) ?? {
+          kind: "restarting",
+          text: standing.label,
+        }
+      );
+    if (word === "starting" || word === "stopping")
+      return input.projectChange?.kind === "mate-changing"
+        ? input.projectChange
+        : mateStopLine(word)!;
+    if (word === "updating") return { kind: "updating", text: standing.label };
+    if (word === "key_refused")
+      return { kind: "zerops-key-refused", keyWithoutProject: input.keyWithoutProject };
+  }
+  if (input.projectChange?.kind === "mate-changing" && input.renaming) return input.projectChange;
+  const move = mateMoveLine(input.move?.standing, input.move?.name ?? "");
+  if (move?.kind === "moving" || move?.kind === "move-stopped") return move;
   if (input.outsideHq) return { kind: "outside" };
-  const off = mateOff(input);
-  // HQ keeps an ended move or restart on its project until the next start there: it is said only
-  // at rest, where the Mate has nothing more urgent of its own.
-  const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
+  if (input.inNoApp) {
+    // Only a failed deletion outlasts what the Mate does now: the rest is said at rest.
+    const rests = view.state === "idle" && standing?.word !== "stopped";
+    const failed = [
+      mateDeletionLine(input.deletion),
+      ...(rests
+        ? [
+            mateRestartLine(input.restart),
+            input.projectChange,
+            mateHandOverLine(input.handOver),
+            move,
+          ]
+        : []),
+    ].find((line) => line?.kind.endsWith("-failed"));
+    if (failed) return failed;
+  }
+  const off: MateRowOff | undefined =
+    standing?.word === "stopped"
+      ? { kind: "stopped", said: standing.label, ...(stoppedBy === undefined ? {} : { stoppedBy }) }
+      : standing?.word === "computer_failed"
+        ? { kind: "computer-failed", said: standing.label }
+        : standing?.word === "not_answering"
+          ? { kind: "not-answering", said: standing.label }
+          : standing?.word === "needs_update"
+            ? { kind: "needs-update", said: standing.label }
+            : undefined;
   const said = {
     ...input,
-    // Off, it takes no sign-in now.
-    askLine: off !== undefined && input.askLine?.kind === "sign-in" ? undefined : input.askLine,
-    restLine,
+    askLine:
+      off !== undefined && off.kind !== "needs-update" && input.askLine?.kind === "nothing-asked"
+        ? undefined
+        : input.askLine,
   };
   const line = offLine(
     off,
@@ -329,27 +438,9 @@ export function mateLineOf(input: {
  */
 function offLine(off: MateRowOff | undefined, line: MateRowSecond): MateRowSecond {
   if (off === undefined) return line;
-  return line.kind === "none" || line.kind === "paused"
+  return off.kind !== "needs-update" && (line.kind === "none" || line.kind === "paused")
     ? { kind: "stop", text: mateOffWords(off), off }
     : { ...line, off };
-}
-
-/** Whether a Mate is off, and that in the words its card and its page say it in. */
-function mateOff({
-  stop,
-  stoppedBy,
-  notAnswering,
-}: Pick<Parameters<typeof mateLineOf>[0], "stop" | "stoppedBy" | "notAnswering">):
-  | MateRowOff
-  | undefined {
-  const stopped = stop === "stopped" ? mateStopLine(stop) : undefined;
-  if (stopped?.kind === "stop")
-    return {
-      kind: "stopped",
-      said: stopped.text,
-      ...(stoppedBy === undefined ? {} : { stoppedBy }),
-    };
-  return notAnswering === true ? { kind: "not-answering", said: "Not answering" } : undefined;
 }
 
 /**
@@ -367,7 +458,6 @@ function mateLastMessage(input: {
   readonly mine: boolean | undefined;
   readonly startQuestion?: boolean | undefined;
   readonly asks?: boolean | undefined;
-  readonly restLine: MateRowSecond | undefined;
   readonly motion?: MateRowSecond | undefined;
   readonly crewSaid?: CrewRowSaid | undefined;
   readonly ownAt?: number | undefined;
@@ -380,7 +470,6 @@ function mateLastMessage(input: {
   // An unsent draft leads the line, but never over the question it waits on or its error.
   if (askLine?.kind === "draft" && view.state !== "needs" && view.state !== "failed")
     return { kind: "ask" };
-  if (input.restLine !== undefined) return input.restLine;
   // What this browser just sent is the last word, never the reply it answers.
   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" };
   // At rest, its own change on its way (checked, merged, released): that motion, never a sentence
@@ -451,7 +540,6 @@ function mateAutomatedSecond(input: {
   readonly startQuestion?: boolean | undefined;
   readonly asks?: boolean | undefined;
   readonly automated: MateAutomationLine;
-  readonly restLine: MateRowSecond | undefined;
 }): MateRowSecond {
   const { view, automated } = input;
   const reply = view.reply;
@@ -464,24 +552,11 @@ function mateAutomatedSecond(input: {
   const said = mateLastMessage({
     ...input,
     askLine: input.askLine?.kind === "sign-in" ? undefined : input.askLine,
-    restLine: automated.task === null ? input.restLine : undefined,
   });
   return said.kind === "none" ? mateAutomatedTitle(automated) : said;
 }
 
-/**
- * What an asked Mate is on while its answer is awaited, as its menu row says it: its computer
- * stopped or on its way first, then its usage limit, then its work; "Idle" where the row has no
- * word for nothing going on. Undefined while the Mate is not read.
- */
-export function askedMateWord(
-  activity: Pick<ZeropsAgentActivity, "status" | "usageLimited" | "pausedUntil"> | undefined,
-  stopWord: string | undefined,
-  until: (iso: string) => string,
-): string | undefined {
-  if (stopWord !== undefined) return stopWord;
-  if (activity === undefined) return undefined;
-  if (activity.pausedUntil !== undefined) return `Paused until ${until(activity.pausedUntil)}`;
-  if (activity.usageLimited === true) return "Paused";
-  return activity.status?.label ?? "Idle";
+export function askedMateWord(standing: MenuStanding | undefined) {
+  if (!standing || standing.word === "unknown") return undefined;
+  return standing.word === "free" ? "Idle" : standing.label;
 }

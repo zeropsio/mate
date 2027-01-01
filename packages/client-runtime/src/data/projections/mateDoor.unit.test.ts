@@ -9,7 +9,6 @@ import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
 import { mateAwaySince } from "./mateLinks.ts";
-import { mateBackBeforeHq } from "./mateRestart.ts";
 import { makeAccountStore } from "../store.ts";
 import {
   matePage,
@@ -594,27 +593,4 @@ it("PJ-AWAYSINCE: A tab counts a Mate's absence from HQ's word that it is back o
   expect(since(100, 60_100)).toBe(60_100);
   expect(since(100, 50)).toBe(100);
   expect(since(null, 60_100)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/data/projections/mateRestart.ts | return (backAt()?.wall ?? 0) > Date.parse(operation.acceptedAt); → return false;
-it("PJ-RESTARTSAID: A restart or a start HQ still runs is not said of a Mate whose link came back since HQ took it, and a stop is; breaks: a Mate everybody already works in reads Restarting until HQ next looks at Zerops", () => {
-  const taken = "2026-01-15T08:00:00.000Z";
-  const back = (kind: string, backAfterMs: number | null, failed = false) =>
-    mateBackBeforeHq(
-      {
-        id: "op",
-        kind,
-        phase: "waiting",
-        at: taken,
-        acceptedAt: taken,
-        ...(failed ? { failure: { code: "process_failed" } } : {}),
-      } as Parameters<typeof mateBackBeforeHq>[0],
-      () => (backAfterMs === null ? null : { wall: Date.parse(taken) + backAfterMs, mono: 0 }),
-    );
-  expect(back("mate_restart", null)).toBe(false);
-  expect(back("mate_restart", -60_000)).toBe(false);
-  expect(back("mate_restart", 30_000)).toBe(true);
-  expect(back("mate_start", 30_000)).toBe(true);
-  expect(back("mate_restart", 30_000, true)).toBe(false);
-  expect(back("mate_stop", 30_000)).toBe(false);
 });

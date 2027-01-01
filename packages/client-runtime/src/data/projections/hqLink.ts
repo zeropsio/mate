@@ -16,7 +16,7 @@
  */
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
-import type { ProjectionReads } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { liveOrHeld, streamTrouble, type StreamState } from "../streamMachine.ts";
 
 export type HqLink =
@@ -93,3 +93,11 @@ export function hqAwayAnswer(link: HqLink): string | null {
       return "Mate's servers aren't reachable. Try again shortly.";
   }
 }
+
+/** Why no HQ write can be sent now, as such a write would be answered; `null` while one can. */
+export const hqWritesAway: Projection<string, string | null> = {
+  name: "hqWritesAway",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => hqAwayAnswer(hqLineOf(read, orgId)),
+  equals: Object.is,
+};

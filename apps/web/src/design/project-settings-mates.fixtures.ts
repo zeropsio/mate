@@ -129,8 +129,6 @@ export const stoppedWork = {
   chip: {
     label: "Work stopped",
     tone: "danger",
-    needsAttention: true,
-    stoppedReason: "out of credit",
     reportedError: errorLine,
   },
 } as const;

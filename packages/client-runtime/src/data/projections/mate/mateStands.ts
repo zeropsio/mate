@@ -1,10 +1,19 @@
 import type { ThreadId } from "@t3tools/contracts";
 import type { MatePresence } from "@t3tools/shared/hqMates";
-import type { HqCurrentWork, HqMateParts } from "@t3tools/shared/hqStream";
-import { CANNOT_CONNECT, KEY_REFUSED } from "../../../zerops/candidates.ts";
+import type { HqMateParts } from "@t3tools/shared/hqStream";
+import {
+  CANNOT_CONNECT,
+  KEY_REFUSED,
+  mateKeyRefusedLine,
+  REFUSED_AUTOMATED_MATE,
+  REPLACE_AUTOMATED_MATE,
+  RESTORE_AUTOMATED_ACCESS,
+  RESTORE_PROJECT_ACCESS,
+} from "../../../zerops/candidates.ts";
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import { operationFailureWords } from "../../../zerops/hq/operationFailure.ts";
-import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
+import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
+import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "../../../zerops/movedAway.ts";
 import type { RunWord } from "../../../zerops/platformStatus.ts";
 import { needsSignIn, SIGN_IN_WORDS } from "../../../zerops/signInWords.ts";
 import { birthPresentation, birthStopped, type SharedBirth } from "../birthProgress.ts";
@@ -54,10 +63,10 @@ type Action =
   | "try-again"
   | "continue"
   | "end"
-  | "agent-settings"
-  | "another-agent";
+  | "agent-settings";
 type Word =
   | NonNullable<Act>
+  | "moved_away"
   | "stopped"
   | "computer_failed"
   | "key_refused"
@@ -98,6 +107,8 @@ interface HqFacts {
 }
 
 export interface MateStandsInput extends HqFacts {
+  /** Its key lost the project: access given back brings it up, as a hand-over does. */
+  readonly keyWithoutProject?: true | undefined;
   readonly name: string;
   readonly act: Act;
   readonly link: Link;
@@ -107,7 +118,7 @@ export interface MateStandsInput extends HqFacts {
   readonly allowed: readonly Action[];
   readonly conversation: MateConversationInput;
   readonly failedUpdate?: string | true | undefined;
-  readonly workFailures?: HqCurrentWork["failed"] | undefined;
+  readonly automated?: boolean | undefined;
   readonly version?: string | undefined;
   readonly stoppedBy?: MateStoppedBy | undefined;
   readonly elapsed?: string | undefined;
@@ -129,8 +140,8 @@ export interface MateStanding {
   readonly failedRun: MateStoppedRun | null;
   readonly beside: Pick<
     MateStandsInput,
-    "operation" | "birth" | "failedUpdate" | "workFailures" | "keyRefused" | "stoppedBy"
-  >;
+    "actor" | "operation" | "birth" | "failedUpdate" | "keyRefused" | "stoppedBy"
+  > & { readonly noAgent?: boolean };
 }
 
 export function olderHq({
@@ -157,6 +168,7 @@ export function olderHq({
     return null;
   };
   const link = (): Link => {
+    if (state === "elsewhere") return "elsewhere";
     if (presence?.restarting) return presence.restartFor === "update" ? "update" : "restart";
     if (presence?.online || (presence === undefined && state === "online")) return "up";
     if (keyRefused || state === "key_refused") return "key_refused";
@@ -174,14 +186,16 @@ export function mateStands(input: MateStandsInput): MateStanding {
   const { act, link, computer, current, fresh, name, operation, birth, stoppedBy } = input;
   const { known, signIn, asks, asksComplete, main } = input.conversation;
   const held = operationOpen(operation);
-  const keyRefused = link === "key_refused" || input.keyRefused === true;
+  const keyRefused =
+    !input.keyWithoutProject && (link === "key_refused" || input.keyRefused === true);
   const beside = {
+    actor: input.actor,
     operation,
     birth,
     stoppedBy,
     keyRefused,
+    noAgent: mateNoAgentSignedIn(signIn),
     failedUpdate: input.failedUpdate,
-    workFailures: input.workFailures,
   };
   function show(
     word: Word,
@@ -210,7 +224,10 @@ export function mateStands(input: MateStandsInput): MateStanding {
     } as MateStanding;
   }
   const live = (link === "up" || link === "needs_update") && (current || !fresh);
-  const missing = !live && (act === "no_computer" || computer === "missing");
+  // The reader's own fresh listing of a computer outranks HQ's last word that it is gone.
+  const missing =
+    !live &&
+    (computer === "missing" || (act === "no_computer" && !(fresh && computer === "running")));
   const waiting = operation?.continueBy !== undefined && operation.failure !== undefined;
   const reason = waiting ? operationFailureWords(operation.failure, operation.kind) : undefined;
   const presses = waiting
@@ -219,6 +236,10 @@ export function mateStands(input: MateStandsInput): MateStanding {
   const turn = waiting ? "maker" : "hq";
   if (act === "being_deleted")
     return show(act, "Being deleted…", reason ?? `${name} is being deleted.`, "info", true, turn);
+  if (link === "elsewhere")
+    return show("moved_away", MOVED_AWAY, MATE_MOVED_AWAY_LINE, "neutral", false, "admin", [
+      "delete",
+    ]);
   if (act === "being_made" || act === "making_stopped") {
     const line = birth ? birthPresentation(birth).line : null;
     return act === "being_made"
@@ -279,6 +300,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
     return show(act, "Starting…", reason ?? starting, "neutral", !waiting, turn, presses);
   if (act === "restarting")
     return show(act, "Restarting…", reason ?? restarting, "info", !waiting, turn, presses);
+  const withoutProject = `${mateKeyRefusedLine(undefined, true)} ${input.automated ? RESTORE_AUTOMATED_ACCESS : RESTORE_PROJECT_ACCESS}`;
   if (!live) {
     if (computer === "stopped") {
       const by = stoppedBy ? `Stopped by ${stoppedBy.by}, ${stoppedBy.at}.` : "Stopped.";
@@ -286,12 +308,16 @@ export function mateStands(input: MateStandsInput): MateStanding {
         "stopped",
         "Stopped",
         keyRefused
-          ? `${by} Hand it over before starting it. ${KEY_REFUSED}.`
-          : `${by} Start it and it goes on.`,
+          ? input.automated
+            ? `${by} ${KEY_REFUSED}. Start it to try again. If it still can't connect, ${REPLACE_AUTOMATED_MATE}`
+            : `${by} Hand it over before starting it. ${KEY_REFUSED}.`
+          : input.keyWithoutProject
+            ? `${by} ${withoutProject}`
+            : `${by} Start it and it goes on.`,
         "neutral",
         false,
         "worker",
-        keyRefused ? [] : ["start"],
+        keyRefused && !input.automated ? [] : ["start"],
       );
     }
     if (computer === "stopping")
@@ -320,11 +346,15 @@ export function mateStands(input: MateStandsInput): MateStanding {
     return show(
       link,
       CANNOT_CONNECT,
-      `${KEY_REFUSED}. It connects again once an Owner or Admin hands it over.`,
+      keyRefused
+        ? input.automated
+          ? `${KEY_REFUSED}. ${REFUSED_AUTOMATED_MATE}`
+          : `${KEY_REFUSED}. It connects again once an Owner or Admin hands it over.`
+        : withoutProject,
       "danger",
       false,
       "admin",
-      ["hand-over", "stop"],
+      input.automated ? ["stop"] : ["hand-over", "stop"],
     );
   if (link === "update")
     return show(
@@ -379,16 +409,6 @@ export function mateStands(input: MateStandsInput): MateStanding {
       false,
       "owner",
       signIn.canSignIn ? ["sign-in", ...normal] : normal,
-    );
-  if (signIn.kind === "signed-in" && !signIn.viewerCanRun && signIn.signedInAgents.length > 0)
-    return show(
-      "signed_out",
-      "Not your sign-in",
-      "This agent was signed in by another project member. Only they can run it.",
-      "warning",
-      false,
-      "signer",
-      ["another-agent", ...normal],
     );
   const ask = asks.find((item) => item.forViewer) ?? asks[0];
   if (ask?.forViewer)

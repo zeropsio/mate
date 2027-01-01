@@ -3,7 +3,6 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
-import { mateAwaySettling } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName } from "../../zerops/automatedMate.logic";
 import type { AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
@@ -12,7 +11,6 @@ import { taskStatusWords, type TaskStatus } from "../../zerops/taskStatus";
 import {
   MATE_STOP_WORDS,
   mateFailureWords,
-  mateStatusOf,
   mateStoppedLine,
   usageLimitWords,
 } from "@t3tools/client-runtime/data/mateStatus";
@@ -25,18 +23,12 @@ import {
   matePose,
   type MateLineStanding,
   type MateLife,
-  type MatePoseFacts,
   type ZeropsGroupPendingMember,
 } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 
-import {
-  answerAwaitedWords,
-  mateFaceOf,
-  restingWhenFree,
-  type ZeropsAgentActivity,
-} from "@t3tools/client-runtime/data";
+import { answerAwaitedWords, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateDeletionWaitLine,
@@ -190,7 +182,7 @@ export type MateRowState = "idle" | "working" | "needs" | "unread" | "failed" | 
 
 /** Its computer is off or out of reach, and that in words: its row's end says so (`mateLineOf`). */
 export interface MateRowOff {
-  readonly kind: "stopped" | "not-answering";
+  readonly kind: "stopped" | "not-answering" | "computer-failed" | "needs-update";
   readonly said: string;
   /** Who stopped it and when, where HQ names them. */
   readonly stoppedBy?: MateRowFacts["stoppedBy"];
@@ -291,14 +283,19 @@ export function mateRowView(
   activity: ZeropsAgentActivity | undefined,
   face: MateMarkState,
   name = "The Mate",
+  state: MateRowState = activity === undefined
+    ? face === "needs"
+      ? "needs"
+      : "idle"
+    : mateRowState(activity, face),
 ): MateRowView {
   if (activity === undefined) {
-    const needs = face === "needs";
+    const needs = state === "needs" || state === "paused";
     return {
-      state: needs ? "needs" : "idle",
+      state,
       face,
       slot: { kind: "none" },
-      dot: needs ? "attention" : undefined,
+      dot: needs ? "attention" : state === "failed" ? "failed" : undefined,
       unseen: false,
       strongName: false,
       ask: undefined,
@@ -321,7 +318,7 @@ export function mateRowView(
     const text = answerAwaitedWords(activity);
     return text === undefined ? undefined : { kind: "words", text, tone };
   };
-  const state = mateRowState(activity, face);
+
   const runSince = activity.runSince;
   const clock: MateRowSlot =
     runSince === undefined ? { kind: "none" } : { kind: "clock", since: runSince };
@@ -337,7 +334,9 @@ export function mateRowView(
     dot:
       state === "needs" ||
       state === "paused" ||
-      (state === "failed" && mateStatusOf(activity)?.severity === "attention")
+      (state === "failed" &&
+        activity.remembered !== true &&
+        activity.interruption?.continuation === "manual")
         ? ("attention" as const)
         : state === "unread"
           ? ("unread" as const)
@@ -474,99 +473,6 @@ function mateDeletingView(view: MateRowView): MateRowView {
     ask: view.reply === undefined ? undefined : view.ask,
     reply: undefined,
   };
-}
-
-/** A Mate's row's one line while its update restarts it (`mateRowReading`). */
-const MATE_UPDATING_LINE = "Updating to the new version";
-
-/**
- * A row's one reading of its Mate: the face and the words both from the activity it draws, so
- * the two never disagree (the owner, 2026-09-29: a new Mate at work read "Working on a reply"
- * under an asleep face — the words were this browser's memory of the row, drawn the moment its
- * candidate was not connected, and the face that moment's socket).
- *
- * | the activity drawn                                  | face                      | a line of words to come |
- * | --------------------------------------------------- | ------------------------- | ----------------------- |
- * | live (HQ holds it live, or its socket up, blinking) | the conversation's own    | the dots                |
- * | at rest (`restingActivity`)                         | asleep, idle if connected | held, empty             |
- * | none                                                | asleep, idle if connected | —                       |
- *
- * Its own change waiting on the person's review lifts every face but work's to needs-you
- * (`mateFaceAwaitingReview`), as the composer's top wears it for the same fact — on the viewer's
- * own Mate only: another's waits on its owner, and rests here.
- *
- * A live reading stands while the socket blinks — reconnecting, a listing re-read — because the
- * conversation it was read from still stands; a word at rest is only ever at rest.
- */
-export function mateRowReading(input: {
-  readonly name?: string | undefined;
-  /** Its container is connected right now. */
-  readonly connected: boolean;
-  readonly offlineSince?: string | undefined;
-  /** Now, for how long it has been away (`useMateAwayNow`); absent, it is said at once. */
-  readonly nowMs?: number | undefined;
-  readonly activity: ZeropsAgentActivity | undefined;
-  /** Its own change waits on the person's review according to HQ: it needs them. */
-  readonly reviewWaits?: boolean;
-  /** The viewer's own Mate (HQ's `waitsOnViewer`): only then does what it waits on need them. */
-  readonly mine: boolean;
-  /** Where it is in its life (`mateFaceFor`): waking while it comes up and arrives. */
-  readonly pose?: MatePoseFacts | undefined;
-  /** Its update is restarting it, as its link says (`mateUpdating`). */
-  readonly updating?: boolean | undefined;
-  /**
-   * An automated Mate free for its next task (`mateAutomation`): its face rests (`restingWhenFree`)
-   * while its state — a dot, a result unseen — stays what its conversation says.
-   */
-  readonly free?: boolean | undefined;
-}): MateRowView {
-  const read = mateRowReadingOf(input);
-  return input.free === true ? { ...read, face: restingWhenFree(read.face) } : read;
-}
-
-function mateRowReadingOf(input: Parameters<typeof mateRowReading>[0]): MateRowView {
-  // Its update restarting it: its row says so, from the moment its link says it until it answers
-  // again — never its last words held as if nothing happened, nor that it isn't answering.
-  if (input.updating === true) {
-    const activity = withoutLastKnown(input.activity);
-    return {
-      ...mateRowView(
-        activity,
-        mateFaceOf({
-          connected: input.connected,
-          activity,
-          reviewWaits: input.reviewWaits === true,
-          mine: input.mine,
-          pose: input.pose,
-        }),
-        input.name,
-      ),
-      reply: { kind: "words", text: MATE_UPDATING_LINE, tone: "muted" },
-    };
-  }
-  // Away for less than its grace — a blink, a restart nobody announced — it is at rest, not away.
-  const settling =
-    input.offlineSince !== undefined && mateAwaySettling(input.offlineSince, input.nowMs);
-  const activity = settling ? withoutLastKnown(input.activity) : input.activity;
-  return mateRowView(
-    activity,
-    mateFaceOf({
-      connected: input.connected,
-      activity,
-      reviewWaits: input.reviewWaits === true,
-      mine: input.mine,
-      pose: input.pose,
-    }),
-    input.name,
-  );
-}
-
-function withoutLastKnown(
-  activity: ZeropsAgentActivity | undefined,
-): ZeropsAgentActivity | undefined {
-  if (activity?.lastKnown === undefined) return activity;
-  const { lastKnown: _lastKnown, ...rest } = activity;
-  return rest;
 }
 
 /**
@@ -917,7 +823,7 @@ export function mateRowLife(deleting: boolean, coming: MateComing | undefined): 
   return deleting ? "deleting" : mateLifeOf(coming);
 }
 
-/** What a row reads (`mateRowReading`) becomes in its life (`mateRowLife`). */
+/** What a row reads (`mateRowView`) becomes in its life (`mateRowLife`). */
 export function mateLifeRowView(
   read: MateRowView,
   life: MateLife,
@@ -957,8 +863,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | the row                                    | its line                                    |
  * | ------------------------------------------ | ------------------------------------------- |
  * | coming up, deleting, outside, no container | that, in its own words                      |
- * | its deletion failed                        | that, with Zerops' code, in the fail colour |
- * | moved, restarted or handed over by HQ      | that, while it runs; at rest once it ended  |
+ * | moved, restarted or handed over by HQ      | that while it runs  |
  * | its key refused by Zerops                  | that, in the fail colour                    |
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
@@ -1003,7 +908,7 @@ type MateRowLine =
   | { readonly kind: "restarting"; readonly text: string }
   /** Its own change on its way at rest (`mateMotionLine`): "#3 checking", "#3 merging". */
   | { readonly kind: "motion"; readonly text: string }
-  /** Its release loader switches it to another version in place (`mateAwaySaid`). */
+  /** Its release loader switches it to another version in place. */
   | { readonly kind: "updating"; readonly text: string }
   /** HQ's restart of it failed: why, until the next restart. */
   | { readonly kind: "restart-failed"; readonly text: string }
@@ -1016,7 +921,7 @@ type MateRowLine =
   | { readonly kind: "stop"; readonly text: string }
   | { readonly kind: "outside" }
   /** Its project holds no Mate container (`mateHasNoContainer`): said on its card in the same words. */
-  | { readonly kind: "no-container" }
+  | { readonly kind: "no-container"; readonly text: string }
   /** Zerops refused its key: said on its card and its page in the same words (`mateKeyRefusedLine`). */
   | { readonly kind: "zerops-key-refused"; readonly keyWithoutProject?: true | undefined }
   | { readonly kind: "sign-in" }

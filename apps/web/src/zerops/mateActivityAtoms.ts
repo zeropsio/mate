@@ -8,9 +8,12 @@ import {
   threadAgentActivity,
   type ZeropsAgentActivity,
   hqMateOverviewAtom,
+  hqMatePresenceAtom,
   mateAttentionAtom,
   shownAttentionProjectsAtom,
 } from "@t3tools/client-runtime/data";
+import { mateStandingOf, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Option from "effect/Option";
@@ -21,6 +24,10 @@ import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { zeropsEnvironmentsAtom } from "../state/zerops";
 import { useUiStateStore } from "../uiStateStore";
+import { elapsedWords } from "@t3tools/shared/timeWords";
+import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../timestampFormat";
+import { minuteMsAtom } from "../hooks/useNowMinute";
+import { timestampFormatAtom } from "../hooks/useSettings";
 import { liveStepWords } from "./liveStep";
 import { threadOnScreenAtom } from "./threadOnScreen";
 
@@ -72,6 +79,81 @@ export const mateActivityAtom = Atom.family((projectId: string) =>
       : get(mateActivityOfProject(account.orgId, projectId));
   }),
 );
+
+/** The menu reads the main conversation even when the preview follows an interrupted thread. */
+export const sharedMateStandingAtom = Atom.family((projectId: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account?.orgId == null) return undefined;
+    const { attention } = get(mateAttentionAtom(projectId));
+    const ref =
+      attention?.mainThreadId == null
+        ? null
+        : {
+            environmentId: attention.source.environmentId,
+            threadId: attention.mainThreadId,
+          };
+    const shell = ref && get(environmentThreadShells.threadShellAtom(ref));
+    const followed = ref !== null && shell !== null && get(followsShell(ref.environmentId));
+    const limit = ref && get(mateLimitAtom(scopedThreadKey(ref)));
+    const format = get(timestampFormatAtom);
+    const offline = get(hqMatePresenceAtom(projectId))?.online === false;
+    const nowMs = offline || limit?.kind === "limited" ? get(minuteMsAtom) : Date.now();
+    return get(
+      account.data.project(
+        {
+          name: "mateStanding",
+          keyOf: (id: string) => id,
+          derive: (read, orgId) => {
+            return mateStandingOf(
+              read,
+              { orgId, projectId },
+              {
+                shell,
+                followed,
+                limit: limit ?? undefined,
+                nowMs,
+                liveStepWords,
+                allowed: [],
+                upcoming: (iso) => formatUpcomingTimestamp(iso, format, nowMs),
+                past: (iso) => formatDayAwareTimestamp(iso, format, nowMs),
+                elapsed: (iso) =>
+                  elapsedWords(nowMs - Date.parse(iso), { style: "compact", precision: "minute" }),
+              },
+            );
+          },
+          equals: sameValue,
+        },
+        account.orgId,
+      ),
+    );
+  }).pipe(Atom.withEquality(sameValue)),
+);
+
+export const mateStandingAtom = Atom.family((projectId: string) =>
+  Atom.make((get) => {
+    const standing = get(sharedMateStandingAtom(projectId));
+    if (!standing) return undefined;
+    const { word, label, line } = standing;
+    return {
+      word,
+      label,
+      line:
+        word === "no_computer" ||
+        word === "being_made" ||
+        word === "making_stopped" ||
+        word === "work_stopped"
+          ? line
+          : null,
+    };
+  }).pipe(Atom.withEquality(sameValue)),
+);
+
+export const menuStandingsAtom = Atom.make((get) => {
+  const account = get(accountReadsAtom);
+  const rows = account?.orgId == null ? {} : get(account.data.project(orgMateRows, account.orgId));
+  return Object.fromEntries(Object.keys(rows).map((id) => [id, get(mateStandingAtom(id))]));
+}).pipe(Atom.withEquality(sameValue));
 
 /** How far a row's time may run behind its source's: under the minute its label counts in. */
 const TIME_SLACK_MS = 60_000;

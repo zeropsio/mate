@@ -7,8 +7,9 @@
  *
  * @module data/projections/mateRestart
  */
-import type { Instant } from "../../zerops/environments/exchange.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
+import { placementsScope } from "../families/hqNavigation.ts";
+import type { Projection } from "../store.ts";
 import { hqOperationOf, type HqOperationStanding } from "./hqOperation.ts";
 
 const MATE_RESTART = "mate_restart";
@@ -22,19 +23,22 @@ export function mateRestartOf(project: {
   return restart.kind === "failed" && restart.failure.code === "ended" ? { kind: "none" } : restart;
 }
 
-const MATE_START = "mate_start";
-
 /**
- * Whether a Mate is back while HQ still runs the restart or the start it asked for, given when HQ's
- * word on its link last turned live (`hqBackAt`): no line says it restarts any more. HQ ends the
- * operation seconds later, at its next look at Zerops; until then it holds only the verbs. The two
- * times are this device's and HQ's: a device's clock running behind says the word until then.
+ * Whether HQ is known to hold no Mate for the project, which alone lets a restart go to Zerops past
+ * HQ. While its placements are unread the answer is no: HQ is asked, and answers for itself.
  */
-export function mateBackBeforeHq(
-  operation: HqOperation | undefined,
-  backAt: () => Instant | null,
-): boolean {
-  if (operation?.kind !== MATE_RESTART && operation?.kind !== MATE_START) return false;
-  if (hqOperationOf(operation, operation.kind).kind !== "going") return false;
-  return (backAt()?.wall ?? 0) > Date.parse(operation.acceptedAt);
-}
+export const mateOutsideHq: Projection<
+  { readonly orgId: string; readonly projectId: string },
+  boolean
+> = {
+  name: "mateOutsideHq",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, { orgId, projectId }) => {
+    const scope = placementsScope(orgId);
+    if (read.coverage(scope) !== "complete") return false;
+    if (!read.members(scope).ids.includes(projectId)) return true;
+    const placement = read.fact("placement", projectId);
+    return placement.kind === "known" && placement.value.mate == null;
+  },
+  equals: Object.is,
+};

@@ -91,6 +91,8 @@ export type AccountInput =
       readonly rows: ReadonlyArray<Row>;
       /** Cut at its page limit, or holding a row it could not read: its absences say nothing. */
       readonly partial?: boolean;
+      /** A set listing's owners this read did not list whole; its members of theirs are kept. */
+      readonly unanswered?: ReadonlySet<string> | undefined;
       /** The family's `firstRead` answered, not its search. */
       readonly unsearched?: true;
     }
@@ -528,10 +530,13 @@ function commitBaseline(
     changed.add(`coverage:${scope}`);
     changed.add(`members:${scope}`);
   }
+  if (input.unanswered !== undefined || membership.unanswered !== undefined)
+    changed.add(`coverage:${scope}`);
   next = withMembership(next, scope, {
     coverage,
     members: membership.members,
     unsearched: membership.unsearched,
+    ...(input.unanswered === undefined ? {} : { unanswered: input.unanswered }),
     excluded: next.memberships.get(scope)?.excluded ?? membership.excluded,
     baseline: null,
   });

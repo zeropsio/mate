@@ -32,7 +32,6 @@ import {
   orgMateRows,
   type MateRowFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
-import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { useWarmIntent } from "../../zerops/warmTimeline";
 import {
   activityPlaces,
@@ -208,7 +207,7 @@ import {
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
-import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { MATE_MOVED_AWAY_LINE } from "@t3tools/client-runtime/zerops/movedAway";
 import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { SeenRow } from "./SeenRow";
@@ -1089,12 +1088,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         coming: getComing?.(item),
         reviewWaits: inReview(item) > 0,
       };
+      const faceView = mateFaceOf({ ...faceAsk, activity });
       jumpMates.push(
         jumpMateOf({
           projectId: item.project.id,
           name,
           ...faceOf(item.project),
-          face: mateFaceOf({ ...faceAsk, activity }).view.face,
+          face: faceView.view.face,
+          free: faceView.free,
           faceAsk,
           projectName: groupName,
           environmentId: item.environmentId,
@@ -1531,11 +1532,23 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const open = !collapsed.has(id);
     const fold = folds.get(id);
     if (!open) drawingFolded.set(id, activeConversation ?? null);
+    const faceViews = new Map(
+      ordered.map(({ item }) => [
+        item.project.id,
+        mateFaceOf({
+          candidate: item,
+          activity: getActivity?.(item),
+          coming: getComing?.(item),
+          reviewWaits: reviewWaits(item),
+          crew: crewRows.get(item.project.id),
+        }),
+      ]),
+    );
     const readings = ordered.map(({ item }) =>
       leadReading({
         projectId: item.project.id,
         // Its own run, else a crew's at work: as its row's clock reads them (`mateRunOf`).
-        activity: mateRunOf(getActivity?.(item), crewRows.get(item.project.id)),
+        activity: mateRunOf(faceViews.get(item.project.id)!.view),
         moment: mateFacts[item.project.id]?.moment,
         waits: needsByMate[item.project.id]?.count ?? 0,
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
@@ -1569,13 +1582,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         ];
       }
       const { item } = entry;
-      const { view, known } = mateFaceOf({
-        candidate: item,
-        activity: getActivity?.(item),
-        coming: getComing?.(item),
-        reviewWaits: reviewWaits(item),
-        crew: crewRows.get(projectId),
-      });
+      const { view, known } = faceViews.get(projectId)!;
       const owner = getOwner?.(item);
       return [
         {
@@ -1640,7 +1647,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               ? undefined
               : {
                   candidate: leadEntry.item,
-                  groupId: group?.groupId,
                   activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
                   coming: getComing?.(leadEntry.item),
                   conversationsRead: getConversationsRead?.(leadEntry.item) === true,
@@ -1650,7 +1656,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                   tint: faceOf(leadEntry.item.project).tint,
                   allStopped:
                     coming.length === 0 &&
-                    ordered.every((entry) => mateFacts[entry.projectId]?.stop === "stopped"),
+                    ordered.every((entry) => faceViews.get(entry.projectId)?.word === "stopped"),
                 }
           }
           mateIds={ordered.map((entry) => entry.projectId)}
@@ -2044,8 +2050,6 @@ function rememberMenuRows(orgId: string, count: number): void {
 /** Who leads a group, as its row reads them: whose time, whose line. */
 interface GroupLeadInput<T extends RosterCandidate> {
   readonly candidate: T;
-  /** HQ's application its group stands for. */
-  readonly groupId: string | undefined;
   readonly activity: ZeropsAgentActivity | undefined;
   readonly coming: MateComing | undefined;
   readonly conversationsRead: boolean;
@@ -2154,9 +2158,6 @@ function GroupRowWords<T extends RosterCandidate>({
             data-zerops-surface="sidebar-project-line"
           >
             <MateSecondLine
-              projectId={lead.candidate.project.id}
-              groupId={lead.groupId}
-              candidate={lead.candidate}
               askChanged={state.askChanged}
               askLine={state.askLine}
               draftOf={state.draftOf}
@@ -2603,9 +2604,6 @@ export function MenuMateLine<T extends RosterCandidate>({
     second,
     line: (
       <MateSecondLine
-        projectId={candidate.project.id}
-        groupId={undefined}
-        candidate={candidate}
         askChanged={askChanged}
         askLine={askLine}
         draftOf={draftOf}
@@ -2692,7 +2690,7 @@ function MateRowView<T extends RosterCandidate>({
     deleting,
     outsideHq,
     view,
-    status,
+    standing,
     dot: conversationDot,
     badge,
     notYours,
@@ -2741,7 +2739,13 @@ function MateRowView<T extends RosterCandidate>({
   // That HQ asks the reader for a work's next step is the mark on its count (`WaitsOnYou`), never a
   // dot of its own before the time; an ask with no count drawn keeps the dot.
   const workWaits = workCount?.waits === true;
-  const dotLabel = mateRowDotLabel({ dot, limit: status?.kind === "limit" });
+  const dotLabel =
+    standing?.word === "needs_update" ||
+    standing?.word === "computer_failed" ||
+    standing?.word === "waits_on"
+      ? standing.label
+      : mateRowDotLabel({ dot, limit: standing?.word === "paused" });
+  const mark = standingDot ?? (standing?.word === "needs_update" ? conversationDot : undefined);
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);
@@ -2983,8 +2987,8 @@ function MateRowView<T extends RosterCandidate>({
                 )}
                 data-menu-time=""
               >
-                {standingDot === undefined || (standingDot === "attention" && workWaits) ? null : (
-                  <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
+                {mark === undefined || (standingDot === "attention" && workWaits) ? null : (
+                  <MateDot place="before" surface="sidebar-mate-standing-dot" tone={mark} />
                 )}
                 <MateSlot
                   at={time.at}
@@ -3012,9 +3016,6 @@ function MateRowView<T extends RosterCandidate>({
               <span className="min-w-0 flex-1">
                 <MateSecondLine
                   held={heldLines !== 0}
-                  projectId={candidate.project.id}
-                  groupId={settingsGroupId}
-                  candidate={candidate}
                   askChanged={askChanged}
                   askLine={askLine}
                   draftOf={draftOf}
@@ -3142,15 +3143,7 @@ function withProjectParts(
   );
 }
 
-/**
- * The one line under a Mate's name: its main conversation's last message, as `mateLineOf` chose it,
- * and only where the Mate cannot answer at all, that state's words (`MateRowStateLine`). A Mate still
- * coming up says only that.
- */
 function MateSecondLine({
-  projectId,
-  groupId,
-  candidate,
   held = false,
   whose,
   ...last
@@ -3159,12 +3152,8 @@ function MateSecondLine({
   readonly whose?: string | undefined;
   /** Its last message is still read: the line's place stands for it, never beside a state's words. */
   readonly held?: boolean;
-  readonly projectId: string;
-  /** HQ's application that lists it (`settingsGroupId`); none: only its last message. */
-  readonly groupId: string | undefined;
-  readonly candidate: RosterCandidate;
 } & Parameters<typeof MateLastLine>[0]) {
-  const rest = (
+  return (
     <>
       {held ? (
         // As tall as the line it holds the place of (14/22): two pixels short, every row
@@ -3175,28 +3164,6 @@ function MateSecondLine({
         <MateLastLine {...last} />
       </LineOf>
     </>
-  );
-  if (last.second.kind === "coming") return rest;
-  return (
-    <MateRowStateLine
-      projectId={projectId}
-      groupId={groupId}
-      candidate={candidate}
-      rest={rest}
-      render={(line) => (
-        <LineOf lead={whose === undefined ? undefined : `${whose} · `}>
-          <span
-            className={cn(
-              "block text-body leading-5.5 phone:text-line truncate",
-              line.mark?.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
-            )}
-            data-zerops-surface="sidebar-mate-state"
-          >
-            {line.text}
-          </span>
-        </LineOf>
-      )}
-    />
   );
 }
 
@@ -3313,7 +3280,7 @@ function MateLastLine({
           className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground"
           data-zerops-surface="sidebar-mate-no-container"
         >
-          {NO_CONTAINER_LINE}
+          {second.text}
         </span>
       );
     case "zerops-key-refused":

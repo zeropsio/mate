@@ -47,8 +47,6 @@ export interface ZeropsCandidateService {
   /** Omitted while no Zerops row of it is read. */
   readonly name?: string;
   readonly status: ServiceStatus;
-  /** HQ says the Mate ran in it before (`startsAgain`). */
-  readonly startedBefore?: true;
   /** Omitted means unread; null is the platform's affirmative absence of a deployment. */
   readonly activeAppVersion?: ZeropsService["activeAppVersion"];
   /** When the platform made it: a young one may still be in its press's hands. */
@@ -84,11 +82,6 @@ export interface ZeropsCandidate {
   readonly service?: ZeropsCandidateService;
   /** Absent for a `ready` row whose address HQ names not to the reader. */
   readonly containerOrigin?: string;
-  /**
-   * Where a container that isn't up answers once it is: its record keeps its address while it is
-   * stopped or starting. Not `containerOrigin`, since nothing answers there yet.
-   */
-  readonly originOnceUp?: string;
   readonly environmentId?: EnvironmentId;
   /**
    * A container ACTIVE before its address landed, while the platform turns its address on
@@ -231,7 +224,7 @@ export function mateHasNoContainer(
 }
 
 /** What every surface says of a Mate with no computer, in one wording. */
-export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
+export const NO_CONTAINER_LINE = "This Mate has no computer.";
 
 export const CANNOT_CONNECT = "Can't connect";
 export const KEY_REFUSED = "Zerops refused its key";
@@ -241,6 +234,11 @@ export const mateKeyRefusedLine = (name?: string, keyWithoutProject?: true): str
   keyWithoutProject
     ? `${name ?? "This Mate"}'s key has no access to its project.`
     : `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
+
+export const REPLACE_AUTOMATED_MATE = "delete it in its settings and add another automated Mate.";
+/** An automated Mate has no owner to hand it to. */
+export const REFUSED_AUTOMATED_MATE =
+  "It connects again on its own if Zerops accepts its key. If it doesn't, delete it in its settings and add another automated Mate.";
 
 export const GIVE_KEY_ACCESS =
   "Give its key access to this project in Zerops again and the Mate reconnects on its own.";
@@ -515,11 +513,7 @@ export function deriveZeropsCandidates(
     const key = `${project.id}:${service.id}`;
     const candidateService: ZeropsCandidateService =
       "told" in service
-        ? {
-            id: service.id,
-            status: service.status,
-            ...(service.startedBefore === undefined ? {} : { startedBefore: true }),
-          }
+        ? { id: service.id, status: service.status }
         : {
             id: service.id,
             name: service.name,
@@ -542,7 +536,6 @@ export function deriveZeropsCandidates(
     const stands = serviceStands(service.status);
     // A word this build does not know says nothing of it: at its address its Mate speaks.
     if (stands !== "running" && !(stands === "not known" && origin.ok)) {
-      const onceUp = origin.ok ? { originOnceUp: origin.origin } : {};
       if (containerComing(service.status)) {
         return {
           key,
@@ -550,7 +543,6 @@ export function deriveZeropsCandidates(
           group: "provisioning",
           reason: `container is starting (${platformWord(service.status)})`,
           service: candidateService,
-          ...onceUp,
         };
       }
       return {
@@ -559,7 +551,6 @@ export function deriveZeropsCandidates(
         group: "unavailable",
         reason: `container is ${platformWord(service.status)}`,
         service: candidateService,
-        ...onceUp,
       };
     }
 

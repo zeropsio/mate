@@ -15,6 +15,7 @@ import { mateLinkProcesses } from "~/zerops/mateLinkProcesses";
 import { Button } from "../ui/button";
 import { Failure, FailureDetails } from "../ui/failure";
 
+import { ContainerPress } from "./ContainerPress";
 import { ArrivalServices } from "./ZeropsArrivalSteps";
 import { Text } from "~/components/ui/text";
 
@@ -86,9 +87,13 @@ export function MateStartPress({ projectId }: { readonly projectId: string }) {
   return (
     <>
       {start === undefined ? null : (
-        <Button disabled={recovery.busy} onClick={start} size="xs" variant="secondary">
-          {mateRecoveryActionLabel("start", recovery.busy)}
-        </Button>
+        <ContainerPress
+          busy={recovery.busy}
+          held={containerActions?.held}
+          label={mateRecoveryActionLabel("start", recovery.busy)}
+          onPress={start}
+          size="xs"
+        />
       )}
       {recovery.feedback}
     </>
@@ -273,14 +278,14 @@ export function MateOpeningLine({
             </Button>
           )}
           {containerAction === null || pressContainer === undefined ? null : (
-            <Button
-              disabled={busy}
-              onClick={pressContainer}
+            <ContainerPress
+              busy={busy}
+              held={containerActions?.held}
+              label={mateRecoveryActionLabel(containerAction, busy)}
+              onPress={pressContainer}
               size={size}
               variant={variantOf("container")}
-            >
-              {mateRecoveryActionLabel(containerAction, busy)}
-            </Button>
+            />
           )}
           {askAgain === null ? null : (
             <Button onClick={onTryNow} size={size} variant={variantOf("ask-again")}>

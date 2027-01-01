@@ -5,7 +5,6 @@ import { mateBehind, mateCurrent } from "~/design/project-settings-mates.fixture
 import { mateUpdateQuestion } from "~/zerops/mateUpdate";
 
 import {
-  matePowerFailure,
   mateUpdateAnswer,
   mateUpdateOffer,
   mateVersionRow,
@@ -78,33 +77,6 @@ it("SNM22: Mate settings answers each update action in the version row with its 
     press: "check",
   });
   expect(mateVersionRow({ ...live, standing: updated, mayUpdate: false }).press).toBeUndefined();
-  expect(mateVersionRow({ ...live, standing: failure, recoveryReason: "Sign in again." })).toEqual({
-    title: "Mate 0.16.111",
-    line: "Sign in again.",
-    tone: "failed",
-  });
-  const failed = {
-    kind: "failed",
-    id: "operation",
-    failure: { step: "start", code: "fixture_stop", at: "2026-12-07T10:00:00Z", origin: "hq" },
-  } as const;
-  const startFailed = matePowerFailure(
-    { kind: "mate_start", standing: failed, open: false },
-    {
-      kind: "none",
-    },
-  );
-  expect(mateVersionRow({ ...live, failure: startFailed })).toMatchObject({
-    line: "Start failed: It stopped: fixture_stop",
-    dot: true,
-    disabled: true,
-  });
-  const restartFailed = matePowerFailure(undefined, failed);
-  expect(mateVersionRow({ ...live, failure: restartFailed })).toMatchObject({
-    line: "It stopped: fixture_stop",
-    dot: false,
-    disabled: true,
-  });
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return live == null ? held : live.update; → return held ?? live?.update;

@@ -1,4 +1,3 @@
-import type { HqOperationStanding, MateProjectChange } from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import type { ExecutionEnvironmentDescriptor, EnvironmentId } from "@t3tools/contracts";
 import { useState } from "react";
@@ -10,7 +9,6 @@ import { mateUpdateQuestion, NEWEST_MATE_VERSION } from "~/zerops/mateUpdate";
 import { useMateUpdate } from "~/zerops/useMateUpdate";
 
 import {
-  matePowerFailure,
   mateUpdateAnswer,
   mateUpdateOffer,
   mateVersionRow,
@@ -18,26 +16,22 @@ import {
   type MateLeadLink,
   type MateVersionStanding,
 } from "./mateLead.logic";
-import type { MateConnection } from "@t3tools/client-runtime/data/mateStatus";
 
 export function useMateLead({
-  connection,
+  away,
   environmentId,
   name,
   version: pageVersion,
   stop,
   held,
   operationStopped,
-  projectChange,
-  restart,
   recovery,
-  recoveryReason,
   mayConnect,
   operates,
   mayUpdate,
   headHasPrimary,
 }: {
-  readonly connection: MateConnection | undefined;
+  readonly away: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly name: string;
   /** Its version as its page reads it (`matePage`). */
@@ -45,10 +39,7 @@ export function useMateLead({
   readonly stop: MateStopStanding | undefined;
   readonly held: boolean;
   readonly operationStopped: boolean;
-  readonly projectChange: MateProjectChange | undefined;
-  readonly restart: HqOperationStanding | undefined;
   readonly recovery: ReadonlyArray<ZeropsMenuAction>;
-  readonly recoveryReason: string | undefined;
   readonly mayConnect: boolean;
   readonly operates: boolean;
   /** Its page's word on Update (`matePageReach`). */
@@ -69,7 +60,7 @@ export function useMateLead({
           ? "waiting"
           : server != null
             ? "ready"
-            : connection === "not-answering" || environment?.connection.phase === "error"
+            : away || environment?.connection.phase === "error"
               ? "away"
               : "waiting";
   const answer = mateUpdateAnswer(server, update.checked);
@@ -103,8 +94,6 @@ export function useMateLead({
     link,
     standing,
     last,
-    failure: matePowerFailure(projectChange, restart),
-    recoveryReason,
     mayUpdate:
       mayUpdate && (server == null ? operates : checkPress ? checkSupported : updateSupported),
     compact: !mayConnect,

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
+import { ContainerPress } from "./ContainerPress";
 import type { MatePresses } from "~/zerops/mateRecovery.logic";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { isTabShown, subscribeTabShown } from "~/zerops/browserSignals";
@@ -48,9 +49,12 @@ export function RecoveryItems({
           {actions &&
           outcome.retry.action?.kind === "submit" &&
           presses?.[invocation.action] !== undefined ? (
-            <Button size="sm" variant="ghost" onClick={presses[invocation.action]}>
-              {outcome.retry.label}
-            </Button>
+            <ContainerPress
+              held={presses.held}
+              label={outcome.retry.label}
+              onPress={presses[invocation.action]!}
+              variant="ghost"
+            />
           ) : null}
           {actions && presses === undefined ? (
             <Link to="/mate/$projectId" params={{ projectId: invocation.projectId }}>

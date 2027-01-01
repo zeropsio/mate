@@ -83,7 +83,6 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useAccountData, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
 import { usePlaceVaultDrawer } from "./vault/StopVault";
-import { useRestartMate } from "~/zerops/mateRestart";
 import { useCreations } from "~/zerops/creations";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirthState } from "~/zerops/sharedBirths";
@@ -194,6 +193,7 @@ import {
   groupAddsOffered,
   mateCardHoldsMenu,
   mateCardPress,
+  mateCardOwnWords,
   mateLineHoldsVerb,
   mateRowCan,
   plainEvidenceOf,
@@ -228,14 +228,6 @@ function readContainerAgain(candidate: {
     topic: "container",
     target: `${candidate.project.id}:${candidate.service.id}`,
   });
-}
-
-/** A row's start or restart: once the platform accepts the write, its container is read again. */
-function readContainerAfter(
-  candidate: Parameters<typeof readContainerAgain>[0],
-  write: Promise<unknown>,
-): Promise<void> {
-  return write.then(() => readContainerAgain(candidate));
 }
 
 function retryZeropsProjectConnection(input: {
@@ -749,8 +741,6 @@ export function ZeropsProjectsContent({
   // A Mate's state as the menu reads it (`mateState`): its row says "Not set up here" by that alone.
   const stateOf = useMateStates(containerLevels);
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
-  const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);
-  const restartMate = useRestartMate();
 
   const {
     submitting,
@@ -916,11 +906,9 @@ export function ZeropsProjectsContent({
   const busyKeys = useMemo(
     () =>
       new Set(
-        [enablingCandidateKey, settingUpKey, mateActions.busyKey, restartingCandidateKey].filter(
-          (key) => key !== null,
-        ),
+        [enablingCandidateKey, settingUpKey, mateActions.busyKey].filter((key) => key !== null),
       ),
-    [enablingCandidateKey, settingUpKey, mateActions.busyKey, restartingCandidateKey],
+    [enablingCandidateKey, settingUpKey, mateActions.busyKey],
   );
 
   // The quiet actions: rename an agent, move a project. Each
@@ -1064,7 +1052,6 @@ export function ZeropsProjectsContent({
     action: ZeropsRowAction,
     live: ZeropsAgentActivity | undefined,
     busy: boolean,
-    withVerb = true,
   ): React.ReactNode => {
     const birth = sharedBirths.find((entry) => entry.projectId === candidate.project.id);
     if (birth !== undefined)
@@ -1093,7 +1080,7 @@ export function ZeropsProjectsContent({
         </span>
       );
     const verb = renderLineVerb(candidate, action, busy);
-    return verb === undefined || !withVerb ? (
+    return verb === undefined ? (
       detail
     ) : (
       <>
@@ -1203,29 +1190,6 @@ export function ZeropsProjectsContent({
       case "start": {
         setConnectError(null);
         mateActions.start(candidate);
-        return;
-      }
-      case "restart": {
-        if (activeOrganization === null) return;
-        const serviceId = candidate.service?.id;
-        if (!serviceId) return;
-        setConnectError(null);
-        setRestartingCandidateKey(candidate.key);
-        void readContainerAfter(
-          candidate,
-          restartMate({
-            key: candidate.key,
-            projectId: candidate.project.id,
-            serviceId,
-            status: candidate.service?.status,
-          }),
-        )
-          .catch((cause: unknown) => {
-            setConnectError(zeropsErrorMessage(cause));
-          })
-          .finally(() => {
-            setRestartingCandidateKey(null);
-          });
         return;
       }
       case "remove": {
@@ -1746,16 +1710,14 @@ export function ZeropsProjectsContent({
       ) : undefined;
     const name = rowName(mateFacts, candidate.project.id);
     const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-    // On a project's card and page its line's verb stands on a line of its own (`renderLineVerb`),
-    // unless the line is the wait's own, which holds its press.
-    const verbApart =
-      (layout === "row" || layout === "page-row") &&
-      mateLineHoldsVerb(action) &&
-      renderWaitLine(candidate) === undefined;
-    const line = renderMateLine(candidate, presentation, action, live, busy, !verbApart);
-
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
     if (layout === "row" || layout === "page-row") {
+      const recovery = renderWaitLine(candidate);
+      const row = mateCardOwnWords({
+        closed: input.visibility === "listed" && !connected && live === undefined,
+        action,
+        detail: presentation.detail,
+      });
       return (
         <OverviewCardMate
           candidate={candidate}
@@ -1766,14 +1728,17 @@ export function ZeropsProjectsContent({
           containerActions={
             mateCardHoldsMenu(input.coming)
               ? renderEnvironmentMenu(candidate, true)
-              : verbApart
+              : mateLineHoldsVerb(action) && recovery === undefined
                 ? renderLineVerb(candidate, action, busy)
                 : (startAction ?? removeAction)
           }
           containerLine={
-            (!connected && activityOf(candidate) === undefined) || mateLineHoldsVerb(action)
-              ? line
-              : undefined
+            recovery ??
+            (row === undefined ? undefined : (
+              <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
+                {row}
+              </span>
+            ))
           }
           conversationsRead={conversationsRead(candidate)}
           groupId={groupId}
@@ -1807,7 +1772,7 @@ export function ZeropsProjectsContent({
         busy={busy}
         face={mateFace(candidate)}
         layout={layout}
-        line={line}
+        line={renderMateLine(candidate, presentation, action, live, busy)}
         menu={renderEnvironmentMenu(candidate, true)}
         name={name}
         onSelect={select}

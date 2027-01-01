@@ -1,7 +1,26 @@
+import {
+  mateDeletionOf,
+  mateHandOverOf,
+  mateProjectChangeOf,
+  mateRestartOf,
+  projectMoveOf,
+} from "@t3tools/client-runtime/data";
+import {
+  mateDeletionLine,
+  mateHandOverLine,
+  mateMoveLine,
+  mateProjectChangeLine,
+  mateRestartLine,
+} from "~/components/zerops/SidebarMateRow.logic";
 import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
-import { mateWhose, type MateCardState, type MateFix } from "@t3tools/client-runtime/data/mateCard";
+import {
+  mateCardState,
+  type MateCardRead,
+  type MateCardState,
+  type MateFix,
+} from "@t3tools/client-runtime/data/mateCard";
 import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
-import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
+import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
 
 import { mateOperationPresses } from "~/components/zerops/mateActions/mateMenu.logic";
 import type { ZeropsMenuEntry, ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
@@ -152,55 +171,30 @@ export function matePageOffers<Action extends OfferedAction>(
   };
 }
 
-/**
- * A Mates row: beside its name whether it can work (`mateStateChip`'s `canWork`, in its ranked line's words,
- * else its one word), under it whose it is (`mateWhose`) and its version. `cannotWork` is that
- * same `canWork`'s (`MateChip.cannotWork`) where the row opens: the Overview's Mates door counts it.
- * `line` is what the Mate's menu row says in place of its last message: that state's words where
- * the Mate cannot answer at all (stopped, not answering, signed out, at its limit, its run broken
- * off), else nothing — its Work, a wait on the reader and its work under way are never that line.
- */
+export function settingsMateOperation(
+  operation: Parameters<typeof mateDeletionOf>[0]["operation"],
+  status: Parameters<typeof mateDeletionOf>[0]["status"],
+  name: string,
+  nowMs: number,
+) {
+  const deletion = mateDeletionOf({ operation, status });
+  const project = { hq: { operation } };
+  const operationLine = operation?.failure
+    ? (mateDeletionLine(deletion) ??
+      mateRestartLine(mateRestartOf(project)) ??
+      mateProjectChangeLine(mateProjectChangeOf(operation), nowMs) ??
+      mateHandOverLine(mateHandOverOf(project)) ??
+      mateMoveLine(projectMoveOf(project), name))
+    : undefined;
+  return { deletion, operationLine };
+}
+
 export function settingsMateRowReading(
+  card: MateCardRead | undefined,
   chip: MateChip,
-  visibility: MenuMate["visibility"],
-  owner: Parameters<typeof mateWhose>[0],
-  automated: boolean,
-  facts: {
-    /** Whether it can work; a Mate still being made has only its one chip. */
-    readonly canWork?: typeof chip | undefined;
-    readonly version?: string | undefined;
-    /** The row's title, which a colleague's Mate named as they are called already says whose it is by. */
-    readonly name?: string | undefined;
-  } = {},
-): {
-  readonly opens: boolean;
-  readonly automated: boolean;
-  readonly line: MateListLine | undefined;
-  readonly state: MateListLine;
-  readonly meta: string | undefined;
-  readonly cannotWork: boolean;
-} {
-  // The page refuses only a Mate HQ lists to this viewer; an unjudged one is never closed on a guess.
-  const opens = visibility !== "listed";
-  if (!opens) {
-    const line = { text: "You have no access to it" };
-    return { opens, automated, line, state: line, meta: undefined, cannotWork: false };
-  }
-  const { canWork = chip, version, name } = facts;
-  const state = canWork.row ?? { text: canWork.label };
-  const cannotWork = canWork.cannotWork === true;
-  const meta = [
-    mateWhose(owner, automated, name),
-    version === undefined || version.startsWith("v") ? version : `v${version}`,
-  ].filter((part) => part !== undefined);
-  return {
-    opens,
-    automated,
-    line: cannotWork ? state : undefined,
-    state,
-    meta: meta.length === 0 ? undefined : meta.join(" · "),
-    cannotWork,
-  };
+  offers: Pick<ReturnType<typeof matePageOffers>, "handOver">,
+): MateCardState {
+  return mateCardState(card, chip, offers.handOver?.id === "assign");
 }
 
 /**

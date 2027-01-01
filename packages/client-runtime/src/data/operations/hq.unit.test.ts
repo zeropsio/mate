@@ -13,6 +13,7 @@ import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
+import { mateOutsideHq } from "../projections/mateRestart.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
 import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
@@ -20,6 +21,7 @@ import { linkKeys, operationResult } from "../model.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
+import { mateRestartIntent } from "./mateRestart.ts";
 import { personaTemplatesScope } from "../families/hqPersonaTemplates.ts";
 import {
   hqAppsScope,
@@ -212,6 +214,52 @@ it.effect(
             }).text,
           ).toBe("The start request was accepted.");
       }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/restartEvidence.ts | record?.intent.kind !== "mate-restart", → false,
+it.effect(
+  "OP-RESTARTHQ: A Mate's restart is one HQ operation under the press's id: a lost answer follows that one, and its end says the request was accepted, not that the Mate is back; breaks: a lost answer restarts the Mate twice, or a Mate still down reads as restarted",
+  () =>
+    Effect.gen(function* () {
+      const mate = { projectId: "mate-1", name: "Shop", mate: { face: "sky" } };
+      const store = account({ structure: { apps: [], ungrouped: [mate] } as never });
+      const ids: unknown[] = [];
+      const operations = operationsOf(
+        store,
+        hqDoor(async (url, init) => {
+          expect(new URL(url).pathname).toBe("/api/projects/mate-1/restart");
+          ids.push(JSON.parse(String(init?.body)).id);
+          throw new Error("The answer was lost");
+        }),
+      );
+      const intent = mateRestartIntent({
+        orgId: ORG,
+        projectId: "mate-1",
+        serviceId: "s",
+        outsideHq: mateOutsideHq.derive(readsOfState(store.state()), {
+          orgId: ORG,
+          projectId: "mate-1",
+        }),
+        id: "ours",
+      });
+      yield* afterResends(operations.submit(intent));
+      const operation = {
+        id: "ours",
+        kind: "mate_restart",
+        phase: "restart_requested",
+        at: "now",
+        acceptedAt: "now",
+      };
+      seedHqNavigation(store, ORG, {
+        structure: { apps: [], ungrouped: [{ ...mate, operation }] } as never,
+      });
+      yield* afterResends(operations.retry("r1"));
+      expect(new Set(ids)).toEqual(new Set(["ours"]));
+      expect(
+        recoveryOutcome.derive(readsOfState(store.state()), { requestId: "r1", action: "restart" })
+          .text,
+      ).toBe("The restart request was accepted.");
     }),
 );
 

@@ -10,6 +10,7 @@ import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { hqProjectPeople } from "./hqProjectPeople.ts";
+import { hqNavigation } from "./hqNavigation.ts";
 import { orgMateOwners } from "./mate/index.ts";
 
 // witness: packages/client-runtime/src/data/projections/hqProjectPeople.ts | ownerOf(read, orgId, person?.ownerUserId) → ownerOf(read, orgId, undefined)
@@ -154,6 +155,8 @@ it("PJ-KEYPROJECT: Navigation explains only the current refusal and clears the c
       structure: { apps: [], ungrouped: [{ projectId: "p", name: "p", mate }] },
     });
     const person = registry.get(store.data.project(hqProjectPeople, "org")).p;
+    const placed = registry.get(store.data.project(hqNavigation, "org"));
+    expect(placed.structure?.ungrouped[0]?.mate).toMatchObject(flags);
     return [person?.keyRefused, person?.keyWithoutProject];
   };
   expect(read({ keyRefused: true, keyWithoutProject: true })).toEqual([true, true]);

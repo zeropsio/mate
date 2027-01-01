@@ -70,6 +70,7 @@ import { mayRemoveMate } from "./ZeropsProjectRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { useMateSetUpPress } from "./useMateSetUpPress";
 import { useMateRow } from "~/zerops/useMateRow";
+import { mateStandingAtom } from "~/zerops/mateActivityAtoms";
 import { comingHandOverDestination } from "~/threadRoutes";
 import { comingDeletionStage, type ComingDeletionStage } from "./ZeropsMateComingPage.logic";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -528,6 +529,7 @@ function ExistingMateComingPage({
   );
   const account = useAccountDataOptional();
   const project = useAtomValue(listedProjectAtom(projectId));
+  const standing = useAtomValue(mateStandingAtom(projectId));
   const ownershipAnswered = useAtomValue(hqMateAnsweredAtom(projectId));
   const operations = useAccountOperationsOptional();
   const projectCapabilities = useProjectCapabilities(projectId);
@@ -894,7 +896,6 @@ function ExistingMateComingPage({
             key: candidate.key,
             projectId,
             serviceId: setupService.id,
-            status: setupService.status,
           })
             .catch((error: unknown) =>
               setTrouble({
@@ -1014,7 +1015,8 @@ function ExistingMateComingPage({
           ? {
               kind: "unreachable",
               face: "sleep",
-              headline: NO_CONTAINER_LINE,
+              headline:
+                (standing?.word === "no_computer" ? standing.line : null) ?? NO_CONTAINER_LINE,
               below: setUp.waiting ? null : setUp.press === undefined ? (
                 <Button render={<Link to="/zerops" />} size="md" variant="primary">
                   Go to projects

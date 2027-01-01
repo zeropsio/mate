@@ -10,8 +10,8 @@
  */
 import type { DetailDemand } from "../demand.ts";
 import {
-  PROJECT_SERVICES,
   PROJECTS_SERVICES,
+  projectServicesDemand,
   projectServicesScope,
   projectsServicesPrefix,
   projectsServicesScope,
@@ -108,11 +108,19 @@ export const projectsServices: Projection<
     if (projectIds.length === 0) return [];
     // A set of one is its project's own listing, which a reader of that project alone asks too.
     if (projectIds.length === 1 || setRefused(read, orgId, projectIds))
-      return projectIds.map((ownerId) => ({
-        family: "service",
-        listing: PROJECT_SERVICES,
-        ownerId,
-      }));
-    return [{ family: "service", listing: PROJECTS_SERVICES, ownerId: projectIds.join(",") }];
+      return projectIds.map((projectId) => projectServicesDemand(projectId));
+    const set: DetailDemand = {
+      family: "service",
+      listing: PROJECTS_SERVICES,
+      ownerId: projectIds.join(","),
+    };
+    if (read.coverage(projectsServicesScope(orgId, projectIds)) !== "complete") return [set];
+    // A project the set's read could not list answers by its own listing, the others stay the set's.
+    return [
+      set,
+      ...projectIds
+        .filter((id) => read.covering(projectsServicesPrefix(orgId), id) === null)
+        .map(projectServicesDemand),
+    ];
   },
 };

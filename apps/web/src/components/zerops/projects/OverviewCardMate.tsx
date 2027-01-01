@@ -42,7 +42,7 @@ import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { useMateFaceLine } from "../mateFaceLine";
 import { CardMateSlot } from "./overviewSlots";
 import { MateRow, MateRowTime } from "../system/MateRow";
-import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
+import { cardSecondWords } from "./projectCard.logic";
 import { drawn } from "./flowSteps";
 import type { ProjectMateRowProps } from "../project/ProjectMateRow";
 
@@ -92,12 +92,9 @@ export function OverviewCardMate({
   readonly vault?: ReactElement | undefined;
 }) {
   const projectId = candidate.project.id;
-  const { items: waits, changes: reviews } = useMateNeedsYou(projectId);
+  const { changes: reviews } = useMateNeedsYou(projectId);
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
-  const question =
-    waits.find((wait) => wait.kind === "mate" && wait.sourceKey === activity?.threadId) ??
-    waits.find((wait) => wait.kind === "mate");
   const people = useHqProjectPerson(projectId);
   const orgId = useAccountOrgId();
   const { automated: markedAutomated, mine } = useProjection(
@@ -117,7 +114,7 @@ export function OverviewCardMate({
   const inReview = reviews.length;
   // Its face, its line and its time as its menu row says them (`useMateFaceLine`): the same words
   // in both places. The card says its unsent draft's words itself.
-  const { view, face, known, badge, deleting, askLine, second, time, answered } = useMateFaceLine({
+  const { view, face, known, badge, deleting, askLine, second, time } = useMateFaceLine({
     candidate,
     activity,
     coming,
@@ -127,21 +124,12 @@ export function OverviewCardMate({
     signInAsked,
     draftWords: true,
   });
-  // A Mate still coming up, or that never came, says only that.
-  const reading: CardMateReading =
-    view.coming !== undefined
-      ? { text: undefined, tone: "muted" }
-      : cardMateReading({
-          view,
-          question: question?.kind === "mate" ? question.question : undefined,
-          read: answered,
-          line: cardSecondWords({
-            second,
-            reply: view.reply,
-            askLine,
-            pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
-          }),
-        });
+  const reading = cardSecondWords({
+    second,
+    reply: view.reply,
+    askLine,
+    pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
+  });
   // Its crews' one line (`mateCrewPulse`). It comes with the card, whose first fill waits for HQ's
   // Mates (`useBoardWhileSeen`); where they answer later, or a crew starts, it opens in the row.
   const crewLine = mateCrewPulse(crewLines);

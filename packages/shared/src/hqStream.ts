@@ -1533,7 +1533,16 @@ export const HqMateParts = Schema.Struct({
     ),
   ),
   link: Schema.optionalKey(
-    Schema.Literals(["up", "never", "down", "key_refused", "update", "restart", "needs_update"]),
+    Schema.Literals([
+      "up",
+      "never",
+      "down",
+      "key_refused",
+      "update",
+      "restart",
+      "needs_update",
+      "elsewhere",
+    ]),
   ),
   failedUpdate: Schema.optionalKey(Schema.NonEmptyString),
   /**

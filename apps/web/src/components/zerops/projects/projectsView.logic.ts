@@ -243,7 +243,6 @@ function containerStateOf(kind: ZeropsRowAction["kind"]): ContainerState {
       return "stopped";
     case "enable":
     case "remove":
-    case "restart":
     case "none":
       return "other";
   }

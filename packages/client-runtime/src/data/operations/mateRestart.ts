@@ -2,8 +2,8 @@
  * Restarting a Mate's container, at Zerops: one restart, whose process is the operation's handle:
  * its row in the process family reflects it, and its terminal status ends it. The platform refuses
  * to restart a service that has failed (`serviceStackIsFailed`, measured on three Mates after a
- * platform outage, 2026-10-01), so a failed Mate is brought back by HQ instead (`restartWay`
- * `"hq"`: the account's `start-mate-restart`), which stops it and starts it on the person's token.
+ * platform outage, 2026-10-01). A Mate HQ holds is restarted by HQ (the account's
+ * `start-mate-restart`), which every window sees and which stops and starts a failed one.
  *
  * @module data/operations/mateRestart
  */
@@ -31,30 +31,26 @@ declare module "../model.ts" {
   }
 }
 
-/**
- * How a Mate's container in the status the listing reads for it is brought back: restarted at
- * Zerops, or — failed — by HQ's restart.
- */
-export function restartWay(status: ServiceStatus | undefined): "restart" | "hq" {
-  return status !== undefined && platformTone(status) === "failed" ? "hq" : "restart";
-}
+/** Whether Zerops says the container failed: such a one is stopped and started, not asked again. */
+export const containerFailed = (status: ServiceStatus | undefined): boolean =>
+  status !== undefined && platformTone(status) === "failed";
 
 /**
- * The one intent that brings a Mate's container back, in the way its status asks for
- * (`restartWay`): every restart of a Mate, whichever screen offers it, submits this one. `id` is
- * the press's own, which HQ keeps.
+ * The one intent that restarts a Mate, whichever screen offers it: HQ's restart, under the press's
+ * own `id`. Only a container HQ is known to hold no Mate for (`mateOutsideHq`) is restarted at
+ * Zerops directly.
  */
 export function mateRestartIntent(input: {
   readonly orgId: string;
   readonly projectId: string;
   readonly serviceId: string;
-  readonly status: ServiceStatus | undefined;
+  readonly outsideHq: boolean;
   readonly id: string;
 }): OperationIntent {
-  const { orgId, projectId, serviceId, status, id } = input;
-  return restartWay(status) === "hq"
-    ? { kind: "start-mate-restart", orgId, projectId, id }
-    : { kind: "mate-restart", orgId, projectId, serviceId };
+  const { orgId, projectId, serviceId, outsideHq, id } = input;
+  return outsideHq
+    ? { kind: "mate-restart", orgId, projectId, serviceId }
+    : { kind: "start-mate-restart", orgId, projectId, id };
 }
 
 export const mateRestart: OperationKind<"mate-restart"> = {

@@ -68,12 +68,14 @@ export const recoveryOutcome: Projection<
   keyOf: ({ requestId, action }) => `${requestId}/${action}`,
   equals: sameValue,
   derive: (read, { requestId, action }) => {
-    const receipt = read.operation(requestId)?.receipt;
+    const record = read.operation(requestId);
+    const receipt = record?.receipt;
     return readRecoveryOutcome(
       requestId,
       action,
       read.derived(operationProgress, requestId),
       receipt?.outcome.kind === "pending" ? undefined : receipt?.outcome.evidence,
+      record?.intent.kind !== "mate-restart",
     );
   },
 };

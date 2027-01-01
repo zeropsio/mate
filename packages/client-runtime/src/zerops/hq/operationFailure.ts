@@ -266,10 +266,11 @@ const HQ_STOPPED = new Map<string, string>([
 ]);
 
 /**
- * A stop or start that met a service of the project on its way elsewhere, by kind and HQ's code:
- * `busy` wrote nothing, `busy_partway` had begun.
+ * A computer's verb that met it in another state, by kind and HQ's code: `busy` wrote nothing,
+ * `busy_partway` had begun, and a restart found it `stopped`.
  */
 const BUSY: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  ["mate_restart", new Map([["stopped", "Not restarted. It is stopped. Start it."]])],
   [
     "mate_stop",
     new Map([

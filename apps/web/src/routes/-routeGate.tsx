@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { MateVoiceContext, useStandingVoice } from "../zerops/mateVoiceContext";
 import { Button } from "../components/ui/button";
 import type { RecoveryNotice } from "@t3tools/client-runtime/data";
+import { ContainerPress } from "../components/zerops/ContainerPress";
 import { MateConnectionState } from "../components/zerops/ZeropsMateEmptyState";
 import { PortalGate } from "../components/ui/portal-gate";
 import { useAccountDataOptional } from "../zerops/accountData";
@@ -194,9 +195,12 @@ function RouteGateActions({
   return (
     <>
       {containerAction === null || press === undefined ? null : (
-        <Button disabled={recovery.busy} onClick={press} size="sm" variant="secondary">
-          {mateRecoveryActionLabel(containerAction, recovery.busy)}
-        </Button>
+        <ContainerPress
+          busy={recovery.busy}
+          held={presses?.held}
+          label={mateRecoveryActionLabel(containerAction, recovery.busy)}
+          onPress={press}
+        />
       )}
       {askAgain === null || retry === undefined ? null : (
         // The account's sources asked again now — HQ's among them, as the menu's *Try again*.

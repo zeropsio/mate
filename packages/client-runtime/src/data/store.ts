@@ -273,8 +273,8 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
 }
 
 /**
- * The complete set scope under `<prefix>|<owner>`'s prefix whose owners name the owner; of
- * several, one demanded now before one let go, which nothing keeps current, then the first by
+ * The complete set scope under `<prefix>|<owner>`'s prefix whose owners name the owner and
+ * whose read listed it; of several, one demanded now before one let go, which nothing keeps current, then the first by
  * key, so every reader reads the same one.
  */
 function coveringScope(state: AccountState, key: string): ScopeKey | null {
@@ -286,6 +286,7 @@ function coveringScope(state: AccountState, key: string): ScopeKey | null {
   for (const [scope, membership] of state.memberships) {
     if (membership.coverage !== "complete" || !scope.startsWith(prefix)) continue;
     if (!scope.slice(prefix.length).split(",").includes(owner)) continue;
+    if (membership.unanswered?.has(owner)) continue;
     if (found === null || (demanded(scope) === demanded(found) ? scope < found : demanded(scope)))
       found = scope;
   }

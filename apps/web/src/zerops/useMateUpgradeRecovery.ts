@@ -5,19 +5,20 @@
  * reconnects, a healthy old one is not success. The container store does the reading; this hook
  * only says where the verb stands.
  *
- * The restart is the one every other screen submits (`mateRestartIntent`): restarted at Zerops as it
- * is, or, failed, brought back by HQ, since Zerops refuses to restart a failed container.
+ * The restart is the one every other screen submits (`mateRestartIntent`).
  *
  * This door uses the verified platform inventory, so it also works before a Mate connection.
  */
 import {
+  mateOutsideHq,
   mateRestartIntent,
   mateUpgradeRecovery,
   type MateUpgradeRecovery,
 } from "@t3tools/client-runtime/data";
 import { matePage, type MatePageFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { RegistryContext } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { normalizeOrigin } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { randomUUID } from "~/lib/utils";
@@ -55,6 +56,7 @@ export function useMateUpgradeRecovery(
 ): UpgradeRecovery | null {
   const operations = useAccountOperations();
   const { orgId, data } = useAccountData();
+  const registry = useContext(RegistryContext);
   const inventory = useInventoryRead();
   const candidates = useInventoryCandidates();
   const [state, setState] = useState<UpgradeRecovery["state"]>("idle");
@@ -140,7 +142,9 @@ export function useMateUpgradeRecovery(
         orgId,
         projectId: candidate.project.id,
         serviceId: candidate.service.id,
-        status: candidate.service.status,
+        outsideHq: registry.get(
+          data.project(mateOutsideHq, { orgId, projectId: candidate.project.id }),
+        ),
         id,
       });
       // The container's initAt is read before the verb: the restart is over once it moves.

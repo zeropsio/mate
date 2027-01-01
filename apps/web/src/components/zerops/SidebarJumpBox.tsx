@@ -131,7 +131,7 @@ export function SidebarJumpBox({
           (mate.connected && mate.environmentId !== undefined
             ? activity.ofEnvironment(EnvironmentId.make(mate.environmentId))
             : undefined),
-        (ask) => faceOf(ask).view.face,
+        faceOf,
       ),
     }),
     [activity, changes, drawn, faceOf],

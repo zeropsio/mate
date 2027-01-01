@@ -519,7 +519,7 @@ export function observeAccount(options: {
         store: options.store,
         orgId,
         demandDetail: observation.demandDetail,
-        askAgain: (demand) => hq?.askAgain(demand),
+        revalidate: link.revalidate,
       });
       stopPlaced = () => {
         stopComputers();

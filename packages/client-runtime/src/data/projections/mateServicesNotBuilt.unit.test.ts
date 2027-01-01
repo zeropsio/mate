@@ -16,14 +16,16 @@ const failed = (name: string, code: string) => ({
   code,
 });
 
-const servicesOf = (listed: Readonly<Record<string, ServiceStatus>>, deployed: string[]) =>
-  Object.entries(listed).map(([name, status]) => ({
+const servicesOf = (listed: Readonly<Record<string, ServiceStatus>>, deployed: string[]) => [
+  { id: "m-zcp", projectId: "m", name: "zcp", base: "zcp@1" },
+  ...Object.entries(listed).map(([name, status]) => ({
     id: `m-${name}`,
     projectId: "m",
     name,
     status,
     activeAppVersion: deployed.includes(name) ? { id: `v-${name}`, status: "ACTIVE" } : null,
-  }));
+  })),
+];
 
 // witness: packages/client-runtime/src/zerops/serviceNotBuilt.ts | id === serviceId && activeAppVersion == null && serviceStatusIn(status, NEVER_RAN) → id === serviceId && serviceStatusIn(status, NEVER_RAN)
 it("PJ-NOTBUILT: A Mate's mark names the services of its project HQ says did not build that Zerops still lists as never run, and nothing before that list is read, while HQ names none, or to a reader who may not open the Mate; breaks: the red mark stays at a Mate whose worker was built or deleted since, or shows before anything is known", () => {

@@ -196,6 +196,8 @@ function mateOf(
     ...(open === undefined ? {} : { open }),
     ...(mate.stage === undefined ? {} : { stage: mate.stage }),
     ...(mate.serviceAsks === undefined ? {} : { serviceAsks: mate.serviceAsks }),
+    ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
+    ...(mate.keyWithoutProject === true ? { keyWithoutProject: true as const } : {}),
     ...(mate.answersServices === true ? { answersServices: true as const } : {}),
     ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),
     ...(mate.elsewhereSince === undefined ? {} : { elsewhereSince: mate.elsewhereSince }),

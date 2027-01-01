@@ -22,23 +22,17 @@ const mate = (fields: Partial<MateCardFacts>): MateCardFacts => ({
 
 const cardOf = (fields: Partial<MateCardFacts>) => mateCardsOf([mate(fields)]).cards[0]!;
 
-// Recorded words of `mateStateChip`'s `canWork` for a Mate whose run broke off, and for a calm
-// Mate with no agent signed in.
 const WORK_STOPPED: MateChip = {
   label: "Work stopped",
   kind: "work-stopped",
   tone: "danger",
-  needsAttention: true,
   cannotWork: true,
-  row: { text: "Work stopped" },
 };
 const NO_AGENT: MateChip = {
   label: "Needs sign-in",
   kind: "sign-in",
   tone: "warning",
-  needsAttention: true,
   cannotWork: true,
-  row: { text: "Needs sign-in" },
 };
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" ? card.reach.operate : elsewhere !== undefined ? false : card.reach.work; → verb === "signIn" ? card.reach.operate : elsewhere !== undefined ? false : true;
@@ -72,10 +66,7 @@ it("PJ318: Sign in is offered only to a Mate's operator; another reader is told 
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" || verb === "replaceOwnKey" → verb === "signIn"
 it("PJ-OWNKEYWHO: A Mate's own refused key names its operator to whoever cannot replace it, and where it is replaced to the operator; breaks: a colleague is sent to a setting they can only read", () => {
-  const refused = mateStateChip({
-    ...calm,
-    failedRun: { errorLine: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, false) },
-  }).canWork;
+  const refused = failed(openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, false));
   const who = (operate: boolean) =>
     mateCardState(cardOf({ reach: { work: true, operate } }), refused).fix?.who;
   expect([who(false), who(true)]).toEqual([
@@ -108,60 +99,34 @@ it("PJ321: A Mate's card carries what its project cost only where billing answer
   expect(cardOf({ costCents: 4462 }).costCents).toBe(4462);
 });
 
-type ChipFacts = Parameters<typeof mateStateChip>[0];
-const calm: ChipFacts = {
-  name: "Dax",
-  operation: undefined,
-  stop: undefined,
-  running: true,
-  signIn: { kind: "signed-in", viewerCanRun: true, signedInAgents: [], keyAgents: [] },
-  working: false,
-  needsInput: false,
-};
-const verbOf = (facts: Partial<ChipFacts>) =>
-  mateCardState(cardOf({}), mateStateChip({ ...calm, ...facts }).canWork).fix?.verb;
+function failed(errorLine: string) {
+  return mateStateChip(
+    {
+      word: "work_stopped",
+      label: "Work stopped",
+      line: null,
+      tone: "danger",
+      turn: "owner",
+      failedRun: { errorLine },
+      beside: {},
+    },
+    "Mate",
+  );
+}
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | "out-of-credit": "topUp", → "out-of-credit": "restart",
-it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Replace API key for work stopped on a refused key, the organization's or its own, Restart for other stopped work, a failed update, a failed restart or no answer, Set up Mate for one with no computer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
-  const table: ReadonlyArray<readonly [Partial<ChipFacts>, string | undefined]> = [
-    [{ stop: "stopped" }, "start"],
+it("PJ375: A card offers the repair for the failed run and only offers a hand-over where the menu does.", () => {
+  const key = OPENCODE_KEY_PROVIDERS[0]!;
+  const card = cardOf({});
+  const refused = { label: "Stopped", tone: "neutral", kind: "zerops-key-refused" } as const;
+  expect(
     [
-      {
-        signIn: {
-          kind: "needs-sign-in",
-          need: "sign-in-again",
-          canSignIn: true,
-          waitsOnViewer: true,
-        },
-      },
-      "signIn",
-    ],
-    [{ signIn: { kind: "unknown", signedInAgents: [], keyAgents: [] } }, "signIn"],
-    [{ failedRun: { errorLine: "Payment Required: You have exhausted your budget." } }, "topUp"],
-    [
-      {
-        failedRun: {
-          errorLine: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true),
-        },
-      },
-      "replaceKey",
-    ],
-    [
-      { failedRun: { errorLine: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, false) } },
-      "replaceOwnKey",
-    ],
-    [{ failedRun: { errorLine: "Something broke" } }, "restart"],
-    [{ updateFailed: true }, "restart"],
-    [{ connection: "not-answering" }, "restart"],
-    [{ noContainer: true, connection: "not-answering" }, "setUp"],
-    [{ noContainer: true, stop: "stopped" }, "setUp"],
-    [{ operation: { kind: "restart-failed", text: "Restart failed" } }, "restart"],
-    [{ operation: { kind: "move-stopped", text: "The move stopped" } }, undefined],
-    [{ operation: { kind: "deletion-failed", text: "Delete failed" } }, undefined],
-    [{ paused: true }, undefined],
-    [{ keyRefused: true, updateFailed: true }, undefined],
-    [{ stop: "starting" }, undefined],
-    [{}, undefined],
-  ];
-  expect(table.map(([facts]) => verbOf(facts))).toEqual(table.map(([, verb]) => verb));
+      failed("Payment Required: You have exhausted your budget."),
+      failed(openCodeKeyRefusedWords(key, true)),
+      failed(openCodeKeyRefusedWords(key, false)),
+      failed("Something broke"),
+      refused,
+    ].map((chip) => mateCardState(card, chip).fix?.verb),
+  ).toEqual(["topUp", "replaceKey", "replaceOwnKey", "restart", undefined]);
+  expect(mateCardState(card, refused, true).fix?.verb).toBe("handOver");
 });

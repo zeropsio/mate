@@ -234,7 +234,6 @@ const CONTAINER_NEEDS_PERSON: ReadonlySet<ZeropsRowAction["kind"]> = new Set([
   "enable",
   "retry-probe",
   "start",
-  "restart",
 ]);
 
 export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {

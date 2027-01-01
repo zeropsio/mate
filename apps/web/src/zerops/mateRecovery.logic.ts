@@ -1,11 +1,15 @@
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
+
+import { ContainerPress } from "~/components/zerops/ContainerPress";
 
 import type { WebMateVoice } from "./mateNoticeVoice";
 
-/** The container verbs a surface may press, each the press itself. */
-export type MatePresses = Partial<Record<"start" | "restart", () => void>>;
+/** The container verbs a surface may press, each the press itself; `held`: why none can be now. */
+export type MatePresses = Partial<Record<"start" | "restart", () => void>> & {
+  readonly held?: string;
+};
 
 /**
  * Stage and retained conversation use the same verb for a container recovery press: it starts or
@@ -57,6 +61,17 @@ export function mateAwayLine(input: {
   const words = (voice.headline ?? voice.text).replace(/(?<!\.)\.$/u, "");
   const { container, askAgain } = voiceVerbs(voice.actions);
   const press = container === null ? undefined : input.presses?.[container];
+  const held = input.presses?.held;
+  if (container !== null && press !== undefined && held !== undefined)
+    return {
+      words,
+      press: null,
+      control: createElement(ContainerPress, {
+        label: mateRecoveryActionLabel(container),
+        held,
+        onPress: press,
+      }),
+    };
   if (container !== null && press !== undefined)
     return {
       words,

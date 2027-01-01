@@ -1,5 +1,5 @@
 import { agoWords } from "@t3tools/shared/timeWords";
-import { PowerIcon, WifiOffIcon } from "lucide-react";
+import { PowerIcon, WifiOffIcon, TriangleAlertIcon, ArrowUpCircleIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -7,7 +7,12 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { mateOffWords, type MateRowOff } from "./SidebarMateRow.logic";
 
-const OFF_ICON = { stopped: PowerIcon, "not-answering": WifiOffIcon } as const;
+const OFF_ICON = {
+  stopped: PowerIcon,
+  "not-answering": WifiOffIcon,
+  "computer-failed": TriangleAlertIcon,
+  "needs-update": ArrowUpCircleIcon,
+} as const;
 
 /**
  * That a Mate is off, at its row's end where its time stands. Its last message stays on its line, so

@@ -1,3 +1,4 @@
+import { Atom } from "effect/reactivity";
 import { useSyncExternalStore } from "react";
 
 /** Minute-quantized clock ("YYYY-MM-DDTHH:MM"). One module-level timer feeds
@@ -68,3 +69,9 @@ const still = () => () => {};
 export function useNowMinute(active = true): string {
   return useSyncExternalStore(active ? subscribe : still, getSnapshot, getSnapshot);
 }
+
+export const minuteMsAtom = Atom.make((get) => {
+  const read = () => Date.parse(`${getSnapshot()}:00Z`);
+  get.addFinalizer(subscribe(() => get.setSelf(read())));
+  return read();
+});

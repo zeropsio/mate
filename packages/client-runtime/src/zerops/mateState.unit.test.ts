@@ -249,6 +249,61 @@ it("ZV159: Start, Stop and Restart are offered only to a viewer who may operate 
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (project.hq === undefined) return undefined; → return undefined;
+it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is away, keeps its Start, Restart and Stop drawn and held, the outage with its reason, and a finished one or a project outside HQ holds none; breaks: a second window restarts a Mate mid-restart, or the verbs vanish while HQ is down", () => {
+  const at = "2026-12-31T10:00:00Z";
+  const failure = { step: "restart", code: "stopped", at, origin: "hq" };
+  const under = (kind: string, more: object = {}): ZeropsCandidate => ({
+    ...RUNNING,
+    project: {
+      ...RUNNING.project,
+      hq: {
+        ...RUNNING.project.hq!,
+        operation: { id: "o", kind, phase: "running", at, acceptedAt: at, ...more },
+      },
+    },
+  });
+  const kinds = ["mate_restart", "mate_stop", "mate_start", "mate_rename"];
+  for (const kind of kinds) {
+    const state = mateState(facts({ candidate: under(kind), hqAway: "HQ is away." }));
+    expect([kind, state.held, state.verbs.restart, state.verbs.stop]).toEqual([
+      kind,
+      {},
+      true,
+      true,
+    ]);
+    expect(mateState(facts({ candidate: under(kind, { failure }) })).held).toBeUndefined();
+  }
+  // Zerops reads the computer down in the middle of HQ's own restart or stop.
+  for (const [kind, status] of [
+    ["mate_restart", "RESTARTING"],
+    ["mate_restart", "STOPPED"],
+    ["mate_stop", "STOPPING"],
+  ] as const) {
+    const candidate = { ...under(kind), service: { ...RUNNING.service!, status } };
+    const down = facts({ candidate, taken: [], level: { level: "restarting", overdue: false } });
+    expect([kind, status, mateState(down)]).toMatchObject([
+      kind,
+      status,
+      { held: {}, verbs: { start: false, restart: true, stop: true } },
+    ]);
+  }
+  const stopped = { ...under("mate_stop"), service: { ...RUNNING.service!, status: "STOPPED" } };
+  expect(mateState(facts({ candidate: stopped as ZeropsCandidate, taken: [] }))).toMatchObject({
+    held: {},
+    verbs: { restart: false, stop: false },
+  });
+  expect(mateState(facts({ hqAway: "HQ is away." }))).toMatchObject({
+    held: { why: "HQ is away." },
+    verbs: { restart: true, stop: true },
+  });
+  expect(mateState(facts({ hqAway: null })).held).toBeUndefined();
+  const { hq: _placed, ...outside } = RUNNING.project;
+  expect(
+    mateState(facts({ candidate: { ...RUNNING, project: outside }, hqAway: "HQ is away." })).held,
+  ).toBeUndefined();
+});
+
 /** A stopped project HQ places nowhere, with no Mate container: Zerops' alone. */
 const { hq: _noPlacement, ...PLAIN_PROJECT } = RUNNING.project;
 const STOPPED_PLAIN: ZeropsCandidate = {
@@ -430,4 +485,35 @@ it("ZV-MOVEDVERBS: A Mate another organization has offers Delete alone, to the o
       ([verb, offers]) => (offers === true ? [verb] : []),
     );
   expect([offered(true), offered(false)]).toEqual([["delete"], []]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | !mate.keyWithoutProject → true
+it("ZV-KEYSTOP: If Zerops refused the key, an Owner can hand the stopped Mate over before starting it.", () => {
+  const candidate: ZeropsCandidate = {
+    ...RUNNING,
+    group: "unavailable",
+    project: { ...RUNNING.project, hq: { ...RUNNING.project.hq!, mate: { keyRefused: true } } },
+    service: { ...RUNNING.service!, status: "STOPPED" },
+  };
+  expect(mateState(facts({ candidate })).verbs).toMatchObject({ start: false, assign: true });
+  const hq = {
+    ...candidate.project.hq!,
+    mate: { keyRefused: true, keyWithoutProject: true },
+  } as const;
+  const outside = { ...candidate, project: { ...candidate.project, hq } };
+  expect(mateState(facts({ candidate: outside })).verbs.start).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | && !mate.automated) return null → ) return null
+it("MN-AUTOSTART: A stopped automated Mate whose key was refused can start, since nobody hands it over", () => {
+  const stopped = (automated: boolean): ZeropsCandidate => ({
+    ...RUNNING,
+    project: {
+      ...RUNNING.project,
+      status: "STOPPED",
+      hq: { ...RUNNING.project.hq!, mate: { keyRefused: true, automated } },
+    },
+  });
+  expect(mateStartOwner(stopped(true))).toBe("hq");
+  expect(mateStartOwner(stopped(false))).toBe(null);
 });

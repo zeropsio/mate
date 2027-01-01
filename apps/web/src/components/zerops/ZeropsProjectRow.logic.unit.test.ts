@@ -1,5 +1,8 @@
 import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
-import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
+import {
+  deriveZeropsCandidates,
+  mateHasNoContainer,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -19,6 +22,7 @@ import {
   plainSetUpCandidates,
   deriveZeropsRowPresentation,
   mateCardHoldsMenu,
+  mateCardOwnWords,
   mateLineHoldsVerb,
   mateRowCan,
   setUpMateEffect,
@@ -32,7 +36,6 @@ const every: ZeropsRowInput["can"] = {
   enable: true,
   setUpMate: true,
   start: true,
-  restart: true,
   remove: true,
 };
 
@@ -220,7 +223,7 @@ it("MN21: A Mate whose container has Zerops Mate off offers Enable on its line, 
   expect(deriveZeropsRowAction({ ...mateOff(running), visibility: "listed" }).kind).toBe("none");
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.deleting) return { kind: "no-container" };
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (word === "no_computer") → if (false)
 it("MN22: A Mate whose project holds no container says so on its menu row in the words its card says, over anything asked of it before; breaks: its menu row reads Nothing asked yet beside a card that says it has no container (whole check, 2026-11-22)", () => {
   const containerless: ZeropsRowCandidate = {
     key: "Z_RYE",
@@ -237,7 +240,11 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
       view: { state: "idle", reply: undefined, slot: { kind: "age" } },
       askLine,
       outsideHq: false,
-      noContainer: mateHasNoContainer(containerless),
+      standing: {
+        word: "no_computer",
+        label: "No computer",
+        line: "This Mate has no computer.",
+      },
       mine: true,
       change: undefined,
     });
@@ -250,8 +257,8 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
   expect(mateHasNoContainer({ group: "unavailable" })).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (moveLine !== undefined && !moveEnded) return moveLine; → if (moveLine !== undefined) return moveLine;
-it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest; breaks: a colleague's old rename replaces \"needs your answer\" on the row and card indefinitely", () => {
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (move?.kind === "moving" || move?.kind === "move-stopped") → if (move !== undefined)
+it("MN27: A move HQ still runs outranks its Mate's own line, and the preview returns when the move ends; breaks: a colleague's old rename replaces \"needs your answer\" on the row and card indefinitely", () => {
   const line = (state: "idle" | "needs", kind: "going" | "renamed-since") => {
     const view = { state, reply: undefined, slot: { kind: "age" } } as const;
     const standing =
@@ -263,7 +270,6 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
       askLine: { kind: "ask", text: "Fix the oven" },
       move: { standing, name: "Shop - web" },
       outsideHq: false,
-      noContainer: false,
       mine: true,
       asks: true,
       change: undefined,
@@ -271,7 +277,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   };
   expect(line("needs", "going").kind).toBe("moving");
   expect(line("needs", "renamed-since")).toEqual({ kind: "ask" });
-  expect(line("idle", "renamed-since").kind).toBe("moved");
+  expect(line("idle", "renamed-since").kind).toBe("ask");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}
@@ -470,15 +476,18 @@ it("MN30: After HQ refuses a move because the placement changed, a press waits u
     expect({ state, waits: moveAwaitsPlacement(from, now) }).toEqual({ state, waits });
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | mateRestartLine(input.restart) ?? → undefined ??
-it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card on every device, over the Mate's own line, and one that failed is said only at rest; breaks: a second device shows the failed Mate as if nothing restarts it, or an old failed restart hides what the Mate asks", () => {
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (word === "restarting") → if (false)
+it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card on every device, over the Mate's own line, and its preview returns after a failure; breaks: a second device shows the failed Mate as if nothing restarts it, or an old failed restart hides what the Mate asks", () => {
   const line = (state: "idle" | "needs", restart: Parameters<typeof mateLineOf>[0]["restart"]) =>
     mateLineOf({
       view: { state, reply: undefined, slot: { kind: "age" } },
       askLine: { kind: "ask", text: "Fix the oven" },
       restart,
+      standing:
+        restart?.kind === "going" || restart?.kind === "waiting"
+          ? { word: "restarting", label: "Restarting…", line: null }
+          : { word: "free", label: "Running", line: null },
       outsideHq: false,
-      noContainer: false,
       mine: true,
       asks: true,
       change: undefined,
@@ -508,7 +517,7 @@ it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card o
       "restarting",
     ],
     ["failed, the Mate asks", "needs", failed, "ask"],
-    ["failed, at rest", "idle", failed, "restart-failed"],
+    ["failed, at rest", "idle", failed, "ask"],
     ["none", "idle", { kind: "none" }, "ask"],
   ] as const;
   for (const [standing, state, restart, kind] of cases)
@@ -541,6 +550,27 @@ it("MN42: A Mate's row offers Set up Mate exactly where HQ offers it, whatever i
     });
     expect({ group, offered, kind: said.kind }).toEqual({ group, offered, kind });
   }
+});
+
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | (candidate.missingContainer === true || candidate.unasked === true) && → candidate.unasked === true &&
+it("MN-SETUPOWNLIST: A Mate whose project lists no container offers Set up Mate though HQ offers nothing itself, and none while that list is unread; breaks: a Mate whose computer was deleted has no way back, or a second computer is offered beside one not seen yet", () => {
+  const project = {
+    ...running.project,
+    hq: { appId: null, appName: null, kind: "mate", mate: { face: "" } },
+  } as const;
+  const kind = (services: [] | null, setUpMate = true) => {
+    const candidate = deriveZeropsCandidates(project, services, new Map())[0]!;
+    return deriveZeropsRowAction({
+      candidate,
+      power: stateOf(candidate).power,
+      health: undefined,
+      nowMs: 0,
+      can: { ...every, start: false, setUpMate },
+    }).kind;
+  };
+  expect(kind([])).toBe("set-up-mate");
+  expect(kind([], false)).toBe("none");
+  expect(kind(null)).toBe("none");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return plainSetUpOffered(input, role) && → return
@@ -739,46 +769,50 @@ it("MN50: Every project of an application HQ offers Set up Mate on has its own S
   ]);
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.stop === undefined && input.away === undefined) return { kind: "no-container" };
-it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card over the restart, stop or absence its deleted computer left; breaks: a Mate whose zcp service was deleted reads Restarting on its row (Karel 12-21)", () => {
-  const line = (left: Partial<Parameters<typeof mateLineOf>[0]>) =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "age" } },
-      askLine: { kind: "ask", text: "Fix the oven" },
-      outsideHq: false,
-      noContainer: true,
-      mine: true,
-      change: undefined,
-      ...left,
-    }).kind;
-  expect([line({ away: "restarting" }), line({ stop: "stopped" }), line({})]).toEqual([
-    "no-container",
-    "no-container",
-    "no-container",
-  ]);
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | standing.line ?? standing.label }; → standing.label };
+it("MN-NOCOMPUTER: A deleted computer has the same explanation on the menu and the overview", () => {
+  const line = "Its computer was deleted in Zerops.";
+  const second = mateLineOf({
+    view: { state: "idle", reply: undefined, slot: { kind: "age" } },
+    askLine: undefined,
+    outsideHq: false,
+    standing: { word: "no_computer", label: "No computer", line },
+    mine: true,
+  });
+  expect(second).toEqual({ kind: "no-container", text: line });
+  expect(
+    cardSecondWords({ second, reply: undefined, askLine: undefined, pausedUntil: String }).text,
+  ).toBe(line);
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.keyRefused === true && input.stop === undefined) → if (input.keyRefused === true && input.away === undefined)
-it("MN-ZEROPSKEYREFUSED: A Mate whose key Zerops refused says so on its menu row and its card, over the absence it causes, and nothing of it while stopped; breaks: the row says Needs sign-in or Restarting while its page says Zerops refused its key", () => {
-  const line = (left: Partial<Parameters<typeof mateLineOf>[0]>) =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "age" } },
-      askLine: { kind: "ask", text: "Fix the oven" },
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      change: undefined,
-      keyRefused: true,
-      ...left,
-    }).kind;
-  expect([line({}), line({ away: "restarting" }), line({ stop: "stopped" })]).toEqual([
-    "zerops-key-refused",
-    "zerops-key-refused",
-    "ask",
-  ]);
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | input.action.kind !== "set-up-mate" → true
+it("MN-CARDSTANDS: A card that offers Set up Mate leaves the missing computer to the Mate's standing, and keeps its own words for a closed Mate and one not turned on; breaks: the menu says the Mate has no computer yet and its card says it has none", () => {
+  const words = (kind: "set-up-mate" | "enable" | "retry-probe" | "none", closed = false) =>
+    mateCardOwnWords({
+      closed,
+      action: { kind } as ReturnType<typeof deriveZeropsRowAction>,
+      detail: "Own words",
+    });
+  expect(words("set-up-mate")).toBeUndefined();
+  expect(words("none")).toBeUndefined();
+  expect(words("enable")).toBe("Own words");
+  expect(words("retry-probe")).toBe("Own words");
+  expect(words("set-up-mate", true)).toBe("Own words");
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (word === "key_refused") → if (false)
+it("MN-ZEROPSKEYREFUSED: A refused key explains why the Mate cannot connect on the row and its card", () => {
+  const second = mateLineOf({
+    view: { state: "idle", reply: undefined, slot: { kind: "age" } },
+    askLine: undefined,
+    outsideHq: false,
+    standing: { word: "key_refused", label: "Can't connect", line: null },
+    mine: true,
+  });
+  expect(second.kind).toBe("zerops-key-refused");
   expect(
     cardSecondWords({
-      second: { kind: "zerops-key-refused" },
+      second,
       reply: undefined,
       askLine: undefined,
       pausedUntil: (at) => at,

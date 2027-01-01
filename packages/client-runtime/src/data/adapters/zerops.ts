@@ -246,6 +246,12 @@ const FOLLOW_BEFORE_READ_MS = 500;
 /** How long what a read ahead answered still is the first read of the listing taking it over. */
 const AHEAD_ANSWERS_MS = 5_000;
 
+/** What a set's reads listed, and the owners whose own read did not list theirs whole. */
+interface SetAnswer {
+  readonly items: ReadonlyArray<unknown>;
+  readonly unanswered: ReadonlySet<string>;
+}
+
 /** Each row its family decodes; a damaged row is refused alone, its neighbours admitted. */
 function rowsOf(family: Family, raw: ReadonlyArray<unknown>): ReadonlyArray<Row> {
   const spec = familySpec(family);
@@ -293,6 +299,10 @@ const partialAnswer = (
   rows: ReadonlyArray<Row>,
   totalHits: number | undefined,
 ): boolean => rows.length < items.length || (totalHits !== undefined && totalHits > items.length);
+
+/** Whether a listing's answer is as full as its page can be. */
+const cutAtLimit = (items: ReadonlyArray<unknown>, limit: number | undefined): boolean =>
+  limit !== undefined && items.length >= limit;
 
 export function zeropsNavigationLink(options: {
   readonly orgId: string;
@@ -1394,25 +1404,36 @@ export function zeropsNavigationLink(options: {
             : Effect.void;
         });
 
-      /** Several owners' listing: each owner's own plain read, one refused or gone lists nothing. */
+      /**
+       * Several owners' listing: each owner's own plain read. One refused, gone, unreadable or cut
+       * at its limit leaves that owner unanswered, never listed as having nothing.
+       */
       const readSet = (scope: ScopeKey, one: string) =>
         Effect.gen(function* () {
-          const listing = scopeListing(`zerops:${orgId}:${one}:`).detail?.zerops;
+          const { spec, detail } = scopeListing(`zerops:${orgId}:${one}:`);
+          const listing = detail?.zerops;
           const answers = yield* Effect.forEach(
             ownerOf(scope).split(","),
             (ownerId) =>
               Effect.map(
                 link.get(listing?.path?.({ orgId, ownerId }) ?? ""),
-                ({ status, body }) => ({
-                  status,
-                  items: status === 200 ? listing?.items?.(body, { orgId, ownerId }) : [],
-                }),
+                ({ status, body }) => {
+                  const items =
+                    (status === 200 ? listing?.items?.(body, { orgId, ownerId }) : undefined) ??
+                    null;
+                  const whole =
+                    items !== null &&
+                    !cutAtLimit(items, listing?.limit) &&
+                    rowsOf(spec.family, items).length === items.length;
+                  return { status, ownerId, items: items ?? [], whole };
+                },
               ),
             { concurrency: SET_READS_AT_ONCE },
           );
-          const body = answers.some(({ items }) => items === undefined)
-            ? undefined
-            : answers.flatMap(({ items }) => items ?? []);
+          const body: SetAnswer = {
+            items: answers.flatMap(({ items }) => items),
+            unanswered: new Set(answers.flatMap(({ ownerId, whole }) => (whole ? [] : [ownerId]))),
+          };
           return { status: answers.every(({ status }) => status === 403) ? 403 : 200, body };
         });
       /**
@@ -1679,23 +1700,36 @@ export function zeropsNavigationLink(options: {
               readAt: answeredAt,
             });
           }
-          const items =
-            detail?.setOf === undefined
-              ? detail?.zerops.items?.(answer.body, owner)
-              : (answer.body as ReadonlyArray<unknown> | undefined);
+          const set = detail?.setOf === undefined ? undefined : (answer.body as SetAnswer);
+          const items = set?.items ?? detail?.zerops.items?.(answer.body, owner);
           if (items === undefined) return yield* malformed;
           const rows = rowsOf(spec.family, items);
+          const unanswered = set !== undefined && set.unanswered.size > 0 ? set.unanswered : null;
+          const { ownerIndex } = detail ?? {};
+          // What an unanswered owner had stays listed: this read says nothing of it.
+          const kept =
+            unanswered === null || ownerIndex === undefined
+              ? []
+              : [...unanswered].flatMap((id) => [
+                  ...readsOfState(store.state()).index(ownerIndex, id),
+                ]);
           yield* carryOut(
             store.dispatch({
               kind: "baseline-commit",
               scope,
               generation,
               via: "zerops-read",
-              members: membersOf(items),
+              members: [...new Set([...membersOf(items), ...kept])],
               rows,
-              partial: partialAnswer(items, rows, undefined),
+              ...(unanswered === null ? {} : { unanswered }),
+              // A set says of each owner alone whether its answer is whole.
+              partial:
+                set === undefined &&
+                (partialAnswer(items, rows, undefined) || cutAtLimit(items, detail?.zerops.limit)),
             }),
           );
+          // An unanswered owner's own listing, held already, is asked now (`listedInSet`).
+          if (unanswered !== null) wake();
           const next = followedNext(scope, ownerId, yield* Clock.currentTimeMillis);
           if (next === "overdue")
             return yield* signal(scope, {
@@ -1734,7 +1768,7 @@ export function zeropsNavigationLink(options: {
       /**
        * Whether a listing never read has its members in a larger set demanded now: its readers
        * take that set's answer (`covering`), so it asks nothing. A set refused, or answered in
-       * part, speaks for no owner, and one let go wakes this again.
+       * part, speaks for no owner, nor for one its read could not list; one let go wakes this again.
        */
       const listedInSet = (scope: ScopeKey, demanded: ReadonlySet<ScopeKey>) => {
         const coverageOf = (of: ScopeKey) =>
@@ -1744,7 +1778,8 @@ export function zeropsNavigationLink(options: {
           if (
             listsAllOf(set, scope) &&
             streamOf(store.state(), set).phase !== "refused" &&
-            coverageOf(set) !== "partial"
+            coverageOf(set) !== "partial" &&
+            store.state().memberships.get(set)?.unanswered?.has(ownerOf(scope)) !== true
           )
             return true;
         return false;

@@ -24,6 +24,8 @@ import type { HqMateOfferStates } from "../../../zerops/hq/placement.ts";
 import type { MateVisibility } from "../../../zerops/mateAccess.ts";
 import { hasMate, PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 import { readZeropsMembership } from "../../../zerops/groups.ts";
+import { mateProjectChangeOf } from "../mateProjectChange.ts";
+import { mateRestartOf } from "../mateRestart.ts";
 import type { HqVerb, MateState, MateStopStanding, MateVerbs } from "./index.ts";
 
 /** Who is looking, as much as their verbs need. */
@@ -74,6 +76,8 @@ export interface MateFacts {
   readonly placementKnown: boolean;
   /** The verbs HQ takes on its container now (`mateContainerVerbs`); empty while HQ has not said. */
   readonly taken: ReadonlyArray<string>;
+  /** Why no HQ write can be sent now (`hqWritesAway`); `null` or absent while one can. */
+  readonly hqAway?: string | null | undefined;
   /** Who is looking; `null` where the surface does not read them, and then no verb is offered. */
   readonly viewer: MateViewerFacts | null;
 }
@@ -108,18 +112,15 @@ export const hqVerb = (state: HqOfferState): HqVerb =>
 const isStarting = (status: ServiceStatus | ProjectStatus): boolean =>
   bareStatus(status) === "STARTING";
 
-/** A Mate container's status, and whether it ran before: by its deploy, or by HQ's word. */
+/** A Mate container's status, and by its deploy whether it ran before. */
 export interface MateContainerState {
   readonly status: ServiceStatus;
   readonly activeAppVersion?: unknown;
-  readonly startedBefore?: true;
 }
 
 /** A container STARTING that ran before: it starts again, where one never deployed comes up. */
 export const startsAgain = (service: MateContainerState | undefined): boolean =>
-  service !== undefined &&
-  isStarting(service.status) &&
-  (service.activeAppVersion != null || service.startedBefore === true);
+  service !== undefined && isStarting(service.status) && service.activeAppVersion != null;
 
 declare const readPower: unique symbol;
 type PowerWord = RunWord | "late stop";
@@ -168,6 +169,9 @@ function mateDeleting(status: ProjectStatus, going: boolean): boolean {
 
 /** HQ starts its Mates. A stopped, standalone project still has Zerops' own Start. */
 export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | null {
+  const mate = candidate.project.hq?.mate;
+  // An automated Mate has no hand-over, so a start is its only try at a key Zerops may take again.
+  if (mate?.keyRefused === true && !mate.keyWithoutProject && !mate.automated) return null;
   if (hasMate(candidate)) return "hq";
   if (
     candidate.project.hq === undefined &&
@@ -176,6 +180,19 @@ export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | nu
   )
     return "zerops";
   return null;
+}
+
+/** HQ's verbs on a computer stand unpressable while HQ carries one out, or cannot be asked. */
+function heldOf({ candidate: { project }, hqAway }: MateFacts): MateState["held"] {
+  if (project.hq === undefined) return undefined;
+  const restart = mateRestartOf(project).kind;
+  if (
+    restart === "going" ||
+    restart === "waiting" ||
+    mateProjectChangeOf(project.hq.operation)?.open
+  )
+    return {};
+  return hqAway == null ? undefined : { why: hqAway };
 }
 
 export function mateState(facts: MateFacts): MateState {
@@ -200,6 +217,7 @@ export function mateState(facts: MateFacts): MateState {
     (candidate.project.hq === undefined
       ? facts.placementKnown && mayWork
       : mayWork && viewer.visibility === "open");
+  const held = heldOf(facts);
   const state = (menu: MateState["menu"], verbs: MateVerbs = NO_VERBS): MateState => ({
     power,
     deleting,
@@ -207,6 +225,7 @@ export function mateState(facts: MateFacts): MateState {
     operates,
     menu,
     verbs,
+    ...(held === undefined ? {} : { held }),
   });
   if (deleting) return state("none");
   // A shared birth's own entries (Continue, Delete) are HQ's answer for the person.
@@ -227,21 +246,32 @@ export function mateState(facts: MateFacts): MateState {
   if (arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove });
 
   const level = facts.level;
+  // Zerops reads the computer down in the middle of HQ's own verb: its menu keeps what it held at the press.
+  const operation = candidate.project.hq?.operation;
+  const restart = mateRestartOf(candidate.project).kind;
+  const turning =
+    restart === "going" ||
+    restart === "waiting" ||
+    (operation?.kind === "mate_stop" &&
+      mateProjectChangeOf(operation)?.open === true &&
+      power.word !== "stopped");
   return state("verbs", {
     start:
       operates &&
+      !turning &&
       mateStartOwner(candidate) !== null &&
       candidate.group === "unavailable" &&
       candidate.creationFailed === undefined &&
       candidate.missingContainer !== true &&
       power.transition === undefined &&
       power.word === "stopped",
-    stop: operates && mate && facts.taken.includes("stop"),
+    stop: operates && mate && (turning || facts.taken.includes("stop")),
     // Never while the platform or our verb already brings it up: a restart would race it.
     restart:
       operates &&
-      facts.taken.includes("restart") &&
-      (level === undefined || !COMING_UP.has(level.level) || level.overdue),
+      (turning ||
+        (facts.taken.includes("restart") &&
+          (level === undefined || !COMING_UP.has(level.level) || level.overdue))),
     rename: operates && mate && reach === "administer",
     face: edits,
     stage: edits,

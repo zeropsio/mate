@@ -22,18 +22,17 @@ export function SharedFilesBox() {
   const index = useMemo(
     () =>
       jumpIndexOfMates(
-        mates.map(({ candidate, ...mate }) => ({
-          ...mate,
-          face:
-            candidate === undefined
-              ? "sleep"
-              : faceOf({
-                  candidate,
-                  activity: mate.activity,
-                  coming: undefined,
-                  reviewWaits: false,
-                }).view.face,
-        })),
+        mates.map(({ candidate, ...mate }) => {
+          const reading =
+            candidate &&
+            faceOf({
+              candidate,
+              activity: mate.activity,
+              coming: undefined,
+              reviewWaits: false,
+            });
+          return { ...mate, face: reading?.view.face ?? "sleep", free: reading?.free === true };
+        }),
       ),
     [faceOf, mates],
   );

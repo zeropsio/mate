@@ -39,13 +39,11 @@ import { projectsScope } from "../../families/project.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import type { HqMateFailedService } from "@t3tools/shared/hqStream";
 import { servicesNotBuilt } from "../../../zerops/serviceNotBuilt.ts";
-import type { Instant } from "../../../zerops/environments/exchange.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
 import { hqMateLink, hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import { mateAttention, navigationLive, type MateProjectKey } from "../mateAttention.ts";
 import { mateLink, mateOfEnvironment } from "../mateLinks.ts";
-import { mateBackBeforeHq } from "../mateRestart.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
 import { hqProjectPeople, hqProjectPerson } from "../hqProjectPeople.ts";
@@ -69,8 +67,9 @@ import { PROJECT_SERVICES } from "../../families/service.ts";
 import { placedMateName } from "./mateName.ts";
 import { computerPower } from "./mateState.ts";
 import { mateStoppedBy, type MateStoppedBy } from "./mateStoppedBy.ts";
-import { mateComputerOf, placedComputers, verbsTaken } from "./mateComputer.ts";
-import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
+import { mateComputerOf, mateLinkedNow, mateLinkNow, ownComputer } from "./mateComputer.ts";
+import { linkStands } from "./mateContainers.ts";
+import { mateAwake } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
 import {
@@ -97,8 +96,6 @@ export interface MateRowFacts {
   readonly up: boolean;
   /** `mate.serverVersion` on a row: the server version HQ last heard from it. */
   readonly version: string | undefined;
-  /** `mate.state` is `update_failed`: the last automatic update named a version it failed to start. */
-  readonly updateFailed: boolean;
   /**
    * `mate.state` is `no_container`: HQ reads its computer gone (its zcp service deleted, or never
    * made) and offers Set up Mate, seconds after the deletion. A surface that holds the listing's
@@ -141,11 +138,6 @@ export interface MateRowFacts {
    * its maker, or Zerops says its project goes (`mateGoing`).
    */
   readonly deleting: boolean;
-  /**
-   * `mate.operation`'s restart or start is over for its people: this tab heard it come back while
-   * HQ still runs it (`mateBackBeforeHq`). Absent on an unplaced row.
-   */
-  readonly backBeforeHq?: boolean;
   /**
    * `mate.mine`: HQ names the reader its owner; `false` for another's or nobody's; `undefined` while
    * HQ's person facts are unread, where no surface guesses either way.
@@ -210,6 +202,11 @@ export interface MateState {
    */
   readonly menu: "none" | "birth" | "outside" | "setup" | "verbs";
   readonly verbs: MateVerbs;
+  /**
+   * Its Start, Restart and Stop are drawn and not pressable: HQ carries a verb out on it, which its
+   * own line says, or HQ cannot be asked now (`why`).
+   */
+  readonly held?: { readonly why?: string };
 }
 
 /** The application whose placement holds a Mate, as HQ holds it. */
@@ -230,7 +227,6 @@ const unplaced = (
   name: zeropsName || MATE_WORD,
   up,
   version: undefined,
-  updateFailed: false,
   noContainer: false,
   automated: false,
   moment: undefined,
@@ -266,12 +262,6 @@ export const mateServicesRead: Projection<MateProjectKey, boolean> = {
   ],
 };
 
-/** When HQ's word on the Mate's link last turned live as this tab heard it, while it is live. */
-const backAtOf = (read: ProjectionReads, projectId: string): Instant | null =>
-  [...read.index(MATE_PROJECT_LINKS, projectId)]
-    .map((target) => read.derived(mateLink, target)?.container.hqBackAt ?? null)
-    .find((at) => at !== null) ?? null;
-
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
@@ -279,7 +269,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const container = mateComputerOf(read, key);
     const project = read.fact("project", key.projectId);
     const zeropsName = project.kind === "known" ? (project.value.name?.trim() ?? "") : "";
-    const { stop } = computerPower(container ?? {}, read.derived(hqMateLink, key));
+    const link = mateLinkNow(read, key);
+    const { stop } = computerPower(container ?? {}, link);
     // On its way off Zerops: HQ's deletion of it where HQ places it, or Zerops' word on its project.
     const deleting = (operation?: Parameters<typeof mateDeletionOf>[0]["operation"]) =>
       mateGoing(mateDeletionOf({ operation, status: container?.project.status }));
@@ -296,13 +287,21 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const elsewhereSince = placement.value.mate?.elsewhereSince;
     const here = elsewhereSince === undefined;
     const hereStop = here ? stop : undefined;
+    // The person's own listing says at once whether a container is there; else HQ's last word stands.
+    const own = ownComputer(read, key);
+    const seen = own?.current === true && own.computer.project.status === "ACTIVE";
+    const noContainer =
+      seen && own.computer.service !== undefined
+        ? false
+        : seen && mateHasNoContainer(own.computer) && !linkStands(link) && state !== "being_born"
+          ? true
+          : state === "no_container";
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
-      up: here && mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
+      up: here && mateAwake(container, mateLinkedNow(read, key)),
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
-      updateFailed: here && state === "update_failed",
-      noContainer: here && state === "no_container",
+      noContainer: here && noContainer,
       ...(here ? {} : { elsewhereSince }),
       settingUp: here && state === "being_born",
       automated: placement.value.mate?.automated === true,
@@ -314,9 +313,6 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       stop: hereStop,
       ...(hereStop === "stopped" ? { stoppedBy: mateStoppedBy(read, key) } : {}),
       deleting: deleting(placement.value.operation ?? undefined),
-      backBeforeHq: mateBackBeforeHq(placement.value.operation ?? undefined, () =>
-        backAtOf(read, key.projectId),
-      ),
       mine: placement.value.person?.mine,
       actsForViewer: here && parts.kind === "known" && parts.value.waitsOnViewer === true,
       crewWorks: here && crew !== null && digestCrewWorks(crew),
@@ -358,22 +354,19 @@ export function mateStandingOf(
   const parts = fact.kind === "known" ? fact.value : undefined;
   const overview = read.derived(hqMateOverview, key);
   const presence = overview?.presence;
-  const hq =
+  const told =
     parts?.act !== undefined && parts.link !== undefined
       ? { act: parts.act, link: parts.link }
       : olderHq({ state: parts?.state, presence, birth, operation, keyRefused: mate?.keyRefused });
+  // Its placement says it where the reader gets no parts of a project another organization has.
+  const hq = mate?.elsewhereSince === undefined ? told : { ...told, link: "elsewhere" as const };
   const project = read.fact("project", projectId);
-  const listed = zeropsContainerOf(read, key);
-  const services = read.derived(projectServices, key);
-  const fresh =
-    listed !== undefined &&
-    (listed.service !== undefined || listed.missingContainer
-      ? services.live
-      : project.kind === "known" && read.phase(project.scope) === "live");
+  const own = ownComputer(read, key);
+  const fresh = own?.current === true;
   const computer =
-    fresh && listed && mateHasNoContainer(listed)
+    fresh && mateHasNoContainer(own.computer)
       ? "missing"
-      : computerPower((fresh ? listed : mateComputerOf(read, key)) ?? {}, null).word;
+      : computerPower(mateComputerOf(read, key) ?? {}, null).word;
   const stopped = computer === "stopped" ? mateStoppedBy(read, key) : undefined;
   const signIn = read.derived(mateSignIn, { ...key, viewer });
   const reach = read.derived(readerReach, key);
@@ -383,7 +376,6 @@ export function mateStandingOf(
         return reach.conversation.read;
       case "answer":
       case "try-again":
-      case "another-agent":
         return reach.conversation.write;
       case "start":
       case "stop":
@@ -418,8 +410,9 @@ export function mateStandingOf(
     fresh,
     version: overview?.identity?.serverVersion,
     failedUpdate: parts?.failedUpdate ?? (parts?.state === "update_failed" ? true : undefined),
-    workFailures: mate?.work?.failed,
+    automated: mate?.automated,
     keyRefused: mate?.keyRefused,
+    keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject,
     stoppedBy: stopped && { ...stopped, at: view.past(stopped.at) },
     elapsed: presence && !presence.online ? view.elapsed(presence.since) : undefined,
     actor: operation?.madeBy ? zeropsPeople(read, orgId).get(operation.madeBy)?.called : undefined,
@@ -1078,7 +1071,7 @@ export const mateOwnerless: Projection<MateProjectKey, boolean> = {
   equals: sameValue,
 };
 
-/** Which links does HQ hold for the reader's placed Mates? Demand: navigation. */
+/** Which links of the reader's placed Mates does HQ hold, by a word that still counts (`mateLinkNow`)? */
 export const hqMateLinks: Projection<
   string,
   Readonly<Record<string, ReturnType<typeof hqMateLink.derive>>>
@@ -1089,24 +1082,12 @@ export const hqMateLinks: Projection<
     Object.fromEntries(
       read
         .members(placementsScope(orgId))
-        .ids.map((projectId) => [projectId, read.derived(hqMateLink, { orgId, projectId })]),
+        .ids.map((projectId) => [projectId, mateLinkNow(read, { orgId, projectId })]),
     ),
   equals: sameValue,
 };
 
-/** The verbs HQ takes on each placed Mate's container (`restart`, `stop`), by project. */
-export const mateContainerVerbs: Projection<
-  string,
-  Readonly<Record<string, ReadonlyArray<string>>>
-> = {
-  name: "mateContainerVerbs",
-  keyOf: (orgId) => orgId,
-  derive: (read, orgId) =>
-    Object.fromEntries(
-      placedComputers(read, orgId).map((computer) => [computer.id, verbsTaken(read, computer)]),
-    ),
-  equals: sameValue,
-};
+export { mateContainerVerbs } from "./mateComputer.ts";
 
 /**
  * Facts: `mate.reach` for every Mate HQ places for the reader. Question: what may the reader do on

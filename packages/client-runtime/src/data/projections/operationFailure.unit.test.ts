@@ -461,6 +461,13 @@ it("PJ-BUSY-KIND: A Mate's stop and start that met a busy project say their own 
   expect(words[1]).not.toContain("restart");
 });
 
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | ["mate_restart", new Map([["stopped", → ["mate_restart", new Map([["stoped",
+it("PJ-RESTARTSTOPPED: A restart that found the Mate stopped says nothing was restarted and to start it; breaks: the page prints HQ's code", () => {
+  expect(operationFailureWords(failure("hq", "stopped"), "mate_restart")).toBe(
+    "Not restarted. It is stopped. Start it.",
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | "Nothing was stopped, because a service → "The stop did not finish, because a service
 it("PJ-BUSY-NOTHING: A Mate's stop or start HQ refused before any write says nothing was stopped or started, and one that turned busy partway says some services were; breaks: a person whose Mate runs on reads that its stop did not finish, or one whose database stopped reads that nothing did", () => {
   const words = (code: string, kind: string) => operationFailureWords(failure("hq", code), kind);

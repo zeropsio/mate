@@ -3,13 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { Known } from "../knowledge/known.ts";
 import type { CandidateRow } from "../projections/candidates.ts";
-import {
-  candidatePresence,
-  listTargets,
-  rowAsTold,
-  targetPlatform,
-  type RememberedTarget,
-} from "./targets.ts";
+import { candidatePresence, listTargets, type RememberedTarget } from "./targets.ts";
 import { deriveZeropsCandidates } from "../candidates.ts";
 import type { ZeropsProject } from "../api/project.ts";
 import type { ZeropsService } from "../api/service.ts";
@@ -48,47 +42,4 @@ it("EN19: A remembered Mate is gone only on its own organization's listing", () 
     kind: "gone",
     evidence: "complete-scope-omits-verified",
   });
-});
-
-// witness: packages/client-runtime/src/zerops/environments/targets.ts | if (told === undefined || container === undefined) return listed; → if (listed !== null) return listed;
-it("EN-TOLD: A target's container stands as HQ says where HQ names it, and as the listing says where HQ does not; breaks: a Mate waits for the organization's whole service list to learn that its computer restarts", () => {
-  const listed = { project: "ACTIVE", service: "ACTIVE", serviceCreated: "2026-12-01" } as const;
-  const told = {
-    project: "ACTIVE",
-    containers: [{ id: "service-1", status: "RESTARTING" }],
-  } as const;
-  expect(targetPlatform(KEY, told, listed)).toEqual({ ...listed, service: "RESTARTING" });
-  expect(targetPlatform(KEY, told, null)).toEqual({ project: "ACTIVE", service: "RESTARTING" });
-  expect(targetPlatform("project-1:service-2", told, listed)).toEqual(listed);
-  expect(targetPlatform(KEY, undefined, listed)).toEqual(listed);
-});
-
-// witness: packages/client-runtime/src/zerops/environments/targets.ts | serviceStands(container?.status) === "running" → serviceStands(container?.status) === "stopped"
-it("EN-TOLDUP: A container HQ tells is up is reached at its address while the listing still reads it as starting; breaks: a woken Mate waits for Zerops' later push of the word HQ already gave", () => {
-  const project = {
-    id: "project-1",
-    name: "Kit",
-    status: "ACTIVE",
-    publicZone: "abc.prg1-zerops.zone",
-    zeropsSubdomainHost: "1-abc",
-  } as ZeropsProject;
-  const service = {
-    id: "service-1",
-    name: "zcp",
-    base: "zcp@1",
-    status: "STARTING",
-    subdomainAccess: true,
-    ports: [{ port: 8080, protocol: "tcp", scheme: "http" }],
-  } as unknown as ZeropsService;
-  const [candidate] = deriveZeropsCandidates(project, [service], new Map());
-  const row: CandidateRow = { ...candidate!, presence: "known" };
-  const told = (status: "ACTIVE" | "STARTING") =>
-    ({ project: "ACTIVE", containers: [{ id: "service-1", status }] }) as const;
-  const at = "https://zcp-1-abc-8080.prg1.zerops.app";
-  expect(candidatePresence(rowAsTold(row, told("ACTIVE")))).toEqual({
-    kind: "present",
-    origin: at,
-  });
-  expect(rowAsTold(row, told("STARTING"))).toBe(row);
-  expect(rowAsTold(row, undefined)).toBe(row);
 });

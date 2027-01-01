@@ -4,19 +4,12 @@ import {
   type MenuGroup,
   type MenuMate,
   type SharedBirth,
-  type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { mateCardState, mateWhose, type MateCardRead } from "@t3tools/client-runtime/data/mateCard";
-import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { mateCardsOf, type MateCardRead } from "@t3tools/client-runtime/data/mateCard";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/data/mateState";
-import {
-  mateConnection,
-  mateStateChip,
-  mateStatusOf,
-  mateStatusWords,
-} from "@t3tools/client-runtime/data/mateStatus";
+import { mateStateChip, mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { ThreadId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
@@ -26,7 +19,7 @@ import {
   mateBirthMenuOffers,
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
-import { mateMoveLine, mateRowView, mateStopLine } from "~/components/zerops/SidebarMateRow.logic";
+import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
 import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -41,6 +34,7 @@ import {
   mateSettingsOf,
   mateSettingsTarget,
   settingsMateRowReading,
+  settingsMateOperation,
 } from "./mates.logic";
 
 const readyDraft = {
@@ -54,13 +48,13 @@ const readyDraft = {
 } as const satisfies HqCurrentWork;
 
 const runningMate = {
-  name: "Amos",
-  operation: undefined,
-  stop: undefined,
-  running: true,
-  working: false,
-  needsInput: false,
-  signIn: UNKNOWN_MATE_SIGN_IN,
+  word: "free",
+  label: "Running",
+  tone: "success",
+  turn: "nobody",
+  failedRun: null,
+  line: null,
+  beside: {},
 } as const;
 
 /** The Mate door's reach for an HQ entry and role (`mateReach`). */
@@ -78,34 +72,6 @@ it("SNM15: A Live change keeps its proved release tag even with an older ready s
     {},
   );
   expect(live?.word.toLowerCase()).toContain("live in v1.2.0");
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | line: cannotWork ? state : undefined, → line: chip.row,
-it("SNM36: A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said", () => {
-  const signIn = (kind: "signing-in" | "needs-sign-in") =>
-    ({ kind, need: "first-sign-in", canSignIn: true, waitsOnViewer: true, line: "" }) as const;
-  const menuLine = (facts: Parameters<typeof mateStateChip>[0]) => {
-    const chip = mateStateChip(facts);
-    return settingsMateRowReading(chip, "open", undefined, false, { canWork: chip.canWork }).line;
-  };
-  const answers = [
-    { ...runningMate, needsInput: true, waitsOnViewer: true },
-    { ...runningMate, needsInput: true, waitsOnViewer: false, owner: "Jonah" },
-    { ...runningMate, working: true },
-    { ...runningMate, workFailures: ["stage"] },
-    { ...runningMate, signIn: signIn("signing-in") },
-    { ...runningMate, stop: "starting" },
-  ] as const satisfies ReadonlyArray<Parameters<typeof mateStateChip>[0]>;
-  for (const facts of answers) expect(menuLine(facts)).toBeUndefined();
-  const cannotAnswer = [
-    { ...runningMate, connection: "not-answering" },
-    { ...runningMate, stop: "stopped" },
-    { ...runningMate, signIn: signIn("needs-sign-in") },
-    { ...runningMate, paused: true },
-    { ...runningMate, failedRun: { errorLine: stoppedWork.errorLine } },
-  ] as const satisfies ReadonlyArray<Parameters<typeof mateStateChip>[0]>;
-  for (const facts of cannotAnswer)
-    expect(menuLine(facts)).toEqual(mateStateChip(facts).canWork.row);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return member === undefined ? null : mateSettingsLocation(groupId, member.key); → return member === undefined ? null : mateSettingsLocation(groupId, projectId);
@@ -371,105 +337,41 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   };
   const menuLine = (operation: HqOperation) =>
     mateMoveLine(projectMoveOf({ hq: { operation } }), "Garden");
-  const chipFor = (operation: HqOperation) =>
-    mateStateChip({
-      name: "Amos",
-      operation: menuLine(operation),
-      stop: undefined,
-      running: true,
-      signIn: UNKNOWN_MATE_SIGN_IN,
-      working: false,
-      needsInput: false,
-    });
-
-  const active = chipFor(projectMove);
   const waiting: HqOperation = {
     ...projectMove,
     failure: { step: "rename", code: "token_expired", at, origin: "zerops" },
     continueBy: "owner",
     offers: ["continue"],
   };
-  const stopped = chipFor(waiting);
-  expect(active.tone).toBe("info");
-  expect(stopped).toMatchObject({ tone: "warning", stoppedReason: expect.any(String) });
-  expect(stopped.label).not.toBe(active.label);
-  // The Mates row says the menu row's own words for the stopped move.
-  const menu = menuLine(waiting);
-  expect(menu?.kind).toBe("move-stopped");
-  expect(stopped.row?.text).toBe(menu !== undefined && "text" in menu ? menu.text : undefined);
+  expect(menuLine(projectMove)?.kind).toBe("moving");
+  expect(settingsMateOperation(waiting, "ACTIVE", "Mate", 0).operationLine).toMatchObject({
+    kind: "move-stopped",
+    text: expect.any(String),
+  });
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ...(reportedError && { reportedError }), → ...(reportedError && {}),
-it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | reportedError: failedRun?.errorLine → reportedError: undefined
+it("SNM6: An automated Mate keeps the reported model error while its row explains the failure.", () => {
   const { name, errorLine } = stoppedWork;
-  const base = { ...runningMate, name };
-  const stopped = mateStateChip({ ...base, failedRun: { errorLine }, workFailures: ["task"] });
-  const stoppedAtStage = mateStateChip({ ...base, workFailures: ["stage"] });
-  const unexpectedError = mateStateChip({
-    ...base,
-    failedRun: { errorLine: "The requested model is unavailable for this account." },
-  });
-  const stoppedWithNoDetail = mateStateChip({ ...base, failedRun: { errorLine: undefined } });
-
-  const failedLine = settingsMateRowReading(stopped, "open", undefined, true).line;
-  expect(failedLine).toMatchObject({ mark: { kind: "dot", tone: "danger" } });
-  expect(failedLine).not.toEqual(
-    settingsMateRowReading(unexpectedError, "open", undefined, true).line,
+  const failedRun = { errorLine };
+  const line = mateStoppedLine(failedRun, name);
+  const chip = mateStateChip(
+    {
+      ...runningMate,
+      word: "work_stopped",
+      label: "Work stopped",
+      tone: "danger",
+      failedRun,
+      line,
+    },
+    name,
   );
-  expect(stopped).toMatchObject({ tone: "danger", reportedError: errorLine });
-  expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
-  expect(stoppedWithNoDetail).toMatchObject({
+  expect(chip.reportedError).toBe(errorLine);
+  expect(settingsMateRowReading(pageCard, chip, noOffers)).toMatchObject({
+    word: "Work stopped",
     tone: "danger",
-    stoppedReason: expect.any(String),
+    cause: expect.any(String),
   });
-});
-
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (needsInput) { → if (needsInput && !paused) {
-it("SNM19: A Mate waiting for the reader keeps that action ahead of pause and failure, and a colleague sees a wait without an attention mark.", () => {
-  const waiting = { ...runningMate, needsInput: true, waitsOnViewer: true };
-  const line = mateStateChip(waiting).row;
-  expect(line?.mark).toEqual({ kind: "dot", tone: "warning" });
-  const withOtherStanding = {
-    ...waiting,
-    paused: true,
-    failedRun: { errorLine: undefined },
-  } as const;
-  expect(mateStateChip(withOtherStanding).row).toEqual(line);
-  const owner = "Jonah";
-  const colleague = mateStateChip({ ...withOtherStanding, waitsOnViewer: false, owner }).row;
-  expect(colleague?.text).toContain(owner);
-  expect(colleague?.mark).toBeUndefined();
-  expect(mateStateChip({ ...waiting, stop: "stopped" }).row?.mark).toEqual({
-    kind: "dot",
-    tone: "neutral",
-  });
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const opens = visibility !== "listed"; → const opens = visibility === "open";
-it("SNM21: Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.", () => {
-  const chip = mateStateChip({ ...runningMate, connection: "not-answering" });
-  const person = {
-    mine: false,
-    owner: { called: "Jonah" },
-  } as const;
-  expect(settingsMateRowReading(chip, "open", person, false)).toMatchObject({
-    opens: true,
-    meta: expect.stringContaining(person.owner.called),
-    line: chip.row,
-  });
-  const own = settingsMateRowReading(chip, "open", { mine: true, owner: null }, false).meta;
-  expect(own).toBeDefined();
-  expect(own).not.toContain(person.owner.called);
-  const listed = settingsMateRowReading(chip, "listed", person, false, { version: "0.16.480" });
-  expect(listed).toMatchObject({
-    opens: false,
-    meta: undefined,
-    line: { text: expect.any(String) },
-  });
-  expect(listed.line).not.toEqual(chip.row);
-  expect(settingsMateRowReading(chip, "unknown", person, false)).toEqual(
-    settingsMateRowReading(chip, "open", person, false),
-  );
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: doors.operate && !going, → writable: doors.read && !going,
@@ -510,34 +412,6 @@ it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update,
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (!page) return undefined; → if (!page && connected) return undefined;
-it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of Running.", () => {
-  const away = "2026-12-01T10:00:00.000Z";
-  const reading = {
-    open: true,
-    connected: false,
-    updating: false,
-    offlineSince: undefined,
-    settling: false,
-  };
-  expect(mateConnection({ ...reading, page: false })).toBeUndefined();
-  expect(
-    mateConnection({ ...reading, page: false, offlineSince: away, settling: true }),
-  ).toBeUndefined();
-  expect(mateConnection({ ...reading, page: false, offlineSince: away })).toBe("not-answering");
-  expect(mateConnection({ ...reading, page: true })).toBe("connecting");
-  expect(mateConnection({ ...reading, page: true, connected: true })).toBe("online");
-  expect(mateConnection({ ...reading, page: true, offlineSince: away, settling: true })).toBe(
-    "connecting",
-  );
-  expect(mateConnection({ ...reading, page: false, connected: true, updating: true })).toBe(
-    undefined,
-  );
-  expect(mateConnection({ ...reading, page: true, connected: true, updating: true })).toBe(
-    "updating",
-  );
-});
-
 /** A Mate's card as its page reads it (`mateCards`): its state comes from its one chip. */
 const pageCard: MateCardRead = {
   key: "amos",
@@ -551,135 +425,20 @@ const pageCard: MateCardRead = {
   operator: undefined,
 };
 
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | : WORK_STOPPED; → : "Needs attention";
-it("SNM26: The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.", () => {
-  const stopped = mateStateChip({ ...runningMate, stop: "stopped" });
-  const menu = mateStopLine("stopped");
-  const menuWords = menu?.kind === "stop" ? menu.text : undefined;
-  expect(menuWords).toBeDefined();
-  expect(
-    settingsMateRowReading(stopped, "open", undefined, false, {
-      canWork: mateStateChip({ ...runningMate, stop: "stopped" }).canWork,
-    }).state.text,
-  ).toBe(menuWords);
-  expect(mateCardState(pageCard, stopped.canWork ?? stopped).word).toBe(menuWords);
-
-  const brokeOff: ZeropsAgentActivity = {
-    threadId: ThreadId.make("main"),
-    threadKey: "env:main",
-    kind: "failed",
-    status: null,
-    face: "idle",
-    subject: "Change the greeting",
-    task: "Change the greeting",
-    at: "2026-12-07T10:00:00.000Z",
-    unread: false,
-    snippet: undefined,
-    pausedUntil: undefined,
-  };
-  const status = mateStatusOf(brokeOff);
-  expect(status?.kind).toBe("broken");
-  const clock = { upcoming: (iso: string) => iso, past: (iso: string) => iso };
-  const step = status === null ? undefined : mateStatusWords(status, runningMate.name, clock);
-  const broken = mateStateChip({ ...runningMate, failedRun: { errorLine: undefined } });
-  expect(step?.label).toBe(broken.label);
-  expect(mateCardState(pageCard, broken.canWork ?? broken).word).toBe(step?.label);
-
-  // A run a provider refused: the menu row says the line its Mates row reading holds.
-  const refused = { ...brokeOff, errorLine: stoppedWork.errorLine };
-  const card = settingsMateRowReading(
-    mateStateChip({ ...runningMate, failedRun: { errorLine: refused.errorLine } }),
-    "open",
-    undefined,
-    false,
-  ).line;
-  expect(mateRowView(refused, "idle", runningMate.name).reply).toMatchObject({
-    kind: "words",
-    text: card?.text,
-  });
-});
-
-const colleague = { mine: false, owner: { called: "Jonah" } } as const;
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const state = canWork.row ?? { text: canWork.label }; → const state = canWork.row ?? { text: "" };
-it("SNM29: A running Mate's Mates row says its state beside its name even when calm, and under it whose it is and its version, in that order; breaks: a calm Mate's row stands as a bare name.", () => {
-  const running = mateStateChip(runningMate);
-  const reading = settingsMateRowReading(running, "open", colleague, false, {
-    canWork: mateStateChip(runningMate).canWork,
-    version: "0.16.480",
-  });
-  expect(reading.state.text).toBe(running.label);
-  expect(reading.meta?.split(" · ")).toEqual([
-    expect.stringContaining(colleague.owner.called),
-    expect.stringContaining("0.16.480"),
-  ]);
-});
-
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | return same ? undefined : `${called}’s`; → return `${called}’s`;
-it("SNM35: A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.", () => {
-  const running = mateStateChip(runningMate);
-  const jonah = { mine: false, owner: { called: "Jonah" } } as const;
-  const own = settingsMateRowReading(running, "open", jonah, false, {
-    version: "v0.16.514",
-    name: "jonah",
-  });
-  expect(own.meta).toBe("v0.16.514");
-  const other = settingsMateRowReading(running, "open", jonah, false, {
-    version: "v0.16.514",
-    name: "Iris",
-  });
-  expect(other.meta?.split(" · ")).toEqual([expect.stringContaining("Jonah"), "v0.16.514"]);
-  expect(mateWhose(jonah, false, "Jonah")).toBeUndefined();
-  expect(mateWhose(jonah, false, "Iris")).toContain("Jonah");
-});
-
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {
-it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.", () => {
-  const stopped = mateStateChip({ ...runningMate, running: false, working: true, stop: "stopped" });
-  const menu = mateStopLine("stopped");
-  const reading = settingsMateRowReading(stopped, "open", colleague, false, {
-    version: "0.16.477",
-  });
-  expect(reading.state).toEqual({
-    text: menu?.kind === "stop" ? menu.text : undefined,
-    mark: { kind: "dot", tone: "neutral" },
-  });
-  expect(reading.meta?.split(" · ")).toEqual([
-    expect.stringContaining(colleague.owner.called),
-    expect.stringContaining("0.16.477"),
-  ]);
-});
-
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |     needsInput: false, →     needsInput: facts.needsInput,
-it("SNM34: A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads Needs sign-in as its menu row does, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.", () => {
-  const busy = {
-    ...runningMate,
-    needsInput: true,
-    waitsOnViewer: true,
-    working: true,
-    workFailures: ["task"],
-  } as const;
-  const row = (facts: Parameters<typeof mateStateChip>[0]) =>
-    settingsMateRowReading(mateStateChip(facts), "open", undefined, false, {
-      canWork: mateStateChip(facts).canWork,
-    });
-  const working = row(busy);
-  expect(working.state).toEqual({ text: mateStateChip(runningMate).label });
-  const noAgent = { kind: "unknown", signedInAgents: [], keyAgents: [] } as const;
-  expect(row({ ...runningMate, signIn: noAgent }).state).toEqual({
-    text: "Needs sign-in",
-    mark: { kind: "dot", tone: "warning" },
-  });
-  for (const facts of [
-    { ...busy, connection: "not-answering" },
-    { ...busy, stop: "stopped" },
-    { ...runningMate, failedRun: { errorLine: stoppedWork.errorLine } },
-  ] as const) {
-    expect(row(facts).state).toEqual(mateStateChip(facts).row);
-  }
-  expect(
-    row({ ...runningMate, failedRun: { errorLine: stoppedWork.errorLine } }).state.text,
-  ).toContain("out of credit");
+it("SNM35: A Mate named after its owner says the name only once.", () => {
+  const whose = (name: string) =>
+    mateCardsOf([
+      {
+        ...pageCard,
+        name,
+        listed: false,
+        drafts: [],
+        person: { mine: false, owner: { called: "Operator" } },
+      },
+    ]).cards[0]?.whose;
+  expect(whose("operator")).toBeUndefined();
+  expect(whose("Mate")).toContain("Operator");
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!fix.offered) return { press: undefined, fixedBy: fix.who }; → if (fix.verb === "topUp") return { press: undefined, fixedBy: fix.who };
@@ -746,31 +505,6 @@ it("SNM-MENU-MOVE: A Mate page's ⋯ offers Change project after Hand over; brea
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |       until: activity.limit.resetsAt ?? undefined, →       until: undefined,
-it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on every surface that reads its status, even while its last turn still reads working; breaks: a Mate the provider refused reads as working, or limited with no time it goes on", () => {
-  const resetsAt = "2026-12-12T23:00:00.000Z";
-  const limited: ZeropsAgentActivity = {
-    threadId: ThreadId.make("main"),
-    threadKey: "env:main",
-    kind: "working",
-    status: null,
-    face: "idle",
-    subject: "Deploy the api",
-    task: "Deploy the api",
-    at: "2026-12-12T20:00:00.000Z",
-    unread: false,
-    snippet: undefined,
-    pausedUntil: resetsAt,
-    limit: { kind: "limited", turnId: "conversation/main/3", provider: "Claude", resetsAt },
-  };
-  const status = mateStatusOf(limited);
-  expect(status).toMatchObject({ kind: "limit", until: resetsAt });
-  const clock = { upcoming: (iso: string) => `at:${iso}`, past: (iso: string) => iso };
-  expect(
-    status === null ? undefined : mateStatusWords(status, runningMate.name, clock).cause,
-  ).toContain(clock.upcoming(resetsAt));
-});
-
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |   return [...reading, ...entries.filter(({ id }) => reading.every((one) => one.id !== id))]; →   return reading;
 it("SNM-MENU-READING: A Mate page's ⋯ stands while Zerops has not answered for its project: what HQ decides can be pressed, and only a verb whose read is still out is held, saying so: Restart, Stop and Rename, and Change face and Delete until the person's right to its record is known; breaks: a person cannot hand over or delete a Mate until every project of the organization is read, or a held Stop gives no reason", () => {
   const press = () => undefined;
@@ -832,4 +566,68 @@ it("SNM-STAGEMENU: A Mate page's ⋯ offers its main preview's presses, in their
     ["Update its app (out of date)", "Keep its app up to date"],
     ["Delete…"],
   ]);
+});
+
+const noOffers = matePageOffers([]);
+const working = {
+  ...runningMate,
+  word: "working",
+  label: "Working",
+  tone: "info",
+  turn: "mate",
+} as const;
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return { label, tone, kind, cannotWork, detail, → return { label: word === "working" ? "Running" : label, tone, kind, cannotWork, detail,
+it("SNM-DISPLAY: The card and page show the current work even when the Mate can work.", () => {
+  const chip = mateStateChip(working, "Mate");
+  expect(settingsMateRowReading(pageCard, chip, noOffers).word).toBe("Working");
+  expect(chip.cannotWork).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | if (card?.opens === false) → if (false)
+it("SNM-READER: A question belongs to its reader and a listed card hides the earlier answer and repair.", () => {
+  const chip = mateStateChip(
+    { ...runningMate, word: "needs_you", label: "Needs you", tone: "warning", turn: "viewer" },
+    "Mate",
+  );
+  expect(settingsMateRowReading(pageCard, chip, noOffers).word).toBe("Needs you");
+  const listed = { ...pageCard, opens: false, reach: { work: true, operate: true } };
+  for (const previous of [
+    chip,
+    mateStateChip({ ...runningMate, word: "stopped", label: "Stopped", line: "Start it." }, "Mate"),
+  ]) {
+    expect(settingsMateRowReading(listed, previous, noOffers)).toEqual({
+      word: "You have no access to it",
+      tone: "neutral",
+      cause: undefined,
+      fix: undefined,
+    });
+  }
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | mateHandOverLine(mateHandOverOf(project)) → mateHandOverLine(undefined)
+it("SNM-FAILED-ACTS: A failed act leaves the present state and explains its failure beside it.", () => {
+  const at = "2026-12-01T10:00:00Z";
+  for (const kind of [
+    "mate_restart",
+    "project_move",
+    "mate_handover",
+    "mate_deletion",
+    "mate_stop",
+  ]) {
+    const operation = {
+      kind,
+      id: "op",
+      phase: "failed",
+      at,
+      acceptedAt: at,
+      failure: { step: "write", code: "fixture_stop", at, origin: "hq" },
+    } as const;
+    const { operationLine } = settingsMateOperation(operation, "ACTIVE", "Mate", 0);
+    const chip = mateStateChip(working, "Mate", operationLine);
+    expect(settingsMateRowReading(pageCard, chip, noOffers)).toMatchObject({
+      word: "Working",
+      cause: expect.stringContaining("fixture_stop"),
+    });
+  }
 });

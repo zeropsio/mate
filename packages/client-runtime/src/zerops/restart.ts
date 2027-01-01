@@ -295,6 +295,8 @@ export function readRecoveryOutcome(
   action: "start" | "restart",
   progress: OperationProgress,
   evidence?: string,
+  /** Its owner ends it once Zerops takes the request, so its end proves no return. */
+  requestOnly = action === "start",
 ): RecoveryOutcome {
   const retry = retryFor("uncertain", { requestId, progress });
   const terminal =
@@ -323,9 +325,9 @@ export function readRecoveryOutcome(
       break;
     case "done":
       text = succeeded
-        ? action === "start"
-          ? "The start request was accepted."
-          : "Restart completed."
+        ? requestOnly
+          ? `The ${action} request was accepted.`
+          : `${label} completed.`
         : progress.outcome === "cancelled"
           ? `${label} was cancelled.`
           : `${label} failed.`;

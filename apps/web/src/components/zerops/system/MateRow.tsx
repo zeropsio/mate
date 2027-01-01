@@ -1,7 +1,7 @@
 /**
  * A Mate's row, the drawing of a Mate on its project's overview card: its face, its
  * name (a press opens its conversation), its time with the menu's dot, and its second line in the
- * menu row's own words (`cardMateReading`).
+ * menu row's own words (`cardSecondWords`).
  */
 import type { ReactNode } from "react";
 
@@ -13,7 +13,7 @@ import type { CardMateReading } from "../projects/projectCard.logic";
 
 /**
  * Props: `name`; `face` (its `MateFace`, 32 px on a card); `time` (the right of its name: a
- * `MateRowTime`); `reading` (`cardMateReading(…)`: its line and tone); `line` (drawn in place of
+ * `MateRowTime`); `reading` (`cardSecondWords(…)`: its line and tone); `line` (drawn in place of
  * the words); `onOpen` (opens its conversation; `undefined` where it cannot open yet); `actions` (a
  * verb its container needs); `mark` (after its name, `MateAutomatedMark`); `crew` (its crew's line,
  * `CrewPulseRow`). Renders `role="listitem"`: put it in a list.

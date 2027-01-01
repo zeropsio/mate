@@ -133,7 +133,6 @@ export interface ZeropsRowInput {
      */
     readonly setUpPlainProject?: boolean;
     readonly start: boolean;
-    readonly restart: boolean;
     /** Removing a failed setup through HQ's Mate deletion. */
     readonly remove: boolean;
   };
@@ -161,7 +160,6 @@ export function mateRowCan(
     setUpMate:
       offers !== undefined && (offers.held ? offers.setUp : offers.createRecord).kind === "allowed",
     start: verbs.start,
-    restart: operates,
     remove: mayRemoveMate(offers),
     setUpPlainProject: offers?.held === false && offers.createRecord.kind === "allowed",
   };
@@ -175,7 +173,6 @@ export type ZeropsRowAction =
   | { readonly kind: "start"; readonly label: "Start" }
   /** A project the platform failed to create is taken off the account. */
   | { readonly kind: "remove"; readonly label: "Remove" }
-  | { readonly kind: "restart"; readonly label: "Restart" }
   /**
    * A re-probe, nothing that writes (H9) — offered for `unreachable` and
    * `stalled`, which a browser cannot tell apart from a container that
@@ -631,6 +628,20 @@ export function mateCardHoldsMenu(coming: ZeropsRowInput["coming"]): boolean {
  */
 export function mateLineHoldsVerb(action: ZeropsRowAction): boolean {
   return action.kind === "enable" || action.kind === "set-up-mate" || action.kind === "retry-probe";
+}
+
+/**
+ * The card's own words, only where the Mate's standing has none: whose Mate a reader cannot open, one
+ * not turned on, a try that failed. A missing computer is the standing's to say, as the menu does.
+ */
+export function mateCardOwnWords(input: {
+  /** The reader sees the Mate and cannot open it, and nothing of it is read. */
+  readonly closed: boolean;
+  readonly action: ZeropsRowAction;
+  readonly detail: string | undefined;
+}): string | undefined {
+  const own = mateLineHoldsVerb(input.action) && input.action.kind !== "set-up-mate";
+  return input.closed || own ? input.detail : undefined;
 }
 
 /** Whether HQ offers the person a Mate on this plain project, and none is on its way there. */

@@ -184,8 +184,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - Each fact has one place that computes it. HQ gives standard fields; the web composes only
   across several sources (Mate server, Zerops, HQ), once. Screens show facts and never reword or
   reinterpret them ([engineering rules §2](../../engineering-rules.md#2-one-name-one-owner-one-source)).
-- A Mate's state is said in the words of its one owner, `mateStateChip`
-  (`packages/client-runtime/src/data/projections/mate/mateStatus.ts`): one word and one dot per
+- A Mate's state is said in the words of its one owner, `mateStands`
+  (`packages/client-runtime/src/data/projections/mate/mateStands.ts`): one word and one dot per
   state on every surface; a design adds no state word. V: **Lifecycle state**.
 - A platform error and the application's state are two separate states, each shown as itself.
   V: **Zerops platform error**.

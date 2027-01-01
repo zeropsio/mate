@@ -14,7 +14,6 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
-import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
@@ -108,6 +107,7 @@ export interface RailMate extends RailTileMate {
   readonly works: boolean;
   /** What its row's line says. */
   readonly line: string;
+  readonly label: string | undefined;
   /** What it waits on the viewer for, in the Waiting list's words. */
   readonly waits?: string | undefined;
 }
@@ -179,11 +179,10 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const waited = waits.get(id);
       const { tint, shape } = rowFace(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
-      const failed = activity?.remembered !== true && activity?.kind === "failed";
       const name = rowName(mateRows, candidate.project.id);
       const coming = comingOf(candidate);
       // Its face and the dot it wears, as its menu row wears them (`useMateFaceViews`).
-      const { view, known } = mateFaceOf({
+      const { view, known, word, label } = mateFaceOf({
         candidate,
         activity,
         coming,
@@ -192,13 +191,16 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       });
       const reading = leadReading({
         projectId: id,
-        activity: mateRunOf(activity, crew),
+        activity: mateRunOf(view),
         moment: mateRows[id]?.moment,
         waits: needsByMate[id]?.count ?? 0,
         freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
       });
-      const held =
-        waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);
+      const held = comingWaitsOnMaker(view.coming)
+        ? WAITS_ON_MAKER_LINE.words
+        : word === "needs_you" || word === "signed_out" || word === undefined
+          ? waited?.mate.text
+          : undefined;
       const groupId = rowAppId(mateRows, id) ?? "";
       return [
         {
@@ -208,6 +210,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           tint,
           shape,
           face: view.face,
+          label,
           known,
           dot: railMateDot(view, reading.working),
           works: reading.working && view.coming === undefined,
@@ -220,7 +223,9 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           waits: held,
           line:
             held ??
-            (failed ? mateStoppedLine(activity, name) : undefined) ??
+            (word === "work_stopped" && view.reply?.kind === "words"
+              ? view.reply.text
+              : undefined) ??
             answerAwaitedWords(activity) ??
             activity?.snippet ??
             activity?.subject ??
@@ -268,7 +273,7 @@ function RailMateTip({ mate }: { readonly mate: RailMate }) {
   const asked = activity?.task ?? activity?.subject;
   const answer =
     mate.waits ??
-    (activity?.kind === "failed" ? mateStoppedLine(activity, mate.name) : undefined) ??
+    (mate.dot === "failed" ? mate.line : undefined) ??
     activity?.question ??
     answerAwaitedWords(activity) ??
     activity?.snippet ??
@@ -281,12 +286,12 @@ function RailMateTip({ mate }: { readonly mate: RailMate }) {
           <span className="truncate text-body font-normal text-muted-foreground">{mate.name}</span>
         )}
       </span>
-      {mate.dot === undefined ? null : (
+      {mate.label === undefined && mate.dot === undefined ? null : (
         <span
           className="text-caption font-medium data-[dot=attention]:text-status-attention-text data-[dot=failed]:text-status-failed-text data-[dot=unread]:text-info-foreground data-[dot=working]:text-muted-foreground"
           data-dot={mate.dot}
         >
-          {railDotWords(mate.dot)}
+          {mate.label ?? (mate.dot && railDotWords(mate.dot))}
         </span>
       )}
       {asked === undefined ? null : (
@@ -319,12 +324,12 @@ function RailGroupTip({
         <span className="grid min-w-0 pt-1" key={mate.projectId}>
           <span className="flex items-baseline gap-2 text-body leading-4.5 font-medium">
             {mate.name}
-            {mate.dot === undefined ? null : (
+            {mate.label === undefined && mate.dot === undefined ? null : (
               <span
                 className="text-caption font-medium data-[dot=attention]:text-status-attention-text data-[dot=failed]:text-status-failed-text data-[dot=unread]:text-info-foreground data-[dot=working]:text-muted-foreground"
                 data-dot={mate.dot}
               >
-                {railDotWords(mate.dot)}
+                {mate.label ?? (mate.dot && railDotWords(mate.dot))}
               </span>
             )}
           </span>
@@ -445,7 +450,9 @@ function RailControl({
 
 const mateLabel = (mate: RailMate) =>
   `${mate.projectName.length > 0 ? `${mate.name}, ${mate.projectName}` : mate.name}${
-    mate.dot === undefined ? "" : `, ${railDotWords(mate.dot)}`
+    mate.label === undefined && mate.dot === undefined
+      ? ""
+      : `, ${mate.label ?? (mate.dot && railDotWords(mate.dot))}`
   }`;
 
 const comingLabel = ({ member, stopped }: RailComing, projectName: string) => {

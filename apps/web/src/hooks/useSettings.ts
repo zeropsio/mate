@@ -34,7 +34,7 @@ import { ensureLocalApi } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
 import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Struct from "effect/Struct";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironment, usePrimaryEnvironment } from "~/state/environments";
@@ -89,6 +89,13 @@ function subscribeClientSettings(listener: () => void): () => void {
     clientSettingsListeners.delete(listener);
   };
 }
+
+export const timestampFormatAtom = Atom.make((get) => {
+  get.addFinalizer(
+    subscribeClientSettings(() => get.setSelf(clientSettingsSnapshot.timestampFormat)),
+  );
+  return clientSettingsSnapshot.timestampFormat;
+});
 
 function getClientSettingsHydratedSnapshot(): boolean {
   return clientSettingsHydrated;

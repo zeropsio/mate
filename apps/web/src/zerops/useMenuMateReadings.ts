@@ -1,4 +1,4 @@
-import { lastKnownMateWords, MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
+import { lastKnownMateWords } from "./lastKnownMate.logic";
 /**
  * How the left menu reads each Mate it draws: what its row says (`useMateRowActivity` — its
  * attention as the account's store holds it, at rest while that word is not of now) and
@@ -20,7 +20,7 @@ import {
   mateAttentionAtom,
   shownAttentionProjectsAtom,
 } from "@t3tools/client-runtime/data";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { environmentsWithSnapshotAtom } from "../state/shell";
 import { hqMainChatsAtom } from "../state/zerops";
@@ -205,31 +205,10 @@ export function useMateOfflineSince(
  * computer is away to HQ too: while the services that say so are unread (`presence` unknown), it
  * is not said to be away.
  */
-export function useMateHqOfflineSince(
+function useMateHqOfflineSince(
   projectId: string | null | undefined,
   computer?: CandidatePresence,
 ): string | undefined {
   const presence = useAtomValue(hqMatePresenceAtom(projectId ?? ""));
   return presence?.online === false && computer !== "unknown" ? presence.since : undefined;
-}
-
-/**
- * Now, for how long a Mate has been away (`mateAwaySettling`): the later of the moment its grace
- * ran out while this row watched and the moment this row learned the current `offlineSince`. A row
- * that waited out a restart says it isn't answering on time, and only then; a row that learns of
- * the absence after the grace (HQ's word reaches a tab without a socket ~60 s late) says it at
- * once, never treating old news as a blink. The learned moment follows `offlineSince` back to
- * `undefined`, so a later stop is learned afresh.
- */
-export function useMateAwayNow(offlineSince: string | undefined): number {
-  const graceEnds =
-    offlineSince === undefined ? Number.NaN : Date.parse(offlineSince) + MATE_AWAY_GRACE_MS;
-  const wokeAt = useWakeAt(Number.isFinite(graceEnds) ? [graceEnds] : []);
-  const [learned, setLearned] = useState(() => ({ since: offlineSince, at: Date.now() }));
-  if (learned.since !== offlineSince) {
-    const next = { since: offlineSince, at: Date.now() };
-    setLearned(next);
-    return Math.max(wokeAt, next.at);
-  }
-  return Math.max(wokeAt, learned.at);
 }

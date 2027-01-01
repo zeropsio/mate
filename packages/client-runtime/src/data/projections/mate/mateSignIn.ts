@@ -13,7 +13,7 @@ import { hqMateOverview } from "../hqMates.ts";
 import { mateFeed } from "../mateFeeds.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { asksViewerToSignIn } from "./mateSignInAsk.ts";
-import { mateComputerOf } from "./mateComputer.ts";
+import { mateComputerOf, mateLinkedNow } from "./mateComputer.ts";
 import { mateAwake } from "./mateUp.ts";
 
 function linkedEnvironment(read: ProjectionReads, { orgId, projectId }: MateProjectKey) {
@@ -95,7 +95,7 @@ export const mateSignIn: Projection<
       signingIn,
       finishes: finishesSignIn(snapshot?.agents ?? [], key.viewer),
     });
-    const up = mateAwake(mateComputerOf(read, key), overview?.presence?.online === true);
+    const up = mateAwake(mateComputerOf(read, key), mateLinkedNow(read, key));
     return asksViewerToSignIn(standing, up) ? { ...standing, asksViewer: true } : standing;
   },
 };

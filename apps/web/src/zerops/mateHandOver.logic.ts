@@ -9,6 +9,7 @@ import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/d
 import {
   mateKeyRefusedLine,
   GIVE_KEY_ACCESS,
+  REFUSED_AUTOMATED_MATE,
   RESTORE_AUTOMATED_ACCESS,
   RESTORE_PROJECT_ACCESS,
 } from "@t3tools/client-runtime/zerops/candidates";
@@ -164,8 +165,7 @@ export function mateKeyRefused(
   if (automated)
     return {
       headline,
-      sentence:
-        "It connects again on its own if Zerops accepts its key. If it doesn't, delete it in its settings and add another automated Mate.",
+      sentence: REFUSED_AUTOMATED_MATE,
       handOver: false,
     };
   return {

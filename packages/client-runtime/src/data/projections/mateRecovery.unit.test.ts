@@ -18,6 +18,7 @@ import {
 } from "../../zerops/environments/index.ts";
 import { hqMateLink } from "./hqMates.ts";
 import { mateRecovery } from "./mateRecovery.ts";
+import { mateOutsideHq } from "./mateRestart.ts";
 
 const key = { orgId: ORG, projectId: "p", serviceId: "s" };
 
@@ -52,6 +53,31 @@ it("PJ112: A Mate HQ says is linked is never said to have failed because Zerops 
   expect(read().lifecycle?.state).toBe("failed");
   expect(read().lifecycle?.actions).toContain("restart");
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateRestart.ts | if (read.coverage(scope) !== "complete") return false; →
+it("PJ-OUTSIDEHQ: Only a project HQ's whole placement leaves out, or holds as no Mate, is restarted past HQ; breaks: a Mate restarted while the menu still loads is restarted at Zerops, where no other window sees it", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const outside = (projectId: string) =>
+    mateOutsideHq.derive(readsOfState(store.state()), { orgId: ORG, projectId });
+  expect(outside("p")).toBe(false);
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [
+        {
+          id: "app",
+          name: "Shop",
+          births: [],
+          environments: [],
+          projects: [
+            { projectId: "p", name: "Rook", kind: "mate", mate: { face: "sky" } },
+            { projectId: "live", name: "Live", kind: "production" },
+          ],
+        },
+      ],
+    } as never,
+  });
+  expect(["p", "live", "elsewhere"].map(outside)).toEqual([false, true, true]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key), → null,

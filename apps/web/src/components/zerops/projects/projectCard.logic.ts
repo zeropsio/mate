@@ -28,7 +28,6 @@ import {
   productionStanding,
   type ProductionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-import type { MateAttentionQuestion } from "@t3tools/contracts";
 
 import type {
   PlaceLineRead,
@@ -41,7 +40,7 @@ import type {
   MateRowSecond,
   MateRowView,
 } from "../SidebarMateRow.logic";
-import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { placeStateWord } from "../SidebarProductionChip.logic";
@@ -400,37 +399,6 @@ export interface CardMateReading {
 }
 
 /**
- * What a Mate's card row says: the words its menu row says (`mateRowView`), what it asks the
- * viewer in ink and an error in red. Its card's Needs you holds the ask with its press.
- */
-export function cardMateReading(input: {
-  readonly view: Pick<MateRowView, "state" | "ask" | "reply">;
-  readonly question: MateAttentionQuestion["kind"] | undefined;
-  /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
-  readonly read?: boolean | undefined;
-  /** The menu row's line 2 for it (`cardSecondWords`): said while it asks nothing. */
-  readonly line?: { readonly text: string | undefined; readonly tone: CardMateReading["tone"] };
-}): CardMateReading {
-  const { view, question } = input;
-  const reply = view.reply;
-  const said =
-    reply?.kind === "words"
-      ? { text: reply.text, tone: reply.tone }
-      : reply?.kind === "live"
-        ? { text: reply.words, tone: "muted" as const }
-        : reply === undefined
-          ? { text: view.ask, tone: "muted" as const }
-          : { text: undefined, tone: "muted" as const };
-  const text =
-    said.text === undefined && reply === undefined && view.ask === undefined && input.read === true
-      ? NOTHING_ASKED_YET
-      : said.text;
-  const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  if (question === undefined && input.line !== undefined) return input.line;
-  return { text, tone: question !== undefined && tone === "muted" ? "ink" : tone };
-}
-
-/**
  * The menu row's line 2 (`mateLineOf`) in words, as a card draws it: the same words in the
  * same ink, so a Mate says the same in both places.
  */
@@ -470,7 +438,7 @@ export function cardSecondWords(input: {
     case "moved-away":
       return muted(MATE_MOVED_AWAY_LINE);
     case "no-container":
-      return muted(NO_CONTAINER_LINE);
+      return muted(second.text);
     case "zerops-key-refused":
       return { text: mateKeyRefusedLine(undefined, second.keyWithoutProject), tone: "failed" };
     case "sign-in":

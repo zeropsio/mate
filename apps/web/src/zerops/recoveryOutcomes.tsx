@@ -1,4 +1,3 @@
-import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
@@ -6,6 +5,7 @@ import {
   presentOutcomes,
   recoveryOutcome,
   recoveryPreparationFailure,
+  mateOutsideHq,
   mateRestartIntent,
   type RecoveryOutcome,
 } from "@t3tools/client-runtime/data";
@@ -71,7 +71,6 @@ interface RecoveryTarget {
   readonly key: TargetKey;
   readonly projectId: string;
   readonly serviceId: string;
-  readonly status: ServiceStatus | undefined;
   readonly name: string;
 }
 
@@ -139,7 +138,9 @@ export function useRecoveryCommand(origin: RecoveryOrigin) {
             orgId,
             projectId: target.projectId,
             serviceId: target.serviceId,
-            status: target.status,
+            outsideHq: registry.get(
+              account.data.project(mateOutsideHq, { orgId, projectId: target.projectId }),
+            ),
             id: requestId,
           })
         : { kind: "start-mate-start", orgId, projectId: target.projectId, id: requestId },

@@ -1,65 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  mateDeletionOf,
-  mateHandOverOf,
-  mateProjectChangeOf,
-  mateRestartOf,
-  menuFaceOf,
-  projectMoveOf,
-  shownHqMateDirectoryAtom,
-} from "@t3tools/client-runtime/data";
+import { standingFace } from "~/components/zerops/mateFaceLine.logic";
 import { useMateRow } from "~/zerops/useMateRow";
-import { mateNoComputer } from "../../zerops/useMateSetUpPress";
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
-import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
-import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
-import {
-  mateComingChip,
-  mateConnection,
-  mateStateChip,
-  type MateConnection,
-} from "@t3tools/client-runtime/data/mateStatus";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
-import type { ReactNode } from "react";
+import type { ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
+import { mateComingChip, mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 
-import {
-  mateDeletionLine,
-  mateHandOverLine,
-  mateMoveLine,
-  mateProjectChangeLine,
-  mateRestartLine,
-} from "~/components/zerops/SidebarMateRow.logic";
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatUpcomingTimestamp } from "~/timestampFormat";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
-import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { useAccountOrgId } from "~/zerops/accountData";
+import { sharedMateStandingAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { useMateUpdating } from "~/zerops/useMateMoments";
-import {
-  useMateAwayNow,
-  useMateHqOfflineSince,
-  useMateOfflineSince,
-} from "~/zerops/useMenuMateReadings";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
-import { settingsMateRowReading } from "./mates.logic";
+import { settingsMateOperation } from "./mates.logic";
 
 /** A project's held row, as every Mate surface reads it; undefined where none is held. */
 type HeldCandidate = ReturnType<typeof useHeldZeropsDetailCandidates>[number] | undefined;
-
-type ConfigurationStatus = {
-  readonly connection: MateConnection | undefined;
-  /** Up as the Mate's row says it (`mateRow.up`). */
-  readonly up: boolean;
-  readonly updateFailed: boolean;
-  readonly pauseTime: string | undefined;
-};
 
 export function useComingMateReading(member: ProjectMate) {
   const birth = useSharedBirths().find((reading) => reading.id === member.key);
@@ -80,224 +37,41 @@ export function useComingMateReading(member: ProjectMate) {
   };
 }
 
-const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
-
-/** The Mate's state, on its page and on its rows: never its Work, which its rows' marks say. */
-function useSettingsMateState(
-  projectId: string,
-  candidate: HeldCandidate,
-  name: string,
-  signIn: MateSignInStanding,
-  configuration?: ConfigurationStatus,
-) {
-  const placement = useAtomValue(
-    shownHqMateDirectoryAtom,
-    (directory) => directory.mates[projectId],
-  );
-  const current = placement?.mate?.work;
-  // Its current Work stops it only where that failed, as its card and its menu row stand it.
-  const orgId = useAccountOrgId();
-  const workMarks = useProjection(mateWorkMarks, orgId, NO_WORK_MARKS);
-  const workFailed = workMarks[projectId]?.failed === true;
-  const personFacts = useHqProjectPerson(projectId);
-  const activity = mateActivityAtom(projectId);
-  const activityKind = useAtomValue(activity, (reading) => reading?.kind);
-  const paused = useAtomValue(
-    activity,
-    (reading) =>
-      menuFaceOf(reading) === "sleep" &&
-      (reading?.usageLimited === true || reading?.pausedUntil !== undefined),
-  );
-  // A run that broke off: its error line and the restart that cut it (`mateStoppedLine`).
-  const failedRun = useAtomValue(activity, (reading) =>
-    reading?.kind === "failed" ? reading : undefined,
-  );
-  const operation = { hq: { operation: placement?.operation } };
-  const deletion = mateDeletionOf({
-    operation: operation.hq.operation,
-    status: candidate?.project.status,
-  });
-  const nowMs = useNowMs();
-  const projectChange = mateProjectChangeOf(operation.hq.operation);
-  const restart = mateRestartOf(operation);
-  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
-  const row = useMateRow(projectId);
-  const inFlight =
-    mateDeletionLine(deletion) ??
-    (row.backBeforeHq
-      ? undefined
-      : (mateRestartLine(restart) ?? mateProjectChangeLine(projectChange, nowMs))) ??
-    mateHandOverLine(mateHandOverOf(operation)) ??
-    mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name) ??
-    // Set up Mate makes it a computer: it comes up, as its menu row says, not Not answering.
-    (row.settingUp === true
-      ? { kind: "setting-up", text: `Starting ${name}'s computer…` }
-      : undefined);
-  const { stop } = row;
-  // No computer, as HQ or the held listing reads it (a computer deleted while its Mate was already
-  // offline, which HQ keeps offline): its menu row and page say so, not Not answering.
-  const noContainer = mateNoComputer(row.noContainer, candidate);
-  const chip = mateStateChip({
-    name,
-    operation: inFlight,
-    noContainer,
-    movedAway: row.elsewhereSince !== undefined,
-    stop,
-    keyRefused: personFacts?.keyRefused,
-    keyWithoutProject: personFacts?.keyWithoutProject,
-    updateFailed: configuration?.updateFailed === true,
-    running: configuration?.up === true,
-    connection: configuration?.connection,
-    pauseTime: configuration?.pauseTime,
-    signIn,
-    working: activityKind === "working",
-    needsInput: activityKind === "input" || activityKind === "approval",
-    waitsOnViewer: personFacts?.waitsOnViewer,
-    owner: personFacts?.owner?.called,
-    paused,
-    failedRun,
-    // Which of its builds failed names why, once its Work failed.
-    workFailures: workFailed ? current?.failed : undefined,
-  });
-  return {
-    chip,
-    deletion,
-    person: personFacts,
-    operationLine: inFlight,
-    projectChange,
-    restart,
-    stop,
-    noContainer,
-  };
-}
-
 export function useMateConfigurationReading(
   member: ProjectMate,
   projectId: string,
   candidate: HeldCandidate,
-  environmentId: EnvironmentId | undefined,
-  organization: string | undefined,
-  { page = false }: { readonly page?: boolean } = {},
+  organization?: string,
 ) {
   const orgId = useAccountOrgId();
-  const activity = mateActivityAtom(projectId);
-  const state = useAtomValue(activity, menuFaceOf);
-  const pausedUntil = useAtomValue(activity, (reading) => reading?.pausedUntil);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const pauseTime =
-    pausedUntil === undefined ? undefined : formatUpcomingTimestamp(pausedUntil, timestampFormat);
-  const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key, candidate?.presence);
-  const hqOfflineSince = useMateHqOfflineSince(projectId, candidate?.presence);
   const row = useMateRow(projectId);
-  const { up } = row;
-  // A row says a Mate is away only while it is not up: its page says what this tab's link sees.
-  const offlineSince = page ? tabOfflineSince : up ? undefined : hqOfflineSince;
-  const awayNow = useMateAwayNow(offlineSince);
-  const connection = mateConnection({
-    page,
-    open: member.visibility === "open",
-    connected: up,
-    updating: useMateUpdating(environmentId ?? null),
-    offlineSince,
-    settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),
-  });
+  const standing = useAtomValue(sharedMateStandingAtom(projectId));
+  const person = useHqProjectPerson(projectId);
   const signIn = useMateSignIn(projectId);
-  const automatedKey = member.automated ? { organization } : undefined;
-  const { name } = row;
-  const face = { ...row.face, state } as const;
-  const { person, ...stateReading } = useSettingsMateState(projectId, candidate, name, signIn, {
-    connection,
-    up,
-    updateFailed: row.updateFailed,
-    pauseTime,
-  });
+  const operation = standing?.beside.operation;
+  const nowMs = useNowMs(operation?.failure?.code === "busy");
+  const { deletion, operationLine } = settingsMateOperation(
+    operation,
+    candidate?.project.status,
+    candidate?.project.name ?? row.name,
+    nowMs,
+  );
+  const chip = mateStateChip(standing, row.name, operationLine);
+  const word = standing?.word;
+  const state = standingFace(word, row.up);
   return {
     orgId,
-    name,
-    face,
+    name: row.name,
+    face: { ...row.face, state } as const,
     person,
     signIn,
-    automatedKey,
-    connection,
-    version: row.version,
-    ...stateReading,
-  };
-}
-
-/**
- * A Mate's Mates row: whether it can work, what its menu row says where it cannot answer, and under
- * its name its owner and the version HQ last heard (`mateRow`). The Overview's Mates door reads its
- * face and whether it can work.
- */
-function useSettingsMateRowReading(
-  member: ProjectMate,
-  projectId: string,
-  candidate: HeldCandidate,
-) {
-  const { name, face, person, chip, version } = useMateConfigurationReading(
-    member,
-    projectId,
-    candidate,
-    undefined,
-    undefined,
-  );
-  return {
-    name,
-    face,
-    /** Whether it can work, the one state its card says (`mateCardState`). */
-    chip: chip.canWork,
-    reading: settingsMateRowReading(chip, member.visibility, person, member.automated, {
-      canWork: chip.canWork,
-      version,
-      name,
-    }),
-  };
-}
-
-const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
-
-type RowReading = ReturnType<typeof useSettingsMateRowReading>["reading"];
-
-interface MateRowStateLineProps {
-  readonly projectId: string;
-  /** HQ's application that lists it; none for a Mate in no application, which says only `rest`. */
-  readonly groupId: string | undefined;
-  readonly candidate: Parameters<typeof useSettingsMateRowReading>[2];
-  /** Draws the state's words in the list's own type. */
-  readonly render: (line: NonNullable<RowReading["line"]>) => ReactNode;
-  /** What the list says wherever the Mate can answer: its main conversation's last message. */
-  readonly rest: ReactNode;
-}
-
-/**
- * The menu's line of a Mate — its row and its group's lead: its last message (`rest`), and only
- * where the Mate cannot answer at all, that state's words (`settingsMateRowReading`'s `line`),
- * drawn by `render`. A Mate its application's list does not hold says `rest`.
- */
-export function MateRowStateLine({ projectId, groupId, ...line }: MateRowStateLineProps) {
-  const orgId = useAccountOrgId();
-  const members = useProjection(
-    projectMates,
-    orgId === null || groupId === undefined ? null : { orgId, groupId },
-    NO_PROJECT_MATES,
-  );
-  const member = members?.find((each) => each.projectId === projectId);
-  return member === undefined ? (
-    line.rest
-  ) : (
-    <ListedMateStateLine member={member} projectId={projectId} {...line} />
-  );
-}
-
-function ListedMateStateLine({
-  member,
-  projectId,
-  candidate,
-  render,
-  rest,
-}: Omit<MateRowStateLineProps, "groupId"> & { readonly member: ProjectMate }) {
-  const { chip, reading } = useSettingsMateRowReading(member, projectId, candidate);
-  // Off, its row's end says so and its line stays its last message (`mateLineOf`'s `off`).
-  const off = chip.kind === "stopped" || chip.kind === "not-answering";
-  return off || reading.line === undefined ? rest : render(reading.line);
+    automatedKey: member.automated ? { organization } : undefined,
+    chip,
+    deletion,
+    operationLine,
+    held: operation !== undefined && !operation.failure && !operation.needs,
+    away: word === "not_answering",
+    stop: word === "stopped" || word === "starting" || word === "stopping" ? word : undefined,
+    noContainer: word === "no_computer",
+  } as const;
 }

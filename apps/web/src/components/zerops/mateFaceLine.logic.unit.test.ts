@@ -1,5 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
-import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import {
+  accountReadsAtom,
+  makeAccountStore,
+  type ZeropsAgentActivity,
+} from "@t3tools/client-runtime/data";
 import { fixtureOrganization, ORG, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
 import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { AtomRegistry } from "effect/reactivity";
@@ -9,43 +13,122 @@ import { expect, it } from "vite-plus/test";
 
 import { useMateConfigurationReading } from "../settingsNext/mates/useMateConfigurationReading";
 import { useMateFaceLine } from "./mateFaceLine";
-import { cardSecondWords } from "./projects/projectCard.logic.ts";
-import { askedMateWord, mateLineOf } from "./mateFaceLine.logic";
+import {
+  askedMateWord,
+  mateFaceView,
+  mateLineOf,
+  type MateFaceCandidate,
+} from "./mateFaceLine.logic";
+import { cardSecondWords } from "./projects/projectCard.logic";
+import { railMateDot } from "./SidebarRail.logic";
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (stopWord !== undefined) return stopWord; → if (false) return stopWord;
-it("MN-ASKED-WORD: A Mate whose answer is awaited is said stopped, paused at its limit or idle as its menu row says it; breaks: a Mate that cannot answer reads Idle", () => {
-  const idle = { status: null, pausedUntil: undefined };
-  const until = (iso: string) => `<${iso}>`;
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | return "needs"; → return "idle";
+it("MN-SHARED-ASK: A question in another conversation marks the menu and rail while the overview keeps the last message", () => {
+  const standing = { word: "needs_you", label: "Needs you", line: "Continue?" } as const;
+  const { view } = mateFaceView({
+    standing,
+    row: { up: true, deleting: false, actsForViewer: false },
+    candidate: { group: "connected", project: { id: "p" } } as MateFaceCandidate,
+    activity: undefined,
+    stopPress: null,
+    nowMs: 0,
+    coming: undefined,
+    reviewWaits: false,
+  });
+  const askLine = { kind: "ask", text: "Check the draft" } as const;
+  const second = mateLineOf({ standing, view, askLine, outsideHq: false, mine: true });
+  const card = cardSecondWords({ second, reply: view.reply, askLine, pausedUntil: String });
+  expect([view.face, railMateDot(view, false), card.text]).toEqual([
+    "needs",
+    "attention",
+    askLine.text,
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (word === "restarting") → if (input.restart !== undefined)
+it("MN-RETURN-PREVIEW: A returned server restores the preview while HQ still holds its restart", () => {
+  const second = mateLineOf({
+    standing: { word: "working", label: "Working", line: null },
+    view: { state: "working", reply: undefined, slot: { kind: "none" } },
+    askLine: { kind: "ask", text: "Check the draft" },
+    restart: { kind: "going", id: "op" },
+    outsideHq: false,
+    mine: true,
+  });
+  expect(second.kind).toBe("ask");
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | standing.word === "free" ? "Idle" : standing.label → standing.label
+it("MN-ASKED-WORD: An asked Mate shows its shared state and says Idle only when free", () => {
   expect([
-    askedMateWord(idle, undefined, until),
-    askedMateWord(idle, "Stopped", until),
-    askedMateWord({ ...idle, usageLimited: true, pausedUntil: "T" }, undefined, until),
-    askedMateWord({ ...idle, usageLimited: true }, undefined, until),
-    askedMateWord(undefined, undefined, until),
-  ]).toEqual(["Idle", "Stopped", "Paused until <T>", "Paused", undefined]);
+    askedMateWord({ word: "free", label: "Running", line: null }),
+    askedMateWord({ word: "stopped", label: "Stopped", line: null }),
+    askedMateWord({ word: "paused", label: "Paused", line: null }),
+    askedMateWord(undefined),
+  ]).toEqual(["Idle", "Stopped", "Paused", undefined]);
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | keyWithoutProject: input.keyWithoutProject → keyWithoutProject: undefined
-it("MN-KEYLINE: The menu and card keep the missing project ahead of a restart but behind a stop", () => {
-  const line = (stop?: "stopped") =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "age" } },
-      askLine: { kind: "ask", text: "Check" },
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      change: undefined,
-      keyRefused: true,
-      keyWithoutProject: true,
-      away: "restarting",
-      stop,
-    });
-  const second = line();
+it("MN-KEYLINE: The menu and card name the missing project of a refused key", () => {
+  const second = mateLineOf({
+    standing: { word: "key_refused", label: "Can't connect", line: null },
+    view: { state: "idle", reply: undefined, slot: { kind: "age" } },
+    askLine: { kind: "ask", text: "Check" },
+    outsideHq: false,
+    mine: true,
+    keyWithoutProject: true,
+  });
   expect(second).toEqual({ kind: "zerops-key-refused", keyWithoutProject: true });
   expect(
     cardSecondWords({ second, reply: undefined, askLine: undefined, pausedUntil: (at) => at }).text,
   ).toBe("This Mate's key has no access to its project.");
-  expect(line("stopped").kind).toBe("ask");
+});
+
+const free = (facts: { reviewWaits: boolean; face: "idle" | "working" }) =>
+  mateFaceView({
+    standing: { word: "free", label: "Running", line: null },
+    row: { up: true, deleting: false, actsForViewer: true },
+    candidate: { group: "connected", project: { id: "p" } } as MateFaceCandidate,
+    activity: { face: facts.face, unread: false } as ZeropsAgentActivity,
+    stopPress: null,
+    nowMs: 0,
+    coming: undefined,
+    reviewWaits: facts.reviewWaits,
+  });
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | at === "needs" || at === "working" ? at : rest → rest
+it("MN-REVIEW-DOT: A change waiting on the reader's review marks the rail as it marks the face", () => {
+  const { view } = free({ reviewWaits: true, face: "idle" });
+  expect([view.face, railMateDot(view, false)]).toEqual(["needs", "attention"]);
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | word === "free" && activity?.face !== "working" → word === "free"
+it("MN-FREE: A Mate at work in another conversation is not offered as free", () => {
+  expect(free({ reviewWaits: false, face: "idle" }).free).toBe(true);
+  const works = free({ reviewWaits: false, face: "working" });
+  expect([works.free, works.view.face]).toEqual([false, "working"]);
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.inNoApp) { → if (false) {
+it("MN-ALONEFAILED: A resting Mate in no application says on its row why its restart failed, never over a question, work or its stop; one in an application leaves that to its card", () => {
+  const line = (
+    inNoApp: boolean,
+    state: "idle" | "needs" | "working" = "idle",
+    standing?: Parameters<typeof mateLineOf>[0]["standing"],
+  ) =>
+    mateLineOf({
+      standing,
+      view: { state, reply: undefined, slot: { kind: "none" } },
+      askLine: { kind: "ask", text: "Check the draft" },
+      restart: { kind: "failed", id: "op", failure: { code: "zerops_unavailable" } } as never,
+      outsideHq: false,
+      inNoApp,
+      mine: true,
+    }).kind;
+  expect([line(true), line(false)]).toEqual(["restart-failed", "ask"]);
+  expect([line(true, "needs"), line(true, "working")]).toEqual(["ask", "ask"]);
+  const stopped = { word: "stopped", label: "Stopped", line: "Stopped." } as never;
+  expect(line(true, "idle", stopped)).toBe("ask");
 });
 
 function readRefusal() {
@@ -69,13 +152,7 @@ function readRefusal() {
   function Readings() {
     const members = store.data.project(projectMates, { orgId: ORG, groupId: "app" });
     const member = registry.get(members)![0]!;
-    const { chip } = useMateConfigurationReading(
-      member,
-      projectId,
-      candidate,
-      undefined,
-      undefined,
-    );
+    const { chip } = useMateConfigurationReading(member, projectId, candidate, undefined);
     const { second } = useMateFaceLine({
       candidate,
       activity: undefined,
@@ -124,9 +201,9 @@ it("MN-KEYFACE: The menu and card explain the missing project until navigation c
   expect(restored?.line).not.toBe(reason);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/useMateConfigurationReading.tsx | keyWithoutProject: personFacts?.keyWithoutProject, → keyWithoutProject: undefined,
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject, → keyWithoutProject: undefined,
 it("MN-KEYSETTINGS: Settings explains the missing project until navigation clears the refusal", () => {
   const [refused, restored] = readRefusal();
-  expect(refused?.detail).toBe(reason);
-  expect(restored?.detail).not.toBe(reason);
+  expect(refused?.detail).toContain(reason);
+  expect(restored?.detail ?? "").not.toContain(reason);
 });

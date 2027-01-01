@@ -192,10 +192,11 @@ it("MMO-OWNDELETE: Delete is held by any operation HQ runs on the Mate's project
   }
 });
 
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && !restartRuns) {
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && state.held === undefined) {
 it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a restart runs, above the quiet verbs", () => {
   const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
-  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
+  const held = { ...viewer, state: { ...viewer.state, held: {} } };
+  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, held, {
     name: "Rook",
     version: "1.2.3",
   });
@@ -216,6 +217,25 @@ it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a res
     ["version"],
     ["server-version", true],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | entries.length > 0 || state.held?.why === undefined → true
+it("MMO-HQAWAY: While HQ is away a Mate's Restart and Stop stand disabled with the reason said once, on the first; breaks: Restart goes grey with no word why, or says the same twice", () => {
+  const why = "Mate's servers aren't reachable. Try again shortly.";
+  const { entries } = mateMenuOffers(
+    mate,
+    tags,
+    noDeletion,
+    noBirths,
+    null,
+    { ...viewer, state: { ...viewer.state, held: { why } } },
+    row,
+  );
+  expect(entries.slice(0, 2)).toMatchObject([
+    { id: "restart", disabled: true, why },
+    { id: "stop", disabled: true },
+  ]);
+  expect(entries[1]).not.toHaveProperty("why");
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | !entry.disabled && → true &&
@@ -338,4 +358,24 @@ it("MMO-STOPASKED: An open Stop dialog has nothing left to ask once its Mate sto
     stopAsked(false, "stopped"),
     stopAsked(true, "stopping"),
   ]).toEqual([false, false, true, true, false]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | mateStartOwner(candidate) !== null → true
+it("MMO-KEYSTART: A failed Start cannot offer another Start after Zerops refuses the key.", () => {
+  const operation = {
+    ...restart,
+    kind: "mate_start",
+    failure: { step: "start", code: "process_failed", at, origin: "hq" },
+  } as const;
+  const candidate = {
+    ...mate,
+    group: "unavailable",
+    project: {
+      ...mate.project,
+      status: "STOPPED",
+      hq: { ...app, mate: { keyRefused: true }, operation },
+    },
+  } as const;
+  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
+  expect(menu.entries.some((entry) => entry.id === "start")).toBe(false);
 });

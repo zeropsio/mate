@@ -180,12 +180,13 @@ posts a fresh start. The menu row keeps it in its menu, its line end holding End
 person's, a deletion's, an effect's) is worded from that operation's kind and whether it stopped
 (`mateDeletionInFlightWords`), never as already being deleted unless a deletion runs.
 
-- No list of the organization's services is asked. A Mate's computer is what HQ says of it
-  (`mate-computers`) until its project's own listing is read. That listing is asked for a Mate that
-  never connected, whose address HQ does not know, and for an opened project once HQ's word does not
-  do (`ownListingNeeded`): HQ does not place it, is away, or does not say its Mate runs, or the Mate's
-  link failed. A project HQ does not
-  place has no word of a computer before it is opened (`projectContainers`).
+- No list of the organization's services is asked. A Mate whose link stands runs, and nothing is
+  asked of Zerops for it. While its link is down its own container is read from Zerops by the id HQ
+  knows it by, under the person's own right (`ownReadNeeded`, held by `data/mateComputers.ts`). Its
+  project's own listing is read where HQ knows no such container, where that container is gone, and
+  for an opened project while HQ does not place it, is away or holds no standing link of its Mate
+  (`ownListingNeeded`). A project
+  HQ does not place has no word of a computer before it is opened (`projectContainers`).
 - The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
   HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
   Zerops owns the first build. Its history must answer before an empty process list can support Remove.

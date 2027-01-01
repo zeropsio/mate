@@ -1,10 +1,10 @@
 /**
  * Zerops services, each as the platform's rows say it, observed for the projects a screen draws:
- * the organization's are never listed whole, and its Mates' computers come from HQ
- * (`projections/mate/mateContainers.ts`). A push folds into the row held (`merge`): the recorded
- * update frames carry a service's identity and status alone. A service that leaves a listing stays one of its project's until
- * its owner says it is gone (its not-found) or not the viewer's (403): one listing that omits it
- * deletes nothing.
+ * the organization's are never listed whole, and a Mate's container alone is read by its id where
+ * HQ's word does not say that it runs (`projections/mate/mateContainers.ts`). A push folds into the
+ * row held (`merge`): the recorded update frames carry a service's identity and status alone. A
+ * service that leaves a listing stays one of its project's until its owner says it is gone (its
+ * not-found) or not the viewer's (403): one listing that omits it deletes nothing.
  *
  * @module data/families/service
  */
@@ -186,6 +186,11 @@ const organization = (orgId: string) => [{ name: "clientId", operator: "eq", val
 const ClientRow = Schema.Struct({ clientId: Schema.optionalKey(Schema.NullOr(Schema.String)) });
 const decodeClient = Schema.decodeUnknownOption(ClientRow);
 
+/** One service's own row, read by its id while something holds it. */
+const SERVICE_MEMBER = "service";
+export const serviceDemand = (serviceId: string) =>
+  ({ family: "service", listing: SERVICE_MEMBER, ownerId: serviceId }) as const;
+
 /** The route's project's services read ahead while Zerops' socket logs in. */
 export const ROUTE_SERVICES = "route-services";
 /** One project's services, every kind, read while a screen draws them. */
@@ -205,9 +210,11 @@ export const FAILED_SERVICES = "failed-services";
 export const failedServicesDemand = (orgId: string) =>
   ({ family: "service", listing: FAILED_SERVICES, ownerId: orgId }) as const;
 
+const PROJECT_SERVICES_LIMIT = 500;
+
 /** Every service of one project, as Zerops lists them under the project. */
 export const projectServicesPath = (projectId: string): string =>
-  `/project/${encodeURIComponent(projectId)}/service-stack?limit=500`;
+  `/project/${encodeURIComponent(projectId)}/service-stack?limit=${PROJECT_SERVICES_LIMIT}`;
 
 /** That answer's rows: under `list`, not the search's `items` (measured 2026-09-18). */
 function listedRows(answer: unknown): ReadonlyArray<unknown> | undefined {
@@ -234,8 +241,9 @@ export function listedServices(answer: unknown): ReadonlyArray<string> | undefin
 }
 
 /** One project's services: each row is the project's, named or not. */
-const projectListing: Pick<DetailListing["zerops"], "path" | "items"> = {
+const projectListing: Pick<DetailListing["zerops"], "path" | "items" | "limit"> = {
   path: ({ ownerId }) => projectServicesPath(ownerId ?? ""),
+  limit: PROJECT_SERVICES_LIMIT,
   items: (answer, owner) =>
     listedRows(answer)?.map((row: unknown) =>
       typeof row === "object" && row !== null ? { projectId: owner?.ownerId, ...row } : row,
@@ -269,9 +277,9 @@ export const serviceFamily: FamilySpec<"service"> = {
     (held.lastUpdate === undefined || Date.parse(read.lastUpdate) > Date.parse(held.lastUpdate)),
   details: [
     {
-      // One service's own row, read while a screen demands it: the record after its address was
-      // turned on, which no push is promised to bring (8c076ec029).
-      suffix: "service",
+      // The record after its address was turned on, which no push is promised to bring (8c076ec029),
+      // and a Mate's container whose link is down.
+      suffix: SERVICE_MEMBER,
       leaving: "absent-unverified",
       member: true,
       zerops: serviceById,
@@ -301,11 +309,13 @@ export const serviceFamily: FamilySpec<"service"> = {
     },
     {
       // Several projects' services read together (the menu's applications): each project's plain
-      // read behind one list/update pair filtered by the set, never one per project. Refused, its
-      // readers ask each project's own listing (`projectsServices`).
+      // read behind one list/update pair filtered by the set, never one per project. Refused, or of
+      // a project its read could not list, its readers ask the project's own listing
+      // (`projectsServices`).
       suffix: PROJECTS_SERVICES,
       leaving: "absent-unverified",
       setOf: PROJECT_SERVICES,
+      ownerIndex: "serviceProject",
       zerops: {
         subscription: ({ orgId, ownerId }) => [
           ...organization(orgId),
@@ -348,6 +358,10 @@ export const serviceFamily: FamilySpec<"service"> = {
       }),
   },
 };
+
+/** One service's own row (`serviceDemand`). */
+export const serviceScope = (orgId: string, serviceId: string): ScopeKey =>
+  `zerops:${orgId}:${SERVICE_MEMBER}:${serviceId}`;
 
 /** The route's project's services, read ahead while Zerops' socket logs in. */
 export const routeServicesScope = (orgId: string, projectId: string): ScopeKey =>

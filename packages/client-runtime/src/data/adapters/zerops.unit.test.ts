@@ -9,7 +9,7 @@ import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import type { DetailDemand } from "../demand.ts";
 import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { seedHqNavigation, seedMateComputers } from "../__fixtures__/hqNavigation.ts";
+import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { memberProjectRolesFamily } from "../families/memberProjectRoles.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
@@ -24,6 +24,7 @@ import {
   PROJECTS_SERVICES,
   projectServicesScope,
   ROUTE_SERVICES,
+  serviceDemand,
 } from "../families/service.ts";
 import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
@@ -35,13 +36,15 @@ import { platformInventory } from "../projections/platformInventory.ts";
 import { zeropsSilent } from "../projections/zeropsSilent.ts";
 import { projectsGrants } from "../projections/projectGrants.ts";
 import { organizationMembers } from "../projections/sampled.ts";
-import { projectServices } from "../projections/services.ts";
+import { projectServices, projectsServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf, streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { holdMateComputers } from "../mateComputers.ts";
+import { mateRow } from "../projections/mate/index.ts";
 import type { ZeropsUser } from "../../zerops/api/account.ts";
 import { AccountEpoch } from "../../zerops/data/types.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
@@ -325,8 +328,10 @@ const loadedWith = (named: {
           ungrouped: [{ projectId: "v33", name: "Shop", mate: { face: "" } }],
         },
         served: { v33: { serviceId: "zcp-v33", origin: SHOP.origin } },
+        mates: {
+          v33: { presence: { online: true, since: "2026-12-23T11:00:00Z", overview: "none" } },
+        },
       });
-      seedMateComputers(store, ORG, { v33: "ACTIVE" });
     }
     const held: Array<DetailDemand> = [];
     registry.set(accountReadsAtom, {
@@ -1898,6 +1903,137 @@ it.effect(
       release();
       yield* searchLate;
       expect(asked()).toEqual(["p1", "p2", "p3", "p1", "p2"]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | rowsOf(spec.family, items).length === items.length; → true;
+it.effect(
+  "AD-SET-UNANSWERED: A set's owner refused, unreadable, damaged in one row or cut at the limit is not known to have nothing, its own listing is asked, and the others stand by the set; breaks: a project the reader may not list, or listed in part, reads as empty",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const ids = ["p1", "p2", "p3", "p4", "p5"];
+      const row = (projectId: string, at = 0) => ({
+        id: `${projectId}-${at}`,
+        projectId,
+        name: `api${at}`,
+        status: "ACTIVE",
+      });
+      const answers: Readonly<Record<string, { status: number; body: unknown }>> = {
+        p1: { status: 200, body: { list: [row("p1")] } },
+        p2: { status: 403, body: null },
+        p3: { status: 200, body: { rows: [] } },
+        p4: { status: 200, body: { list: [row("p4"), { name: "damaged" }] } },
+        p5: { status: 200, body: { list: Array.from({ length: 500 }, (_, at) => row("p5", at)) } },
+      };
+      const projectOf = (path: string) => /^\/project\/(p\d)\/service-stack/.exec(path)?.[1];
+      const fixture = fixtureWire(
+        platform(
+          (path) => ({
+            items:
+              path === PROJECT_SEARCH
+                ? ids.map((id) => ({
+                    id,
+                    name: id,
+                    clientId: ORG,
+                    status: "ACTIVE",
+                    _version: 1,
+                  }))
+                : [],
+          }),
+          (path) => answers[projectOf(path) ?? ""] ?? { status: 403, body: null },
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      const asked = () => fixture.requests.flatMap(({ path }) => projectOf(path) ?? []);
+      const key = { orgId: ORG, projectIds: ids };
+      const demands = () => projectsServices.demand!(readsOfState(store.state()), key);
+      for (const demand of demands()) link.demandDetail(demand);
+      yield* searchLate;
+      expect(asked()).toEqual(ids);
+      const read = projectsServices.derive(readsOfState(store.state()), key);
+      expect(ids.filter((id) => read[id]?.services !== undefined)).toEqual(["p1"]);
+      const own = demands().slice(1);
+      expect(own.map(({ ownerId }) => ownerId)).toEqual(["p2", "p3", "p4", "p5"]);
+      for (const demand of own) link.demandDetail(demand);
+      yield* searchLate;
+      expect(asked().slice(ids.length).toSorted()).toEqual(
+        expect.arrayContaining(["p2", "p3", "p4", "p5"]),
+      );
+      expect(asked().slice(ids.length)).not.toContain("p1");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | read.fact("service", mate.serviceId).kind === "deleted" → false
+it.effect(
+  "AD-COMPUTER-DELETED: A stopped computer deleted later, its id still at HQ, has no computer only once its project's whole listing says so; breaks: the deleted computer stays stopped for good, or its missing id alone says none is left",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const now = { deleted: false };
+      const listed = yield* Deferred.make<void>();
+      const answer = platform(
+        (path) => ({
+          items:
+            path === PROJECT_SEARCH
+              ? [{ id: "p1", name: "p1", clientId: ORG, status: "ACTIVE", _version: 1 }]
+              : [],
+        }),
+        (path) =>
+          path === "/service-stack/zcp-p1"
+            ? now.deleted
+              ? { status: 404, body: { error: { code: "serviceStackNotFound" } } }
+              : {
+                  status: 200,
+                  body: {
+                    id: "zcp-p1",
+                    projectId: "p1",
+                    name: "zcp",
+                    base: "zcp@1",
+                    status: "STOPPED",
+                  },
+                }
+            : path.startsWith("/project/p1/service-stack")
+              ? { status: 200, body: { list: [] } }
+              : { status: 403, body: null },
+      );
+      const fixture = fixtureWire((request) =>
+        request.path.startsWith("/project/p1/service-stack")
+          ? Effect.andThen(Deferred.await(listed), answer(request))
+          : answer(request),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      seedHqNavigation(store, ORG, {
+        structure: {
+          apps: [],
+          ungrouped: [{ projectId: "p1", name: "p1", mate: { face: "" } }],
+        },
+        served: { p1: { serviceId: "zcp-p1", origin: SHOP.origin, state: "offline" } },
+        mates: {
+          p1: { presence: { online: false, since: "2026-12-23T11:00:00Z", overview: "none" } },
+        },
+      });
+      const release = holdMateComputers({
+        store,
+        orgId: ORG,
+        demandDetail: link.demandDetail,
+        revalidate: link.revalidate,
+      });
+      const row = () =>
+        mateRow.derive(readsOfState(store.state()), { orgId: ORG, projectId: "p1" });
+      yield* searchLate;
+      expect(row()).toMatchObject({ stop: "stopped", noContainer: false });
+      now.deleted = true;
+      link.revalidate(serviceDemand("zcp-p1"));
+      yield* searchLate;
+      expect(row().noContainer).toBe(false);
+      yield* Deferred.succeed(listed, undefined);
+      yield* searchLate;
+      expect(row().noContainer).toBe(true);
+      release();
       yield* Fiber.interrupt(fiber);
     }),
 );

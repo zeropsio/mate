@@ -235,6 +235,8 @@ export function mateNoticeVoice(
     readonly linkSlow?: boolean;
     /** HQ's word on the Mate's key, from its own config (`ServerConfig.hqKey`). */
     readonly hqKey?: MateHqKey | undefined;
+    /** An automated Mate, which nobody can be handed. */
+    readonly automated?: boolean | undefined;
     /** Whether the viewer may operate the Mate's project; undefined while unread. */
     readonly operates?: boolean | undefined;
     /** The deletion this tab saw of it (`deletionNotice`): it outranks what its link says. */
@@ -323,7 +325,7 @@ export function mateNoticeVoice(
       decision.actions,
     );
   if (decision.phase === "hq-key" && input.hqKey !== undefined) {
-    const words = hqKeyWords(input.hqKey, name);
+    const words = hqKeyWords(input.hqKey, name, input.automated);
     return say(words.headline, words.secondary, "idle");
   }
   if (decision.phase === "none") return { surface: "none" };

@@ -5,27 +5,19 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { shownMateLinksAtom } from "@t3tools/client-runtime/data";
-import {
-  indexDescriptors,
-  resolveEnvironment,
-  type TargetKey,
-} from "@t3tools/client-runtime/zerops/environments";
+import { indexDescriptors, resolveEnvironment } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
-import { environmentPresentations } from "../state/presentation";
 import type { MateFaceWatched } from "./mateFace.logic";
 import {
   arrivedCue,
   conversationCue,
   mateReachable,
-  mateAwaySaid,
   mateRestarting,
-  mateUpdating,
   movedCue,
   restartBeat,
-  type MateAwayWord,
   type MateFaceCue,
   type RestartBeat,
 } from "./mateMoments.logic";
@@ -44,14 +36,13 @@ export function useChangeCue<T>(
   return cue;
 }
 
-/** A Mate's link as its face reads it: restarting, updating, or reachable with nothing to say. */
+/** A Mate's link as its face reads it: restarting or reachable with nothing to say. */
 interface MateLink {
   readonly restarting: boolean;
-  readonly updating: boolean;
   readonly ready: boolean;
 }
 
-const NO_LINK: MateLink = { restarting: false, updating: false, ready: false };
+const NO_LINK: MateLink = { restarting: false, ready: false };
 
 const descriptorsAtom = Atom.make((get) => {
   const { machines, containers } = get(shownMateLinksAtom);
@@ -64,48 +55,22 @@ const mateLinkAtom = Atom.family((environmentId: EnvironmentId | null) =>
     if (environmentId === null) return NO_LINK;
     const { machines, index } = get(descriptorsAtom);
     const reachability = resolveEnvironment(machines, index, environmentId)?.reachability ?? null;
-    // The connected Mate's own update word: its updater running is an update, a person's or its own.
-    const presentation = get(environmentPresentations.presentationAtom(environmentId));
-    const live =
-      presentation?.connection.phase === "connected"
-        ? presentation.serverConfig?.environment.update
-        : undefined;
     return {
       restarting: mateRestarting(reachability),
-      updating: mateUpdating(reachability, live),
       ready: mateReachable(reachability),
     };
   }).pipe(
     Atom.withEquality(
       (left: MateLink, right: MateLink) =>
-        left.restarting === right.restarting &&
-        left.updating === right.updating &&
-        left.ready === right.ready,
+        left.restarting === right.restarting && left.ready === right.ready,
     ),
   ),
 );
-
-const awaySaidAtom = Atom.family((key: TargetKey) =>
-  Atom.make((get) => mateAwaySaid(get(shownMateLinksAtom).containers, key)),
-);
-
-/** Whether the Mate's link says its update is running. */
-export const useMateUpdating = (environmentId: EnvironmentId | null): boolean =>
-  useAtomValue(mateLinkAtom(environmentId), (link) => link.updating);
 
 /** Whether the Mate's link says its container is restarting. */
 export const useMateRestarting = (environmentId: EnvironmentId | null): boolean =>
   useAtomValue(mateLinkAtom(environmentId), (link) => link.restarting);
 
-/** Whether a Mate's row and card say it is restarting or updating (`mateAwaySaid`). */
-export const useMateAwaySaid = (key: TargetKey): MateAwayWord | undefined =>
-  useAtomValue(awaySaidAtom(key));
-
-/**
- * What a Mate's face watches change while it is on screen, wherever it is drawn (`mateFace`): its
- * restart and its return, a move to another project, its arrival for good — and whether its
- * update is restarting it, which its row says (`mateRowReading`).
- */
 export function useMateFaceWatch(input: {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: string | undefined;
@@ -114,7 +79,6 @@ export function useMateFaceWatch(input: {
   readonly connected: boolean;
 }): {
   readonly restarting: boolean;
-  readonly updating: boolean;
   readonly watched: MateFaceWatched;
 } {
   const moved = useChangeCue(input.projectId, () => undefined, movedCue);
@@ -134,7 +98,6 @@ export function useMateFaceWatch(input: {
   if (nextBeat !== beat) setBeat(nextBeat);
   return {
     restarting: link.restarting,
-    updating: link.updating,
     watched: { backs: nextBeat.backs, moved, arrived },
   };
 }

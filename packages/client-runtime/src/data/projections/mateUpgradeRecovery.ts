@@ -88,11 +88,21 @@ export const mateUpgradeRecovery: Projection<
     const link = read.derived(mateLink, targetKey);
     const reading = link?.container.reading?.reading;
     const progress = read.derived(operationProgress, requestId);
+    const record = read.operation(requestId);
+    // HQ's restart ends with Zerops' own process, once the container is back, so its success answers;
+    // any other press is answered by a boot after it.
+    const bootedSince =
+      record?.intent.kind === "mate-restart"
+        ? progress.stage === "done" && progress.outcome === "succeeded"
+        : reading?.kind === "ready" &&
+          reading.initAt !== null &&
+          record?.sentAt !== undefined &&
+          Date.parse(reading.initAt) > record.sentAt;
     const returned =
       link !== null &&
       link.container.intent === null &&
       (previousInitAt === null
-        ? progress.stage === "done" && progress.outcome === "succeeded"
+        ? bootedSince
         : reading?.kind === "ready" &&
           reading.initAt !== null &&
           reading.initAt !== previousInitAt);

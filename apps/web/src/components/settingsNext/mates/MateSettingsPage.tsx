@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { mateGoing } from "@t3tools/client-runtime/data";
-import { mateCardState, type MateCardsRead } from "@t3tools/client-runtime/data/mateCard";
+import type { MateCardsRead } from "@t3tools/client-runtime/data/mateCard";
 import {
   matePage,
   projectMates,
@@ -92,6 +92,7 @@ import {
   matePageFix,
   matePageMenu,
   matePageOffers,
+  settingsMateRowReading,
   matePageReach,
   matePageReadingEntries,
 } from "./mates.logic";
@@ -297,7 +298,7 @@ function ComingMatePage({
           }
           lead={
             <RowSeat>
-              <Dot tone={chip.needsAttention ? "danger" : "info"} />
+              <Dot tone={chip.cannotWork ? "danger" : "info"} />
             </RowSeat>
           }
           line={line ?? "Setting up…"}
@@ -335,14 +336,7 @@ function ExistingMatePage({
     key: candidate?.key ?? projectId,
     project: { id: projectId },
   });
-  const reading = useMateConfigurationReading(
-    member,
-    projectId,
-    candidate,
-    environmentId,
-    organization,
-    { page: true },
-  );
+  const reading = useMateConfigurationReading(member, projectId, candidate, organization);
   const { name, face, orgId, chip, automatedKey, deletion } = reading;
   const reachReading = useProjection(
     readerReach,
@@ -384,7 +378,7 @@ function ExistingMatePage({
     sub === "vault" && platformAccess && orgId !== null ? { orgId, projectId } : null,
     vault,
   );
-  const { signIn: standing, connection, operationLine } = reading;
+  const { signIn: standing, operationLine } = reading;
   const offers = matePageOffers(
     matePageReadingEntries(verbs, {
       stop: unread && writable && reading.stop === undefined && !reading.noContainer,
@@ -400,10 +394,7 @@ function ExistingMatePage({
     orgId === null ? null : { orgId, groupId, cost: true },
     NO_CARDS,
   ).cards.find(({ key }) => key === mateKey);
-  const state =
-    card === undefined
-      ? { word: chip.label, tone: chip.tone, cause: undefined, fix: undefined }
-      : mateCardState(card, chip.canWork ?? chip);
+  const state = settingsMateRowReading(card, chip, offers);
   const { press, fixedBy } = matePageFix(state);
   // No computer: Set up Mate, the projects screen's own, confirmed as its card confirms it.
   const setUp = useMateSetUpPress(reading.noContainer ? projectId : null, candidate);
@@ -412,9 +403,11 @@ function ExistingMatePage({
       ? offers.start
       : press?.verb === "restart"
         ? offers.restart
-        : press?.verb === "setUp" && setUp.press !== undefined
-          ? { disabled: setUp.busy, onSelect: setUp.press }
-          : undefined;
+        : press?.verb === "handOver"
+          ? offers.handOver
+          : press?.verb === "setUp" && setUp.press !== undefined
+            ? { disabled: setUp.busy, onSelect: setUp.press }
+            : undefined;
   const { version } = useProjection(
     matePage,
     orgId === null ? null : { orgId, projectId },
@@ -438,28 +431,18 @@ function ExistingMatePage({
   const recovering = offers.recovery.length > 0;
   // A stopped operation holds the Mate until End or Continue; a failed hand-over left it as it was.
   const stopped = offers.recovery.some((recovery) => recovery.word !== HAND_OVER_AGAIN);
-  const operationReason =
-    operationLine !== undefined && "text" in operationLine ? operationLine.text : undefined;
   const operationCause = recovering
-    ? (actions.trouble ?? operationReason ?? "The operation stopped.")
+    ? (actions.trouble ?? state.cause ?? "The operation stopped.")
     : undefined;
   const lead = useMateLead({
-    connection,
+    away: reading.away,
     environmentId: reach.live ? (environmentId ?? null) : null,
     name,
     version,
     stop: reading.stop,
-    held:
-      operationLine?.kind === "deleting" ||
-      operationLine?.kind === "moving" ||
-      operationLine?.kind === "restarting" ||
-      operationLine?.kind === "handing-over" ||
-      operationLine?.kind === "mate-changing",
+    held: reading.held,
     operationStopped: operationLine?.kind === "move-stopped" || stopped,
-    projectChange: reading.projectChange,
-    restart: reading.restart,
     recovery: offers.recovery,
-    recoveryReason: stopped ? operationCause : undefined,
     mayConnect: reading.person?.entry !== "read_only" && reading.person?.entry !== "none",
     operates: reading.person?.entry === "operates",
     mayUpdate: reach.update,

@@ -1,11 +1,9 @@
 /**
- * Restarting a Mate's container, whatever state it is in: the account's `mate-restart` operation,
- * which Zerops executes and whose process says how it ended, or — failed — one HQ start
- * (`start-mate-restart`), whose operation every device reads from navigation. Its container is
- * then intended to come up as a restart's is (`intendContainer`).
+ * Restarting a Mate's container, whatever state it is in (`mateRestartIntent`): HQ's restart, whose
+ * operation every device reads from navigation, or for a container HQ holds no Mate for Zerops' own.
+ * Its container is then intended to come up as a restart's is (`intendContainer`).
  */
-import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
-import { restartWay } from "@t3tools/client-runtime/data";
+import { containerFailed } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import { useRecoveryCommand } from "./recoveryOutcomes";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -30,8 +28,6 @@ interface RestartTarget {
   readonly key: TargetKey;
   readonly projectId: string;
   readonly serviceId: string;
-  /** The container's status as the listing reads it: a failed one is HQ's to restart. */
-  readonly status: ServiceStatus | undefined;
 }
 
 /**
@@ -68,7 +64,7 @@ export function useReviveFailedMate(): (serviceId: string | undefined) => boolea
       if (serviceId === undefined || orgId === null) return false;
       const candidate = rows.find((row) => row.service?.id === serviceId);
       if (candidate?.service === undefined) return false;
-      if (restartWay(candidate.service.status) !== "hq") return false;
+      if (!containerFailed(candidate.service.status)) return false;
       if (!(taken[candidate.project.id] ?? []).includes("restart")) return false;
       intendContainer(candidate.key, { kind: "restart" });
       // A restart HQ took is said by its row from navigation, on every device; one it did not is

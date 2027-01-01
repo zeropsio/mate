@@ -5,6 +5,7 @@ import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useRecoveryCommand, useRecoveryFeedback } from "~/zerops/recoveryOutcomes";
 import type { MatePresses } from "~/zerops/mateRecovery.logic";
+import { ContainerPress } from "./ContainerPress";
 import { RecoveryItems } from "./RecoveryOutcomes";
 import { mateProjectChangeOf } from "@t3tools/client-runtime/data";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -12,7 +13,6 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useMateStates } from "./mateActions/useMateStates";
 import { mateProjectChangeLine } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
-import { Button } from "~/components/ui/button";
 
 const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
@@ -61,14 +61,13 @@ export function useMateRecoveryAction(projectId: string | null) {
     const service = candidate?.service;
     if (candidate === undefined || service === undefined) return undefined;
     if (!writes || mateOperation?.open === true) return undefined;
-    const { verbs } = stateOf(candidate);
+    const { verbs, held } = stateOf(candidate);
     const press = (action: "start" | "restart") => () =>
       void command(
         {
           key: candidate.key,
           projectId: candidate.project.id,
           serviceId: service.id,
-          status: service.status,
           name: candidate.project.name,
         },
         action,
@@ -76,6 +75,8 @@ export function useMateRecoveryAction(projectId: string | null) {
     return {
       ...(verbs.start ? { start: press("start") } : {}),
       ...(verbs.restart ? { restart: press("restart") } : {}),
+      // A running stop, start or rename returned above, so a hold without a reason is a restart's.
+      ...(held === undefined ? {} : { held: held.why ?? "Its restart is already under way." }),
     };
   };
   const presses = pressesOf();
@@ -94,11 +95,12 @@ export function useMateRecoveryAction(projectId: string | null) {
             presses?.start !== undefined &&
               mateOperation?.kind === "mate_start" &&
               standing?.kind === "failed"
-              ? createElement(
-                  Button,
-                  { size: "sm", variant: "ghost", onClick: presses.start },
-                  "Try again",
-                )
+              ? createElement(ContainerPress, {
+                  label: "Try again",
+                  held: presses.held,
+                  onPress: presses.start,
+                  variant: "ghost",
+                })
               : null,
           )
         : items.length === 0

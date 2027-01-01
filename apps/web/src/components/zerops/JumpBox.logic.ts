@@ -34,7 +34,7 @@ import { foldForSearch, wordStartRanges, wordStarts } from "~/lib/wordStart";
 
 import type { SettingsPagePath } from "../settings/settingsRooms";
 
-import type { MateFaceAsk } from "./mateFaceLine.logic";
+import type { MateFaceAsk, MateFaceView } from "./mateFaceLine.logic";
 import type { MateDecision } from "~/zerops/mateDecision.logic";
 import type { ChipDot } from "./SidebarProductionChip.logic";
 
@@ -54,6 +54,7 @@ export interface JumpMate {
   /** The shape its person picked, else its tint's own (`MATE_SHAPE_OF_TINT`). */
   readonly shape: MateShapeId;
   readonly face: MateMarkState;
+  readonly free: boolean;
   /** Its project's name; nothing for a Mate no project groups. */
   readonly projectName: string | undefined;
   /** The row's second line: the step it is on, or the task. */
@@ -225,6 +226,7 @@ export function jumpMateOf(input: {
   readonly tint: MateTintId;
   readonly shape: MateShapeId;
   readonly face: MateMarkState;
+  readonly free: boolean;
   readonly projectName: string | undefined;
   readonly environmentId: string | undefined;
   readonly owner: JumpMate["owner"];
@@ -239,6 +241,7 @@ export function jumpMateOf(input: {
     tint: input.tint,
     shape: input.shape,
     face: input.face,
+    free: input.free,
     projectName: input.projectName,
     subject: live?.subject,
     snippet: live?.snippet,
@@ -268,16 +271,18 @@ export const jumpIndexOfMates = (
 export function withLiveMates(
   index: SidebarMenuIndex,
   activityOf: (mate: JumpMate) => ZeropsAgentActivity | undefined,
-  faceOf: (ask: MateFaceAsk) => MateMarkState,
+  faceOf: (ask: MateFaceAsk) => MateFaceView,
 ): SidebarMenuIndex {
   return {
     ...index,
     mates: index.mates.map((mate) => {
       const activity = activityOf(mate);
+      const reading = mate.faceAsk && faceOf({ ...mate.faceAsk, activity });
       return jumpMateOf({
         ...mate,
         activity,
-        face: mate.faceAsk === undefined ? mate.face : faceOf({ ...mate.faceAsk, activity }),
+        face: reading?.view.face ?? mate.face,
+        free: reading?.free ?? mate.free,
       });
     }),
   };
@@ -362,8 +367,8 @@ function startsFirst<T>(items: ReadonlyArray<T>, nameOf: (item: T) => string, qu
 }
 
 /** Free to start on something now: not at work, not paused, not waiting on anybody. */
-function isFreeMate(mate: Pick<JumpMate, "face" | "pausedUntil">): boolean {
-  return (mate.face === "idle" || mate.face === "done") && mate.pausedUntil === undefined;
+function isFreeMate(mate: Pick<JumpMate, "free">): boolean {
+  return mate.free === true;
 }
 
 const group = (

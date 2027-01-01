@@ -1,5 +1,6 @@
 import {
   mateKeyRefusedLine,
+  RESTORE_AUTOMATED_ACCESS,
   RESTORE_PROJECT_ACCESS,
 } from "@t3tools/client-runtime/zerops/candidates";
 import { dayWords } from "@t3tools/shared/dateWords";
@@ -43,6 +44,7 @@ const COMES_BACK =
 export function hqKeyWords(
   hqKey: MateHqKey,
   name: string,
+  automated = false,
 ): { readonly headline: string; readonly secondary: string } {
   if (hqKey.state === "unresolved")
     return {
@@ -59,7 +61,7 @@ export function hqKeyWords(
     case "key_without_project":
       return {
         headline: mateKeyRefusedLine(name, true),
-        secondary: `${RESTORE_PROJECT_ACCESS} ${NOBODY_ACTS}`,
+        secondary: `${automated ? RESTORE_AUTOMATED_ACCESS : RESTORE_PROJECT_ACCESS} ${NOBODY_ACTS}`,
       };
     case "key_too_wide":
       return {

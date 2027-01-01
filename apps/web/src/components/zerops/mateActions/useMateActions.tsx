@@ -674,7 +674,6 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         key: candidate.key,
         projectId: candidate.project.id,
         serviceId,
-        status: candidate.service?.status,
       }).then(
         () => {
           if (isCurrent()) {

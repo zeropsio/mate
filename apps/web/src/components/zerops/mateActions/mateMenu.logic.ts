@@ -1,3 +1,4 @@
+import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import { mateServiceAsks } from "@t3tools/client-runtime/zerops/mateServiceAsks";
 import type { HqNavigationMateStage } from "@t3tools/shared/hqStream";
 import {
@@ -247,7 +248,7 @@ export function mateMenuOffers(
   busyKey: string | null,
   viewer: {
     readonly orgId: string | undefined;
-    readonly state: Pick<MateState, "menu" | "operates" | "verbs">;
+    readonly state: Pick<MateState, "menu" | "operates" | "verbs" | "held">;
   },
   /** Its row (`mateRow`): the name its Delete says, the server version HQ last heard. */
   row: Pick<MateRowFacts, "name" | "version">,
@@ -312,7 +313,6 @@ export function mateMenuOffers(
   const moving = projectMoveOf(project);
   const moveRuns = moving.kind === "going" || moving.kind === "waiting";
   const restarting = mateRestartOf(project);
-  const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
   const mateOperation = mateProjectChangeOf(project.hq?.operation);
   const changeRuns = mateOperation?.open === true;
   const canRetry = operates && mateOperation?.standing.kind === "failed";
@@ -332,29 +332,29 @@ export function mateMenuOffers(
     return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
   }
 
-  if (verbs.start || (canRetry && mateOperation?.kind === "mate_start")) {
-    entries.push({
-      id: "start",
-      label: "Start",
-      disabled: busy || changeRuns || restartRuns,
-      intent: { kind: "start", candidate },
-    });
+  // One reason stands for the group, on its first entry.
+  const computerVerb = (
+    entry: Pick<MateMenuAction, "id" | "label" | "intent">,
+  ): MateMenuAction => ({
+    ...entry,
+    disabled: busy || state.held !== undefined,
+    ...(entries.length > 0 || state.held?.why === undefined ? {} : { why: state.held.why }),
+  });
+  if (
+    verbs.start ||
+    (canRetry && mateOperation?.kind === "mate_start" && mateStartOwner(candidate) !== null)
+  ) {
+    entries.push(
+      computerVerb({ id: "start", label: "Start", intent: { kind: "start", candidate } }),
+    );
   }
   if (verbs.restart) {
-    entries.push({
-      id: "restart",
-      label: "Restart",
-      disabled: busy || restartRuns || changeRuns,
-      intent: { kind: "restart", candidate },
-    });
+    entries.push(
+      computerVerb({ id: "restart", label: "Restart", intent: { kind: "restart", candidate } }),
+    );
   }
   if (verbs.stop || (canRetry && mateOperation?.kind === "mate_stop")) {
-    entries.push({
-      id: "stop",
-      label: "Stop",
-      disabled: busy || restartRuns || changeRuns,
-      intent: { kind: "stop", candidate },
-    });
+    entries.push(computerVerb({ id: "stop", label: "Stop", intent: { kind: "stop", candidate } }));
   }
   if (entries.length > 0) entries.push({ id: "quick", separator: true });
 

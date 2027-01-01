@@ -1,7 +1,7 @@
 /**
  * The states of the Mates' computers as HQ's `mate-computers` scope says them (mate-hq
- * spec/live.md). HQ reads them from Zerops when asked and pushes no change: `data/mateComputers.ts`
- * asks again.
+ * spec/live.md). Nothing demands it: the person's own reads of Zerops say them
+ * (`data/mateComputers.ts`). It goes once HQ no longer serves the scope.
  *
  * @module data/families/hqMateComputers
  */

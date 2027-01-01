@@ -219,10 +219,14 @@ export interface DetailListing {
    * answer (`listsAllOf`), never asking for the same members beside it.
    */
   readonly setOf?: string;
+  /** The family's index that counts a set's members under their owner. */
+  readonly ownerIndex?: string;
   /** Zerops: the `GET` whose answer is the listing's baseline, and the rows in that answer. */
   readonly zerops: {
     readonly path?: (owner: ScopeOwner) => string;
     readonly items?: (answer: unknown, owner?: ScopeOwner) => ReadonlyArray<unknown> | undefined;
+    /** The rows one answer holds at most: one that full may lack some. */
+    readonly limit?: number;
     /**
      * A project-filtered list/update pair, registered once the GET stands: its frames follow the
      * listing, its answer is no baseline. A listing with no GET is the pair alone: the pair

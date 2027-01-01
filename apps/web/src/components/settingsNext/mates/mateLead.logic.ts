@@ -2,11 +2,8 @@ import { listWords } from "@t3tools/shared/listWords";
 import {
   askedUpdate,
   heldByWork,
-  operationFailureWords,
   updateHeld,
   type AskedUpdate,
-  type HqOperationStanding,
-  type MateProjectChange,
   type MateUpdateState,
   type MateUpdateTargets,
 } from "@t3tools/client-runtime/data";
@@ -39,25 +36,6 @@ export interface MateVersionRow extends MateVersionStanding {
   readonly title: string;
   readonly disabled?: boolean;
   readonly compact?: boolean | undefined;
-}
-
-/** A start or a restart HQ ran failed, by HQ's own words for why. */
-export interface MatePowerFailure {
-  readonly verb: "start" | "restart";
-  readonly reason: string;
-}
-
-export function matePowerFailure(
-  change: MateProjectChange | undefined,
-  restart: HqOperationStanding | undefined,
-): MatePowerFailure | undefined {
-  if (change?.kind === "mate_start" && change.standing.kind === "failed") {
-    return { verb: "start", reason: operationFailureWords(change.standing.failure, "mate_start") };
-  }
-  if (restart?.kind === "failed") {
-    return { verb: "restart", reason: operationFailureWords(restart.failure, "mate_restart") };
-  }
-  return undefined;
 }
 
 /**
@@ -352,8 +330,6 @@ export function mateVersionRow({
   link,
   standing,
   last,
-  failure,
-  recoveryReason,
   mayUpdate,
   compact,
 }: {
@@ -362,18 +338,15 @@ export function mateVersionRow({
   readonly link: MateLeadLink;
   readonly standing: MateVersionStanding;
   readonly last?: MateVersionStanding | undefined;
-  readonly failure?: MatePowerFailure | undefined;
-  readonly recoveryReason?: string | undefined;
   readonly mayUpdate: boolean;
   readonly compact?: boolean | undefined;
 }): MateVersionRow {
   const title = version ? `Mate ${version}` : "Mate";
-  if (recoveryReason !== undefined) return { title, line: recoveryReason, tone: "failed" };
   if (compact) return { title, compact };
   // A saved wait can name a turn that ended while the Mate was away.
   const working =
     standing.busy === true && standing.press !== "check" && standing.opens === undefined;
-  const disabled = (link !== "ready" && !working) || failure !== undefined;
+  const disabled = link !== "ready" && !working;
   // Away in the middle of a switch, a tab that pressed keeps the version the loader chose too.
   const switching = link !== "ready" && last?.busy === true && last.tone === undefined;
   const visible: MateVersionStanding = disabled
@@ -386,11 +359,5 @@ export function mateVersionRow({
     title,
     ...(mayUpdate ? {} : { press: undefined }),
     ...(disabled && { disabled, tone: "muted" }),
-    // The dot stands where the head's word carries none: "● Restart failed" has it, while a
-    // failed start leaves the head at "○ Stopped".
-    ...(failure &&
-      (failure.verb === "start"
-        ? { line: `Start failed: ${failure.reason}`, tone: "failed", dot: true }
-        : { line: failure.reason, tone: "failed", dot: false })),
   };
 }

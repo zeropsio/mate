@@ -135,7 +135,7 @@ export function serviceListings(
 }
 
 /** A service as its whole row reads: what a test does not name is an active runtime. */
-const serviceValue = (
+export const serviceValue = (
   patch: Pick<ServiceValue, "id" | "projectId"> & Partial<ServiceValue>,
 ): ServiceValue => ({ name: patch.id, status: "ACTIVE", ...patch });
 

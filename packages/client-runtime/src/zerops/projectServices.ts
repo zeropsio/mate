@@ -28,8 +28,6 @@ export interface ToldContainer {
   readonly status: ServiceStatus;
   /** Where HQ says the Mate answers; absent where it names no address to the reader. */
   readonly told: { readonly origin?: string };
-  /** The Mate ran in it before: STARTING, it starts again. */
-  readonly startedBefore?: true;
 }
 
 export interface ProjectContainers extends Omit<ScopeFreshness, "complete"> {

@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import {
+  hqWritesAway,
   mateDeletionOfProject,
   mateGoing,
   shownMateVisibilitiesAtom,
@@ -35,6 +36,7 @@ import {
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 const NO_VERBS_TAKEN = Atom.make<ReturnType<typeof mateContainerVerbs.derive>>({});
+const NOT_AWAY = Atom.make<string | null>(null);
 const NONE_TAKEN: ReadonlyArray<string> = [];
 const NO_REACHES = Atom.make<ReturnType<typeof readerReaches.derive>>({});
 const NO_LINKS = Atom.make<ReturnType<typeof hqMateLinks.derive>>({});
@@ -55,6 +57,7 @@ export function useMateStates(
   const reaches = useProjection(readerReaches, orgId, NO_REACHES);
   const links = useProjection(hqMateLinks, orgId, NO_LINKS);
   const taken = useProjection(mateContainerVerbs, orgId, NO_VERBS_TAKEN);
+  const hqAway = useProjection(hqWritesAway, orgId, NOT_AWAY);
   // Whether each Mate opens for the person, as HQ says it (`person.entry`); one not judged yet
   // is absent.
   const visibilities = useAtomValue(
@@ -84,6 +87,7 @@ export function useMateStates(
         deletionGoing: mateGoing(mateDeletionOfProject(candidate.project)),
         placementKnown,
         taken: taken[projectId] ?? NONE_TAKEN,
+        hqAway,
         viewer:
           viewer === null
             ? null
@@ -96,6 +100,18 @@ export function useMateStates(
               },
       });
     },
-    [comingOf, levels, links, offersOf, placementKnown, reaches, taken, user, viewer, visibilities],
+    [
+      comingOf,
+      hqAway,
+      levels,
+      links,
+      offersOf,
+      placementKnown,
+      reaches,
+      taken,
+      user,
+      viewer,
+      visibilities,
+    ],
   );
 }

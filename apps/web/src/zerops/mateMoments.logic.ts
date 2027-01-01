@@ -4,13 +4,7 @@
  * face plays it when it becomes true while the face is on screen (`mateFaceMoment.logic.ts`).
  */
 import { loaderSwitching } from "@t3tools/client-runtime/data";
-import {
-  containerChangeOf,
-  reachabilityChange,
-  type ContainerMachine,
-  type Reachability,
-  type TargetKey,
-} from "@t3tools/client-runtime/zerops/environments";
+import { type Reachability } from "@t3tools/client-runtime/zerops/environments";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
@@ -121,27 +115,6 @@ export function mateRestarting(reachability: Reachability | null): boolean {
 /** Whether the Mate's release loader says a new version takes over, a person's press or its own. */
 export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
   return loaderSwitching(answer?.loader);
-}
-
-/** A connected Mate can report its own update before the socket closes. */
-export function mateUpdating(
-  reachability: Reachability | null,
-  live: ExecutionEnvironmentUpdate | null | undefined,
-): boolean {
-  if (mateUpdateRunning(live)) return true;
-  return reachabilityChange(reachability) === "updating";
-}
-
-export type MateAwayWord = ReturnType<typeof containerChangeOf>;
-
-export function mateAwaySaid(
-  containers: ReadonlyMap<TargetKey, ContainerMachine>,
-  key: TargetKey,
-): MateAwayWord | undefined {
-  const container = containers.get(key);
-  const state = container?.state;
-  if (state?.level !== "restarting" || container?.overdue === true) return undefined;
-  return containerChangeOf(state);
 }
 
 /** Where a restart is, for the beat it ends on: how many restarts came back while watched. */

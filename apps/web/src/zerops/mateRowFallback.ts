@@ -16,7 +16,6 @@ export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   name: MATE_WORD,
   up: false,
   version: undefined,
-  updateFailed: false,
   noContainer: false,
   automated: false,
   moment: undefined,

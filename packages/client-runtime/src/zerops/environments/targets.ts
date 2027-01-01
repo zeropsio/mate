@@ -28,7 +28,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { Known } from "../knowledge/known.ts";
 import { heldCandidates, type CandidateRow } from "../projections/candidates.ts";
 import { containerComing, projectStopsOrStarts } from "../candidates.ts";
-import { serviceStands, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
+import { serviceStands } from "../platformStatus.ts";
 import type { PlatformStatus } from "./containerMachine.ts";
 import type { Presence } from "./environmentMachine.ts";
 import type { TargetKey } from "./exchange.ts";
@@ -181,41 +181,6 @@ export function listTargets(input: {
     },
   );
   return { targets };
-}
-
-/** The Zerops service of a `projectId:serviceId` target. */
-const targetService = (key: TargetKey): string | undefined => key.split(":")[1];
-
-/** The states of a Mate's project and of its containers, as HQ told them. */
-export interface ToldComputer {
-  readonly project: ProjectStatus;
-  readonly containers: ReadonlyArray<{ readonly id: string; readonly status: ServiceStatus }>;
-}
-
-/**
- * A target's platform statuses: HQ's where it names the target's container, else the listing's.
- * HQ names no time a service was made, so that stays the listing's.
- */
-export function targetPlatform(
-  key: TargetKey,
-  told: ToldComputer | undefined,
-  listed: PlatformStatus | null,
-): PlatformStatus | null {
-  const container = told?.containers.find(({ id }) => id === targetService(key));
-  if (told === undefined || container === undefined) return listed;
-  return { ...listed, project: told.project, service: container.status };
-}
-
-/**
- * A row at its address as soon as HQ tells its container is up: Zerops' own push of the same word
- * reaches a browser seconds later, and the row's status already goes by HQ's (`targetPlatform`).
- */
-export function rowAsTold(row: CandidateRow, told: ToldComputer | undefined): CandidateRow {
-  if (row.containerOrigin !== undefined || row.originOnceUp === undefined) return row;
-  const container = told?.containers.find(({ id }) => id === row.service?.id);
-  return told?.project === "ACTIVE" && serviceStands(container?.status) === "running"
-    ? { ...row, containerOrigin: row.originOnceUp }
-    : row;
 }
 
 /** One target's container as the listing describes it: where it is reached, and its statuses. */

@@ -119,6 +119,8 @@ export interface Membership {
   readonly members: ReadonlyMap<string, MemberState>;
   /** Ids that only a family's `firstRead` has listed: no search has named them yet. */
   readonly unsearched?: ReadonlySet<string> | undefined;
+  /** The owners of a set listing its last whole read did not list: it says nothing of theirs. */
+  readonly unanswered?: ReadonlySet<string> | undefined;
   /** Owner-proven denial or deletion: ids retained for guards, without their payloads. */
   readonly excluded: ReadonlySet<string>;
   /** While a baseline is under way: the ids known when it began, and the deltas since. */

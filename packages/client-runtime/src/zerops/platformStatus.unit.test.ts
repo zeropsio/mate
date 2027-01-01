@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
-import { mateRestartIntent, restartWay } from "../data/operations/mateRestart.ts";
+import { containerFailed, mateRestartIntent } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
 import { buildCancelable } from "../data/projections/pipeline.ts";
@@ -99,27 +99,20 @@ it("ZV-RUNSCASES: Whether a service runs is one table, held to the recorded case
   expect(serviceStands(undefined)).toBe("not known");
 });
 
-// witness: packages/client-runtime/src/data/operations/mateRestart.ts | status !== undefined && platformTone(status) === "failed" ? "hq" → status !== undefined && platformTone(status) !== "ok" ? "hq"
-it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed words with or without the SERVICE_ prefix, is brought back by HQ, and one in a word this build does not know is restarted at Zerops like any other; breaks: a container in a new status is sent to HQ's stop-and-start as if it had failed, or a REPAIR_FAILED one is restarted at Zerops, which refuses it", () => {
+// witness: packages/client-runtime/src/data/operations/mateRestart.ts | platformTone(status) === "failed" → platformTone(status) !== "ok"
+it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed words with or without the SERVICE_ prefix, is one to bring back, and one in a word this build does not know is not; breaks: opening a Mate in a new status stops and starts it as if it had failed", () => {
   expect(
-    ["SERVICE_ACTION_FAILED", "REPAIR_FAILED", "ACTIVE", "STOPPED"].map((word) =>
-      restartWay(serviceStatusOf(word)),
+    ["SERVICE_ACTION_FAILED", "REPAIR_FAILED", "ACTIVE", "STOPPED", "HIBERNATING"].map((word) =>
+      containerFailed(serviceStatusOf(word)),
     ),
-  ).toEqual(["hq", "hq", "restart", "restart"]);
-  expect([restartWay(serviceStatusOf("HIBERNATING")), restartWay(undefined)]).toEqual([
-    "restart",
-    "restart",
-  ]);
+  ).toEqual([true, true, false, false, false]);
+  expect(containerFailed(undefined)).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/operations/mateRestart.ts | return restartWay(status) === "hq" → return restartWay(undefined) === "hq"
-it("ZV-RESTARTINTENT: Every screen's restart of a Mate submits one intent, HQ's restart under the press's own id for a failed container and Zerops' restart of the service for any other; breaks: the restart offered on an upgrade stuck on a failed container goes to Zerops, which refuses it every time", () => {
+// witness: packages/client-runtime/src/data/operations/mateRestart.ts | return outsideHq → return !outsideHq
+it("ZV-RESTARTINTENT: Every screen's restart of a Mate submits HQ's restart under the press's own id, and only one HQ holds no Mate for restarts its service at Zerops; breaks: a restart pressed in one window is invisible in every other", () => {
   const press = { orgId: "org", projectId: "project", serviceId: "service", id: "press" };
-  expect(
-    ["REPAIR_FAILED", "ACTIVE"].map((word) =>
-      mateRestartIntent({ ...press, status: serviceStatusOf(word) }),
-    ),
-  ).toEqual([
+  expect([false, true].map((outsideHq) => mateRestartIntent({ ...press, outsideHq }))).toEqual([
     { kind: "start-mate-restart", orgId: "org", projectId: "project", id: "press" },
     { kind: "mate-restart", orgId: "org", projectId: "project", serviceId: "service" },
   ]);

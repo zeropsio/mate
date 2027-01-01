@@ -84,6 +84,7 @@ export interface MateFix {
     | "topUp"
     | "replaceKey"
     | "replaceOwnKey"
+    | "handOver"
     | "setUp";
   readonly label: string;
   readonly offered: boolean;
@@ -110,6 +111,7 @@ const MATE_CARD_WORDS = {
   topUp: "Top up credit",
   replaceKey: "Replace API key",
   replaceOwnKey: "Replace API key",
+  handOver: "Hand over",
   setUp: "Set up Mate",
   byDeveloper: "A Developer, Admin or Owner fixes it",
 } as const;
@@ -119,7 +121,7 @@ const MATE_CARD_WORDS = {
  * bears that name, whose title already says it), nobody's once HQ says none owns it, and an
  * automated Mate as automated, never a person's. Nothing while HQ has not said.
  */
-export function mateWhose(
+function mateWhose(
   person: MateCardPerson | undefined,
   automated: boolean,
   name: string | undefined,
@@ -185,12 +187,9 @@ const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] 
   "not-answering": "restart",
   "no-container": "setUp",
   "moved-away": undefined,
-  "zerops-key-refused": undefined,
-  "restart-failed": "restart",
-  "update-failed": "restart",
   "work-stopped": "restart",
-  "needs-you": undefined,
-  "waits-on": undefined,
+  "zerops-key-refused": "handOver",
+  restart: "restart",
 };
 
 /** The fixes made elsewhere in Settings, which no press here offers: who makes them, or where. */
@@ -200,30 +199,25 @@ const MADE_ELSEWHERE: Readonly<Partial<Record<MateFix["verb"], string>>> = {
   replaceOwnKey: "Replace it in the Mate's settings, under Agents",
 };
 
-function fixVerb(chip: MateChip): MateFix["verb"] | undefined {
-  return chip.kind === undefined ? undefined : FIX_VERBS[chip.kind];
-}
-
-/**
- * A card's state from the Mate's one state (`mateStateChip`'s `canWork`, SNM26/34): its word and
- * tone, why it cannot work, and its fix, offered where HQ's reach lets the reader press it (Start
- * and Restart to whom the role works there, Sign in to its operator alone); else who may press it.
- * Top up credit is the organization's billing's and an API key is replaced in Settings, a Mate's own
- * by its operator alone, which no answer here offers. Nothing is offered or named while HQ has not said the reader's reach.
- */
-export function mateCardState(card: MateCardRead, chip: MateChip): MateCardState {
-  const verb = fixVerb(chip);
-  const reason = chip.stoppedReason ?? chip.detail;
-  const cause =
-    chip.cannotWork !== true
-      ? undefined
-      : reason === undefined
-        ? chip.row !== undefined && chip.row.text !== chip.label
-          ? chip.row.text
-          : undefined
-        : `${reason.charAt(0).toLocaleUpperCase()}${reason.slice(1)}`;
+export function mateCardState(
+  card: MateCardRead | undefined,
+  chip: MateChip,
+  handOver = false,
+): MateCardState {
+  if (card?.opens === false)
+    return { word: "You have no access to it", tone: "neutral", cause: undefined, fix: undefined };
+  const verb = chip.kind === undefined ? undefined : FIX_VERBS[chip.kind];
+  const reason = chip.detail;
+  const cause = reason && `${reason.charAt(0).toLocaleUpperCase()}${reason.slice(1)}`;
   const base = { word: chip.label, tone: chip.tone, cause };
-  if (verb === undefined || card.reach === undefined) return { ...base, fix: undefined };
+  if (verb === undefined || card?.reach === undefined) return { ...base, fix: undefined };
+  if (verb === "handOver")
+    return {
+      ...base,
+      fix: handOver
+        ? { verb, label: MATE_CARD_WORDS.handOver, offered: true, who: undefined }
+        : undefined,
+    };
   const elsewhere = MADE_ELSEWHERE[verb];
   const offered =
     verb === "signIn" ? card.reach.operate : elsewhere !== undefined ? false : card.reach.work;

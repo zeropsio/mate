@@ -30,6 +30,7 @@ function mate(projectId: string, name: string, owner: JumpMate["owner"]): JumpMa
     tint: "sky",
     shape: MATE_SHAPE_OF_TINT.sky,
     face: "idle",
+    free: true,
     projectName: "Shop",
     subject: undefined,
     snippet: undefined,
@@ -81,7 +82,7 @@ it("MN5: The jump box finds but never offers writing to a Mate somebody else sig
   expect(itemsOf(list("new"))).not.toContain("new-project");
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateWithCrews(mateLifeRowView(read, life, facts.coming), facts.crew, known, life), → view: mateWithCrews(read, facts.crew, known, life),
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | const base = mateLifeRowView(own(), life, coming); → const base = own();
 it("MN62: A Mate's find in the jump box wears the face its menu row wears for its life: one coming up, stopped or on its way off Zerops wears that life's pose over its conversation and a change waiting on its review; breaks: the viewer's Mate being deleted, with its change waiting for review, reads needs-you in the jump box while its menu row sleeps", () => {
   const activity = (kind: "idle" | "working"): ZeropsAgentActivity => ({
     threadId: ThreadId.make("thread-nova"),
@@ -111,6 +112,7 @@ it("MN62: A Mate's find in the jump box wears the face its menu row wears for it
       project: { id: "p-nova", name: "Nova", status: row.status, hq: undefined },
     } as unknown as MateFaceCandidate;
     const { view } = mateFaceView({
+      standing: undefined,
       row: { up: true, deleting: row.status === "DELETING", actsForViewer: true },
       activity: activity(row.kind),
       stopPress: null,
@@ -350,4 +352,13 @@ it("MN-JUMPORGS: Typing the start of a word of another organization's name finds
   expect(itemsOf(list("wor", { organizations }))).toEqual(["organization:Harbor Works"]);
   expect(itemsOf(list("", { organizations }))).not.toContain("organization:Garden");
   expect(itemsOf(list("nova", { organizations }))).toEqual(["mate:p-nova"]);
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | return mate.free === true; → return mate.face === "idle";
+it("MN-FREE-NOW: Only a known free Mate appears under Free now even when every face rests", () => {
+  const mates = index.mates.map((item, i) => ({ ...item, free: i === 1 }));
+  const groups = list("@", { readOnly: new Set() }, { ...index, mates });
+  expect(itemsOf(groups.filter((group) => group.id === "free"))).toEqual([
+    `write:${mates[1]!.projectId}`,
+  ]);
 });

@@ -3,22 +3,12 @@ import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import {
-  initialContainer,
-  transitionContainer,
-  type ContainerEvent,
-  type ContainerMachine,
-  type Reachability,
-  type TargetKey,
-} from "@t3tools/client-runtime/zerops/environments";
-import {
   rowAgentActivity,
   threadAgentActivity,
   type AgentActivityThread,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
-import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateAwaySaid, mateUpdating } from "../../zerops/mateMoments.logic.ts";
+import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { mateLineOf, mateWithCrews } from "./mateFaceLine.logic.ts";
 import {
   mateAsker,
@@ -44,7 +34,7 @@ it("MN462: A Mate's menu line is its main conversation's last message — the Ma
     asks: true,
     failed: false,
   } as const;
-  const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
+  const row = { outsideHq: false, mine: true, change } as const;
   const words = (tone: "muted" | "ink" | "failed") =>
     ({ kind: "words", text: "Here is what I found.", tone }) as const;
   const asked = { kind: "ask", text: "Make the header blue", by: "You" } as const;
@@ -164,7 +154,7 @@ it("MN63: A listed Mate's life, the one its menu row, its find in the jump box a
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | : { ...line, off }; → : { kind: "stop", text: off.said, off };
-it("MN-OFF: A Mate that is stopped or does not answer keeps its last message on its row, and its row's end says it is off in its time's place; with no message known its line says the state, and a Mate stopping still says so; breaks: a row reads Stopped where its last message stands, as if the Mate had said it", () => {
+it("MN-OFF: A Mate that stops, fails, needs an update or does not answer keeps its last message on its row, and its row's end says it is off in its time's place; with no message known its line says the state, and a Mate stopping still says so; breaks: a row reads Stopped where its last message stands, as if the Mate had said it", () => {
   const said = {
     kind: "words",
     text: "Draft #6 is ready.",
@@ -176,16 +166,23 @@ it("MN-OFF: A Mate that is stopped or does not answer keeps its last message on 
       view: { state: "idle", reply, slot: { kind: "age" } },
       askLine: undefined,
       outsideHq: false,
-      noContainer: false,
       mine: true,
       ...more,
     });
   for (const [off, more] of [
-    ["stopped", { stop: "stopped" }],
-    ["not-answering", { notAnswering: true }],
+    [
+      "computer-failed",
+      { standing: { word: "computer_failed", label: "Computer failed", line: null } },
+    ],
+    ["stopped", { standing: { word: "stopped", label: "Stopped", line: null } }],
+    ["not-answering", { standing: { word: "not_answering", label: "Not answering", line: null } }],
+    ["needs-update", { standing: { word: "needs_update", label: "Needs an update", line: null } }],
   ] as const) {
     expect(line(said, more)).toMatchObject({ kind: "reply", tone: "muted", off: { kind: off } });
-    expect(line(undefined, more)).toMatchObject({ kind: "stop", off: { kind: off } });
+    expect(line(undefined, more)).toMatchObject({
+      kind: off === "needs-update" ? "none" : "stop",
+      off: { kind: off },
+    });
     expect(
       mateRowTime({
         view: { state: "idle", slot: { kind: "age" } },
@@ -195,8 +192,12 @@ it("MN-OFF: A Mate that is stopped or does not answer keeps its last message on 
       }).slot,
     ).toMatchObject({ kind: "off", off: { kind: off } });
   }
-  expect(line(said, { stop: "stopping" })).toMatchObject({ kind: "stop" });
-  expect(line(said, { stop: "stopping" }).off).toBeUndefined();
+  expect(
+    line(said, { standing: { word: "stopping", label: "Stopping…", line: null } }),
+  ).toMatchObject({ kind: "stop" });
+  expect(
+    line(said, { standing: { word: "stopping", label: "Stopping…", line: null } }).off,
+  ).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | (stoppedBy === undefined ? {} : { stoppedBy }) → {}
@@ -207,9 +208,8 @@ it("MN-STOPPEDBY: A stopped Mate's row says who stopped it and since when in the
       view: { state: "idle", reply: undefined, slot: { kind: "none" } },
       askLine: undefined,
       outsideHq: false,
-      noContainer: false,
       mine: true,
-      stop,
+      standing: { word: stop, label: stop === "stopped" ? "Stopped" : "Starting…", line: null },
       stoppedBy: { by: "Dispo", at },
     });
   expect(row("stopped")).toMatchObject({
@@ -220,112 +220,22 @@ it("MN-STOPPEDBY: A stopped Mate's row says who stopped it and since when in the
   expect(row("starting").off).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/mateMoments.logic.ts | if (mateUpdateRunning(live)) return true; → if (mateUpdateRunning(undefined)) return true;
-it("MN-SELFUPDATE: A connected Mate whose release loader says a new version takes over reads updating on its row, its face and its page, an update it took by itself with no press included, and reads so no longer once its loader is idle; breaks: the menu says the Mate runs while it drains and restarts into a new version", () => {
-  const word = (phase: "exiting" | "committing" | "idle") => ({
-    installed: "0.16.555",
-    latest: "0.16.556",
-    available: true,
-    checkedAt: "2026-12-11T10:00:00Z",
-    loader: { phase, policy: "auto" as const, enabled: true, waiting: {}, requests: [] },
-  });
-  expect(
-    (["exiting", "committing", "idle"] as const).map((phase) => mateUpdating(null, word(phase))),
-  ).toEqual([true, true, false]);
-});
-
-// witness: apps/web/src/zerops/mateMoments.logic.ts | if (state?.level !== "restarting" || container?.overdue === true) return undefined; → if (state?.level !== "restarting") return undefined;
-it("MN67: A Mate restarting reads restarting on its row and card for the whole restart, after its socket to the tab is gone and over its sign-in line, and past the restart's cap no longer does; breaks: the row says it for three seconds on the Mate's page and never from the overview", () => {
-  const key = "p1:s1" as TargetKey;
-  const at = (ms: number) => ({ wall: ms, mono: ms });
-  const step = (machine: ContainerMachine, event: ContainerEvent, ms: number) =>
-    transitionContainer(machine, event, { now: at(ms), watched: true }).state;
-  const second = (machine: ContainerMachine) =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
-      askLine: { kind: "sign-in", text: "Sign it in", waitsOnViewer: true },
-      away: mateAwaySaid(new Map([[key, machine]]), key),
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      change: undefined,
-    }).kind;
-  const linked = step(initialContainer(), { type: "LINK", connected: true }, 1);
-  const pressed = step(
-    linked,
-    { type: "INTENT", intent: { kind: "restart", since: at(2), initAt: "2026-11-23T10:00:00Z" } },
-    2,
-  );
-  expect(second(pressed)).toBe("restarting");
-  const socketGone = step(pressed, { type: "LINK", connected: false }, 3);
-  expect(second(socketGone)).toBe("restarting");
-  const pastCap = step(
-    socketGone,
-    { type: "PROBED", reading: { kind: "unreachable" }, sentAt: at(200_000) },
-    200_001,
-  );
-  expect(second(pastCap)).toBe("sign-in");
-});
-
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.away !== undefined && input.stop === undefined) → if (input.away !== undefined)
-it("MN-STOP-OVER-AWAY: A Mate whose computer stops, is off or starts says so while HQ still reads its closed link as a restart; breaks: a Mate somebody just stopped reads Restarting… for a minute", () => {
-  const second = (stop: "stopping" | "stopped" | "starting" | undefined) =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
-      askLine: undefined,
-      away: "restarting",
-      stop,
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      change: undefined,
-    });
-  expect(second(undefined).kind).toBe("restarting");
-  expect(second("stopping").kind).toBe("stop");
-  expect(second("starting").kind).toBe("stop");
-  expect(second("stopped")).toMatchObject({ kind: "stop", text: "Stopped" });
-});
-
-// witness: apps/web/src/zerops/mateMoments.logic.ts | return reachabilityChange(reachability) === "updating"; → return reachability?.kind === "ready" && reachabilityChange(reachability) === "updating";
-it("MN-UPDATELINK: The Mate page shows a link's update with or without a socket until the deadline passes.", () => {
-  const local = { level: "updating", overdue: false } as const;
-  const announced = { level: "restarting", by: "update", overdue: false } as const;
-  const cases: ReadonlyArray<readonly [Reachability, boolean]> = [
-    [{ kind: "ready", notice: local }, true],
-    [{ kind: "container", container: local }, true],
-    [{ kind: "container", container: announced }, true],
-    [{ kind: "ready", notice: { ...local, overdue: true } }, false],
-    [{ kind: "container", container: { ...local, overdue: true } }, false],
-    [{ kind: "container", container: { ...announced, by: "announced" } }, false],
-  ];
-  for (const [link, updating] of cases) expect(mateUpdating(link, null)).toBe(updating);
-});
-
-// witness: apps/web/src/zerops/mateMoments.logic.ts | return containerChangeOf(state); → return state.level;
-it("MN-UPDATING: A Mate its release loader switches to a new version in place reads Updating… on its row and card, and a Restart its person pressed reads Restarting…; breaks: every version update says the Mate is restarting", () => {
-  const key = "p1:s1" as TargetKey;
-  const at = (ms: number) => ({ wall: ms, mono: ms });
-  const step = (machine: ContainerMachine, event: ContainerEvent, ms: number) =>
-    transitionContainer(machine, event, { now: at(ms), watched: true }).state;
-  const second = (machine: ContainerMachine) =>
-    mateLineOf({
-      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
-      askLine: undefined,
-      away: mateAwaySaid(new Map([[key, machine]]), key),
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      change: undefined,
-    });
-  const linked = step(initialContainer(), { type: "LINK", connected: true }, 1);
-  const updating = step(linked, { type: "LINK", connected: false, mateClosed: "update" }, 2);
-  expect(second(updating)).toEqual({ kind: "updating", text: "Updating…" });
-  const pressed = step(
-    linked,
-    { type: "INTENT", intent: { kind: "restart", since: at(2), initAt: "2026-11-23T10:00:00Z" } },
-    2,
-  );
-  expect(second(pressed)).toEqual({ kind: "restarting", text: "Restarting…" });
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (word === "updating") → if (false)
+it("MN-UPDATING: A Mate that takes a new version says Updating while a restart says Restarting", () => {
+  for (const [word, label] of [
+    ["updating", "Updating…"],
+    ["restarting", "Restarting…"],
+  ] as const) {
+    expect(
+      mateLineOf({
+        view: { state: "idle", reply: undefined, slot: { kind: "none" } },
+        askLine: undefined,
+        standing: { word, label, line: null },
+        outsideHq: false,
+        mine: true,
+      }),
+    ).toEqual({ kind: word, text: label });
+  }
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }), → ...(task.checksGivenUp == null ? { checksGivenUp: task.checksGivenUp } : {}),
@@ -550,17 +460,7 @@ it("MN531: A Mate whose run broke off before anyone asked it anything says on it
     askedAt: null,
   });
   const activity = rowAgentActivity(row, EnvironmentId.make("env-1"), undefined, reading);
-  const view = mateRowView(activity, "idle", "Dax");
-  const card = mateStateChip({
-    name: "Dax",
-    operation: undefined,
-    stop: undefined,
-    running: true,
-    working: false,
-    needsInput: false,
-    signIn: UNKNOWN_MATE_SIGN_IN,
-    failedRun: activity,
-  });
+  const view = mateRowView(activity, "idle", "Mate");
   expect({
     menu: view.reply?.kind === "words" ? view.reply.text : view.reply,
     askLine: mateRowAskLine({
@@ -572,7 +472,7 @@ it("MN531: A Mate whose run broke off before anyone asked it anything says on it
       read: true,
       asker: mateAsker({ called: "Ana", isViewer: true }),
     }),
-  }).toEqual({ menu: card.row?.text, askLine: undefined });
+  }).toEqual({ menu: mateStoppedLine(activity, "Mate"), askLine: undefined });
 });
 
 /** A Mate's conversation as its row reads it, for the line cases below. */
@@ -644,7 +544,6 @@ it("MN-RUNSON: A Mate whose turn ended while its subagent works on names that su
   expect(
     mateLineOf({
       outsideHq: false,
-      noContainer: false,
       mine: true,
       view,
       askLine: { kind: "ask", text: "Make the header blue", by: "You" },
@@ -667,7 +566,6 @@ it("MN-STOPPINGLINE: A Mate whose Stop is in force says Stopping… on its menu 
   expect(
     mateLineOf({
       outsideHq: false,
-      noContainer: false,
       mine: true,
       view,
       askLine: { kind: "ask", text: "Make the header blue", by: "You" },
@@ -677,7 +575,7 @@ it("MN-STOPPINGLINE: A Mate whose Stop is in force says Stopping… on its menu 
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" }; →   if (askLine?.kind === "ask" && askLine.sent === true && reply === undefined) return { kind: "ask" };
 it("MN-SENTLAST: What this browser just sent stands as the menu line over the reply it answers, before its conversation catches up; breaks: on each send the line flashes back to the Mate's previous reply", () => {
-  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const row = { outsideHq: false, mine: true } as const;
   const words = { kind: "words", text: "Done.", tone: "muted" } as const;
   const view = { state: "idle", reply: words, slot: { kind: "age" } } as const;
   expect([
@@ -688,7 +586,7 @@ it("MN-SENTLAST: What this browser just sent stands as the menu line over the re
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |       ? mateTaskLine(task) →       ? `${mateTaskLine(task)} · working`
 it('MN-AUTOLINE: An automated Mate\'s menu line is its last message where it has one, else its task\'s title alone, never where the work stands or how many changes wait; breaks: a row reads "4 changes open" beside its count of 4, or "… · building"', () => {
-  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const row = { outsideHq: false, mine: true } as const;
   const automated = mateAutomation({
     automated: true,
     task: { title: "Gift wrapping", done: true, pullRequest: { number: 4, state: "open" } },
@@ -717,7 +615,7 @@ it("MN-MOTION: At rest, a Mate's menu line names its own change on its way in it
     asks: false,
     failed: false,
   } as const;
-  const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
+  const row = { outsideHq: false, mine: true, change } as const;
   const reply = { kind: "words", text: "The page is ready in Draft #3", tone: "muted" } as const;
   const line = (state: "idle" | "unread" | "needs", more = {}) =>
     mateLineOf({
@@ -787,7 +685,7 @@ it("MN-CREWFACE: A Mate's face and clock in the menu read it and its crews: what
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (!(at > (input.ownAt ?? Number.NEGATIVE_INFINITY))) return undefined; →   if (!(at >= (input.ownAt ?? Number.NEGATIVE_INFINITY))) return undefined;
 it("MN-CREWLINE: A Mate's menu line says its crewmates' newest words, led by whose they are, where they came after its own words at rest, its own winning a tie; its question to the reader, a run that broke off, its own run, the person's own last words and a sign-in keep their place; breaks: the row reads the Mate's hour-old reply while its crew reports, or a crew's chatter covers the question the Mate asks", () => {
-  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const row = { outsideHq: false, mine: true } as const;
   const words = (tone: "muted" | "ink" | "failed") =>
     ({ kind: "words", text: "I set the crew on it.", tone }) as const;
   const own = Date.parse("2026-12-21T10:00:00.000Z");

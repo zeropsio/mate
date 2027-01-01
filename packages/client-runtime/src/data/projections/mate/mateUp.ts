@@ -1,15 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-
-import {
-  candidateContainerRuns,
-  deriveZeropsCandidates,
-  projectReadsServices,
-  projectStopsOrStarts,
-  type ZeropsCandidate,
-} from "../../../zerops/candidates.ts";
-import type { ProjectionReads } from "../../store.ts";
-import type { MateProjectKey } from "../mateAttention.ts";
-import { projectListingCovers, projectServices } from "../services.ts";
+import { candidateContainerRuns, type ZeropsCandidate } from "../../../zerops/candidates.ts";
 
 /**
  * `mate.connection`, the one rule of "is the Mate up": its container runs (`candidateContainerRuns`
@@ -23,28 +12,4 @@ export function mateAwake(
   hqLinked: boolean,
 ): boolean {
   return (container !== undefined && candidateContainerRuns(container)) || hqLinked;
-}
-
-const NO_CONNECTIONS: ReadonlyMap<string, EnvironmentId> = new Map();
-
-/**
- * The Mate's container as its project's own Zerops listing holds it, where that is read: the one
- * that runs, else any of the project's. A project Zerops stops, starts or deletes says so by its
- * own row.
- */
-export function zeropsContainerOf(
-  read: ProjectionReads,
-  key: MateProjectKey,
-): ZeropsCandidate | undefined {
-  const project = read.fact("project", key.projectId);
-  if (project.kind !== "known") return undefined;
-  const { status } = project.value;
-  const services = projectListingCovers(read, key.orgId, key.projectId)
-    ? read.derived(projectServices, key).services
-    : projectReadsServices(status) && !projectStopsOrStarts(status)
-      ? undefined
-      : [];
-  if (services === undefined) return undefined;
-  const candidates = deriveZeropsCandidates(project.value, services, NO_CONNECTIONS);
-  return candidates.find(candidateContainerRuns) ?? candidates[0];
 }
