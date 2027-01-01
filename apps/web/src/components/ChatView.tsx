@@ -472,6 +472,7 @@ import {
   commonAim,
   takeBackAnswered,
   wordsBackHere,
+  sendAgainBy,
   wordsBackOffer,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
@@ -2660,17 +2661,19 @@ function ConversationView(props: ChatViewProps) {
    * Sends again a message its agent did not get, or may not have: a new message with its words,
    * pictures and aim, sent as the composer's own. With other words in the box it only joins them,
    * and the person sends them all. The one it repeats stays where it is, with what is known of it.
-   * Words their Mate still offers go the offer's way, and are sent once it gave them to this box.
+   * Words their Mate keeps go the offer's way, and are sent once it gave them to this box
+   * (`sendAgainBy`, as the button reads it).
    */
   const onSendMessageAgain = (message: ChatMessage) => {
     if (activeThreadRef === null) return;
+    const { by, back } = sendAgainBy(message, sendAgainFrom);
+    if (by === "none" || by === "waits") return;
     const inBox = promptRef.current;
-    if (inBoxIds.includes(message.id) || (message.text.length > 0 && inBox.includes(message.text)))
+    if (by === "box" || (message.text.length > 0 && inBox.includes(message.text)))
       return focusComposer();
     const composerHeld = composerHasPrompt || composerHasNonPromptContent || inBox.length > 0;
-    const offered = wordsOffer?.items.filter(({ messageId }) => messageId === message.id) ?? [];
-    if (offered.length > 0) {
-      putOfferInBox(offered, !composerHeld);
+    if (back !== undefined) {
+      putOfferInBox([back], !composerHeld);
       if (composerHeld) focusComposer();
       return;
     }
@@ -4626,16 +4629,26 @@ function ConversationView(props: ChatViewProps) {
   const inBoxIds = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.wordsBack ?? NO_IDS,
   );
+  // Who has the words of a message its agent did not get: the rows' Send again and its press read it.
+  const keepsWords = activeEnvironment?.serverConfig == null ? undefined : keepsWordsBack;
+  const sendAgainFrom = useMemo(
+    () => ({
+      back: wordsBack,
+      keeps: keepsWords,
+      inBox: composerPlace === null ? inBoxIds : null,
+    }),
+    [composerPlace, inBoxIds, keepsWords, wordsBack],
+  );
   const wordsOffer = useMemo(
     () =>
       keepsWordsBack
         ? wordsBackOffer({
             back: wordsBack,
             viewer: zeropsViewerSubject,
-            inBox: composerPlace === null ? inBoxIds : null,
+            inBox: sendAgainFrom.inBox,
           })
         : null,
-    [composerPlace, inBoxIds, keepsWordsBack, wordsBack, zeropsViewerSubject],
+    [keepsWordsBack, sendAgainFrom, wordsBack, zeropsViewerSubject],
   );
   const wordsStopper = useRecordedPerson(wordsOffer?.stoppedBy ?? null);
   const composerHeld = composerHasPrompt || composerHasNonPromptContent;
@@ -6489,11 +6502,14 @@ function ConversationView(props: ChatViewProps) {
                         onWithdrawHeldMessage:
                           !watching && engineConversation ? handed.withdrawHeldMessage : null,
                         onTakeBackStopped:
-                          !watching && engineConversation ? handed.takeBackStopped : null,
+                          !watching && engineConversation && composerPlace === null
+                            ? handed.takeBackStopped
+                            : null,
                         onSendAgain:
                           !watching && admission.canSend && engineConversation
                             ? handed.sendMessageAgain
                             : null,
+                        sendAgainFrom,
                         onRestore:
                           watching || restoringThreadKey === activeThreadKey
                             ? null

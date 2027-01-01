@@ -238,6 +238,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly notDelivered?: {
     readonly state: "refused" | "unknown" | "crew";
     readonly why?: string;
+    /** `kept`: its Mate keeps its words for their author (`engineWordsBack`); `part`: only their start is here. */
+    readonly words?: "kept" | "part";
   };
   /** When it was sent, where it stands later in the story than that (`createdAt`). */
   readonly sentAt?: string;
@@ -566,6 +568,11 @@ function messageOf(
                 notDelivered: {
                   state: item.delivery.state,
                   ...(item.delivery.why === undefined ? {} : { why: item.delivery.why }),
+                  ...(item.cut?.part === "text"
+                    ? { words: "part" as const }
+                    : item.back !== undefined
+                      ? { words: "kept" as const }
+                      : {}),
                 },
               }
             : {}),

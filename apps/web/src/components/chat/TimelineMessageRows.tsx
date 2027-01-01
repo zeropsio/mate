@@ -24,7 +24,8 @@ import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from ".
 import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
 import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
+import { SendAgain } from "./SendAgain";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -350,10 +351,6 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         agent,
       })
     : null;
-  const sendAgain =
-    own && notDelivered !== undefined && notDelivered.state !== "crew" && ctx.onSendAgain
-      ? () => ctx.onSendAgain?.(row.message)
-      : null;
 
   return (
     <>
@@ -551,7 +548,11 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               ? { by: stopper }
               : {}),
           })}
-          onSendAgain={takeBackStopped === null ? null : () => takeBackStopped(true)}
+          sendAgain={
+            takeBackStopped === null ? null : (
+              <InlineButton onClick={() => takeBackStopped(true)}>Send again</InlineButton>
+            )
+          }
           onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}
         />
       ) : null}
@@ -565,7 +566,9 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                   ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
                 }),
           })}
-          onSendAgain={sendAgain}
+          sendAgain={
+            own && notDelivered.state !== "crew" ? <SendAgain message={row.message} /> : null
+          }
           onTakeBack={null}
         />
       ) : null}

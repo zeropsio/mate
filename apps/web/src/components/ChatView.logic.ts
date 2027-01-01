@@ -1316,6 +1316,39 @@ export function wordsBackOffer(input: {
   };
 }
 
+/** What the Mate's list of returned words says for a page's Send again (`sendAgainBy`). */
+export interface SendAgainFrom {
+  readonly back: ReadonlyArray<EngineWordsBack>;
+  /** Whether the Mate keeps returned words; undefined while its page has not read that. */
+  readonly keeps: boolean | undefined;
+  /** The messages whose words stand in this composer, null where none stands (archived). */
+  readonly inBox: ReadonlyArray<string> | null;
+}
+
+/**
+ * How Send again on a message its agent did not get, or may not have, sends it: the one answer its
+ * button and its press both read. The Mate says who has the words. Free there, they go the offer's
+ * way; with another composer, or said by a Try again, there is no press; only words no Mate keeps
+ * are copied. `waits`: not read yet who has them, so nothing is sent.
+ */
+export function sendAgainBy(
+  message: Pick<ChatMessage, "id" | "notDelivered">,
+  from: SendAgainFrom,
+): { readonly by: "box" | "offer" | "copy" | "waits" | "none"; readonly back?: EngineWordsBack } {
+  const words = message.notDelivered?.words;
+  // Archived, no composer stands to send from: Restore comes first.
+  if (from.inBox === null) return { by: "none" };
+  if (from.inBox.includes(message.id)) return { by: "box" };
+  if (from.keeps === undefined || words === "part") return { by: "waits" };
+  const back = from.back.find(({ messageId }) => messageId === message.id);
+  // No Mate keeps them: this page's own copy is all there is to send.
+  if (from.keeps === false || (words === undefined && back?.itemId === undefined))
+    return { by: "copy" };
+  // The Mate keeps them, and its list here does not name them yet.
+  if (back?.itemId === undefined) return { by: "waits" };
+  return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back };
+}
+
 /**
  * The Mate's answer to a take of a message its agent never read. Its words come to this composer
  * only once they are its own: another device may have taken them first, and a Send again that lost

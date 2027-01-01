@@ -49,7 +49,6 @@ import {
   formatDayAwareTimestamp,
   formatDayHeading,
   formatUpcomingTimestamp,
-  spokenUpcomingTimestamp,
 } from "../../timestampFormat";
 import { usageLimitHistoryWords } from "../../zerops/noticeWords";
 import { Button, InlineButton } from "../ui/button";
@@ -318,12 +317,12 @@ export function QueuedMessageLine({
  */
 export function StoppedMessageLine({
   why,
-  onSendAgain,
+  sendAgain,
   onTakeBack,
 }: {
   /** What happened, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
   readonly why: DeliveryWords;
-  readonly onSendAgain: (() => void) | null;
+  readonly sendAgain: ReactNode;
   readonly onTakeBack: (() => void) | null;
 }) {
   return (
@@ -334,7 +333,7 @@ export function StoppedMessageLine({
       data-stopped-message-line=""
     >
       <DeliveryWhy words={why} />
-      {onSendAgain === null ? null : <InlineButton onClick={onSendAgain}>Send again</InlineButton>}
+      {sendAgain}
       {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
     </Text>
   );
@@ -370,9 +369,6 @@ export function DeliveryWhy({
     </Popover>
   );
 }
-
-const spokenUpcoming = (iso: string, timestampFormat: TimestampFormat) =>
-  spokenUpcomingTimestamp(iso, timestampFormat);
 
 /** Where a day begins, or where the conversation went quiet for a while. */
 export function Seam({

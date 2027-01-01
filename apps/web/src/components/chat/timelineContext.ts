@@ -19,6 +19,7 @@ import type {
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { ChatMessage } from "../../types";
+import type { SendAgainFrom } from "../ChatView.logic";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { createContext, useMemo } from "react";
 import type { ConversationNotice } from "./ConversationRows";
@@ -144,6 +145,8 @@ export interface TimelineRowSharedState {
     | null;
   /** Puts a message its agent did not get, or may not have, back in the composer and sends it. */
   onSendAgain?: ((message: ChatMessage) => void) | null;
+  /** What says who has such a message's words, so whether it has a Send again (`sendAgainBy`). */
+  sendAgainFrom?: SendAgainFrom | null;
   /** Restores the archived conversation. */
   onRestore?: (() => void) | null;
   /**

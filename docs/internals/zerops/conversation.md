@@ -324,9 +324,12 @@ where a test sentence names that row, and updates the row in the same commit.
 - A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. Its author may Send again: a new message with the same words and pictures; the first stays
-  with what is known of it. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
+  with what is known of it. The Mate's list of returned words says who has them: free there, they go
+  the offer's way; taken elsewhere, said by a Try again or in an archived conversation, there is no
+  Send again; only words no Mate keeps are copied. Until the page has read who has them, it waits. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. The same holds once its turn has ended, for a message Claude itself refuses, and for one
   that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
+  E4.5, E4.6, E4.7, E4.8, E4.9, E4.10, PJ-STEER-WORDS,
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
   ED-STEER-DROPPED, ED-STEER-STOPPED
 - A message that meets a turn the agent opened itself enters it once its admission settles. Refused

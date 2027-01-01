@@ -22,6 +22,7 @@ import {
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
   takeBackAnswered,
+  sendAgainBy,
   wordsBackHere,
   wordsBackOffer,
 } from "./ChatView.logic";
@@ -559,4 +560,51 @@ it("RPB-FIRSTWAITS: A new conversation whose first message waits to go again sta
   };
   expect(resolveDraftHeroState({ ...draft, hasQueuedMessages: true })).toBe(false);
   expect(resolveDraftHeroState({ ...draft, hasQueuedMessages: false })).toBe(true);
+});
+
+const ownWords = cameBack("own", { why: "Claude is signed out." });
+/** How Send again on `ownWords`' message goes, as the Mate's list has it. */
+const againBy = (
+  from: Partial<Parameters<typeof sendAgainBy>[1]> = {},
+  words: "kept" | "part" | null = "kept",
+) =>
+  sendAgainBy(
+    {
+      id: MessageId.make("own"),
+      notDelivered: { state: "refused", ...(words === null ? {} : { words }) },
+    },
+    { back: [ownWords], keeps: true, inBox: [], ...from },
+  );
+
+// witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "copy" };
+it("E4.6: Send again on words their Mate keeps and no composer has goes the offer's way, and in the box that has them already it only shows them; breaks: a copy is sent, the offer stays and the words go twice", () => {
+  expect(againBy()).toEqual({ by: "offer", back: ownWords });
+  expect(againBy({ inBox: ["own"], back: [{ ...ownWords, taken: true }] })).toEqual({ by: "box" });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "offer", back };
+it("E4.7: Words another composer took, or a Try again said, have no Send again; breaks: Ana's phone has the words and her laptop sends a copy of them too", () => {
+  expect(againBy({ back: [{ ...ownWords, taken: true }] })).toEqual({ by: "none" });
+  expect(againBy({ back: [{ ...ownWords, saidAgain: true }] })).toEqual({ by: "none" });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (from.inBox === null) return { by: "none" }; →
+it("E4.8: In an archived conversation no message has a Send again, kept by its Mate or not; breaks: the press puts a copy into a composer that is not there, and it goes by itself after Restore", () => {
+  expect(againBy({ inBox: null })).toEqual({ by: "none" });
+  expect(againBy({ inBox: null, back: [] }, null)).toEqual({ by: "none" });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === undefined || words === "part") return { by: "waits" }; →
+it("E4.9: While the page cannot read who holds the words, Send again waits and makes no copy: the Mate's abilities unread, its list without a message it keeps, or only the start of the words here; breaks: a press in the first second after a reload sends a copy of words the Mate offers, or the first 16 KB of a long message", () => {
+  expect(againBy({ keeps: undefined, back: [] })).toEqual({ by: "waits" });
+  expect(againBy({ keeps: undefined, back: [] }, null)).toEqual({ by: "waits" });
+  expect(againBy({ back: [] })).toEqual({ by: "waits" });
+  expect(againBy({ back: [] }, "part")).toEqual({ by: "waits" });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === false || (words === undefined && back?.itemId === undefined)) →   if (from.keeps === false)
+it("E4.10: Only words no Mate keeps are copied: a message sent into a run that its agent refused or may not have, and any message of a Mate that keeps none; breaks: Send again under such a message is gone, or never wakes", () => {
+  expect(againBy({ back: [] }, null)).toEqual({ by: "copy" });
+  const { kept: _kept, runId: _runId, itemId: _itemId, ...old } = ownWords;
+  expect(againBy({ keeps: false, back: [old] }, null)).toEqual({ by: "copy" });
 });

@@ -132,7 +132,12 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly sentAt?: string | undefined;
   /** On an engine conversation, refused by its agent, or of unknown arrival. */
   readonly notDelivered?:
-    | { readonly state: "refused" | "unknown" | "crew"; readonly why?: string | undefined }
+    | {
+        readonly state: "refused" | "unknown" | "crew";
+        readonly why?: string | undefined;
+        /** Who has its words (`EngineMessage.notDelivered`). */
+        readonly words?: "kept" | "part" | undefined;
+      }
     | undefined;
   /** On an engine conversation, what a message its agent does not have waits for; absent, unsaid. */
   readonly waitsFor?: MessageWaitsFor | undefined;

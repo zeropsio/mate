@@ -145,6 +145,7 @@ import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
 import type { MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
 import type { ChatMessage } from "../../types";
+import type { SendAgainFrom } from "../ChatView.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import type { BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { useBoardPutsHere } from "~/zerops/useComposerTask";
@@ -343,6 +344,8 @@ interface MessagesTimelineProps {
     | null;
   /** `TimelineRowSharedState.onSendAgain`. */
   onSendAgain?: ((message: ChatMessage) => void) | null;
+  /** `TimelineRowSharedState.sendAgainFrom`. */
+  sendAgainFrom?: SendAgainFrom | null;
   /** `TimelineRowSharedState.onRestore`. */
   onRestore?: (() => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
@@ -458,6 +461,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onWithdrawHeldMessage = null,
   onTakeBackStopped = null,
   onSendAgain = null,
+  sendAgainFrom = null,
   onRestore = null,
   onTryAgain = null,
   onAimMessage = null,
@@ -1141,6 +1145,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       continueOn,
       usageContinueTries,
+      sendAgainFrom,
       asker,
       agentPanelModel: agentPanelModel ?? EMPTY_AGENT_PANEL_MODEL,
       steerQueuedMessageShortcutLabel,
@@ -1179,6 +1184,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       continueOn,
       usageContinueTries,
+      sendAgainFrom,
       asker,
       agentPanelModel,
       steerQueuedMessageShortcutLabel,

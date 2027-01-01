@@ -128,6 +128,7 @@ function waits(
           onWithdrawHeldMessage: ignore,
           onTakeBackStopped: ignore,
           onSendAgain: ignore,
+          sendAgainFrom: { back: [], keeps: true, inBox: [] },
           onRestore: ignore,
         },
       },
