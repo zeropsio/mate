@@ -300,7 +300,16 @@ function ToolPress({
   const [open, setOpen] = useState(false);
   const on = tool === current;
   // The first press picks the hand; the second opens its card under it (a standing card opens
-  // with the first, and a press on the picture leaves it standing).
+  // with the first, and a press on the picture leaves it standing). A stroke on the picture closes
+  // it as it begins: the popover's own outside press waits for the click at the stroke's end.
+  useEffect(() => {
+    if (!open || stands) return;
+    const stroke = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-picture]")) setOpen(false);
+    };
+    window.addEventListener("pointerdown", stroke);
+    return () => window.removeEventListener("pointerdown", stroke);
+  }, [open, stands]);
   return (
     <Popover
       onOpenChange={(next, details) => {
@@ -340,7 +349,7 @@ function ToolPress({
         <TooltipPopup>{tip ?? name}</TooltipPopup>
       </Tooltip>
       {card === undefined ? null : (
-        <PopoverPopup align="start" data-stands={stands ? "" : undefined} sideOffset={8}>
+        <PopoverPopup align="start" data-hand="" sideOffset={8}>
           <div className="flex w-64 flex-col gap-3">{card}</div>
         </PopoverPopup>
       )}
@@ -2732,9 +2741,9 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
       pickGrey(toPicture(e));
       return;
     }
-    // A press that closes an open card only closes it: one press, one outcome. A hand's standing
-    // card stays while the hand works.
-    if (openCards().some((card) => !card.hasAttribute("data-stands"))) return;
+    // A press that closes an open card only closes it: one press, one outcome. The card of the hand
+    // itself (its size, its colour) holds no stroke back: it goes as the stroke begins, or stands.
+    if (openCards().some((card) => !card.hasAttribute("data-hand"))) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     settleLook();
     if (tool === "move" && !spaceHeld.current) {
@@ -3351,7 +3360,8 @@ function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
     changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, adjust } : l)), done);
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
+    // Its words are presses' names, never text to take: a pull on the picture chooses none of them.
+    <div className="fixed inset-0 overflow-hidden bg-background text-foreground select-none">
       <div
         className="absolute inset-0 touch-none"
         onDragOver={(e) => e.preventDefault()}
