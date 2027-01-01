@@ -155,6 +155,8 @@ export function useNewBoardTask(appId: string | null): NewBoardTask {
   const held = useNewTaskDraft(appId);
   // The application it is open over: another one's Board never opens with it.
   const [openOver, setOpenOver] = useState<string | null>(null);
+  // Left open over one application, it is closed when they come back to it from another.
+  if (openOver !== null && appId !== null && openOver !== appId) setOpenOver(null);
   const [said, setSaid] = useState("");
   return {
     press: (at) =>

@@ -1374,6 +1374,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     reading: modeRoomHeld,
     answers: activePendingProgress !== null,
   });
+  // A held task keeps its title and its press where they stand, the press waiting.
+  const drawnMode = taskHeld ? chosenMode : composerMode;
   const [taskChoice, setTaskChoice] = useState<ComposerTaskChoice>(ANY_MATE_NORMAL);
   const [taskRefusal, setTaskRefusal] = useState<string | null>(null);
   // The card a manual put is recorded and sent under: one per task, so a second press or a Try
@@ -3638,7 +3640,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     })
   ];
 
-  const showChatActions = composerMode === "chat" || phase === "running";
+  const showChatActions = drawnMode === "chat" || phase === "running";
   const compaction = useMemo(() => {
     if (!compactCommandAvailable && resumeCompaction === null) return null;
     return {
@@ -4013,7 +4015,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                 )}
 
-                {composerMode === "manual" ? (
+                {drawnMode === "manual" ? (
                   <Text render={<div />} variant="headline">
                     <Textarea
                       aria-label="Title"
@@ -4075,7 +4077,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       placeholder={
                         composerMode === "auto" && boardTask !== null
                           ? `What you want, in your words. ${boardTask.mateName} writes the task.`
-                          : composerMode === "manual"
+                          : drawnMode === "manual"
                             ? "Exactly what should be done"
                             : promptFieldWords
                       }
@@ -4121,7 +4123,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   role="status"
                   variant="description"
                 >
-                  {CHECKING_ACCESS}
+                  {CHECKING_ACCESS}{" "}
+                  <InlineButton onClick={() => leaveTaskMode("chat")}>Back to Chat</InlineButton>
                 </Text>
               ) : composerMode === "manual" && alreadyMade !== null ? (
                 <Text
@@ -4339,11 +4342,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
                     {showMobilePendingAnswerActions ? null : callEntryPlace}
                     {showChatActions || resumeCompaction ? contextMeter : null}
-                    {composerMode === "chat" ||
+                    {drawnMode === "chat" ||
                     (composerMode === "manual" && alreadyMade !== null) ? null : (
                       <Button
-                        data-chat-composer-put={composerMode}
+                        data-chat-composer-put={drawnMode}
                         disabled={
+                          taskHeld ||
                           !hasSendableContent ||
                           taskPut.kind === "working" ||
                           (composerMode === "manual"

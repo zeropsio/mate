@@ -53,11 +53,11 @@ import {
   useNewBoardTask,
 } from "~/components/zerops/projectAutomation/NewBoardTask";
 
-const reading = { backlog: 1, panel: true };
+const reading = { backlog: 1, panel: true, app: "app" };
 
 /** The Board's page: New task stands at the Backlog's head, or in its empty state. */
 function BoardPlace() {
-  const newTask = useNewBoardTask("app");
+  const newTask = useNewBoardTask(reading.app);
   return (
     <>
       {reading.backlog === 0 ? <div>{newTask.press("backlog")}</div> : newTask.press("lane")}
@@ -283,3 +283,19 @@ it.each(BACKLOGS)(
     expect(stands()).toEqual(draft);
   },
 );
+
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | if (openOver !== null && appId !== null && openOver !== appId) setOpenOver(null); →
+it("PJ-PUTOTHER: New task left open on one application is closed and empty once the reader comes back from another; breaks: the way back to a Board opens an empty dialog nobody asked for", async () => {
+  const read = await opened(() => <BoardPlace />);
+  onTestFinished(() => void Object.assign(reading, { app: "app" }));
+  await read(true);
+  await act(async () => pressOf("New task")?.click());
+  await written();
+  for (const app of ["other", "app"]) {
+    reading.app = app;
+    await read(true);
+    expect([app, titleOf()]).toEqual([app, null]);
+  }
+  await act(async () => pressOf("New task")?.click());
+  expect(titleOf()?.value).toBe("");
+});
