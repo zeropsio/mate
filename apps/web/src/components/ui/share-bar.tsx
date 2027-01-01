@@ -84,12 +84,7 @@ function ShareBar({
       {bar}
       <Legend>
         {said.map((part) => (
-          <LegendItem
-            color={part.color}
-            key={part.label}
-            label={part.label}
-            value={amount(part)}
-          />
+          <LegendItem color={part.color} key={part.label} label={part.label} value={amount(part)} />
         ))}
       </Legend>
     </div>

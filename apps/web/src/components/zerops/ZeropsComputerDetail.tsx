@@ -1073,10 +1073,11 @@ const YOUR_APPS =
 
 /** Seeing and using apps on a Mac: how it stands, what the system still wants, and the press for it. */
 export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {
-  const { busy: turning, refused, press } = useComputerPress(
-    onAct,
-    "No answer about app access. Try again.",
-  );
+  const {
+    busy: turning,
+    refused,
+    press,
+  } = useComputerPress(onAct, "No answer about app access. Try again.");
   const setApps = (on: boolean) => press({ kind: "apps", on });
   const {
     apps,

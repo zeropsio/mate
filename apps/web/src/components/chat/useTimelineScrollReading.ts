@@ -60,7 +60,8 @@ export function useTimelineScrollReading({
       // The browser carried a wheel gesture of a nested scroller on into the list: the reader
       // took the list, and the wheel's leave or return is told as theirs.
       const now = performance.now();
-      const personScrolling = source === "scroll" && personIsScrolling(personSessionRef.current, now);
+      const personScrolling =
+        source === "scroll" && personIsScrolling(personSessionRef.current, now);
       const handed =
         source === "scroll" && own === undefined && reading
           ? wheelHandedToList(wheelLatchRef.current, {

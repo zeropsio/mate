@@ -72,7 +72,10 @@ it.effect(
             forget: () => {},
           },
         });
-        const issuer = mateTicketIssuer(() => api, () => now);
+        const issuer = mateTicketIssuer(
+          () => api,
+          () => now,
+        );
         const failure = yield* Effect.flip(issuer.extend(mate));
         expect(failure._tag).toBe(expected);
         if (expected === "ConnectionTransientError") {

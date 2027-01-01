@@ -121,9 +121,9 @@ it.effect(
       }).pipe(first.remove, first.write, Effect.forkChild);
       yield* Deferred.await(checking);
       const reads = yield* Effect.forEach([first, second], (access, index) =>
-        access.read(Effect.sync(() => homes.has(`crew${index + 1}`))).pipe(
-          Effect.forkChild({ startImmediately: true }),
-        ),
+        access
+          .read(Effect.sync(() => homes.has(`crew${index + 1}`)))
+          .pipe(Effect.forkChild({ startImmediately: true })),
       );
       const ready = reads.map((read) => read.pollUnsafe() !== undefined);
       yield* Deferred.succeed(release, undefined);

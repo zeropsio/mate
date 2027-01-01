@@ -216,7 +216,11 @@ async function leadPage(frames: PageFrame[]) {
       readsAlong: false,
       lockOf: (login) =>
         login === locked
-          ? { login, agentId: login === "codex" ? "codex" : "claude-code", ownership: "someone-else" }
+          ? {
+              login,
+              agentId: login === "codex" ? "codex" : "claude-code",
+              ownership: "someone-else",
+            }
           : null,
     });
     need = useCrewPageNeed(snapshot, current, view, setView, access, "the owner", "24-hour");

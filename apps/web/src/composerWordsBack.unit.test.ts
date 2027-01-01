@@ -263,9 +263,7 @@ it("RP-WORDS-KEPT: A send asked for from elsewhere joins words the person had ty
   expect(drafts.takeSendRequest(target)).not.toBeNull();
 });
 
-const inBrowser = async (
-  run: (localStorage: Pick<Storage, "setItem">) => Promise<void> | void,
-) => {
+const inBrowser = async (run: (localStorage: Pick<Storage, "setItem">) => Promise<void> | void) => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const values = new Map<string, string>();
   const localStorage = {
