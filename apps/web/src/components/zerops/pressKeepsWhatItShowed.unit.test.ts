@@ -170,6 +170,57 @@ it("MN591: The environment form tests a token against the connection its token s
   });
 });
 
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx |   setToken(""); →
+it("MN597: The environment form asks for a token again after its person goes back and names another repository; breaks: one host's token goes to another", async () => {
+  const sent: string[] = [];
+  const type = (selector: string, value: string) =>
+    act(async () => {
+      const input = document.body.querySelector<HTMLInputElement>(selector)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await mounted(async (render) => {
+    await render(
+      createElement(Dialog, {
+        open: true,
+        onOpenChange: () => {},
+        children: createElement(
+          DialogPopup,
+          null,
+          createElement(GitEnvironmentForm, {
+            defaultName: "Kettle - production",
+            groupName: "Kettle",
+            offered: { add: true, connect: true, replace: true },
+            onAdded: () => {},
+            onCancel: () => {},
+            repos: [{ ...weather, remote: null }],
+            setup: {
+              connect: async (_repo, url) => {
+                sent.push(url);
+                return { ok: false as const, reason: "The remote refused the token." };
+              },
+              preview: async () => [],
+              add: async () => {},
+            },
+            takenNames: [],
+            tier: "production",
+          }),
+        ),
+      }),
+    );
+    await type("input[placeholder]", "github.com/acme/weather");
+    await press("Continue");
+    await type("input[data-secret]", "for-github");
+    await press("Test");
+    await press("Back");
+    await type("input[placeholder]", "git.example.com/acme/weather");
+    await press("Continue");
+    expect(document.body.querySelector<HTMLInputElement>("input[data-secret]")!.value).toBe("");
+    await press("Test");
+    expect(sent).toEqual(["https://github.com/acme/weather"]);
+  });
+});
+
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | if (answer.ok) onDone(); → setToken(""); if (answer.ok) onDone();
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | (panel === "token" ? sameRepoAddress : sameRepoConnection) → sameRepoConnection
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | sameRepoAddress(shown, latest.current)) setShown(latest.current) → sameRepoAddress(shown, latest.current)) setShown(shown)

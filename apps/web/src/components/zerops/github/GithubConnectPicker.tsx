@@ -105,7 +105,13 @@ import {
   waitingAccounts,
 } from "./githubConnect.logic";
 import { githubReturn } from "./githubReturn";
-import { GithubTokenFields, tokenAddressReady } from "./GithubTokenFields";
+import {
+  addressTyped,
+  GithubTokenFields,
+  NO_TOKEN_DRAFT,
+  tokenAddressReady,
+  tokenTyped,
+} from "./GithubTokenFields";
 import {
   dropPress,
   type HeldPress,
@@ -484,8 +490,9 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   const [search, setSearch] = useState("");
   const [sent, setSent] = useState<Sent | null>(initial?.sent ?? null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [url, setUrl] = useState("");
-  const [token, setToken] = useState("");
+  const [draft, setDraft] = useState(NO_TOKEN_DRAFT);
+  const { url, token } = draft;
+  const setToken = (typed: string) => setDraft((held) => tokenTyped(held, typed));
   // The trip pressed and not refused: one press leaves once.
   const [leaving, setLeaving] = useState(false);
   useBackOnPage(useCallback(() => setLeaving(false), []));
@@ -716,7 +723,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
         )}
         <GithubTokenFields
           onToken={setToken}
-          onUrl={setUrl}
+          onUrl={(typed) => setDraft((held) => addressTyped(held, typed))}
           projectName={props.projectName}
           token={token}
           url={url}

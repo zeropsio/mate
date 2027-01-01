@@ -13,6 +13,42 @@ import { Text } from "~/components/ui/text";
 /** GitHub's page for a new fine-grained token, before the address names its owner. */
 const GITHUB_NEW_TOKEN = "https://github.com/settings/personal-access-tokens/new";
 
+/** An address and the token typed beside it, which goes to no host but the one it was typed for. */
+export interface TokenDraft {
+  readonly url: string;
+  readonly token: string;
+  /** The token's host; `null` while there is no token, or no address yet to say. */
+  readonly host: string | null;
+}
+
+export const NO_TOKEN_DRAFT: TokenDraft = { url: "", token: "", host: null };
+
+/** The host typed, also before its `https://`. */
+const hostOf = (url: string) => {
+  const typed = url.trim();
+  try {
+    return new URL(typed.includes("://") ? typed : `https://${typed}`).host;
+  } catch {
+    return null;
+  }
+};
+
+export const tokenTyped = (draft: TokenDraft, token: string): TokenDraft => ({
+  ...draft,
+  token,
+  host: token === "" ? null : hostOf(draft.url),
+});
+
+/** A new address keeps the token on its own host only; one typed first takes the host named first. */
+export function addressTyped(draft: TokenDraft, url: string): TokenDraft {
+  const host = hostOf(url);
+  if (draft.token !== "" && draft.host === null) {
+    const ready = tokenAddressReady(url, "");
+    return { ...draft, url, host: ready ? host : null };
+  }
+  return host === draft.host ? { ...draft, url } : { url, token: "", host: null };
+}
+
 export function GithubTokenFields({
   url,
   onUrl,

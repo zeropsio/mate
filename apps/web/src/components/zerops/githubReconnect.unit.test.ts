@@ -263,17 +263,17 @@ it("MN-CONNECTARCHIVED: Connecting a repository archived on GitHub ends stopped,
   ]).toEqual(["stopped", "stopped"]);
 });
 
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | const candidate = token; → const candidate = token; setToken("");
-it("MN593: A token GitHub refuses at a first connect stays typed beside the reason; breaks: its person types it again", async () => {
+/** The picker's token step, whose every send HQ refuses; `sent`: each address and token it sent. */
+function tokenStep() {
   const host = document.createElement("div");
   const root = createRoot(host);
-  const sent: string[] = [];
+  const sent: Array<readonly [url: string, token: string]> = [];
   flushSync(() =>
     root.render(
       pickerElement(imported, false, {
         actions: {
-          connectToken: async (_url, token) => {
-            sent.push(token);
+          connectToken: async (url, token) => {
+            sent.push([url, token]);
             return "The remote refused the token.";
           },
           connectViaApp: async () => null,
@@ -286,7 +286,7 @@ it("MN593: A token GitHub refuses at a first connect stays typed beside the reas
       }),
     ),
   );
-  const pressed = (words: string) =>
+  const press = (words: string) =>
     flushSync(() =>
       [...host.querySelectorAll("button")]
         .find((each) => each.textContent?.trim() === words)!
@@ -297,15 +297,70 @@ it("MN593: A token GitHub refuses at a first connect stays typed beside the reas
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
   };
-  pressed("Use a token");
   const secret = "input[type=password], input[data-secret]";
-  type("input[placeholder]", "https://gitlab.com/acme/weather");
-  type(secret, "typed");
-  pressed("Verify and connect");
-  await expect.poll(() => host.textContent).toContain("The remote refused the token.");
-  expect(sent).toEqual(["typed"]);
-  expect(host.querySelector<HTMLInputElement>(secret)?.value).toBe("typed");
-  root.unmount();
+  press("Use a token");
+  return {
+    sent,
+    press,
+    address: (value: string) => type("input[placeholder]", value),
+    secret: (value: string) => type(secret, value),
+    held: () => host.querySelector<HTMLInputElement>(secret)?.value,
+    refused: () => expect.poll(() => host.textContent).toContain("The remote refused the token."),
+    close: () => root.unmount(),
+  };
+}
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | const candidate = token; → const candidate = token; setToken("");
+it("MN593: A token GitHub refuses at a first connect stays typed beside the reason; breaks: its person types it again", async () => {
+  const step = tokenStep();
+  step.address("https://gitlab.com/acme/weather");
+  step.secret("typed");
+  step.press("Verify and connect");
+  await step.refused();
+  expect(step.sent).toEqual([["https://gitlab.com/acme/weather", "typed"]]);
+  expect(step.held()).toBe("typed");
+  step.close();
+});
+
+// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | return host === draft.host ? { ...draft, url } : → return true ? { ...draft, url } :
+// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | host: token === "" ? null : hostOf(draft.url) → host: null
+// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | host: ready ? host : null → host: null
+// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | typed.includes("://") ? typed → typed !== "" ? typed
+it("MN596: A typed token belongs to the host it was typed for, so another host in the address empties it and nothing is sent until one is typed again; breaks: GitHub's token goes to another host", async () => {
+  const github = "https://github.com/acme/weather";
+  const elsewhere = "https://git.example.com/acme/weather";
+  const step = tokenStep();
+  step.address(github);
+  step.secret("for-github");
+  step.press("Verify and connect");
+  await step.refused();
+  step.address("https://github.com/acme/other.git");
+  expect(step.held()).toBe("for-github");
+  step.address(elsewhere);
+  expect(step.held()).toBe("");
+  step.press("Verify and connect");
+  // Back to the first host brings no token back.
+  step.address(github);
+  expect(step.held()).toBe("");
+  expect(step.sent).toEqual([[github, "for-github"]]);
+  // Typed before its address, a token belongs to the first repository named, and no later host.
+  step.address("");
+  step.secret("first");
+  step.address(github);
+  expect(step.held()).toBe("first");
+  step.address(elsewhere);
+  expect(step.held()).toBe("");
+  step.address("github.com/acme/weather");
+  step.secret("no-scheme");
+  step.address(elsewhere);
+  expect(step.held()).toBe("");
+  // Another port is another host; the same host typed in capitals is not.
+  step.secret("for-example");
+  step.address("https://GIT.example.com/acme/weather");
+  expect(step.held()).toBe("for-example");
+  step.address("https://git.example.com:8443/acme/weather");
+  expect(step.held()).toBe("");
+  step.close();
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | if (blocked) { → if (blocked && working !== null) {
