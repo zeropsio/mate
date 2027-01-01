@@ -243,7 +243,6 @@ it("SNL-CONTAINERS-WHY: Production's page says why beside a service that runs on
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const failed = tone === "failed" && !over; → const failed = tone !== "ok" && !over;
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (tone === "busy") → if (tone === "busy" && !rollback)
 it("SNL-RELEASEROW: A release going out, or one whose end nobody knows, is not in red in Production's list, a failed one is until a newer one is live, and a roll back says it happened only once it is live; breaks: every release reads as a failure while it goes out, and a failed roll back reads as done", () => {
   const says = (release: Partial<Parameters<typeof releaseRunSays>[0]>) =>
     releaseRunSays(

@@ -15,7 +15,7 @@ const RELEASE = {
 } as const;
 const RELEASED = { appId: "shop", cause: "release", ref: "v1.0.1" } as const;
 
-// witness: packages/client-runtime/src/data/projections/flowAnswer.ts | const tag = result?.tag ?? receipt.operationId; → const tag = result?.tag;
+// witness: packages/client-runtime/src/data/projections/flowAnswer.ts | (receipt.operationId === requestId ? undefined : receipt.operationId) → undefined
 it("PJ48: A release adopted after its answer was lost answers with its tag and its rollout, its deploys unknown", () => {
   const recorded = reduceAccount(emptyAccount, {
     kind: "operation-recorded",

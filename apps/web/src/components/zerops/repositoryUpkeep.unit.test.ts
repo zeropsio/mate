@@ -183,7 +183,6 @@ it("MN-HEALTHYUPKEEP: A connection HQ says stands well keeps Change repository, 
   expect(menu(remote, offers("connecting"))).toEqual(["open"]);
 });
 
-// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "reconnect" || remoteStop(entry)?.via === "app" → fix === "reconnect" || entry.connection != null
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "reconnect" || remoteStop(entry)?.via === "app" → fix === "reconnect" || remoteStop(entry) !== undefined
 it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub only where nothing can be pushed there; breaks: a repository in sync says its changes wait for it", () => {
   const standing = (word: string, invalidSince: string | null = null) =>

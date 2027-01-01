@@ -496,7 +496,7 @@ function changeOperations(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | receipt(requestId, tag, { tag, deploys: undefined }, PENDING, committed), → receipt(requestId, intent.tag, { tag: intent.tag, deploys: undefined }, PENDING, committed),
 it.effect(
-  "RB-RETURN: A roll back whose answer was lost follows the release HQ made for this press, never an earlier roll back to the same version; breaks: a roll back that went through is shown as the one that failed before it",
+  "OP-RB-RETURN: A roll back whose answer was lost follows the release HQ made for this press, never an earlier roll back to the same version; breaks: a roll back that went through is shown as the one that failed before it",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -1753,7 +1753,7 @@ const rollbackPath = "/api/web/apps/shop/releases/v1/rollback";
 
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | registered.answerByReplay === true && → false &&
 it.effect(
-  "R-CLOSE: A roll back whose answer was cut after HQ committed it is found again under its own id with the release it made; breaks: a forgotten press, or a second release",
+  "OP-RB-CUT: A roll back whose answer was cut after HQ committed it is found again under its own id with the release it made; breaks: a forgotten press, or a second release",
   () =>
     Effect.gen(function* () {
       const p = releaseWindow({ became: "done", committed: [] });
@@ -1774,7 +1774,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | result.became === "done" && → result.became !== "never_arrived" &&
 it.effect(
-  "R-NO-STAYS: A release HQ refused stays refused once its lost answer is settled and nothing is sent after it; breaks: it goes through at the return",
+  "OP-NO-STAYS: A release HQ refused stays refused once its lost answer is settled and nothing is sent after it; breaks: it goes through at the return",
   () =>
     Effect.gen(function* () {
       const p = releaseWindow({

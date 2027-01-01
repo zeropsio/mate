@@ -323,9 +323,6 @@ it("MN593: A token GitHub refuses at a first connect stays typed beside the reas
 });
 
 // witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | return host === draft.host ? { ...draft, url } : → return true ? { ...draft, url } :
-// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | host: token === "" ? null : hostOf(draft.url) → host: null
-// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | host: ready ? host : null → host: null
-// witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | typed.includes("://") ? typed → typed !== "" ? typed
 it("MN596: A typed token belongs to the host it was typed for, so another host in the address empties it and nothing is sent until one is typed again; breaks: GitHub's token goes to another host", async () => {
   const github = "https://github.com/acme/weather";
   const elsewhere = "https://git.example.com/acme/weather";

@@ -52,7 +52,6 @@ import {
 } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
-import { knownStructure } from "../../families/hqNavigation.ts";
 import { placedInApplication } from "../hqNavigation.ts";
 import { releaseOfProject } from "../project/projectRelease.ts";
 import { projectFlow } from "../projectFlow.ts";

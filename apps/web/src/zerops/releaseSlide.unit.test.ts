@@ -138,11 +138,8 @@ it("CDS-HAND-TURN: A different version put there by hand during a slide needs a 
   act(() => drawn.unmount());
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.leftByHand ?? []), →
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.byHand ?? []).map(({ service }) => service), →
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(ahead ? { tag } : {}) →
-it("RV-HAND-ONCE: A release's sheet says what it does to a version put there by hand once, and never that it puts the merged code on a service HQ leaves as it is; breaks: the sheet promises new code on a service the release does not touch", () => {
-  // witness: apps/web/src/zerops/releaseSheet.logic.ts | const left = tag === undefined ? [] : (plan?.leftByHand ?? []); → const left: string[] = [];
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | const left = tag === undefined ? [] : (plan?.leftByHand ?? []); → const left: string[] = [];
+it("CDS-HAND-ONCE: A release's sheet says what it does to a version put there by hand once, and never that it puts the merged code on a service HQ leaves as it is; breaks: the sheet promises new code on a service the release does not touch", () => {
   const review = (outcome: ReleaseOutcome) =>
     reviewOf({
       activeVersionId: "first",
@@ -177,7 +174,7 @@ it("RV-HAND-ONCE: A release's sheet says what it does to a version put there by 
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | basis: plan.basis, → basis: undefined,
-it("R-HAND-TURN: A slide confirms only the review it began on, even where the next one reads the same; breaks: a slide begun on one review sends the approval of another", () => {
+it("CDS-HAND-SAME: A slide confirms only the review it began on, even where the next one reads the same; breaks: a slide begun on one review sends the approval of another", () => {
   const sent: string[] = [];
   const review = (basis: string) =>
     reviewOf({ activeVersionId: "first", basis, onRelease: () => sent.push(basis) });

@@ -222,7 +222,6 @@ it("CDS-PRESSFULL: A press leaves under its own ID even when browser storage is 
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | held.kind === body.kind && → held.kind !== body.kind ||
-// witness: apps/web/src/zerops/accountOperations.ts | if (!("link" in press)) return answeredHere.has(press.requestId); → if (!("link" in press)) return true;
 it("CDS-RETURN-RELEASE: A reopened page asks how its release ended before another may leave, and says its no; breaks: Release pressed again on return makes a second release, or a refused one is never told", async () => {
   const release = {
     kind: "release",

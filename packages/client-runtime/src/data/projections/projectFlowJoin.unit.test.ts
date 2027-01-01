@@ -1,10 +1,10 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import {
-  type AppRecipe,
-  type CanonicalGroupStops,
-  type GroupEnvironmentRowInput,
-  type MovedCommits,
-  type ReleaseGate,
+import type {
+  AppRecipe,
+  CanonicalGroupStops,
+  GroupEnvironmentRowInput,
+  MovedCommits,
+  ReleaseGate,
 } from "@t3tools/client-runtime/zerops";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { Release } from "@t3tools/shared/hqRelease";

@@ -780,7 +780,6 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
-// witness: packages/shared/src/hqWorkVerdict.ts | end: Schema.optionalKey(Schema.String), → ends: Schema.optionalKey(Schema.String),
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | PUT_LIVE_MOVED[goal.refusal] ?? → undefined ??
 it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
   const said = (goal: object, change: object = {}) => {
@@ -818,7 +817,7 @@ it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | goal.refusal === "vault_unknown" → goal.refusal === "vault"
-it("PL-OLD-GOAL: A Merge and put live that stopped at values nobody read says so; breaks: a merged change says only that a review waits", () => {
+it("WSA-OLD-GOAL: A Merge and put live that stopped at values nobody read says so; breaks: a merged change says only that a review waits", () => {
   const said = (refusal: string) => {
     const goal = { step: "stopped", tag: null, end: "needs_review", refusal };
     const work = mergedVerdict({ ask: null, busy: [], failed: [], goal });

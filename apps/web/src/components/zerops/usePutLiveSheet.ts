@@ -161,7 +161,7 @@ export function usePutLiveSheet(groupId: string) {
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
-  const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
+  const { nameOf, personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
   // What the window's answer stands on, which the project's page already asked for.
   const reads = useFirstReleaseReads(groupId, {

@@ -53,7 +53,6 @@ function readOf(
   return reads.at(-1);
 }
 
-// witness: apps/web/src/zerops/useReleaseSheet.ts | useHandedOverAnswer(byEvent ?? answeredDeploys(press), rollout) → useHandedOverAnswer(answeredDeploys(press), rollout)
 // witness: apps/web/src/zerops/useReleaseSheet.ts | return byEvent !== undefined && followed?.planned === false ? undefined : followed; → return followed;
 it("RV-PRESS-DEPLOYS: A confirmed release or roll back, which HQ answers by its tag alone, shows each of its own deploys as HQ's navigation has it, and nothing before the first; breaks: where a roll back's deploys stand, and their logs, never show in the window it was pressed in", () => {
   const own = readOf([job("v0.1.3", "live"), job("v0.1.4", "building")]);

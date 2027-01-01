@@ -286,7 +286,7 @@ it("CDS-RB-NO-READ: Roll back waits for a plan even when the read fails or HQ gi
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | if (plan !== undefined) → if (plan?.leftByHand !== undefined)
-it("R-HAND-FOLLOWED: A roll back opened while it runs says in HQ's words why it leaves a service as it is, and one whose plan leaves none by hand says none is; breaks: the sheet promises a service goes back that HQ leaves, or says a service a newer release took over was set by hand", () => {
+it("CDS-HAND-FOLLOWED: A roll back opened while it runs says in HQ's words why it leaves a service as it is, and one whose plan leaves none by hand says none is; breaks: the sheet promises a service goes back that HQ leaves, or says a service a newer release took over was set by hand", () => {
   const why = "api was replaced by v0.3.0.";
   const row = {
     parts: [

@@ -30,7 +30,7 @@ const card = (gate: MergedGateState, tag: string | undefined): string =>
 
 describe("the release card", () => {
   // witness: apps/web/src/components/chat/appBar/AppReleaseCard.tsx | (tag === undefined && NOTHING_NEXT.has(gate.g)) → NOTHING_NEXT.has(gate.g)
-  it("RV-PICKED: A release picked from the list opens as itself, also while nothing waits to go live after it, what waits is held or HQ still reads it; breaks: while Production runs all that is merged or the merge is none of its services, every release in the list opens Nothing new to release and none can be read or rolled back to", () => {
+  it("ARC-PICKED: A release picked from the list opens as itself, also while nothing waits to go live after it, what waits is held or HQ still reads it; breaks: while Production runs all that is merged or the merge is none of its services, every release in the list opens Nothing new to release and none can be read or rolled back to", () => {
     for (const gate of NO_OFFER) {
       expect(card(gate, "v1")).toContain("the release itself");
       expect(card(gate, undefined)).not.toContain("the release itself");

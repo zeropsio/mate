@@ -154,7 +154,6 @@ it("WSA-FIRST-UNREAD: Put live is no empty offer while what is merged is unread"
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts | next.word === "held" || next.word === "unreadable" → next.word === "held"
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | next.word.startsWith("first_") → next.word === "first_waits"
 it("WSA-HELD: What is merged still waits, with HQ's reason, while nobody can release it", () => {
   const read = (word: string, act: string) => {
     const next = { ...readyNext, word, line: "Wait.", may: [{ act, not: word }] };

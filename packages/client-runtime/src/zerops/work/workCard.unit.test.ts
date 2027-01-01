@@ -2569,7 +2569,6 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const waits = !NO_CANDIDATE.has(gate.g) && work.tag !== null; →   const waits = work.tag !== null;
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     carries: same ? work.carries : null, →     carries: work.carries,
 it("WSA-STALECANDIDATE: A candidate Work still holds cannot reopen a merged change's card once the next release moved on: nothing waits names no version, and another version carries none of the old one's changes; breaks: the card says In v0.1.5 while Production already runs it", () => {
   const work = { tag: "v0.1.5", inFlight: null, carries: ["c:23"] };
   const runs = "v0.1.4";

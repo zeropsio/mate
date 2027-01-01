@@ -911,7 +911,6 @@ it("PJ171: An application whose navigation record carries no change list this bu
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.putLive && release.next?.word !== "outside" && release.merged →   return release.putLive && release.next?.word !== "outside"
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | release.putLive && release.next?.word !== "outside" → release.firstProduction && release.putLive
 it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,

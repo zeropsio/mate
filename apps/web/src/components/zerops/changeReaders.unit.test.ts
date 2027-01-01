@@ -296,7 +296,6 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (review || first) return view({ kind: "waiting" }, { first }); →   if (review) return view({ kind: "waiting" }, { first });
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | if (next.word === "outside") → if (false)
 it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason, or a card waits for somebody to release to a Production that runs outside Mate", () => {
   const ask = (next: Partial<typeof readyNext> | object, mayRelease = true) =>
     releaseOfferView({

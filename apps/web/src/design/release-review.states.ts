@@ -33,7 +33,7 @@ export default {
       id: "release-by-hand",
       label: "Release · one service runs a version put there by hand, which the release replaces",
     },
-    { id: "release-stops", label: "Release · the recipe no longer runs one service: it stops" },
+    { id: "release-stops", label: "Release · the setup no longer runs one service: it stops" },
     {
       id: "release-tag-workflows",
       label: "Release · its tag push to GitHub may start two workflows: named",

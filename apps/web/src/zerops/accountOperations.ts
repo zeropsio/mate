@@ -519,7 +519,7 @@ export function accountOperations(
   const changeKey = (press: PressedChange | { readonly orgId: string; readonly appId: string }) =>
     JSON.stringify([currentAccountEpoch(), press.orgId, pressSubject(press)]);
   /** Releases whose press the surface it was made on answers itself, by their request ids. */
-  const answeredHere = new Set<string>();
+  const toldBySurface = new Set<string>();
   const changePresses = Atom.family((change: string) =>
     Atom.make<ChangePressed | null>(null).pipe(
       Atom.keepAlive,
@@ -589,7 +589,7 @@ export function accountOperations(
           });
         },
         (press, answer) => {
-          if (!("link" in press)) return answeredHere.has(press.requestId);
+          if (!("link" in press)) return toldBySurface.has(press.requestId);
           const listeners = surfaces.get(changeKey(press));
           const hear = listeners && Array.from(listeners).at(-1);
           if (!hear) return false;
@@ -654,7 +654,7 @@ export function accountOperations(
       }
       const { requestId } = pressId(intent);
       const released = isSeenRelease(bodyOf(intent));
-      if (released) answeredHere.add(requestId);
+      if (released) toldBySurface.add(requestId);
       if (stageOf(requestId) === "unknown")
         await Effect.runPromise(
           operations.submit(typeof intent === "function" ? intent(requestId) : intent, requestId),
@@ -674,7 +674,7 @@ export function accountOperations(
       }
       const answer = answerOf(requestId);
       // An answer still to come finds nobody waiting for it.
-      if (released && answer.progress.stage !== "refused") answeredHere.delete(requestId);
+      if (released && answer.progress.stage !== "refused") toldBySurface.delete(requestId);
       return answer;
     },
     progressOf: (intent) => progressOf(subjectOf(intent)),

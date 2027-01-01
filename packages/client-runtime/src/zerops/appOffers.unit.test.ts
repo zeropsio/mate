@@ -106,8 +106,7 @@ it("ZV-TIERHELD: A tier refusal survives zero changes and known releasers", () =
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | entry.act === "ask_release" → entry.act === "review_release"
-// witness: packages/client-runtime/src/zerops/appOffers.ts | KEPT_WORDS.has(next.word) → !KEPT_WORDS.has(next.word)
-it("WSA-KEYLESS: While Production has no deploy key that works, the next release is held with that reason, its failed predecessor still named, and nobody is offered a press or an ask; breaks: the card tells the one person who can renew the key that others must answer", () => {
+it("ZV-KEYLESS: While Production has no deploy key that works, the next release is held with that reason, its failed predecessor still named, and nobody is offered a press or an ask; breaks: the card tells the one person who can renew the key that others must answer", () => {
   const reason = "Zerops refused Production's deploy key.";
   const closed = { allow: false, code: "production_key", reason } as const;
   const may = [...readyNext.may, { act: "ask_release" }];

@@ -122,7 +122,6 @@ import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqNavigation } from "~/zerops/useHqOffers";
-import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import {
   useAppsEnvironments,
@@ -459,7 +458,7 @@ function answeredDeploys(press: ReviewPress) {
  * HQ answers a confirmed press by its tag alone. Its deploys are read by that event, and HQ's note by
  * the id the environment gives the release; each tag has an answer of its own.
  */
-function useAnswerByEvent(rollout: AppDeployRollout | undefined): HqDeployAnswer | undefined {
+function useAnswerByEvent(rollout: AppDeployRollout | undefined) {
   const environments = useAppsEnvironments(useEveryAppId());
   const ref = rollout?.ref;
   const [known, setKnown] = useState<{ readonly ref: string; readonly id: string }>();

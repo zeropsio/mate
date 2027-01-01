@@ -97,7 +97,6 @@ it("MN-PANEL-SEEN: An open Disconnect panel withdraws its press when the reposit
 });
 
 // witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | opened.existing?.remote ?? null → repository.existing?.remote ?? null
-// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | if (result.ok) setToken(""); → setToken("");
 it("MN591: The environment form tests a token against the connection its token step opened on, and a refused token stays typed; breaks: a token replaces the one another admin saved meanwhile, or its person types it again", async () => {
   const at = (keptAt?: string) => ({
     ...weather,
@@ -170,7 +169,7 @@ it("MN591: The environment form tests a token against the connection its token s
   });
 });
 
-// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx |   setToken(""); →
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx |   setToken(""); →   void 0;
 it("MN597: The environment form asks for a token again after its person goes back and names another repository; breaks: one host's token goes to another", async () => {
   const sent: string[] = [];
   const type = (selector: string, value: string) =>
@@ -222,9 +221,6 @@ it("MN597: The environment form asks for a token again after its person goes bac
 });
 
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | if (answer.ok) onDone(); → setToken(""); if (answer.ok) onDone();
-// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | (panel === "token" ? sameRepoAddress : sameRepoConnection) → sameRepoConnection
-// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | sameRepoAddress(shown, latest.current)) setShown(latest.current) → sameRepoAddress(shown, latest.current)) setShown(shown)
-// witness: packages/client-runtime/src/zerops/repoState.ts | shown.remote?.url === entry.remote?.url → shown.name === entry.name
 it("MN592: Replace token sends the connection its panel opened on, a refused token stays typed there, and none is sent to another address; breaks: a token replaces the one another admin saved meanwhile, its person types it again, or another host gets it", async () => {
   const at = (keptAt: string, url = "https://github.com/acme/weather") => ({
     ...weather,

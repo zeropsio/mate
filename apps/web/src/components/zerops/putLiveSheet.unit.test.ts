@@ -189,7 +189,7 @@ it("MN-PRODUCTION-SLOT-HIDDEN: A production the reader does not reach says it mo
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |         may: releaseAct(next, "review_release").allowed, →         may: next.by === "ada",
-it("PL-REVIEWER: A first release that waits for a review is reviewed by whoever HQ lets decide it, on the row and in the sheet, with what is decided; anyone else reads who may; breaks: another releaser opens the review and reads that it waits for its maker alone", () => {
+it("MN-PL-REVIEWER: A first release that waits for a review is reviewed by whoever HQ lets decide it, on the row and in the sheet, with what is decided; anyone else reads who may; breaks: another releaser opens the review and reads that it waits for its maker alone", () => {
   const doors = (next: HqReleaseNext) => {
     const standing = putLiveStandingOf({ next, operation: undefined });
     return [
@@ -232,7 +232,7 @@ it("PL-REVIEWER: A first release that waits for a review is reviewed by whoever 
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   const { next } = facts; →   const next = facts.next && (facts.operation?.needs ? { ...facts.next, word: "first_review" } : facts.next);
-it("PL-ENDED: Once a newer release has HQ's word, whatever its end, no opener shows the Put live it followed; breaks: an old Put live's review or failure opens in place of the release that went out", () => {
+it("MN-PL-ENDED: Once a newer release has HQ's word, whatever its end, no opener shows the Put live it followed; breaks: an old Put live's review or failure opens in place of the release that went out", () => {
   const old: HqOperation = {
     id: "op-1",
     kind: "put_live",
@@ -255,7 +255,7 @@ it("PL-ENDED: Once a newer release has HQ's word, whatever its end, no opener sh
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   if (next == null || UNTOLD_WORDS.has(next.word)) return { kind: "none" }; →   if (next == null) return offer;
-it("PL-UNREAD: Until HQ says how the first release stands, no door offers Put live, and one it holds back is refused in HQ's sentence; breaks: Put live flashes on a row whose release is not read, or opens over a reason nobody says", () => {
+it("MN-PL-UNREAD: Until HQ says how the first release stands, no door offers Put live, and one it holds back is refused in HQ's sentence; breaks: Put live flashes on a row whose release is not read, or opens over a reason nobody says", () => {
   const offered: ProductionOffer = { kind: "offered" };
   expect(firstOfferOf(offered, undefined)).toEqual({ kind: "none" });
   expect(firstOfferOf(offered, firstNext("unreadable"))).toEqual({ kind: "none" });
@@ -272,7 +272,7 @@ it("PL-UNREAD: Until HQ says how the first release stands, no door offers Put li
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |         yours: releaseAct(next, "continue").allowed, →         yours: true,
-it("PL-CONTINUE: A stopped first release is continued only by whom HQ offers its Continue, on the doors as in the sheet; anyone else reads whose it waits for; breaks: a colleague presses Continue and HQ refuses them, or reads On hold with nobody named", () => {
+it("MN-PL-CONTINUE: A stopped first release is continued only by whom HQ offers its Continue, on the doors as in the sheet; anyone else reads whose it waits for; breaks: a colleague presses Continue and HQ refuses them, or reads On hold with nobody named", () => {
   const at = (may: HqReleaseNext["may"]) =>
     productionSlotOf({
       standing: putLiveStandingOf({
@@ -514,7 +514,7 @@ it("MN-PRODUCTION-ROWS: Each door draws production's own line alone where its sl
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   slot.kind === "review" && slot.may; →   slot.kind === "offer";
-it("ZV-REVIEW-ONCE: While production's row holds the reader's press to a release's review, the card offers that release nowhere else; breaks: one card says Review release twice, once with why it waits and once as if it were ready", () => {
+it("MN-REVIEW-ONCE: While production's row holds the reader's press to a release's review, the card offers that release nowhere else; breaks: one card says Review release twice, once with why it waits and once as if it were ready", () => {
   const review = { kind: "review", label: "Waits for your review", line: "Why." } as const;
   expect([
     slotHoldsReview({ ...review, may: true }),
@@ -983,8 +983,6 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | production?.onItsWay === true && production.first && → production?.onItsWay === true &&
-// witness: apps/web/src/zerops/putLive.logic.ts | input.first === true && →
-// witness: apps/web/src/zerops/putLive.logic.ts |     since: instantOf(input.since), →     since: undefined,
 it("MN-SLOT-RELEASE-STATE: Once its review let the first release go, production is still being created on the run's line until it is live; a later or failed release is production's own line; breaks: the run's row turns into a place mid-run, or a live application reads as being created", () => {
   const stop = (served: string | undefined) =>
     ({ served: served === undefined ? undefined : { label: served } }) as unknown as GroupFlowStop;
@@ -1413,7 +1411,7 @@ it("MN-PL-UNSENT: If HQ was busy or unavailable, the reader can try Put live aga
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : held?.stage === "unconfirmed" → : held?.stage === "applied"
-it("PL-NO-SETTLE: A sheet opened again after its start's answer was lost says it couldn't confirm it and offers the same start, and one still on its way stays under way; breaks: a start HQ took reads as never sent, or a second press stands beside the first", () => {
+it("MN-PL-NO-SETTLE: A sheet opened again after its start's answer was lost says it couldn't confirm it and offers the same start, and one still on its way stays under way; breaks: a start HQ took reads as never sent, or a second press stands beside the first", () => {
   const none = { kind: "none" } as const;
   const lost = { stage: "unconfirmed", taken: false } as const;
   expect([
@@ -1428,7 +1426,7 @@ it("PL-NO-SETTLE: A sheet opened again after its start's answer was lost says it
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | standing.kind === "failed" && standing.id === requestId; → standing.kind !== "failed" && requestId === "";
-it("PL-HIDDEN-END: Put live again over a stop whose own start's answer was lost starts the next run; breaks: HQ answers with the run that stopped and the sheet waits on it for good", () => {
+it("MN-PL-AGAIN-LOST: Put live again over a stop whose own start's answer was lost starts the next run; breaks: HQ answers with the run that stopped and the sheet waits on it for good", () => {
   const stopped = putLiveStandingOf({
     next: firstNext("first_failed", { operationId: "live-1" }),
     operation: undefined,

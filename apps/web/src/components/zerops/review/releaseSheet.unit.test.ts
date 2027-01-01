@@ -130,7 +130,6 @@ it("RV-ROLLED-BACK: A roll back names the version Production runs until it went 
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | plan?.byHand ?? [] → plan?.byHand?.slice(0, 1) ?? []
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |       also={<ReleaseEffectsSaid effects={props.effects} />} →
 it("RV-HAND-LINE: Before the slide each service that runs a version put there by hand says which tag replaces it or that Roll back leaves it alone", () => {
   const api = { service: "api", serviceId: "a", activeVersionId: "v1" };
   const web = { service: "web", serviceId: "w", activeVersionId: "v2" };
@@ -168,7 +167,6 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | const stops = tag === undefined ? [] : (plan?.stops ?? []); → const stops: string[] = [];
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | const stops = (plan?.stops ?? []).map((service) => ({ → const stops = [].map((service) => ({
 it("RV-STOPS: Before the slide a release and a roll back name each running service they stop; breaks: a person rolls back and loses a running service nobody named", () => {
   const plan = decodePlan({
     hash: "b".repeat(64),

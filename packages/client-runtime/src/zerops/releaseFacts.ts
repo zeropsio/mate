@@ -364,7 +364,7 @@ export function releaseNotCreatedWords({
 }: NonNullable<HqReleaseFailure["uncreated"]>) {
   const names = services.length === 0 ? "a service it needs" : listWords(services);
   if (state === "unresolved")
-    return `Mate can't tell whether ${names} ${services.length > 1 ? "were" : "was"} created.`;
+    return `Mate can't tell whether ${names} ${oneOrMany(Math.max(1, services.length), "was", "were")} created.`;
   return `${names} could not be created in production.`;
 }
 
