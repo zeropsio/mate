@@ -16,6 +16,7 @@ import {
 } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
+import { monthSpend } from "../projections/projectSpend.ts";
 import { classifyHqCall, makeHqWire } from "./hqWire.ts";
 
 const hqAnswering = (
@@ -786,4 +787,51 @@ it("AD-HQWIRE: Each ordinary HQ request says this build's number once across ren
   expect(
     new Headers(hqRequest({ headers: new Headers({ "x-hq-wire": "1" }) }).headers).get("X-HQ-Wire"),
   ).toBe("17");
+});
+
+const limits = {
+  minutes: 25,
+  model: "v1",
+  costUsd: null,
+  monthlyBudgetUsd: 4,
+  spentThisMonthUsd: 4,
+};
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (cause instanceof HqError && cause.taskLimits !== undefined) return cause.taskLimits; → if (cause instanceof HqError && cause.status === 200 && cause.taskLimits !== undefined) return cause.taskLimits;
+it("AD-LIMIT: Only a forbidden limits read gives the model, minutes and budget stop without amounts", async () => {
+  for (const budgetReached of [true, false]) {
+    const safe = { minutes: 25, model: "v1", budgetReached };
+    const api = hqAnswering(403, {
+      code: "forbidden",
+      ...(budgetReached ? safe : { ...limits, budgetReached }),
+    });
+    const answer = api.taskLimits();
+    await expect(answer).resolves.toStrictEqual(safe);
+    expect(monthSpend(await answer)).toStrictEqual({
+      spent: null,
+      budget: null,
+      share: undefined,
+      reached: budgetReached,
+    });
+    await expect(api.setTaskLimits({ minutes: 25 })).rejects.toMatchObject({ code: "forbidden" });
+  }
+});
+
+// witness: packages/shared/src/hqIntake.ts | spentThisMonthUsd: Schema.Number, → spentThisMonthUsd: Schema.Number, budgetReached: Schema.Boolean,
+it("AD-OLD: A successful limits read still gives the full amounts without a budget stop field", async () => {
+  await expect(hqAnswering(200, limits).taskLimits()).resolves.toStrictEqual(limits);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/accessEnded.ts | case "forbidden": → case "forbidden": return "session-ended";
+it("AD-DENIED: A denied limits read without complete facts leaves the session signed in", async () => {
+  for (const body of [
+    { code: "forbidden" },
+    { code: "forbidden", minutes: 25, budgetReached: true },
+    { code: "forbidden", minutes: 25, model: "v1", budgetReached: "true" },
+  ]) {
+    const paths: string[] = [];
+    const api = hqAnswering(403, body, (url) => paths.push(new URL(url).pathname));
+    await expect(api.taskLimits()).rejects.toMatchObject({ code: "forbidden" });
+    expect(paths).toEqual(["/api/org/task-limits"]);
+  }
 });

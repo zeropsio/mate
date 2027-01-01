@@ -19,7 +19,7 @@ import {
   type UsageReport,
   type UsageReportQuery,
 } from "@t3tools/contracts";
-import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
+import type { HqTaskLimitsRead, HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
 import { isMateKind, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
@@ -318,10 +318,7 @@ export type SpendState =
   | { readonly kind: "unknown" }
   | { readonly kind: "loaded"; readonly series: SpendSeries };
 
-/**
- * Whether HQ hides a usage report's costs from this reader (no finances view in Zerops): its costs
- * are then neither zero nor unpriced, and nothing derived from them is shown.
- */
+/** HQ omits nativeCosts when it withholds the report's prices. */
 export function usageCostsHidden(report: UsageReport | null): boolean {
   return report !== null && report.nativeCosts === undefined;
 }
@@ -605,7 +602,7 @@ export function placeTotals(
 /** The organization's automated spend this month against its budget, in money words. */
 export interface MonthSpend {
   /** What its automated Mates spent this month: "$9.12", "<$0.01". */
-  readonly spent: string;
+  readonly spent: string | null;
   /** Its monthly budget, whole dollars without cents ("$50"); `null` where none is set. */
   readonly budget: string | null;
   /** The share of the budget spent, past 1 once over it; `undefined` where none is set. */
@@ -613,6 +610,9 @@ export interface MonthSpend {
   /** The budget is spent: HQ starts no automated task until next month or a higher budget. */
   readonly reached: boolean;
 }
+
+export const MONTHLY_BUDGET_STOP =
+  "Monthly budget reached. No task starts until next month or a higher budget.";
 
 const WHOLE_DOLLARS = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -625,8 +625,10 @@ const WHOLE_DOLLARS = new Intl.NumberFormat("en-US", {
  * nothing, so none set is the only way to have none.
  */
 export function monthSpend(
-  limits: Pick<HqTaskLimitsView, "spentThisMonthUsd" | "monthlyBudgetUsd">,
+  limits: HqTaskLimitsRead | Pick<HqTaskLimitsView, "spentThisMonthUsd" | "monthlyBudgetUsd">,
 ): MonthSpend {
+  if ("budgetReached" in limits)
+    return { spent: null, budget: null, share: undefined, reached: limits.budgetReached };
   const spentUsd = limits.spentThisMonthUsd;
   const budgetUsd = limits.monthlyBudgetUsd;
   const spent = formatUsd(spentUsd);

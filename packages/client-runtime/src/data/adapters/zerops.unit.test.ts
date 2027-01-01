@@ -11,6 +11,7 @@ import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedHqNavigation, seedMateComputers } from "../__fixtures__/hqNavigation.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
+import { memberProjectRolesFamily } from "../families/memberProjectRoles.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
 import { followAccessChanges } from "../accountRuntime/accessChanges.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
@@ -2760,3 +2761,13 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/families/memberProjectRoles.ts | projects.has(projectId) → projects.has(roleCode)
+it("AD-SEEN-EMPTY: An absent or incomplete grant list cannot prove that a member has no other grants.", () => {
+  const decode = memberProjectRolesFamily.sampled!.decode;
+  const grant = { projectId: "p1", roleCode: "ADMIN" };
+  expect(decode({})).toBeNull();
+  expect(decode({ projectRoleList: [grant, {}] })).toBeNull();
+  expect(decode({ projectRoleList: [grant, grant] })).toBeNull();
+  expect(decode({ projectRoleList: [] })).toEqual([]);
+});

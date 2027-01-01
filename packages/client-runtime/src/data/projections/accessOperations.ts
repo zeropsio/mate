@@ -1,6 +1,6 @@
 /**
  * The access changes HQ's `access:<id>` navigation keys show the viewer (`hqAccessOperation`): their
- * own, and another maker's while it runs (for an Owner or Admin also while it waits), each as a person's
+ * own, and another maker's while it runs (for an Owner or Admin also while it waits or after it failed), each as a person's
  * row reads it: running, waiting for its maker's fresh sign-in, or failed, in words. A change HQ ended without
  * failure has no key, so no row; nothing here is the tab's copy.
  *

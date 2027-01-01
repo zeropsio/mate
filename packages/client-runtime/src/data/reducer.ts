@@ -72,6 +72,7 @@ export type Row = {
 }[Family];
 
 export type AccountInput =
+  | { readonly kind: "forget-hq-prices"; readonly orgId: string }
   | OperationInput
   | {
       readonly kind: "stream";
@@ -879,8 +880,77 @@ function forget(
   };
 }
 
+const withoutPrice = <T extends object>(task: T) => ({ ...task, spentUsd: null });
+
+/** Navigation can outlive a membership. Keep the task and its duration on a return. */
+export function withoutHqPrices(row: Row): Row | null {
+  switch (row.family) {
+    case "placement": {
+      const mate = row.value.mate;
+      if (mate?.task?.spentUsd === undefined) return row;
+      const { spentUsd: _spent, ...task } = mate.task;
+      return { ...row, value: { ...row.value, mate: { ...mate, task } } };
+    }
+    case "hqAppBoard": {
+      const card = row.value.card;
+      if (card === undefined) return row;
+      return {
+        ...row,
+        value: {
+          ...row.value,
+          card: { ...card, tasks: card.tasks.map(withoutPrice) },
+        },
+      };
+    }
+    case "hqAppDetail":
+      if (row.value.kind !== "repos") return row;
+      return {
+        ...row,
+        value: {
+          kind: "repos",
+          value: row.value.value.map(
+            ({ billedGiB: _quota, priceUsdPer30Days: _price, ...repo }) => repo,
+          ),
+        },
+      };
+    case "hqGitBrowse":
+      return "priceUsdPer30Days" in row.value ? null : row;
+    case "hqAppTasks":
+      return { ...row, value: { ...row.value, tasks: row.value.tasks.map(withoutPrice) } };
+    case "hqAppNamedTasks":
+      return { ...row, value: { ...row.value, tasks: row.value.tasks.map(withoutPrice) } };
+    case "hqTaskLimits":
+    case "agentUsage":
+    case "hqVoiceUsage":
+      return null;
+    default:
+      return row;
+  }
+}
+
 export function reduceAccount(state: AccountState, input: AccountInput): Reduction {
   const changed = new Set<ReadKey>();
+  if (input.kind === "forget-hq-prices") {
+    const facts = new Map(state.facts);
+    const scopes = new Set<ScopeKey>();
+    for (const [key, fact] of facts) {
+      if (!fact.scope.startsWith(`hq:${input.orgId}:`) || fact.content.kind !== "value") continue;
+      const family = scopeSpec(fact.scope).family;
+      const row = withoutHqPrices({
+        family,
+        id: key.slice(family.length + 1),
+        value: fact.content.value,
+        revision: fact.revision,
+      } as Row);
+      if (row === null) scopes.add(fact.scope);
+      else if (row.value !== fact.content.value) {
+        facts.set(key, { ...fact, content: { kind: "value", value: row.value } });
+        changed.add(key);
+      }
+    }
+    const next = forget({ ...state, facts }, [...scopes], changed);
+    return { state: reindex(state, next, changed), changed, directives: [] };
+  }
   if (input.kind === "forget") {
     const next = forget(state, input.scopes, changed);
     return { state: reindex(state, next, changed), changed, directives: [] };

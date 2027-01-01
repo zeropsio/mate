@@ -190,3 +190,17 @@ it("PJ-GRANTLOST: A retry names the grant HQ is changing and only a read request
     expect(grant({ failure: lost }, kind).failure).toMatch(/invitation was sent.*Check their role/);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | "changed_meanwhile" && kind === "remove" → "changed_meanwhile" && kind === "resend"
+it("PJ-REMOVAL-MOVED: A removal stopped because the person changed says they were not removed; breaks: an admin believes the person is gone", () => {
+  const row = rowFor({ step: "remove", code: "changed_meanwhile", at, origin: "hq" });
+  expect(row.failure).toContain("they were not removed");
+});
+
+// witness: packages/client-runtime/src/data/projections/accessOperations.ts | if (row.state === "waiting" && !row.mine) → if (!row.mine)
+it("PJ-DISMISS: Another Admin can dismiss a failed removal without continuing it.", () => {
+  const row = rowFor({ step: "remove", code: "changed_meanwhile", at, origin: "hq" });
+  expect(row.state).toBe("failed");
+  expect(row.press).toBeUndefined();
+  expect(accessOperationWithdrawal(row)).toBe("delete");
+});

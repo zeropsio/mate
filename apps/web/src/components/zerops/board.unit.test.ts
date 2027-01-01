@@ -41,6 +41,7 @@ import {
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { boardAskState, taskBeside } from "./board/boardAsk.logic.ts";
+import { mateSpent } from "./project/projectPage.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
@@ -1802,5 +1803,27 @@ it("MN-MAINHISTORY: The main lane's History opens main's commits in Git, one way
   expect(mainHistoryLinks("shop", [{ name: "app" }, { name: "docs" }])).toEqual([
     { appId: "shop", repo: "app", view: "commits" },
     { appId: "shop", repo: "docs", view: "commits" },
+  ]);
+});
+
+// witness: apps/web/src/zerops/taskSession.logic.ts | mine === undefined ? (record?.spentUsd ?? null) : (mine.spentUsd ?? null) → mine?.spentUsd ?? record?.spentUsd ?? null
+it("MN-MONEY: An omitted latest price leaves the duration alone even over a priced Board record, and zero still shows", () => {
+  const record = task({ id: "v1", state: "working", workedMs: 12000 });
+  const session = taskSession({
+    source: put,
+    taskId: record.id,
+    record,
+    working: true,
+    released: undefined,
+    canStop: false,
+    current: { id: record.id, title: record.title, url: null, workedMs: 15000 },
+  });
+  expect([session.workedMs, session.spentUsd]).toEqual([15000, null]);
+  expect(mateSpent(undefined, "v1")).toBeUndefined();
+  expect(mateSpent(new Map([["v1", null]]), "v1")).toBeUndefined();
+  expect(mateSpent(new Map([["v1", 0]]), "v1")).toContain("$0.00");
+  expect([null, 0].map((spentUsd) => lifeRows([{ ...record, spentUsd }])[0]?.cost)).toEqual([
+    "—",
+    "$0.00",
   ]);
 });

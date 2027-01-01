@@ -147,8 +147,15 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
     return revision?.kind === "mate-link" ? revision.sequence : 0;
   };
 
-  const failure = (cause: unknown): StreamFault => {
-    if (accessScope === "mateEntries" && cause instanceof HqError && cause.status === 403)
+  const failure = (family: Family, cause: unknown): StreamFault => {
+    if (
+      (accessScope === "mateEntries" ||
+        family === "hqTaskLimits" ||
+        family === "hqAppTasks" ||
+        family === "hqAppNamedTasks") &&
+      cause instanceof HqError &&
+      cause.status === 403
+    )
       return { outcome: "authoritative-denial", message: cause.message, code: cause.code };
     return credentialFailure(cause, accessScope);
   };
@@ -214,7 +221,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                       const answer = yield* Effect.result(
                         Effect.tryPromise({
                           try: spec.read,
-                          catch: failure,
+                          catch: (cause) => failure(spec.family, cause),
                         }),
                       ).pipe(
                         // A deadline that ends the attempt leaves the read unanswered.
@@ -324,8 +331,14 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
     demand,
     again,
     opened,
-    /** Reads again every setting of a family read now whose id `matches`. */
+    /**
+     * Reads again every setting of a family read now whose id `matches`; one kept through its
+     * release is read on its next demand.
+     */
     againEvery: (family: Family, matches: (id: string) => boolean) => {
+      for (const key of readAt.keys())
+        if (key.startsWith(`${family}:`) && matches(key.slice(family.length + 1)))
+          readAt.delete(key);
       for (const entry of readings.values())
         if (entry.spec.family === family && matches(entry.spec.id)) again(entry.spec);
     },

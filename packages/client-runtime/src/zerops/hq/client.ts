@@ -179,6 +179,8 @@ import {
   HqSlackChannels,
   HqSlackView,
   type HqTaskLimitsRequest,
+  HqTaskLimitFacts,
+  type HqTaskLimitsRead,
   HqTaskLimitsView,
   HqWebhookView,
   HqAppTask,
@@ -784,7 +786,14 @@ export type HqAccessChange =
       readonly membership: HqAccessMembership;
       readonly from: HqAccessMembership;
     }
-  | { readonly kind: "remove"; readonly userId: string }
+  | {
+      readonly kind: "remove";
+      readonly userId: string;
+      readonly membership: string;
+      readonly status: string;
+      readonly from: HqAccessMembership;
+      readonly seen: ReadonlyArray<{ readonly projectId: string; readonly roleCode: string }>;
+    }
   | {
       readonly kind: "resend";
       readonly userId: string;
@@ -867,6 +876,7 @@ export class HqError extends Error {
   readonly limit: string | undefined;
   /** What a Stage would be made from now (`group_moved`). */
   readonly recipe: MovedRecipe | undefined;
+  readonly taskLimits: typeof HqTaskLimitFacts.Type | undefined;
   constructor(input: {
     readonly kind: HqError["kind"];
     readonly code: string;
@@ -878,6 +888,7 @@ export class HqError extends Error {
     readonly change?: number | undefined;
     readonly limit?: string | undefined;
     readonly recipe?: MovedRecipe | undefined;
+    readonly taskLimits?: typeof HqTaskLimitFacts.Type | undefined;
   }) {
     super(input.message);
     this.name = "HqError";
@@ -890,6 +901,7 @@ export class HqError extends Error {
     this.change = input.change;
     this.limit = input.limit;
     this.recipe = input.recipe;
+    this.taskLimits = input.taskLimits;
   }
 }
 
@@ -1524,7 +1536,7 @@ export interface HqApi {
    */
   readonly muteOrganization: (muted: boolean) => Promise<void>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
-  readonly taskLimits: () => Promise<HqTaskLimitsView>;
+  readonly taskLimits: () => Promise<HqTaskLimitsRead>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
   /** The organization's GitHub apps, never their keys (`GET /api/org/github`). */
   /** `signal`: the reader left; the read stays bounded by {@link CALL_TIMEOUT_MS} either way. */
@@ -1927,6 +1939,7 @@ const decodeRefusal = Schema.decodeUnknownOption(HqRefusal);
 
 /** What a call asked, where HQ's refusal of it has words of its own. */
 interface CallAsk {
+  readonly taskLimits: boolean;
   /** A Git target's setup (`/api/git-targets/…`). */
   readonly gitSetup: boolean;
   /** A change's merge (`POST …/changes/:n/merge`). */
@@ -1936,6 +1949,7 @@ interface CallAsk {
 const askOf = (url: string, init: RequestInit): CallAsk => {
   const path = new URL(url).pathname;
   return {
+    taskLimits: path === "/api/org/task-limits" && (init.method ?? "GET") === "GET",
     gitSetup: path.startsWith("/api/git-targets/"),
     merge: init.method === "POST" && /\/changes\/[^/]+\/[^/]+\/merge$/u.test(path),
   };
@@ -1944,7 +1958,7 @@ const askOf = (url: string, init: RequestInit): CallAsk => {
 async function errorOf(
   response: Response,
   write: boolean,
-  { gitSetup, merge }: CallAsk,
+  { gitSetup, merge, taskLimits }: CallAsk,
 ): Promise<HqError> {
   const silent = response.status >= 500 || response.status === 429;
   let text = "";
@@ -2020,6 +2034,10 @@ async function errorOf(
     reason,
     problems,
     change,
+    taskLimits:
+      taskLimits && response.status === 403 && code === "forbidden"
+        ? Option.getOrUndefined(Schema.decodeUnknownOption(HqTaskLimitFacts)(body))
+        : undefined,
     limit: typeof refusal?.limit === "string" ? refusal.limit : undefined,
     recipe:
       refusal?.revision !== undefined && refusal.importYaml !== undefined
@@ -4069,7 +4087,14 @@ export function makeHqApi(input: {
     muteOrganization: async (muted) => {
       await authorized("/api/me/muted", { method: "PUT", body: JSON.stringify({ muted }) }, true);
     },
-    taskLimits: async () => readTaskLimits(await authorized("/api/org/task-limits")),
+    taskLimits: async () => {
+      try {
+        return await readTaskLimits(await authorized("/api/org/task-limits"));
+      } catch (cause) {
+        if (cause instanceof HqError && cause.taskLimits !== undefined) return cause.taskLimits;
+        throw cause;
+      }
+    },
     setTaskLimits: async (limits) =>
       readTaskLimits(
         await authorized(

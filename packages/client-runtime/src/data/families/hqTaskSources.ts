@@ -16,7 +16,7 @@ import type {
   HqScheduleView,
   HqSlackChannels,
   HqSlackView,
-  HqTaskLimitsView,
+  HqTaskLimitsRead,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import type { HqGithubReachView, HqGithubView } from "@t3tools/shared/hqGithub";
@@ -32,7 +32,7 @@ declare module "../model.ts" {
     /** The channels the bot is in: what an application's Slack channel is picked from. */
     readonly hqSlackChannels: HqSlackChannels;
     readonly hqDiscord: HqDiscordView;
-    readonly hqTaskLimits: HqTaskLimitsView;
+    readonly hqTaskLimits: HqTaskLimitsRead;
     /** The organization's GitHub app: where it is installed, never its key. */
     readonly hqGithub: HqGithubView;
     /** Whether each of the organization's apps reaches one repository now, as GitHub answers. */

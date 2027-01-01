@@ -1,11 +1,4 @@
-import {
-  gitBrowse,
-  makeGitBrowseReads,
-  type AccountStore,
-  type GitBrowseKey,
-  type GitBrowseView,
-} from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import { gitBrowse, type GitBrowseKey, type GitBrowseView } from "@t3tools/client-runtime/data";
 import type {
   GitBrowseParams,
   GitBrowseRead,
@@ -14,8 +7,7 @@ import type {
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useRef } from "react";
-import { useOfficialHq } from "./accountHq";
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 
 /** One Git browser read of a repository: which read, and what it is asked. */
@@ -26,21 +18,6 @@ export interface GitBrowseRequest<R extends GitBrowseRead> {
   readonly params: GitBrowseParams<R>;
 }
 
-const readers = new WeakMap<AccountStore, WeakMap<HqApi, ReturnType<typeof makeGitBrowseReads>>>();
-function readerFor(store: AccountStore, api: HqApi) {
-  let byApi = readers.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    readers.set(store, byApi);
-  }
-  let reader = byApi.get(api);
-  if (reader === undefined) {
-    reader = makeGitBrowseReads(store, api);
-    byApi.set(api, reader);
-    onAccountLifetimeClose(reader.close);
-  }
-  return reader;
-}
 const UNREAD = Atom.make<ReadonlyArray<GitBrowseView>>([]);
 
 /**
@@ -51,7 +28,7 @@ export function useGitBrowseReads<R extends GitBrowseRead>(
   requests: ReadonlyArray<GitBrowseRequest<R>>,
   allowed: boolean | undefined,
 ) {
-  const hq = useOfficialHq();
+  const reader = useSettingsReadHost("gitBrowse");
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const identity = JSON.stringify(requests.map((r) => [r.appId, r.repo, r.read, r.params]));
@@ -71,7 +48,7 @@ export function useGitBrowseReads<R extends GitBrowseRead>(
           ),
     [orgId, identity],
   );
-  const reader = store === null || hq === null ? null : readerFor(store, hq.api);
+  const answered = reader?.answered;
   const views = useAtomValue(
     useMemo(
       () =>
@@ -110,7 +87,7 @@ export function useGitBrowseReads<R extends GitBrowseRead>(
     /** The `at`th read's value as a write's answer named it (`makeGitBrowseReads`' `answered`). */
     answered: (at: number, value: GitBrowseValue<R>) => {
       const key = keys?.[at];
-      if (reader !== null && key !== undefined) reader.answered(key, value);
+      if (key !== undefined) answered?.(key, value);
     },
   };
 }

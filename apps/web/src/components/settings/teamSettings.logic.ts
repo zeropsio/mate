@@ -24,7 +24,7 @@ import {
   type OrgMembership,
   type TeamRole,
 } from "@t3tools/client-runtime/zerops/teamRoles";
-import { asOrgRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import { asOrgRole, isKnownRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
@@ -85,8 +85,11 @@ export type TeamReach =
       readonly unnamed: number;
     };
 
+export type TeamRemoval = Extract<HqAccessChange, { kind: "remove" }>;
+
 /** What the viewer may change of a person's place on the team. */
 interface TeamChange {
+  readonly removal?: TeamRemoval | "reading" | "failed";
   readonly clientUserId: string;
   /** Their preset now; `null` for a Zerops role no preset names. */
   readonly current: TeamRole | null;
@@ -195,6 +198,41 @@ function reachOf(member: ZeropsOrganizationMember, input: TeamInput): TeamReach 
 const rankOf = (roleCode: string | undefined) =>
   ({ OWNER: 0, ADMIN: 1 })[asOrgRole(roleCode) as "OWNER" | "ADMIN"] ?? 2;
 
+function removalOf(
+  input: TeamInput,
+  member: ZeropsOrganizationMember,
+  userId: string | undefined,
+  from: OrgMembership,
+): TeamRemoval | "reading" | "failed" {
+  const grants = input.grants[member.id];
+  if (input.members.status === "loading" || grants === undefined || grants.status === "loading")
+    return "reading";
+  if (
+    input.members.status === "failed" ||
+    grants.status === "failed" ||
+    grants.value === undefined ||
+    !member.id.trim() ||
+    typeof userId !== "string" ||
+    !userId.trim() ||
+    (member.status !== ZEROPS_ACTIVE_MEMBER_STATUS &&
+      member.status !== "WAITING_AUTHORIZATION" &&
+      member.status !== "BEING_DELETED") ||
+    !isKnownRole(member.roleCode) ||
+    typeof member.canCreateProjects !== "boolean" ||
+    typeof member.canViewFinances !== "boolean" ||
+    typeof member.canEditFinances !== "boolean"
+  )
+    return "failed";
+  return {
+    kind: "remove",
+    userId,
+    membership: member.id,
+    status: member.status,
+    from,
+    seen: grants.value,
+  };
+}
+
 export function teamPeople(input: TeamInput): TeamView {
   const { members } = input;
   if (members.refused) return { kind: "unreadable", line: UNREADABLE.refused, refused: true };
@@ -231,12 +269,13 @@ export function teamPeople(input: TeamInput): TeamView {
       },
     });
     const avatar = member.user?.avatar;
+    const membership = membershipOf(member);
     const person: TeamPerson = {
       key: member.id,
       userId,
       name,
       email: member.user?.email?.trim() || null,
-      membership: membershipOf(member),
+      membership,
       initials: zeropsInitials(name),
       avatarUrl: memberPicture({
         hq: userId === undefined ? null : input.pictures[userId],
@@ -257,7 +296,13 @@ export function teamPeople(input: TeamInput): TeamView {
       change:
         actions === null
           ? null
-          : { clientUserId: member.id, current: preset, roles: actions.roles, end: actions.end },
+          : {
+              clientUserId: member.id,
+              current: preset,
+              roles: actions.roles,
+              end: actions.end,
+              removal: removalOf(input, member, userId, membership),
+            },
     };
     return [{ person, rank: [person.you ? 0 : 1, pending ? 1 : 0, rankOf(member.roleCode)] }];
   });
@@ -355,11 +400,10 @@ export const ACCESS_CHANGES_REFUSED: Readonly<Record<AccessChangesRefusal, strin
   unread: "Their access here is still being read. Try again in a moment.",
 };
 
-/** A press on one person's Team page: their role, their projects' grants, or their removal. */
+/** A press on one person's Team page: their role or their projects' grants. */
 export type TeamMemberPress =
   | Omit<Extract<HqAccessChange, { readonly kind: "role" }>, "userId">
-  | Omit<Extract<HqAccessChange, { readonly kind: "projects" }>, "userId">
-  | Omit<Extract<HqAccessChange, { readonly kind: "remove" }>, "userId">;
+  | Omit<Extract<HqAccessChange, { readonly kind: "projects" }>, "userId">;
 
 /**
  * The one change a press on a person's Team page starts at HQ, naming them by their Zerops

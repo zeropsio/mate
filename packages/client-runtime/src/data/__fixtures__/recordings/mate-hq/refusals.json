@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-30T19:52:35Z"
+    "recordedAt": "2027-01-01T06:30:46Z"
   },
   "value": {
     "refusals": {
@@ -78,6 +78,7 @@
         "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.",
         "acceptance_open",
         "actions_not_granted",
+        "admin_required",
         "already_member",
         "already_merged",
         "another_persons_chief",
@@ -238,7 +239,6 @@
         "not_kept_on_github",
         "not_mate_operator",
         "not_need_dropper",
-        "not_offers_chief",
         "not_own_new_mate",
         "not_owner_or_admin",
         "not_pool_held",
@@ -246,6 +246,7 @@
         "not_project_reader",
         "not_releaser",
         "not_stacked",
+        "not_started",
         "not_structure_writer",
         "not_taken_here",
         "not_task_putter",
@@ -313,6 +314,7 @@
         "room_full",
         "root_unavailable",
         "rule_not_stopped",
+        "schedule_changed",
         "selection_needs",
         "self",
         "service_not_buildable",
@@ -437,7 +439,6 @@
         "need_other_app",
         "no-access",
         "no_change",
-        "no_chief",
         "no_own_mate",
         "no_production",
         "not_a_mate",
@@ -449,7 +450,6 @@
         "not_birth_maker",
         "not_chief",
         "not_chief_project",
-        "not_chiefs_person",
         "not_editor",
         "not_mate_opener",
         "not_mate_operator",
@@ -546,6 +546,7 @@
         "brief",
         "budget",
         "cap_range",
+        "card",
         "channel",
         "channel_id",
         "channel_kind",
@@ -672,6 +673,10 @@
         "",
         "key_too_wide"
       ],
+      "key_without_project": [
+        "",
+        "key_without_project"
+      ],
       "mate_not_connected": [
         "no-link"
       ],
@@ -681,6 +686,9 @@
       ],
       "mate_retired": [
         "mate_retired"
+      ],
+      "never_arrived": [
+        "never_arrived"
       ],
       "no_key": [
         "no_key"

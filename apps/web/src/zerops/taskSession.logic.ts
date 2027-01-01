@@ -171,7 +171,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),
     workedMs: mine?.workedMs ?? record?.workedMs ?? null,
-    spentUsd: mine?.spentUsd ?? record?.spentUsd ?? null,
+    spentUsd: mine === undefined ? (record?.spentUsd ?? null) : (mine.spentUsd ?? null),
     // A taken task's change is the latest its taker's Mate linked to it.
     change,
     pullRequest:

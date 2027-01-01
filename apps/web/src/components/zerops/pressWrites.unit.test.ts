@@ -285,7 +285,7 @@ it("MN-ACCESSREFUSED: The access a save sent leaves the person's page once HQ st
 });
 
 // witness: apps/web/src/components/settings/teamSettings.logic.ts | const userId = person.userId; → const userId = person.key;
-it("MN60: A role, grant or removal pressed on a person's Team page is one change naming them by their Zerops account, and none is sent for a person Zerops names no account of; breaks: HQ is asked to change a membership id it names nobody by", () => {
+it("MN60: Role and project saves send the account ID and the original rights without removal evidence. Neither goes ahead without an account.", () => {
   const from = {
     roleCode: "ADMIN",
     canCreateProjects: true,
@@ -293,18 +293,18 @@ it("MN60: A role, grant or removal pressed on a person's Team page is one change
     canEditFinances: false,
   };
   const guest = {
-    roleCode: "GUEST",
+    roleCode: "NO_ACCESS",
     canCreateProjects: false,
     canViewFinances: false,
     canEditFinances: false,
   };
   expect([
     teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "role", membership: guest, from }),
-    teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "remove" }),
+    teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "projects", set: [], from }),
     teamMemberChange({ key: "cu-2", userId: undefined }, { kind: "role", membership: guest, from }),
   ]).toEqual([
     { kind: "role", userId: "u1", membership: guest, from },
-    { kind: "remove", userId: "u1" },
+    { kind: "projects", userId: "u1", set: [], from },
     null,
   ]);
 });

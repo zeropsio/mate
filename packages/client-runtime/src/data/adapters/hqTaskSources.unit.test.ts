@@ -714,6 +714,53 @@ it("AD-SOURCEOPEN: Entering Task sources reads a replacement webhook even while 
   }
 });
 
+// witness: packages/client-runtime/src/data/reducer.ts | case "hqAppTasks": → case "hqAppTasks": return null;
+it("AD-BOARD-ACCESS: A role change keeps the open Board and named tasks without prices until HQ answers or denies access", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const queued = { ...task("v3", "queued", 1), spentUsd: 9 };
+  const old = { ...task("v4", "done", 2), spentUsd: 8 };
+  const refresh = Promise.withResolvers<HqAppTasksRead>();
+  refresh.promise.catch(() => {});
+  let changed = false;
+  const sources = makeTaskSourceSettings({
+    store,
+    makeId: () => "v5",
+    api: hqOf({
+      appTasks: async () => (changed ? refresh.promise : { tasks: [queued] }),
+      appTask: async () => old,
+    }),
+  });
+  const fact = (family: "hqAppTasks" | "hqAppNamedTasks") =>
+    readsOfState(store.state()).fact(family, settingId(APP));
+  try {
+    sources.demandApp("hqAppTasks", APP);
+    await until(store, () => fact("hqAppTasks").kind === "known");
+    sources.wantTask(APP, old.id);
+    sources.demandApp("hqAppNamedTasks", APP);
+    await until(store, () => fact("hqAppNamedTasks").kind === "known");
+    changed = true;
+    store.dispatch({ kind: "forget-hq-prices", orgId: APP.orgId });
+    sources.accessChanged();
+    expect(fact("hqAppTasks")).toMatchObject({
+      kind: "known",
+      value: { tasks: [{ ...queued, spentUsd: null }] },
+    });
+    expect(fact("hqAppNamedTasks")).toMatchObject({
+      kind: "known",
+      value: { asked: [old.id], tasks: [{ ...old, spentUsd: null }] },
+    });
+    refresh.reject(new HqError({ kind: "refused", code: "forbidden", status: 403, message: "v6" }));
+    await until(
+      store,
+      () => streamOf(store.state(), settingScope("hqAppTasks", APP)).phase === "refused",
+    );
+    expect(fact("hqAppTasks").kind).toBe("withheld");
+  } finally {
+    sources.close();
+    store.close();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | refreshed: true → refreshed: change.kind === "schedule-make"
 it("AD-SOURCERETURN: A completed adoption or webhook deletion stays done after the last reader leaves and returns.", async () => {
   const results = [];
@@ -761,4 +808,31 @@ it("AD-SOURCERETURN: A completed adoption or webhook deletion stays done after t
     }
   }
   expect(results).toEqual(["done", "done"]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (unpriced.has(requestId)) { → if (unpriced.size < 0) {
+it("AD-PUT-ACCESS: A task accepted across a role change returns its id without its price", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const sent = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<HqAppTask>();
+  const sources = makeTaskSourceSettings({
+    store,
+    makeId: () => "v5",
+    api: hqOf({
+      putAppTask: () => {
+        sent.resolve();
+        return answer.promise;
+      },
+    }),
+  });
+  try {
+    const put = sources.putTask(APP, "v3", { title: "v4", brief: "v6" });
+    await sent.promise;
+    sources.accessChanged();
+    answer.resolve({ ...task("v7", "queued", 1), spentUsd: 9 });
+    expect(await put).toMatchObject({ id: "v7", spentUsd: null });
+  } finally {
+    sources.close();
+    store.close();
+  }
 });

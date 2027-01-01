@@ -3392,3 +3392,118 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (membershipChanged) store.dispatch → if (projects.length > 0) store.dispatch
+it.effect(
+  "AD-SWITCH: A membership change clears the previous spend before HQ replies, as does leaving the organization",
+  () =>
+    Effect.gen(function* () {
+      const { store, link, fiber, fixture } = yield* opened("v9");
+      const key = { orgId: "v9" };
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      const task = { id: "v3", title: "v4", url: null, workedMs: 15000 };
+      const earlier = {
+        ...reset,
+        values: [
+          {
+            key: "project:v2",
+            value: { projectId: "v2", mate: { automated: true, task: { ...task, spentUsd: 9 } } },
+          },
+        ],
+      };
+      const latest = () => {
+        const row = readsOfState(store.state()).fact("placement", "v2");
+        return row.kind === "known" ? row.value.mate?.task : undefined;
+      };
+      yield* fixture.send(earlier);
+      yield* settle;
+      expect(latest()).toEqual({ ...task, spentUsd: 9 });
+      const id = settingId(key);
+      const held = () => readsOfState(store.state()).fact("hqTaskLimits", id).kind;
+      const publish = () =>
+        store.dispatch({
+          kind: "baseline-commit",
+          scope: settingScope("hqTaskLimits", key),
+          generation: 0,
+          via: "hq-stream",
+          members: [id],
+          rows: [
+            {
+              family: "hqTaskLimits",
+              id,
+              value: {
+                minutes: 25,
+                model: "v1",
+                costUsd: null,
+                monthlyBudgetUsd: 10,
+                spentThisMonthUsd: 9,
+              },
+              revision: { kind: "mate-link", sequence: 1 },
+            },
+          ],
+        });
+      publish();
+      expect(held()).toBe("known");
+      link.accessChanged([]);
+      expect(held()).toBe("unknown");
+      expect(latest()).toEqual(task);
+      yield* settle;
+      yield* fixture.send(earlier);
+      yield* settle;
+      expect(latest()).toEqual(task);
+      yield* fixture.send(ready);
+      yield* settle;
+      publish();
+      expect(held()).toBe("known");
+      link.stop();
+      expect(held()).toBe("unknown");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | const earlier = fence !== undefined; → const earlier = fence !== undefined && fence !== 0;
+it.effect(
+  "AD-PRICE-READY: A push after a role change shows no price until HQ readies the fresh answer",
+  () =>
+    Effect.gen(function* () {
+      const { store, link, fiber, fixture } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      const priced = (spentUsd: number) => [
+        {
+          key: "project:v2",
+          value: {
+            projectId: "v2",
+            mate: { automated: true, task: { id: "v3", title: "v4", url: null, spentUsd } },
+          },
+        },
+      ];
+      const latest = () => {
+        const row = readsOfState(store.state()).fact("placement", "v2");
+        return row.kind === "known" ? row.value.mate?.task : undefined;
+      };
+      yield* fixture.send({ ...reset, commitCursor: "41" });
+      yield* fixture.send(ready);
+      yield* settle;
+      link.accessChanged([]);
+      yield* settle;
+      yield* fixture.send({
+        type: "scope-values",
+        scope: { kind: "navigation" },
+        commitCursor: "42",
+        values: priced(9),
+        removals: [],
+      });
+      yield* settle;
+      expect(latest()?.spentUsd).toBeUndefined();
+      yield* fixture.send({ ...reset, commitCursor: "43", values: priced(3) });
+      yield* settle;
+      expect(latest()?.spentUsd).toBeUndefined();
+      yield* fixture.send(ready);
+      yield* settle;
+      expect(latest()?.spentUsd).toBe(3);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);

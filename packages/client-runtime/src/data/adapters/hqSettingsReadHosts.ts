@@ -1,3 +1,4 @@
+import type { HqApi } from "../../zerops/hq/client.ts";
 import type { AccountStore } from "../store.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 import { makeMateEntries } from "./hqMateEntries.ts";
@@ -6,6 +7,7 @@ import { makeBrowsers } from "./hqBrowsers.ts";
 import { makeBell } from "./hqBellDevices.ts";
 import { makeArtifacts } from "./hqArtifacts.ts";
 import { makeAutomationSettings } from "./hqAutomation.ts";
+import { makeGitBrowseReads } from "./hqGitBrowse.ts";
 import { makeGitCredentials } from "./hqGitCredentials.ts";
 import { makeNewProjectAccess } from "./hqNewProjectAccess.ts";
 import { makeObserveCredential } from "./hqObserveCredential.ts";
@@ -29,6 +31,8 @@ const factories = {
   automation: makeAutomationSettings,
   bell: makeBell,
   browsers: makeBrowsers,
+  gitBrowse: ({ store, api }: { store: AccountStore; api: HqApi }) =>
+    makeGitBrowseReads(store, api),
   gitCredentials: makeGitCredentials,
   newProjectAccess: makeNewProjectAccess,
   observeCredential: makeObserveCredential,

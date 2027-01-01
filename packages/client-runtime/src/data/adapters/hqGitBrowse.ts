@@ -50,7 +50,7 @@ const gitBrowseFailure =
     if (cause instanceof HqError) {
       if (cause.code === "busy")
         return { outcome: "transient", message: GIT_BROWSE_BUSY[read] ?? message };
-      if (accessEnded(cause) !== null)
+      if (accessEnded(cause) !== null || (read === "storage" && cause.status === 403))
         return { outcome: "authoritative-denial", message, code: cause.code };
       if (cause.kind === "refused")
         return { outcome: "definitive-refusal", message, code: cause.code };
@@ -69,6 +69,7 @@ const keptOnRelease = (read: GitBrowseRead) =>
   !("bytes" in GIT_BROWSE_READS[read]) && read !== "grep" && read !== "blame" && read !== "paths";
 
 interface Held {
+  readonly read: GitBrowseRead;
   count: number;
   again: boolean;
   /** The revision of the last answer committed. */
@@ -99,6 +100,7 @@ export function makeGitBrowseReads(
   api: Pick<HqApi, "gitBrowse" | "gitBrowseBytes">,
 ) {
   let closed = false;
+  let membership = 0;
   const active = new Map<string, Held>();
   /** The answers let go and kept for a return, oldest first, by id: their scopes. */
   const resting = new Map<string, ScopeKey>();
@@ -144,6 +146,7 @@ export function makeGitBrowseReads(
       const key = gitBrowseLink(identity);
       const prior = store.state().facts.get(`hqGitBrowse:${id}`)?.revision;
       const made: Held = {
+        read: identity.read,
         count: 1,
         sequence: prior?.kind === "mate-link" ? prior.sequence : 0,
         again:
@@ -211,6 +214,9 @@ export function makeGitBrowseReads(
                 Queue.offerUnsafe(changes, undefined);
               }
             };
+            // A cap refused before the person's access moved is asked again on their return.
+            if (identity.read === "storage" && streamOf(store.state(), key).phase === "refused")
+              yield* supervisor.signal("manual-retry");
             return yield* supervisor.run;
           }),
         ),
@@ -241,6 +247,14 @@ export function makeGitBrowseReads(
   };
   return {
     demand,
+    accessChanged: () => {
+      membership++;
+      for (const entry of active.values()) {
+        if (entry.read !== "storage") continue;
+        entry.again = true;
+        entry.wake?.();
+      }
+    },
     /** Reads the key's answer again: a moving read's newest, or one that failed. */
     again: (identity: GitBrowseKey) => {
       const entry = active.get(gitBrowseId(identity));
@@ -252,15 +266,19 @@ export function makeGitBrowseReads(
      * A write's answer as the held read's value: a read begun before it is late (its generation
      * passed) and nothing is read again for it.
      */
-    answered: <R extends GitBrowseRead>(identity: GitBrowseKey<R>, value: GitBrowseValue<R>) => {
-      const entry = active.get(gitBrowseId(identity));
-      if (entry === undefined || closed) return;
-      const scope = gitBrowseScope(identity);
-      Effect.runSync(signal(scope, { kind: "attempt" }));
-      Effect.runSync(signal(scope, { kind: "handshake" }));
-      entry.again = false;
-      commit(identity, entry, streamOf(store.state(), scope).generation, value);
-      Effect.runSync(signal(scope, { kind: "baseline-committed" }));
+    get answered() {
+      const current = membership;
+      return <R extends GitBrowseRead>(identity: GitBrowseKey<R>, value: GitBrowseValue<R>) => {
+        if (current !== membership) return;
+        const entry = active.get(gitBrowseId(identity));
+        if (entry === undefined || closed) return;
+        const scope = gitBrowseScope(identity);
+        Effect.runSync(signal(scope, { kind: "attempt" }));
+        Effect.runSync(signal(scope, { kind: "handshake" }));
+        entry.again = false;
+        commit(identity, entry, streamOf(store.state(), scope).generation, value);
+        Effect.runSync(signal(scope, { kind: "baseline-committed" }));
+      };
     },
     close: () => {
       closed = true;

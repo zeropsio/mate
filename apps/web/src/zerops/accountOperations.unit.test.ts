@@ -238,10 +238,10 @@ it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own press: Update pressed 
 it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to HQ as the same change, also after a press for another person, and each change of one start keeps its own id; breaks: a repeated press is a second access change, or a choice for one person forgets the lost press for another", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
-  const sent: Array<ReadonlyArray<string>> = [];
+  const sent: Array<ReadonlyArray<{ id: string; change: unknown }>> = [];
   let lost = 2 * UNANSWERED;
   const submit: OperationExecutor["submit"] = (id, intent) => {
-    if (intent.kind === "start-access-changes") sent.push(intent.changes.map((one) => one.id));
+    if (intent.kind === "start-access-changes") sent.push(intent.changes);
     if (lost-- > 0) return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
     return Effect.succeed({
       requestId: id,
@@ -257,10 +257,26 @@ it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to 
     ...kitExecutors,
     hq: { ...kitExecutors.hq, submit },
   });
+  const evidence = {
+    membership: "m1",
+    status: "WAITING_AUTHORIZATION",
+    from: {
+      roleCode: "NO_ACCESS",
+      canCreateProjects: false,
+      canViewFinances: false,
+      canEditFinances: false,
+    },
+    seen: [{ projectId: "p1", roleCode: "READ_ONLY" }],
+  };
   const remove = (...people: ReadonlyArray<string>) =>
     accessChangePress(
       "example",
-      people.map((userId) => ({ kind: "remove", userId })),
+      people.map((userId) => ({
+        kind: "remove",
+        userId,
+        ...evidence,
+        membership: "m" + userId.slice(1),
+      })),
     );
 
   await pressed(() => operations.press(remove("u1", "u2")));
@@ -272,9 +288,10 @@ it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to 
   const again = sent[2 * UNANSWERED];
   expect(again).toEqual(first);
   expect(other).not.toEqual(first);
-  expect(new Set(first).size).toBe(2);
+  expect(again?.[0]?.change).toEqual({ kind: "remove", userId: "u1", ...evidence });
+  expect(new Set(first?.map(({ id }) => id)).size).toBe(2);
   const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-  expect(first?.every((id) => uuid.test(id))).toBe(true);
+  expect(first?.every(({ id }) => uuid.test(id))).toBe(true);
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | let read = false; → let read = true;

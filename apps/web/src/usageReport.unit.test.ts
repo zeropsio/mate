@@ -1,3 +1,7 @@
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import type { ModelTotals } from "@t3tools/shared/usageMerge";
+import { useOpenModel } from "./components/usage/useOpenModel";
 import { expect, it } from "vite-plus/test";
 
 import type { AgentUsageRead } from "@t3tools/client-runtime/data";
@@ -56,4 +60,69 @@ it("RP-TURNKEPT: The usage reports kept through a reported turn are let go when 
     primary: { stale: true, report: { generation: { accounting: "1" } } },
     models: { kind: "read" },
   });
+});
+
+// witness: apps/web/src/state/usage.logic.ts | usageCostsHidden(read.report) === hidden → true
+it("RP-REPORT: A redacted report shows its tokens and time without an earlier price while other sections still read", () => {
+  const prior = readAt("1");
+  if (prior.kind !== "read") throw new Error("Missing usage report");
+  const priced = { ...prior, report: { ...prior.report, nativeCosts: { USD: "9" } } };
+  const kept = { primary: priced, models: priced, providers: priced, periods: priced };
+  const current = {
+    ...prior,
+    report: {
+      ...prior.report,
+      totals: totals("480", "1", "0"),
+      exactSince: "2026-01-01T00:00:00.000Z",
+    },
+  };
+  const shown = usageReadsShown(kept, { ...kept, primary: current, periods: { kind: "reading" } });
+  expect(shown.primary).toEqual(current);
+  expect(shown.models.kind).toBe("reading");
+});
+
+// witness: apps/web/src/components/usage/useOpenModel.ts | row.provider === selected.provider && row.model === selected.model → row.model === selected.model
+it("RP-MODEL-ACCESS: An open model follows its provider in the current report and closes when removed", () => {
+  const priced: ModelTotals = {
+    provider: "codex",
+    model: "v1",
+    costUsd: 9,
+    totalTokens: 4,
+    records: 1,
+    unpricedRecords: 0,
+    unpricedTokens: 0,
+    costShare: 1,
+    tokenShare: 1,
+    tokens: {
+      uncachedInputTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+      outputTokens: 4,
+      reasoningTokens: 0,
+    },
+  };
+  const hidden = { ...priced, costKnown: false, costUsd: 0, costShare: 0 };
+  const other = { ...hidden, provider: "grok" as const };
+  let selection!: ReturnType<typeof useOpenModel>;
+  function Report({ models }: { models: ModelTotals[] }) {
+    selection = useOpenModel(models);
+    return null;
+  }
+  const report = (...models: ModelTotals[]) => createElement(Report, { models });
+  let view!: ReactTestRenderer;
+  act(() => {
+    view = create(report(priced));
+  });
+  try {
+    act(() => selection[1](priced));
+    expect(selection[0]).toBe(priced);
+    act(() => view.update(report(other, hidden)));
+    expect(selection[0]).toBe(hidden);
+    act(() => view.update(report(other)));
+    expect(selection[0]).toBeNull();
+    act(() => view.update(report(priced)));
+    expect(selection[0]).toBeNull();
+  } finally {
+    act(() => view.unmount());
+  }
 });

@@ -2,10 +2,12 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { AtomRegistry } from "effect/reactivity";
-import type { UsageReport, UsageReportQuery } from "@t3tools/contracts";
+import { UsageReport, type UsageReportQuery } from "@t3tools/contracts";
 import { HQ_CORE, hqFixtureWire } from "../__fixtures__/hqWire.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { agentUsageOwner } from "../families/agentUsage.ts";
+import * as Schema from "effect/Schema";
+import { automatedSpendByMate, usageCostsHidden } from "../projections/projectSpend.ts";
 import { agentUsage } from "../projections/agentUsage.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { superviseLink } from "../supervisor.ts";
@@ -104,3 +106,15 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | report !== null && report.nativeCosts === undefined → report !== null && report.nativeCosts === null
+it("AD-REPORT: A report without prices keeps its tokens and time and supplies no automated spend", () => {
+  const period = "2026-01-01";
+  const report = Schema.decodeSync(UsageReport)({
+    ...reportOf(query, "480"),
+    groups: [{ key: "v1", period, totals: statistics("480"), costUsdNanos: null }],
+  });
+  expect(report.groups[0]).toMatchObject({ period, totals: { tokens: "480" } });
+  expect(usageCostsHidden(report)).toBe(true);
+  expect(automatedSpendByMate({ kind: "read", report, stale: false })).toBeUndefined();
+});

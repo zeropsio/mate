@@ -33,19 +33,11 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
   ];
 }
 
-/** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */
-function automatedMateSpent(usd: number): string {
-  return `${costWords(usd)} this month`;
-}
-
-/**
- * An automated Mate's month from the report by project (`automatedSpendByMate`): one the report
- * holds nothing of spent nothing; no report, or tokens HQ cannot price (`null`), no figure.
- */
+/** A priced report that holds nothing of a Mate says it spent nothing; no report or no price, no figure. */
 export function mateSpent(
   spent: ReadonlyMap<string, number | null> | undefined,
   projectId: string,
 ): string | undefined {
   const usd = spent?.get(projectId);
-  return spent === undefined || usd === null ? undefined : automatedMateSpent(usd ?? 0);
+  return spent === undefined || usd === null ? undefined : `${costWords(usd ?? 0)} this month`;
 }

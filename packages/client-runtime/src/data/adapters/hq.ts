@@ -89,7 +89,13 @@ import {
 import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
 import { hqDeliveryKey } from "../operations/applied.ts";
 import { sameValue } from "../projections/equal.ts";
-import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../reducer.ts";
+import {
+  streamOf,
+  withoutHqPrices,
+  type DeliveryScope,
+  type RemovalInput,
+  type Row,
+} from "../reducer.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import type { LinkOptions } from "../supervisor.ts";
@@ -333,7 +339,7 @@ export function hqNavigationLink(options: {
    * for and answers with a baseline, so records withheld while the access was gone come back; a
    * refused one among them is asked again.
    */
-  readonly accessChanged: (projects: ReadonlyArray<string>) => void;
+  readonly accessChanged: (projects: ReadonlyArray<string>, membershipChanged?: boolean) => void;
   /** A screen's hold on a detail scope; the release lets it go once nothing holds it. */
   readonly demandDetail: (demand: DetailDemand) => () => void;
   /** Asks HQ where a Mate may move, on the open socket. */
@@ -416,6 +422,8 @@ export function hqNavigationLink(options: {
    * left, and only the answer just before its ready covers the access as it stands.
    */
   const fencedPosition = new Map<string, { readonly cursor: string; readonly scope: HqScope }>();
+  /** The rows a fenced scope's fresh ask brought with a price, by fact: shown once HQ readies it. */
+  const fencedPrices = new Map<string, Map<string, Row>>();
   /** A scope holds no complete state at any position: its next ask names none. */
   const forgetPosition = (scopeKey: string) => {
     positions.delete(scopeKey);
@@ -435,6 +443,7 @@ export function hqNavigationLink(options: {
     const fence = fenced.get(scopeKey);
     if (fence === 0) {
       fenced.delete(scopeKey);
+      fencedPrices.delete(scopeKey);
       const held = fencedPosition.get(scopeKey);
       fencedPosition.delete(scopeKey);
       if (readied && held !== undefined) {
@@ -585,8 +594,15 @@ export function hqNavigationLink(options: {
       until: linkClock.currentTimeMillisUnsafe() + HQ_KEPT_MS,
       rows: nav.families.flatMap(({ spec: { family }, scope }) =>
         read.members(scope).ids.flatMap((id) => {
-          const content = facts.get(factKey(family, id))?.content;
-          return content?.kind === "value" ? [{ family, id, value: content.value }] : [];
+          const fact = facts.get(factKey(family, id));
+          if (fact?.content.kind !== "value") return [];
+          const row = withoutHqPrices({
+            family,
+            id,
+            value: fact.content.value,
+            revision: fact.revision,
+          } as Row);
+          return row === null ? [] : [{ family, id, value: row.value }];
         }),
       ),
     };
@@ -999,6 +1015,20 @@ export function hqNavigationLink(options: {
           const before = appId === null ? undefined : appChanges(appId);
           const { commitCursor, scope } = message;
           const positioned = hasScopePosition(scope);
+          const fence = fenced.get(scopeKey);
+          const earlier = fence !== undefined;
+          const shown = earlier ? rows.flatMap((row) => withoutHqPrices(row) ?? []) : rows;
+          if (fence === 0) {
+            const held =
+              message.type === "scope-reset"
+                ? new Map<string, Row>()
+                : (fencedPrices.get(scopeKey) ?? new Map<string, Row>());
+            for (const { family, id } of removals) held.delete(factKey(family, id));
+            for (const row of rows)
+              if (shown.includes(row)) held.delete(factKey(row.family, row.id));
+              else held.set(factKey(row.family, row.id), row);
+            fencedPrices.set(scopeKey, held);
+          }
           store.dispatch({
             kind: "delivery",
             via: "hq-stream",
@@ -1007,12 +1037,11 @@ export function hqNavigationLink(options: {
               ? { hq: { key: hqDeliveryKey(orgId, scope), cursor: commitCursor } }
               : {}),
             reset: message.type === "scope-reset",
-            rows,
+            rows: shown,
             removals,
           });
           // A delivery that covers no position leaves no complete state at any: whole next. One
           // answering an ask begun before the person's access moved covers the access as it was.
-          const fence = fenced.get(scopeKey);
           if (positioned)
             if (commitCursor === undefined) forgetPosition(scopeKey);
             else if (fence !== undefined && fence !== 0) forgetPosition(scopeKey);
@@ -1111,8 +1140,20 @@ export function hqNavigationLink(options: {
               const scopeKey = hqScopeKey(message.scope);
               const entry = subscribed.get(scopeKey);
               answering.delete(scopeKey);
+              const priced = fenced.get(scopeKey) === 0 ? fencedPrices.get(scopeKey) : undefined;
               ended(scopeKey, true);
               if (entry === undefined) return;
+              if (priced !== undefined && priced.size > 0) {
+                const revision = appliedRevision(lifetime);
+                store.dispatch({
+                  kind: "delivery",
+                  via: "hq-stream",
+                  scopes: entry.generations,
+                  reset: false,
+                  rows: [...priced.values()].map((row) => ({ ...row, revision }) as Row),
+                  removals: [],
+                });
+              }
               const core = decodeHqProtocol(message.core);
               if (workServed === undefined) {
                 workServed = core.appWork === APP_WORK_PROTOCOL;
@@ -1512,6 +1553,7 @@ export function hqNavigationLink(options: {
             unended.clear();
             for (const scopeKey of fenced.keys()) fenced.set(scopeKey, "unasked");
             fencedPosition.clear();
+            fencedPrices.clear();
             // What a socket asked for as it opened is this attempt's, as if subscribed here, before
             // anything HQ answered it is read.
             const askedAhead = new Set<string>();
@@ -1683,7 +1725,8 @@ export function hqNavigationLink(options: {
         stopHearing = store.subscribe(hear);
         hear();
       }),
-    accessChanged: (projects) => {
+    accessChanged: (projects, membershipChanged = projects.length === 0) => {
+      if (membershipChanged) store.dispatch({ kind: "forget-hq-prices", orgId });
       const moved = new Set(projects);
       const apps = new Set(
         projects.flatMap((projectId) => {
@@ -1700,11 +1743,12 @@ export function hqNavigationLink(options: {
       });
       // A scope names a project, an application, or the whole organization.
       const ofMoved = (scope: HqScope) =>
-        "projectId" in scope
+        (membershipChanged && scope.kind === "app-detail") ||
+        ("projectId" in scope
           ? moved.has(scope.projectId)
           : "appId" in scope
             ? apps.has(scope.appId)
-            : true;
+            : true);
       // HQ reads the person afresh for a scope asked again, so a move is told by a `subscribe`:
       // HQ pushes only what moves after a position, and a `retry` only reconsiders a refusal. It names position 0, so HQ answers with the scope
       // whole: what moved since a later position cannot restore what a denial purged. So is each
@@ -1719,6 +1763,7 @@ export function hqNavigationLink(options: {
         positionScopes.delete(positionKey);
         fenced.set(positionKey, "unasked");
         fencedPosition.delete(positionKey);
+        fencedPrices.delete(positionKey);
       }
       for (const registered of [nav, ...held]) {
         if (!ofMoved(registered.wire)) continue;

@@ -848,7 +848,24 @@ it.effect(
       const remove = {
         kind: "start-access-changes",
         orgId: ORG,
-        changes: [{ id: "op-1", change: { kind: "remove", userId: "user-bob" } }],
+        changes: [
+          {
+            id: "op-1",
+            change: {
+              kind: "remove",
+              userId: "u1",
+              membership: "m1",
+              status: "ACTIVE",
+              from: {
+                roleCode: "NO_ACCESS",
+                canCreateProjects: false,
+                canViewFinances: false,
+                canEditFinances: false,
+              },
+              seen: [],
+            },
+          },
+        ],
       } as const;
       const notAnswered = () => {
         const store = makeAccountStore(AtomRegistry.make());

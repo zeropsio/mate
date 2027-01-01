@@ -307,6 +307,9 @@ export function makeTaskSourceSettings(options: {
   const links = new Map<string, string>();
   /** The task as HQ answered a write to it, by the request that asked: taken by that request alone. */
   const tasks = new Map<string, TaskResult>();
+  const taskWrites = new Set<string>();
+  /** The task writes under way when the person's access moved: their answers show no price. */
+  const unpriced = new Set<string>();
   /** A plan's tasks as HQ answered them, by the request that asked: taken by that request alone. */
   const plans = new Map<string, ReadonlyArray<HqAppTask>>();
   const operations = makeOperations({
@@ -337,8 +340,11 @@ export function makeTaskSourceSettings(options: {
           if (!closed) links.set(requestId, url);
         },
         answeredTask: (requestId, task, sentBrief) => {
-          if (closed) return;
+          if (closed || !taskWrites.has(requestId)) return;
+          // The Board's read after the write follows with what they may see now.
+          if (unpriced.has(requestId)) task = { ...task, spentUsd: null };
           tasks.set(requestId, sentBrief === undefined ? task : { ...task, sentBrief });
+          if (unpriced.has(requestId)) return;
           const intent = store.state().operations.get(requestId)?.intent;
           // A Take's row and an edit's words stand at once: the Board's read after it follows.
           if (
@@ -368,7 +374,13 @@ export function makeTaskSourceSettings(options: {
           });
         },
         answeredPlan: (requestId, answered) => {
-          if (!closed) plans.set(requestId, answered);
+          if (closed || !taskWrites.has(requestId)) return;
+          plans.set(
+            requestId,
+            unpriced.has(requestId)
+              ? answered.map((task) => ({ ...task, spentUsd: null }))
+              : answered,
+          );
         },
         away: (orgId) => hqAwayAnswer(hqLineOf(readsOfState(store.state()), orgId)),
       }),
@@ -402,6 +414,7 @@ export function makeTaskSourceSettings(options: {
       }
     }
     const requestId = options.makeId();
+    if (family === "hqAppTasks") taskWrites.add(requestId);
     const spec = specOf(family, key as never);
     if (typed !== undefined) secrets.set(requestId, typed);
     commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: false });
@@ -423,6 +436,8 @@ export function makeTaskSourceSettings(options: {
       );
       return requestId;
     } finally {
+      taskWrites.delete(requestId);
+      unpriced.delete(requestId);
       secrets.delete(requestId);
       revealedFor.delete(requestId);
       if (!closed && change.kind !== "task-message") {
@@ -515,6 +530,17 @@ export function makeTaskSourceSettings(options: {
   };
 
   return {
+    accessChanged: () => {
+      for (const requestId of taskWrites) unpriced.add(requestId);
+      for (const [requestId, task] of tasks) tasks.set(requestId, { ...task, spentUsd: null });
+      for (const [requestId, answered] of plans)
+        plans.set(
+          requestId,
+          answered.map((task) => ({ ...task, spentUsd: null })),
+        );
+      for (const family of ["hqTaskLimits", "hqAppTasks", "hqAppNamedTasks"] as const)
+        reads.againEvery(family, () => true);
+    },
     githubManifest,
     githubInstall,
     /**

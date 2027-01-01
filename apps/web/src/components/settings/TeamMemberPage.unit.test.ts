@@ -19,6 +19,7 @@ import { Select, SelectPopup } from "../ui/select";
 import { MemberProjectAccess } from "./MemberProjectAccess";
 import { MemberTakeOverView } from "./MemberTakeOver";
 import { accessProjects, editedAccess, NO_EDITS, withChoice } from "./teamMember.logic";
+import { teamPeople, type TeamRemoval } from "./teamSettings.logic";
 import { TeamMemberPageView } from "./TeamMemberPage";
 
 const { detail } = teamMemberFixtures.member.state;
@@ -32,6 +33,10 @@ function openMember() {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const answer = Promise.withResolvers<void>();
   const writes: Parameters<Save>[0][] = [];
+  const removals: TeamRemoval[] = [];
+  const remove: NonNullable<Detail["actions"]>["remove"] = async (change) => {
+    removals.push(change);
+  };
   const cancelled: string[] = [];
   const deleteChange = async (id: string) => {
     cancelled.push(id);
@@ -48,7 +53,11 @@ function openMember() {
         embedded: true,
         state: {
           kind: "member",
-          detail: { ...detail, ...more, actions: { ...detail.actions, saveAccess, deleteChange } },
+          detail: {
+            ...detail,
+            ...more,
+            actions: { ...detail.actions, saveAccess, deleteChange, remove },
+          },
         },
       }),
     });
@@ -63,6 +72,10 @@ function openMember() {
   return {
     answer,
     writes,
+    removals,
+    danger: () =>
+      view.root.find((node) => node.type === Button && node.props.variant === "destructive").props,
+    dialog: () => view.root.findAllByType(ConfirmDialog).find((node) => node.props.open)?.props,
     cancelled,
     editor,
     save,
@@ -449,6 +462,138 @@ it("TI-OWNERREAD: Team can give Full to a Mate owner who inherits Read, while an
     act(() => editor().onAdd({ mate: "full" }));
     await act(async () => save().onClick());
     expect(writes[0]).toEqual([{ projectId: "mate", roleCode: "ADMIN", from: { roleCode: null } }]);
+  } finally {
+    close();
+  }
+});
+
+const rights = {
+  roleCode: "READ_ONLY",
+  canCreateProjects: false,
+  canViewFinances: true,
+  canEditFinances: false,
+};
+const member = { id: "m1", userId: "u1", status: "ACTIVE", ...rights };
+const direct = [
+  { projectId: "p1", roleCode: "NO_ACCESS" },
+  { projectId: "p2", roleCode: "OWNER" },
+];
+function personRead(
+  row: Pick<typeof member, "id"> & Partial<typeof member> = member,
+  value: typeof direct | null = direct,
+  status: "ready" | "loading" | "failed" = "ready",
+) {
+  const view = teamPeople({
+    members: { known: true, refused: false, status: "ready", list: [row] },
+    grants: { m1: { status, value: value ?? undefined } },
+    viewer: { membershipId: "m2", roleCode: "OWNER" },
+    viewerUserId: "u2",
+    pictures: {},
+    places: {},
+  });
+  if (view.kind !== "people") throw new Error("Missing team");
+  return view.people[0]!;
+}
+
+// witness: apps/web/src/components/settings/teamSettings.logic.ts | membership: member.id, → membership: userId,
+it("TI-SEEN: Removal sends the displayed membership and every direct grant even after I edit the draft.", async () => {
+  const { read, editor, danger, dialog, removals, close } = openMember();
+  try {
+    read({
+      person: personRead(),
+      grants: { p1: "NO_ACCESS", p2: "OWNER" },
+      projects: [{ projectId: "p1", label: "1", ownerUserId: null }],
+    });
+    act(() => editor().onChoose("p1", "full"));
+    act(() => danger().onClick());
+    await act(async () => dialog()!.onConfirm());
+    expect(removals).toEqual([
+      {
+        kind: "remove",
+        userId: "u1",
+        membership: "m1",
+        status: "ACTIVE",
+        from: rights,
+        seen: direct,
+      },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | actions.remove(asking.change) → actions.remove(change ?? asking.change)
+it("TI-CONFIRM: Accepting an invitation during confirmation leaves Withdraw bound to the invitation I saw.", async () => {
+  const { read, danger, dialog, removals, close } = openMember();
+  try {
+    read({ person: personRead({ ...member, status: "WAITING_AUTHORIZATION" }) });
+    act(() => danger().onClick());
+    read({ person: personRead({ ...member, roleCode: "BASIC_USER" }, []) });
+    expect(dialog()?.confirm).toBe("Withdraw");
+    await act(async () => dialog()!.onConfirm());
+    expect(removals).toMatchObject([
+      { status: "WAITING_AUTHORIZATION", from: rights, seen: direct },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/teamSettings.logic.ts | grants.status === "loading" → grants.status === "failed"
+it("TI-SEEN-EMPTY: Removal waits for complete facts and sends an empty list only after reading one.", async () => {
+  const { read, danger, dialog, removals, close } = openMember();
+  try {
+    for (const person of [
+      personRead(member, null),
+      personRead(member, [], "loading"),
+      personRead(member, direct, "failed"),
+      personRead({ id: "m1", userId: "u1", ...rights }),
+      personRead({ id: "m1", userId: "u1", status: "ACTIVE", roleCode: "READ_ONLY" }),
+      personRead({ ...member, id: "" }),
+      personRead({ ...member, userId: "" }),
+    ]) {
+      read({ person });
+      expect(danger().disabled).toBe(true);
+    }
+    read({ person: personRead(member, []), grants: {} });
+    expect(danger().disabled).toBe(false);
+    act(() => danger().onClick());
+    await act(async () => dialog()!.onConfirm());
+    expect(removals).toMatchObject([{ seen: [] }]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | state.detail.person.userId, → state.detail.person.key,
+it("TI-RELOAD: A different account closes the question and a changed membership needs a new confirmation.", async () => {
+  const { read, danger, dialog, removals, close } = openMember();
+  try {
+    read({ person: personRead() });
+    act(() => danger().onClick());
+    read({ person: personRead({ ...member, userId: "u3" }) });
+    expect(dialog()).toBeUndefined();
+    expect(removals).toEqual([]);
+    read({ person: personRead() });
+    act(() => danger().onClick());
+    await act(async () => {
+      const open = dialog()!;
+      open.onConfirm();
+      open.onOpenChange(false);
+    });
+    const failed = teamMemberFixtures["member-op-failed"].state.detail.operations;
+    read({
+      person: personRead({ ...member, canCreateProjects: true }, []),
+      operations: failed.map((row) => ({ ...row, kind: "remove", userId: member.userId })),
+    });
+    expect(dialog()).toBeUndefined();
+    expect(removals).toHaveLength(1);
+    act(() => danger().onClick());
+    await act(async () => dialog()!.onConfirm());
+    expect(removals).toMatchObject([
+      { from: rights, seen: direct },
+      { from: { canCreateProjects: true }, seen: [] },
+    ]);
   } finally {
     close();
   }

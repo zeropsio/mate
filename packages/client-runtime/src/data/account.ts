@@ -145,7 +145,7 @@ interface RunningHq extends Omit<
   /** Shows a design's room (`HqRoomShown`): the person is there, and hears the others. */
   readonly room: (ask: HqRoomAsk) => DesignRoomShown;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
-  readonly accessChanged: (projects: ReadonlyArray<string>) => void;
+  readonly accessChanged: (projects: ReadonlyArray<string>, membershipChanged?: boolean) => void;
   /** The person's again on an HQ detail, read whole; whether a read begun after it answered. */
   readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
 }
@@ -270,7 +270,7 @@ export interface AccountObservation {
    * navigation and what it holds of those projects, a refusal among them asked again. A re-door
    * is no access change and lifts no refusal.
    */
-  readonly accessChanged: (projects: ReadonlyArray<string>) => void;
+  readonly accessChanged: (projects: ReadonlyArray<string>, membershipChanged?: boolean) => void;
   /**
    * The person's view may have changed in this organization (`topic: "inventory"`): its Zerops
    * listing is read again while it is the one shown; another organization's is read when shown.
@@ -668,7 +668,7 @@ export function observeAccount(options: {
       familySpec(demand.family).scope.source === "hq" && hq !== null
         ? hq.readAfresh(demand, options)
         : Promise.resolve<ReadAfresh>("unanswered"),
-    accessChanged: (projects) => hq?.accessChanged(projects),
+    accessChanged: (projects, membershipChanged) => hq?.accessChanged(projects, membershipChanged),
     rereadListing: (orgId) => {
       if (shown?.orgId === orgId) shown.link.reread();
     },

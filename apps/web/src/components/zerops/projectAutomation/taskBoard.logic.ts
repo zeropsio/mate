@@ -375,7 +375,7 @@ export interface Board {
   readonly shown: Readonly<Record<"merged" | "live" | "done" | "stopped", number>>;
 }
 
-/** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none. */
+/** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none or HQ sent none. */
 export function costWords(usd: number | null | undefined): string {
   return usd == null ? "—" : formatUsd(usd);
 }
@@ -782,7 +782,7 @@ export function boardOf(
       cost:
         lane === "queued" || holder?.kind === "person"
           ? ""
-          : costWords(now?.spentUsd ?? task.spentUsd),
+          : costWords(now === undefined ? task.spentUsd : now.spentUsd),
       route: taskConversationRoute(task, carried),
       ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
       briefQueued,

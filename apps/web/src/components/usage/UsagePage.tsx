@@ -76,6 +76,7 @@ import {
 import { sortModelsByTokens } from "./usageBreakdown";
 import { MadeMonthUsage, VoiceMonthUsage } from "../voice/VoicePages";
 import { useMadeUsage, useVoiceUsage } from "../../zerops/voice/useVoicePages";
+import { useOpenModel } from "./useOpenModel";
 import { UsageModelDialog } from "./UsageModelDialog";
 import { providersWithUsage } from "./usageProviders";
 import {
@@ -115,9 +116,8 @@ function withoutScope(scope: UsageScope, dimension: UsageDimension): UsageScope 
   };
 }
 
-/** Why a reader sees no costs: HQ shows them as Zerops gates its own. */
-const COSTS_HIDDEN =
-  "Costs show only to people who can view the organisation's finances in Platform";
+/** Why a reader sees no costs: HQ sends them to an Owner or Admin alone. */
+const COSTS_HIDDEN = "Costs show only to the organization's Owners and Admins";
 
 /** A one-day window reads hour by hour; a longer one, day by day. */
 const windowStep = (days: number): "hour" | "day" => (days <= HOURLY_UP_TO_DAYS ? "hour" : "day");
@@ -287,7 +287,7 @@ export function UsagePage({
     () => (isPast24Hours ? merged.hourly : merged.daily).toReversed(),
     [isPast24Hours, merged.daily, merged.hourly],
   );
-  const [openModel, setOpenModel] = useState<(typeof merged.models)[number] | null>(null);
+  const [openModel, setOpenModel] = useOpenModel(merged.models);
   const splitModels = useMemo(
     () => (metric === "tokens" ? sortModelsByTokens(merged.models) : merged.models),
     [merged.models, metric],

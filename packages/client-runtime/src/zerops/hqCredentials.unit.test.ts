@@ -80,6 +80,19 @@ it("ZV-REVEALRECEIPT: Only HQ's 204 is the receipt of a shown value: any other s
   expect([await receiptOf(204), await receiptOf(200)]).toEqual(["kept", "not kept"]);
 });
 
+const removal = {
+  kind: "remove",
+  membership: "m1",
+  status: "ACTIVE",
+  from: {
+    roleCode: "NO_ACCESS",
+    canCreateProjects: false,
+    canViewFinances: false,
+    canEditFinances: false,
+  },
+  seen: [],
+} as const;
+
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { method: "POST", body: JSON.stringify(await withAccess({ changes }, true)) }, → { method: "POST", body: JSON.stringify({ changes }) },
 it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continue and an access change carry the person's Zerops access token; other listed calls carry only HQ's session", async () => {
   const requests: Array<{
@@ -130,8 +143,7 @@ it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continu
     (hq: HqApi) => hq.handOver("p1", { id: "op-hand", ownerUserId: "user-bob" }),
     (hq: HqApi) => hq.deleteBirth("b1", { id: "op-delete" }),
     (hq: HqApi) => hq.continueOperation("op-2"),
-    (hq: HqApi) =>
-      hq.startAccessChanges([{ id: "op-3", change: { kind: "remove", userId: "user-bob" } }]),
+    (hq: HqApi) => hq.startAccessChanges([{ id: "op-3", change: { ...removal, userId: "u1" } }]),
   ];
   // Only what each call sends is judged: HQ's empty answer need not read as the call's.
   for (const call of calls) await call(api)?.catch(() => undefined);
@@ -543,7 +555,7 @@ it("ZV-KEPTPRESS: A press HQ carries is sent so the browser finishes it after it
     },
   });
   const change = (userId: string) =>
-    api.startAccessChanges([{ id: "op-3", change: { kind: "remove", userId } }]);
+    api.startAccessChanges([{ id: "op-3", change: { ...removal, userId } }]);
   for (const call of [
     () => change("user-bob"),
     () => change("u".repeat(70_000)),

@@ -50,9 +50,11 @@ import {
   type SentAccess,
 } from "./teamMember.logic";
 import {
+  ACCESS_CHANGES_REFUSED,
   NO_ACCOUNT_LINE,
   teamMemberChange,
   type TeamMemberPress,
+  type TeamRemoval,
   type TeamPerson,
   type TeamView,
 } from "./teamSettings.logic";
@@ -66,11 +68,17 @@ import { Card } from "../ui/card";
 import { Crumbs, type Crumb } from "../zerops/system/Crumbs";
 import { failureWords } from "@t3tools/shared/failureWords";
 
+type Confirmation = {
+  readonly change: TeamRemoval;
+  readonly name: string;
+  readonly end: "withdraw" | "remove";
+};
+
 /** What the page asks HQ to start; each rejects with what to tell the person. */
 interface TeamMemberActions {
   readonly updateMembership: (membership: OrgMembership) => Promise<void>;
   readonly saveAccess: (changes: ReturnType<typeof editedAccess>) => Promise<void>;
-  readonly remove: () => Promise<void>;
+  readonly remove: (change: TeamRemoval) => Promise<void>;
   /** Continue on the person's access change, and its *Dismiss* or *Cancel the change*. */
   readonly continueChange: (id: string) => Promise<void>;
   readonly deleteChange: (id: string) => Promise<void>;
@@ -117,7 +125,9 @@ function editsWithoutSent(edits: AccessEdits, { draft, before }: SentAccess): Ac
 }
 
 /** The page drawn from what is known of the person; the drafts are its own. */
-function TeamMemberView({
+function MemberEditor({
+  asking,
+  setAsking,
   person,
   viewerRole,
   grants,
@@ -133,6 +143,8 @@ function TeamMemberView({
   projectAccess,
   trail,
 }: {
+  readonly asking: Confirmation | null;
+  readonly setAsking: (value: Confirmation | null) => void;
   readonly person: TeamPerson;
   readonly viewerRole: string | undefined;
   /** Their own level on each project; `null` while it is read. */
@@ -192,7 +204,8 @@ function TeamMemberView({
   });
   const [askingSelf, setAskingSelf] = useState(false);
   const removal = usePress();
-  const [askingRemove, setAskingRemove] = useState(false);
+  const offer = person.change?.removal;
+  const change = typeof offer === "object" ? offer : null;
   const sending = role.pending || access.pending || removal.pending;
   const busy =
     unnamed ||
@@ -241,6 +254,8 @@ function TeamMemberView({
     setEdits((later) => editsWithoutSent(later, sentAccess));
   };
   const end = person.change?.end ?? (person.pending ? "withdraw" : "remove");
+  const intent = asking?.end ?? end;
+  const name = asking?.name ?? person.name;
   const selfWords = selfLowerWords(viewerRole);
 
   return (
@@ -361,8 +376,10 @@ function TeamMemberView({
               control={
                 <Button
                   aria-busy={removal.pending || undefined}
-                  disabled={busy}
-                  onClick={() => setAskingRemove(true)}
+                  disabled={busy || change === null}
+                  onClick={() => {
+                    if (change !== null) setAsking({ change, name: person.name, end });
+                  }}
                   size="sm"
                   variant="destructive"
                 >
@@ -371,7 +388,14 @@ function TeamMemberView({
                 </Button>
               }
               description={
-                removal.trouble === null ? (
+                offer === "failed" && !unnamed && grantsUnread === undefined ? (
+                  <Failure
+                    cause="Couldn't read their full access from Zerops. Reload the page and try again."
+                    size="line"
+                  />
+                ) : offer === "reading" ? (
+                  ACCESS_CHANGES_REFUSED.unread
+                ) : removal.trouble === null ? (
                   end === "withdraw" ? (
                     "The invitation stops working at once; you can invite them again later."
                   ) : (
@@ -388,22 +412,27 @@ function TeamMemberView({
       ) : null}
 
       <ConfirmDialog
-        onOpenChange={setAskingRemove}
-        open={askingRemove}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        open={asking !== null && roleEditable}
         disabled={busy}
         title={
-          end === "withdraw"
-            ? `Withdraw ${person.name}'s invitation?`
-            : `Remove ${person.name} from ${organizationName}?`
+          intent === "withdraw"
+            ? `Withdraw ${name}'s invitation?`
+            : `Remove ${name} from ${organizationName}?`
         }
         description={
-          end === "withdraw"
+          intent === "withdraw"
             ? "Their invitation link stops working."
             : "They lose access to every project here, and their Mates stay in the organization."
         }
-        confirm={end === "withdraw" ? "Withdraw" : "Remove"}
+        confirm={intent === "withdraw" ? "Withdraw" : "Remove"}
         tone="destructive"
-        onConfirm={() => removal.press(() => actions?.remove() ?? Promise.resolve(), onRemoved)}
+        onConfirm={() => {
+          if (asking !== null && roleEditable && !busy)
+            removal.press(() => actions.remove(asking.change), onRemoved);
+        }}
       />
 
       <ConfirmDialog
@@ -417,6 +446,18 @@ function TeamMemberView({
         onConfirm={saveAccess}
       />
     </div>
+  );
+}
+
+function TeamMemberView(props: Omit<ComponentProps<typeof MemberEditor>, "asking" | "setAsking">) {
+  const [asking, setAsking] = useState<Confirmation | null>(null);
+  return (
+    <MemberEditor
+      key={JSON.stringify(props.person.membership)}
+      {...props}
+      asking={asking}
+      setAsking={setAsking}
+    />
   );
 }
 
@@ -439,8 +480,11 @@ export function TeamMemberPageView({
   const content =
     state.kind === "member" ? (
       <TeamMemberView
-        // A person read again starts the page's drafts over.
-        key={`${state.detail.person.key}:${JSON.stringify(state.detail.person.membership)}`}
+        key={JSON.stringify([
+          state.detail.person.key,
+          state.detail.person.userId,
+          state.detail.actions !== undefined && state.detail.person.change !== null,
+        ])}
         {...state.detail}
         trail={trail}
       />
@@ -537,7 +581,7 @@ function TeamMember({
             person == null
               ? Promise.reject(new Error(NO_ACCOUNT_LINE))
               : start({ kind: "projects", set: changes, from: person.membership }),
-          remove: () => start({ kind: "remove" }),
+          remove: startAccessChange,
           continueChange: continueAccessChange,
           deleteChange: deleteAccessChange,
         };
@@ -553,6 +597,7 @@ function TeamMember({
   if (person == null) return <TeamMemberPageView embedded={embedded} state={{ kind: "missing" }} />;
   return (
     <TeamMemberPageView
+      key={JSON.stringify([clientId, team.viewerUserId])}
       embedded={embedded}
       state={{
         kind: "member",

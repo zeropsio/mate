@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { currentStorage, repositoryStorage } from "./gitBrowse/home.ts";
+import { currentStorage, listedStorage, repositoryStorage } from "./gitBrowse/home.ts";
 
 const GiB = 2 ** 30;
 const home = (usedBytes: number) => ({
@@ -60,4 +60,16 @@ it("ZV561: A repository at its limit reads full, not near, and says what the lim
   expect(full.line).toContain("5 GiB of 5 GiB");
   expect(full.billed).toMatchObject({ gib: 5, price: expect.stringContaining("$0.10") });
   expect(full.consequence).not.toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/gitBrowse/home.ts | home === undefined ? undefined : { ...home, billedGiB: null, priceUsdPer30Days: null } → home === undefined ? undefined : { ...home, billedGiB: 1, priceUsdPer30Days: 0 }
+it("ZV-STORAGE: A refused storage bill leaves the home size and limit, as does a list row without billing", () => {
+  for (const facts of [
+    currentStorage(home(GiB), null),
+    listedStorage({ usedBytes: GiB, capGiB: 5 }),
+  ]) {
+    const figure = repositoryStorage(facts);
+    expect(figure.line).toContain("1 GiB of 5 GiB");
+    expect(figure.billed).toBeNull();
+  }
 });

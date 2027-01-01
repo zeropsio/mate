@@ -2,7 +2,11 @@
  * Automated work in Usage: the Automated Mates' mark beside people's faces, an automated Mate's
  * tasks under its row, and the month's automated spend against the organization's budget.
  */
-import { monthSpend, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
+import {
+  MONTHLY_BUDGET_STOP,
+  monthSpend,
+  type TaskSourceSettingValue,
+} from "@t3tools/client-runtime/data";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -191,7 +195,14 @@ export function UsageMateTaskRowsView({
 export function UsageAutomatedBudget() {
   const { read } = useOrgTaskSource("hqTaskLimits");
   const budget = read.setting.state === "known" ? monthSpend(read.setting.held) : null;
-  if (budget === null || budget.budget === null) return null;
+  if (budget === null) return null;
+  if (budget.spent === null)
+    return budget.reached ? (
+      <Text render={<p />} variant="note">
+        {MONTHLY_BUDGET_STOP}
+      </Text>
+    ) : null;
+  if (budget.budget === null) return null;
   return (
     <Text className="flex items-center gap-2" render={<p />} variant="note">
       <PersonAvatar nobody size={16} />

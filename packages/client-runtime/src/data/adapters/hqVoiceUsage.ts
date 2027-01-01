@@ -27,6 +27,7 @@ export function makeVoiceUsage(options: {
     read: () => api.voiceUsage(key.month),
   });
   return {
+    accessChanged: () => reads.againEvery("hqVoiceUsage", () => true),
     demand: (key: VoiceUsageKey): (() => void) => (closed ? () => {} : reads.demand(spec(key))),
     again: (key: VoiceUsageKey) => {
       if (!closed) reads.again(spec(key));

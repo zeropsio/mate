@@ -785,18 +785,17 @@ export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTa
  */
 export function MonthlyBudgetView({ controls }: { readonly controls: Controls<"hqTaskLimits"> }) {
   const setting = controls.read.setting;
-  const held = setting.state === "known" ? setting.held : null;
-  const spend = held === null ? null : monthSpend(held);
+  const spend = setting.state === "known" ? monthSpend(setting.held) : null;
   return (
     <TaskLimitSetting
       before={
         <>
-          {held === null || held.monthlyBudgetUsd === null ? null : (
+          {spend?.share === undefined ? null : (
             <span className="flex w-40 max-sm:hidden">
               <Meter
                 size="md"
                 tone={spend?.reached === true ? "danger" : "primary"}
-                value={held.spentThisMonthUsd / held.monthlyBudgetUsd}
+                value={spend.share}
               />
             </span>
           )}
@@ -859,7 +858,7 @@ function TaskLimitSetting({
   readonly what: string;
 }) {
   const setting = read.setting;
-  const held = setting.state === "known" ? setting.held : null;
+  const held = setting.state === "known" && "costUsd" in setting.held ? setting.held : null;
   const fieldId = useId();
   const [pending, setPending] = useState<{ field: TaskLimitField; value: string } | null>(null);
   const [refused, setRefused] = useState<
@@ -950,7 +949,12 @@ function TaskLimitSetting({
           <Button onClick={again} size="sm" variant="secondary">
             Try again
           </Button>
-        ) : setting.state === "withheld" ? undefined : (
+        ) : setting.state === "withheld" ? undefined : setting.state === "known" &&
+          "budgetReached" in setting.held ? (
+          fields.includes("minutes") ? (
+            `${setting.held.minutes} ${setting.held.minutes === 1 ? "minute" : "minutes"}`
+          ) : undefined
+        ) : (
           <span className="relative flex items-center gap-2 max-sm:w-full">
             {save.sent ? (
               <span className="absolute -start-6 flex" role="status">
@@ -974,7 +978,9 @@ function TaskLimitSetting({
       lead={<LogoTile>{mark}</LogoTile>}
       title={row.rowTitle}
     >
-      {problems.length === 0 ? null : <div className="ps-13.5 pe-2.5 pb-3">{problems}</div>}
+      {held === null || problems.length === 0 ? null : (
+        <div className="ps-13.5 pe-2.5 pb-3">{problems}</div>
+      )}
     </SettingsRow>
   );
 }
@@ -996,7 +1002,8 @@ export function AutomatedModelView({
 }) {
   const { read, write } = controls;
   const setting = read.setting;
-  const held: HqTaskLimitsView | null = setting.state === "known" ? setting.held : null;
+  const held: HqTaskLimitsView | null =
+    setting.state === "known" && "costUsd" in setting.held ? setting.held : null;
   const [open, setOpen] = useState(defaultOpen);
   // The model picked here, shown checked until HQ's read after it lands or HQ refuses it.
   const [picked, setPicked] = useState<string | null>(null);
@@ -1007,7 +1014,7 @@ export function AutomatedModelView({
     setPicked(null);
   }
   const groupId = useId();
-  const current = held === null ? null : automatedModelOf(held.model);
+  const current = setting.state === "known" ? automatedModelOf(setting.held.model) : null;
   const shown = picked ?? current;
   const offerOf = (slug: string | null) =>
     AUTOMATED_PROVIDER.automatedModels.find(
@@ -1019,8 +1026,12 @@ export function AutomatedModelView({
       <Text role="alert" variant="error">
         {refusal}
       </Text>
-    ) : currentOffer === undefined ? (
-      statusOf(setting, () => "", "the model automated Mates run")
+    ) : held === null || currentOffer === undefined ? (
+      statusOf(
+        setting,
+        (facts) => currentOffer?.name ?? facts.model,
+        "the model automated Mates run",
+      )
     ) : (
       modelPriceWords(currentOffer)
     );

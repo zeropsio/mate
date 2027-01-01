@@ -53,6 +53,7 @@ function useAgreedReads(question: string, now: UsageReads): UsageReads {
       ofQuestion.periods !== now.periods)
   )
     setKept({ question, reads: now });
+  else if (kept !== null && (ofQuestion === null || now.primary.kind !== "read")) setKept(null);
   return usageReadsShown(ofQuestion, now);
 }
 export function useAgentUsage(

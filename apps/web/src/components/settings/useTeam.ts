@@ -303,7 +303,9 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     viewerRole: viewer?.roleCode,
     projects,
     invitable,
-    writable: operations !== null && clientId !== null,
+    viewerUserId,
+    writable:
+      operations !== null && clientId !== null && viewerUserId !== null && orgId === clientId,
     write,
     startAccessChange,
     sudoAhead,

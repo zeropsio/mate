@@ -1,7 +1,7 @@
 import { formatUsageCurrency } from "@t3tools/shared/usageFormat";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { AgentUsageRead } from "@t3tools/client-runtime/data";
+import { usageCostsHidden, type AgentUsageRead } from "@t3tools/client-runtime/data";
 import type { UsageReport, UsageReportQuery, UsageSummaryInput } from "@t3tools/contracts";
 import type { UsageScope } from "../components/usage/usageDimensions";
 
@@ -39,7 +39,8 @@ const READING: AgentUsageRead = { kind: "reading" };
 const sameGeneration = (left: UsageReport, right: UsageReport) =>
   left.generation.accounting === right.generation.accounting &&
   left.generation.access === right.generation.access &&
-  left.generation.pricing === right.generation.pricing;
+  left.generation.pricing === right.generation.pricing &&
+  usageCostsHidden(left) === usageCostsHidden(right);
 
 /** Whether every report is read and all count the same turns. */
 export function usageReadsAgree({ primary, models, providers, periods }: UsageReads): boolean {
@@ -61,13 +62,16 @@ export function usageReadsShown(kept: UsageReads | null, now: UsageReads): Usage
   const { primary } = now;
   if (primary.kind !== "read" || usageReadsAgree(now)) return now;
   const reads = Object.values(now) as ReadonlyArray<AgentUsageRead>;
+  const hidden = kept?.primary.kind === "read" && usageCostsHidden(kept.primary.report);
   const access = kept?.primary.kind === "read" ? kept.primary.report.generation.access : null;
   if (
     kept?.primary.kind === "read" &&
     reads.every(
       (read) =>
         read.kind === "reading" ||
-        (read.kind === "read" && read.report.generation.access === access),
+        (read.kind === "read" &&
+          read.report.generation.access === access &&
+          usageCostsHidden(read.report) === hidden),
     )
   )
     return primary.stale ? { ...kept, primary: { ...kept.primary, stale: true } } : kept;

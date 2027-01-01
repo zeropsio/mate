@@ -5,11 +5,11 @@
  *
  * Pure: no React, no store, no clock.
  */
-import { monthSpend, type SettingValue } from "@t3tools/client-runtime/data";
+import { MONTHLY_BUDGET_STOP, monthSpend, type SettingValue } from "@t3tools/client-runtime/data";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateTintId } from "@t3tools/shared/brand";
-import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
+import type { HqTaskLimitsRead } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
@@ -187,7 +187,7 @@ const dollars = (amount: number) =>
 
 /**
  * The provider and model automated Mates run on, as a person names them: "Nebius · GLM-5.3" — the
- * organization's pick (`HqTaskLimitsView.model`), else the default.
+ * organization's pick (`HqTaskLimitsRead.model`), else the default.
  */
 function automatedModelWords(picked?: string): string {
   const provider = OPENCODE_KEY_PROVIDERS.find((one) => one.id === AUTOMATED_KEY_PROVIDER);
@@ -205,7 +205,7 @@ function automatedModelWords(picked?: string): string {
 export function automatedWhatTheyDo(input: {
   readonly count: number;
   readonly key: AutomatedKeyState;
-  readonly limits: HqTaskLimitsView | undefined;
+  readonly limits: HqTaskLimitsRead | undefined;
 }): ReadonlyArray<string> {
   const they = oneOrMany(input.count, "It", "They");
   const runs = oneOrMany(input.count, "runs", "run");
@@ -215,7 +215,7 @@ export function automatedWhatTheyDo(input: {
   const perTask =
     limits === undefined
       ? ""
-      : limits.costUsd === null
+      : !("costUsd" in limits) || limits.costUsd === null
         ? `, at most ${String(limits.minutes)} minutes per task`
         : `, at most ${dollars(limits.costUsd)} and ${String(limits.minutes)} minutes per task`;
   sentences.push(
@@ -224,6 +224,7 @@ export function automatedWhatTheyDo(input: {
       : `${they} ${runs} on the organization's key (${model})${perTask}.`,
   );
   const month = limits === undefined ? undefined : monthSpend(limits);
+  if (month?.spent === null && month.reached) sentences.push(MONTHLY_BUDGET_STOP);
   if (month?.budget != null) sentences.push(`${month.spent} of ${month.budget} spent this month.`);
   return sentences;
 }

@@ -220,6 +220,7 @@ export {
   computeSpend,
   joinSpend,
   monthSpend,
+  MONTHLY_BUDGET_STOP,
   placeTotals,
   spendPartsOf,
   spendProjectIdsOf,
@@ -640,7 +641,6 @@ export {
   type PersonaTemplateWrite,
 } from "./projections/hqPersonaTemplates.ts";
 export { gitBrowse, type GitBrowseView } from "./projections/gitBrowse.ts";
-export { makeGitBrowseReads } from "./adapters/hqGitBrowse.ts";
 export { type GitBrowseKey } from "./families/hqGitBrowse.ts";
 
 export { workspaceReading, type WorkspaceReading } from "./projections/mateWorkspace.ts";

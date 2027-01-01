@@ -1,7 +1,11 @@
 import { expect, it } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
 import type { GitBrowseKey } from "../families/hqGitBrowse.ts";
-import { gitBrowseId } from "../families/hqGitBrowse.ts";
+import * as Effect from "effect/Effect";
+import { settle } from "../__fixtures__/zeropsWire.ts";
+import { streamOf } from "../reducer.ts";
+import { HqError } from "../../zerops/hq/client.ts";
+import { gitBrowseId, gitBrowseLink } from "../families/hqGitBrowse.ts";
 import { makeAccountStore } from "../store.ts";
 import { KEPT_READS, makeGitBrowseReads } from "./hqGitBrowse.ts";
 
@@ -54,4 +58,37 @@ it("AD-GIT-KEPT: A repository read its page let go stays for a return, its bytes
   expect(held(tree(`v${KEPT_READS}`))).toBe(true);
   reads.close();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqGitBrowse.ts | if (identity.read === "storage" && streamOf(store.state(), key).phase === "refused") → if (identity.read === "home" && streamOf(store.state(), key).phase === "refused")
+it("AD-STORAGE-RETURN: Returning to Git after promotion reads a previously refused storage cap", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { ...RAW, read: "storage", params: {} } as const;
+  const cap = { capGiB: 1, usedBytes: 3, limitBytes: 2 ** 30, billedGiB: 1, priceUsdPer30Days: 1 };
+  let allowed = false;
+  const reads = makeGitBrowseReads(store, {
+    gitBrowse: async () => {
+      if (!allowed)
+        throw new HqError({ kind: "refused", code: "forbidden", status: 403, message: "v4" });
+      return cap as never;
+    },
+    gitBrowseBytes: async () => new Blob() as never,
+  });
+  try {
+    const leave = reads.demand(key);
+    await Effect.runPromise(settle);
+    expect(streamOf(store.state(), gitBrowseLink(key)).phase).toBe("refused");
+    leave();
+    allowed = true;
+    reads.accessChanged();
+    reads.demand(key);
+    await Effect.runPromise(settle);
+    expect(store.state().facts.get(`hqGitBrowse:${gitBrowseId(key)}`)?.content).toEqual({
+      kind: "value",
+      value: cap,
+    });
+  } finally {
+    reads.close();
+    store.close();
+  }
 });

@@ -317,6 +317,14 @@ export const HqTaskLimitsView = Schema.Struct({
 });
 export type HqTaskLimitsView = typeof HqTaskLimitsView.Type;
 
+/** What HQ includes when it refuses only the amounts on GET /api/org/task-limits. */
+export const HqTaskLimitFacts = Schema.Struct({
+  minutes: HqTaskLimitsView.fields.minutes,
+  model: HqTaskLimitsView.fields.model,
+  budgetReached: Schema.Boolean,
+});
+export type HqTaskLimitsRead = HqTaskLimitsView | typeof HqTaskLimitFacts.Type;
+
 /**
  * A write of the organization's limits on each task (`PUT /api/org/task-limits`): a field left out
  * is kept as HQ holds it. HQ answers {@link HqTaskLimitsView}.

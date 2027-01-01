@@ -12,7 +12,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
+import type { HqTaskLimitsRead } from "@t3tools/shared/hqIntake";
 import { BotIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
@@ -87,7 +87,7 @@ export interface AddAutomatedMatesFormProps {
   readonly keyState: AutomatedKeyState;
   readonly admin: boolean;
   /** What one task may take, and the month's budget; `undefined` where not shown to the viewer. */
-  readonly limits: HqTaskLimitsView | undefined;
+  readonly limits: HqTaskLimitsRead | undefined;
   /** Leaves the dialog for where the organization's key is set (Settings › Automation). */
   readonly onOpenKeySettings?: (() => void) | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Add waits. */

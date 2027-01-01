@@ -176,15 +176,16 @@ const shownAccessAtom = Atom.make((get): AccessFrame => {
 /** Hears each move of the person's access, with the projects it moved; the result stops hearing. */
 export function followAccessChanges(
   registry: AtomRegistry.AtomRegistry,
-  onChange: (projects: ReadonlyArray<string>) => void,
+  onChange: (projects: ReadonlyArray<string>, membershipChanged: boolean) => void,
 ): () => void {
   let held: AccessHeld | null = null;
   return registry.subscribe(
     shownAccessAtom,
     (frame) => {
       const step = accessStep(held, frame);
+      const membershipChanged = held?.membership !== step.held?.membership;
       held = step.held;
-      if (step.moved !== null) onChange(step.moved);
+      if (step.moved !== null) onChange(step.moved, membershipChanged);
     },
     { immediate: true },
   );

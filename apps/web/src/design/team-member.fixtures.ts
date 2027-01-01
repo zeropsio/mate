@@ -1,4 +1,5 @@
 import type { TeamMemberPageView } from "~/components/settings/TeamMemberPage";
+import type { TeamPerson } from "~/components/settings/teamSettings.logic";
 
 import type states from "./team-member.states";
 import {
@@ -23,8 +24,27 @@ type MemberProps = Parameters<typeof TeamMemberPageView>[0];
 type Detail = Extract<MemberProps["state"], { kind: "member" }>["detail"];
 type TakeOver = NonNullable<Detail["takeOver"]>;
 
+/** The person with their full access read, so the page offers to take them off the team. */
+const removable = <P extends TeamPerson>(person: P) =>
+  person.change === null || person.userId === undefined
+    ? person
+    : {
+        ...person,
+        change: {
+          ...person.change,
+          removal: {
+            kind: "remove" as const,
+            userId: person.userId,
+            membership: person.change.clientUserId,
+            status: person.pending ? ("WAITING_AUTHORIZATION" as const) : ("ACTIVE" as const),
+            from: person.membership,
+            seen: [],
+          },
+        },
+      };
+
 const member = {
-  person: jan,
+  person: removable(jan),
   organizationName: "Acme",
   viewerRole: "OWNER",
   grants: { "snap-prod": "ADMIN", "brook-prod": "READ_ONLY", "snap-spruce": "OWNER" },
@@ -135,13 +155,13 @@ const refusedTakeOver = (words: string) =>
   }) satisfies MemberProps;
 const admin = {
   ...member,
-  person: pavel,
+  person: removable(pavel),
   grants: { "shop-prod": "READ_ONLY" },
 };
 
 const invitedDetail = {
   ...member,
-  person: iva,
+  person: removable(iva),
   grants: { "snap-prod": "READ_ONLY" },
 };
 

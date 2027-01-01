@@ -8,6 +8,7 @@
  *
  * @module data/families/memberProjectRoles
  */
+import { isKnownRole } from "@t3tools/shared/zeropsRoles";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -23,11 +24,11 @@ declare module "../model.ts" {
   }
 }
 
+const Grant = Schema.Struct({ projectId: Schema.String, roleCode: Schema.String });
 const Answer = Schema.Struct({
-  projectRoleList: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  projectRoleList: Schema.Array(Grant),
 });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
-const isGrant = Schema.is(Schema.Struct({ projectId: Schema.String, roleCode: Schema.String }));
 
 /** How long a member's grants stand before a screen that names them reads them again. */
 export const MEMBER_ROLES_FRESH_MS = 5 * 60_000;
@@ -41,11 +42,14 @@ export const memberProjectRolesFamily: FamilySpec<"memberProjectRoles"> = {
     decode: (answer) =>
       Option.match(decodeAnswer(answer), {
         onNone: () => null,
-        // A grant that names no project is left out alone; its neighbours are the list.
-        onSome: ({ projectRoleList }) =>
-          (projectRoleList ?? [])
-            .filter(isGrant)
-            .map(({ projectId, roleCode }) => ({ projectId, roleCode })),
+        onSome: ({ projectRoleList }) => {
+          const projects = new Set<string>();
+          for (const { projectId, roleCode } of projectRoleList) {
+            if (!projectId.trim() || projects.has(projectId) || !isKnownRole(roleCode)) return null;
+            projects.add(projectId);
+          }
+          return projectRoleList;
+        },
       }),
     freshMs: MEMBER_ROLES_FRESH_MS,
   },
