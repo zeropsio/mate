@@ -80,7 +80,7 @@ it("PJ-OUTSIDEHQ: Only a project HQ's whole placement leaves out, or holds as no
   expect(["p", "live", "elsewhere"].map(outside)).toEqual([false, true, true]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateRestart.ts | read.derived(hqWritesAway, orgId) !== null && → false &&
+// witness: packages/client-runtime/src/data/projections/mateRestart.ts | read.derived(hqWritesAway, orgId) !== null || → false ||
 it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Zerops, and a failed or unread one, or any while HQ answers, by HQ; breaks: a hanging Mate cannot be restarted in an HQ outage, or HQ misses a restart it could have taken", () => {
   const store = makeAccountStore(AtomRegistry.make());
   seedHqNavigation(store, ORG, {
@@ -88,12 +88,13 @@ it("PJ-RESTARTAWAY: While HQ is away a Mate's running computer is restarted at Z
       apps: [],
       ungrouped: [{ projectId: "p", name: "Rook", kind: "mate", mate: { face: "sky" } }],
     } as never,
+    served: { p: { serviceId: "runs" } },
   });
   liveZerops({
     projects: [{ id: "p" }],
     services: [
-      { id: "runs", projectId: "p", status: "ACTIVE" },
-      { id: "failed", projectId: "p", status: "ACTION_FAILED" },
+      { id: "runs", projectId: "p", name: "zcp", base: "zcp@1", status: "ACTIVE" },
+      { id: "failed", projectId: "p", name: "zcp", base: "zcp@1", status: "ACTION_FAILED" },
     ],
     running: [],
   }).forEach(store.dispatch);

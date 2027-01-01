@@ -12,6 +12,7 @@ import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { containerFailed } from "../../zerops/platformStatus.ts";
 import { hqWritesAway } from "./hqLink.ts";
+import { placedMate, projectContainers } from "./mate/mateContainers.ts";
 import { hqOperationOf, type HqOperationStanding } from "./hqOperation.ts";
 
 const MATE_RESTART = "mate_restart";
@@ -46,8 +47,9 @@ export const mateOutsideHq: Projection<
 };
 
 /**
- * Whether a restart goes to Zerops and not through HQ: HQ holds no Mate for the project, or is away
- * while the computer stands. A failed one waits for HQ, which stops and starts it.
+ * Whether a restart goes to Zerops and not through HQ: HQ holds no Mate for the project, or the
+ * computer stands and HQ is away or knows another one. A failed one waits for HQ, which stops and
+ * starts it.
  */
 export const mateRestartsAtZerops: Projection<
   { readonly orgId: string; readonly projectId: string; readonly serviceId: string },
@@ -57,11 +59,13 @@ export const mateRestartsAtZerops: Projection<
   keyOf: ({ orgId, projectId, serviceId }) => `${orgId}/${projectId}/${serviceId}`,
   derive: (read, { orgId, projectId, serviceId }) => {
     if (read.derived(mateOutsideHq, { orgId, projectId })) return true;
-    const service = read.fact("service", serviceId);
+    const key = { orgId, projectId };
+    const container = read
+      .derived(projectContainers, key)
+      .services?.find(({ id }) => id === serviceId);
+    if (container === undefined || containerFailed(container.status)) return false;
     return (
-      read.derived(hqWritesAway, orgId) !== null &&
-      service.kind === "known" &&
-      !containerFailed(service.value.status)
+      read.derived(hqWritesAway, orgId) !== null || placedMate(read, key)?.serviceId !== serviceId
     );
   },
   equals: Object.is,

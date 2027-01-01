@@ -14,6 +14,7 @@ import {
 } from "./__fixtures__/account.ts";
 import { seedHqNavigation, type SeededHq } from "./__fixtures__/hqNavigation.ts";
 import type { DetailDemand } from "./demand.ts";
+import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
 import { runningScope } from "./families/process.ts";
 import {
@@ -27,6 +28,7 @@ import { linkKeys } from "./model.ts";
 import { hqMateLinks, mateContainerVerbs, mateRow } from "./projections/mate/index.ts";
 import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { mateState } from "./projections/mate/mateState.ts";
+import { mateRestartsAtZerops } from "./projections/mateRestart.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
 
 type Served = NonNullable<SeededHq["served"]>[string];
@@ -231,6 +233,8 @@ it("ST-COMPUTERS-SILENTHQ: A computer that stops while HQ is silent reads stoppe
   hqLost(store);
   expect(now()).toEqual([]);
   expect(row(store).up).toBe(true);
+  const restarts = { ...M, serviceId: "zcp-m" };
+  expect(mateRestartsAtZerops.derive(readsOfState(store.state()), restarts)).toBe(true);
   process(store, "stop", { actionName: "stack.stop" });
   expect(now()).toEqual([serviceDemand("zcp-m")]);
   containerReads(store, "STOPPED");
@@ -250,13 +254,31 @@ it("ST-COMPUTERS-REPLACED: A container Zerops says is gone has its project's who
     scope: serviceScope(ORG, "zcp-m"),
     evidence: "GET answered 404",
   });
-  expect(now()).toEqual([projectServicesDemand("m")]);
+  expect(now()).toEqual([mateComputersDemand(ORG), projectServicesDemand("m")]);
   expect(containers(store).services).toBeUndefined();
   expect(row(store).noContainer).toBe(false);
   listingReads(store, []);
   expect(row(store).noContainer).toBe(true);
   listingReads(store, [zcp("zcp-new", "m", "ACTIVE")]);
   expect(row(store)).toMatchObject({ noContainer: false, up: true });
+  // HQ knows only the container that was, so it cannot restart this one.
+  const restarts = { ...M, serviceId: "zcp-new" };
+  expect(mateRestartsAtZerops.derive(readsOfState(store.state()), restarts)).toBe(true);
+  release();
+});
+
+// witness: packages/client-runtime/src/data/mateComputers.ts | lookAtGone(view.mates.some(({ gone }) => gone)); → lookAtGone(false);
+it("ST-COMPUTERS-GONE: A computer HQ still names that Zerops no longer has makes HQ look once itself, until HQ lets its name go; breaks: a question of a Mate whose computer was deleted while stopped stays in Needs you for good", () => {
+  const store = account({ m: "offline" });
+  const { asked, now, release } = held(store);
+  const hqLooks = mateComputersDemand(ORG);
+  expect(now()).not.toContainEqual(hqLooks);
+  listingReads(store, []);
+  expect(now()).toContainEqual(hqLooks);
+  listingReads(store, [zcp("zcp-new", "m", "ACTIVE")]);
+  expect(asked.filter(({ family }) => family === "hqMateComputers")).toHaveLength(1);
+  hqSays(store, { m: "offline" }, { served: { origin: ADDRESS, state: "no_container" } });
+  expect(now()).not.toContainEqual(hqLooks);
   release();
 });
 

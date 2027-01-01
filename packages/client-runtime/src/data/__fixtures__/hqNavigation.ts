@@ -86,7 +86,7 @@ export interface SeededHq {
     Record<
       string,
       {
-        readonly serviceId: string;
+        readonly serviceId?: string;
         readonly origin?: string;
         readonly state?: MatePartsValue["state"];
       }
