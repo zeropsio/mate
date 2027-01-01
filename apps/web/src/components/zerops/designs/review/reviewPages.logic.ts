@@ -3,7 +3,7 @@
  * changed (its front door where it changed none a person opens), as the change makes it and as it
  * is now. "As the change makes it" is the address its card's Open opens; "now" is the same path of
  * the same part where its Mate's merged app runs it, else on Stage (`liveAt`). Nothing is guessed:
- * a part nothing runs merged has no "now", and the canvas says so.
+ * a part nothing runs merged has no "now", and its pages stand alone.
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -43,6 +43,9 @@ export interface ReviewPage {
 }
 
 export type ReviewSideName = "now" | "change";
+/** The sides a page stands at, in their order: alone as the change makes it where nothing runs it merged. */
+export const reviewSidesOf = (page: ReviewPage): ReadonlyArray<ReviewSideName> =>
+  page.now.at.kind === "none" ? ["change"] : ["now", "change"];
 /** The sizes a page is reviewed at, in the order they stand. */
 export const REVIEW_SIZES = ["desktop", "phone"] as const satisfies ReadonlyArray<LiveSize>;
 export type ReviewSize = (typeof REVIEW_SIZES)[number];

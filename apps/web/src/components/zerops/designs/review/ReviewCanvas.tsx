@@ -55,6 +55,7 @@ import { isPinch, wheelOwnerAt } from "../canvas/wheelOwner";
 import { MAX_ZOOM, MIN_ZOOM } from "../designSession";
 import {
   REVIEW_SIZES,
+  reviewSidesOf,
   type ReviewPage,
   type ReviewSide,
   type ReviewSideName,
@@ -131,8 +132,9 @@ const pairId = (page: string, size: ReviewSize) => `${page}:${size}`;
 const WHOLE_MOST = 16_000;
 
 /**
- * A page a row: now and the change at each size, the sizes apart; each as tall as a screen of its
- * size, or as its whole page where that shows (`heightOf`), a row as tall as its tallest.
+ * A page a row: now and the change at each size (`reviewSidesOf`), the sizes apart; each as tall as
+ * a screen of its size, or as its whole page where that shows (`heightOf`), a row as tall as its
+ * tallest.
  */
 function framesOf(
   pages: ReadonlyArray<ReviewPage>,
@@ -141,9 +143,10 @@ function framesOf(
   let y = 0;
   return pages.flatMap((page) => {
     let x = 0;
+    const sides = reviewSidesOf(page);
     const row = REVIEW_SIZES.flatMap((size) => {
       const { width } = LIVE_SIZES[size];
-      const pair = (["now", "change"] as const).map((side, index): Frame => {
+      const pair = sides.map((side, index): Frame => {
         const id = frameId(page.key, side, size);
         return {
           id,
@@ -156,7 +159,7 @@ function framesOf(
           height: heightOf(page, side, size),
         };
       });
-      x += width * 2 + PAIR_GAP + SIZE_GAP;
+      x += width * sides.length + PAIR_GAP * (sides.length - 1) + SIZE_GAP;
       return pair;
     });
     y += Math.max(...row.map((frame) => frame.height)) + ROW_GAP;
@@ -381,14 +384,17 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     );
   }, [marks, pages]);
   const [walked, setWalked] = useState<number | null>(null);
-  // What differs is known once every page is read; until then the count's place says it is read.
-  const reading = props.pages.some((page) =>
-    REVIEW_SIZES.some(
-      (size) =>
-        readOf(page, "now", size)?.kind === "reading" ||
-        readOf(page, "change", size)?.kind === "reading",
-    ),
-  );
+  // What differs is known once every page with both sides is read; until then the count's place
+  // says it is read.
+  const reading = props.pages.some((page) => {
+    const sides = reviewSidesOf(page);
+    return (
+      sides.length > 1 &&
+      REVIEW_SIZES.some((size) =>
+        sides.some((side) => readOf(page, side, size)?.kind === "reading"),
+      )
+    );
+  });
 
   const pictureOf = useCallback(
     (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => {
@@ -767,7 +773,10 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
             }}
           >
             {frames
-              .filter((frame) => frame.side === "now" && frame.size === REVIEW_SIZES[0])
+              .filter(
+                (frame) =>
+                  frame.side === reviewSidesOf(frame.page)[0] && frame.size === REVIEW_SIZES[0],
+              )
               .map((frame) => (
                 <RowHead
                   colours={marks.some(
@@ -1050,6 +1059,8 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
 }
 
 const SIDE_HEAD: Readonly<Record<ReviewSideName, string>> = { now: "Now", change: "This change" };
+/** A page that stands alone is told from its other size, not from a side. */
+const SIZE_HEAD: Readonly<Record<ReviewSize, string>> = { desktop: "Desktop", phone: "Phone" };
 
 /**
  * A page's name and its address, once over its row at the left, above its frames' heads, at its
@@ -1132,7 +1143,9 @@ const PageFrame = memo(function PageFrame(props: {
         <span className="flex min-w-0 flex-1">
           {/* Which copy it is (Wren's app, Draft #12) is its tooltip: the head says only the side. */}
           <Tip label={side.copy} side="bottom">
-            <span className="truncate font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
+            <span className="truncate font-medium text-foreground">
+              {reviewSidesOf(frame.page).length > 1 ? SIDE_HEAD[frame.side] : SIZE_HEAD[frame.size]}
+            </span>
           </Tip>
         </span>
         <span className="flex shrink-0 items-center gap-0.5" data-canvas-chrome="">
@@ -1221,9 +1234,7 @@ const PageFrame = memo(function PageFrame(props: {
           >
             {side.at.kind === "stopped"
               ? "Start it to see this page."
-              : frame.side === "now"
-                ? "Nothing runs this part as it is merged, so there is no before to stand beside."
-                : "Nothing serves this page of the change now."}
+              : "Nothing serves this page of the change now."}
           </EmptyState>
         )}
       </div>
