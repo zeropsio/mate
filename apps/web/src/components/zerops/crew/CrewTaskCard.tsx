@@ -114,7 +114,7 @@ interface CrewWritten {
 
 type CrewWrittenHere = CrewWritten & CrewToldHere;
 
-function useTold(card: CrewCard, environmentId: CrewToldHere["environmentId"] | null) {
+function useTold(card: CrewWritten["card"], environmentId: CrewToldHere["environmentId"] | null) {
   const crew = use(CrewTimelineContext);
   const mateName = crew?.mateName ?? "the Mate";
   const mate: CrewToldBy = {
