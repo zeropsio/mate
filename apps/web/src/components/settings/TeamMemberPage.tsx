@@ -50,7 +50,6 @@ import {
   type SentAccess,
 } from "./teamMember.logic";
 import {
-  ACCESS_CHANGES_REFUSED,
   NO_ACCOUNT_LINE,
   teamMemberChange,
   type TeamMemberPress,
@@ -394,7 +393,7 @@ function MemberEditor({
                     size="line"
                   />
                 ) : offer === "reading" ? (
-                  ACCESS_CHANGES_REFUSED.unread
+                  "Their access here is still being read."
                 ) : removal.trouble === null ? (
                   end === "withdraw" ? (
                     "The invitation stops working at once; you can invite them again later."
