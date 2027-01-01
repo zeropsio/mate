@@ -67,13 +67,13 @@ export function GitRepoChanges({
       {answer.kind === "unread" ? <EmptyState size="line">Changes not read yet.</EmptyState> : null}
       {standing === null && changes.length === 0 ? null : (
         <PageRows>
-          {standing}
+          {standing?.row}
           {changes.map((change) => (
             <ZeropsGitChangeRow
               key={change.pull.number}
               appId={appId}
               change={change}
-              held={standing !== null}
+              held={standing?.holds === true}
               title={changeWorkTitle(change.pull)}
               onOpen={
                 onOpenChange === undefined ? undefined : () => onOpenChange(change.pull.number)

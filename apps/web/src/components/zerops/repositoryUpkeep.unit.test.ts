@@ -3,6 +3,7 @@ import { connectionOffers } from "@t3tools/client-runtime/zerops/repoState";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   deleteFromMateKeeps,
+  holdsChanges,
   repositoryMenu,
   repositoryUpkeep,
   repositoryUpkeepGroups,
@@ -176,6 +177,24 @@ it("MN-HEALTHYUPKEEP: A connection HQ says stands well keeps Change repository, 
   expect(menu(token, offers("token"))).toEqual(["open", "change", "token", "disconnect"]);
   expect(menu(remote, offers("replaced", "reconnect", "disconnect"))).toEqual(["open"]);
   expect(menu(remote, offers("connecting"))).toEqual(["open"]);
+});
+
+// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "replace-token" || remoteStop(entry) !== undefined → fix === "replace-token" || entry.connection != null
+it("MN590: A repository's page says its open changes wait for GitHub only where nothing can be pushed there; breaks: a repository in sync says its changes wait for it", () => {
+  const standing = (word: string, invalidSince: string | null = null) =>
+    holdsChanges(undefined, {
+      name: "code",
+      remote: { ...remote, invalidSince },
+      connection: { stands: { word }, may: [] } as unknown as NonNullable<
+        RepoListEntry["connection"]
+      >,
+    });
+  for (const word of ["in_step", "catching_up", "copying", "mate_only", "silent"])
+    expect(standing(word), word).toBe(false);
+  for (const word of ["suspended", "replaced", "unsealed"]) expect(standing(word), word).toBe(true);
+  expect(standing("missing", "2026-12-30T00:00:00Z")).toBe(true);
+  expect(holdsChanges("reconnect", { name: "code", remote: null })).toBe(true);
+  expect(holdsChanges("connect", { name: "code", remote: null })).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | .filter((group) => group.length > 0) → .map((group) => group)

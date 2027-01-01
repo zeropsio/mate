@@ -758,7 +758,7 @@ function usePlaceWork({
           render={<RepositoryPageLink groupId={groupId} query={{ view: "changes" }} repo={repo} />}
           size="sm"
         >
-          Reconnect…
+          Open
         </Button>
       }
       key={`github:${repo}`}

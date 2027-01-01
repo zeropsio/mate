@@ -1,6 +1,7 @@
 import type { HqRemoteProbe, RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   hostWords,
+  remoteStop,
   repoRelationship,
   type ConnectionAct,
   type RepoPress,
@@ -30,6 +31,12 @@ export type RepositoryUpkeepEntry =
   | "disconnect"
   | "unfollow"
   | "delete";
+
+/** Whether the changes open on the repository wait for its link to the host: nothing can be pushed there. */
+export const holdsChanges = (
+  fix: RepoState["fix"] | undefined,
+  entry: Pick<RepoListEntry, "name" | "remote" | "connection">,
+) => fix === "reconnect" || fix === "replace-token" || remoteStop(entry) !== undefined;
 
 /** The ordered upkeep offered for the facts and operations HQ gives this person. */
 export function repositoryUpkeep(input: {

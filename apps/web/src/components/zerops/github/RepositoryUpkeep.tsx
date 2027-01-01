@@ -53,6 +53,7 @@ import { GithubTokenFields } from "./GithubTokenFields";
 import { dropPress, holdPress, type HeldPress, type PressState, useRepoPress } from "./repoPress";
 import * as upkeep from "./repoUpkeep.logic";
 import {
+  holdsChanges,
   repositoryUpkeep,
   type RepoRowActions,
   type RepositoryUpkeepEntry,
@@ -556,7 +557,7 @@ function useRepositoryUpkeepSlots(
             <StateWords state={state} />
           ),
           line: disconnected || state.connection ? state.line : null,
-          holds: disconnected || (state.connection !== undefined && stateSays(state)),
+          holds: holdsChanges(state.fix, entry),
           fix:
             fixes.length === 0 ? null : (
               <>

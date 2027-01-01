@@ -440,7 +440,11 @@ export function GitRepoFrame({
               ) : null}
               {/* On Changes it heads the changes it holds up; elsewhere it stands alone. */}
               {row === null || view === "changes" ? null : <PageRows>{row}</PageRows>}
-              <RepoStandingContext value={view === "changes" ? row : null}>
+              <RepoStandingContext
+                value={
+                  view === "changes" && standing !== null ? { row, holds: standing.holds } : null
+                }
+              >
                 {view === "home" ? (
                   <GitRepoColumns
                     about={
