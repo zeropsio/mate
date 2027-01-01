@@ -443,6 +443,8 @@ it.effect(
       const once = asked();
       expect(once).toBeGreaterThan(0);
       release();
+      // Until the turn ends it is still held: no reader of this turn meets it let go.
+      expect(streamOf(store.state(), detailScopeOf("org", set)).demanded).toBe(true);
       const again = account.demandDetail(set);
       yield* settle;
       expect(asked()).toBe(once);
