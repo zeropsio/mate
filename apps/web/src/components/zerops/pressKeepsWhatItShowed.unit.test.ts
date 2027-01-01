@@ -9,8 +9,10 @@ import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigur
 import { weather } from "~/design/project-code.fixtures";
 import { mirrorAuthorityLine } from "~/zerops/gitAuthority";
 import { NOW } from "~/design/time.fixtures";
+import { Dialog, DialogPopup } from "~/components/ui/dialog";
 
 import { RepositoryUpkeepView } from "./github/RepositoryUpkeep";
+import { GitEnvironmentForm } from "./GitEnvironmentForm";
 import { KeptCodeQuestion } from "./KeptCodeQuestion";
 
 const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -91,6 +93,80 @@ it("MN-PANEL-SEEN: An open Disconnect panel withdraws its press when the reposit
     await press("Disconnect");
   });
   expect(sent).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | opened.existing?.remote ?? null → repository.existing?.remote ?? null
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | if (result.ok) setToken(""); → setToken("");
+it("MN591: The environment form tests a token against the connection its token step opened on, and a refused token stays typed; breaks: a token replaces the one another admin saved meanwhile, or its person types it again", async () => {
+  const at = (keptAt?: string) => ({
+    ...weather,
+    remote:
+      keptAt === undefined
+        ? null
+        : {
+            url: "https://github.com/acme/weather",
+            repositoryId: "7",
+            keptAt,
+            keptBy: "Alex",
+            expiresAt: null,
+            invalidSince: null,
+            via: "token" as const,
+            githubAppId: null,
+          },
+  });
+  const sent: Array<readonly [replace: boolean, keptAt: string | undefined]> = [];
+  const answers = [
+    () => Promise.reject(new Error(CHANGED_SINCE_SEEN)),
+    () => Promise.resolve({ ok: false as const, reason: "The remote refused the token." }),
+  ];
+  const view = (keptAt?: string) =>
+    createElement(Dialog, {
+      open: true,
+      onOpenChange: () => {},
+      children: createElement(
+        DialogPopup,
+        null,
+        createElement(GitEnvironmentForm, {
+          address: "github.com/acme/weather",
+          defaultName: "Kettle - production",
+          groupName: "Kettle",
+          offered: { add: true, connect: true, replace: true },
+          onAdded: () => {},
+          onBack: () => {},
+          onCancel: () => {},
+          repos: [at(keptAt)],
+          setup: {
+            connect: (_repo, _url, _token, replace, shown) => {
+              sent.push([replace, shown?.keptAt]);
+              return answers.shift()!();
+            },
+            preview: async () => [],
+            add: async () => {},
+          },
+          takenNames: [],
+          tier: "production",
+        }),
+      ),
+    });
+  const field = () => document.body.querySelector<HTMLInputElement>("input[data-secret]")!;
+  await mounted(async (render) => {
+    await render(view());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        field(),
+        "typed",
+      );
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await render(view("2026-12-01T00:00:00Z"));
+    await press("Test");
+    expect(sent).toEqual([[false, undefined]]);
+    expect(document.body.textContent).toContain(CHANGED_SINCE_SEEN);
+    expect(field().value).toBe("typed");
+    await press("Test");
+    expect(sent[1]).toEqual([true, "2026-12-01T00:00:00Z"]);
+    expect(field().value).toBe("typed");
+  });
 });
 
 // witness: apps/web/src/components/zerops/KeptCodeQuestion.tsx | (changed ? CHANGED_SINCE_SEEN : null) → null

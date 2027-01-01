@@ -83,6 +83,9 @@ export function GitEnvironmentForm({
   const [uncertain, setUncertain] = useState(false);
   const [token, setToken] = useState("");
   const [tested, setTested] = useState(false);
+  // The repository as the token step showed it: a token is sent over that connection, never over
+  // one another person made since. A test that ended shows it anew.
+  const [opened, setOpened] = useState<ReturnType<typeof gitSetupRepository>>();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -95,6 +98,7 @@ export function GitEnvironmentForm({
   const connected = repository?.connected === true;
   const stopped = repository?.stopped;
   const asksToken = step === "token" && stopped === undefined;
+  if (asksToken && opened === undefined && repository !== undefined) setOpened(repository);
   const previewKey =
     step === "branch" && connected && offered.add && gitSetupBranchValid(readBranch) && !uncertain
       ? JSON.stringify([
@@ -325,21 +329,24 @@ export function GitEnvironmentForm({
                 busy ||
                 uncertain ||
                 token.trim() === "" ||
-                !(repository.sameRemote ? offered.replace : offered.connect)
+                opened === undefined ||
+                !(opened.sameRemote ? offered.replace : offered.connect)
               }
               onClick={() => {
                 const candidate = token.trim();
-                setToken("");
-                if (candidate === "") return;
+                if (candidate === "" || opened === undefined) return;
                 void act("connect", async () => {
-                  const result = await setup.connect(
-                    repository.name,
-                    repository.url,
-                    candidate,
-                    repository.sameRemote,
-                    repository.existing?.remote ?? null,
-                  );
+                  const result = await setup
+                    .connect(
+                      opened.name,
+                      opened.url,
+                      candidate,
+                      opened.sameRemote,
+                      opened.existing?.remote ?? null,
+                    )
+                    .finally(() => mounted.current && setOpened(undefined));
                   if (!mounted.current) return;
+                  if (result.ok) setToken("");
                   setTested(result.ok);
                   setNotice(result.ok ? undefined : result.reason);
                 });
@@ -491,6 +498,7 @@ export function GitEnvironmentForm({
             disabled={busy}
             onClick={() => {
               setToken("");
+              setOpened(undefined);
               // A repository chosen before the form is changed where it was chosen.
               if (step === "repository" || (step === "token" && chosen !== undefined)) onBack?.();
               else setStep(chosen === undefined ? "repository" : "token");
