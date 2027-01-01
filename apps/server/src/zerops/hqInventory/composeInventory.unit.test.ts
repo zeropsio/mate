@@ -180,7 +180,7 @@ it.effect(
           conversations: Effect.succeed(conversations),
         } as unknown as Pick<MateEngineService, "conversations">;
         const snapshot = {
-          run: { state, ...(draft === undefined ? {} : { draft }) },
+          run: { state, options: { landing: "person" }, ...(draft === undefined ? {} : { draft }) },
           crewmates: [
             {
               handle: "builder",
