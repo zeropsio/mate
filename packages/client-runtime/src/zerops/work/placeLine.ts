@@ -17,6 +17,7 @@ import {
   type ServiceStatus,
 } from "../platformStatus.ts";
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
+import type { StageLacks } from "../stageLacks.ts";
 import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts";
 
 /** What a release on its way says after its version; a narrow line folds it, its version stays. */
@@ -60,6 +61,8 @@ export interface ProductionChipEvidence {
   readonly git?: { readonly line: string };
   /** How its last release ended is not known (`ReleaseOutcome`). */
   readonly releaseUnknown?: true;
+  /** The values it misses, whatever its state. */
+  readonly lacks?: StageLacks | undefined;
 }
 
 export interface ProductionStandingInput {

@@ -197,7 +197,7 @@ export interface ProductionChip {
   readonly platform?: PlatformBlock;
   /** While moving: that work as a place says it, "Restarting". */
   readonly work?: string | undefined;
-  /** While lacking or restarting: the values. */
+  /** The values it misses, whatever its state. */
   readonly lacks?: StageLacks | undefined;
 }
 
