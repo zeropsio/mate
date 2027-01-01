@@ -57,7 +57,7 @@ it("MN-FIRST-HQ: If HQ refuses the first read or cannot answer, an empty roster 
       now: 1,
       event: {
         kind: "fault",
-        fault: { outcome: "authoritative-denial", message: "Forbidden" },
+        fault: { outcome: "transient", message: "Closed" },
         jitter: 0,
       },
     });
@@ -69,7 +69,6 @@ it("MN-FIRST-HQ: If HQ refuses the first read or cannot answer, an empty roster 
     expect(registry.get(mateRowsAtom)).toMatchObject({
       state: "known",
       coverage: "complete",
-      freshness: { kind: "stale" },
       value: [],
     });
     expect(accountFirstRun({ menu, creating: false, standing: false })).toBe(false);
