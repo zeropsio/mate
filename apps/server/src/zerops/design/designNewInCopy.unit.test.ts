@@ -632,12 +632,21 @@ const wordsWhileTakenIn = (when: "listed" | "after") =>
     );
     const there = `${mate.ws}/app-designs/design/bench-dawn`;
     yield* mate.listed("app-designs/design/bench-dawn");
-    for (let look = 0; look < 200 && !(yield* fs.exists(`${there}/about.html`)); look += 1)
+    const stands = Effect.gen(function* () {
+      return {
+        about: yield* fs.exists(`${there}/about.html`),
+        home: (yield* fs.readFileString(`${there}/home.html`)).includes("Dawn and dusk"),
+      };
+    });
+    // One take writes both, one after the other: read once both stand.
+    let now = yield* stands;
+    for (let look = 0; look < 200 && !(now.about && now.home); look += 1) {
       yield* Effect.sleep("50 millis");
+      now = yield* stands;
+    }
     return {
       designs: (yield* fs.readDirectory(`${mate.ws}/app-designs/design`)).toSorted(),
-      about: yield* fs.exists(`${there}/about.html`),
-      home: (yield* fs.readFileString(`${there}/home.html`)).includes("Dawn and dusk"),
+      ...now,
     };
   }).pipe(Effect.scoped);
 
