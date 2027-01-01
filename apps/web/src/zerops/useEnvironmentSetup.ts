@@ -11,6 +11,7 @@ import {
   hqOperationOf,
   operationById,
   placeCreations,
+  type FinishOffer,
 } from "@t3tools/client-runtime/data";
 import type {
   GroupEnvironmentTier,
@@ -24,7 +25,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 
-const NONE = Atom.make<ReadonlyArray<HalfMadeGroupEnvironment & { readonly finish: boolean }>>([]);
+const NONE = Atom.make<ReadonlyArray<HalfMadeGroupEnvironment & FinishOffer>>([]);
 
 /** The kinds a finish starts. */
 const FINISH_KINDS = ["environment", "deploy_key"] as const;

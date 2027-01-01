@@ -34,6 +34,7 @@ export type NavigationApp = AppRecord &
 
 // Every field of the `structure:` record, checked against it: a field it gains or loses fails here.
 const structureRecordFields: Record<keyof StructureRecord, true> = {
+  may: true,
   id: true,
   createdAt: true,
   contents: true,

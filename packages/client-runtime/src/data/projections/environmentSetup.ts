@@ -5,8 +5,9 @@
  *
  * @module data/projections/environmentSetup
  */
-import { type HqOffers, hqOffer } from "@t3tools/shared/hqOffers";
+import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 
+import { pressRight, pressWhy, projectPress } from "../../zerops/hq/projectPress.ts";
 import {
   halfMadeGroupEnvironments,
   type HalfMadeGroupEnvironment,
@@ -35,9 +36,36 @@ function openEnvironmentOperation(app: PlaceOperationsOf): boolean {
   );
 }
 
+/** Whether Finish is the reader's, and HQ's sentence while something holds it. */
+export interface FinishOffer {
+  readonly finish: boolean;
+  readonly held?: string;
+}
+
+/**
+ * Finish asks for the act it starts: a new key where HQ holds the place, else that tier's creation
+ * on the project that stands, which the reader must also be able to finish in Zerops (`project`).
+ */
+export function finishOffer(input: {
+  readonly entry: Pick<HalfMadeGroupEnvironment, "tier" | "registered" | "environmentName">;
+  readonly app: Parameters<typeof projectPress>[0];
+  readonly environment: Parameters<typeof projectPress>[0];
+  readonly project: HqOfferState;
+}): FinishOffer {
+  const { entry } = input;
+  const keyed = entry.registered && entry.environmentName !== undefined;
+  const answer = keyed
+    ? projectPress(input.environment, "deploy_key")
+    : projectPress(input.app, entry.tier === "stage" ? "add_stage" : "create_production");
+  if (answer.kind === "absent" || (!keyed && input.project.kind !== "allowed"))
+    return { finish: false };
+  const held = pressWhy(answer);
+  return { finish: true, ...(held === undefined ? {} : { held }) };
+}
+
 export const environmentSetup: Projection<
   { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
-  ReadonlyArray<HalfMadeGroupEnvironment & { readonly finish: boolean }>
+  ReadonlyArray<HalfMadeGroupEnvironment & FinishOffer>
 > = {
   name: "environmentSetup",
   keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
@@ -66,12 +94,11 @@ export const environmentSetup: Projection<
             ];
       }),
     );
-    // What the person may do with each, as the structure decides it from their live roles.
-    const environmentCan = new Map<string, HqOffers | undefined>(
+    const environmentOf = new Map<string, Parameters<typeof projectPress>[0]>(
       structure.apps.flatMap(({ environments: told }) =>
         (told ?? []).flatMap((environment) =>
           environment.target.kind === "zerops"
-            ? [[environment.target.projectId, environment.can] as const]
+            ? [[environment.target.projectId, environment] as const]
             : [],
         ),
       ),
@@ -92,7 +119,7 @@ export const environmentSetup: Projection<
       registry: registryFromHq(structure),
       environments,
       mayKey: (projectId) =>
-        hqOffer(environmentCan.get(projectId), "keep_deploy_token").kind === "allowed",
+        pressRight(projectPress(environmentOf.get(projectId), "deploy_key")) === "yes",
       born: (projectId) => birthProjects.has(projectId),
       operating: (appId) => {
         const app = operations.get(appId);
@@ -100,7 +127,12 @@ export const environmentSetup: Projection<
       },
     }).map((entry) => ({
       ...entry,
-      finish: hqOffer(projectCan.get(entry.projectId), "finish").kind === "allowed",
+      ...finishOffer({
+        entry,
+        app: operations.get(entry.groupId),
+        environment: environmentOf.get(entry.projectId),
+        project: hqOffer(projectCan.get(entry.projectId), "finish"),
+      }),
     }));
   },
 };

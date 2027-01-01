@@ -22,6 +22,7 @@ import { hqOperationOf } from "./hqOperation.ts";
 
 /** What an application carries of its places' operations (`HqStructure["apps"][number]`). */
 export interface PlaceOperationsOf {
+  readonly may?: import("@t3tools/shared/hqStream").HqProjectMay | undefined;
   readonly operation?: HqOperation | undefined;
   readonly places?: ReadonlyArray<HqPlaceOperation> | undefined;
   readonly environments?:

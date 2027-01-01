@@ -693,6 +693,26 @@ export const HqNavigationMateStage = Schema.Struct({
 });
 export type HqNavigationMateStage = typeof HqNavigationMateStage.Type;
 
+export const HqProjectMay = Schema.Array(
+  Schema.Struct({
+    act: Schema.String,
+    basis: Schema.optionalKey(Schema.String),
+    not: Schema.optionalKey(Schema.String),
+    line: Schema.optionalKey(Schema.String),
+  }),
+);
+export type HqProjectMay = typeof HqProjectMay.Type;
+
+export const HqOperationSays = Schema.Struct({
+  word: Schema.String,
+  label: Schema.String,
+  line: Schema.String,
+  tone: Schema.String,
+  moving: Schema.Boolean,
+  since: Schema.NullOr(Schema.String),
+  seen: Schema.NullOr(Schema.String),
+});
+
 /** A service of a Mate's tier Zerops did not make or build; `code` is Zerops', "" where it gave none. */
 export const HqMateFailedService = Schema.Struct({
   name: Schema.String,
@@ -713,6 +733,7 @@ export const HqMateServiceAsk = Schema.Struct({
 export type HqMateServiceAsk = typeof HqMateServiceAsk.Type;
 
 export const HqNavigationMate = Schema.Struct({
+  may: Schema.optionalKey(HqProjectMay),
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
   standupRequestedBy: Schema.NullOr(Schema.String),
@@ -880,6 +901,7 @@ export const HqDeliveryNavigationJob = Schema.Union([HqNavigationJob, HqPushNavi
 export type HqDeliveryNavigationJob = typeof HqDeliveryNavigationJob.Type;
 
 export const HqNavigationEnvironment = Schema.Struct({
+  may: Schema.optionalKey(HqProjectMay),
   ...HqEnvironmentIdentity.fields,
   tier: Schema.Literals(["stage", "production"]),
   name: Schema.String,
@@ -1294,6 +1316,7 @@ export type HqNavigationUngroupedMate = typeof HqNavigationUngroupedMate.Type;
  * organisation version, served with its `app:<appId>` and withdrawn `no-access` with it.
  */
 export const HqNavigationStructure = Schema.Struct({
+  may: Schema.optionalKey(HqProjectMay),
   id: Schema.String,
   /** When HQ created it, UTC at millisecond precision: the menu's order of applications. */
   createdAt: Schema.String,
@@ -1495,6 +1518,7 @@ export const HqNavigationAppWaits = Schema.Struct({
  */
 export const HqNavigationOrgWaits = Schema.Struct({ rows: Schema.Array(HqWait) });
 export const HqNavigationProject = Schema.Struct({
+  may: Schema.optionalKey(HqProjectMay),
   projectId: Schema.String,
   appId: Schema.NullOr(Schema.String),
   /** The Mate's name where HQ holds one; absent otherwise, a blank name read as absent. */

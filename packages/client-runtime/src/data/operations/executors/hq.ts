@@ -850,11 +850,16 @@ export function makeHqExecutor(ports: {
         return Effect.map(
           Effect.tryPromise({
             try: () =>
-              api.startMateDeletion(intent.projectId, {
-                id: intent.id,
-                ...(intent.keptGit === undefined ? {} : { keptGit: intent.keptGit }),
-                ...(intent.elsewhere === undefined ? {} : { elsewhere: intent.elsewhere }),
-              }),
+              api.startMateDeletion(
+                intent.projectId,
+                intent.review === undefined
+                  ? {
+                      id: intent.id,
+                      ...(intent.keptGit === undefined ? {} : { keptGit: intent.keptGit }),
+                      ...(intent.elsewhere === undefined ? {} : { elsewhere: intent.elsewhere }),
+                    }
+                  : { review: { id: intent.id, ...intent.review } },
+              ),
             catch: (cause) => faultOf(cause, true),
           }),
           (answer) => answered(requestId, intent.projectId, undefined, answer?.committed),
@@ -921,34 +926,12 @@ export function makeHqExecutor(ports: {
           Effect.tryPromise({
             try: () =>
               api.startAppDeletion(intent.appId, {
-                id: intent.id,
-                stages: intent.stages,
-                ...(intent.mates === undefined || intent.mates.length === 0
-                  ? {}
-                  : { mates: intent.mates }),
-                ...(intent.plains === undefined || intent.plains.length === 0
-                  ? {}
-                  : { plains: intent.plains }),
-                ...(intent.productions === undefined || intent.productions.length === 0
-                  ? {}
-                  : { productions: intent.productions }),
-                ...(intent.nothingStays === true ? { nothingStays: true as const } : {}),
-                ...(intent.deleteRepos === undefined || intent.deleteRepos.length === 0
-                  ? {}
-                  : { deleteRepos: intent.deleteRepos }),
-                ...(intent.seenRepos === undefined || Object.keys(intent.seenRepos).length === 0
-                  ? {}
-                  : { seenRepos: intent.seenRepos }),
-                ...(intent.deleteEnvironments === undefined ||
-                intent.deleteEnvironments.length === 0
-                  ? {}
-                  : { deleteEnvironments: intent.deleteEnvironments }),
-                ...(intent.openBirths === undefined || intent.openBirths.length === 0
-                  ? {}
-                  : { openBirths: intent.openBirths }),
-                ...(intent.names === undefined || Object.keys(intent.names).length === 0
-                  ? {}
-                  : { names: intent.names }),
+                review: {
+                  id: intent.id,
+                  appId: intent.appId,
+                  basis: intent.basis,
+                  choices: intent.choices,
+                },
               }),
             catch: (cause) => faultOf(cause, true),
           }),

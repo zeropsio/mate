@@ -14,8 +14,15 @@ import {
 import { browserCode, publicKey, signText, type DoorBrowser } from "./browserKey.ts";
 import { ObserveCredential } from "./observeCredential.ts";
 import type { ReadAccessOutcome } from "./readAccess.ts";
+import {
+  readDeletionPlan,
+  type HqDeletionChoice,
+  type HqDeletionPlan,
+  type HqDeletionReview,
+} from "./deletionPlan.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
-import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
+import { RECIPE_TIER_PATHS, type MovedRecipe } from "@t3tools/shared/hqRecipe";
 import {
   HqAccessOffers,
   HqServiceDeletion,
@@ -107,6 +114,7 @@ import {
   MergeVersionReceipt,
   RebuildChangeReceipt,
   type StopBuildPin,
+  Sha,
   StopBuildReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
@@ -132,6 +140,8 @@ import {
   type HqMateFailedService,
   type HqMateServiceAsk,
   type HqNavigationMateStage,
+  type HqProjectMay,
+  HqOperationSays,
   type HqNavigationAppChanges,
   type HqNavigationAppReleases,
   type HqNavigationIntake,
@@ -267,6 +277,7 @@ interface HqMateRecord {
  * reader may observe it (`hqMates.ts`) — its agents' logins.
  */
 export interface HqMate extends Partial<HqMateRecord> {
+  readonly may?: HqProjectMay | undefined;
   readonly work?: HqCurrentWork | null | undefined;
   /** Its open Work's keys Drafts and Pull requests; absent until HQ answers. */
   readonly open?: HqMateOpenWork | undefined;
@@ -312,6 +323,7 @@ export interface HqMate extends Partial<HqMateRecord> {
  * Where a Mate may go HQ answers as the move opens.
  */
 interface HqOffered {
+  readonly may?: HqProjectMay | undefined;
   readonly can?: HqOffers;
 }
 
@@ -325,6 +337,7 @@ export interface HqAppContents {
 
 /** HQ's structure: the organization's applications, and the Mates HQ holds in none. */
 export interface HqStructure {
+  readonly may?: HqProjectMay | undefined;
   /** What the person may do with the organization's applications (`organizationOffers`). */
   readonly can?: HqOffers;
   /**
@@ -346,6 +359,7 @@ export interface HqStructure {
     } & HqOffered
   >;
   readonly apps: ReadonlyArray<{
+    readonly may?: HqProjectMay | undefined;
     readonly problems?: HqNavigationAppReleases["problems"] | undefined;
     readonly id: string;
     readonly name: string;
@@ -413,6 +427,7 @@ export interface HqStructure {
  * while it waits for its maker the person whose Continue it waits for.
  */
 export const HqBirthOperation = Schema.Struct({
+  endedAt: Schema.optionalKey(Schema.String),
   kind: Schema.Literal("birth"),
   phase: Schema.Literals([
     "accepted",
@@ -505,6 +520,7 @@ export type HqBirthLeft = (typeof HQ_BIRTH_LEFT)[number];
  * phase are read as strings: a kind or phase this build does not know never takes its project away.
  */
 export const HqOperation = Schema.Struct({
+  says: Schema.optionalKey(HqOperationSays),
   id: Schema.String,
   kind: Schema.String,
   tier: Schema.optionalKey(Schema.Literals(["stage", "production"])),
@@ -824,6 +840,7 @@ const HqStartedAccessChanges = Schema.Struct({
  * created or adopted, until its Mate links.
  */
 export interface HqBirth {
+  readonly says?: typeof HqOperationSays.Type;
   readonly operation: typeof HqBirthOperation.Type;
   readonly state: HqBirthState;
   readonly offers: ReadonlyArray<HqBirthOffer>;
@@ -1080,11 +1097,14 @@ export interface HqApi {
    * the operation's, made by the client, and the same id with the same body is answered again.
    * `keptGit: "keep"` answers HQ's question whether to keep its application's Git. `elsewhere`
    * drops the records alone of a Mate whose project another organization has; HQ refuses it
-   * (`held_changed`) where that no longer holds.
+   * (`held_changed`) where that no longer holds. `review` starts it as the person reviewed it on
+   * its project's page (`deletionPlan`).
    */
   readonly startMateDeletion: (
     projectId: string,
-    start: { readonly id: string; readonly keptGit?: "keep"; readonly elsewhere?: true },
+    start:
+      | { readonly id: string; readonly keptGit?: "keep"; readonly elsewhere?: true }
+      | { readonly review: HqDeletionReview },
   ) => Promise<Partial<HqWriteCommit> | void>;
   /**
    * Starts a failed Mate's restart with the person's access token (`POST
@@ -1149,31 +1169,23 @@ export interface HqApi {
     },
   ) => Promise<void>;
   /**
+   * What an application's deletion would do now with the person's `choices`, and the basis its
+   * start names (`POST /api/apps/{appId}/deletion/plan`). It writes nothing. A choice that is not
+   * open any more is `400 invalid`.
+   */
+  readonly deletionPlan: (
+    appId: string,
+    choices: ReadonlyArray<HqDeletionChoice>,
+    signal?: AbortSignal,
+  ) => Promise<HqDeletionPlan>;
+  /**
    * Starts an application's deletion with the person's access token (`POST
-   * /api/apps/{appId}/deletion`): HQ acts on the named Mate and project parts and leaves the others
-   * standing. Once no project part remains it deletes the repositories `deleteRepos` and the
-   * environments `deleteEnvironments` name, and the application only where `nothingStays`: what the
-   * start does not say goes stays. `openBirths` names each Mate still being set up; HQ refuses the
-   * start over one it does not name. `id` as
-   * `startMateDeletion`'s.
+   * /api/apps/{appId}/deletion`) as they reviewed it: HQ takes the parts of that plan and refuses
+   * where it would differ now (`held_changed`). `review.id` as `startMateDeletion`'s.
    */
   readonly startAppDeletion: (
     appId: string,
-    start: {
-      readonly id: string;
-      readonly stages: ReadonlyArray<string>;
-      /** Every live Mate of the application, deleted first in the same operation. */
-      readonly mates?: ReadonlyArray<string>;
-      readonly plains?: ReadonlyArray<string>;
-      readonly productions?: ReadonlyArray<string>;
-      readonly nothingStays?: true;
-      readonly deleteRepos?: ReadonlyArray<string>;
-      /** `createdAt` of each of `deleteRepos` as the page showed it: another of its name stays. */
-      readonly seenRepos?: Readonly<Record<string, string>>;
-      readonly deleteEnvironments?: ReadonlyArray<string>;
-      readonly openBirths?: ReadonlyArray<string>;
-      readonly names?: Readonly<Record<string, string>>;
-    },
+    start: { readonly review: HqDeletionReview },
   ) => Promise<Partial<HqWriteCommit> | void>;
   /** Starts a stage's or a production's addition to the application (`HqEnvironmentStart`). */
   readonly startEnvironment: (appId: string, start: HqEnvironmentStart) => Promise<void>;
@@ -2040,8 +2052,12 @@ async function errorOf(
         : undefined,
     limit: typeof refusal?.limit === "string" ? refusal.limit : undefined,
     recipe:
-      refusal?.revision !== undefined && refusal.importYaml !== undefined
-        ? { revision: refusal.revision, importYaml: refusal.importYaml }
+      reason === "group_moved"
+        ? {
+            revision: Schema.is(Sha)(refusal?.revision) ? refusal.revision : undefined,
+            importYaml: refusal?.importYaml,
+            tierFacts: refusal?.tierFacts,
+          }
         : undefined,
     status: response.status,
     message:
@@ -2215,6 +2231,11 @@ const readActivity = decoded(
   "the organization's activity",
 );
 const readAiKey = decoded(HqAiKeyView, "an AI key");
+/** What a reviewed deletion's start says where the project is not as it was reviewed. */
+const DELETION_CHANGED = {
+  heldChanged: "The project changed. Review it again.",
+  refused: { unread: "HQ could not read everything in this project. Read it again." },
+};
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");
 const readStageRule = decoded(HqStageFollow, "a Stage's rule");
@@ -3127,6 +3148,7 @@ export function makeHqApi(input: {
         signIn: "Sign in with your Zerops account to delete this Mate.",
         // HQ's refusal names no kind: the web words it from the operation it reads.
         inFlight: "Another change to this Mate is still under way. Delete it once that ends.",
+        ...DELETION_CHANGED,
       }),
     approveProposal: (proposalId, approval) =>
       startOperation(
@@ -3205,12 +3227,25 @@ export function makeHqApi(input: {
             "This Stage changed since you opened it. Read what goes again, then remove it.",
         },
       ),
+    deletionPlan: async (appId, choices, signal) =>
+      Option.getOrThrowWith(
+        readDeletionPlan(
+          await (
+            await authorized(`/api/apps/${encodeURIComponent(appId)}/deletion/plan`, {
+              method: "POST",
+              body: JSON.stringify({ choices }),
+              ...(signal === undefined ? {} : { signal }),
+            })
+          ).json(),
+          appId,
+        ),
+        unreadable("what this deletion would do"),
+      ),
     startAppDeletion: (appId, start) =>
       startWithCommit(`/api/apps/${encodeURIComponent(appId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this project.",
         inFlight: "Another change on this project is running. Delete the project once it ends.",
-        heldChanged:
-          "What this project holds changed since you reviewed it. Review what goes and what stays, then press Delete.",
+        ...DELETION_CHANGED,
       }),
     startEnvironment: (appId, start) =>
       startOperation(`/api/apps/${encodeURIComponent(appId)}/environments`, start, {
@@ -4435,7 +4470,15 @@ export function makeHqApi(input: {
       )(
         await authorized(
           browsePathOrRefuse(read, appId, repo, params),
-          signal === undefined ? {} : { signal },
+          {
+            ...(signal === undefined ? {} : { signal }),
+            ...(read === "blob" &&
+            repo === RECIPE_REPO &&
+            "path" in params &&
+            params.path === RECIPE_TIER_PATHS.stage
+              ? { cache: "no-cache" as const }
+              : {}),
+          },
           false,
           // A read at its own path is HQ's structure, signed in as any person's read.
           !("path" in GIT_BROWSE_READS[read]),

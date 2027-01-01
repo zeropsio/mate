@@ -203,9 +203,6 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const account = useAccountDataOptional();
   const demandDetail = account?.demandDetail;
   const orgId = account?.orgId ?? null;
-  // Who may make an application: the organization's `create_app` from the person's Zerops
-  // membership alone (`project.create`). Not read yet keeps the form standing with Create held;
-  // only a refusal, or a membership that could not be read, closes it.
   const createApp = useProjection(newProject, orgId, UNREAD_NEW_PROJECT);
   const canCreate = createApp.kind === "open";
   const closedWords = createApp.kind === "closed" ? createApp.reason : undefined;

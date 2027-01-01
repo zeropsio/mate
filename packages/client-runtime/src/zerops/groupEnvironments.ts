@@ -94,7 +94,7 @@ export function halfMadeGroupEnvironments(input: {
       readonly keyInvalid: boolean;
     }>
   >;
-  /** Whether HQ's rule lets this person keep a project's deploy key (`keep_deploy_token`). */
+  /** Whether HQ's rule lets this person keep a project's deploy key (`deploy_key`). */
   readonly mayKey: (projectId: string) => boolean;
   /** Whether an HQ birth holds the project: its Mate's operation makes it, never half made. */
   readonly born?: (projectId: string) => boolean;
@@ -209,6 +209,10 @@ export interface EnvironmentOffers {
    * or saying nothing is merged yet, and its code.
    */
   readonly productionRefusal?: { readonly reason: string; readonly code: string } | undefined;
+  /** What holds each press now, in HQ's words (`add_stage`, `put_live`): it stays in its place. */
+  readonly held?:
+    | { readonly stage?: string | undefined; readonly production?: string | undefined }
+    | undefined;
 }
 
 /**
@@ -242,7 +246,8 @@ export interface ApplicationEnvironmentFacts {
 
 /**
  * What production's slot offers the person reading, the one answer both doors draw (the overview
- * card's Production row and the project page's): *Put live*; who can, where HQ refuses this
+ * card's Production row and the project page's): *Put live*; the same press held with what holds
+ * it now (`held`); who can, where HQ refuses this
  * reader, in its own words (its Put live verdict's `reason`, navigation's `putLive`); nothing
  * to put live yet, where that verdict says nothing is merged (`nothing_merged`); or nothing, where
  * production is held or HQ sends no verdict. HQ's verdict alone decides the rest: it refuses where
@@ -251,7 +256,7 @@ export interface ApplicationEnvironmentFacts {
  */
 export type ProductionOffer =
   | { readonly kind: "offered" | "none" }
-  | { readonly kind: "refused" | "nothing-yet"; readonly reason: string };
+  | { readonly kind: "held" | "refused" | "nothing-yet"; readonly reason: string };
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
 interface ApplicationEnvironments {
@@ -261,6 +266,8 @@ interface ApplicationEnvironments {
   readonly tiers: ReturnType<typeof heldTiers>;
   /** Whether a stage may be added. */
   readonly stageAddable: boolean;
+  /** What holds adding one now, in the reader's words. */
+  readonly stageHeld?: string | undefined;
   /** What production's slot offers (`ProductionOffer`): *Put live* is how production is added. */
   readonly production: ProductionOffer;
   /** What an absent stage's slot says: not added, or waiting for the recipe to hold it. */
@@ -346,6 +353,7 @@ export function applicationEnvironments(
     held,
     tiers,
     stageAddable,
+    stageHeld: offered?.held?.stage,
     production: productionOffer({ held: tiers, offered }),
     stageAbsentLine:
       offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes("stage")
@@ -368,7 +376,8 @@ export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 /**
  * The one rule for production's slot (`ProductionOffer`), over HQ's verdicts alone: none while
  * production is held or HQ has not said; nothing to put live yet where its Put live verdict
- * says nothing is merged; *Put live* where it allows the reader; else who can, in HQ's words,
+ * says nothing is merged; *Put live* where it allows the reader, held while something passing holds
+ * it; else who can, in HQ's words,
  * or nothing where HQ sends no verdict.
  */
 export function productionOffer(input: {
@@ -379,6 +388,8 @@ export function productionOffer(input: {
   const zerops = input.offered.zerops?.production ?? input.offered.production;
   const refusal = input.offered.productionRefusal;
   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason };
+  const held = input.offered.held?.production;
+  if (zerops && held !== undefined) return { kind: "held", reason: held };
   if (zerops) return { kind: "offered" };
   return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason };
 }
@@ -417,8 +428,10 @@ export type EnvironmentSlotRow =
       readonly tier: GroupEnvironmentTier;
       readonly id: string;
       readonly line: string;
-      /** Whether *Finish setup* stands on it: this person may add. */
+      /** Whether *Finish setup* stands on it: finishing it is this person's. */
       readonly finish: boolean;
+      /** Something holds its press now; `line` says what. */
+      readonly held?: true;
     }
   /** A tier nobody added: quiet, never a step, a dot or a count. */
   | {
@@ -446,9 +459,11 @@ export function environmentSlots(
   input: ApplicationEnvironmentFacts & {
     /**
      * Projects made as a tier that HQ does not hold in full (`halfMadeGroupEnvironments`), each with
-     * whether HQ offers this person finishing it (`can.finish` of its project).
+     * whether finishing it is this person's and what holds that now (`finishOffer`).
      */
-    readonly halfMade: ReadonlyArray<HeldEnvironment & { readonly finish: boolean }>;
+    readonly halfMade: ReadonlyArray<
+      HeldEnvironment & { readonly finish: boolean; readonly held?: string | undefined }
+    >;
     /** What production runs: nothing (`empty`), a deploy under way, a release, or not known. */
     readonly productionRuns: ProductionRuns;
     /** The changes merged and waiting for production, as the release counts them. */
@@ -517,8 +532,9 @@ export function environmentSlots(
         kind: "half-made",
         tier,
         id: entry.id,
-        line: ENVIRONMENT_UNFINISHED,
+        line: entry.held ?? ENVIRONMENT_UNFINISHED,
         finish: entry.finish,
+        ...(entry.held === undefined ? {} : { held: true as const }),
       })),
   ];
   const production = input.environments.find((entry) => entry.tier === "production");

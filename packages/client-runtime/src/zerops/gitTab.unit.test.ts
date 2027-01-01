@@ -9,18 +9,5 @@ it("ZV-POOLSTAGE: A part whose code lives in a dev pool lists its stage as no ch
     { hostname: "webstage", type: "alpine/nodejs@24", group: "runtimes" },
     { hostname: "zcp", type: "zcp@1", group: "infrastructure" },
   ] as const;
-  // The tier on main from before the part moved to its pool: its dev service is gone.
-  const retired = [
-    "services:",
-    "  - hostname: webdev",
-    "    type: nodejs@24",
-    "    buildFromGit: https://example.com/web",
-    "  - hostname: webstage",
-    "    type: nodejs@24",
-    "    buildFromGit: https://example.com/web",
-  ].join("\n");
-  expect([gitCheckoutHostnames(services), gitCheckoutHostnames(services, retired)]).toEqual([
-    [],
-    [],
-  ]);
+  expect(gitCheckoutHostnames(services)).toEqual([]);
 });

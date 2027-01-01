@@ -27,7 +27,7 @@ export type HqOperationStanding =
   /** None of this kind is shown: nothing runs, or the newest one ended done. */
   | { readonly kind: "none" }
   /** HQ runs it: the target offers nothing that would start it again. */
-  | { readonly kind: "going"; readonly id: string }
+  | { readonly kind: "going"; readonly id: string; readonly line?: string }
   /**
    * It stopped open and HQ names its maker: it waits for their Continue of `id`
    * (`continueBy`, a Zerops user id); `yours` where HQ offers the person reading that Continue,
@@ -39,6 +39,7 @@ export type HqOperationStanding =
       readonly id: string;
       readonly continueBy: string;
       readonly yours: boolean;
+      readonly says?: HqOperation["says"];
       readonly endable?: true;
     })
   /**
@@ -66,20 +67,30 @@ export function hqOperationOf(
   kind: string,
 ): HqOperationStanding {
   if (operation?.kind !== kind) return NONE;
-  if (operation.failure === undefined)
-    return operation.needs === undefined
-      ? { kind: "going", id: operation.id }
-      : { kind: "needs", needs: operation.needs };
-  // HQ names its maker exactly while the operation waits for them, whatever it waits on, and
-  // offers its Continue only to that maker while the right it decides again is theirs.
-  if (operation.continueBy !== undefined)
+  const word = operation.says?.word;
+  if (
+    (word === "waiting" || (word === undefined && operation.failure !== undefined)) &&
+    operation.continueBy !== undefined
+  )
     return {
       kind: "waiting",
       id: operation.id,
       continueBy: operation.continueBy,
       yours: operation.offers?.includes(CONTINUE) === true,
-      ...waitingWords(operation.failure.code),
+      ...waitingWords(operation.failure?.code ?? ""),
+      ...(operation.says ? { line: operation.says.line, says: operation.says } : {}),
       ...(operation.offers?.includes(END) === true ? { endable: true as const } : {}),
+    };
+  if (
+    word === "done" ||
+    (!word && operation.failure === undefined && operation.needs !== undefined)
+  )
+    return operation.needs === undefined ? NONE : { kind: "needs", needs: operation.needs };
+  if (operation.failure === undefined || (word !== undefined && word !== "failed"))
+    return {
+      kind: "going",
+      id: operation.id,
+      ...(operation.says ? { line: operation.says.line } : {}),
     };
   return {
     kind: "failed",

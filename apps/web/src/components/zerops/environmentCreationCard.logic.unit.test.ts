@@ -63,7 +63,7 @@ it("MN25: A stage submitted from Projects in this account offers Start again whe
 });
 
 // witness: apps/web/src/zerops/useEnvironmentCreation.ts |       named(appId, name); →       void name;
-it("MN467: Each place's add reads its own place's creation from HQ's application.places, also when Projects is mounted again: a Stage being created holds no other Stage nor Production, only its name, which the next Stage skips; a Production being created holds a second Production only, and the project's rename holds every add; breaks: a second Stage sheet offers the name of the one being created and HQ refuses it environment_name_taken, a second Add a Stage waits for the first Stage, or a second Put live is offered while HQ creates the first (Karel #1372)", () => {
+it("MN467: Each place's add reads its own place's creation from HQ's application.places, also when Projects is mounted again: a Stage being created holds no other Stage nor Production, only its name, which the next Stage skips; a Production being created holds a second Production only, and the project's rename holds Production; breaks: a second Stage sheet offers the name of the one being created and HQ refuses it environment_name_taken, a second Add a Stage waits for the first Stage, or a second Put live is offered while HQ creates the first (Karel #1372)", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   registry.set(accountReadsAtom, {
@@ -73,12 +73,21 @@ it("MN467: Each place's add reads its own place's creation from HQ's application
     renewHeld: () => {},
   });
   const show = (app: {
+    readonly may?: ReadonlyArray<{ act: string }>;
     readonly places?: ReadonlyArray<unknown>;
     readonly operation?: HqOperation;
   }) =>
     seedHqNavigation(store, ORG, {
       structure: {
-        apps: [{ id: appId, name: "Shop", projects: [], ...app } as never],
+        apps: [
+          {
+            id: appId,
+            name: "Shop",
+            projects: [],
+            may: [{ act: "add_stage" }, { act: "create_production" }],
+            ...app,
+          } as never,
+        ],
         ungrouped: [],
       },
     });
@@ -91,26 +100,25 @@ it("MN467: Each place's add reads its own place's creation from HQ's application
     renderToStaticMarkup(
       createElement(RegistryContext, { value: registry }, createElement(AddActions)),
     );
-    // Production holds, every hold, and the names a next Stage skips.
-    return [
-      [...(activity?.blocked ?? [])],
-      [...(activity?.held.keys() ?? [])],
-      [...(activity?.naming.get(appId) ?? [])],
-    ];
+    // Production holds, and the names a next Stage skips.
+    return [[...(activity?.blocked ?? [])], [...(activity?.naming.get(appId) ?? [])]];
   };
   const production: HqOperation = { ...stage, id: "op-p", kind: "put_live", tier: "production" };
   const rename: HqOperation = { ...stage, id: "op-r", kind: "app_rename" };
   show({});
-  expect(mountAddActions()).toEqual([[], [], []]);
+  expect(mountAddActions()).toEqual([[], []]);
   show({
     places: [
       { name: "stage-2", tier: "stage", operation: stage },
       { name: "stage-3", tier: "stage", operation: { ...stage, id: "op-3" } },
     ],
   });
-  expect(mountAddActions()).toEqual([[], [], ["stage-2", "stage-3"]]);
-  show({ places: [{ name: "production", tier: "production", operation: production }] });
-  expect(mountAddActions()).toEqual([[appId], [], ["production"]]);
+  expect(mountAddActions()).toEqual([[], ["stage-2", "stage-3"]]);
+  show({
+    may: [{ act: "add_stage" }],
+    places: [{ name: "production", tier: "production", operation: production }],
+  });
+  expect(mountAddActions()).toEqual([[appId], ["production"]]);
   show({
     places: [
       {
@@ -120,9 +128,9 @@ it("MN467: Each place's add reads its own place's creation from HQ's application
       },
     ],
   });
-  expect(mountAddActions()).toEqual([[], [], []]);
-  show({ operation: rename });
-  expect(mountAddActions()).toEqual([[appId], [appId], []]);
+  expect(mountAddActions()).toEqual([[], []]);
+  show({ operation: rename, may: [] });
+  expect(mountAddActions()).toEqual([[appId], []]);
   registry.dispose();
 });
 

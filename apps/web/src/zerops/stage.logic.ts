@@ -279,18 +279,21 @@ export function newStageName(taken: ReadonlyArray<string>, stages: number): stri
  */
 export function stageStartOf(
   draft: StageDraft,
-  recipeHead?: string,
-): {
-  readonly recipeHead?: string;
-  readonly environment: {
-    readonly name: string;
-    readonly source: { readonly branch?: string };
-    readonly afterMerge: StageRule;
-  };
-} {
+  recipeHead: string | undefined,
+):
+  | undefined
+  | {
+      readonly recipeHead: string;
+      readonly environment: {
+        readonly name: string;
+        readonly source: { readonly branch?: string };
+        readonly afterMerge: StageRule;
+      };
+    } {
+  if (!recipeHead) return undefined;
   const source = draftSource(draft);
   return {
-    ...(recipeHead === undefined ? {} : { recipeHead }),
+    recipeHead,
     environment: {
       name: stageSlug(draft.name),
       source: source.kind === "branch" ? { branch: source.branch } : {},

@@ -173,14 +173,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     if (fact.kind !== "known") return undefined;
     const app = fact.value;
     const detail = read.derived(hqAppDetail, key);
-    const { stage, production } = detail.recipes;
-    const recipe =
-      stage === undefined || production === undefined
-        ? undefined
-        : appRecipeOf({
-            stage: stage.state === "present" ? stage.importYaml : null,
-            production: production.state === "present" ? production.importYaml : null,
-          });
+    const recipe = appRecipeOf(detail.recipes);
     const { environments, unread, outside } = read.derived(appEnvironments, key);
     const projectIds = [
       ...new Set(

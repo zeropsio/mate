@@ -10,7 +10,7 @@
  * @module createEnvironment
  */
 
-import type { RecipeTier } from "./recipeTier.ts";
+import type { RecipeTier, ReadTierFacts } from "@t3tools/shared/hqRecipe";
 
 /**
  * Where the new environment's application comes from.
@@ -30,5 +30,6 @@ export type EnvironmentRecipeChoice =
       readonly tier: RecipeTier;
       readonly revision: string;
       readonly yaml: string;
+      readonly tierFacts: ReadTierFacts;
     }
   | { readonly kind: "none" };

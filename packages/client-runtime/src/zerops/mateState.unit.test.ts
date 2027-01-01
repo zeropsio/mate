@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsCandidate } from "./candidates.ts";
 import type { ContainerLevel } from "./environments/containerMachine.ts";
 import {
+  matePress,
   mateStartOwner,
   mateState,
   type MateFacts,
@@ -249,8 +250,8 @@ it("ZV159: Start, Stop and Restart are offered only to a viewer who may operate 
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (project.hq === undefined) return undefined; → return undefined;
-it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is away, keeps its Start, Restart and Stop drawn and held, the outage with its reason and a running computer's Restart still pressable, and a finished one or a project outside HQ holds none; breaks: a second window restarts a Mate mid-restart, or a hanging Mate cannot be restarted while HQ is down", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (candidate.project.hq === undefined || hqAway == null) return undefined; → return undefined;
+it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is away, keeps its Restart and Stop drawn, the outage holding them with its reason but for the Restart of a running computer no verb of HQ's is open on, and a project outside HQ holds none; breaks: a second window restarts a Mate mid-restart, or a hanging Mate cannot be restarted while HQ is down", () => {
   const at = "2026-12-31T10:00:00Z";
   const failure = { step: "restart", code: "stopped", at, origin: "hq" };
   const under = (kind: string, more: object = {}): ZeropsCandidate => ({
@@ -268,11 +269,12 @@ it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is a
     const state = mateState(facts({ candidate: under(kind), hqAway: "HQ is away." }));
     expect([kind, state.held, state.verbs.restart, state.verbs.stop]).toEqual([
       kind,
-      {},
+      { why: "HQ is away." },
       true,
       true,
     ]);
-    expect(mateState(facts({ candidate: under(kind, { failure }) })).held).toBeUndefined();
+    const failed = facts({ candidate: under(kind, { failure }), hqAway: "HQ is away." });
+    expect(mateState(failed).held).toEqual({ why: "HQ is away.", restarts: true });
   }
   // Zerops reads the computer down in the middle of HQ's own restart or stop.
   for (const [kind, status] of [
@@ -285,12 +287,11 @@ it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is a
     expect([kind, status, mateState(down)]).toMatchObject([
       kind,
       status,
-      { held: {}, verbs: { start: false, restart: true, stop: true } },
+      { verbs: { start: false, restart: true, stop: true } },
     ]);
   }
   const stopped = { ...under("mate_stop"), service: { ...RUNNING.service!, status: "STOPPED" } };
   expect(mateState(facts({ candidate: stopped as ZeropsCandidate, taken: [] }))).toMatchObject({
-    held: {},
     verbs: { restart: false, stop: false },
   });
   // Zerops holds the computer and restarts one that runs; a failed one needs HQ's stop and start.
@@ -307,6 +308,39 @@ it("ZV-HELDVERBS: A Mate HQ restarts, stops, starts or renames, or whose HQ is a
   expect(
     mateState(facts({ candidate: { ...RUNNING, project: outside }, hqAway: "HQ is away." })).held,
   ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (act === "mate_restart" && (held?.restarts || zeropsRestarts(candidate, false))) → if (act === "mate_restart" && held?.restarts)
+it("ZV-MATEPRESS: Whoever holds the thing answers a press on a Mate: Zerops its Restart while HQ is away or knows no computer of it, HQ all else, and a right that is not the reader's stays absent through an outage; breaks: a hanging Mate waits for an HQ that cannot restart it", () => {
+  const away = { why: "HQ is away.", restarts: true } as const;
+  const with_ = (not?: string): ZeropsCandidate => ({
+    ...RUNNING,
+    project: {
+      ...RUNNING.project,
+      hq: {
+        ...RUNNING.project.hq!,
+        mate: {
+          ...RUNNING.project.hq!.mate!,
+          may: [
+            { act: "mate_restart", ...(not === undefined ? {} : { not, line: not }) },
+            { act: "mate_deletion" },
+          ],
+        },
+      },
+    },
+  });
+  const press = (...given: Parameters<typeof matePress>) => matePress(...given).kind;
+  expect([
+    press(with_(), undefined, "mate_restart"),
+    press(with_(), away, "mate_restart"),
+    press(with_(), { why: away.why }, "mate_restart"),
+    press(with_("operation_in_flight"), undefined, "mate_restart"),
+    press(with_("mate_service_unknown"), undefined, "mate_restart"),
+    press(with_("admin"), away, "mate_restart"),
+    press(with_(), undefined, "mate_deletion"),
+  ]).toEqual(["offered", "offered", "held", "held", "offered", "absent", "offered"]);
+  expect(matePress(with_(), away, "mate_deletion")).toEqual({ kind: "held", why: away.why });
+  expect(press(STOPPED_PLAIN, undefined, "mate_start")).toBe("offered");
 });
 
 /** A stopped project HQ places nowhere, with no Mate container: Zerops' alone. */
@@ -354,7 +388,7 @@ it("ZV175: Before HQ's first answer, and on a placed Mate whose entry has not ar
   expect([unentered.operates, unentered.verbs.start]).toEqual([false, false]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | (level === undefined || !COMING_UP.has(level.level) || level.overdue), → (level === undefined || !COMING_UP.has(level.level) || true),
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | !COMING_UP.has(level.level) || level.overdue) → !COMING_UP.has(level.level) || true)
 it("ZV160: Restart is offered where HQ takes it unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
   const restarts: Readonly<Record<ContainerLevel["level"], boolean>> = {
     unknown: true,
@@ -432,7 +466,7 @@ it("ZV160: Restart is offered where HQ takes it unless the platform or our own v
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | stop: operates && mate && facts.taken.includes("stop"), → stop: operates && mate,
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | stop: operates && mate && (turning || facts.taken.includes("stop")), → stop: operates && mate,
 it("ZV176: Stop is offered where HQ takes it, whatever the listing says of the container; breaks: a Mate that updates offers a Stop HQ refuses", () => {
   for (const [service, taken, stop] of [
     ["ACTIVE", ["restart", "stop"], true],

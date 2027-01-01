@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
-import { ASK_TO_ADD_MATES, addMateDoor } from "../../zerops/addMateDoor.ts";
+import { addMateDoor } from "../../zerops/addMateDoor.ts";
 import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
@@ -117,7 +117,22 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
 
   expect(deriveZeropsRowAction(row(running, { ...every, open: false }, "open")).kind).toBe("none");
   const readyToRemove: ZeropsRowInput = {
-    ...row(failedBirth, every, "open"),
+    ...row(
+      {
+        ...failedBirth,
+        project: {
+          ...failedBirth.project,
+          hq: {
+            appId: "app",
+            appName: "Shop",
+            kind: "mate",
+            mate: { may: [{ act: "mate_deletion" }] },
+          },
+        },
+      },
+      every,
+      "open",
+    ),
     coming: { kind: "failed", verb: "remove", line: NOT_SET_UP_LINE },
   };
   expect(deriveZeropsRowAction(readyToRemove).kind).toBe("remove");
@@ -136,7 +151,12 @@ it("MN-LIVE-START: The Projects card drops Start when HQ hears the Mate again, e
     group: "unavailable",
     project: {
       ...running.project,
-      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: {} },
+      hq: {
+        appId: "bakery",
+        appName: "Bakery",
+        kind: "mate",
+        mate: { may: [{ act: "mate_start" }] },
+      },
     },
     service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
     reason: "container is STOPPED",
@@ -154,23 +174,42 @@ it("MN-LIVE-START: The Projects card drops Start when HQ hears the Mate again, e
   expect(action("live")).toEqual(["none", undefined]);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | can.start && → true &&
-it("MN66: A stopped project's row offers Start only to a person who operates it; breaks: a Read-only person's row offers a Start Zerops refuses", () => {
-  const stopped: ZeropsRowCandidate = {
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | if (!can.start) return { kind: "none" }; → void can.start;
+it("MN66: A stopped project's row offers Start only to a person who operates it, grey with its reason while something holds it; breaks: a Read-only person's row offers a Start Zerops refuses, or Start vanishes while the Mate is renamed", () => {
+  const stopped = (answer: {
+    readonly act: string;
+    readonly not?: string;
+    readonly line?: string;
+  }): ZeropsRowCandidate => ({
     ...running,
     group: "unavailable",
     project: {
       ...running.project,
       status: "STOPPED",
-      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: {} },
+      hq: {
+        appId: "bakery",
+        appName: "Bakery",
+        kind: "mate",
+        mate: { may: [answer] },
+      },
     },
     service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
+  });
+  const action = (role: "OWNER" | "READ_ONLY", answer: Parameters<typeof stopped>[0]) => {
+    const candidate = stopped(answer);
+    return deriveZeropsRowAction(
+      row(candidate, mateRowCan(undefined, stateOf(candidate, null, role)), "open"),
+    );
   };
-  const action = (role: "OWNER" | "READ_ONLY") =>
-    deriveZeropsRowAction(row(stopped, mateRowCan(undefined, stateOf(stopped, null, role)), "open"))
-      .kind;
-  expect(action("OWNER")).toBe("start");
-  expect(action("READ_ONLY")).toBe("none");
+  const free = { act: "mate_start" };
+  expect(action("OWNER", free)).toEqual({ kind: "start", label: "Start" });
+  expect(action("READ_ONLY", free).kind).toBe("none");
+  const line = "Renaming the Mate is under way.";
+  expect(action("OWNER", { ...free, not: "operation_running", line })).toMatchObject({
+    kind: "start",
+    held: line,
+  });
+  expect(action("OWNER", { ...free, not: "admin", line }).kind).toBe("none");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | if (input.stop === "starting") { → if (false) {
@@ -674,7 +713,7 @@ it("MN43: A project held plain draws Set up Mate on its card only where HQ offer
 });
 
 // witness: apps/web/src/zerops/addMateDoor.ts | input.reach === "work" || input.reach === "administer" → input.reach === "administer"
-it("MN177: Add a Mate follows the offer and yields to Set up Mate, with a reason for a refused person who works on projects; breaks: a worker is told nothing, a reader sees a refused press, or Add duplicates Set up Mate", () => {
+it("MN177: Add a Mate follows the offer and yields to Set up Mate, with HQ's reason for a refused person who works on projects; breaks: a worker is told nothing or the wrong cause, a reader sees a refused press, or Add duplicates Set up Mate", () => {
   for (const [reach, refused] of [
     ["none", "none"],
     ["read", "none"],
@@ -683,7 +722,7 @@ it("MN177: Add a Mate follows the offer and yields to Set up Mate, with a reason
   ] as const) {
     for (const [offer, add, setUp] of [
       [{ kind: "allowed" }, "offered", "none"],
-      [{ kind: "refused", reason: "cannot_create_projects" }, refused, "none"],
+      [{ kind: "refused", reason: "A setup is running." }, refused, "none"],
       [{ kind: "unknown" }, "unknown", "unknown"],
     ] as const) {
       for (const [setUpOffered, kind] of [
@@ -693,7 +732,7 @@ it("MN177: Add a Mate follows the offer and yields to Set up Mate, with a reason
         expect(
           addMateDoor({ offer, reach, setUpOffered }),
           `${reach}, ${offer.kind}, ${setUpOffered}`,
-        ).toEqual(kind === "off" ? { kind, why: ASK_TO_ADD_MATES } : { kind });
+        ).toEqual(kind === "off" ? { kind, why: "A setup is running." } : { kind });
       }
     }
   }

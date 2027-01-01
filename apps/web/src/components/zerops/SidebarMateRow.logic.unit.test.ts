@@ -759,7 +759,6 @@ it("MN-STOP-REFUSED-OVER: A stop HQ refused with nothing written is said for fiv
     mateProjectChangeLine(
       {
         kind: "mate_stop",
-        open: false,
         standing: {
           kind: "failed",
           failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at },
@@ -778,7 +777,6 @@ it("MN-STOP-REFUSED: A Mate's stop HQ refused with nothing written reads Not sto
     mateProjectChangeLine(
       {
         kind: "mate_stop",
-        open: false,
         standing: {
           kind: "failed",
           failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at: null },

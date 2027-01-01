@@ -1,8 +1,9 @@
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { Suspense, useState } from "react";
 
+import { projectPress } from "@t3tools/client-runtime/data";
 import { appLazy } from "~/lib/appChunks";
-import { useOrgOffers } from "~/zerops/useHqOffers";
+import { useHqStructure } from "~/zerops/useHqOffers";
 
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 
@@ -21,21 +22,22 @@ export function ZeropsProjectRenameMenu({
   readonly group: Pick<CanonicalGroup, "groupId" | "name">;
   readonly actions?: ReadonlyArray<ZeropsMenuEntry>;
 }) {
-  // HQ offers renaming it (`rename_app`); while HQ has not said or does not answer, drawn and not
-  // pressable; where HQ refuses it, not drawn.
-  const rename = useOrgOffers()("rename_app").kind;
-  const mayRename = rename === "allowed";
+  const rename = projectPress(
+    useHqStructure()?.apps.find((app) => app.id === group.groupId),
+    "app_rename",
+  );
   const [renaming, setRenaming] = useState(false);
   return (
     <>
       <ZeropsProjectMenu
         actions={[
-          ...(rename !== "refused"
+          ...(rename.kind !== "absent"
             ? [
                 {
                   id: "rename-group",
                   label: "Rename project",
-                  disabled: !mayRename,
+                  disabled: rename.kind === "held",
+                  ...(rename.kind === "held" ? { why: rename.why } : {}),
                   onSelect: () => setRenaming(true),
                 },
               ]
@@ -44,7 +46,7 @@ export function ZeropsProjectRenameMenu({
         ]}
         label={`More for ${group.name}`}
       />
-      {mayRename && renaming ? (
+      {renaming ? (
         <Suspense fallback={null}>
           <ZeropsRenameProjectDialog
             groupId={group.groupId}

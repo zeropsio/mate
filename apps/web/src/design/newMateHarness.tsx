@@ -72,7 +72,11 @@ const RESOLVES = STATE === "none" || params.get("resolves") === "none" ? "none" 
 
 const TIER = {
   kind: "tier" as const,
-  revision: "recipe-revision",
+  revision: "a".repeat(40),
+  tierFacts: {
+    corePackage: "LIGHT",
+    services: [{ hostname: "app", type: "", role: "empty", available: false, copies: 1 }],
+  } as const,
   tier: "mate" as const,
   yaml: "services:\n  - hostname: app\n    startWithoutCode: true\n",
 };

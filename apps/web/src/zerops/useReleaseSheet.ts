@@ -1776,8 +1776,8 @@ export function useReleaseSeat(
   const askToFix = useAskMateToFix();
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
-  // Only the project's rename or deletion holds a Stage's add; another Stage being created holds none.
-  const { held, adding } = useEnvironmentCreationActivity();
+  // Another Stage being created holds no add.
+  const { adding } = useEnvironmentCreationActivity();
   const production = useMemo(
     () =>
       effects === undefined
@@ -1811,14 +1811,12 @@ export function useReleaseSeat(
     next: next.where,
     trouble,
     missing: {
-      onAdd: offers.addStage
-        ? () => {
-            onLeave?.();
-            openAddStage(groupId);
-          }
-        : undefined,
+      press: offers.addStage,
+      onAdd: () => {
+        onLeave?.();
+        openAddStage(groupId);
+      },
       adding: adding.get(groupId) === "stage",
-      blocked: held.get(groupId),
     },
   });
 }

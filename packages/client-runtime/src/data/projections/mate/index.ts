@@ -202,11 +202,8 @@ export interface MateState {
    */
   readonly menu: "none" | "birth" | "outside" | "setup" | "verbs";
   readonly verbs: MateVerbs;
-  /**
-   * Its Start, Restart and Stop are drawn and not pressable: HQ carries a verb out on it, which its
-   * own line says, or HQ cannot be asked now (`why`). `restarts`: Zerops itself takes the Restart.
-   */
-  readonly held?: { readonly why?: string; readonly restarts?: true };
+  /** HQ cannot be asked now, and why; `restarts`: Zerops itself takes the Restart (`matePress`). */
+  readonly held?: { readonly why: string; readonly restarts?: true };
 }
 
 /** The application whose placement holds a Mate, as HQ holds it. */

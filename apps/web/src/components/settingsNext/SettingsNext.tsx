@@ -121,7 +121,12 @@ function ProjectSettings({
       ) : null}
       {tab === "links" ? <LinksSection groupId={groupId} /> : null}
       {tab === "settings" ? (
-        <ProjectOwnSettings actions={offers.actions} groupId={groupId} name={groupName} />
+        <ProjectOwnSettings
+          groupId={groupId}
+          name={groupName}
+          remove={offers.remove}
+          rename={offers.rename}
+        />
       ) : null}
       {tab === "code" && search.repo !== undefined ? (
         <SettingsRepositoryPage

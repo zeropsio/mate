@@ -171,7 +171,7 @@ function PutLiveWindow({
           plan={
             sheet.plan === undefined ? undefined : (
               <ProductionServices
-                disabled={sending}
+                disabled={sending || sheet.lost !== undefined}
                 onEdit={sheet.editPlan}
                 onReset={sheet.resetPlan}
                 plan={sheet.plan}

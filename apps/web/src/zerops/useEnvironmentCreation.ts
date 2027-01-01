@@ -30,11 +30,10 @@ import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import {
   accountReadsAtom,
-  appWideOperation,
   creationStepId,
   operationOpen,
   placeCreations,
-  placeStartHeld,
+  projectPress,
 } from "@t3tools/client-runtime/data";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -46,10 +45,7 @@ import { useGroupAgents } from "./groupAgents";
 import { addedMateBirth } from "./mateBirths.logic";
 import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useZeropsSession } from "./ZeropsSessionProvider";
-import { PROJECT_CHANGING, PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
-
-/** The change of the whole project that holds every place's start (`appWideOperation`). */
-export type ProjectChange = "rename" | "delete";
+import { PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
 
 type SubmissionTier = "stage" | "production";
 /** One press not yet answered by HQ: its tier, and the environment name it asks for. */
@@ -79,19 +75,11 @@ const activityAtom = Atom.make((get) => {
     for (const { name } of sent) named(appId, name);
   }
   const blocked = new Set<string>();
-  const held = new Map<string, ProjectChange>();
   const adding = new Map(submitting);
   for (const [appId, sent] of presses)
     if (sent.some(({ tier }) => tier === "production")) blocked.add(appId);
   for (const [appId, app] of get(applicationPlacesAtom)) {
-    // HQ's admission, one rule for every press (`placeStartHeld`): the project's rename or deletion
-    // holds every place (operation_in_flight), a Production being created the next Production
-    // (placed_or_production_taken); Stages go beside each other.
-    const appOperation = appWideOperation(app);
-    const facts = { places: placeCreations(app), appOperation };
-    if (placeStartHeld(facts, { act: "add-stage" }) !== undefined)
-      held.set(appId, appOperation?.kind === "app_deletion" ? "delete" : "rename");
-    if (placeStartHeld(facts, { act: "put-live" }) !== undefined) blocked.add(appId);
+    if (projectPress(app, "create_production").kind !== "offered") blocked.add(appId);
     for (const { name, tier, operation } of placeCreations(app)) {
       if (!operationOpen(operation)) continue;
       named(appId, name);
@@ -101,19 +89,12 @@ const activityAtom = Atom.make((get) => {
   return {
     submitting: submitting as ReadonlyMap<string, SubmissionTier>,
     blocked: blocked as ReadonlySet<string>,
-    held: held as ReadonlyMap<string, ProjectChange>,
     adding: adding as ReadonlyMap<string, SubmissionTier>,
     naming: naming as ReadonlyMap<string, ReadonlyArray<string>>,
   };
 });
 
-/**
- * Local form submissions and HQ's open place creations, by application, from the press on until
- * HQ holds it: `blocked`, where Production may not be started now (one being created, or the
- * project's rename or deletion); `held`, where no place may, and which of the two holds it; and the
- * tier being added; `naming`, the environment names being created, which a next Stage skips. A
- * Stage being created holds no other Stage (Karel #1372).
- */
+/** Pending presses and reserved names by application. */
 export function useEnvironmentCreationActivity() {
   return useAtomValue(activityAtom);
 }
@@ -311,10 +292,17 @@ export function useEnvironmentCreation(): EnvironmentCreate {
     async (request: EnvironmentCreationRequest): Promise<EnvironmentCreationRun> => {
       const { group, role } = request;
       if (activeOrganization === null) return { kind: "refused", reason: null };
+      const act =
+        request.choice.withAgent || (role !== "stage" && role !== "prod")
+          ? "add_mate"
+          : role === "stage"
+            ? "add_stage"
+            : "create_production";
+      const answer = projectPress(registry.get(applicationPlacesAtom).get(group.groupId), act);
+      if (answer.kind !== "offered") return { kind: "refused", reason: answer.why };
       if (role !== "stage" && role !== "prod") return submit(request);
       const atom = submissionsAtom(activeOrganization.id);
       const activity = registry.get(activityAtom);
-      if (activity.held.has(group.groupId)) return { kind: "refused", reason: PROJECT_CHANGING };
       if (role === "prod" && activity.blocked.has(group.groupId))
         return { kind: "refused", reason: PUT_LIVE_AFTER_CREATION };
 

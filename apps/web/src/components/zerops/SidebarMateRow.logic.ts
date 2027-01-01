@@ -1283,13 +1283,15 @@ export function mateMoveLine(
     case "needs":
       return undefined;
     case "going":
-      return { kind: "moving", text: "Moving…" };
+      return { kind: "moving", text: move.line ?? "Moving…" };
     case "waiting":
       return {
         kind: "move-stopped",
-        text: move.yours
-          ? `Moving stopped: ${move.why}`
-          : "Moving stopped: waiting for the person who moved it",
+        text:
+          move.says?.line ??
+          (move.yours
+            ? `Moving stopped: ${move.why}`
+            : "Moving stopped: waiting for the person who moved it"),
       };
     case "renamed-since":
       return { kind: "moved", text: `Moved. Renamed since in Platform, it keeps ${name}` };
@@ -1314,13 +1316,15 @@ export function mateRestartLine(
     case "needs":
       return undefined;
     case "going":
-      return { kind: "restarting", text: "Restarting…" };
+      return { kind: "restarting", text: restart.line ?? "Restarting…" };
     case "waiting":
       return {
         kind: "restarting",
-        text: restart.yours
-          ? `Restarting stopped: ${restart.why}`
-          : "Restarting stopped: waiting for the person who restarted it",
+        text:
+          restart.says?.line ??
+          (restart.yours
+            ? `Restarting stopped: ${restart.why}`
+            : "Restarting stopped: waiting for the person who restarted it"),
       };
     case "failed":
       return {
@@ -1364,13 +1368,15 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined, now
       return {
         kind: "mate-changing" as const,
         label: `${words.active}…`,
-        text: `${words.active}…`,
+        text: standing.line ?? `${words.active}…`,
       };
     case "waiting":
       return {
         kind: "mate-changing" as const,
         label: "Waiting",
-        text: `${words.active} paused · ${standing.yours ? standing.why : "waiting for the person who started it"}`,
+        text:
+          standing.says?.line ??
+          `${words.active} paused · ${standing.yours ? standing.why : "waiting for the person who started it"}`,
       };
     case "failed": {
       if (refusedOver(standing.failure, nowMs)) return undefined;
@@ -1400,13 +1406,15 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
     case "needs":
       return undefined;
     case "going":
-      return { kind: "handing-over", text: "Handing over…" };
+      return { kind: "handing-over", text: handOver.line ?? "Handing over…" };
     case "waiting":
       return {
         kind: "handing-over",
-        text: handOver.yours
-          ? `Handing over stopped: ${handOver.why}`
-          : "Handing over stopped: waiting for an organization owner or admin",
+        text:
+          handOver.says?.line ??
+          (handOver.yours
+            ? `Handing over stopped: ${handOver.why}`
+            : "Handing over stopped: waiting for an organization owner or admin"),
       };
     case "failed":
       return {

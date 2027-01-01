@@ -85,8 +85,6 @@ export interface MatePartsInput {
    * a pool stands, a holder keeps the code and runs nothing, so its routes open nothing.
    */
   readonly standIns?: ReadonlyArray<string> | undefined;
-  /** The Mate tier on `main` (`servicePairs`). */
-  readonly tier?: string | undefined;
   /** zcp's leases in the newest envelope read; absent while none is read. */
   readonly leases?: ReadonlyArray<MatePartLease> | undefined;
 }
@@ -164,7 +162,6 @@ export function mateParts(input: MatePartsInput): MateParts {
   const held = new Set(services.map((service) => service.hostname));
   const { pairs } = servicePairs({
     services,
-    tier: input.tier,
     poolPairs: input.poolPairs,
     pools: [...pools],
   });

@@ -46,7 +46,7 @@ import {
 import { deployStand } from "./hq/deployEnd.ts";
 import { deployFollowText } from "./hq/deployAnswer.ts";
 import { notBuildableWords } from "./hq/refusals.ts";
-import { recipeTierRepositories, recipeTierServices, recipeTierSetups } from "./recipeTier.ts";
+import { readTierFacts, type RecipeTierRead } from "@t3tools/shared/hqRecipe";
 import { gitDeliveryOf, type GitDelivery, type GitDeliveryFacts } from "./gitDelivery.ts";
 
 /** One runtime service of one Zerops project, as an environment's row needs it. */
@@ -249,59 +249,51 @@ export interface CanonicalGroupStops {
 
 /** What an application's recipe on `main` offers: the tiers a person can add, and where code lives. */
 export interface AppRecipe {
+  readonly head?: string | undefined;
   readonly tiers: ReadonlyArray<GroupEnvironmentTier>;
-  /**
-   * The repository each runtime builds from, by hostname, from the tiers' `buildFromGit` — never
-   * the hostname: `appdev` builds `app`. A later tier names a hostname's repository over an earlier.
-   */
-  readonly repositories: ReadonlyMap<string, string>;
+  readonly stageRepositories: ReadonlyMap<string, string>;
   /** The production tier's alone: what a release lists, each at its repository's `main` (C01). */
   readonly productionRepositories: ReadonlyMap<string, string>;
-  /**
-   * The setup each of those production runtimes builds with, by hostname: its `zeropsSetup`, else
-   * its hostname (Zerops' import reference: `zeropsSetup` defaults to the service hostname).
-   */
   readonly productionSetups: ReadonlyMap<string, string>;
   /** The services each tier on `main` declares, by hostname, in its order. */
   readonly declared: ReadonlyMap<GroupEnvironmentTier, ReadonlyArray<string>>;
 }
 
-/** `appdev` from `https://hq…/git/app-1/appdev.git`. */
-function repositoryName(cloneUrl: string): string | undefined {
-  const last = cloneUrl.replace(/\/+$/u, "").split("/").at(-1);
-  if (last === undefined || last.length === 0) return undefined;
-  return last.endsWith(".git") ? last.slice(0, -".git".length) : last;
-}
-
-/** The recipe's stage and production tiers as `main` holds them; `null` where it holds none. */
 export function appRecipeOf(files: {
-  readonly stage: string | null;
-  readonly production: string | null;
-}): AppRecipe {
+  readonly stage?: RecipeTierRead;
+  readonly production?: RecipeTierRead;
+}): AppRecipe | undefined {
+  let head: string | undefined;
   const tiers: Array<GroupEnvironmentTier> = [];
-  const repositories = new Map<string, string>();
+  const stageRepositories = new Map<string, string>();
   const productionRepositories = new Map<string, string>();
   const productionSetups = new Map<string, string>();
   const declared = new Map<GroupEnvironmentTier, ReadonlyArray<string>>();
   for (const tier of ["stage", "production"] as const) {
     const file = files[tier];
-    if (file === null) continue;
+    if (file === undefined) return undefined;
+    if (file.state === "absent") continue;
+    if (head !== undefined && head !== file.mainHead) return undefined;
+    head = file.mainHead;
+    const facts = readTierFacts(file.tierFacts);
+    if (facts === undefined) return undefined;
+    if (facts.services.length === 0) continue;
     tiers.push(tier);
     declared.set(
       tier,
-      (recipeTierServices(file) ?? []).map((service) => service.hostname),
+      facts.services.map(({ hostname }) => hostname),
     );
-    const setups = recipeTierSetups(file);
-    for (const [hostname, cloneUrl] of recipeTierRepositories(file)) {
-      const name = repositoryName(cloneUrl);
-      if (name === undefined) continue;
-      repositories.set(hostname, name);
-      if (tier !== "production") continue;
-      productionRepositories.set(hostname, name);
-      productionSetups.set(hostname, setups.get(hostname) ?? hostname);
+    for (const service of facts.services) {
+      if (service.role !== "app") continue;
+      if (tier === "stage") {
+        stageRepositories.set(service.hostname, service.repo);
+        continue;
+      }
+      productionRepositories.set(service.hostname, service.repo);
+      productionSetups.set(service.hostname, service.setup);
     }
   }
-  return { tiers, repositories, productionRepositories, productionSetups, declared };
+  return { head, tiers, stageRepositories, productionRepositories, productionSetups, declared };
 }
 
 /**
@@ -325,10 +317,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
   readonly versions: ReadonlyMap<string, string>;
   /** The id of the version each service runs, by service id. */
   readonly activeVersions?: ReadonlyMap<string, string | null> | undefined;
-  /** The repository each service is built from, by hostname (the tier's `buildFromGit`). */
-  readonly repositories?: ReadonlyMap<string, string> | undefined;
-  /** The services each tier declares (`AppRecipe.declared`); none while the recipe is unread. */
-  readonly declared?: AppRecipe["declared"] | undefined;
+  readonly recipe?: AppRecipe | undefined;
   /** Whether HQ restarts the project's services after a value was saved (`service_restarts`). */
   readonly restarting?: ((projectId: ProjectId) => boolean) | undefined;
 }): ReadonlyArray<CanonicalGroupEnvironmentRowInput> {
@@ -359,8 +348,11 @@ export function canonicalEnvironmentRowInputsOf(input: {
           environment.target.kind === "zerops" &&
           service.projectId === environment.target.projectId,
       );
+      const { recipe } = input;
+      const repositories =
+        environment.tier === "stage" ? recipe?.stageRepositories : recipe?.productionRepositories;
       const state = (hostname: string, serviceId?: string): EnvironmentServiceState => {
-        const repository = input.repositories?.get(hostname);
+        const repository = repositories?.get(hostname);
         const appVersionName = serviceId === undefined ? undefined : input.versions.get(serviceId);
         const activeVersionId =
           serviceId === undefined ? undefined : input.activeVersions?.get(serviceId);
@@ -380,7 +372,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
       const unlisted = [...deploys.keys()].filter(
         (hostname) => !listed.some((service) => service.hostname === hostname),
       );
-      const recipeServices = input.declared?.get(environment.tier);
+      const recipeServices = recipe?.declared.get(environment.tier);
       const named = new Set(environment.release?.jobs ?? []);
       const releaseJobs = environment.jobs.filter((job) => named.has(job.id));
       const releaseCreations =
@@ -508,8 +500,7 @@ export function canonicalGroupStopsOf(input: {
         : [],
       versions: hasZerops ? input.versions : new Map(),
       activeVersions: hasZerops ? input.activeVersions : undefined,
-      repositories: recipe?.repositories,
-      declared: recipe?.declared,
+      recipe,
       restarting: input.restarting,
     }),
   };

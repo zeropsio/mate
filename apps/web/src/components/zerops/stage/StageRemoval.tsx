@@ -6,15 +6,14 @@
  * same row and dialog: the dialog says that Mate goes with it, and its press deletes that Mate,
  * since HQ removes such a Stage only with its Mate (`mate_inside`).
  */
-import { mateGoing } from "@t3tools/client-runtime/data";
+import { mateGoing, pressWhy } from "@t3tools/client-runtime/data";
 import { useState } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { useOwnMateDelete } from "~/components/zerops/mateActions/useMateActions";
+import { RemovalRow } from "~/components/zerops/place/RemovalRow";
 import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
 import { stageRemovalSaid } from "~/zerops/stage.logic";
-import { PageRow } from "~/components/settingsNext/pageRows";
 import { useDeletionWaitsOnName } from "~/zerops/useZeropsMateOwners";
 import { useStageRemoval, type StageRemovalFacts } from "~/zerops/useStageRemoval";
 
@@ -51,7 +50,8 @@ export function StageRemoval({
           going: removal.going || mateGoing(ownMate.deletion),
           sending: ownMate.pending,
           refused: ownMate.refused,
-          remove: ownMate.remove ?? removal.remove,
+          press: ownMate.press,
+          remove: ownMate.remove,
         };
   return (
     <StageRemovalView
@@ -73,7 +73,7 @@ export function StageRemovalView({
   going,
   sending,
   refused,
-  held,
+  press,
   failed,
   remove,
   asking,
@@ -88,7 +88,7 @@ export function StageRemovalView({
   const said = stageRemovalSaid(stage);
   return (
     <div data-stage-removal="">
-      <PageRow
+      <RemovalRow
         below={
           failed === undefined ? undefined : (
             <Text render={<p />} role="alert" variant="error">
@@ -96,27 +96,23 @@ export function StageRemovalView({
             </Text>
           )
         }
-        end={
-          <span className="-me-2.5 flex">
-            <Button disabled={going} onClick={onAsk} size="sm" variant="destructive-ghost">
-              Remove…
-            </Button>
-          </span>
-        }
-        line={going ? said.going : said.line}
+        line={said.line}
+        onAsk={onAsk}
+        press={press}
+        stands={going ? said.going : undefined}
         title={`Remove ${said.name}`}
       />
       <ZeropsDeleteDialog
         asksName={stage.movedAway !== true}
         error={refused ?? null}
-        held={held}
+        held={pressWhy(press)}
         name={said.name}
         onCancel={onCancel}
         onConfirm={remove}
         onOpenChange={(open) => {
           if (!open) onCancel();
         }}
-        open={asking && !going}
+        open={asking && !going && press.kind !== "absent"}
         pending={sending}
         subject="Stage"
         words={said.words}

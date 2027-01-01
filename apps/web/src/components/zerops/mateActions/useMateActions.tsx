@@ -61,7 +61,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldOf } from "@t3tools/client-runtime/zerops/hq";
-import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
+import { matePress, mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -95,9 +95,9 @@ import { mateDeletionLine } from "../SidebarMateRow.logic";
 import {
   deletionOffer,
   deletionProjectOf,
-  deletionStart,
-  deletionReview,
-  everythingStays,
+  keptWithoutMate,
+  mateDeletionStart,
+  type DeletionBecomes,
   type DeletionProject,
 } from "../deletion.logic";
 import {
@@ -156,9 +156,16 @@ import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
 import { mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
 import { noticeDoor } from "~/lib/notices";
-import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
+import {
+  pressOn,
+  pressWhy,
+  hqWritesAway,
+  UNREAD_PRESS,
+  type ProjectPress,
+} from "@t3tools/client-runtime/data";
 
-const NOT_HELD = Atom.make<string | null>(null);
+const UNANSWERED = Atom.make<ProjectPress>(UNREAD_PRESS);
+const NOT_AWAY = Atom.make<string | null>(null);
 
 /** Which Mate a dialog is about, and which dialog it is. */
 type MateDialog =
@@ -311,7 +318,7 @@ const NO_MENU: MateMenuActions = { setupOnly: false, entries: [] };
 /** One message for a project retained by a Mate deletion. */
 export function tellKept(
   project: DeletionProject,
-  where: ReturnType<typeof deletionReview>["becomes"],
+  where: DeletionBecomes,
   openGit: (appId: string) => void,
 ) {
   if (where.place === "gone") return;
@@ -403,18 +410,41 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   );
   const deleteAppId =
     dialog?.kind === "delete" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
-  // HQ refuses a Mate's rename `operation_in_flight` while its application holds another change (a
-  // Stage or Production being added or removed): the dialog says which before anything is typed.
-  const renameAppId =
-    dialog?.kind === "rename" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
-  const renameHeld =
-    useProjection(
-      changeHeld,
-      activeOrganization === null || activeOrganization === undefined || renameAppId === undefined
-        ? null
-        : { orgId: activeOrganization.id, appId: renameAppId, press: { act: "rename-mate" } },
-      NOT_HELD,
-    ) ?? undefined;
+  const dialogAct =
+    dialog?.kind === "rename"
+      ? "mate_rename"
+      : dialog?.kind === "stop"
+        ? "mate_stop"
+        : dialog?.kind === "restart"
+          ? "mate_restart"
+          : dialog?.kind === "assign"
+            ? "mate_handover"
+            : dialog?.kind === "delete"
+              ? "mate_deletion"
+              : dialog?.kind === "move"
+                ? "project_move"
+                : undefined;
+  const dialogAnswer = useProjection(
+    pressOn,
+    !activeOrganization || !dialog || !dialogAct
+      ? null
+      : {
+          orgId: activeOrganization.id,
+          projectId: dialog.candidate.project.id,
+          act: dialogAct,
+          ...(dialogAct === "mate_restart" ? { serviceId: dialog.candidate.service?.id } : {}),
+        },
+    UNANSWERED,
+  );
+  const dialogHeld = pressWhy(dialogAnswer);
+  const detach = useProjection(
+    pressOn,
+    !activeOrganization || dialog?.kind !== "move"
+      ? null
+      : { orgId: activeOrganization.id, projectId: dialog.candidate.project.id, act: "detach" },
+    UNANSWERED,
+  );
+  const mayDetach = detach.kind === "offered";
   const deleteEnvironments = useProjection(
     appEnvironments,
     activeOrganization === null || deleteAppId === undefined
@@ -511,20 +541,15 @@ export function useMateActions(input?: MateActionsInput): MateActions {
    * leaving (`detach`): each application listed, a new one, or none.
    */
   const moveChoicesFor = useCallback(
-    (
-      candidate: ZeropsCandidatePresentation,
-      moveTo: HqMoveTo,
-      refused?: import("@t3tools/shared/hqOffers").HqMoveRefusals,
-    ) => {
-      const offers = mateOffersOf(candidate.project.id);
+    (moveTo: HqMoveTo, refused?: import("@t3tools/shared/hqOffers").HqMoveRefusals) => {
       return moveChoices({
         moveTo,
         refused,
-        detach: offers?.held === true && offers.detach.kind === "allowed",
+        detach: mayDetach,
         apps: groupTree.groups.map(({ group }) => ({ id: group.groupId, name: group.name })),
       });
     },
-    [groupTree.groups, mateOffersOf],
+    [groupTree.groups, mayDetach],
   );
   const askMoveOffers = useAccountDataOptional()?.moveOffers;
   const askMove = useCallback(
@@ -901,7 +926,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   );
 
   const notifyKept = useCallback(
-    (project: DeletionProject, where: ReturnType<typeof deletionReview>["becomes"]) =>
+    (project: DeletionProject, where: DeletionBecomes) =>
       tellKept(project, where, (appId) => void router.navigate({ to: "/git", search: { appId } })),
     [router],
   );
@@ -936,7 +961,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       const orgId = activeOrganization.id;
       const { offer, project } = deletionOfferFor(candidate);
       // Its id is the press's (`press`): the same deletion after a lost answer asks about it again.
-      const start = deletionStart({ orgId, id: "", offer });
+      const start = mateDeletionStart(offer, orgId, "");
       if (start === undefined) {
         if (project !== undefined) {
           replyToDialog(null);
@@ -971,15 +996,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             if (!isCurrent()) return;
             setPress(UNPRESSED);
             replyToDialog(null);
-            if (start.kind === "start-mate-deletion") {
-              leaveDeleted(candidate);
-              if (start.keptGit === "keep" && project !== undefined)
-                notifyKept(
-                  project,
-                  deletionReview({ project, holdings: undefined, choice: everythingStays(project) })
-                    .becomes,
-                );
-            }
+            leaveDeleted(candidate);
+            if (start.keptGit === "keep" && project !== undefined)
+              notifyKept(project, keptWithoutMate(project));
           },
           (cause: unknown) => {
             if (!isCurrent()) return;
@@ -1293,6 +1312,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "restart" ? (
         <RestartMateConfirmation
+          held={dialogHeld}
           projectId={dialog.candidate.project.id}
           name={rowName(mateRows, dialog.candidate.project.id)}
           pending={press.pending}
@@ -1305,6 +1325,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "stop" ? (
         <StopMateConfirmation
+          held={dialogHeld}
           projectId={dialog.candidate.project.id}
           name={rowName(mateRows, dialog.candidate.project.id)}
           pending={press.pending}
@@ -1331,9 +1352,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           submitLabel="Rename"
           title={`Rename ${rowName(mateRows, dialog.candidate.project.id)}`}
           holds={() =>
-            renameHeld === undefined ? undefined : (
+            dialogHeld === undefined ? undefined : (
               <span data-zerops-surface="rename-held" role="status">
-                {renameHeld}
+                {dialogHeld}
               </span>
             )
           }
@@ -1380,6 +1401,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "assign" ? (
         <ZeropsAssignMateDialog
+          held={dialogHeld}
           error={press.error}
           key={`assign:${dialog.candidate.key}`}
           candidates={handOverCandidates(members.members, {
@@ -1421,6 +1443,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "move" && movingCandidate !== undefined ? (
         <ZeropsMoveToGroupDialog
+          held={dialogHeld}
+          detachHeld={pressWhy(detach)}
           projectId={movingCandidate.project.id}
           offers={hasMate(movingCandidate) ? (dialog.services ?? {}) : undefined}
           currentGroupId={movingAppId}
@@ -1428,7 +1452,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           choices={
             dialog.moveTo === undefined
               ? { apps: [], newApp: [], none: false }
-              : moveChoicesFor(movingCandidate, dialog.moveTo, dialog.refused)
+              : moveChoicesFor(dialog.moveTo, dialog.refused)
           }
           reading={
             dialog.reading === true ||
@@ -1458,6 +1482,16 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       {dialog?.kind === "delete" ? (
         <ZeropsDeleteDialog
           error={press.error}
+          held={
+            dialog.birth
+              ? births.some(
+                  (birth) =>
+                    birth.projectId === dialog.candidate.project.id && birth.deletes === "project",
+                )
+                ? undefined
+                : UNREAD_PRESS.why
+              : dialogHeld
+          }
           subject="Mate"
           failed={failedDeletion}
           key={`delete:${dialog.candidate.key}`}
@@ -1582,14 +1616,14 @@ function definitiveRefusal(fault: unknown): boolean {
 /**
  * The own Mate of a project's Stage, for the Stage's Remove: HQ removes that Stage only with its
  * Mate (`mate_inside`), so the Stage's own delete dialog names the Mate and its press deletes it.
- * Its name as the menu names it, its deletion, the press (`undefined` where this person may not
- * delete it) and where that press stands. `undefined` where the project holds no Mate.
+ * Its name as the menu names it, its deletion, the one answer about the press and where that press stands. `undefined` where the project holds no Mate.
  */
 export function useOwnMateDelete(projectId: string):
   | {
       readonly name: string;
       readonly deletion: MateDeletion;
-      readonly remove: (() => void) | undefined;
+      readonly press: ProjectPress;
+      readonly remove: () => void;
       readonly pending: boolean;
       readonly refused: string | undefined;
     }
@@ -1599,18 +1633,20 @@ export function useOwnMateDelete(projectId: string):
   const actions = useMateActions({ page: projectId });
   const { activeOrganization } = useZeropsSession();
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
+  const away = useProjection(hqWritesAway, activeOrganization?.id ?? null, NOT_AWAY);
   // A Stage's project is a held Zerops project too: only HQ's Mate record makes it a Mate.
   if (candidate === undefined || mateRows[projectId]?.mate !== true) return undefined;
-  const press = matePageOffers(actions.actionsFor(candidate).entries).delete;
+  const entry = matePageOffers(actions.actionsFor(candidate).entries).delete;
   return {
     name: rowName(mateRows, candidate.project.id),
     deletion: mateDeletionOfProject(candidate.project),
-    remove:
-      press === undefined || press.disabled === true
-        ? undefined
-        : () => {
-            actions.deleteMate(candidate);
-          },
+    press:
+      entry === undefined
+        ? { kind: "absent", why: "" }
+        : matePress(candidate, away === null ? undefined : { why: away }, "mate_deletion"),
+    remove: () => {
+      if (entry !== undefined && entry.disabled !== true) actions.deleteMate(candidate);
+    },
     pending: actions.deletePress.pending,
     refused: actions.deletePress.error ?? undefined,
   };

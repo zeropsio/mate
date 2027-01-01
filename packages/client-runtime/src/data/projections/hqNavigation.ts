@@ -9,8 +9,11 @@
  * @module data/projections/hqNavigation
  */
 import { mateDetailOwner, mateInventoryRead, mateRunsRead } from "../families/hqMateDetail.ts";
-import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
-import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import { mayWithin, projectPress } from "../../zerops/hq/projectPress.ts";
+import { currentScope, organizationMay } from "./projectPress.ts";
+import { hqStructuresScope, hqAppDeploysScope } from "../families/hqNavigation.ts";
+import { type HqOffers } from "@t3tools/shared/hqOffers";
+import type { HqMateWork, HqNavigationEnvironment, HqProjectMay } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,
   applicationOffersBeforeProjects,
@@ -179,11 +182,14 @@ function mateOf(
   read: ProjectionReads,
   projectId: string,
   mate: NonNullable<PlacementValue["mate"]>,
+  current: boolean,
+  orgMay: HqProjectMay | undefined,
 ): HqMate {
   const { work, open } = mate;
   const parts = mateRunsRead(read, projectId);
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
+    ...(current && mate.may ? { may: mayWithin(mate.may, orgMay) ?? [] } : {}),
     madeBy: mate.madeBy,
     standupRequestedBy: mate.standupRequestedBy,
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
@@ -210,6 +216,7 @@ function mateOf(
  */
 function environmentsOfApp(
   environments: EnvironmentsWithJobs["environments"],
+  navigation: ReturnType<typeof knownAppDeploys>,
   offers: (projectId: string, tier: "stage" | "production") => HqOffers | undefined,
 ): Pick<HqStructure["apps"][number], "environments"> {
   if (environments === undefined) return {};
@@ -222,7 +229,13 @@ function environmentsOfApp(
           environment.target.kind === "zerops"
             ? offers(environment.target.projectId, environment.tier)
             : undefined;
-        return can === undefined ? environment : { ...environment, can };
+        const source = navigation?.environments?.find((entry) => entry.id === environment.id);
+        const { may: _may, ...row } = environment;
+        return {
+          ...row,
+          ...(can ? { can } : {}),
+          ...(source && "may" in source && source.may ? { may: source.may } : {}),
+        };
       }),
   };
 }
@@ -251,7 +264,7 @@ export const shownProjectName = (name: string | undefined): string => name ?? "U
 
 /** Whether HQ offers the reader Set up Mate on this project. */
 const offersSetUp = (placement: PlacementValue) =>
-  placement.offers?.includes(HQ_OFFER_SET_UP_MATE) === true;
+  projectPress(placement, "set_up_mate").kind === "offered";
 
 /** The projects HQ places in an application, each with its placement and its kind there. */
 export function applicationPlacements(
@@ -314,6 +327,10 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
     read.members(hqAppsScope(orgId)).ids.length === 0
   )
     return null;
+  const structureLive = currentScope(read, hqStructuresScope(orgId));
+  const projectsLive = currentScope(read, placementsScope(orgId));
+  const deploysLive = currentScope(read, hqAppDeploysScope(orgId));
+  const orgMay = organizationMay(read, orgId);
   const placements = new Map(
     listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value]),
   );
@@ -332,6 +349,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   // The organization's verbs from the person's Zerops membership alone (`organizationOfferStates`).
   const organization = read.derived(organizationOfferStates, orgId);
   return {
+    ...(orgMay === undefined ? {} : { may: orgMay }),
     ...(organization.kind === "known" ? { can: organization.can } : {}),
     // Placeable: in the person's own live Zerops list, with no row in HQ's read structure.
     ...(facts === undefined || read.coverage(placementsScope(orgId)) !== "complete"
@@ -357,12 +375,14 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
       const appFacts: ApplicationFacts = applicationFacts(deploys, structure, projects, releases);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
+        projectsLive &&
         projects.some((row) => offersSetUp(row.placement)) &&
         !projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement));
       const can = applicationCan(facts, known, appFacts);
       return {
         id,
         name: app.name ?? "Unknown",
+        ...(structureLive && structure.may ? { may: mayWithin(structure.may, orgMay) ?? [] } : {}),
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
         ...offered(can),
         ...(can !== undefined || ownFacts === undefined
@@ -403,18 +423,25 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           : { hiddenEnvironments: structure.hiddenEnvironments }),
         ...(structure.places === undefined ? {} : { places: structure.places }),
         // A production's deploy reads who merges: decided once the structure is read.
-        ...environmentsOfApp(environmentsWithJobs(read, id)?.environments, (projectId, tier) =>
-          decided(
-            known === undefined ? undefined : facts,
-            [projectId, ...appFacts.projectIds],
-            (live) => environmentOffers(live, { projectId, tier }, appFacts),
-          ),
+        ...environmentsOfApp(
+          environmentsWithJobs(read, id)?.environments,
+          deploysLive ? deploys : undefined,
+          (projectId, tier) =>
+            decided(
+              known === undefined ? undefined : facts,
+              [projectId, ...appFacts.projectIds],
+              (live) => environmentOffers(live, { projectId, tier }, appFacts),
+            ),
         ),
         projects: projects.map(({ projectId, placement, kind }) => ({
           projectId,
           name: placementName(read, projectId, placement.name),
           kind,
-          mate: placement.mate == null ? placement.mate : mateOf(read, projectId, placement.mate),
+          mate:
+            placement.mate == null
+              ? placement.mate
+              : mateOf(read, projectId, placement.mate, projectsLive, orgMay),
+          ...(projectsLive && placement.may ? { may: placement.may } : {}),
           ...(placement.operation === undefined ? {} : { operation: placement.operation }),
           ...(placement.offers === undefined ? {} : { offers: placement.offers }),
           ...offered(placementCan(projectId, kind, appFacts)),
@@ -428,7 +455,8 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
             {
               projectId,
               name: placementName(read, projectId, placement.name),
-              mate: mateOf(read, projectId, placement.mate),
+              mate: mateOf(read, projectId, placement.mate, projectsLive, orgMay),
+              ...(projectsLive && placement.may ? { may: placement.may } : {}),
               ...(placement.operation === undefined ? {} : { operation: placement.operation }),
               ...(placement.offers === undefined ? {} : { offers: placement.offers }),
               ...offered(placementCan(projectId, placement.kind ?? "mate", ungroupedApp)),

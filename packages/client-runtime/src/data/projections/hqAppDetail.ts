@@ -9,7 +9,12 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import type { HqChange, HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { RecipeTier, RecipeTierRead, RecipeTierUnread } from "@t3tools/shared/hqRecipe";
+import {
+  readTierFacts,
+  type RecipeTier,
+  type RecipeTierRead,
+  type RecipeTierUnread,
+} from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { isActiveChange, type HqGitAdoption } from "@t3tools/shared/hqChanges";
@@ -22,7 +27,7 @@ import type { StreamFault } from "../streamMachine.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { changeWithoutGone } from "./stageGone.ts";
 import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
-import { recipeTierServices } from "../../zerops/recipeTier.ts";
+import { linkKeys } from "../model.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -61,6 +66,7 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releaseSummary?: HqReleaseSummary | undefined;
   /** Each tier HQ read; a tier it did not read is absent from here, never "no recipe". */
   readonly recipes: HqAppRecipes;
+  readonly recipesLive: boolean;
   /** Why HQ has no answer for a tier missing from `recipes`, where it said. */
   readonly recipesUnread?: { readonly [T in RecipeTier]?: RecipeTierUnread };
   /** Where the application's read stands: not asked for, its first catchup under way, or read. */
@@ -143,6 +149,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     const scope = hqAppDetailScope(key.orgId, key.appId);
     const { complete, ...freshness } = scopeFreshness(read, scope);
     const stream = read.stream(scope);
+    const current = stream.phase === "live" && read.stream(linkKeys.hq(key.orgId)).phase === "live";
     const records = recordsOf(read, key);
     const recipes: { [T in RecipeTier]?: RecipeTierRead } = {};
     const recipesUnread: { [T in RecipeTier]?: RecipeTierUnread } = {};
@@ -189,6 +196,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       releaseOutside: releaseOutsideOf(records.get("releaseOutside")),
       releaseSummary: releaseSummaryOf(records.get("releaseSummary")),
       recipes,
+      recipesLive: current,
       recipesUnread,
       read: complete
         ? "read"
@@ -212,7 +220,7 @@ export const mainHeadsOf = (detail: Pick<HqAppDetailRead, "repos">): ReadonlyMap
   );
 
 /**
- * The services the Mate tier on `main` declares, by hostname (`recipeTierServices`): which of a
+ * The services the Mate tier on `main` declares, by hostname: which of a
  * Mate's stages are main's previews (`mainPreviewRuns`). None while HQ has not said that tier, or
  * says main has none, which tells nothing of a Mate's parts.
  */
@@ -220,7 +228,7 @@ export const mateTierHosts = (
   detail: Pick<HqAppDetailRead, "recipes">,
 ): ReadonlySet<string> | undefined => {
   const tier = detail.recipes.mate;
-  const services = tier?.state === "present" ? recipeTierServices(tier.importYaml) : undefined;
+  const services = tier?.state === "present" ? readTierFacts(tier.tierFacts)?.services : undefined;
   return services === undefined ? undefined : new Set(services.map(({ hostname }) => hostname));
 };
 

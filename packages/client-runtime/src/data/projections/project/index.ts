@@ -34,8 +34,6 @@ import { pressProgress, type PressProgress } from "./pressProgress.ts";
 import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import {
-  changeHeldRead,
-  type ChangeHeldPress,
   stagesBeingCreatedOf,
   type StageBeingCreated,
   stagesBeingRemovedOf,
@@ -308,10 +306,6 @@ export const stagesBeingRemoved: Projection<
 };
 
 /**
- * What a destructive or app-wide press says while another change holds it, before anything is
- * typed (`changeHeldRead`); `null` where nothing holds it.
- */
-/**
  * Each Stage being created that no Stage row carries yet, by application id
  * (`stagesBeingCreatedOf`): its own new line on its project's card.
  */
@@ -322,17 +316,6 @@ export const stagesBeingCreated: Projection<
   name: "stagesBeingCreated",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => stagesBeingCreatedOf(read, orgId),
-  equals: sameValue,
-};
-
-export const changeHeld: Projection<
-  { readonly orgId: string; readonly appId: string; readonly press: ChangeHeldPress },
-  string | null
-> = {
-  name: "changeHeld",
-  keyOf: ({ orgId, appId, press }) =>
-    `${orgId}/${appId}/${press.act}/${"environmentId" in press ? press.environmentId : ""}`,
-  derive: (read, key) => changeHeldRead(read, key) ?? null,
   equals: sameValue,
 };
 

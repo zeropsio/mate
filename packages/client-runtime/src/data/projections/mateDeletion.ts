@@ -39,6 +39,7 @@ export type MateDeletion =
       readonly operationKind: typeof MATE_DELETION | typeof APP_DELETION;
       readonly continueBy: string;
       readonly yours: boolean;
+      readonly says?: HqOperation["says"];
       readonly endable?: true;
     })
   /**

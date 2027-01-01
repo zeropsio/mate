@@ -22,10 +22,11 @@ import { gitDeliveryOf, type GitDelivery } from "@t3tools/client-runtime/zerops"
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { ZeropsDeleteDialog } from "./ZeropsDeleteDialog";
-import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
-import { productionRemovalSaid } from "~/zerops/productionRemoval.logic";
 import { PageRow } from "~/components/settingsNext/pageRows";
+import { RemovalRow } from "./place/RemovalRow";
+import { ZeropsDeleteDialog } from "./ZeropsDeleteDialog";
+import { pressOn, pressWhy, UNREAD_PRESS, type ProjectPress } from "@t3tools/client-runtime/data";
+import { productionRemovalSaid } from "~/zerops/productionRemoval.logic";
 
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
@@ -216,7 +217,9 @@ function GitProductionRemoval({
 }
 
 const NO_PROJECT = Atom.make(null);
-const NOT_HELD = Atom.make<string | null>(null);
+/** A removal that failed for good: its row says why, with nothing to press. */
+const NOT_AGAIN: ProjectPress = { kind: "absent", why: "" };
+const UNANSWERED = Atom.make<ProjectPress>(UNREAD_PRESS);
 
 /** Whom a stopped removal waits for, by the member list's name of them; mounted only for one. */
 function RemovalWaitingWords({
@@ -233,8 +236,7 @@ function RemovalWaitingWords({
 /**
  * Production's Remove on its settings page, as a Stage's stands on its: one row that says what
  * goes, its red *Remove…* that opens the app's delete dialog with the
- * project's name typed and its one press, held while another change holds the application
- * (`changeHeldBy`). One start at HQ
+ * project's name typed and its one press, with HQ's reason for a hold. One start at HQ
  * (`start-production-removal`) on the person's access token carries the fate they reviewed
  * (`deleteProjectOnRemoval`: its project goes too). HQ retires its deploy token and lets go of
  * it — deleting its project for that fate — as its operation, which the row shows on every device
@@ -286,18 +288,13 @@ function ZeropsProductionRemoval({
   // One id per start this row makes, sent again with the same body (HQ answers it again) until HQ
   // shows the removal failed: that ended whatever start it took, so Remove after it starts anew.
   const starts = useRef(new Map<string, string>());
-  const can = useGitEnvironmentOffers(appId, environment.id);
-  const allowed = hqOffer(can, "remove_production").kind === "allowed";
-  // HQ holds the whole application for one Stage or Production change: the dialog says the one
-  // that runs before anything is typed, and holds its press until it ends.
-  const held =
-    useProjection(
-      changeHeld,
-      orgId === null
-        ? null
-        : { orgId, appId, press: { act: "remove-production", environmentId: environment.id } },
-      NOT_HELD,
-    ) ?? undefined;
+  const answer = useProjection(
+    pressOn,
+    orgId === null
+      ? null
+      : { orgId, appId, act: "production_removal", environmentId: environment.id },
+    UNANSWERED,
+  );
   if (operations === null || orgId === null || target.kind !== "zerops") return null;
   const removal = hqOperationOf(environment.operation, "production_removal");
   const details = removal.kind === "failed" ? operationFailureDetails(removal.failure) : null;
@@ -323,14 +320,15 @@ function ZeropsProductionRemoval({
   };
   const going = removal.kind === "going";
   const waiting = removal.kind === "waiting";
-  const offered =
-    !going && !waiting && allowed && (removal.kind !== "failed" || removal.again === true);
-  if (!going && !waiting && !allowed) return null;
+  // After a failure HQ says itself whether it can be started again.
+  const press: ProjectPress =
+    removal.kind === "failed" && removal.again !== true ? NOT_AGAIN : answer;
   const end = removal.kind === "waiting" ? endOperationIntent(removal, orgId, appId) : undefined;
   const attempt = removalKey(target.projectId, deleteProject);
   const remove = async () => {
-    const held = starts.current.get(attempt);
-    const id = held && (removal.kind !== "failed" || removal.id !== held) ? held : randomUUID();
+    if (press.kind !== "offered" || busy) return;
+    const kept = starts.current.get(attempt);
+    const id = kept && (removal.kind !== "failed" || removal.id !== kept) ? kept : randomUUID();
     starts.current.set(attempt, id);
     const started = await submit({
       kind: "start-production-removal",
@@ -389,32 +387,20 @@ function ZeropsProductionRemoval({
         going ? "production-removal-going" : waiting ? "production-removal-waiting" : undefined
       }
     >
-      <PageRow
+      <RemovalRow
         below={belowShown ? <div className="grid min-w-0 gap-2">{below}</div> : undefined}
-        end={
-          offered ? (
-            <span className="-me-2.5 flex">
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setAsking(true);
-                }}
-                size="sm"
-                variant="destructive-ghost"
-              >
-                Remove…
-              </Button>
-            </span>
-          ) : undefined
-        }
-        line={
+        busy={busy}
+        line={said.line}
+        onAsk={() => {
+          setAsking(true);
+        }}
+        press={press}
+        stands={
           going ? (
             said.going
           ) : removal.kind === "waiting" ? (
             <RemovalWaitingWords orgId={orgId} userId={removal.continueBy} />
-          ) : (
-            said.line
-          )
+          ) : undefined
         }
         title="Remove Production"
       />
@@ -430,9 +416,9 @@ function ZeropsProductionRemoval({
         onOpenChange={(open) => {
           if (!open) setAsking(false);
         }}
-        open={asking && offered}
+        open={asking && !going && !waiting && press.kind !== "absent"}
         pending={busy}
-        held={held}
+        held={pressWhy(press)}
         asksName={!movedAway}
         subject="Production"
         words={said.words}

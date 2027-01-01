@@ -11,7 +11,7 @@ const birthOf = (kind: "mate" | "devstage", draft = NEW_STAGE_DRAFT) =>
     choice: {
       withAgent: true,
       recipe: { kind: "none" },
-      stage: stageStartOf({ ...draft, name: "Client demo" }),
+      stage: stageStartOf({ ...draft, name: "Client demo" }, "main")!,
     },
     projectName: "Almanac - Client demo",
     displayName: "Client demo",

@@ -10,7 +10,8 @@
  *
  * @module hq/placement
  */
-import { HQ_OFFER_SET_UP_MATE, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
+import { projectPress } from "./projectPress.ts";
+import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 import { type ZeropsMateFace, readMateFace } from "@t3tools/shared/mateFaces";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -28,6 +29,7 @@ type MatePlacementStructure = Pick<HqStructure, "ungrouped" | "placeable"> & {
 };
 
 export type HqPlacement = {
+  readonly may?: HqStructure["may"];
   /** The Mate's name as HQ records it, including its application prefix where it has one. */
   readonly mateName?: string | undefined;
 } & (
@@ -102,13 +104,14 @@ export function placementsOf(
         mate: project.mate == null ? project.mate : withLogins(project.projectId, project.mate),
         ...(project.mate != null && project.name !== undefined ? { mateName: project.name } : {}),
         ...(project.operation === undefined ? {} : { operation: project.operation }),
-        ...(project.offers?.includes(HQ_OFFER_SET_UP_MATE) === true
+        ...(project.may ? { may: project.may } : {}),
+        ...(projectPress(project, "set_up_mate").kind === "offered"
           ? { setUpOffered: true as const }
           : {}),
       });
     }
   }
-  for (const { projectId, mate, name, operation, offers } of structure.ungrouped) {
+  for (const { projectId, mate, name, operation, may } of structure.ungrouped) {
     placements.set(projectId, {
       appId: null,
       appName: null,
@@ -116,7 +119,10 @@ export function placementsOf(
       mate: withLogins(projectId, mate),
       ...(name === undefined ? {} : { mateName: name }),
       ...(operation === undefined ? {} : { operation }),
-      ...(offers?.includes(HQ_OFFER_SET_UP_MATE) === true ? { setUpOffered: true as const } : {}),
+      ...(may ? { may } : {}),
+      ...(projectPress({ may }, "set_up_mate").kind === "offered"
+        ? { setUpOffered: true as const }
+        : {}),
     });
   }
   return placements;

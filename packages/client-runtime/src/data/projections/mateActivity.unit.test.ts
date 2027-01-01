@@ -737,7 +737,7 @@ it("PJ-STANDS-REFUSED: a message refused over whose login the agent runs on leav
   expect(read("signed-out", "expired-login")).toEqual(all("failed"));
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return othersWork ? "working" : unread ? "done" : "idle"; → return unread ? "done" : "idle";
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return othersWork(threadId, attention, rows) ? "working" : unread ? "done" : "idle"; → return unread ? "done" : "idle";
 it("PJ-STANDS-BESIDE: a Mate whose own conversation is idle, one beside it running and an older one paused is at work, offers no Stop of the idle one, and only the pause that goes on holds its Draft; breaks: wrong jump destination or a false Accept hold", () => {
   const draft = { appId: "app", number: 7 };
   const idle = {

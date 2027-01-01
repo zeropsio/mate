@@ -669,7 +669,7 @@ const NO_STAGE: ReleaseSeatView = {
   kind: "missing",
   onAdd: noop,
   adding: false,
-  blocked: undefined,
+  press: { kind: "offered" },
 };
 /** Stage didn't deploy what goes out: its row's words, and Juno asked to fix it. */
 const FERNWOOD_STAGE_FAILED: ReleaseSeatView = {

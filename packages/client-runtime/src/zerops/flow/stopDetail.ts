@@ -142,7 +142,7 @@ type StopKeyGap = NonNullable<Parameters<typeof stopVerdict>[0]["keyGap"]>;
 
 /**
  * What a stop's verdict says of its deploy key, as HQ records it (main E07): a key that no longer
- * works, to anyone; no key, only to one HQ's rule does not let keep one (`keep_deploy_token`) —
+ * works, to anyone; no key, only to one HQ's rule does not let keep one (`deploy_key`) —
  * one it does is offered the mint itself — and nothing while that is not known.
  */
 export function stopKeyGap(input: {

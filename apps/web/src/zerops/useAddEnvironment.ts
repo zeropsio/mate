@@ -4,7 +4,7 @@
  * door opens its sheet over the page it stands on (`placeSheet.ts`).
  */
 import { useAtomValue } from "@effect/atom-react";
-import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
+import { pressWhy, projectPress, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import {
   listedEnvironmentsOf,
   type ApplicationEnvironmentFacts,
@@ -82,7 +82,23 @@ export function useEnvironmentOffers(): (
   return useCallback(
     (groupId) => {
       const app = navigation.structure?.apps.find((candidate) => candidate.id === groupId);
-      return environmentOffersOf(app?.can ?? app?.canBeforeProjects);
+      const tiers = environmentOffersOf(app?.can ?? app?.canBeforeProjects);
+      if (!app) return null;
+      const adding = projectPress(app, "add_stage");
+      const live = projectPress(app, "put_live");
+      // A held press stays in its place with its reason: only a missing right takes it away.
+      const stage = adding.kind !== "absent";
+      const production = live.kind !== "absent" && tiers?.production === true;
+      const answer = {
+        ...tiers,
+        held: { stage: pressWhy(adding), production: pressWhy(live) },
+        ...(live.kind === "absent" && tiers !== null && tiers.productionRefusal === undefined
+          ? { productionRefusal: { reason: live.why, code: "not_yours" } }
+          : {}),
+      };
+      return tiers?.git
+        ? { ...answer, stage: true, production: true, zerops: { stage, production } }
+        : { ...answer, stage, production };
     },
     [navigation],
   );

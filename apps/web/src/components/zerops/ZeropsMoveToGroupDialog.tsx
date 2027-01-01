@@ -51,6 +51,8 @@ function ZeropsMoveToGroupForm({
   currentRole,
   onCancel,
   onSubmit,
+  held,
+  detachHeld,
   pending = false,
   error = null,
   reading = false,
@@ -69,6 +71,8 @@ function ZeropsMoveToGroupForm({
   /** A Mate gets an empty map when HQ cannot say what the destinations need. */
   readonly offers: HqMoveServices | undefined;
   readonly live: ProjectServices;
+  readonly held?: string | undefined;
+  readonly detachHeld?: string | undefined;
   readonly pending?: boolean | undefined;
   readonly error?: string | null | undefined;
   readonly reading?: boolean | undefined;
@@ -108,7 +112,9 @@ function ZeropsMoveToGroupForm({
     movesNothing(membership, { groupId: currentGroupId, role: currentRole });
   const review =
     membership && !stays ? moveReview(membership, destination, name, offers, live) : undefined;
+  const hold = target === "none" ? detachHeld : held;
   const canSubmit =
+    hold === undefined &&
     !stays &&
     !review?.reading &&
     !pending &&
@@ -273,6 +279,7 @@ function ZeropsMoveToGroupForm({
           <Text render={<p />} variant="description">
             A move can't carry files or credentials over.
           </Text>
+          {hold && <p role="status">{hold}</p>}
           {error !== null ? <p role="alert">{error}</p> : null}
         </div>
       </DialogPanel>

@@ -141,7 +141,7 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
     });
   if (!key.startsWith("recipe:") || !KEYS.has(key)) return null;
   return Option.match(readTier(raw), {
-    onNone: () => null,
+    onNone: () => ({ kind: "recipe", value: { state: "unreadable" } }),
     onSome: (value) => ({ kind: "recipe", value }),
   });
 }

@@ -9,6 +9,7 @@
  * local creation holds the ask until HQ's navigation answers for its birth (`creationsHqAnswers`).
  * Retrying submits the same ask under the same id.
  */
+import type { ReadTierFacts } from "@t3tools/shared/hqRecipe";
 import {
   birthStopped,
   type CreationRead,
@@ -360,17 +361,17 @@ export function refusedAddBirth(
   return { appId: birth.adds.appId, birthId: birth.intent };
 }
 
-/** The managed services a recipe's yaml names, in its order: none where it names none. */
-export function recipeManaged(yaml: string): ReadonlyArray<string> | undefined {
-  const managed = (recipeTierServices(yaml) ?? []).flatMap((service) =>
+/** The managed services a recipe names, in its order: none where it names none. */
+export function recipeManaged(facts: ReadTierFacts): ReadonlyArray<string> | undefined {
+  const managed = recipeTierServices(facts).flatMap((service) =>
     service.role === "managed" ? [service.hostname] : [],
   );
   return managed.length === 0 ? undefined : managed;
 }
 
 /** The runtimes a recipe's tier brings up in its Mate's one import: none where it names none. */
-export function recipeRuntimes(yaml: string): ReadonlyArray<RecipeRuntime> | undefined {
-  const runtimes = (recipeTierServices(yaml) ?? []).flatMap(({ hostname, role }) =>
+export function recipeRuntimes(facts: ReadTierFacts): ReadonlyArray<RecipeRuntime> | undefined {
+  const runtimes = recipeTierServices(facts).flatMap(({ hostname, role }) =>
     role === "managed" ? [] : [{ hostname, role }],
   );
   return runtimes.length === 0 ? undefined : runtimes;

@@ -144,17 +144,26 @@ it("CDS-STAGE-SENT: A Stage sent to be created is not refused for its own name; 
 // witness: apps/web/src/zerops/stage.logic.ts |       source: source.kind === "branch" ? { branch: source.branch } : {}, →       source: {},
 it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its source ({} for main, else its branch) and its rule, all inside environment where HQ reads them; breaks: a Stage from release, or one built only manually, is made from main on every push", () => {
   expect([
-    stageStartOf({
-      name: " Demo ",
-      source: "branch",
-      branch: " release ",
-      rule: "manual",
-      ownMate: false,
-    }),
-    stageStartOf({ ...NEW_STAGE_DRAFT, name: "Client demo #2!" }),
+    stageStartOf(
+      {
+        name: " Demo ",
+        source: "branch",
+        branch: " release ",
+        rule: "manual",
+        ownMate: false,
+      },
+      "branch",
+    ),
+    stageStartOf({ ...NEW_STAGE_DRAFT, name: "Client demo #2!" }, "main"),
   ]).toEqual([
-    { environment: { name: "demo", source: { branch: "release" }, afterMerge: "manual" } },
-    { environment: { name: "client-demo-2", source: {}, afterMerge: "every-push" } },
+    {
+      recipeHead: "branch",
+      environment: { name: "demo", source: { branch: "release" }, afterMerge: "manual" },
+    },
+    {
+      recipeHead: "main",
+      environment: { name: "client-demo-2", source: {}, afterMerge: "every-push" },
+    },
   ]);
 });
 
@@ -370,4 +379,9 @@ it("CDS-MOVED-REMOVABLE: A Stage another organization has now is removed from it
   expect(isRemovableStage({ tier: "stage", stage: demo })).toBe(true);
   expect(isRemovableStage({ tier: "stage" })).toBe(false);
   expect(isRemovableStage({ tier: "production", elsewhereSince: "2026-12-31" })).toBe(false);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | if (!recipeHead) return undefined; → if (recipeHead === "") return undefined;
+it("CDS-PJ-PRESS: A Stage without a reviewed revision cannot send an unversioned start", () => {
+  expect(stageStartOf(NEW_STAGE_DRAFT, undefined)).toBeUndefined();
 });

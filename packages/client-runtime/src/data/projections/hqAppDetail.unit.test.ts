@@ -1,11 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppDetailFamily, hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { hqAppDetail } from "./hqAppDetail.ts";
+import { mateTierHosts, hqAppDetail } from "./hqAppDetail.ts";
 
 const ORG = "org";
 const SCOPE = hqAppDetailScope(ORG, "shop");
@@ -115,6 +115,29 @@ it("PJ-APPREADRETRY: An application read HQ fails for a while and is tried again
   expect(detail.reconnecting).toBe(true);
 });
 
+// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | if (value === undefined) continue; → if (value === undefined || !current) continue;
+it("PJ-RECIPE-RECONNECT: A short reconnect keeps the last Stage setup visible but holds creation until HQ returns", () => {
+  const read = apply(emptyAccount, [
+    stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+    stream(linkKeys.hq(ORG), { kind: "handshake" }),
+    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+    stream(SCOPE, { kind: "demand", demanded: true }),
+    stream(SCOPE, { kind: "attempt" }),
+    stream(SCOPE, { kind: "handshake" }),
+    deliver([row("recipe:stage", { kind: "recipe", value: tier })], true),
+    { kind: "hq-ready", scopes: [{ scope: SCOPE, generation: 1 }] },
+    stream(SCOPE, { kind: "baseline-committed" }),
+    stream(SCOPE, {
+      kind: "fault",
+      fault: { outcome: "transient", message: "unavailable" },
+      jitter: 0,
+    }),
+  ]);
+  const detail = hqAppDetail.derive(readsOfState(read), { orgId: ORG, appId: "shop" });
+  expect(detail.recipes.stage).toEqual(tier);
+  expect(detail.recipesLive).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | else recipesUnread[tier] = value.state; → else recipes[tier] = { state: "absent" };
 it("PJ-UNREAD-TIER: An unread tier is no missing tier: one HQ has not read, cannot read or finds too large is absent from the recipes as if nothing was said, with why beside them; breaks: for seconds after every merge the project loses its Stage tier and a main preview says a setup is missing", () => {
   const tiers = (said: ReadonlyArray<readonly [string, Row["value"]]>) =>
@@ -148,4 +171,25 @@ it("PJ-UNREAD-TIER: An unread tier is no missing tier: one HQ has not read, cann
     stage: "unreadable",
     production: "too_large",
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | new Set(services.map(({ hostname }) => hostname)) → new Set(services.map(({ type }) => type))
+it("PJ-READ: Main preview uses the service names HQ read even for an inline list", () => {
+  const mate = {
+    ...tier,
+    importYaml: "services: [{hostname: cache, type: 'valkey@7.2'}]",
+    tierFacts: {
+      services: [
+        { hostname: "cache", type: "valkey@7.2", role: "managed", available: false, copies: 1 },
+      ],
+      corePackage: "LIGHT",
+    },
+  } as const;
+  const answer = { key: "recipe:stage", value: mate };
+  const decoded = hqAppDetailFamily.hq!.decode(answer.value, answer.key);
+  expect(decoded).toEqual({ kind: "recipe", value: mate });
+  expect(mateTierHosts({ recipes: { mate } })).toEqual(new Set(["cache"]));
+  expect(
+    hqAppDetailFamily.hq!.decode({ ...mate, tierFacts: { services: [] } }, answer.key),
+  ).toEqual({ kind: "recipe", value: { state: "unreadable" } });
 });

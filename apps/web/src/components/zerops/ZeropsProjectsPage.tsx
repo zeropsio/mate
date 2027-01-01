@@ -1,3 +1,4 @@
+import { PressBeside } from "./place/PressBeside";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
@@ -74,7 +75,7 @@ import {
 import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
 import { useOpenAddStage } from "~/zerops/placeSheet";
-import { PROJECT_CHANGING } from "~/zerops/putLive.logic";
+import { projectPress } from "@t3tools/client-runtime/data";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -145,7 +146,7 @@ import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
-import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
+import { useMateOffers } from "~/zerops/useHqOffers";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { useCompactProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
@@ -742,11 +743,7 @@ export function ZeropsProjectsContent({
   const stateOf = useMateStates(containerLevels);
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
 
-  const {
-    submitting,
-    blocked: productionBlocked,
-    held: placesHeld,
-  } = useEnvironmentCreationActivity();
+  const { submitting } = useEnvironmentCreationActivity();
   const projectOrder = useProjectOrderOptions();
   // The menu's one tree (`menuTree`): a Mate HQ is making is drawn in its group from its birth,
   // under the birth's key, before the listing holds its project — the same row the menu draws.
@@ -791,7 +788,6 @@ export function ZeropsProjectsContent({
     visibilities.get(candidate.project.id);
   // What HQ offers of each row's project (`mateRowCan`), and of the organization.
   const mateOffersOf = useMateOffers();
-  const orgOffer = useOrgOffers();
   const codeStandings = useCodeStandings();
   // Whose a Mate this person may see and not open is, as HQ names its owner: no member list read.
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
@@ -845,6 +841,7 @@ export function ZeropsProjectsContent({
     return {
       outsideHq: state.outsideHq,
       power: state.power,
+      ...(state.held === undefined ? {} : { held: state.held }),
       deleting: mateFacts[candidate.project.id]?.deleting === true,
       stop: mateFacts[candidate.project.id]?.stop,
       candidate,
@@ -1605,19 +1602,23 @@ export function ZeropsProjectsContent({
         action={
           // A row's verb is the page's verb: 28px, outline, like Merge beside it.
           action.kind === "set-up-mate" || action.kind === "remove" ? (
-            <Button
-              data-zerops-primary-action={action.label}
-              disabled={
-                action.kind === "remove" ? deleteEntry === undefined || deleteEntry.disabled : busy
-              }
-              onClick={() => {
-                runRowAction(candidate, action.kind);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              {busy && action.kind === "set-up-mate" ? "Setting up…" : action.label}
-            </Button>
+            <PressBeside why={deleteEntry?.disabled === true ? deleteEntry.why : undefined}>
+              <Button
+                data-zerops-primary-action={action.label}
+                disabled={
+                  action.kind === "remove"
+                    ? deleteEntry === undefined || deleteEntry.disabled
+                    : busy
+                }
+                onClick={() => {
+                  runRowAction(candidate, action.kind);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {busy && action.kind === "set-up-mate" ? "Setting up…" : action.label}
+              </Button>
+            </PressBeside>
           ) : undefined
         }
         busy={busy}
@@ -1682,31 +1683,35 @@ export function ZeropsProjectsContent({
     // at the card's trailing edge, next to where the menu sits.
     const startAction =
       action.kind === "start" ? (
-        <Button
-          disabled={busy}
-          onClick={() => {
-            runRowAction(candidate, "start");
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          <PlayIcon />
-          {busy ? "Starting…" : "Start"}
-        </Button>
+        <PressBeside why={action.held}>
+          <Button
+            disabled={busy || action.held !== undefined}
+            onClick={() => {
+              runRowAction(candidate, "start");
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            <PlayIcon />
+            {busy ? "Starting…" : "Start"}
+          </Button>
+        </PressBeside>
       ) : undefined;
     // The failed setup's Remove opens the same Delete as its menu.
     const removeAction =
       action.kind === "remove" ? (
-        <Button
-          disabled={deleteEntry === undefined || deleteEntry.disabled}
-          onClick={() => {
-            runRowAction(candidate, "remove");
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          Remove
-        </Button>
+        <PressBeside why={deleteEntry?.disabled === true ? deleteEntry.why : undefined}>
+          <Button
+            disabled={deleteEntry === undefined || deleteEntry.disabled}
+            onClick={() => {
+              runRowAction(candidate, "remove");
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            Remove
+          </Button>
+        </PressBeside>
       ) : undefined;
     const name = rowName(mateFacts, candidate.project.id);
     const { tint, shape } = rowFace(mateFacts, candidate.project.id);
@@ -1805,8 +1810,9 @@ export function ZeropsProjectsContent({
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
-    // Only the project's rename or deletion holds an add; a Stage being created holds none.
-    const creationBlocked = placesHeld.has(group.groupId);
+    const app = knownStructure?.apps.find((app) => app.id === group.groupId);
+    const deletion = projectPress(app, "app_deletion");
+    const stageHold = environmentsOf(group)?.stageHeld;
     const canonicalGroup = groupTree.groups.find(
       (entry) => entry.group.groupId === group.groupId,
     )?.group;
@@ -1826,7 +1832,6 @@ export function ZeropsProjectsContent({
             {
               id: "add-mate",
               label: "Add Mate",
-              disabled: creationBlocked,
               onSelect: () => {
                 addMate(group.groupId);
               },
@@ -1838,7 +1843,7 @@ export function ZeropsProjectsContent({
             {
               id: "add-mate",
               label: "Add Mate",
-              disabled: creationBlocked || mateWhy !== null,
+              disabled: mateWhy !== null,
               ...(mateWhy === null ? {} : { why: mateWhy }),
               onSelect: () => {
                 addMate(group.groupId);
@@ -1851,21 +1856,23 @@ export function ZeropsProjectsContent({
             {
               id: "add-stage",
               label: "Add stage",
-              disabled: creationBlocked,
+              disabled: stageHold !== undefined,
+              ...(stageHold ? { why: stageHold } : {}),
               onSelect: () => {
                 openAddStage(group.groupId);
               },
             },
           ]
         : []),
-      // A stage or a production whose setup is not finished, finished as the person asks —
-      // where HQ offers them finishing it (`can.finish`), as on the application's own page.
+      // A stage or a production whose setup is not finished, finished as the person asks, where
+      // finishing it is theirs (`finishOffer`), as on the application's own page.
       ...halfMade
         .filter((entry) => entry.groupId === group.groupId && entry.finish)
         .map((entry) => ({
           id: `finish-${entry.tier}`,
           label: `Finish setting up ${entry.tier}`,
-          disabled: productionBlocked.has(group.groupId) || finishing.finishing.has(group.groupId),
+          disabled: entry.held !== undefined || finishing.finishing.has(group.groupId),
+          ...(entry.held === undefined ? {} : { why: entry.held }),
           onSelect: () => {
             finishing.finish(entry);
           },
@@ -1891,7 +1898,7 @@ export function ZeropsProjectsContent({
               appMates?.[group.groupId] === undefined
                 ? undefined
                 : appMates[group.groupId]!.length === 0,
-            offer: orgOffer("delete_app").kind,
+            press: deletion,
             openDeletion: () => {
               void navigate({
                 to: "/projects/$projectKey/delete",
@@ -2094,10 +2101,7 @@ export function ZeropsProjectsContent({
             onAdd: () => {
               addMate(group.groupId);
             },
-            why:
-              placesHeld.has(group.groupId) && door.kind !== "off"
-                ? PROJECT_CHANGING
-                : addMateWhy(group.groupId, door),
+            why: addMateWhy(group.groupId, door),
           };
         }}
         cardWaits={(entry) => projectAsks.get(entry.group.groupId) ?? NO_ROWS}

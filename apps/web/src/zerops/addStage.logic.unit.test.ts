@@ -1,3 +1,6 @@
+import * as Schema from "effect/Schema";
+import { GitBlob } from "@t3tools/shared/hqGitBrowse/blob";
+import { HqRefusal } from "@t3tools/shared/hqProblems";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -14,6 +17,16 @@ const tier = (revision: string, ...hostnames: ReadonlyArray<string>) => ({
   kind: "tier" as const,
   tier: "stage" as const,
   revision,
+  tierFacts: {
+    corePackage: "LIGHT" as const,
+    services: hostnames.map((hostname) => ({
+      hostname,
+      type: "bun@1.4",
+      role: "managed" as const,
+      available: false,
+      copies: 1,
+    })),
+  },
   yaml: ["services:", ...hostnames.map((name) => `  - hostname: ${name}\n    type: bun@1.4`)].join(
     "\n",
   ),
@@ -24,7 +37,11 @@ const present = (revision: string, ...hostnames: ReadonlyArray<string>) => ({
 });
 const MAIN = { ...NEW_STAGE_DRAFT, name: "Stage" };
 const BRANCH = { ...MAIN, source: "branch" as const, branch: "release" };
-const answered = { revision: "new", importYaml: tier("new", "app", "search").yaml };
+const answered = {
+  revision: "new",
+  tierFacts: tier("new", "app", "search").tierFacts,
+  importYaml: tier("new", "app", "search").yaml,
+};
 
 const read = (
   recipe: StageFilesRead["recipe"],
@@ -38,7 +55,12 @@ const onBranch = (sha: string, ...hostnames: ReadonlyArray<string>): StageFile =
     home: { state: "known", answer: { sha } } as never,
     blob: {
       state: "known",
-      answer: { content: tier(sha, ...hostnames).yaml, truncated: false },
+      answer: {
+        path: "3 — Stage/import.yaml",
+        tierFacts: tier(sha, ...hostnames).tierFacts,
+        content: tier(sha, ...hostnames).yaml,
+        truncated: false,
+      },
     } as never,
   });
 /** What the sheet draws and what its press sends, from one state of the reads. */
@@ -51,13 +73,13 @@ const shown = (
   const { stage, press } = stageSheet({
     project: "Shop",
     recipe: now.recipe.state,
-    yaml: now.recipe.tier?.yaml,
+    tierFacts: now.recipe.tier?.tierFacts,
     file: now.file,
   });
   return {
     services: stage.creates?.map(({ hostname }) => hostname),
     held: press?.held,
-    sends: stageStartOf(draft, now.recipeHead).recipeHead,
+    sends: stageStartOf(draft, now.recipeHead)?.recipeHead,
   };
 };
 
@@ -85,7 +107,7 @@ it("CDS-STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's f
     expect(shown(read(main, { kind }), undefined, BRANCH).sends).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | file.kind === "branch" ? stageRecipe(file.revision, file.yaml) : recipe → recipe
+// witness: apps/web/src/zerops/addStage.logic.ts | file.kind === "branch" ? stageRecipe(file.revision, file.yaml, file.tierFacts) : recipe → recipe
 it("CDS-STAGE-BRANCH-TIER: A branch with its own Stage setup supplies the tier even when main has none; breaks: Add a Stage stays disabled after the branch is priced", () => {
   const missing = { state: "absent" as const, tier: undefined };
   for (const main of [missing, present("main", "db")]) {
@@ -171,7 +193,7 @@ it("CDS-STAGE-BIRTH-ENDS: A Stage with its own agent waits only while the branch
   ]);
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };
+// witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml, tierFacts }; →     : { kind: "branch", revision: "main", yaml, tierFacts };
 it("CDS-STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
   const main = present("main", "app", "search");
   const priced = read(main, onBranch("release", "app"));
@@ -203,7 +225,7 @@ it("CDS-STAGE-MOVED-SOURCE: The refusal's files hold only for the source they we
 // witness: apps/web/src/zerops/addStage.logic.ts | input.recipe === "too_large" → input.recipe === ("large" as never)
 it("CDS-STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being read, cannot be read now or are too large, and waits in each; breaks: one sentence stands for all three and a person waits for a read that never ends", () => {
   const holds = (["loading", "unreadable", "too_large"] as const).map((recipe) => {
-    const { hold, press } = stageSheet({ project: "Shop", recipe, yaml: undefined });
+    const { hold, press } = stageSheet({ project: "Shop", recipe, tierFacts: undefined });
     return [hold, press?.held];
   });
   expect(holds).toEqual([
@@ -214,4 +236,134 @@ it("CDS-STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being rea
       true,
     ],
   ]);
+});
+
+const cache = {
+  hostname: "cache",
+  type: "valkey@7.2",
+  role: "managed",
+  available: false,
+  copies: 1,
+} as const;
+const facts = { services: [cache], corePackage: "LIGHT" } as const;
+const content = "services: [{hostname: cache, type: 'valkey@7.2'}]";
+const revision = "a".repeat(40);
+
+// witness: apps/web/src/zerops/addStage.logic.ts | const tierFacts = readTierFacts(moved.tierFacts); → const tierFacts = recipe.tier?.tierFacts;
+it("CDS-PJ-REVISION: A moved branch replaces the quoted services and revision together and cannot price another draft", () => {
+  const old = read(present("main", "app"), onBranch("old", "db"));
+  const refusal = Schema.decodeSync(HqRefusal)({
+    code: "conflict",
+    reason: "group_moved",
+    revision,
+    importYaml: content,
+    tierFacts: facts,
+  });
+  const moved = stageMoved(
+    { revision: refusal.revision, importYaml: refusal.importYaml, tierFacts: refusal.tierFacts },
+    BRANCH,
+    old,
+  );
+  expect(shown(old, moved, BRANCH)).toEqual({ services: ["cache"], held: false, sends: revision });
+  expect(
+    shown(read(old.recipe, { kind: "unknown" }), moved, { ...BRANCH, branch: "next" }),
+  ).toEqual({ services: undefined, held: true, sends: undefined });
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | blob.answer.truncated → blob.answer.binary
+it("CDS-PJ-WAIT: A cut or unread Stage file holds the press and supplies no approved revision", () => {
+  for (const extra of [
+    { truncated: true, tierFacts: facts },
+    {},
+    { tierFacts: { servicesUnread: "invalid" } },
+    { tierFacts: { ...facts, services: [] } },
+  ]) {
+    const answer = Schema.decodeUnknownSync(GitBlob)({
+      path: "3 — Stage/import.yaml",
+      blobSha: "79b2c1b70417aebe89fb5c55ee10241c8049658a",
+      size: 49,
+      binary: false,
+      content: "services:\n  - hostname: cache",
+      truncated: false,
+      ...extra,
+    });
+    const file = stageFileOf({
+      draft: BRANCH,
+      asked: "release",
+      home: { state: "known", answer: { sha: revision } } as never,
+      blob: { state: "known", answer, busy: false, failed: false },
+    });
+    expect(shown(read(present("main", "db"), file), undefined, BRANCH)).toEqual({
+      services: undefined,
+      held: true,
+      sends: undefined,
+    });
+  }
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | service.runtime || !service.highlyAvailable → service.runtime || service.highlyAvailable
+it("CDS-PJ-SIZE: Inline and block setups quote both HA services and runtime copies on Serious without charging a storage container", () => {
+  const tierFacts = {
+    corePackage: "SERIOUS",
+    services: [
+      { ...cache, available: true },
+      { ...cache, hostname: "db", type: "postgresql:ha@18", available: true },
+      { ...cache, hostname: "site", role: "empty", copies: 2, type: "bun@1" },
+      { ...cache, hostname: "store", type: "object-storage" },
+    ],
+  } as const;
+  for (const yaml of [
+    "project: {corePackage: SERIOUS}\nservices: [{hostname: cache, type: 'valkey@7.2', mode: HA}, {hostname: db, type: 'postgresql:ha@18'}, {hostname: site, type: 'bun@1', startWithoutCode: true, minContainers: 2}, {hostname: store, type: object-storage}]",
+    `project:
+  corePackage: SERIOUS
+services:
+  - hostname: cache
+    type: valkey@7.2
+    mode: HA
+  - hostname: db
+    type: postgresql:ha@18
+  - hostname: site
+    type: bun@1
+    startWithoutCode: true
+    minContainers: 2
+  - hostname: store
+    type: object-storage`,
+  ]) {
+    const file = stageFileOf({
+      draft: BRANCH,
+      asked: "release",
+      home: { state: "known", answer: { sha: revision } } as never,
+      blob: {
+        state: "known",
+        busy: false,
+        failed: false,
+        answer: {
+          path: "3 — Stage/import.yaml",
+          content: yaml,
+          blobSha: revision,
+          size: yaml.length,
+          binary: false,
+          truncated: false,
+          tierFacts,
+        },
+      },
+    });
+    const model = stageSheet({ project: "Shop", recipe: "present", file, tierFacts: facts });
+    expect(model.stage.costs).toContain("8 running copies use; the Serious core adds $10");
+    expect(model.stage.creates).toHaveLength(4);
+  }
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | if (running.length === 0) return `The ${core}.`; → if (running.length === 0) return "";
+it("CDS-STORAGE-CORE: A Stage with only object storage quotes its Serious core without charging for containers", () => {
+  const model = stageSheet({
+    project: "Shop",
+    recipe: "present",
+    tierFacts: {
+      corePackage: "SERIOUS",
+      services: [{ ...cache, hostname: "store", type: "object-storage" }],
+    },
+  });
+  expect(model.stage.costs).toContain("$10");
+  expect(model.stage.costs).not.toContain("running");
 });

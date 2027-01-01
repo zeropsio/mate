@@ -1,3 +1,4 @@
+import type { ReadTierFacts } from "@t3tools/shared/hqRecipe";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -158,40 +159,45 @@ describe("productionPlan", () => {
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |       memoryGb: Math.min(Math.max(memoryGb, declared, variant), most), →       memoryGb: Math.min(memoryGb, most),
   it("CDS-PLAN-LEAST: A service is priced on no less than HQ imports it with: a highly available PostgreSQL on Zerops' 1 GB, a part under High availability on what its setup declares; breaks: a person pays more for a production at rest than the lowest price they read", () => {
-    const priced = (shape: "small" | "available", edits: PlanEdits, ...lines: string[]) =>
+    const priced = (
+      shape: "small" | "available",
+      edits: PlanEdits,
+      service: ReadTierFacts["services"][number],
+    ) =>
       productionPlan(
-        putLivePlanServices(["services:", ...lines].join("\n"), () => PLATFORM_LIMITS),
+        putLivePlanServices({ services: [service], corePackage: "LIGHT" }, () => PLATFORM_LIMITS),
         shape,
         edits,
       ).rows[0]?.price;
     // mate-hq's own example (R-CHOICE-SIZED-IMPORT): it imports minRam 1 and maxRam 2.
-    const database = [
-      "  - hostname: db",
-      "    type: postgresql:single@18",
-      "    verticalAutoscaling:",
-      "      minRam: 0.25",
-      "      maxRam: 0.5",
-    ];
-    expect(priced("available", {}, ...database)?.from).toBeCloseTo(3 * (0.6 + 3 + 0.1));
-    expect(priced("small", {}, ...database)?.from).toBeCloseTo(0.6 + 1.5 + 0.1);
+    const database = {
+      hostname: "db",
+      type: "postgresql:single@18",
+      minRam: 0.25,
+      role: "managed",
+      copies: 1,
+      available: false,
+    } as const;
+    expect(priced("available", {}, database)?.from).toBeCloseTo(3 * (0.6 + 3 + 0.1));
+    expect(priced("small", {}, database)?.from).toBeCloseTo(0.6 + 1.5 + 0.1);
     // A size chosen under the variant's least is raised to it.
-    expect(priced("available", { db: { memory: 0.5 } }, ...database)?.upTo).toBeCloseTo(
+    expect(priced("available", { db: { memory: 0.5 } }, database)?.upTo).toBeCloseTo(
       3 * (2 * 0.6 + 3 + 0.1),
     );
-    const search = [
-      "  - hostname: search",
-      "    type: meilisearch@1.20",
-      "    verticalAutoscaling:",
-      "      minCpu: 2",
-      "      minRam: 1.5",
-      "      minDisk: 5",
-    ];
-    expect(priced("available", {}, ...search)?.from).toBeCloseTo(2 * 0.6 + 1.5 * 3 + 0.5);
-    expect(priced("available", { search: { memory: 1 } }, ...search)?.from).toBeCloseTo(
+    const search = {
+      ...database,
+      hostname: "search",
+      type: "meilisearch@1.20",
+      minCpu: 2,
+      minRam: 1.5,
+      minDisk: 5,
+    };
+    expect(priced("available", {}, search)?.from).toBeCloseTo(2 * 0.6 + 1.5 * 3 + 0.5);
+    expect(priced("available", { search: { memory: 1 } }, search)?.from).toBeCloseTo(
       2 * 0.6 + 3 + 0.5,
     );
     // Standard lowers the memory, never the processor or the disk.
-    expect(priced("small", {}, ...search)?.from).toBeCloseTo(2 * 0.6 + 1.5 + 0.5);
+    expect(priced("small", {}, search)?.from).toBeCloseTo(2 * 0.6 + 1.5 + 0.5);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |             : ha === given.ha && upTo === given.upTo →             : false
@@ -324,4 +330,33 @@ describe("productionPlan", () => {
     expect(prices(bare)).toEqual([true, false]);
     expect(prices(read)).toEqual([true, true]);
   });
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | most: service.mostCopies → most: service.copies
+it("CDS-PJ-LIMITS: An inline runtime keeps its declared limits and storage adds no running copy", () => {
+  const tierFacts = {
+    corePackage: "LIGHT",
+    services: [
+      {
+        hostname: "web",
+        type: "bun@1",
+        role: "empty",
+        available: false,
+        copies: 2,
+        most: 4,
+        minCpu: 0.5,
+        minRam: 1.5,
+        minDisk: 5,
+      },
+      { hostname: "store", type: "object-storage", role: "managed", available: false, copies: 1 },
+    ],
+  } as const;
+  const services = putLivePlanServices(tierFacts, () => PLATFORM_LIMITS);
+  expect(services).toMatchObject([
+    {
+      hostname: "web",
+      declared: { least: 2, most: 4 },
+      containerLeast: { cores: 0.5, memoryGb: 1.5, diskGb: 5 },
+    },
+  ]);
 });

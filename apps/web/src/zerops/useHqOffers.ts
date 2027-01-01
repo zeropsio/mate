@@ -4,21 +4,25 @@
  * (`@t3tools/shared/zeropsOffers`): each verb's state, and its words.
  * Drawn, never decided here.
  */
+import { newProject, type NewProjectRead } from "@t3tools/client-runtime/data/projections/project";
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
+  projectPress,
+  UNREAD_PRESS,
   organizationOffer,
   organizationOfferStates,
   type OrganizationOffersRead,
 } from "@t3tools/client-runtime/data";
 import { hqMateOffers, type HqMateOfferStates } from "@t3tools/client-runtime/zerops/hq";
-import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
+import { type HqOfferState } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { useAccountDataOptional, useProjection } from "./accountData";
 
+const UNKNOWN_CREATE = Atom.make<NewProjectRead>({ kind: "unread" });
 const UNREAD = Atom.make<OrganizationOffersRead>({ kind: "unknown" });
 
 /** The organization in view's navigation and the standing of that read. */
@@ -55,7 +59,16 @@ export function useMateOffers(): (projectId: string) => HqMateOfferStates | unde
 export function useOrgOffers(): (verb: string) => HqOfferState {
   const orgId = useAccountDataOptional()?.orgId ?? null;
   const read = useProjection(organizationOfferStates, orgId, UNREAD);
-  return useCallback((verb) => organizationOffer(read, verb), [read]);
+  const create = useProjection(newProject, orgId, UNKNOWN_CREATE);
+  return useCallback(
+    (verb) => {
+      if (verb !== "create_app") return organizationOffer(read, verb);
+      if (create.kind === "open") return { kind: "allowed" };
+      if (create.kind === "closed") return { kind: "refused", reason: create.reason };
+      return { kind: "unknown" };
+    },
+    [read, create],
+  );
 }
 
 export function useAddMateOffer(): (groupId: string) => HqOfferState {
@@ -63,7 +76,11 @@ export function useAddMateOffer(): (groupId: string) => HqOfferState {
   return useCallback(
     (groupId) => {
       const app = structure?.apps.find((candidate) => candidate.id === groupId);
-      return hqOffer(app?.can ?? app?.canBeforeProjects, "add_mate");
+      const answer = projectPress(app, "add_mate");
+      if (answer === UNREAD_PRESS) return { kind: "unknown" };
+      return answer.kind === "offered"
+        ? { kind: "allowed" }
+        : { kind: "refused", reason: answer.why };
     },
     [structure],
   );

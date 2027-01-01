@@ -1,3 +1,4 @@
+import { pressWhy, type ProjectPress } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -22,18 +23,22 @@ import { PageRow, PageRows } from "./pageRows";
 /**
  * The project's own settings as a page under it (`?tab=settings`), each a section: its name with Rename…, who merges and
  * releases, how changes move (After Accept, After Merge), where new work starts while a change
- * waits, what dropping a change does on GitHub, then Delete. Rename and Delete stand as the
- * organization offers them (`rename_app`, `delete_app`); to anyone offered neither, who may.
+ * waits, what dropping a change does on GitHub, then Delete. Rename and Delete stand where HQ lets
+ * the reader (`app_rename`, `app_deletion`), held with its sentence while something else runs; to
+ * anyone offered neither, who may.
  */
 export function ProjectOwnSettings({
   groupId,
   name,
-  actions,
+  rename,
+  remove,
 }: {
   readonly groupId: string;
   /** HQ's name of the application; absent while unread. */
   readonly name: string | undefined;
-  readonly actions: ReadonlyArray<"rename" | "delete">;
+  /** The one answer about each of its own presses. */
+  readonly rename: ProjectPress;
+  readonly remove: ProjectPress;
 }) {
   const [renaming, setRenaming] = useState(false);
   const merging = useAppMergers(groupId);
@@ -51,18 +56,24 @@ export function ProjectOwnSettings({
       <PageRows>
         <PageRow
           end={
-            actions.includes("rename") ? (
+            rename.kind === "absent" ? undefined : (
               <Button
-                disabled={name === undefined}
+                disabled={name === undefined || rename.kind === "held"}
                 onClick={() => setRenaming(true)}
                 size="sm"
                 variant="secondary"
               >
                 Rename…
               </Button>
-            ) : undefined
+            )
           }
-          line={actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined}
+          line={
+            rename.kind === "absent" && remove.kind === "absent"
+              ? "Only an Owner or Admin renames or deletes it"
+              : rename.kind === "absent"
+                ? undefined
+                : pressWhy(rename)
+          }
           title={
             name === undefined ? (
               <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
@@ -80,30 +91,36 @@ export function ProjectOwnSettings({
       )}
       <FollowSettings level={{ level: "application", appId: groupId }} />
       <ProjectDraftSettings drafts={merging.drafts} />
-      {actions.includes("delete") ? (
+      {remove.kind === "absent" ? null : (
         <PageRows>
           <PageRow
             end={
-              <Button
-                className="-me-2.5"
-                render={
-                  <Link
-                    params={{ projectKey: groupId }}
-                    search={{}}
-                    to="/projects/$projectKey/delete"
-                  />
-                }
-                size="sm"
-                variant="destructive-ghost"
-              >
-                Delete…
-              </Button>
+              remove.kind === "offered" ? (
+                <Button
+                  className="-me-2.5"
+                  render={
+                    <Link
+                      params={{ projectKey: groupId }}
+                      search={{}}
+                      to="/projects/$projectKey/delete"
+                    />
+                  }
+                  size="sm"
+                  variant="destructive-ghost"
+                >
+                  Delete…
+                </Button>
+              ) : (
+                <Button className="-me-2.5" disabled size="sm" variant="destructive-ghost">
+                  Delete…
+                </Button>
+              )
             }
-            line="Its Mates go; you choose which places and code go too"
+            line={pressWhy(remove) ?? "Its Mates go; you choose which places and code go too"}
             title={name === undefined ? "Delete the project" : `Delete ${name}`}
           />
         </PageRows>
-      ) : null}
+      )}
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}

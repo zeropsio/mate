@@ -79,9 +79,6 @@ export const HQ_REMOTE_WRITE_VERB = "structure" satisfies HqApplicationVerb;
 /** The verb HQ admits bringing a GitHub repository's code into Mate on: whoever develops there. */
 export const HQ_FOLLOW_VERB = "follow_repository" satisfies HqApplicationVerb;
 
-/** HQ's offer on a project (its `offers`): set a Mate up on it again after a deleted adoption. */
-export const HQ_OFFER_SET_UP_MATE = "set_up_mate";
-
 /**
  * What a control draws for one verb: allowed, refused with the rule's reason, not read yet
  * (`unknown`), or unreadable — the read it is decided from failed, named by its source. Only

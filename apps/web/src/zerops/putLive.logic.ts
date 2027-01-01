@@ -7,6 +7,7 @@
  *
  * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
+import type { ReadTierFacts } from "@t3tools/shared/hqRecipe";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { OnlineLine } from "./productionPlan.logic";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
@@ -21,16 +22,12 @@ import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processS
 import type { PlanService, ServiceLimits } from "./productionPlan.logic";
 import {
   recipeTierRunning,
-  recipeTierServiceTypes,
   type ZeropsCorePackage,
   serviceKindWords,
 } from "@t3tools/client-runtime/zerops";
 
 /** Why a setup waits while another environment of the application is being set up. */
 export const PUT_LIVE_AFTER_CREATION = "Production is already being created.";
-/** Why no place or Mate is added while the project's rename or deletion runs. */
-export const PROJECT_CHANGING = "The project is being renamed or deleted: add it once that ends.";
-
 // ---------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------
@@ -50,6 +47,7 @@ export type PutLiveStanding =
   | { readonly kind: "none" }
   | {
       readonly kind: "going";
+      readonly id: string;
       readonly releasing: boolean;
       readonly startedAt: number | undefined;
       /** Its maker's Zerops user id (HQ's `madeBy`). */
@@ -94,6 +92,7 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
     case "going": {
       return {
         kind: "going",
+        id: standing.id,
         releasing: operation !== undefined && RELEASING_PHASES.has(operation.phase),
         startedAt: Number.isNaN(started) ? undefined : started,
         by: operation?.madeBy,
@@ -140,16 +139,22 @@ export function putLiveChanges<Changes>(facts: {
   /** HQ holds the run's release. */
   readonly recorded: boolean;
   readonly offered: Changes | undefined;
-  /** What the press here named, and who pressed. */
-  readonly pressed:
-    | { readonly by: string | undefined; readonly changes: Changes | undefined }
-    | undefined;
+  /** What the press here named, and the operation it started. */
+  readonly pressed: { readonly id: string; readonly changes: Changes | undefined } | undefined;
 }): Changes | undefined {
   const { standing, pressed } = facts;
   if (facts.recorded) return facts.offered;
   if (facts.starting) return pressed?.changes;
   if (standing.kind !== "going" && standing.kind !== "waiting") return facts.offered;
-  return pressed !== undefined && pressed.by === standing.by ? pressed.changes : undefined;
+  return pressedRuns(standing, pressed) ? pressed.changes : undefined;
+}
+
+/** Whether the run HQ shows is the one pressed here, and no other: another names its own. */
+export function pressedRuns<Pressed extends { readonly id: string }>(
+  standing: PutLiveStanding,
+  pressed: Pressed | undefined,
+): pressed is Pressed {
+  return (standing.kind === "going" || standing.kind === "waiting") && standing.id === pressed?.id;
 }
 
 /**
@@ -172,7 +177,8 @@ function putLiveMeter(
 /**
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
- * - `offer` — *Put live*, which opens the sheet;
+ * - `offer` — *Put live*, which opens the sheet; grey with its reason while something passing holds
+ *   it (`held`);
  * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`),
  *   and where they stand with asking for it (`ask`, `releaseAskOf`);
  * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
@@ -187,7 +193,11 @@ function putLiveMeter(
  *   read yet; no offer stands in it.
  */
 export type ProductionSlot =
-  | { readonly kind: "offer" }
+  | {
+      readonly kind: "offer";
+      /** What holds the press now: it stands grey, this beside it. */
+      readonly held?: string | undefined;
+    }
   | {
       readonly kind: "who-can";
       readonly reason: string;
@@ -211,6 +221,8 @@ export type ProductionSlot =
   | {
       readonly kind: "again";
       readonly may: boolean;
+      /** What holds the press now, where the reader may: it stands grey, this beside it. */
+      readonly held?: string | undefined;
       /** Who can put it live again, in HQ's words, where its verdict refuses the reader. */
       readonly reason?: string | undefined;
     }
@@ -397,8 +409,12 @@ export function productionSlotOf(input: {
             maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
           };
     case "failed":
-      return input.offer.kind === "offered"
-        ? { kind: "again", may: true }
+      return input.offer.kind === "offered" || input.offer.kind === "held"
+        ? {
+            kind: "again",
+            may: true,
+            ...(input.offer.kind === "held" ? { held: input.offer.reason } : {}),
+          }
         : {
             kind: "again",
             may: false,
@@ -412,6 +428,8 @@ export function productionSlotOf(input: {
       switch (input.offer.kind) {
         case "offered":
           return { kind: "offer" };
+        case "held":
+          return { kind: "offer", held: input.offer.reason };
         case "refused":
           return {
             kind: "who-can",
@@ -654,12 +672,13 @@ export function putLiveApproves(
     | { readonly operations: ReadonlyArray<{ readonly kind: string; readonly service: string }> }
     | undefined,
   creates: ReadonlyArray<{ readonly hostname: string }> | undefined,
-): ReadonlyArray<string> {
+): ReadonlyArray<string> | undefined {
+  if (creates === undefined || creates.length === 0) return undefined;
   return plan !== undefined
     ? plan.operations.flatMap((operation) =>
         operation.kind === "create" ? [operation.service] : [],
       )
-    : (creates?.map((service) => service.hostname) ?? []);
+    : creates.map((service) => service.hostname);
 }
 
 const CHECK_AGAIN = "Check again";
@@ -955,10 +974,10 @@ export interface PutLiveService {
  * the words the release's plan says it by ("PostgreSQL 18", "Valkey 9.0", "File storage"), a
  * runtime by its language and version ("Bun 1.4"), never its base image.
  */
-export function putLiveServices(yaml: string): ReadonlyArray<PutLiveService> {
-  return (recipeTierServiceTypes(yaml) ?? []).map(({ hostname, type }) => ({
+export function putLiveServices(facts: ReadTierFacts): ReadonlyArray<PutLiveService> {
+  return facts.services.map(({ hostname, type }) => ({
     hostname,
-    kind: type === undefined ? hostname : serviceKindWords(type),
+    kind: type === "" ? hostname : serviceKindWords(type),
   }));
 }
 
@@ -973,10 +992,10 @@ const HA_VARIANTS =
  * the project's: it is not among them.
  */
 export function putLivePlanServices(
-  yaml: string,
+  facts: ReadTierFacts,
   limitsOf: (importType: string) => ServiceLimits,
 ): ReadonlyArray<PlanService> {
-  return (recipeTierRunning(yaml) ?? []).map((service) => ({
+  return recipeTierRunning(facts).map((service) => ({
     hostname: service.hostname,
     kind: service.type === "" ? service.hostname : serviceKindWords(service.type),
     managed: !service.runtime,
@@ -1014,8 +1033,8 @@ export function highlyAvailableCopies(type: string): number | undefined {
  * one app either way, offline for it or not (the owner, 12-24: said for people who build and for people who
  * don't, and never as two copies of an app). What a plan can't keep online is said on the answer.
  */
-export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
-  if ((recipeTierRunning(yaml) ?? []).length === 0) return [];
+export function putLiveShapes(facts: ReadTierFacts): ReadonlyArray<PutLiveShapeChoice> {
+  if (recipeTierRunning(facts).length === 0) return [];
   return [
     {
       shape: "small",

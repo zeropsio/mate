@@ -8,6 +8,7 @@ import type { MatePresses } from "~/zerops/mateRecovery.logic";
 import { ContainerPress } from "./ContainerPress";
 import { RecoveryItems } from "./RecoveryOutcomes";
 import { mateProjectChangeOf } from "@t3tools/client-runtime/data";
+import { matePress } from "@t3tools/client-runtime/data/mateState";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -56,12 +57,16 @@ export function useMateRecoveryAction(projectId: string | null) {
     pressing || mateOperation?.kind === "mate_rename"
       ? undefined
       : mateProjectChangeLine(mateOperation, nowMs);
-  const busy = mateOperation?.open === true || pressing;
+  const busy = pressing;
   const pressesOf = (): MatePresses | undefined => {
     const service = candidate?.service;
     if (candidate === undefined || service === undefined) return undefined;
-    if (!writes || mateOperation?.open === true) return undefined;
+    if (!writes || pressing) return undefined;
     const { verbs, held } = stateOf(candidate);
+    const act = verbs.start ? "start" : verbs.restart ? "restart" : undefined;
+    if (act === undefined) return {};
+    const answer = matePress(candidate, held, act === "start" ? "mate_start" : "mate_restart");
+    if (answer.kind === "absent") return {};
     const press = (action: "start" | "restart") => () =>
       void command(
         {
@@ -73,12 +78,8 @@ export function useMateRecoveryAction(projectId: string | null) {
         action,
       );
     return {
-      ...(verbs.start ? { start: press("start") } : {}),
-      ...(verbs.restart ? { restart: press("restart") } : {}),
-      // A running stop, start or rename returned above, so a hold without a reason is a restart's.
-      ...(held === undefined || (held.restarts === true && !verbs.start)
-        ? {}
-        : { held: held.why ?? "Its restart is already under way." }),
+      [act]: press(act),
+      ...(answer.kind === "held" ? { held: answer.why } : {}),
     };
   };
   const presses = pressesOf();

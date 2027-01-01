@@ -121,7 +121,7 @@ it("PJ-RELINK: During grace the Mate keeps working until HQ says its link is dow
   ).toEqual(["Working", "Not answering"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | (word === "key_refused" || word === "stopped") && beside.keyRefused → word === "key_refused"
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | (word === "key_refused" || word === "stopped") && → word === "key_refused" &&
 it("PJ-KEYSTOP: A stopped computer with a refused key needs a hand-over before Start.", () => {
   for (const computer of ["running", "stopped"] as const) {
     const standing = currentStanding({ link: "key_refused", computer });

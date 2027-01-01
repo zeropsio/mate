@@ -234,7 +234,7 @@ export function PutLiveConfirm({
             </Text>
             <ShapeCards
               label={PUT_LIVE_WORDS.asks(project)}
-              disabled={sending || !view.shapeOpen}
+              disabled={sending || lost !== undefined || !view.shapeOpen}
               onShape={onShape}
               shape={shape}
               shapes={shapes ?? []}
@@ -340,7 +340,9 @@ export function PutLiveConfirm({
                 <ReleaseChangeRows rows={changes ?? []} />
               </div>
             </WhatRow>
-            {publicRow === undefined ? null : <PublicPartsRow {...publicRow} disabled={sending} />}
+            {publicRow === undefined ? null : (
+              <PublicPartsRow {...publicRow} disabled={sending || lost !== undefined} />
+            )}
             <WhatRow
               held={creates === undefined}
               onOpen={setRunsOnOpen}

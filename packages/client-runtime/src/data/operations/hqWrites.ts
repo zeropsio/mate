@@ -21,6 +21,7 @@ import type {
   HqPutLiveStart,
   MateAsks,
 } from "../../zerops/hq/client.ts";
+import type { HqDeletionChoice } from "../../zerops/hq/deletionPlan.ts";
 import { removedForViewer, type OperationIntent } from "../model.ts";
 import { operationById } from "../projections/placeOperations.ts";
 import type { ProjectionReads } from "../store.ts";
@@ -114,6 +115,12 @@ declare module "../model.ts" {
       readonly id: string;
       readonly keptGit?: "keep";
       readonly elsewhere?: true;
+      /** As reviewed on its project's page: the plan's application, basis and choices. */
+      readonly review?: {
+        readonly appId: string;
+        readonly basis: string;
+        readonly choices: ReadonlyArray<HqDeletionChoice>;
+      };
     };
     /** A Mate's restart, which HQ runs as its operation `id` on the person's token. */
     readonly "start-mate-restart": MateOperationStart;
@@ -132,10 +139,6 @@ declare module "../model.ts" {
       readonly deleteProject: boolean;
     };
     /**
-     * An application's deletion, which HQ runs as its operation `id` on the person's token: the
-     * named Mate and project parts go, and the named repositories stay when no project part remains.
-     */
-    /**
      * A Zerops Stage's removal by its environment's name, which HQ runs as its operation `id` on
      * the person's token (`stage_removal` on the application): its project goes with its services
      * and data where `deleteProject`, and `environmentId` binds it to the Stage the person read.
@@ -145,20 +148,16 @@ declare module "../model.ts" {
       readonly deleteProject: boolean;
       readonly environmentId: string;
     };
+    /**
+     * An application's deletion as the person reviewed it, which HQ runs as its operation `id` on
+     * their token: `basis` names HQ's plan and `choices` what they set in it.
+     */
     readonly "start-app-deletion": {
       readonly orgId: string;
       readonly appId: string;
       readonly id: string;
-      readonly stages: ReadonlyArray<string>;
-      readonly mates?: ReadonlyArray<string>;
-      readonly plains?: ReadonlyArray<string>;
-      readonly productions?: ReadonlyArray<string>;
-      readonly nothingStays?: true;
-      readonly deleteRepos?: ReadonlyArray<string>;
-      readonly seenRepos?: Readonly<Record<string, string>>;
-      readonly deleteEnvironments?: ReadonlyArray<string>;
-      readonly openBirths?: ReadonlyArray<string>;
-      readonly names?: Readonly<Record<string, string>>;
+      readonly basis: string;
+      readonly choices: ReadonlyArray<HqDeletionChoice>;
     };
     /**
      * A stage or a production added to the application, which HQ runs as its `environment`

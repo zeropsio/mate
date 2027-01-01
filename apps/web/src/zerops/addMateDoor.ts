@@ -2,7 +2,7 @@
  * What the web draws for Add a Mate and New project. A person who works on a project sees why a
  * refused door is disabled. The Add a Mate offer and the organization's `create_app` decide who may act.
  */
-import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
+import { ASK_TO_CREATE_PROJECTS, hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { ProjectReach } from "@t3tools/shared/zeropsRoles";
 import { useCallback } from "react";
@@ -27,17 +27,19 @@ export function addMateDoor(
     | { readonly createProject: boolean }
   ),
 ): AddMateDoor {
-  const creatingProject = "createProject" in input;
-  if (creatingProject) {
+  let why = ASK_TO_CREATE_PROJECTS;
+  if ("createProject" in input) {
     if (input.createProject) return { kind: "offered" };
   } else {
     if (input.offer.kind === "unknown") return { kind: "unknown" };
     // Set up Mate stands in its place: an Add would make a second project beside it.
     if (input.setUpOffered === true) return { kind: "none" };
     if (input.offer.kind === "allowed") return { kind: "offered" };
+    // HQ's own sentence: a setup under way is no missing right.
+    why = input.offer.kind === "refused" ? input.offer.reason : hqOfferWords(input.offer);
   }
   if (input.reach === "work" || input.reach === "administer") {
-    return { kind: "off", why: creatingProject ? ASK_TO_CREATE_PROJECTS : ASK_TO_ADD_MATES };
+    return { kind: "off", why };
   }
   return { kind: "none" };
 }

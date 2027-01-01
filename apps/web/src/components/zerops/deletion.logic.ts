@@ -1,4 +1,7 @@
-/** Pure decisions for a Mate's or project's deletion and HQ's recorded deletion. */
+/**
+ * What a Mate's or a project's deletion says: HQ's plan of it as the person reviews it, and HQ's
+ * recorded deletion. HQ decides what goes; nothing here computes it again.
+ */
 import {
   asSentence,
   hqOperationOf,
@@ -8,92 +11,48 @@ import {
   type HqAppDetailRead,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
+import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import type {
-  ProjectRepositories,
-  RepositoryRole,
-} from "@t3tools/client-runtime/data/projections/project";
-import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
-import { hqOffer } from "@t3tools/shared/hqOffers";
+  HqDeletionChoice,
+  HqDeletionFate,
+  HqDeletionPart,
+  HqDeletionPlan,
+  HqOperation,
+  HqStructure,
+} from "@t3tools/client-runtime/zerops/hq";
+import { pressRight, pressWhy, projectPress, UNREAD_PRESS } from "@t3tools/client-runtime/data";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
-import { deleteMateConfirmed, lastMateGoes } from "./ZeropsDeleteMateDialog.logic";
-
-/** A Stage or a Production of the project, as its deletion weighs it. */
-export type DeletionEnvironment =
-  | {
-      readonly tier: "stage" | "production";
-      readonly kind: "zerops";
-      readonly projectId: string;
-      /** Its Zerops project's name as HQ's structure gives it; `undefined` where it gives none. */
-      readonly name: string | undefined;
-      /** HQ's `delete_project` for the person: they administer its Zerops project. */
-      readonly deletable: boolean;
-      /** HQ proves Mate made it (`deleteProjectOnRemoval`): only such a Production may go. */
-      readonly madeByMate: boolean;
-      /** Another organization has it now: a deletion here only lets it go. */
-      readonly elsewhere?: true;
-    }
-  | {
-      readonly tier: "stage" | "production";
-      readonly kind: "unavailable";
-      readonly projectId: string;
-      readonly name: string | undefined;
-    };
-
-/** Environment records without a known Zerops project, as HQ's environment reader holds them. */
-type DeletionEnvironmentRecord =
-  | {
-      readonly kind: "git";
-      readonly id: string;
-      readonly tier: "stage" | "production";
-      readonly name: string;
-      readonly branch: string;
-    }
-  | {
-      readonly kind: "outside";
-      readonly id: string;
-      readonly tier: "production";
-      readonly name: string;
-    }
-  | {
-      readonly kind: "unread";
-      readonly id: string;
-      readonly tier: "stage" | "production" | null;
-      readonly name: string | null;
-      /** HQ's id of it was not read, so no start can name it. */
-      readonly unnamed?: true;
-    };
+import { deleteMateConfirmed } from "./ZeropsDeleteMateDialog.logic";
 
 /** The project a Delete is about, as HQ's structure holds it for the person. */
 export interface DeletionProject {
   readonly appId: string;
   readonly name: string;
-  /** HQ's placements in it, each by its kind there and its name. */
+  /** HQ's placements in it, each by its kind there; `elsewhere`: another organization has it now. */
   readonly placements: ReadonlyArray<{
     readonly projectId: string;
     readonly kind: string;
-    readonly name: string | undefined;
-    readonly deletable: boolean;
-    /** HQ's deletion of its Mate (`hqOperationOf` its `mate_deletion`); absent: none shown. */
-    readonly mateDeletion?: HqOperationStanding;
-    /** Another organization has it now: a deletion here only lets it go. */
     readonly elsewhere?: true;
   }>;
   /** The Mates on their way into it. */
   readonly births: ReadonlyArray<DeletionBirth>;
+  /** HQ's sentence on its deletion: why it is not the person's, or what holds it now. */
+  readonly deletionLine?: string | undefined;
   /**
-   * HQ's `delete_app` for the person (an Owner or an Admin of the organization); `unknown` until
-   * their live Zerops read decides it, as on a page opened by its address before that read lands.
+   * Whether HQ lets the person delete it (an Owner or an Admin of the organization), whatever
+   * holds it now; `unknown` until their live Zerops read decides it, as on a page opened by its
+   * address before that read lands.
    */
   readonly deleteApp: "allowed" | "refused" | "unknown";
-  readonly environments: ReadonlyArray<DeletionEnvironment>;
-  /** Whether HQ supplied environment records for this reader. */
-  readonly environmentRecordsRead: boolean;
-  readonly environmentRecords: ReadonlyArray<DeletionEnvironmentRecord>;
-  /** The tiers of its Stages and Productions Zerops does not list to the person. */
-  readonly hidden: ReadonlyArray<"stage" | "production">;
+  /** What a deletion of its last Mate alone leaves in it, each kind once: "Stage", "Production". */
+  readonly keeps: ReadonlyArray<string>;
+  /** Its environment records without a Zerops project; without an id where HQ's was not read. */
+  readonly records: ReadonlyArray<{
+    readonly id: string | null;
+    readonly tier: "stage" | "production" | null;
+  }>;
   /** HQ's deletion of it (`hqOperationOf` its `app_deletion`). */
   readonly deletion: HqOperationStanding;
   /** That deletion's parts in run order, as HQ's navigation names them; absent: none named. */
@@ -107,8 +66,6 @@ export interface DeletionBirth {
   readonly projectId: string | null;
   /** The Mate's name its plan carries; absent where HQ's plan is unreadable. */
   readonly name: string | undefined;
-  /** The Zerops project's name its plan carries, which HQ's deletion names its part by. */
-  readonly projectName: string | undefined;
   /**
    * An adoption of an existing Zerops project under way: the Mate goes, that project stays. `held`
    * while HQ still sets it up and would refuse its Delete. Absent for a birth.
@@ -116,24 +73,20 @@ export interface DeletionBirth {
   readonly adoption?: "goes" | "held";
 }
 
+/** The Mate a Delete names; `elsewhere`: another organization has its project. */
+interface DeletedMate {
+  readonly projectId: string;
+  readonly name: string;
+  readonly elsewhere?: true | undefined;
+}
+
 export type DeletionFacts = { readonly past?: string | undefined } & (
   | {
-      /** `elsewhere`: another organization has its project. */
-      readonly mate: {
-        readonly projectId: string;
-        readonly name: string;
-        readonly elsewhere?: true | undefined;
-      };
+      readonly mate: DeletedMate;
       readonly project?: DeletionProject | undefined;
     }
   | {
-      readonly mate?:
-        | {
-            readonly projectId: string;
-            readonly name: string;
-            readonly elsewhere?: true | undefined;
-          }
-        | undefined;
+      readonly mate?: DeletedMate | undefined;
       readonly project: DeletionProject;
     }
 );
@@ -155,10 +108,6 @@ export type DeletionOffer =
 
 const MATE_KINDS: ReadonlySet<string> = new Set(["mate", "devstage"]);
 
-/** A part another organization has, as the application's deletion says it. */
-const MOVED_PART_GOES =
-  "Goes from this organization. Nothing is deleted in the organization that has it now.";
-
 /** Other Mates and births, excluding the Mate this page names. */
 function otherHolders(project: DeletionProject, projectId: string | undefined) {
   return {
@@ -169,102 +118,8 @@ function otherHolders(project: DeletionProject, projectId: string | undefined) {
   };
 }
 
-/** One Mate the project's deletion takes, by its row id: its project, or its birth while it has none. */
-interface DeletionMate {
-  readonly id: string;
-  readonly name: string;
-  readonly services?: number | undefined;
-  /** HQ's deletion of it shown now: one that runs is not started again. */
-  readonly deletion: HqOperationStanding;
-  /**
-   * Whether HQ holds it as a live Mate, which the project's deletion names among its Mates; one
-   * still being set up it names by its birth.
-   */
-  readonly live: boolean;
-  /** Another organization has its project now (`DeletionProject.placements`). */
-  readonly elsewhere?: true;
-  readonly adoption?: DeletionBirth["adoption"];
-}
-
-const NO_DELETION: HqOperationStanding = { kind: "none" };
-
 /** Each Mate's name by its project id, as its row names it (`mateRow.name`). */
-export type DeletionMateNames = Readonly<Record<string, { readonly name: string }>>;
-
-/**
- * Every Mate that works on the project: the page's own first, then its placements, each by the name
- * its row gives it (`names`), then births.
- */
-function matesInProject(
-  project: DeletionProject,
-  mate:
-    | { readonly projectId: string; readonly name: string; readonly services?: number | undefined }
-    | undefined,
-  names: DeletionMateNames,
-): ReadonlyArray<DeletionMate> {
-  const mates: DeletionMate[] = [];
-  const seen = new Set<string>();
-  const placementOf = (projectId: string) =>
-    project.placements.find(
-      (placement) => MATE_KINDS.has(placement.kind) && placement.projectId === projectId,
-    );
-  const birthOf = (projectId: string) =>
-    project.births.find((birth) => birth.projectId === projectId);
-  const add = (entry: DeletionMate) => {
-    if (seen.has(entry.id)) return;
-    seen.add(entry.id);
-    mates.push(entry);
-  };
-  const ofBirth = (birth: DeletionBirth, name: string): DeletionMate => ({
-    id: birth.projectId ?? `birth:${birth.id}`,
-    name,
-    deletion: NO_DELETION,
-    live: false,
-    ...(birth.adoption === undefined ? {} : { adoption: birth.adoption }),
-  });
-  // An adopted project is placed as a Mate before its setup ends; until then it is the adoption's.
-  const adoptionOf = (projectId: string) => {
-    const birth = birthOf(projectId);
-    return birth?.adoption === undefined ? undefined : birth;
-  };
-  if (mate !== undefined) {
-    const birth =
-      placementOf(mate.projectId) === undefined
-        ? birthOf(mate.projectId)
-        : adoptionOf(mate.projectId);
-    const placed = placementOf(mate.projectId);
-    add({
-      ...(birth === undefined
-        ? {
-            id: mate.projectId,
-            name: mate.name,
-            deletion: placed?.mateDeletion ?? NO_DELETION,
-            live: true,
-            ...(placed?.elsewhere === true ? { elsewhere: true as const } : {}),
-          }
-        : ofBirth(birth, mate.name)),
-      services: mate.services,
-    });
-  }
-  for (const placement of project.placements)
-    if (MATE_KINDS.has(placement.kind)) {
-      const adoption = adoptionOf(placement.projectId);
-      const name = names[placement.projectId]?.name ?? adoption?.name ?? "A Mate";
-      add(
-        adoption === undefined
-          ? {
-              id: placement.projectId,
-              name,
-              deletion: placement.mateDeletion ?? NO_DELETION,
-              live: true,
-              ...(placement.elsewhere === true ? { elsewhere: true as const } : {}),
-            }
-          : ofBirth(adoption, name),
-      );
-    }
-  for (const birth of project.births) add(ofBirth(birth, birth.name ?? "A Mate being set up"));
-  return mates;
-}
+type DeletionMateNames = Readonly<Record<string, { readonly name: string }>>;
 
 /** A Mate goes alone when another Mate or birth stands, or the reader cannot delete the project. */
 export function deletionOffer(facts: DeletionFacts): DeletionOffer {
@@ -288,18 +143,18 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
   if (deletion.kind === "going" || deletion.kind === "waiting")
     return { kind: "standing", deletion };
   if (mate !== undefined) {
-    const moved = project.placements.find(
-      ({ projectId, elsewhere }) => projectId === mate.projectId && elsewhere === true,
-    );
-    if (moved !== undefined)
+    if (
+      project.placements.some(
+        ({ projectId, elsewhere }) => projectId === mate.projectId && elsewhere === true,
+      )
+    )
       return {
         kind: "moved-mate",
         projectId: mate.projectId,
         opensCode:
           project.births.length === 0 &&
-          project.hidden.length === 0 &&
-          project.placements.every(({ projectId }) => projectId === mate.projectId) &&
-          project.environments.every(({ projectId }) => projectId === mate.projectId),
+          project.keeps.length === 0 &&
+          project.placements.every(({ projectId }) => projectId === mate.projectId),
       };
     const { placements: others, births } = otherHolders(project, mate.projectId);
     if (others.length > 0 || births.length > 0) {
@@ -310,16 +165,11 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
       };
     }
     if (project.deleteApp !== "allowed") {
-      const review = deletionReview({
-        project,
-        mate,
-        holdings: undefined,
-        choice: everythingStays(project),
-      });
+      const stays = [...new Set([...project.keeps, ...recordTiers(project)])];
       return {
         kind: "last-mate-only",
         projectId: mate.projectId,
-        stays: `${mate.name} is the last Mate of ${project.name}. ${project.name} stays, with ${listWords(["its code", ...review.mateStaysParts])}: only an Owner or an Admin can delete a project.`,
+        stays: `${mate.name} is the last Mate of ${project.name}. ${project.name} stays, with ${listWords(["its code", ...stays])}${project.deleteApp === "refused" ? ": only an Owner or an Admin can delete a project." : `. ${project.deletionLine ?? UNREAD_PRESS.why}`}`,
       };
     }
   }
@@ -327,6 +177,13 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
     return { kind: "standing", deletion };
   return { kind: "project", appId: project.appId, ...(mate === undefined ? {} : { mate }) };
 }
+
+const TIER_WORDS = { stage: "Stage", production: "Production" } as const;
+
+const recordTiers = (project: DeletionProject): ReadonlyArray<string> =>
+  project.records.flatMap(({ tier }) => (tier === null ? [] : [TIER_WORDS[tier]]));
+
+const DELETE_APP = { yes: "allowed", no: "refused", unknown: "unknown" } as const;
 
 const DELETE_PROJECT_WHO = "Only an Owner or an Admin can delete a project.";
 
@@ -349,14 +206,14 @@ export function deletionPageMate(input: {
  */
 export function deletionPageState(input: {
   readonly structureRead: boolean;
-  /** Zerops' list of the person's projects is still being read: a name it lacks says nothing yet. */
-  readonly rosterReading?: boolean;
   readonly project: DeletionProject | undefined;
   /** The Mate in the address, absent for a project's own Delete. */
   readonly mate: { readonly projectId: string; readonly name: string } | undefined;
   /** The Mate named by a failed operation, or by the address otherwise. */
   readonly formMate?: DeletionFacts["mate"];
   readonly past?: string | undefined;
+  /** The form is on the page already: HQ not saying who may delete holds its press, never closes it. */
+  readonly opened?: boolean;
 }):
   | { readonly kind: "reading" }
   | { readonly kind: "gone" }
@@ -374,7 +231,10 @@ export function deletionPageState(input: {
     } {
   if (!input.structureRead) return { kind: "reading" };
   if (input.project === undefined) return { kind: "gone" };
-  const project = input.project;
+  const project =
+    input.opened === true && input.project.deleteApp === "unknown"
+      ? { ...input.project, deleteApp: "allowed" as const }
+      : input.project;
   const pageMate = [input.formMate, input.mate].find(
     (named) =>
       named !== undefined &&
@@ -405,13 +265,7 @@ export function deletionPageState(input: {
   // Who may delete it is not decided yet: the page waits rather than refuse an Owner on a guess.
   if (project.deleteApp === "unknown") return { kind: "reading" };
   if (offer.kind !== "project" || project.deleteApp === "refused")
-    return { kind: "refused", project, line: DELETE_PROJECT_WHO };
-  // Only a finished read makes a nameless Stage one the person has no access to.
-  if (
-    input.rosterReading === true &&
-    project.environments.some(({ kind, name }) => kind === "zerops" && name === undefined)
-  )
-    return { kind: "reading" };
+    return { kind: "refused", project, line: project.deletionLine ?? DELETE_PROJECT_WHO };
   return { kind: "form", project, offer: formOffer(offer) };
 }
 
@@ -428,162 +282,230 @@ export function deletionProjectOf(
 ): DeletionProject | undefined {
   const app = structure?.apps.find(({ id }) => id === appId);
   if (app === undefined) return undefined;
-  const named = new Map(app.projects.map((project) => [project.projectId, project.name]));
-  // A Stage a Mate works in is that Mate's own project: its row and its deletion are the Mate's.
+  const remove = projectPress(app, "app_deletion");
+  // A Stage a Mate works in is that Mate's own project: it goes with the Mate.
   const mates = new Set(
     app.projects.flatMap(({ kind, projectId }) => (MATE_KINDS.has(kind) ? [projectId] : [])),
   );
-  const represented = new Set<string>(
-    (app.environments ?? []).flatMap(({ target }) =>
-      target.kind === "zerops" ? [target.projectId] : [],
-    ),
-  );
-  const hidden = new Set((app.hiddenEnvironments ?? []).map(({ id }) => id));
-  const unavailable = app.projects.flatMap(({ kind, projectId, name }): DeletionEnvironment[] =>
-    (kind === "stage" || kind === "production") &&
-    !represented.has(projectId) &&
-    !hidden.has(projectId)
-      ? [{ tier: kind, kind: "unavailable" as const, projectId, name }]
-      : [],
+  const tierStands = (tier: "stage" | "production") =>
+    app.projects.some(({ kind }) => kind === tier) ||
+    (app.hiddenEnvironments ?? []).some((hidden) => hidden.tier === tier) ||
+    (app.environments ?? []).some(
+      (environment) =>
+        environment.tier === tier &&
+        environment.target.kind === "zerops" &&
+        !mates.has(environment.target.projectId),
+    );
+  // An adopted Zerops project stands once its Mate's setup is taken away.
+  const joined = births.some(
+    ({ adoption, projectId }) =>
+      adoption !== undefined && projectId !== null && mates.has(projectId),
   );
   return {
     appId: app.id,
     name: app.name,
-    placements: app.projects.map(({ projectId, kind, name, can, operation, mate }) => ({
+    placements: app.projects.map(({ projectId, kind, mate }) => ({
       projectId,
       kind,
-      name,
-      deletable: hqOffer(can, "delete_project").kind === "allowed",
-      ...(MATE_KINDS.has(kind) ? { mateDeletion: hqOperationOf(operation, "mate_deletion") } : {}),
       ...(mate?.elsewhereSince === undefined ? {} : { elsewhere: true as const }),
     })),
     births: [...births],
-    deleteApp: hqOffer(structure?.can, "delete_app").kind,
-    environments: [
-      ...(app.environments ?? []).flatMap((environment): DeletionEnvironment[] => {
-        const target = environment.target;
-        return target.kind === "git" || mates.has(target.projectId)
-          ? []
-          : [
-              {
-                tier: environment.tier,
-                kind: "zerops",
-                projectId: target.projectId,
-                name: named.get(target.projectId),
-                deletable: hqOffer(environment.can, "delete_project").kind === "allowed",
-                madeByMate: environment.deleteProjectOnRemoval === true,
-                ...(environment.elsewhereSince === undefined ? {} : { elsewhere: true as const }),
-              },
-            ];
-      }),
-      ...unavailable,
+    deletionLine: remove.kind === "offered" ? remove.note : pressWhy(remove),
+    deleteApp: DELETE_APP[pressRight(remove)],
+    keeps: [
+      ...(joined || app.projects.some(({ kind }) => kind === "plain") ? ["Zerops project"] : []),
+      ...(tierStands("stage") ? [TIER_WORDS.stage] : []),
+      ...(tierStands("production") ? [TIER_WORDS.production] : []),
     ],
-    environmentRecordsRead: read.environments !== undefined,
-    environmentRecords: [
-      ...(read.environments ?? []).flatMap((environment): DeletionEnvironmentRecord[] =>
-        environment.target.kind === "git"
-          ? [
-              {
-                kind: "git",
-                id: environment.id,
-                tier: environment.tier,
-                name: environment.name,
-                branch: environment.target.branch,
-              },
-            ]
-          : [],
+    records: [
+      ...(read.environments ?? []).flatMap(({ id, tier, target }) =>
+        target.kind === "git" ? [{ id, tier }] : [],
       ),
-      ...(read.outside === undefined
-        ? []
-        : [
-            {
-              kind: "outside" as const,
-              id: read.outside.id,
-              tier: read.outside.tier,
-              name: read.outside.name,
-            },
-          ]),
-      ...read.unread.map((environment, index): DeletionEnvironmentRecord => ({
-        kind: "unread",
-        id: environment.id ?? `unread:${String(index)}`,
-        ...(environment.id === null ? { unnamed: true as const } : {}),
-        tier: environment.tier,
-        name: environment.name,
-      })),
+      ...(read.outside === undefined ? [] : [{ id: read.outside.id, tier: read.outside.tier }]),
+      ...read.unread.map(({ id, tier }) => ({ id, tier })),
     ],
-    hidden: (app.hiddenEnvironments ?? []).map((hidden) => hidden.tier),
     deletion,
     ...(app.operation?.steps === undefined ? {} : { steps: app.operation.steps }),
   };
 }
 
-/** What HQ holds of the project. */
+/** What the page says beside HQ's plan: the utility copies among its repositories, the open changes. */
 export interface ApplicationHoldings {
-  readonly repos: ReadonlyArray<{
-    readonly name: string;
-    readonly role: RepositoryRole;
-    readonly canKeep: boolean;
-    /** What a start says of the one it deletes: HQ leaves another of its name. */
-    readonly createdAt?: string;
-  }>;
-  readonly openChanges: number;
+  readonly utilities: ReadonlyArray<string>;
+  readonly openChanges: number | undefined;
 }
 
-/** Every repository the project's door lists, with its role, and the open changes on them. */
 export function applicationHoldings(
   repositories: ProjectRepositories["all"],
   openChanges: HqAppDetailRead["openChanges"],
-): ApplicationHoldings | undefined {
-  if (repositories === undefined || openChanges === undefined) return undefined;
+): ApplicationHoldings {
   return {
-    repos: repositories.map((repo) => ({
-      name: repo.name,
-      role: repo.role,
-      canKeep: repo.canKeep?.allow === true,
-      ...(repo.createdAt === undefined ? {} : { createdAt: repo.createdAt }),
-    })),
-    openChanges: openChanges.length,
+    utilities: (repositories ?? []).flatMap(({ name, role }) => (role === "utility" ? [name] : [])),
+    openChanges: openChanges?.length,
+  };
+}
+
+/** The deletion as the person reviews it: what they set, and HQ's plan of exactly that. */
+export interface DeletionReview {
+  /** The form it belongs to: another project's, or the one after a failed deletion, starts anew. */
+  readonly form: string;
+  /** What the page shows of the project beside the plan: once it changes, HQ is asked again. */
+  readonly facts: string;
+  readonly choices: ReadonlyArray<HqDeletionChoice>;
+  /** The number of the last question to HQ, and of the last one it answered. */
+  readonly ask: number;
+  readonly answered: number;
+  /** The question follows from the person's own choice: its new plan is what they expect. */
+  readonly own: boolean;
+  readonly plan?: HqDeletionPlan;
+  /** Why HQ did not answer the last question. */
+  readonly failure: string | null;
+  /** The project changed under the review: what the person confirmed is asked again. */
+  readonly moved: boolean;
+  /** What each slid row said when it was slid: a row that says something else asks again. */
+  readonly slid: Readonly<Record<string, string>>;
+  readonly projectName: string;
+}
+
+/** The review the page holds now: the same one, asked again where the project's facts changed. */
+export function deletionReviewFor(
+  held: DeletionReview | undefined,
+  form: string,
+  facts: string,
+): DeletionReview {
+  if (held === undefined || held.form !== form)
+    return {
+      form,
+      facts,
+      choices: [],
+      ask: (held?.ask ?? 0) + 1,
+      answered: held?.ask ?? 0,
+      own: false,
+      failure: null,
+      moved: false,
+      slid: {},
+      projectName: "",
+    };
+  return held.facts === facts ? held : deletionAskedAgain({ ...held, facts });
+}
+
+/** HQ is asked about the same choices again; `moved` where it said the project changed. */
+export function deletionAskedAgain(held: DeletionReview, moved = false): DeletionReview {
+  const next = {
+    ...held,
+    ask: held.ask + 1,
+    failure: null,
+    own: held.own && held.answered !== held.ask,
+  };
+  return moved ? { ...next, moved: true, slid: {}, projectName: "" } : next;
+}
+
+const CODE_PARTS: ReadonlySet<string> = new Set(["repo", "environment"]);
+
+/**
+ * The person's choice of one part. HQ's own fate is said by no choice, and what a project's fate
+ * decides (the repositories, the environment records) is chosen anew.
+ */
+export function chooseDeletionFate(
+  held: DeletionReview,
+  row: Pick<DeletionRow, "part" | "id" | "may">,
+  fate: HqDeletionFate,
+): DeletionReview {
+  const { part, id } = row;
+  if (id === undefined || !row.may.includes(fate)) return held;
+  const kept = held.choices.filter(
+    (choice) =>
+      !(choice.part === part && choice.id === id) &&
+      (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part)),
+  );
+  return {
+    ...held,
+    choices: fate === row.may[0] ? kept : [...kept, { part, id, fate }],
+    ask: held.ask + 1,
+    own: true,
+    failure: null,
+    moved: false,
+  };
+}
+
+/** HQ's plan for question `ask`; an answer to an earlier one says nothing. */
+export function deletionAnswered(
+  held: DeletionReview,
+  ask: number,
+  plan: HqDeletionPlan,
+): DeletionReview {
+  if (ask !== held.ask) return held;
+  const changed =
+    !held.own &&
+    held.plan !== undefined &&
+    basisOf(held.plan) !== undefined &&
+    basisOf(plan) !== undefined &&
+    basisOf(held.plan) !== basisOf(plan);
+  return {
+    ...held,
+    plan,
+    answered: ask,
+    own: false,
+    ...(changed ? { moved: true, slid: {}, projectName: "" } : {}),
   };
 }
 
 /**
- * What the page's *Code* part shows: the holdings once both reads answered, HQ's reason where its
- * application read failed or was refused, and *Reading* only while neither has answered. A refused
- * read is an answer: the page never waits on it.
+ * No plan for question `ask`. Where HQ says a choice is not open any more (`invalid`), the person's
+ * last choice is asked alone and then none, so a project that changed never closes the page.
  */
-export function deletionCodeRead(
-  holdings: ApplicationHoldings | undefined,
-  failure: string | undefined,
-):
-  | { readonly kind: "read"; readonly holdings: ApplicationHoldings }
-  | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "reading" } {
-  if (holdings !== undefined) return { kind: "read", holdings };
-  if (failure !== undefined) return { kind: "failed", reason: failure };
-  return { kind: "reading" };
-}
-
-export interface DeletionChoice {
-  readonly fates: Readonly<Record<string, "goes" | "stays">>;
-  readonly repoFates: Readonly<Record<string, "goes" | "stays">>;
-  readonly slid: Readonly<Record<string, boolean>>;
-  readonly projectName: string;
-  /** A stopped operation's code selection, including repositories read after the form opens. */
-  readonly codeAgain?: {
-    readonly nothingStays: boolean;
-    readonly deleteRepos: ReadonlyArray<string>;
+export function deletionUnanswered(
+  held: DeletionReview,
+  ask: number,
+  fault: { readonly invalid: boolean; readonly words: string },
+): DeletionReview {
+  if (ask !== held.ask) return held;
+  if (!fault.invalid || held.choices.length === 0)
+    return { ...held, failure: fault.words, own: false };
+  const choices = held.own && held.choices.length > 1 ? held.choices.slice(-1) : [];
+  return {
+    ...held,
+    choices,
+    ask: ask + 1,
+    ...(choices.length > 0 ? {} : { own: false, moved: true, slid: {}, projectName: "" }),
   };
 }
 
+/** HQ's own words for a hold that ends by itself: nobody has to load the page again to press. */
+const PASSING: ReadonlySet<string> = new Set(["project_write_in_flight", "operation_in_flight"]);
+
+/** Whether the last plan is held by something that passes, so HQ is asked again on its own. */
+export function deletionHoldPasses(held: DeletionReview | undefined): boolean {
+  const may = held?.answered === held?.ask ? held?.plan?.may : undefined;
+  return may !== undefined && "not" in may && PASSING.has(may.not);
+}
+
+/** Why the last read of the plan is not whole, where asking HQ once more can mend it. */
+export function deletionReadFault(held: DeletionReview): string | null {
+  if (held.failure !== null) return held.failure;
+  if (held.plan === undefined || held.answered !== held.ask) return null;
+  const { may } = held.plan;
+  return "not" in may && may.not === "unread" ? may.line : null;
+}
+
+const basisOf = (plan: HqDeletionPlan): string | undefined =>
+  "basis" in plan.may ? plan.may.basis : undefined;
+
+/** One part of HQ's plan as the page draws it. */
 export interface DeletionRow {
-  readonly kind: "mate" | "plain" | "stage" | "production" | "environment" | "code" | "setup";
-  readonly id: string;
+  readonly key: string;
+  readonly part: string;
+  readonly id: string | undefined;
   readonly title: string;
   readonly badge: string;
-  readonly fate: "goes" | "stays";
-  readonly switchable: boolean;
+  readonly fate: HqDeletionFate;
+  /** The fate the person set, or HQ's own: what the row's switch shows while HQ answers it. */
+  readonly picked: HqDeletionFate;
+  /** The fates to choose from, HQ's own first; empty: none. */
+  readonly may: ReadonlyArray<HqDeletionFate>;
   readonly line: string;
-  readonly summary: string;
+  /** Whose face it draws: the Mate's project, or its birth while it has none. */
+  readonly face?: string;
   readonly slide?: {
     /** What it deletes, whole, for a screen reader. */
     readonly label: string;
@@ -592,565 +514,221 @@ export interface DeletionRow {
     readonly confirmedLabel: string;
     readonly missing: string;
     readonly confirmed: boolean;
+    /** What the row says now, kept as what was slid. */
+    readonly says: string;
   };
   readonly warning?: string;
 }
 
-type DeletionStartBody =
-  | {
-      readonly kind: "start-mate-deletion";
-      readonly projectId: string;
-      readonly keptGit?: "keep";
-      /** The person was told another organization has its project, which HQ then leaves alone. */
-      readonly elsewhere?: true;
-    }
-  | {
-      readonly kind: "start-app-deletion";
-      readonly appId: string;
-      readonly stages: ReadonlyArray<string>;
-      readonly mates?: ReadonlyArray<string>;
-      readonly plains?: ReadonlyArray<string>;
-      readonly productions?: ReadonlyArray<string>;
-      /** Everything goes, as this review said; without it HQ keeps whatever the start does not name. */
-      readonly nothingStays?: true;
-      /** The code repositories that go. */
-      readonly deleteRepos?: ReadonlyArray<string>;
-      /** When each of them was made, as the review showed it. */
-      readonly seenRepos?: Readonly<Record<string, string>>;
-      /** The records of environments without a Zerops project that go, by HQ's environment id. */
-      readonly deleteEnvironments?: ReadonlyArray<string>;
-      /** Every Mate still being set up, by its birth: HQ refuses the start over one it does not name. */
-      readonly openBirths?: ReadonlyArray<string>;
-      readonly names?: Readonly<Record<string, string>>;
-    };
+/** Each part's kind in a word, and how it is called where HQ gives no name. */
+const PART_WORDS: Readonly<Record<string, readonly [badge: string, nameless: string]>> = {
+  mate: ["Mate", "A Mate"],
+  birth: ["Setup", "A Mate being set up"],
+  plain: ["Zerops project", "A Zerops project"],
+  stage: [TIER_WORDS.stage, "A Stage"],
+  production: [TIER_WORDS.production, "A Production"],
+  environment: ["Environment", "An environment"],
+  repo: ["Repository", "A repository"],
+  setup: ["Setup files", "Setup files"],
+};
+const OTHER_PART = ["Part", "A part of the project"] as const;
 
-/** Start with all project parts staying, as the Mate's own deletion does. */
-export function everythingStays(project: DeletionProject): DeletionChoice {
-  const ids = [
-    ...project.placements
-      .filter((placement) => placement.kind === "plain")
-      .map((placement) => placement.projectId),
-    ...project.environments.flatMap((environment) =>
-      environment.kind === "zerops" ? [environment.projectId] : [],
-    ),
-  ];
-  return {
-    fates: Object.fromEntries(ids.map((id) => [id, "stays"])),
-    repoFates: {},
-    slid: {},
-    projectName: "",
-  };
-}
+const NAMED_ALONE: ReadonlySet<string> = new Set(["mate", "birth", "repo"]);
+const PROJECT_PARTS: ReadonlySet<string> = new Set(["plain", "stage", "production"]);
 
-/** Project ids and repository names are independent namespaces. */
-export function chooseDeletionFate(
-  choice: DeletionChoice,
-  row: DeletionRow,
-  fate: "goes" | "stays",
-): DeletionChoice {
-  if (row.kind === "code" || row.kind === "setup")
-    return { ...choice, repoFates: { ...choice.repoFates, [row.id]: fate } };
-  const slid = { ...choice.slid };
-  if (fate === "stays") delete slid[row.id];
-  return { ...choice, fates: { ...choice.fates, [row.id]: fate }, slid };
-}
+export const FATE_WORDS: Readonly<Record<HqDeletionFate, string>> = {
+  goes: "Goes",
+  let_go: "Let go",
+  stays: "Stays",
+};
 
-/** A failed deletion's recorded steps are the only source of its next choice. */
-export function deletionChoiceAgain(
-  project: DeletionProject,
-  holdings: ApplicationHoldings | undefined,
-): DeletionChoice {
-  const steps: NonNullable<DeletionProject["steps"]> = project.steps ?? [];
-  const named = new Set(
-    steps.flatMap((step) => (step.projectId === undefined ? [] : [step.projectId])),
-  );
-  const code = steps.find((step) => step.part === "code");
-  const deleteRepos = code?.deleteRepos ?? [];
-  const choice = everythingStays(project);
-  const fates: Record<string, "goes" | "stays"> = { ...choice.fates };
-  for (const id of Object.keys(fates)) fates[id] = named.has(id) ? "goes" : "stays";
-  const repoFates = Object.fromEntries(
-    (holdings?.repos ?? []).map((repo) => [
-      repo.name,
-      (repo.role === "setup" ? code?.nothingStays === true : deleteRepos.includes(repo.name))
-        ? ("goes" as const)
-        : ("stays" as const),
-    ]),
-  );
-  return {
-    fates,
-    repoFates,
-    slid: {},
-    projectName: "",
-    codeAgain: { nothingStays: code?.nothingStays === true, deleteRepos },
-  };
-}
+const rowKey = (part: HqDeletionPart, index: number) => `${part.part}:${part.id ?? String(index)}`;
 
-/** One answer for every row, the result, the holds and the exact start. */
-export function deletionReview(input: {
+/** One answer for every row, the result, the holds and the press, all of HQ's plan. */
+export function deletionPlanView(input: {
   readonly project: DeletionProject;
+  readonly plan: HqDeletionPlan;
+  readonly review: DeletionReview;
+  /** The page's own Mate, whose services it counts. */
   readonly mate?:
-    | { readonly projectId: string; readonly name: string; readonly services?: number | undefined }
+    | { readonly projectId: string; readonly services?: number | undefined }
     | undefined;
-  /** The names its Mate rows show; a review read only for what stays names none. */
-  readonly mateNames?: DeletionMateNames;
-  readonly holdings: ApplicationHoldings | undefined;
-  readonly choice: DeletionChoice;
+  readonly mateNames: DeletionMateNames;
+  readonly holdings: ApplicationHoldings;
 }) {
-  const { project, mate, holdings, choice } = input;
-  const rows: DeletionRow[] = [];
-  const mates = matesInProject(project, mate, input.mateNames ?? {});
-  /**
-   * An adoption's Zerops project beside its Mate: `stays` in the application once HQ placed it as a
-   * Mate; until then it is what its plain row says (`goes` when chosen), or in no application yet.
-   */
-  const joinedOf = (each: DeletionMate): "stays" | "goes" | "outside" => {
-    const kinds = project.placements.filter((placement) => placement.projectId === each.id);
-    if (kinds.some((placement) => MATE_KINDS.has(placement.kind))) return "stays";
-    return kinds.some(
-      (placement) =>
-        placement.kind === "plain" &&
-        placement.deletable &&
-        placement.name?.trim() &&
-        choice.fates[placement.projectId] === "goes",
-    )
-      ? "goes"
-      : "outside";
-  };
-  for (const each of mates)
-    rows.push({
-      kind: "mate",
-      id: each.id,
-      title: each.name,
-      badge: "Mate",
-      fate: "goes",
-      switchable: false,
-      line:
-        each.elsewhere === true
-          ? MOVED_PART_GOES
-          : each.adoption !== undefined
-            ? `Goes first, with what its setup made.${joinedOf(each) === "goes" ? "" : " The Zerops project it joined stays."}`
-            : `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
-      summary:
-        each.elsewhere === true
-          ? `${each.name}, only in this organization`
-          : each.adoption !== undefined
-            ? joinedOf(each) === "goes"
-              ? `${each.name}, with what its setup made`
-              : `${each.name}, but not the Zerops project it joined`
-            : lastMateGoes(each.name, each.services),
-    });
-  // HQ's one deletion of the project deletes every live Mate it names first, in its own job, and
-  // then every Mate still being born, each by its birth: the page's own Mate first, then the others. A Mate HQ
-  // already deletes and an adoption under way are not named: HQ waits for the first and starts the
-  // second's own Delete in the same write.
-  const named = mates.filter((each) => each.live && each.deletion.kind !== "going");
-  const last = named[0];
-  // HQ keeps setup files on their own only with the last Mate's own deletion: the application's names
-  // the repositories it keeps, and setup is none of them.
-  const oneMate = named.length === 1 && mates.every((each) => each.live);
-  const addPart = (part: {
-    kind: "plain" | "stage" | "production";
-    id: string;
-    name: string | undefined;
-    deletable: boolean;
-    madeByMate: boolean;
-    unavailable?: boolean;
-    elsewhere?: boolean;
-  }) => {
-    const { kind, id, deletable, madeByMate } = part;
-    const elsewhere = part.elsewhere === true;
-    const name = part.name?.trim() ? part.name : undefined;
-    const badge = kind === "plain" ? "Zerops project" : kind === "stage" ? "Stage" : "Production";
+  const { project, plan, review, mate, mateNames, holdings } = input;
+  const { parts } = plan;
+  const born = new Set(parts.flatMap((part) => (part.part === "birth" ? (part.with ?? []) : [])));
+  const rows = parts.map((part, index): DeletionRow => {
+    const key = rowKey(part, index);
+    const birth =
+      part.part === "birth" ? project.births.find(({ id }) => id === part.id) : undefined;
+    const tier =
+      part.part === "environment"
+        ? project.records.find(({ id }) => id !== null && id === part.id)?.tier
+        : undefined;
+    const [kind, nameless] = PART_WORDS[tier ?? part.part] ?? OTHER_PART;
+    const badge =
+      part.part === "repo" && holdings.utilities.includes(part.id ?? "") ? "Utility copy" : kind;
+    const mateName =
+      part.part === "mate"
+        ? mateNames[part.id ?? ""]?.name
+        : birth === undefined
+          ? undefined
+          : birth.name;
+    const name = mateName ?? (part.name?.trim() ? part.name : undefined);
     const title =
-      name === undefined
-        ? kind === "plain"
-          ? "A Zerops project"
-          : kind === "stage"
-            ? "A Stage"
-            : "A Production"
-        : `${badge} ${name}`;
-    const switchable =
-      !part.unavailable &&
-      (kind === "production" && !madeByMate
-        ? true
-        : deletable && (elsewhere || name !== undefined));
-    const defaultFate = (kind === "stage" || elsewhere) && switchable ? "goes" : "stays";
-    const fate = switchable ? (choice.fates[id] ?? defaultFate) : "stays";
-    const needsSlide =
-      fate === "goes" &&
-      !elsewhere &&
-      name !== undefined &&
-      (kind === "plain" || (kind === "production" && madeByMate));
-    const letsGo = !elsewhere && kind === "production" && !madeByMate && fate === "goes";
-    const line = part.unavailable
-      ? "Details unavailable; it stays in this project."
-      : elsewhere && (fate === "goes" || !switchable)
-        ? fate === "goes"
-          ? MOVED_PART_GOES
-          : "Another organization has it now."
-        : !switchable
-          ? name === undefined
-            ? "You have no access to it."
-            : "You are not an Admin of it."
-          : letsGo
-            ? "Leaves this project. It keeps running in Platform: Mate did not make it."
-            : fate === "stays"
-              ? kind === "stage"
-                ? "Stays in this project"
-                : "Stays in this project and keeps running"
-              : kind === "production"
-                ? "Goes from Zerops, with its services and data"
-                : "Goes from Zerops, with everything in it";
-    const summary =
-      fate === "stays"
-        ? title
-        : elsewhere
-          ? `${title}, only in this organization`
-          : letsGo
-            ? `${title} stays in Platform and keeps running. Mate lets go of it.`
-            : `${title} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
-    rows.push({
-      kind,
-      id,
+      name === undefined ? nameless : NAMED_ALONE.has(part.part) ? name : `${kind} ${name}`;
+    const services =
+      part.part === "mate" &&
+      part.id !== undefined &&
+      part.id === mate?.projectId &&
+      !born.has(part.id)
+        ? (mate.services ?? 0)
+        : 0;
+    const picked =
+      review.choices.find((choice) => choice.part === part.part && choice.id === part.id)?.fate ??
+      part.may[0] ??
+      part.fate;
+    const says = JSON.stringify([part.id, part.name, part.fate, part.line]);
+    const slides = part.confirm === "slide" && part.fate === "goes" && picked === "goes";
+    return {
+      key,
+      part: part.part,
+      id: part.id,
       title,
       badge,
-      fate,
-      switchable,
-      line,
-      summary,
-      ...(needsSlide
+      fate: part.fate,
+      picked,
+      may: part.id === undefined ? [] : part.may,
+      line:
+        services === 0
+          ? part.line
+          : `${part.line} ${oneOrMany(services, "Its 1 service goes with it.", `Its ${String(services)} services go with it.`)}`,
+      ...(part.part === "mate" || part.part === "birth"
+        ? { face: (part.part === "mate" ? part.id : birth?.projectId) ?? `birth:${part.id ?? key}` }
+        : {}),
+      ...(slides
         ? {
             slide: {
               label: `Slide to delete ${title}`,
               words: `Slide to delete ${badge}`,
               confirmedLabel: `Goes: ${badge}`,
               missing: `Slide ${title} to confirm it goes.`,
-              confirmed: choice.slid[id] === true,
+              confirmed: review.slid[key] === says,
+              says,
             },
           }
         : {}),
-      ...(needsSlide && kind === "production" && name !== undefined
-        ? { warning: productionDeletionWords(name).warning }
+      ...(slides && part.part === "production"
+        ? { warning: `Deleting ${title} takes it offline at once and can't be undone.` }
         : {}),
-    });
-  };
-  for (const plain of project.placements.filter((placement) => placement.kind === "plain"))
-    addPart({
-      kind: "plain",
-      id: plain.projectId,
-      name: plain.name,
-      deletable: plain.deletable,
-      madeByMate: false,
-    });
-  for (const tier of ["stage", "production"] as const) {
-    for (const env of project.environments)
-      if (env.tier === tier)
-        addPart({
-          kind: tier,
-          id: env.projectId,
-          name: env.name,
-          deletable: env.kind === "zerops" && env.deletable,
-          madeByMate: env.kind === "unavailable" || env.madeByMate,
-          unavailable: env.kind === "unavailable",
-          elsewhere: env.kind === "zerops" && env.elsewhere === true,
-        });
-    const hiddenParts: DeletionProject["hidden"] = project.hidden;
-    hiddenParts.forEach((hidden, index) => {
-      if (hidden === tier)
-        addPart({
-          kind: tier,
-          id: `hidden:${tier}:${String(index)}`,
-          name: undefined,
-          deletable: false,
-          madeByMate: true,
-        });
-    });
-  }
-  const parts = rows.filter(
-    (row) => row.kind === "plain" || row.kind === "stage" || row.kind === "production",
-  );
-  const joined = mates.some((each) => each.adoption !== undefined && joinedOf(each) === "stays");
-  const partStays = joined || parts.some((row) => row.fate === "stays");
-  const repos = holdings?.repos.filter((repo) => repo.role !== "setup") ?? [];
-  for (const repo of repos) {
-    const switchable = !partStays && repo.canKeep;
-    const recorded = choice.codeAgain;
-    const defaultFate =
-      recorded !== undefined && !recorded.deleteRepos.includes(repo.name) ? "stays" : "goes";
-    const chosenFate = Object.hasOwn(choice.repoFates, repo.name)
-      ? choice.repoFates[repo.name]
-      : undefined;
-    const fate = partStays ? "stays" : switchable ? (chosenFate ?? defaultFate) : "goes";
-    rows.push({
-      kind: "code",
-      id: repo.name,
-      title: repo.name,
-      badge: repo.role === "utility" ? "Utility copy" : "Repository",
-      fate,
-      switchable,
-      line: partStays
-        ? "Stays while the project keeps something in Platform."
-        : fate === "goes"
-          ? "Goes with its history and branches"
-          : "Stays, with its history and branches",
-      summary:
-        fate === "goes" ? `Repository ${repo.name}, with its history` : `Repository ${repo.name}`,
-    });
-  }
-  // A record whose id was not read cannot be named, so HQ keeps it, and the project's entry with it.
-  const recordUnnamed =
-    !project.environmentRecordsRead ||
-    project.environmentRecords.some((record) => "unnamed" in record);
-  if (holdings?.repos.some((repo) => repo.role === "setup")) {
-    const repoStays =
-      recordUnnamed || rows.some((row) => row.kind === "code" && row.fate === "stays");
-    const switchable = oneMate && parts.length === 0 && repos.length === 0;
-    const recorded = choice.codeAgain;
-    const defaultFate = recorded !== undefined && !recorded.nothingStays ? "stays" : "goes";
-    const chosenFate = Object.hasOwn(choice.repoFates, RECIPE_REPO)
-      ? choice.repoFates[RECIPE_REPO]
-      : undefined;
-    const fate =
-      partStays || repoStays ? "stays" : switchable ? (chosenFate ?? defaultFate) : "goes";
-    rows.push({
-      kind: "setup",
-      id: RECIPE_REPO,
-      title: "Setup files",
-      badge: "Setup files",
-      fate,
-      switchable,
-      line:
-        fate === "stays"
-          ? "Stay with the project."
-          : "Go with the project: they describe its Stages and Productions",
-      summary: "Its setup files",
-    });
-  }
-  const stayedParts = parts.filter((row) => row.fate === "stays");
-  const keptKinds = [
-    ...(joined || stayedParts.some((row) => row.kind === "plain") ? ["Zerops project"] : []),
-    ...(stayedParts.some((row) => row.kind === "stage") ? ["Stage"] : []),
-    ...(stayedParts.some((row) => row.kind === "production") ? ["Production"] : []),
-  ];
-  const codeStays = rows.some(
-    (row) => (row.kind === "code" || row.kind === "setup") && row.fate === "stays",
-  );
-  // These records leave only when HQ runs the application's final code step. A Mate-only
-  // deletion, or an application deletion that leaves a Zerops project, does not run it.
-  const actionGone = rows.filter((row) => row.fate === "goes");
-  const matesAlone = mates.length > 0 && actionGone.every((row) => row.kind === "mate");
-  const onlyMates = matesAlone && (partStays || codeStays);
-  // One Mate alone goes by its own deletion, which keeps the records; several, or one beside a Mate
-  // being born, go in the application's deletion, whose code step takes them where no project stays.
-  const mateOnly = onlyMates && last !== undefined && oneMate;
-  const recordsStay = partStays || mateOnly || (holdings === undefined && matesAlone);
-  const recordRows: DeletionRow[] = project.environmentRecords.map((record) => {
-    const stays = recordsStay || "unnamed" in record;
-    const tier =
-      record.tier === "stage"
-        ? "Stage"
-        : record.tier === "production"
-          ? "Production"
-          : "environment";
-    const title =
-      record.kind === "unread"
-        ? `Unread ${tier} record${record.name === null ? "" : ` ${record.name}`}`
-        : record.kind === "git"
-          ? `${tier} ${record.name} on Git branch ${record.branch}`
-          : `Outside Production ${record.name}`;
-    const line =
-      record.kind === "unread"
-        ? `Details unavailable; it may already be listed above. Its record ${stays ? "stays" : "leaves Mate"}.`
-        : stays
-          ? "Its record stays in this project."
-          : record.kind === "git"
-            ? "Its record leaves Mate. Its Git branch is not touched."
-            : "Its record leaves Mate. What runs outside Mate is not touched.";
-    return {
-      kind: "environment",
-      id: record.id,
-      title,
-      badge: tier === "environment" ? "Environment" : tier,
-      fate: stays ? "stays" : "goes",
-      switchable: false,
-      line,
-      summary: stays ? title : `${title}. ${line}`,
     };
   });
-  const firstCode = rows.findIndex((row) => row.kind === "code" || row.kind === "setup");
-  rows.splice(firstCode < 0 ? rows.length : firstCode, 0, ...recordRows);
-  const mateStaysParts = [...keptKinds];
-  if (recordsStay) {
-    for (const record of project.environmentRecords) {
-      const name =
-        record.tier === "stage" ? "Stage" : record.tier === "production" ? "Production" : undefined;
-      if (name !== undefined && !mateStaysParts.includes(name)) mateStaysParts.push(name);
-    }
-  }
-  const place: "menu" | "git" | "gone" = partStays
-    ? "menu"
-    : codeStays || recordUnnamed || holdings === undefined
-      ? "git"
-      : "gone";
-  const becomes = {
+  const staying = parts.filter(({ fate }) => fate === "stays");
+  const setupGoes = parts.some(({ part, fate }) => part === "setup" && fate === "goes");
+  const codeStays = staying.filter(({ part }) => CODE_PARTS.has(part));
+  // A project can stay with no row of its own (one a setup joined): what HQ keeps for it says so.
+  const projectStays =
+    staying.some(({ part }) => PROJECT_PARTS.has(part)) ||
+    staying.some(({ why }) => why === "project_stays") ||
+    (plan.act === "app_deletion" &&
+      !setupGoes &&
+      codeStays.every(({ part, may }) => part === "environment" && may.length === 0));
+  const place = setupGoes ? "gone" : projectStays ? "menu" : "git";
+  const kinds = ["plain", "stage", "production"].flatMap((kind) =>
+    staying.some(({ part }) => part === kind) ? [PART_WORDS[kind]![0]] : [],
+  );
+  const factsOf = (fate: HqDeletionFate) =>
+    rows
+      .filter((row) => row.fate === fate)
+      .map((row) =>
+        row.part === "setup"
+          ? "Its setup files"
+          : row.part === "repo"
+            ? `Repository ${row.title}`
+            : row.part === "birth"
+              ? `The setup of ${row.title}`
+              : row.title,
+      );
+  const reposGo = parts.filter(({ part, fate }) => part === "repo" && fate === "goes");
+  const goes = factsOf("goes");
+  if (reposGo.length > 0 && (holdings.openChanges ?? 0) > 0)
+    goes.push(
+      codeStays.some(({ part }) => part === "repo")
+        ? "Open changes in the repositories that go"
+        : `${String(holdings.openChanges)} open change${oneOrMany(holdings.openChanges ?? 0, "", "s")}`,
+    );
+  const basis = basisOf(plan);
+  const asked = rows.find((row) => row.slide?.confirmed === false);
+  const missing =
+    review.answered !== review.ask
+      ? (review.failure ?? HOLDINGS_READING)
+      : "line" in plan.may
+        ? plan.may.line
+        : rows.every(({ fate }) => fate === "stays") && place !== "gone"
+          ? "Nothing is set to go."
+          : (asked?.slide?.missing ?? null);
+  return {
+    rows,
+    becomes: deletionBecomes(place, kinds),
+    /** What HQ says this press does, or why there is none. */
+    summary: plan.summary,
+    /** HQ has a press for it: what becomes of the project can be said. */
+    offered: basis !== undefined,
+    goes,
+    letGo: factsOf("let_go"),
+    stays: [...factsOf("stays"), "Anything on GitHub"],
+    missing,
+    start:
+      missing === null &&
+      basis !== undefined &&
+      deleteMateConfirmed(review.projectName, project.name)
+        ? { basis, choices: review.choices }
+        : undefined,
+  };
+}
+
+const HOLDINGS_READING = "Reading what the project holds.";
+
+/** Where the project stands once the deletion is done, and how it is said. */
+export interface DeletionBecomes {
+  readonly place: "menu" | "git" | "gone";
+  readonly line: string;
+}
+
+function deletionBecomes(
+  place: DeletionBecomes["place"],
+  kinds: ReadonlyArray<string>,
+): DeletionBecomes {
+  return {
     place,
-    parts: keptKinds,
     line:
       place === "menu"
-        ? `It stays in the menu with its ${listWords(keptKinds)}; Delete… in its Project settings deletes the rest any time.`
+        ? `It stays in the menu with its ${listWords(kinds.length === 0 ? ["Zerops project"] : kinds)}; Delete… in its Project settings deletes the rest any time.`
         : place === "git"
           ? "It leaves the menu and waits under Code, Kept code: add a Mate to it or delete it there any time."
           : "Nothing of it stays. This can't be undone.",
   };
-  const gone = rows.filter((row) => row.fate === "goes");
-  const goneRepos = gone.filter((row) => row.kind === "code" || row.kind === "setup");
-  const stays = rows.filter((row) => row.fate === "stays").map((row) => row.summary);
-  stays.push("Anything on GitHub");
-  const goes = holdings === undefined ? undefined : gone.map((row) => row.summary);
-  if (
-    goes !== undefined &&
-    holdings !== undefined &&
-    holdings.openChanges > 0 &&
-    goneRepos.length > 0
-  )
-    goes.push(
-      goneRepos.length === holdings.repos.length
-        ? `${String(holdings.openChanges)} open change${oneOrMany(holdings.openChanges, "", "s")}`
-        : "Open changes in the repositories that go",
-    );
-  const asked = gone.find((row) => row.slide !== undefined && !row.slide.confirmed);
-  const busy = mates.find((each) => each.adoption === "held");
-  const missing =
-    busy !== undefined
-      ? `${busy.name} is being set up. Delete opens once it is done.`
-      : holdings === undefined
-        ? "Reading what the project holds."
-        : actionGone.length === 0 && place !== "gone"
-          ? "Nothing is set to go."
-          : asked?.slide !== undefined
-            ? asked.slide.missing
-            : null;
-  const names = Object.fromEntries(
-    [
-      ...project.births.flatMap(({ projectId, projectName }) =>
-        projectId === null ? [] : [{ projectId, name: projectName }],
-      ),
-      ...project.placements,
-      ...project.environments.flatMap((env) => (env.kind === "zerops" ? [env] : [])),
-    ].flatMap(({ projectId, name }) => {
-      const trimmed = name?.trim();
-      return trimmed !== undefined && trimmed.length > 0 && trimmed.length <= 100
-        ? [[projectId, trimmed]]
-        : [];
-    }),
-  );
-  const selected = (kind: DeletionRow["kind"]) =>
-    gone.filter((row) => row.kind === kind).map((row) => row.id);
-  const plains = selected("plain"),
-    stages = selected("stage"),
-    productions = selected("production");
-  // Only what goes is said: HQ keeps what a start does not name, whatever is deleted meanwhile.
-  const deleteRepos = selected("code").sort();
-  const seenRepos = Object.fromEntries(
-    (holdings?.repos ?? []).flatMap(({ name, createdAt }) =>
-      createdAt !== undefined && deleteRepos.includes(name) ? [[name, createdAt]] : [],
-    ),
-  );
-  const deleteEnvironments = selected("environment").sort();
-  const openBirths = project.births.map((birth) => birth.id).sort();
-  const start: DeletionStartBody | undefined =
-    missing !== null
-      ? undefined
-      : mateOnly && last !== undefined
-        ? {
-            kind: "start-mate-deletion",
-            projectId: last.id,
-            keptGit: "keep",
-            ...(last.elsewhere === true ? { elsewhere: true as const } : {}),
-          }
-        : {
-            kind: "start-app-deletion",
-            appId: project.appId,
-            stages,
-            ...(named.length === 0 ? {} : { mates: named.map((each) => each.id) }),
-            ...(plains.length === 0 ? {} : { plains }),
-            ...(productions.length === 0 ? {} : { productions }),
-            ...(place === "gone" ? { nothingStays: true as const } : {}),
-            ...(deleteRepos.length === 0 ? {} : { deleteRepos }),
-            ...(Object.keys(seenRepos).length === 0 ? {} : { seenRepos }),
-            ...(deleteEnvironments.length === 0 ? {} : { deleteEnvironments }),
-            ...(openBirths.length === 0 ? {} : { openBirths }),
-            ...(Object.keys(names).length === 0 ? {} : { names }),
-          };
+}
+
+/** What becomes of a project whose last Mate is deleted alone. */
+export function keptWithoutMate(project: DeletionProject): DeletionBecomes {
+  return deletionBecomes(project.keeps.length > 0 ? "menu" : "git", project.keeps);
+}
+
+/** A Mate's own deletion, from its dialog; none where the project's page decides. */
+export function mateDeletionStart(offer: DeletionOffer, orgId: string, id: string) {
+  if (offer.kind !== "mate" && offer.kind !== "last-mate-only" && offer.kind !== "moved-mate")
+    return undefined;
   return {
-    rows,
-    becomes,
-    mateStaysParts,
-    goes,
-    stays,
-    missing,
-    ready: missing === null && deleteMateConfirmed(choice.projectName, project.name),
-    start,
-    submit: `Delete ${project.name}`,
+    kind: "start-mate-deletion" as const,
+    orgId,
+    id,
+    projectId: offer.projectId,
+    ...(offer.kind === "last-mate-only" ? { keptGit: "keep" as const } : {}),
+    ...(offer.kind === "moved-mate" ? { elsewhere: true as const } : {}),
   };
-}
-
-/** The warning for deleting a Production Mate made. */
-function productionDeletionWords(name: string) {
-  return {
-    warning: `Deleting Production ${name} takes it offline at once and can't be undone.`,
-  };
-}
-
-/** One operation, from the review or a Mate's own dialog. */
-export function deletionStart(input: {
-  readonly orgId: string;
-  readonly id: string;
-  readonly offer: DeletionOffer;
-  readonly review?: ReturnType<typeof deletionReview> | undefined;
-}): (DeletionStartBody & { readonly orgId: string; readonly id: string }) | undefined {
-  const { orgId, id, offer, review } = input;
-  if (offer.kind === "standing") return undefined;
-  if (offer.kind === "moved-mate")
-    return { kind: "start-mate-deletion", orgId, id, projectId: offer.projectId, elsewhere: true };
-  if (offer.kind === "mate" || offer.kind === "last-mate-only")
-    return {
-      kind: "start-mate-deletion",
-      orgId,
-      id,
-      projectId: offer.projectId,
-      ...(offer.kind === "last-mate-only" ? { keptGit: "keep" as const } : {}),
-    };
-  return review?.ready && review.start !== undefined ? { ...review.start, orgId, id } : undefined;
-}
-
-export function sameDeletionStart(
-  left: NonNullable<ReturnType<typeof deletionStart>>,
-  right: NonNullable<ReturnType<typeof deletionStart>>,
-): boolean {
-  if (left.kind !== right.kind || left.orgId !== right.orgId) return false;
-  if (left.kind === "start-mate-deletion" && right.kind === "start-mate-deletion")
-    return (
-      left.projectId === right.projectId &&
-      left.keptGit === right.keptGit &&
-      left.elsewhere === right.elsewhere
-    );
-  if (left.kind === "start-app-deletion" && right.kind === "start-app-deletion")
-    return (
-      left.appId === right.appId &&
-      JSON.stringify(left.mates ?? []) === JSON.stringify(right.mates ?? []) &&
-      JSON.stringify(left.stages) === JSON.stringify(right.stages) &&
-      JSON.stringify(left.plains ?? []) === JSON.stringify(right.plains ?? []) &&
-      JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&
-      left.nothingStays === right.nothingStays &&
-      JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? []) &&
-      JSON.stringify(left.seenRepos ?? {}) === JSON.stringify(right.seenRepos ?? {}) &&
-      JSON.stringify(left.deleteEnvironments ?? []) ===
-        JSON.stringify(right.deleteEnvironments ?? []) &&
-      JSON.stringify(left.openBirths ?? []) === JSON.stringify(right.openBirths ?? [])
-    );
-  return false;
 }
 
 /** One part of HQ's deletion of the project, as its dialog lists it. */
@@ -1326,9 +904,12 @@ export function deletionPageWords(name: string) {
     cancel: "Cancel",
     again: "Delete again",
     waitingFor: "waiting for",
-    goes: "Goes",
-    stays: "Stays",
-    holdingsReading: "Reading what the project holds",
+    goes: FATE_WORDS.goes,
+    letGo: FATE_WORDS.let_go,
+    stays: FATE_WORDS.stays,
+    moved: "The project changed. Review it again.",
+    holdingsReading: HOLDINGS_READING.slice(0, -1),
+    submit: `Delete ${name}`,
   };
 }
 

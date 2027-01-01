@@ -1,18 +1,20 @@
-import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOffers";
+import { applicationOffers } from "@t3tools/shared/zeropsOffers";
 import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { projectAccess } from "./project/projectOffers.ts";
+import { addStagePress, projectAccess } from "./project/projectOffers.ts";
+import { UNREAD_PRESS } from "../../zerops/hq/projectPress.ts";
 
-// witness: packages/client-runtime/src/data/projections/project/projectOffers.ts | const actions = PROJECT_ACTIONS.filter(({ verb }) => hqOffer(org, verb).kind === "allowed").map( → const actions = PROJECT_ACTIONS.filter(({ verb }) => hqOffer(app, verb).kind === "allowed").map(
-it("PJ315: A project page offers the organization's rename and delete to whom it allows them, and reads as read-only only where every verb on the application is refused and no release is offered; breaks: a Basic user is offered Delete, or a reader who may release reads as read-only", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectOffers.ts | rename.kind === "absent" → rename.kind !== "absent"
+it("PJ315: A project page offers the organization's rename and delete to whom it allows them, and reads as read-only only where both are never the reader's, every verb on the application is refused and no release is offered; breaks: a Basic user is offered Delete, or a reader who may release reads as read-only", () => {
+  const who = "Only an Owner or Admin can.";
   const roles = [
-    ["OWNER", false, ["rename", "delete"]],
-    ["ADMIN", false, ["rename", "delete"]],
-    ["BASIC_USER", false, []],
-    ["READ_ONLY", true, []],
+    ["OWNER", false, true],
+    ["ADMIN", false, true],
+    ["BASIC_USER", false, false],
+    ["READ_ONLY", true, false],
   ] as const;
-  for (const [roleCode, readOnly, actions] of roles) {
+  for (const [roleCode, readOnly, mine] of roles) {
     const permissions: PermissionFacts = {
       member: { roleCode, status: "ACTIVE", canCreateProjects: false },
       project: (id) => (id === "stage" ? {} : undefined),
@@ -22,9 +24,54 @@ it("PJ315: A project page offers the organization's rename and delete to whom it
       placements: [],
       production: null,
     });
-    const org = organizationOffers(permissions);
-    expect(projectAccess(app, org, false)).toEqual({ actions, readOnly });
-    expect(projectAccess(app, org, true).readOnly).toBe(false);
+    const subject = {
+      may: ["app_rename", "app_deletion"].map((act) =>
+        mine ? { act } : { act, not: "not_project_admin", line: who },
+      ),
+    };
+    const answer = mine ? { kind: "offered" } : { kind: "absent", why: who };
+    expect(projectAccess(app, subject, false)).toEqual({
+      rename: answer,
+      remove: answer,
+      readOnly,
+    });
+    expect(projectAccess(app, subject, true).readOnly).toBe(false);
   }
-  expect(projectAccess(undefined, undefined, false)).toEqual({ actions: [], readOnly: false });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectOffers.ts | const remove = projectPress(subject, "app_deletion"); → const remove = projectPress(undefined, "app_deletion");
+it("PJ-WEB-HELD-ACTIONS: Rename and Delete stay in their places with the reason while another change holds the project or nobody has answered yet; breaks: an Owner sees both vanish and is told only an Owner may use them", () => {
+  const why = "The project is being renamed.";
+  const may = ["app_rename", "app_deletion"].map((act) => ({
+    act,
+    not: "operation_in_flight",
+    line: why,
+  }));
+  const held = { kind: "held", why };
+  expect(projectAccess(undefined, { may }, false)).toEqual({
+    rename: held,
+    remove: held,
+    readOnly: false,
+  });
+  expect(projectAccess(undefined, undefined, false)).toEqual({
+    rename: UNREAD_PRESS,
+    remove: UNREAD_PRESS,
+    readOnly: false,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectOffers.ts | zerops.kind === "absent" && git → git
+it("PJ-WEB-ADD-STAGE: Add a Stage is gone where it is never the reader's, stays held while a change runs or nobody answered, and is offered where a Stage may be delivered to Git; breaks: Add a Stage vanishes while the project is renamed, or a reader without the right is given it", () => {
+  const stage = (not?: string) => ({
+    may: [{ act: "add_stage", ...(not === undefined ? {} : { not, line: "Why." }) }],
+  });
+  const git = { add_git_environment: { allow: true as const } };
+  expect(addStagePress(stage(), undefined)).toEqual({ kind: "offered" });
+  expect(addStagePress(stage("operation_running"), git)).toEqual({ kind: "held", why: "Why." });
+  expect(addStagePress(stage("not_project_admin"), undefined)).toEqual({
+    kind: "absent",
+    why: "Why.",
+  });
+  expect(addStagePress(stage("not_project_admin"), git)).toEqual({ kind: "offered" });
+  expect(addStagePress(undefined, undefined)).toEqual(UNREAD_PRESS);
 });

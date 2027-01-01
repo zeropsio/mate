@@ -222,10 +222,21 @@ function navigationChange(change: HqChange): HqNavigationChange {
   };
 }
 
+/** The project's setup repository at `head`: a release is offered only from the setup files read. */
+const setupRepo = (head: string) => ({
+  role: "setup" as const,
+  name: "group",
+  mainHead: head,
+  updatedAt: liveAt,
+  remote: null,
+  main: { branch: "main", head, movedAt: null, movedBy: null },
+});
+
 const detail = projectDetail(appId, [
   {
     kind: "repos",
     value: [
+      setupRepo(sha),
       {
         role: "project",
         name: "weather",
@@ -243,10 +254,25 @@ const detail = projectDetail(appId, [
     value: {
       state: "present",
       mainHead: sha,
+      tierFacts: {
+        corePackage: "LIGHT",
+        services: [
+          {
+            hostname: "web",
+            type: "nodejs@22",
+            role: "app",
+            repo: "weather",
+            setup: "web",
+            available: false,
+            copies: 1,
+          },
+        ],
+      },
       importYaml: `services:
   - hostname: web
     type: nodejs@22
     buildFromGit: https://hq.example.test/git/${projectFixtureOrg}/${appId}/weather.git
+    zeropsSetup: web
 `,
     },
   },
@@ -1376,6 +1402,7 @@ function almanac(
           {
             kind: "repos",
             value: [
+              ...(demoJobs === undefined ? [] : [setupRepo(head)]),
               {
                 role: "project",
                 name: "almanac",
@@ -1392,7 +1419,32 @@ function almanac(
                 {
                   kind: "recipe" as const,
                   tier: "stage" as const,
-                  value: { state: "present" as const, mainHead: head, importYaml: MAILER_RECIPE },
+                  value: {
+                    state: "present" as const,
+                    mainHead: head,
+                    importYaml: MAILER_RECIPE,
+                    tierFacts: {
+                      corePackage: "LIGHT",
+                      services: [
+                        ...["app", "api"].map((hostname) => ({
+                          hostname,
+                          type: "nodejs@22",
+                          role: "app" as const,
+                          repo: "almanac",
+                          setup: hostname,
+                          available: false,
+                          copies: 1,
+                        })),
+                        {
+                          hostname: "mailer",
+                          type: "nodejs@22",
+                          role: "unbuildable",
+                          available: false,
+                          copies: 1,
+                        },
+                      ],
+                    } as const,
+                  },
                 },
                 {
                   kind: "recipe" as const,

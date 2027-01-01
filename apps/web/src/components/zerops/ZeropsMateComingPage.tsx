@@ -247,7 +247,8 @@ export function ZeropsMateComingPage({
   // A setup under way is the Mate's own page, whoever runs it — HQ too; only one HQ stopped is the
   // birth's own card, with what it needs. One whose container is in trouble is the Mate's own
   // page, with its own verbs.
-  if (stopped) return <SharedBirthStage birth={birth.birth} />;
+  if (stopped || (birth.kind === "open" && sharedBirthPresentation(birth.birth).silent))
+    return <SharedBirthStage birth={birth.birth} />;
   return (
     <ExistingMateComingPage
       projectId={projectId}
@@ -353,7 +354,13 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       )}
       details={zeropsAnswer}
       onward={
-        withoutDelete || presentation.headline === undefined ? undefined : (
+        presentation.silent && birth.projectId !== null ? (
+          <Button
+            render={<a href={zeropsProjectUrl(birth.projectId)} rel="noreferrer" target="_blank" />}
+          >
+            Open in Platform
+          </Button>
+        ) : withoutDelete || presentation.headline === undefined ? undefined : (
           <Button render={<Link to="/zerops" />} size="md" variant="primary">
             Go to projects
           </Button>

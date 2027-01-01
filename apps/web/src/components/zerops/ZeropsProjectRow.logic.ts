@@ -3,7 +3,9 @@ import {
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
   mateProjectChangeOf,
+  projectPress,
 } from "@t3tools/client-runtime/data";
+import { matePress } from "@t3tools/client-runtime/data/mateState";
 /**
  * What a row on the projects screen says and offers — the words and the verb,
  * not the pixels.
@@ -82,6 +84,8 @@ export interface ZeropsRowInput {
   readonly plainEvidence?: PlainProjectEvidence | undefined;
   /** HQ's current placement holds no record of it and no birth or press brings it up (`mateState`). */
   readonly outsideHq?: boolean;
+  /** HQ cannot be asked now (`mateState`). */
+  readonly held?: MateState["held"];
   /** On its way off Zerops, as its row says it (`mateRow.deleting`): nothing is offered on it. */
   readonly deleting?: boolean;
   /** Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`). */
@@ -170,7 +174,7 @@ export type ZeropsRowAction =
   | { readonly kind: "open"; readonly label: "Open" }
   | { readonly kind: "enable"; readonly label: "Enable Zerops Mate" }
   | { readonly kind: "set-up-mate"; readonly label: "Set up Mate" }
-  | { readonly kind: "start"; readonly label: "Start" }
+  | { readonly kind: "start"; readonly label: "Start"; readonly held?: string | undefined }
   /** A project the platform failed to create is taken off the account. */
   | { readonly kind: "remove"; readonly label: "Remove" }
   /**
@@ -676,9 +680,11 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   // place of it.
   if (input.visibility === "listed") return { kind: "none" };
 
-  const change = mateProjectChangeOf(candidate.project.hq?.operation);
+  const mate = candidate.project.hq?.mate;
   if (input.coming?.kind === "failed" && input.coming.verb === "remove") {
-    return can.remove ? { kind: "remove", label: "Remove" } : { kind: "none" };
+    return can.remove && projectPress(mate, "mate_deletion").kind !== "absent"
+      ? { kind: "remove", label: "Remove" }
+      : { kind: "none" };
   }
   const enable: ZeropsRowAction = can.enable
     ? { kind: "enable", label: "Enable Zerops Mate" }
@@ -692,7 +698,7 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
     // long. Nothing to click: the wait is the page's, not the person's.
     case "provisioning":
       return { kind: "none" };
-    case "unavailable":
+    case "unavailable": {
       // An explicit dev role or a declared Mate with no container, or an existing plain project its
       // viewer may bring a Mate into (`plainZeropsProject`) — its services read with none, or not
       // read at all: 0.13 reads them only once something leases the project, and Set up Mate reads
@@ -710,9 +716,13 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
       ) {
         return { kind: "set-up-mate", label: "Set up Mate" };
       }
-      return can.start && change?.open !== true
-        ? { kind: "start", label: "Start" }
-        : { kind: "none" };
+      if (!can.start) return { kind: "none" };
+      const start = matePress(candidate, input.held, "mate_start");
+      if (start.kind === "absent") return { kind: "none" };
+      return start.kind === "held"
+        ? { kind: "start", label: "Start", held: start.why }
+        : { kind: "start", label: "Start" };
+    }
     case "ready":
       break;
   }

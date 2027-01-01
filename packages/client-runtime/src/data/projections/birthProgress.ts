@@ -1,3 +1,4 @@
+import { clockWords, localeClock } from "@t3tools/shared/dateWords";
 import { serviceStands } from "../../zerops/platformStatus.ts";
 import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import { readBirthIntent } from "../../zerops/birthIntent.ts";
@@ -15,6 +16,8 @@ import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { hqBirthDeletionsScope } from "../families/hqBirthDeletion.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { currentScope } from "./projectPress.ts";
+import { hqStructuresScope } from "../families/hqNavigation.ts";
 import { hqNavigation } from "./hqNavigation.ts";
 import { organizationProjects, rosterAnswered } from "./projects.ts";
 import { projectServices } from "./services.ts";
@@ -156,6 +159,10 @@ export function birthDeleteOf(
 }
 
 export interface SharedBirth {
+  readonly says?: HqBirth["says"];
+  readonly endedAt?: number;
+  readonly observedAt?: number;
+  readonly linkRefusal?: HqBirth["linkRefusal"];
   readonly id: string;
   readonly appId: string;
   readonly appName: string;
@@ -260,6 +267,7 @@ export const sharedBirths: Projection<
         ? []
         : [fact.value];
     });
+    const live = currentScope(read, hqStructuresScope(orgId));
     const open = structure.apps.flatMap((app) =>
       (app.births ?? []).map((birth): SharedBirth => {
         const projectId = birth.projectId ?? null;
@@ -305,6 +313,11 @@ export const sharedBirths: Projection<
           appId: app.id,
           appName: app.name,
           face: birth.face,
+          says: birth.says,
+          linkRefusal: birth.linkRefusal,
+          ...(live && birth.operation.endedAt && projectOperation?.kind !== "mate_deletion"
+            ? { endedAt: Date.parse(birth.operation.endedAt) }
+            : {}),
           ...(birth.madeBy === undefined ? {} : { madeBy: birth.madeBy }),
           ...(birth.chief === undefined ? {} : { chief: birth.chief }),
           projectId,
@@ -405,8 +418,32 @@ const ZEROPS_INSUFFICIENT_PERMISSIONS = "insufficientPermissions";
 export const CREATE_PROJECT_ROLE_REFUSED =
   "Your Zerops role can't create projects in this organization. Ask an Owner or Admin to let you create projects, or to add the Mate for you.";
 
+export function helloDeadline(birth: SharedBirth): number | undefined {
+  const { endedAt, progress } = birth;
+  if (
+    birth.state !== "awaiting_link" ||
+    (birth.says && birth.says.word !== "awaiting_link") ||
+    birth.projectId === null ||
+    birth.deletion ||
+    birth.failure ||
+    birth.linkRefusal ||
+    progress.reason !== null ||
+    progress.next.kind !== "wait" ||
+    progress.next.for !== "hello" ||
+    endedAt === undefined ||
+    !Number.isFinite(endedAt) ||
+    endedAt < birth.startedAt
+  )
+    return undefined;
+  return endedAt + 600_000;
+}
+
 /** The row, detail and actions of a birth, from HQ's state and offers and Zerops' evidence. */
-export function birthPresentation(birth: SharedBirth): {
+export function birthPresentation(
+  birth: SharedBirth,
+  nowMs = birth.observedAt,
+): {
+  readonly silent?: true;
   readonly line: string;
   readonly row: string;
   /** The step it is on; absent where it is stopped, waits on somebody or is being deleted. */
@@ -495,16 +532,33 @@ export function birthPresentation(birth: SharedBirth): {
           container: "Waiting for the Mate container to start",
           hello: "Waiting for the Mate to link",
         }[next.for]);
+  const deadline = helloDeadline(birth);
+  const silent = deadline !== undefined && nowMs !== undefined && nowMs >= deadline;
+  const made = silent ? clockWords(birth.endedAt!, "time", localeClock()) : undefined;
+  const warning =
+    made === undefined
+      ? undefined
+      : `${birth.intent?.placement.name ?? "Mate"} was made at ${made} and has not called in. Look at its project in Platform${birth.deletes === "project" || birth.deletes === "birth" ? ", or delete it" : ""}.`;
+  const said = birth.says?.line;
+  // A failure's own words know who continues it; HQ's line speaks to every reader alike.
+  const words = reason ?? failureWords ?? warning ?? said;
   const attention =
+    silent ||
     stopped ||
     reason !== null ||
     next.kind === "blocked" ||
     (next.kind === "wait" && next.for === "several-services");
   return {
-    row: failureWords ?? (attention ? stage.stopped : stage.going),
-    ...(attention || failureWords !== null || stage.step === undefined ? {} : { step: stage.step }),
+    ...(silent ? { silent: true } : {}),
+    row: words ?? (attention ? stage.stopped : stage.going),
+    ...(attention ||
+    (birth.says?.moving === false && birth.state !== "awaiting_link") ||
+    failureWords !== null ||
+    stage.step === undefined
+      ? {}
+      : { step: stage.step }),
     line:
-      failureWords ??
+      words ??
       (next.kind === "wait" && next.for === "hq"
         ? stage.going
         : [stage.detail, detail].filter((part) => part !== null).join(" · ")),
@@ -549,7 +603,7 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
         : operation.phase === "import_accepted"
           ? "import-accepted"
           : "project-created";
-  if (operationPhase !== "import-accepted")
+  if (operationPhase !== "import-accepted" && operation.endedAt === undefined)
     return { phase: operationPhase, next: { kind: "wait", for: "hq" }, reason: null };
 
   const projectId = birth.projectId;

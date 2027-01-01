@@ -38,7 +38,7 @@ export function useMateCheckouts(
   const poolPairs = useThreadPoolPairs(leases.length === 0 ? environmentId : null);
   const key =
     threadCheckoutHostnames(
-      view === undefined ? undefined : gitCheckoutHostnames(view.services, undefined, poolPairs),
+      view === undefined ? undefined : gitCheckoutHostnames(view.services, poolPairs),
       leases,
     )?.join("\n") ?? null;
   const atom = useMemo(() => {

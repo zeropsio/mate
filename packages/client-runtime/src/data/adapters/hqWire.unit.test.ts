@@ -840,3 +840,30 @@ it("AD-DENIED: A denied limits read without complete facts leaves the session si
     expect(paths).toEqual(["/api/org/task-limits"]);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | { cache: "no-cache" as const } → { cache: "default" as const }
+it("AD-PJ-CACHE: Only the Stage setup blob revalidates a browser copy that can predate service facts", async () => {
+  const path = "3 — Stage/import.yaml";
+  const blob = {
+    path,
+    blobSha: "79b2c1b70417aebe89fb5c55ee10241c8049658a",
+    size: 49,
+    binary: false,
+    content: "services: [{hostname: cache, type: 'valkey@7.2'}]",
+    truncated: false,
+    tierFacts: {
+      services: [
+        { hostname: "cache", type: "valkey@7.2", role: "managed", available: false, copies: 1 },
+      ],
+      corePackage: "LIGHT",
+    },
+  };
+  const caches: Array<RequestCache | undefined> = [];
+  const api = hqAnswering(200, blob, (_, init) => caches.push(init?.cache));
+  const sha = "a".repeat(40);
+  const answer = await api.gitBrowse("blob", "app", "group", { sha, path });
+  await api.gitBrowse("blob", "app", "group", { sha, path: "README.md" });
+  await api.gitBrowse("blob", "app", "api", { sha, path });
+  expect(caches).toEqual(["no-cache", undefined, undefined]);
+  expect(answer).toEqual(blob);
+});

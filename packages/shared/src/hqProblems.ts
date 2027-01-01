@@ -1,6 +1,7 @@
 /** HQ's structured finding and the refusal body that carries it, unchanged through their transports. */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { TierFacts } from "./hqTierFacts.ts";
 import { HqZeropsAnswer } from "./hqOperationFailure.ts";
 
 export const HqProblem = Schema.Struct({
@@ -101,6 +102,7 @@ export const HqRefusal = Schema.Struct({
   /** The commit a Stage would be made from now, and its tier's file (`group_moved`). */
   revision: added(Schema.String),
   importYaml: added(Schema.String),
+  tierFacts: added(TierFacts),
   /** The repository an open `change` keeps from its deletion, and the one it touches that stays (`in_use:open_change`). */
   repo: added(Schema.String),
   stays: added(Schema.String),

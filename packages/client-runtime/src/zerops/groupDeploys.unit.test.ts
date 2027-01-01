@@ -3,7 +3,13 @@ import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/h
 import { expect, it } from "vite-plus/test";
 
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
-import { canonicalEnvironmentRowInputsOf } from "./groupDeploys.ts";
+import { releaseCandidate } from "./release.ts";
+import { mergedChangesHere } from "./groupRows.ts";
+import {
+  canonicalGroupStopsOf,
+  appRecipeOf,
+  canonicalEnvironmentRowInputsOf,
+} from "./groupDeploys.ts";
 import { readNavigationEnvironments } from "./hq/environments.ts";
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | refused: stand === "refused", → refused: stand === "failed",
@@ -374,10 +380,88 @@ it("ZV-STAGE-OWN-REPO: A Stage keeps its service's failed deploy and its Run aga
     projectNames: new Map(),
     services: [],
     versions: new Map(),
-    repositories: new Map([["web", "web"]]),
   })[0];
   expect(row?.services).toMatchObject([
     { hostname: "web", deploy: { latest: { id: "2", state: "failed" } } },
   ]);
   expect(row?.services[0]?.left).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | if (service.role !== "app") continue; → if (service.role === "managed") continue;
+it("ZV-PJ-SOURCE: A public or foreign repository with a project repository's name supplies neither a release entry nor a setup", () => {
+  const importYaml =
+    "services:\n  - hostname: tool\n    buildFromGit: https://github.com/example/api.git\n  - hostname: other\n    buildFromGit: https://example.test/other/api.git\n  - hostname: web\n    buildFromGit: https://example.test/app/api.git\n    zeropsSetup: site";
+  const service = { type: "nodejs@22", available: false, copies: 1 };
+  const tierFacts = {
+    corePackage: "LIGHT",
+    services: [
+      { ...service, hostname: "tool", role: "public" },
+      { ...service, hostname: "other", role: "unbuildable" },
+      { ...service, hostname: "web", role: "app", repo: "api", setup: "site" },
+    ],
+  } as const;
+  const recipe = appRecipeOf({
+    stage: { state: "absent" },
+    production: { state: "present", mainHead: "head", importYaml, tierFacts },
+  })!;
+  expect([...recipe.productionSetups]).toEqual([["web", "site"]]);
+  expect([
+    ...releaseCandidate({
+      productionRepositories: recipe.productionRepositories,
+      repos: [{ name: "api", mainHead: "head" }] as never,
+    }).candidate,
+  ]).toEqual([["web", "head"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | recipe?.stageRepositories → recipe?.productionRepositories
+it("ZV-TIER-REPOS: Stage and Production show the merged changes of their own repositories when both call a service web", () => {
+  const tier = (repo: string) =>
+    ({
+      state: "present",
+      mainHead: "head",
+      importYaml: `services: [{hostname: web, buildFromGit: https://example.test/app/${repo}.git}]`,
+      tierFacts: {
+        corePackage: "LIGHT",
+        services: [
+          {
+            hostname: "web",
+            type: "nodejs@22",
+            available: false,
+            copies: 1,
+            role: "app",
+            repo,
+            setup: "web",
+          },
+        ],
+      },
+    }) as const;
+  const projects = (["stage", "production"] as const).map((name) => ({
+    name,
+    projectId: ProjectId.make(name),
+    services: [{ serviceId: name, hostname: "web" }],
+  }));
+  const { environments } = canonicalGroupStopsOf({
+    recipe: appRecipeOf({ stage: tier("site"), production: tier("store") }),
+    projects,
+    versions: new Map(),
+    environments: projects.map(({ name, projectId }, order) => ({
+      id: HqEnvironmentId.make(name),
+      name,
+      tier: name,
+      order,
+      target: { kind: "zerops", projectId },
+      sources: name === "stage" ? ["main"] : ["release"],
+      keyHeld: true,
+      keyInvalid: false,
+      jobs: [],
+      release: null,
+      birth: null,
+    })),
+  });
+  const changes = ["site", "store"].map((repo) => ({ repos: [{ repo }] }));
+  expect(environments.map(({ services }) => services[0]?.repository)).toEqual(["site", "store"]);
+  expect(environments.map(({ services }) => mergedChangesHere(changes, services))).toEqual([
+    [changes[0]],
+    [changes[1]],
+  ]);
 });

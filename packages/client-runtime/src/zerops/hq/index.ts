@@ -32,6 +32,12 @@ export {
   deployNoteSaid,
   type DeployAnswerJob,
 } from "./deployAnswer.ts";
+export type {
+  HqDeletionChoice,
+  HqDeletionFate,
+  HqDeletionPart,
+  HqDeletionPlan,
+} from "./deletionPlan.ts";
 export { deployStand } from "./deployEnd.ts";
 export {
   followHandedOver,

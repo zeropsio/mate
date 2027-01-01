@@ -5,7 +5,7 @@
  * while it is away (`hqAwayAnswer`). Before the roles are read, none is known.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { accountReadsAtom } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, pressRight, projectPress } from "@t3tools/client-runtime/data";
 import { hqOfferWords, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 import { useCallback } from "react";
@@ -40,7 +40,7 @@ export function useChangeOffers() {
 }
 
 /**
- * Whether HQ offers the person keeping an environment's deploy key (`keep_deploy_token`), by its
+ * Whether an environment's deploy key is the person's to keep (HQ's `deploy_key`), by its
  * project's id; `undefined` while HQ has not said, or does not answer.
  */
 export function useKeepDeployKeyOffer(): (projectId: string) => boolean | undefined {
@@ -53,8 +53,9 @@ export function useKeepDeployKeyOffer(): (projectId: string) => boolean | undefi
           (candidate) =>
             candidate.target.kind === "zerops" && candidate.target.projectId === projectId,
         );
-      const offer = hqOffer(environment?.can, "keep_deploy_token");
-      return offer.kind === "allowed" ? true : offer.kind === "refused" ? false : undefined;
+      // Whose the key is to keep, whatever holds it this minute: HQ says that at the press.
+      const right = pressRight(projectPress(environment, "deploy_key"));
+      return right === "unknown" ? undefined : right === "yes";
     },
     [structure],
   );

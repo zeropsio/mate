@@ -29,6 +29,7 @@ import { hqMateLinks, mateContainerVerbs, mateRow } from "./projections/mate/ind
 import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { mateState } from "./projections/mate/mateState.ts";
 import { mateRestartsAtZerops } from "./projections/mateRestart.ts";
+import { pressOn } from "./projections/projectPress.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
 
 type Served = NonNullable<SeededHq["served"]>[string];
@@ -234,7 +235,14 @@ it("ST-COMPUTERS-SILENTHQ: A computer that stops while HQ is silent reads stoppe
   expect(now()).toEqual([]);
   expect(row(store).up).toBe(true);
   const restarts = { ...M, serviceId: "zcp-m" };
-  expect(mateRestartsAtZerops.derive(readsOfState(store.state()), restarts)).toBe(true);
+  const reads = readsOfState(store.state());
+  expect(mateRestartsAtZerops.derive(reads, restarts)).toBe(true);
+  // An open dialog's press: Zerops takes the Restart, its Delete waits for HQ and says so.
+  expect(pressOn.derive(reads, { ...restarts, act: "mate_restart" })).toEqual({ kind: "offered" });
+  expect(pressOn.derive(reads, { ...M, act: "mate_deletion" })).toEqual({
+    kind: "held",
+    why: "Mate's servers aren't reachable. Try again shortly.",
+  });
   process(store, "stop", { actionName: "stack.stop" });
   expect(now()).toEqual([serviceDemand("zcp-m")]);
   containerReads(store, "STOPPED");

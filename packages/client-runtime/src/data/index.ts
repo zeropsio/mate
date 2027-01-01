@@ -286,6 +286,7 @@ export {
   birthStopped,
   birthAddressOf,
   birthPresentation,
+  helloDeadline,
   mateBirthReadOf,
   sharedBirths,
   type BirthAddress,
@@ -306,15 +307,15 @@ export {
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
 export {
-  changeHeldBy,
-  placeStartHeld,
-  holdsPress,
-  type AppChange,
-  type ChangeHeldPress,
-} from "./projections/project/stagesBeingRemoved.ts";
+  pressRight,
+  pressWhy,
+  projectPress,
+  UNREAD_PRESS,
+  type ProjectPress,
+} from "../zerops/hq/projectPress.ts";
+export { pressOn } from "./projections/projectPress.ts";
 export {
   appBeingDeleted,
-  appWideOperation,
   deployKeyOperation,
   operationById,
   operationOpen,
@@ -352,11 +353,7 @@ export {
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";
 export { mateRestartOf, mateRestartsAtZerops } from "./projections/mateRestart.ts";
 export { hqWritesAway } from "./projections/hqLink.ts";
-export {
-  holdsMateDeletion,
-  mateProjectChangeOf,
-  type MateProjectChange,
-} from "./projections/mateProjectChange.ts";
+export { mateProjectChangeOf, type MateProjectChange } from "./projections/mateProjectChange.ts";
 export { mateHandOverOf, type MateHandOver } from "./projections/mateHandOver.ts";
 export {
   PROPOSAL_EFFECT,
@@ -499,7 +496,7 @@ export {
   type HqProjectPeople,
 } from "./projections/hqProjectPeople.ts";
 
-export { environmentSetup } from "./projections/environmentSetup.ts";
+export { environmentSetup, type FinishOffer } from "./projections/environmentSetup.ts";
 
 export { hqPicture } from "./projections/hqPicture.ts";
 export {

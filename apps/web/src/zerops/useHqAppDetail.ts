@@ -33,6 +33,7 @@ const NOT_READ: HqAppDetailRead = {
   unreadChanges: 0,
   openChanges: undefined,
   recipes: {},
+  recipesLive: false,
   read: "unread",
   failure: null,
   live: false,
@@ -140,16 +141,8 @@ export function useHqAppRecipes(appIds: ReadonlyArray<string>): ReadonlyMap<stri
   return useMemo(() => {
     const recipes = new Map<string, AppRecipe>();
     for (const [appId, { recipes: tiers }] of Object.entries(details)) {
-      const { stage, production } = tiers;
-      // A tier HQ has not said is not read; only HQ's explicit absent tier earns a negative.
-      if (stage === undefined || production === undefined) continue;
-      recipes.set(
-        appId,
-        appRecipeOf({
-          stage: stage.state === "present" ? stage.importYaml : null,
-          production: production.state === "present" ? production.importYaml : null,
-        }),
-      );
+      const recipe = appRecipeOf(tiers);
+      if (recipe !== undefined) recipes.set(appId, recipe);
     }
     return recipes;
   }, [details]);

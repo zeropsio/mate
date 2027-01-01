@@ -124,7 +124,7 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
   ];
   const recipe: AppRecipe = {
     tiers: ["stage", "production"],
-    repositories: new Map([["app", "appdev"]]),
+    stageRepositories: new Map([["app", "appdev"]]),
     productionRepositories: new Map([["app", "appdev"]]),
     productionSetups: new Map([["app", "app"]]),
     declared: new Map([["production", ["app"]]]),
@@ -227,7 +227,7 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
   ];
   const databaseOnly: AppRecipe = {
     tiers: ["stage", "production"],
-    repositories: new Map(),
+    stageRepositories: new Map(),
     productionRepositories: new Map(),
     productionSetups: new Map(),
     declared: new Map([["production", ["db"]]]),

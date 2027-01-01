@@ -5,8 +5,12 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import type {
+  HqDeletionChoice,
+  HqDeletionPart,
+  HqDeletionPlan,
+  HqOperation,
+} from "@t3tools/client-runtime/zerops/hq";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import {
   hqOperationOf,
@@ -14,18 +18,22 @@ import {
   operationFailureDetails,
 } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { mateDeletionLine } from "~/components/zerops/SidebarMateRow.logic";
 import {
+  deletionAnswered,
+  deletionAskedAgain,
   deletionOffer,
-  deletionChoiceAgain,
   deletionPageState,
+  deletionPlanView,
+  deletionReviewFor,
+  deletionUnanswered,
   deletionWaitingPerson,
   type DeletionProject,
+  type DeletionReview,
 } from "~/components/zerops/deletion.logic";
 import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
 import { ZeropsDeletionPage } from "~/components/zerops/ZeropsDeletionPage";
@@ -108,7 +116,7 @@ const QUINN = mate("Quinn", QUINN_SERVICES);
 const ADA = mate("Ada", ["web"]);
 const MATES: ReadonlyArray<Candidate> = [FEN, QUINN, ADA];
 
-/** The page states use the same facts and review as the product. */
+/** The page draws the same review as the product, answered by the fixture's plan (`acmePlan`). */
 const PAGE_STATES = [
   "page",
   "production",
@@ -135,6 +143,9 @@ const PAGE_STATES = [
   "page-refused",
   "page-gone",
   "start-refused",
+  "unread",
+  "plan-unread",
+  "let-go",
   "delete-again",
   "birth-setup",
 ];
@@ -143,14 +154,7 @@ const LAST = PAGE || STATE === "last-member";
 const CODE_ONLY = ["code-kept", "project"].includes(STATE);
 const NO_MATE = ["plain", "project", "nothing", "page-refused"].includes(STATE);
 const ACME = "Acme Docs";
-const HOLDINGS = {
-  repos: [
-    { name: "docs", role: "project" as const, canKeep: true },
-    { name: "web", role: "project" as const, canKeep: true },
-    { name: RECIPE_REPO, role: "setup" as const, canKeep: false },
-  ],
-  openChanges: 2,
-};
+const HOLDINGS = { utilities: [], openChanges: 2 };
 
 /** HQ's deletion of Acme Docs as its navigation shows it, in each state the dialog says. */
 const ACME_DELETIONS: Readonly<Record<string, HqOperation>> = {
@@ -254,28 +258,19 @@ const HAS_PRODUCTION = [
   "all-goes",
   "nothing",
   "start-refused",
+  "unread",
+  "plan-unread",
+  "let-go",
   "running-stays",
 ].includes(STATE);
 const ACME_PROJECT: DeletionProject = {
   appId: "acme",
   name: ACME,
   placements: [
-    ...(HAS_MATE
-      ? [{ projectId: QUINN.project.id, kind: "mate", name: "Quinn", deletable: true }]
-      : []),
-    ...(HAS_STAGE
-      ? [
-          {
-            projectId: "acme-docs-stage",
-            kind: "stage",
-            name: "acme-docs-stage",
-            deletable: STATE !== "not-admin",
-          },
-        ]
-      : []),
-    ...(STATE === "plain"
-      ? [{ projectId: "acme-docs-plain", kind: "plain", name: "acme-docs-plain", deletable: true }]
-      : []),
+    ...(HAS_MATE ? [{ projectId: QUINN.project.id, kind: "mate" }] : []),
+    ...(HAS_STAGE ? [{ projectId: "acme-docs-stage", kind: "stage" }] : []),
+    ...(STATE === "plain" ? [{ projectId: "acme-docs-plain", kind: "plain" }] : []),
+    ...(HAS_PRODUCTION ? [{ projectId: "acme-docs-live", kind: "production" }] : []),
   ],
   // A Mate still being set up beside Quinn, its project made: the project's one deletion takes it.
   births:
@@ -285,7 +280,6 @@ const ACME_PROJECT: DeletionProject = {
             id: "birth-wren",
             projectId: "acme-docs-wren",
             name: "Wren",
-            projectName: "acme-docs-wren",
           },
         ]
       : [],
@@ -293,35 +287,12 @@ const ACME_PROJECT: DeletionProject = {
     STATE !== "last-member" && STATE !== "page-refused" && STATE !== "stopped-member"
       ? "allowed"
       : "refused",
-  environmentRecordsRead: true,
-  environmentRecords: [],
-  environments: [
-    ...(HAS_STAGE
-      ? [
-          {
-            tier: "stage" as const,
-            kind: "zerops" as const,
-            projectId: "acme-docs-stage",
-            name: "acme-docs-stage",
-            deletable: STATE !== "not-admin",
-            madeByMate: false,
-          },
-        ]
-      : []),
-    ...(HAS_PRODUCTION
-      ? [
-          {
-            tier: "production" as const,
-            kind: "zerops" as const,
-            projectId: "acme-docs-live",
-            name: "acme-docs-live",
-            deletable: true,
-            madeByMate: true,
-          },
-        ]
-      : []),
+  keeps: [
+    ...(STATE === "plain" ? ["Zerops project"] : []),
+    ...(HAS_STAGE ? ["Stage"] : []),
+    ...(HAS_PRODUCTION ? ["Production"] : []),
   ],
-  hidden: [],
+  records: [],
   deletion: hqOperationOf(ACME_OPERATION, "app_deletion"),
   ...(ACME_OPERATION?.steps === undefined
     ? {}
@@ -344,42 +315,190 @@ const PAGE_STATE = deletionPageState({
   mate: PAGE_MATE,
   past: STATE === "delete-again" ? ACME_OPERATION?.id : undefined,
 });
-const PAGE_INITIAL =
-  STATE === "delete-again"
-    ? deletionChoiceAgain(ACME_PROJECT, HOLDINGS)
-    : {
-        fates: {
-          ...([
-            "production",
-            "all-goes",
-            "slide-confirmed",
-            "name-empty",
-            "name-differs",
-            "name-held",
-            "name-matches",
-          ].includes(STATE)
-            ? { "acme-docs-live": "goes" as const }
-            : {}),
-          ...(STATE === "stage-stays" ? { "acme-docs-stage": "stays" as const } : {}),
+
+/** HQ's plan of Acme Docs in each state, for the choices the person set. */
+function acmePlan(choices: ReadonlyArray<HqDeletionChoice>): HqDeletionPlan {
+  const chosen = (id: string) => choices.find((choice) => choice.id === id)?.fate;
+  const parts: Array<HqDeletionPart> = [];
+  if (HAS_MATE)
+    parts.push({
+      part: "mate",
+      id: QUINN.project.id,
+      name: "acme-docs-quinn",
+      fate: "goes",
+      may: [],
+      line: "The Mate, its workspace and conversations go.",
+    });
+  if (STATE === "birth-setup")
+    parts.push({
+      part: "birth",
+      id: "birth-wren",
+      name: "Wren",
+      fate: "goes",
+      may: [],
+      with: ["acme-docs-wren"],
+      line: "The setup stops. What it made goes.",
+    });
+  const zerops = (part: "plain" | "stage", id: string) => {
+    const closed = STATE === "not-admin";
+    const fate = closed ? "stays" : (chosen(id) ?? "goes");
+    parts.push({
+      part,
+      id,
+      name: id,
+      fate,
+      may: closed ? [] : ["goes", "stays"],
+      ...(closed ? { why: "not_project_admin" } : {}),
+      line: closed
+        ? "Stays. Only an Admin of this Zerops project can delete it."
+        : fate === "goes"
+          ? "The project, services and data go."
+          : "The project, services and data stay.",
+    });
+  };
+  if (STATE === "plain") zerops("plain", "acme-docs-plain");
+  if (HAS_STAGE) zerops("stage", "acme-docs-stage");
+  if (HAS_PRODUCTION) {
+    const letsGo = STATE === "let-go";
+    const fate = chosen("acme-docs-live") ?? "stays";
+    parts.push({
+      part: "production",
+      id: "acme-docs-live",
+      name: "acme-docs-live",
+      fate,
+      may: ["stays", letsGo ? "let_go" : "goes"],
+      line:
+        fate === "goes"
+          ? "The project, services and data go."
+          : fate === "let_go"
+            ? "HQ retires the token. The Zerops project and services continue."
+            : "Production stays online.",
+      ...(fate === "goes" ? { confirm: "slide" as const } : {}),
+    });
+  }
+  const projectStays = parts.some(
+    ({ part, fate }) => fate === "stays" && ["plain", "stage", "production"].includes(part),
+  );
+  for (const repo of ["docs", "web"]) {
+    // Stage and Production are pushed from `docs`: it stays while one of them does.
+    const pushed = projectStays && repo === "docs";
+    const fate = pushed ? "stays" : (chosen(repo) ?? (projectStays ? "stays" : "goes"));
+    parts.push({
+      part: "repo",
+      id: repo,
+      name: repo,
+      fate,
+      may: pushed ? [] : projectStays ? ["stays", "goes"] : ["goes", "stays"],
+      ...(pushed ? { why: "pushed_from" } : {}),
+      line: pushed
+        ? "Stays. acme-docs-live is pushed from it."
+        : fate === "stays"
+          ? "The repository stays."
+          : "The repository goes.",
+    });
+  }
+  const nothingStays = parts.every(({ fate }) => fate !== "stays");
+  if (nothingStays)
+    parts.push({
+      part: "setup",
+      fate: "goes",
+      may: [],
+      line: "Setup files go with the application.",
+    });
+  return {
+    appId: "acme",
+    act: "app_deletion",
+    parts,
+    may: { act: "app_deletion", basis: `basis-${JSON.stringify(choices)}` },
+    summary: nothingStays
+      ? `Delete ${ACME} and its setup.`
+      : `Delete the selected parts of ${ACME}.`,
+  };
+}
+
+/** The fixture answers a question at once, as HQ does over the wire. */
+const answer = (held: DeletionReview): DeletionReview =>
+  held.answered === held.ask ? held : deletionAnswered(held, held.ask, acmePlan(held.choices));
+
+function pageReview(): DeletionReview {
+  const goes = STATE === "let-go" ? "let_go" : "goes";
+  const choices: ReadonlyArray<HqDeletionChoice> = [
+    ...([
+      "production",
+      "all-goes",
+      "slide-confirmed",
+      "name-empty",
+      "name-differs",
+      "name-held",
+      "name-matches",
+      "let-go",
+    ].includes(STATE)
+      ? [{ part: "production", id: "acme-docs-live", fate: goes } as const]
+      : []),
+    ...(STATE === "stage-stays"
+      ? [{ part: "stage", id: "acme-docs-stage", fate: "stays" } as const]
+      : []),
+    ...(STATE === "code-kept" ? [{ part: "repo", id: "docs", fate: "stays" } as const] : []),
+  ];
+  const held = answer({ ...deletionReviewFor(undefined, "acme", STATE), choices });
+  if (STATE === "start-refused") return answer(deletionAskedAgain(held, true));
+  if (STATE === "plan-unread") {
+    const line = "Details unavailable. Read the project again.";
+    return deletionAnswered(held, held.ask, {
+      appId: "acme",
+      act: "app_deletion",
+      parts: [
+        {
+          part: "unread",
+          fate: "stays",
+          may: [],
+          why: "unread",
+          line: "HQ could not read everything in this project.",
         },
-        repoFates: STATE === "code-kept" ? { docs: "stays" as const } : {},
-        slid: [
-          "all-goes",
-          "slide-confirmed",
-          "name-empty",
-          "name-differs",
-          "name-matches",
-        ].includes(STATE)
-          ? { "acme-docs-live": true }
-          : {},
-        projectName: ["all-goes", "stage-stays", "code-kept", "name-held", "name-matches"].includes(
-          STATE,
-        )
-          ? ACME
-          : STATE === "name-differs"
-            ? "Acme"
-            : "",
-      };
+      ],
+      may: { act: "app_deletion", not: "unread", line },
+      summary: line,
+    });
+  }
+  if (STATE === "unread") {
+    const again = deletionAskedAgain(held);
+    return deletionUnanswered(again, again.ask, {
+      invalid: false,
+      words: "HQ could not read everything in this project. Read it again.",
+    });
+  }
+  const slides = [
+    "all-goes",
+    "slide-confirmed",
+    "name-empty",
+    "name-differs",
+    "name-matches",
+  ].includes(STATE)
+    ? deletionPlanView({
+        project: ACME_PROJECT,
+        plan: acmePlan(choices),
+        review: held,
+        mateNames: {},
+        holdings: HOLDINGS,
+      }).rows.flatMap(({ key, slide }) => (slide === undefined ? [] : [[key, slide.says] as const]))
+    : [];
+  return {
+    ...held,
+    slid: Object.fromEntries(slides),
+    projectName: [
+      "all-goes",
+      "stage-stays",
+      "code-kept",
+      "name-held",
+      "name-matches",
+      "let-go",
+    ].includes(STATE)
+      ? ACME
+      : STATE === "name-differs"
+        ? "Acme"
+        : "",
+  };
+}
 
 /** Quinn's deletion as HQ's navigation shows it on its project, in each state the row says. */
 const QUINN_DELETIONS: Readonly<Record<string, HqOperation>> = {
@@ -567,6 +686,7 @@ function Harness() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pressed, setPressed] = useState(0);
+  const [review, setReview] = useState(pageReview);
   // The menu's state: Quinn's deletion as HQ's navigation shows it.
   const [quinnDeletion, setQuinnDeletion] = useState<HqOperation | undefined>(
     QUINN_DELETIONS[params.get("deletion") ?? (STATE === "menu" ? "deleting" : "")],
@@ -626,7 +746,7 @@ function Harness() {
   const owner = OWNERS.get(QUINN.project.id);
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <SidebarProvider className="block w-auto shrink-0">
+      <SidebarProvider className="block w-auto shrink-0 max-md:hidden">
         <Menu
           candidates={
             LAST
@@ -642,13 +762,10 @@ function Harness() {
           <Page width="column">
             <ZeropsDeletionPage
               state={PAGE_STATE}
-              error={
-                STATE === "start-refused"
-                  ? hqRefusalWords({ code: "conflict", reason: "held_changed" })
-                  : null
-              }
+              error={null}
               holdings={HOLDINGS}
-              initial={PAGE_INITIAL}
+              review={review}
+              onReview={(change) => setReview((held) => answer(change(held)))}
               mate={
                 PAGE_STATE.kind === "form" && PAGE_STATE.offer.mate !== undefined
                   ? {

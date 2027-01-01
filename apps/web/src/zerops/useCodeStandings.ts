@@ -1,4 +1,6 @@
 import {
+  pressRight,
+  projectPress,
   hqKeptGitQuestions,
   hqOperationOf,
   operationFailureWords,
@@ -15,11 +17,7 @@ import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAddMateDoor } from "./addMateDoor";
-import { useHqStructure, useOrgOffers } from "./useHqOffers";
-
-/** An organization verb as a standing's offer reads it: a membership not read is not yet decided. */
-const unreadAsUnknown = <Kind extends string>(kind: Kind | "unreadable") =>
-  kind === "unreadable" ? "unknown" : kind;
+import { useHqStructure } from "./useHqOffers";
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 const APP_MATES_UNREAD = Atom.make<
@@ -39,7 +37,6 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
   const orgId = useAccountOrgId();
   const questions = useProjection(hqKeptGitQuestions, orgId, NO_QUESTIONS);
   const appMates = useProjection(orgProjectMates, orgId, APP_MATES_UNREAD);
-  const orgOffers = useOrgOffers();
   const addMateDoor = useAddMateDoor();
   return useCallback(
     (appId) => {
@@ -62,9 +59,10 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
               deletion: deletion.kind,
             });
       const door = addMateDoor(appId);
+      const right = pressRight(projectPress(app, "app_deletion"));
       const offers = codeStandingOffers(standing, {
-        // A membership that could not be read decides nothing: never a no.
-        deleteApp: unreadAsUnknown(orgOffers("delete_app").kind),
+        // Its page says what holds it; only a missing right takes the way there.
+        deleteApp: right === "unknown" ? "unknown" : right === "yes" ? "allowed" : "refused",
         addMate: door.kind === "unknown" ? "none" : door.kind,
       });
       return {
@@ -76,6 +74,6 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
           : {}),
       };
     },
-    [structure, questions, appMates, orgOffers, addMateDoor],
+    [structure, questions, appMates, addMateDoor],
   );
 }

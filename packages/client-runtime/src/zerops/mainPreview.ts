@@ -15,7 +15,7 @@ import {
   type HqRun,
   type MergedChange,
 } from "@t3tools/shared/hqChanges";
-import type { RecipeTierRead } from "@t3tools/shared/hqRecipe";
+import { readTierFacts, type RecipeTierRead } from "@t3tools/shared/hqRecipe";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { LINK_WORDS } from "./phaseWords.ts";
@@ -186,13 +186,12 @@ export function mainPreviewUnrun(
 ): "noPart" | "notYet" | undefined {
   if (!mainPreviewCodeWithoutPart(repos, changes)) return undefined;
   if (tier === undefined) return "notYet";
-  const runtimes =
-    tier.state === "present"
-      ? (recipeTierServices(tier.importYaml) ?? []).filter(
-          ({ role }) => role === "dev" || role === "stage",
-        )
-      : [];
-  return runtimes.length === 0 ? "noPart" : "notYet";
+  if (tier.state === "absent") return "noPart";
+  const facts = readTierFacts(tier.tierFacts);
+  if (facts === undefined) return "notYet";
+  return recipeTierServices(facts).some(({ role }) => role === "dev" || role === "stage")
+    ? "notYet"
+    : "noPart";
 }
 
 /** A Mate's main preview as its runs report says: its parts, what did not build, whether it runs. */

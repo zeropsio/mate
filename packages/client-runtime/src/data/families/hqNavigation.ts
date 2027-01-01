@@ -13,6 +13,8 @@
  */
 import {
   HqNavigationApp,
+  HqProjectMay,
+  HqOperationSays,
   HqBoardCard,
   HqNavigationAppChanges,
   HqNavigationAppDeploys,
@@ -76,6 +78,7 @@ const Viewer = Schema.Struct({
  * Mates no application lists, their own Chief marked (`HqNavigationUngroupedMate`).
  */
 const Organization = Schema.Struct({
+  may: Schema.optionalKey(HqProjectMay),
   build: Schema.String,
   viewer: Viewer,
   /** Absent from an HQ whose navigation does not list them yet ("when installed"). */
@@ -93,6 +96,7 @@ export interface HqStatusValue {
 }
 
 const Birth = Schema.Struct({
+  says: Schema.optionalKey(HqOperationSays),
   operation: HqBirthOperation,
   state: HqBirthState,
   offers: Schema.Array(HqBirthOffer),
@@ -467,7 +471,9 @@ export function keepUnsaidDeploys<
     ...row,
     ...(row.environments === undefined && held?.environments !== undefined
       ? {
-          environments: held.environments,
+          environments: Array.isArray(held.environments)
+            ? held.environments.map(({ may: _may, ...entry }) => entry)
+            : held.environments,
           ...(held.unreadEnvironments === undefined
             ? {}
             : { unreadEnvironments: held.unreadEnvironments }),

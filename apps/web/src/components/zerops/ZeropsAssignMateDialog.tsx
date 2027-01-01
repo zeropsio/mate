@@ -46,6 +46,7 @@ export function ZeropsAssignMateForm({
   candidates,
   onCancel,
   onSubmit,
+  held,
   pending,
   error,
   readingOrganization,
@@ -63,6 +64,8 @@ export function ZeropsAssignMateForm({
   readonly onCancel: () => void;
   /** The person picked, by their person id (HQ's `ownerUserId`). */
   readonly onSubmit: (ownerUserId: string) => void;
+  /** Why HQ holds the hand-over now, in its words. */
+  readonly held?: string | undefined;
   /** HQ is answering the hand-over. */
   readonly pending: boolean;
   /** Why HQ refused it or where it stopped, in its words; null before either. */
@@ -72,6 +75,7 @@ export function ZeropsAssignMateForm({
   const [selected, setSelected] = useState("");
   const candidate = candidates.find((person) => person.userId === selected);
   const canSubmit =
+    held === undefined &&
     !pending &&
     readingOrganization === undefined &&
     readFailed === undefined &&
@@ -149,6 +153,11 @@ export function ZeropsAssignMateForm({
         )}
       </DialogPanel>
       <DialogFooter>
+        {held && (
+          <p className="me-auto self-center" role="status">
+            {held}
+          </p>
+        )}
         <Failure cause={error} className="me-auto min-h-5 self-center" role="alert" size="line" />
         <Button onClick={onCancel} type="button" variant="ghost">
           Cancel

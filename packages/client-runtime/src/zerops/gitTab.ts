@@ -32,8 +32,7 @@ export function leaseOfRepository(repo: string | undefined, address: string | un
  * dev partner's code is deployed, built and unmounted; it never has a checkout,
  * and a row for it said "no repository yet" about something that will never
  * have one (the owner, 2026-09-17). Managed data services hold no repository
- * either. One repository per pair, whatever the number of dev services: a further dev
- * service built from the same repository shares the first one's code volume. A part migrated
+ * either. A part migrated
  * to a dev pool lists nothing: the pool holds no checkout (its leases do), and its stage is the
  * pool's pair's stage once zcp's envelope says so (`poolPairs`), even while the tier on `main`
  * still names the retired dev service, and by its stem (`apistage` with `apipool`) while no
@@ -41,13 +40,11 @@ export function leaseOfRepository(repo: string | undefined, address: string | un
  */
 export function gitCheckoutHostnames(
   services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname" | "group"> & { type?: string }>,
-  tier?: string,
   /** The pairs the thread's last envelope keys by a dev pool (`poolPairsIn`). */
   poolPairs?: ReadonlyArray<PoolPair>,
 ): ReadonlyArray<string> {
-  const { devOf, sharesCodeWith } = servicePairs({
+  const { devOf } = servicePairs({
     services,
-    tier,
     poolPairs,
     pools: poolHostnames(services),
   });
@@ -57,8 +54,7 @@ export function gitCheckoutHostnames(
         service.group === "runtimes" &&
         // A pool or a Box holds no codebase, whatever group a caller's read gave it.
         (service.type === undefined || !isPoolOrSandboxServiceType(service.type)) &&
-        !devOf.has(service.hostname) &&
-        !sharesCodeWith.has(service.hostname),
+        !devOf.has(service.hostname),
     )
     .map((service) => service.hostname);
 }

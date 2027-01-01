@@ -128,3 +128,28 @@ it("MN68: A birth HQ holds for its maker's Continue says it waits for its maker,
     NEEDS_YOU_WORD,
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | birthPresentation(birth, nowMs) → birthPresentation(birth)
+it("MN-WEB-SETUP: The arrival stops saying Starting at ten minutes and withdraws the warning after hello", () => {
+  const birth: SharedBirth = {
+    id: "setup",
+    appId: "shop",
+    appName: "Shop",
+    face: "",
+    projectId: "p",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: 0,
+    endedAt: 1000,
+    state: "awaiting_link",
+    progress: { phase: "container-starting", next: { kind: "wait", for: "hello" }, reason: null },
+    offers: [],
+    deletes: null,
+  };
+  expect(comingOfBirth(birth, 600999)).toMatchObject({ step: "starting" });
+  expect(comingOfBirth(birth, 601000).line).toContain("has not called in");
+  expect(comingOfBirth(birth, 601000).line).not.toContain("delete it");
+  expect(comingOfBirth({ ...birth, state: "awaiting_registration" }, 601000).line).not.toContain(
+    "has not called in",
+  );
+});

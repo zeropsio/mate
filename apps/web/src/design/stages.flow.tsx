@@ -5,6 +5,7 @@
  * the Mate's own project and is never called a Stage here.
  */
 
+import type { ProjectPress } from "@t3tools/client-runtime/data";
 import { HqEnvironmentId } from "@t3tools/contracts";
 
 import { AppSidebarLayout } from "~/components/AppSidebarLayout";
@@ -16,7 +17,6 @@ import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { HiddenPlaceRow } from "~/components/zerops/project/HiddenPlaceRow";
 import { StopLine } from "~/components/zerops/project/ProjectPageBody";
-import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
@@ -135,7 +135,7 @@ function StageSeatAt({ view }: { readonly view: SeatView }) {
           ) : (
             <FirstStageSeat
               adding={view === "first-setting-up"}
-              blocked={SEAT_HELD[view]}
+              press={SEAT_HELD[view] ?? { kind: "offered" }}
               name="Stage"
               onAdd={noop}
               onOpen={noop}
@@ -181,6 +181,7 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
         asking={at !== "remove" && at !== "removing"}
         failed={undefined}
         going={at === "removing"}
+        press={{ kind: "offered" }}
         onAsk={noop}
         onCancel={noop}
         refused={at === "remove-refused" ? STAGE_HOLDS_ITS_MATE : undefined}
@@ -219,9 +220,15 @@ const REMOVAL_VIEWS: ReadonlyArray<string> = [
 const isRemoval = (view: View): view is RemovalView => REMOVAL_VIEWS.includes(view);
 
 type SeatView = "first-setting-up" | "first-held-rename" | "first-held-delete" | "first-failed";
-const SEAT_HELD: Partial<Record<SeatView, ProjectChange>> = {
-  "first-held-rename": "rename",
-  "first-held-delete": "delete",
+const SEAT_HELD: Partial<Record<SeatView, ProjectPress>> = {
+  "first-held-rename": {
+    kind: "held",
+    why: "Renaming the project is under way on Shop. Add a Stage once it ends.",
+  },
+  "first-held-delete": {
+    kind: "held",
+    why: "Deleting the project is under way on Shop. Add a Stage once it ends.",
+  },
 };
 const isSeat = (view: View): view is SeatView => view.startsWith("first-");
 

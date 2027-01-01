@@ -78,6 +78,7 @@ function Rows({ state }: { readonly state: State }) {
           </div>
           <div className="px-4 py-3 max-sm:px-3">
             <FirstStageSeat
+              press={{ kind: "offered" }}
               adding={state === "stage-creating"}
               name="Stage"
               onAdd={noop}

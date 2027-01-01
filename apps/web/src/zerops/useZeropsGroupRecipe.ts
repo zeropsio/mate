@@ -26,11 +26,8 @@
  */
 
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import {
-  recipeTierServices,
-  type EnvironmentRecipeChoice,
-  type RecipeTier,
-} from "@t3tools/client-runtime/zerops";
+import { readTierFacts } from "@t3tools/shared/hqRecipe";
+import type { EnvironmentRecipeChoice, RecipeTier } from "@t3tools/client-runtime/zerops";
 import type { NewMateRecipeRead } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { useCallback, useState } from "react";
 
@@ -61,10 +58,14 @@ const TOO_LARGE: Answer = { state: "too_large", tier: undefined, services: [] };
 
 /** Where an application's detail leaves the recipe's `tier`, without a second copy of HQ's fact. */
 export function groupRecipeAnswer(
-  read: Pick<HqAppDetailRead, "failure" | "read" | "recipes" | "recipesUnread">,
+  read: Pick<
+    HqAppDetailRead,
+    "failure" | "read" | "recipes" | "recipesLive" | "recipesUnread" | "live" | "reconnecting"
+  >,
   tier: RecipeTier,
 ): Answer {
   if (read.failure !== null) return UNREADABLE;
+  if (!read.live || read.reconnecting || !read.recipesLive) return LOADING;
   const said = read.recipes[tier];
   if (said === undefined) {
     const unread = read.recipesUnread?.[tier];
@@ -74,13 +75,14 @@ export function groupRecipeAnswer(
     return unread === "pending" || read.read !== "read" ? LOADING : UNREADABLE;
   }
   if (said.state === "absent") return ABSENT;
-  const services = recipeTierServices(said.importYaml);
-  return services === undefined
+  if (said.tierFacts === undefined) return LOADING;
+  const tierFacts = readTierFacts(said.tierFacts);
+  return tierFacts === undefined || tierFacts.services.length === 0
     ? UNREADABLE
     : {
         state: "present",
-        tier: { kind: "tier", tier, revision: said.mainHead, yaml: said.importYaml },
-        services: services.map((service) => service.hostname),
+        tier: { kind: "tier", tier, revision: said.mainHead, yaml: said.importYaml, tierFacts },
+        services: tierFacts.services.map((service) => service.hostname),
       };
 }
 
@@ -91,7 +93,6 @@ export function groupRecipeAnswer(
  * gate built on it stands aside, and the dialog reads fresh.
  */
 export function heldRecipeState(read: HqAppDetailRead, tier: RecipeTier): GroupRecipe["state"] {
-  if (!read.live || read.reconnecting) return "loading";
   return groupRecipeAnswer(read, tier).state;
 }
 

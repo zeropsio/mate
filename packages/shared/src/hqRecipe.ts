@@ -17,6 +17,7 @@
  */
 import * as Schema from "effect/Schema";
 
+import { TierFacts } from "./hqTierFacts.ts";
 import { Sha } from "./hqChanges.ts";
 
 /**
@@ -50,6 +51,7 @@ export const RecipeTierResponse = Schema.Union([
     importYaml: Schema.String,
     /** The `main` it was read on. */
     mainHead: Sha,
+    tierFacts: Schema.optionalKey(TierFacts),
   }),
   Schema.Struct({ state: Schema.Literal("absent") }),
   /** HQ has not read this `main` yet, could not read it, or its file is past the read's bound. */
@@ -64,6 +66,15 @@ export type RecipeTierUnread = Exclude<RecipeTierResponse, RecipeTierRead>["stat
 
 /** The tier a Stage would be made from now, where its recipe moved since its person saw it. */
 export interface MovedRecipe {
-  readonly revision: string;
-  readonly importYaml: string;
+  readonly revision: string | undefined;
+  readonly importYaml: string | undefined;
+  readonly tierFacts?: TierFacts | undefined;
+}
+
+export type ReadTierFacts = Extract<TierFacts, { readonly corePackage: string }>;
+
+export function readTierFacts(facts: TierFacts | undefined): ReadTierFacts | undefined {
+  return facts?.services !== undefined && facts.services.every(({ hostname }) => hostname !== "")
+    ? facts
+    : undefined;
 }

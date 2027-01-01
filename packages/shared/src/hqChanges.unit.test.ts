@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
+import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqChange, HqChangeStanding } from "./hqChanges.ts";
 import { HqMoveOffersMessage, HqNavigationChange, HqNavigationReleaseOffer } from "./hqStream.ts";
 
@@ -206,4 +207,33 @@ it("SH-MOVESERVICES: A move offer keeps the declaration and service type for eac
     services,
   };
   expect(Schema.decodeUnknownSync(HqMoveOffersMessage)(message)).toEqual(message);
+});
+
+// witness: packages/shared/src/hqTierFacts.ts | copies: Count, → copies: Schema.Number,
+it("SH-PJ-WAIT: A malformed service or a partial list beside a failure cannot stand as a complete setup", () => {
+  const decode = Schema.decodeUnknownOption(RecipeTierResponse);
+  const tier = {
+    state: "present",
+    mainHead: "a".repeat(40),
+    importYaml: "services: [{hostname: cache, type: 'valkey@7.2'}]",
+  };
+  const service = {
+    hostname: "cache",
+    type: "valkey@7.2",
+    role: "managed",
+    available: false,
+    copies: 1,
+  };
+  const facts = { services: [service], corePackage: "LIGHT" };
+  for (const tierFacts of [
+    { ...facts, services: [service, { ...service, hostname: "db", copies: 2.5 }] },
+    { ...facts, services: [{ ...service, role: "app", repo: "app" }] },
+    { ...facts, servicesUnread: "invalid" },
+    { ...facts, services: [service, service] },
+  ])
+    expect(Option.isNone(decode({ ...tier, tierFacts }))).toBe(true);
+  for (const tierFacts of [facts, { ...facts, services: [] }, { servicesUnread: "not_yaml" }]) {
+    const value = { ...tier, tierFacts };
+    expect(Schema.decodeUnknownSync(RecipeTierResponse)(value)).toEqual(value);
+  }
 });

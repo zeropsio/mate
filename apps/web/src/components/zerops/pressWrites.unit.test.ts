@@ -68,6 +68,12 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and none of the t
         kind: "tier",
         tier: "mate",
         revision,
+        tierFacts: {
+          corePackage: "LIGHT",
+          services: [
+            { hostname: "extra", type: "zcp@1", role: "managed", available: false, copies: 1 },
+          ],
+        },
         yaml: "project:\n  envVariables:\n    MODE: demo\nservices:\n  - hostname: extra\n    type: zcp@1\n",
       },
     },

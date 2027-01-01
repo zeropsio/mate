@@ -25,6 +25,8 @@ import type { HqMateOfferStates } from "../../../zerops/hq/placement.ts";
 import type { MateVisibility } from "../../../zerops/mateAccess.ts";
 import { hasMate, PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 import { readZeropsMembership } from "../../../zerops/groups.ts";
+import { projectPress, type ProjectPress } from "../../../zerops/hq/projectPress.ts";
+import type { HqOperationStanding } from "../hqOperation.ts";
 import { mateProjectChangeOf } from "../mateProjectChange.ts";
 import { mateRestartOf } from "../mateRestart.ts";
 import type { HqVerb, MateState, MateStopStanding, MateVerbs } from "./index.ts";
@@ -183,20 +185,47 @@ export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | nu
   return null;
 }
 
-/** HQ's verbs on a computer stand unpressable while HQ carries one out, or cannot be asked. */
-function heldOf({ candidate: { project, service }, hqAway }: MateFacts): MateState["held"] {
-  if (project.hq === undefined) return undefined;
-  const restart = mateRestartOf(project).kind;
+const isOpen = (standing: HqOperationStanding | undefined): boolean =>
+  standing?.kind === "going" || standing?.kind === "waiting";
+
+/** What only HQ carries out waits while it cannot be asked; a Restart Zerops takes does not. */
+function heldOf({ candidate, hqAway }: MateFacts): MateState["held"] {
+  if (candidate.project.hq === undefined || hqAway == null) return undefined;
+  return zeropsRestarts(candidate, true) ? { why: hqAway, restarts: true } : { why: hqAway };
+}
+
+/** Whether Zerops itself takes a Mate's Restart, as `mateRestartsAtZerops` sends it. */
+function zeropsRestarts({ project, service }: ZeropsCandidate, away: boolean): boolean {
+  if (service === undefined || containerFailed(service.status)) return false;
   if (
-    restart === "going" ||
-    restart === "waiting" ||
-    mateProjectChangeOf(project.hq.operation)?.open
+    isOpen(mateRestartOf(project)) ||
+    isOpen(mateProjectChangeOf(project.hq?.operation)?.standing)
   )
-    return {};
-  if (hqAway == null) return undefined;
-  return service === undefined || containerFailed(service.status)
-    ? { why: hqAway }
-    : { why: hqAway, restarts: true };
+    return false;
+  return (
+    away ||
+    project.hq?.mate?.may?.some(
+      ({ act, not }) => act === "mate_restart" && not === "mate_service_unknown",
+    ) === true
+  );
+}
+
+/**
+ * The one answer about a press on a Mate: whoever holds the thing answers. HQ's right to it stands
+ * through an outage; what Zerops carries out alone waits for no HQ.
+ */
+export function matePress(
+  candidate: ZeropsCandidate,
+  held: MateState["held"],
+  act: Parameters<typeof projectPress>[1],
+): ProjectPress {
+  if (act === "mate_start" && mateStartOwner(candidate) === "zerops") return { kind: "offered" };
+  const hq = candidate.project.hq;
+  const answer = projectPress(act === "project_move" || act === "detach" ? hq : hq?.mate, act);
+  if (answer.kind === "absent") return answer;
+  if (act === "mate_restart" && (held?.restarts || zeropsRestarts(candidate, false)))
+    return { kind: "offered" };
+  return held === undefined ? answer : { kind: "held", why: held.why };
 }
 
 export function mateState(facts: MateFacts): MateState {
@@ -252,12 +281,11 @@ export function mateState(facts: MateFacts): MateState {
   const level = facts.level;
   // Zerops reads the computer down in the middle of HQ's own verb: its menu keeps what it held at the press.
   const operation = candidate.project.hq?.operation;
-  const restart = mateRestartOf(candidate.project).kind;
+  const restart = mateRestartOf(candidate.project);
   const turning =
-    restart === "going" ||
-    restart === "waiting" ||
+    isOpen(restart) ||
     (operation?.kind === "mate_stop" &&
-      mateProjectChangeOf(operation)?.open === true &&
+      isOpen(mateProjectChangeOf(operation)?.standing) &&
       power.word !== "stopped");
   return state("verbs", {
     start:

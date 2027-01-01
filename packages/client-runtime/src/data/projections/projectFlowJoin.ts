@@ -6,6 +6,7 @@
  * service runs. Each application's flow is the same object until one of its own parts changes, so
  * one application answering never republishes another.
  */
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import {
   flowAppChanges,
   flowReleaseOf,
@@ -412,7 +413,14 @@ export function joinProjectFlows(input: {
       changes === undefined ? (changesFailure ?? null) : null,
       [...withheld],
       repos ?? null,
-      recipe === undefined ? null : [...recipe.productionRepositories],
+      recipe === undefined
+        ? null
+        : [
+            recipe.head,
+            recipe.tiers,
+            [...recipe.productionRepositories],
+            [...recipe.productionSetups],
+          ],
       permission ?? null,
       rollbackPermission ?? null,
       rollbackBlocked ?? null,
@@ -582,7 +590,9 @@ function projectFlow(
       ? undefined
       : gitTarget
         ? releaseCandidate({ target: attachment.target, repos })
-        : recipe === undefined
+        : recipe === undefined ||
+            (recipe.head !== undefined &&
+              !repos.some(({ name, mainHead }) => name === RECIPE_REPO && mainHead === recipe.head))
           ? undefined
           : releaseCandidate({ productionRepositories: recipe.productionRepositories, repos });
   const candidate = read?.candidate ?? NOTHING_TO_LIST;

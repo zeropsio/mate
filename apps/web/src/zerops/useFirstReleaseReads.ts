@@ -5,7 +5,8 @@
  * answer and not on its wait.
  */
 import { applicationEnvironments, recipeTierRunning } from "@t3tools/client-runtime/zerops";
-import { appWideOperation, placeStartHeld } from "@t3tools/client-runtime/data";
+import { pressWhy, projectPress } from "@t3tools/client-runtime/data";
+import type { NewMateRecipeRead } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { useAtomValue } from "@effect/atom-react";
 import { useMemo } from "react";
 
@@ -24,7 +25,7 @@ import {
 import { SETUP_TOO_LARGE, SETUP_UNREADABLE } from "./addStage.logic";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "./useAddEnvironment";
 import { useAppWork } from "./useAppWork";
-import { applicationOperationAtom } from "./useEnvironmentOperation";
+import { applicationPlaceOperationsAtom } from "./useEnvironmentOperation";
 import { useReleaseServicePlan } from "./useReleaseServicePlan";
 import { useServiceTypeLimits } from "./useServiceTypeLimits";
 import { useZeropsGroupRecipe } from "./useZeropsGroupRecipe";
@@ -34,6 +35,38 @@ const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
+
+/**
+ * Why Put live waits, and whether that is a read still on its way. That nothing is merged is HQ's
+ * verdict, said before the setup files it leaves missing: a merge with only public sources lists
+ * no change either, and is something to put live.
+ */
+export function firstReleaseHold(facts: {
+  readonly recipe: NewMateRecipeRead;
+  readonly nothingMerged: boolean;
+  /** Why HQ holds the start now, in its words. */
+  readonly otherSetup: string | undefined;
+  /** The setup files of the merged commit and what is merged are both read. */
+  readonly read: boolean;
+  /** Why HQ refused the start pressed here. */
+  readonly refused: string | undefined;
+}): { readonly hold: string | undefined; readonly reading: boolean } {
+  const held = (hold: string | undefined) => ({ hold, reading: false });
+  if (facts.nothingMerged) return held(facts.otherSetup ?? NOTHING_ON_MAIN);
+  switch (facts.recipe) {
+    case "loading":
+      return { hold: RECIPE_READING, reading: true };
+    case "absent":
+      return held(SETUP_MISSING);
+    case "unreadable":
+      return held(SETUP_UNREADABLE);
+    case "too_large":
+      return held(SETUP_TOO_LARGE);
+    case "present":
+      if (facts.otherSetup !== undefined) return held(facts.otherSetup);
+      return facts.read ? held(facts.refused) : { hold: READING_WHAT_GOES_LIVE, reading: true };
+  }
+}
 
 /** No setup files to read an answer from: nothing is asked, their own sentence says why. */
 const NO_ANSWERS: ReadonlyArray<PutLiveShapeChoice> = [];
@@ -64,56 +97,47 @@ export function useFirstReleaseReads(
   );
   const offers = useEnvironmentOffers()(groupId);
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "production", enabled: true });
-  const operation = useAtomValue(applicationOperationAtom(groupId));
+  const app = useAtomValue(applicationPlaceOperationsAtom(groupId));
   const work = useAppWork(groupId);
   const release = flow?.release;
-  const yaml = recipe.tier?.yaml;
-  const creates = useMemo(() => (yaml === undefined ? undefined : putLiveServices(yaml)), [yaml]);
+  const facts = recipe.tier?.revision === release?.groupHead ? recipe.tier?.tierFacts : undefined;
+  const creates = useMemo(
+    () => (facts === undefined ? undefined : putLiveServices(facts)),
+    [facts],
+  );
   const shapes = useMemo(
     () =>
-      yaml !== undefined
-        ? putLiveShapes(yaml)
+      facts !== undefined
+        ? putLiveShapes(facts)
         : recipe.state === "loading"
           ? undefined
           : NO_ANSWERS,
-    [recipe.state, yaml],
+    [recipe.state, facts],
   );
   const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
   // Each service within what Zerops lets this organization set its type to.
   const planTypes = useMemo(
-    () => (yaml === undefined ? [] : (recipeTierRunning(yaml) ?? []).map(({ type }) => type)),
-    [yaml],
+    () => (facts === undefined ? [] : recipeTierRunning(facts).map(({ type }) => type)),
+    [facts],
   );
   const typeLimits = useServiceTypeLimits(planTypes, { tier: !ahead });
   const planServices = useMemo(
     () =>
-      yaml === undefined
+      facts === undefined
         ? []
-        : putLivePlanServices(yaml, (type) => limitsOf(typeLimits.of(type), typeLimits.freeTier)),
-    [yaml, typeLimits],
+        : putLivePlanServices(facts, (type) => limitsOf(typeLimits.of(type), typeLimits.freeTier)),
+    [facts, typeLimits],
   );
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
-  // HQ's admission, as every press reads it (`placeStartHeld`): the project's rename or deletion
-  // refuses this start (`operation_in_flight`); a Stage being created goes on beside it. Its own
-  // put-live is the window's run (`standing`), never its hold.
-  const otherSetup = placeStartHeld(
-    { appName: entry?.group.name, places: [], appOperation: appWideOperation({ operation }) },
-    { act: "put-live" },
-  );
-  // Read once what main holds is: no head, or none of its entries merged.
-  const read = work.answer !== undefined && flow !== undefined;
-  const noneMerged = release?.groupHead === undefined || release.entries.length === 0;
-  const hold =
-    recipe.state === "loading"
-      ? RECIPE_READING
-      : recipe.state === "absent"
-        ? SETUP_MISSING
-        : recipe.state === "unreadable"
-          ? SETUP_UNREADABLE
-          : recipe.state === "too_large"
-            ? SETUP_TOO_LARGE
-            : (otherSetup ??
-              (!read ? READING_WHAT_GOES_LIVE : noneMerged ? NOTHING_ON_MAIN : refused));
+  const otherSetup = pressWhy(projectPress(app, "put_live"));
+  const nothingMerged = environments.production.kind === "nothing-yet";
+  const { hold, reading } = firstReleaseHold({
+    recipe: recipe.state,
+    nothingMerged,
+    otherSetup,
+    read: work.answer !== undefined && flow !== undefined && facts !== undefined,
+    refused,
+  });
   const offered =
     environments.production.kind === "offered" ||
     // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
@@ -143,8 +167,8 @@ export function useFirstReleaseReads(
     placed,
     hold,
     /** `hold` is a read still on its way. */
-    reading: hold === RECIPE_READING || hold === READING_WHAT_GOES_LIVE,
-    nothingMerged: read && noneMerged,
+    reading,
+    nothingMerged,
     offered,
     wanted,
     firstReview,

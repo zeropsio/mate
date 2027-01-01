@@ -1,12 +1,11 @@
+import type { ProjectPress } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PageRow } from "~/components/settingsNext/pageRows";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { PROJECT_BEING_DELETED, STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
-
-import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
+import { STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
 
 import { PlaceTile, ProjectPlaceRow } from "../project/ProjectPlaceRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -14,11 +13,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 export const STAGE_MISSING_WORDS = {
   name: "Stage",
   optional: "Optional",
-  /** The change of the whole project that holds it (`ProjectChange`). */
-  held: {
-    rename: "Not now: the project is being renamed.",
-    delete: PROJECT_BEING_DELETED,
-  },
   why: "Try each release on Stage before it goes live.",
   /** It opens the confirm (`AddPlaceDialog`): nothing is made before its own press. */
   add: "Add a Stage…",
@@ -59,30 +53,33 @@ export function MissingPlaceLine({
  * Production's, that says it is optional; its way forward's tooltip says what Stage is for.
  */
 export function StageMissing({
+  press,
   onAdd,
   adding = false,
-  blocked,
 }: {
-  /** *Add a Stage…*: the one flow that adds the application's Stage; none where the reader may not. */
-  readonly onAdd?: (() => void) | undefined;
+  /** The one answer about *Add a Stage…*: held, it stands grey and the line says why. */
+  readonly press: ProjectPress;
+  /** The one flow that adds the application's Stage. */
+  readonly onAdd: () => void;
   /** A Stage is being added, from its press until HQ holds it. */
   readonly adding?: boolean | undefined;
-  /** The project's rename or deletion, which holds every place's start. */
-  readonly blocked?: ProjectChange | undefined;
 }) {
   return (
     <MissingPlaceLine
       name={STAGE_MISSING_WORDS.name}
-      words={
-        blocked !== undefined && onAdd !== undefined
-          ? STAGE_MISSING_WORDS.held[blocked]
-          : STAGE_MISSING_WORDS.optional
-      }
+      words={press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optional}
     >
-      {onAdd === undefined || blocked !== undefined ? null : (
+      {press.kind === "absent" ? null : (
         <Tooltip>
           <TooltipTrigger
-            render={<Button disabled={adding} onClick={onAdd} size="xs" variant="secondary" />}
+            render={
+              <Button
+                disabled={adding || press.kind === "held"}
+                onClick={onAdd}
+                size="xs"
+                variant="secondary"
+              />
+            }
           >
             {STAGE_MISSING_WORDS.add}
           </TooltipTrigger>
@@ -102,7 +99,7 @@ export function FirstStageSeat({
   name,
   onOpen,
   onAdd,
-  blocked,
+  press,
 }: {
   /** A Stage is being added, from its press until HQ holds it. */
   readonly adding: boolean;
@@ -128,18 +125,25 @@ export function FirstStageSeat({
     );
   const words = (
     <span className="text-muted-foreground">
-      {blocked !== undefined && onAdd !== undefined
-        ? STAGE_MISSING_WORDS.held[blocked]
-        : STAGE_MISSING_WORDS.optional}
+      {press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optional}
     </span>
   );
   return (
     <div data-zerops-missing-place="">
       <PageRow
         end={
-          onAdd === undefined || blocked !== undefined ? undefined : (
+          press.kind === "absent" ? undefined : (
             <Tooltip>
-              <TooltipTrigger render={<Button onClick={onAdd} size="sm" variant="secondary" />}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    disabled={press.kind === "held"}
+                    onClick={onAdd}
+                    size="sm"
+                    variant="secondary"
+                  />
+                }
+              >
                 <PlusIcon aria-hidden="true" />
                 {STAGE_MISSING_WORDS.addShort}
               </TooltipTrigger>

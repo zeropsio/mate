@@ -14,7 +14,7 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
+import { pressOn, UNREAD_PRESS, type ProjectPress } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
 
@@ -29,12 +29,11 @@ import {
   stageRemovalStands,
   stageSaid,
 } from "./stage.logic";
-import { useEnvironmentOffers } from "./useAddEnvironment";
 import { forgetRemoval, removalKey } from "~/zerops/pressAttempt";
 import { writeTrouble } from "./zeropsWrite";
 
 const NO_PROJECT = Atom.make(null);
-const NOT_HELD = Atom.make<string | null>(null);
+const UNANSWERED = Atom.make<ProjectPress>(UNREAD_PRESS);
 const UNTOLD = Atom.make<AppEnvironmentsRead>({
   environments: undefined,
   unread: [],
@@ -48,8 +47,8 @@ export interface StageRemovalFacts {
   readonly sending: boolean;
   /** Why HQ refused the last press, said in the dialog under its press. */
   readonly refused: string | undefined;
-  /** Another change holds the application: which one, said before anything is typed. */
-  readonly held?: string | undefined;
+  /** The one answer about Remove: the row and its dialog draw it. */
+  readonly press: ProjectPress;
   /** Why the removal HQ ran failed, said on the row. */
   readonly failed: string | undefined;
   readonly remove: () => void;
@@ -68,7 +67,6 @@ export function useStageRemoval(
   const orgId = useAccountOrgId();
   const read = useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
   const operations = useAccountOperations();
-  const offers = useEnvironmentOffers()(appId);
   const project = useProjection(
     listedProject,
     orgId === null || projectId === undefined ? null : { orgId, projectId },
@@ -85,19 +83,17 @@ export function useStageRemoval(
       : read.environments?.find(
           (entry) => entry.target.kind === "zerops" && entry.target.projectId === projectId,
         );
-  // Another change HQ holds the application for: said before anything is typed (`changeHeld`).
-  const held = useProjection(
-    changeHeld,
+  const answer = useProjection(
+    pressOn,
     orgId === null || input === undefined
       ? null
-      : { orgId, appId, press: { act: "remove-stage", environmentId: input.id } },
-    NOT_HELD,
+      : { orgId, appId, act: "stage_removal", environmentId: input.id },
+    UNANSWERED,
   );
   if (orgId === null || input === undefined || !isRemovableStage(input)) return undefined;
   const environmentId = input.environmentId;
-  // Who may add a Stage may remove one (S17c); a Stage HQ names no row of is not removed from here.
-  const may = offers?.stage === true;
-  if (environmentId === undefined || !may) return undefined;
+  // What HQ has not said holds the press alone: a dropped stream never shuts an open dialog.
+  if (environmentId === undefined) return undefined;
   const name = input.name;
   const movedAway = input.elsewhereSince !== undefined;
   const deleteProject = !movedAway && input.deleteProjectOnRemoval === true;
@@ -109,7 +105,7 @@ export function useStageRemoval(
       : operationFailureWords(stands.failed.failure, "stage_removal");
   const attempt = removalKey(environmentId, deleteProject);
   const remove = () => {
-    if (sending || stands.going) return;
+    if (answer.kind !== "offered" || sending || stands.going) return;
     const held = ids.current.get(attempt);
     const id = held && held !== stands.failed?.id ? held : randomUUID();
     ids.current.set(attempt, id);
@@ -135,7 +131,7 @@ export function useStageRemoval(
     going: stands.going,
     sending,
     refused,
-    held: held ?? undefined,
+    press: answer,
     failed:
       failed === undefined ? undefined : `${stageSaid(title).title} was not removed · ${failed}`,
     remove,

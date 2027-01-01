@@ -6,6 +6,8 @@
  * the overview's flow reads and draws through the same slots and system components its card does,
  * so a place and a Mate say the same on both; nothing on it is said twice.
  */
+import { pressWhy, type ProjectPress } from "@t3tools/client-runtime/data";
+import { PressBeside } from "../place/PressBeside";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -59,7 +61,6 @@ import { LiveSays, StageSays, type LiveRelease } from "./PlaceSays";
 import { ProjectDesigns } from "./ProjectDesigns";
 import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
-import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useOpenReview } from "~/zerops/review";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { useMovedPlaceRemovable } from "~/zerops/movedAway";
@@ -87,6 +88,9 @@ import { stageRemovingLine } from "../projects/projectCard.logic";
 import type { usePlaceFix } from "../projects/usePlaceFix";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 
+/** No Stage can be added here (`stageAddable`): its seat says it is optional and offers nothing. */
+const NO_STAGE_TO_ADD: ProjectPress = { kind: "absent", why: "" };
+
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
   /** What production runs: its release, when it went out, a roll back's target and who made it. */
@@ -97,16 +101,16 @@ export interface ProjectPageFacts {
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
-  /** The project's rename or deletion, which holds every place's start. */
-  readonly addingBlocked?: ProjectChange | undefined;
+  /** The one answer about *Add a Stage*. */
+  readonly addStage: ProjectPress;
   /** A stage is being added, from its press on until HQ holds it: its row says so in place of Add. */
   readonly addingStage?: boolean | undefined;
   /** *Add a Stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
   /** A Stage's run, from its row while it is being created: its steps. */
   readonly onStageDetails?: ((projectId?: string) => void) | undefined;
-  /** *Add a Stage* at the head of the places, where one stands and HQ offers another. */
-  readonly onAddAnotherStage?: (() => void) | undefined;
+  /** One Stage stands: *Add a Stage* is at the head of the places. */
+  readonly another?: boolean | undefined;
   /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
   readonly productionOffer: ProductionOffer;
   /** *Finish setup*, pressed on a half-made environment, by its project. */
@@ -444,9 +448,9 @@ function ProjectPlaces<T>({
         <PlaceItem data-zerops-place="stage" key="stage">
           <FirstStageSeat
             adding={facts.addingStage === true}
-            blocked={facts.addingBlocked}
             name={slot.name}
-            onAdd={slot.add ? facts.onAddStage : undefined}
+            onAdd={facts.onAddStage}
+            press={slot.add ? facts.addStage : NO_STAGE_TO_ADD}
             onOpen={facts.onStageDetails === undefined ? undefined : () => facts.onStageDetails?.()}
           />
         </PlaceItem>
@@ -473,7 +477,7 @@ function ProjectPlaces<T>({
             tiles={
               slot.kind === "half-made" && slot.finish ? (
                 <Button
-                  disabled={facts.finishing}
+                  disabled={facts.finishing || slot.held === true}
                   onClick={() => {
                     facts.onFinish(slot.id);
                   }}
@@ -567,11 +571,18 @@ function ProjectPlaces<T>({
   return (
     <Section
       action={
-        facts.onAddAnotherStage === undefined ? undefined : (
-          <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
-            <PlusIcon aria-hidden="true" />
-            {STAGE_MISSING_WORDS.addShort}
-          </Button>
+        facts.another !== true || facts.addStage.kind === "absent" ? undefined : (
+          <PressBeside why={pressWhy(facts.addStage)}>
+            <Button
+              disabled={facts.addStage.kind === "held"}
+              onClick={facts.onAddStage}
+              size="sm"
+              variant="secondary"
+            >
+              <PlusIcon aria-hidden="true" />
+              {STAGE_MISSING_WORDS.addShort}
+            </Button>
+          </PressBeside>
         )
       }
       data-zerops-surface="project-places"
@@ -579,7 +590,9 @@ function ProjectPlaces<T>({
     >
       {facts.release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       {/* Put live opens on an answer: what it asks is read while its press stands here. */}
-      {productionSlot.slot.kind === "offer" ? <FirstReleaseAhead groupId={groupId} /> : null}
+      {productionSlot.slot.kind === "offer" && productionSlot.slot.held === undefined ? (
+        <FirstReleaseAhead groupId={groupId} />
+      ) : null}
       <PageRows>
         {!facts.declared ? (
           lines.length === 0 ? (

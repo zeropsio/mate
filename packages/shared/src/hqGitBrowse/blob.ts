@@ -7,6 +7,7 @@
  * @module hqGitBrowse/blob
  */
 import * as Schema from "effect/Schema";
+import { TierFacts } from "../hqTierFacts.ts";
 import { Sha } from "../hqChanges.ts";
 import { FilePath } from "./common.ts";
 
@@ -24,6 +25,7 @@ export const GitBlob = Schema.Struct({
   content: Schema.NullOr(Schema.String),
   /** The text stops before the file does. */
   truncated: Schema.Boolean,
+  tierFacts: Schema.optionalKey(TierFacts),
 });
 export type GitBlob = typeof GitBlob.Type;
 

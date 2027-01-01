@@ -112,8 +112,12 @@ export function productionRowParts(
   // A note gives way before the row's words, which are never cut. Why it cannot go live yet reads whole
   // at any width (Karel 12-20 15:01): on a card under the row's words, on the page beside them, on a
   // phone under them, the words staying on their own first line.
+  const held = slot.kind === "offer" || (slot.kind === "again" && slot.may) ? slot.held : undefined;
   const why =
-    slot.kind === "who-can" || slot.kind === "nothing-yet" || (slot.kind === "again" && !slot.may);
+    held !== undefined ||
+    slot.kind === "who-can" ||
+    slot.kind === "nothing-yet" ||
+    (slot.kind === "again" && !slot.may);
   const wraps = why ? "whitespace-normal" : page ? "max-sm:whitespace-normal" : undefined;
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
@@ -123,13 +127,29 @@ export function productionRowParts(
     </TooltipWhole>
   );
   const view = rowParts(slot, page, {
-    putLive: () => press(WORDS.putLiveOpen, onOpen),
+    putLive: () =>
+      held === undefined ? (
+        press(WORDS.putLiveOpen, onOpen)
+      ) : (
+        <>
+          {quiet(held)}
+          {press(WORDS.putLiveOpen, onOpen, true)}
+        </>
+      ),
     // Where it cannot put it live here, the press stays in its seat: it opens the dialog where its
     // other way, already live elsewhere, is open to the reader, and is held where neither is.
     putLiveHeld: () => press(WORDS.putLiveOpen, onOpen, elsewhere === "refused"),
     // Nothing to put live yet: the window holds the steps to it, so its press is never a dead one.
     putLiveAhead: () => press(WORDS.putLiveOpen, onOpen),
-    again: () => press(WORDS.againOpen, onOpen),
+    again: () =>
+      held === undefined ? (
+        press(WORDS.againOpen, onOpen)
+      ) : (
+        <>
+          {quiet(held)}
+          {press(WORDS.againOpen, onOpen, true)}
+        </>
+      ),
     review: () => press(WORDS.reviewPress, onReview),
     // The ask stands on the release's card; a reader with the other way keeps it in the seat.
     ask:

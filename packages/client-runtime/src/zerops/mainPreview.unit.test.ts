@@ -259,22 +259,34 @@ it("ZV-UNRUN: A Mate's merged app with nothing running over main's code says a s
     ({ state: "present", importYaml, mainHead: "b1" }) as const;
   expect([
     mainPreviewUnrun(repos, merged, { state: "absent" }),
-    mainPreviewUnrun(
-      repos,
-      merged,
-      present("services:\n  - hostname: db\n    type: postgresql@16\n"),
-    ),
-    mainPreviewUnrun(
-      repos,
-      merged,
-      present("services:\n  - hostname: appstage\n    type: nodejs@22\n    zeropsSetup: prod\n"),
-    ),
+    mainPreviewUnrun(repos, merged, {
+      ...present("services:\n  - hostname: db\n    type: postgresql@16\n"),
+      tierFacts: {
+        corePackage: "LIGHT",
+        services: [
+          { hostname: "db", type: "postgresql@16", role: "managed", copies: 1, available: false },
+        ],
+      },
+    }),
+    mainPreviewUnrun(repos, merged, {
+      ...present(
+        "services:\n  - hostname: appstage\n    type: nodejs@22\n    startWithoutCode: true\n",
+      ),
+      tierFacts: {
+        corePackage: "LIGHT",
+        services: [
+          { hostname: "appstage", type: "nodejs@22", role: "empty", copies: 1, available: false },
+        ],
+      },
+    }),
+    mainPreviewUnrun(repos, merged, present("services: []")),
     mainPreviewUnrun(repos, merged, undefined),
     mainPreviewUnrun(repos, [], { state: "absent" }),
     MAIN_PREVIEW_WORDS.notYet("Otto"),
   ]).toEqual([
     "noPart",
     "noPart",
+    "notYet",
     "notYet",
     "notYet",
     undefined,

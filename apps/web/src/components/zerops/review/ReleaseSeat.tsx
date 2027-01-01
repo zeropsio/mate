@@ -45,7 +45,7 @@ export function ReleaseSeat({ seat }: { readonly seat: ReleaseSeatView | undefin
   const card = useReleaseLook().kind === "card";
   if (seat === undefined) return null;
   if (seat.kind === "missing")
-    return <StageMissing adding={seat.adding} blocked={seat.blocked} onAdd={seat.onAdd} />;
+    return <StageMissing adding={seat.adding} onAdd={seat.onAdd} press={seat.press} />;
   const name = seat.kind === "production" ? PLACE_WORDS.production : PLACE_WORDS.stage;
   const trouble =
     seat.kind === "stage" && seat.trouble !== undefined ? (

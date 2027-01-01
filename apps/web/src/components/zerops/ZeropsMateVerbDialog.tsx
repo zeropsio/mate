@@ -16,6 +16,7 @@ export function ZeropsMateVerbDialog({
   verb,
   name,
   body,
+  held,
   pending,
   error,
   onCancel,
@@ -26,6 +27,7 @@ export function ZeropsMateVerbDialog({
   readonly verb: MateComputerVerb;
   readonly name: string;
   readonly body: string;
+  readonly held?: string | undefined;
   readonly pending: boolean;
   readonly error: string | null;
   readonly onCancel: () => void;
@@ -47,6 +49,11 @@ export function ZeropsMateVerbDialog({
           <DialogDescription>{body}</DialogDescription>
         </DialogHeader>
         {feedback === null || feedback === undefined ? null : <DialogPanel>{feedback}</DialogPanel>}
+        {held && (
+          <DialogPanel>
+            <p role="status">{held}</p>
+          </DialogPanel>
+        )}
         {error === null ? null : (
           <DialogPanel>
             <p role="alert">{error}</p>
@@ -57,7 +64,7 @@ export function ZeropsMateVerbDialog({
             Cancel
           </Button>
           <Button
-            disabled={pending}
+            disabled={pending || held !== undefined}
             onClick={onConfirm}
             variant={verb === "stop" ? "destructive" : "primary"}
           >

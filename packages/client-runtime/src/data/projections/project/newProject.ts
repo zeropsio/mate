@@ -1,21 +1,9 @@
-/**
- * May the reader make a project in this organization, and if not, why: the organization's
- * `create_app` from the person's Zerops membership alone (`organizationOfferStates`, HQ's
- * `AppPermission`), never waiting on HQ's navigation or the project roster. The one home of
- * `project.create`.
- *
- * @module data/projections/project/newProject
- */
-import { createAppClosedWords } from "../../../zerops/hq/refusals.ts";
+import { projectPress, UNREAD_PRESS } from "../../../zerops/hq/projectPress.ts";
+import { hqOrganizationScope } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { organizationOffer, organizationOfferStates } from "../permissionFacts.ts";
+import { currentScope } from "../projectPress.ts";
 
-/**
- * `open`: Create stands. `unread`: the membership is not read yet; the form stands with Create
- * held, never drawn as a no. `closed`: refused, or the membership could not be read, in words
- * that say which.
- */
 export type NewProjectRead =
   | { readonly kind: "open" }
   | { readonly kind: "unread" }
@@ -29,16 +17,16 @@ export const newProjectOfOrganization = {
   name: "newProject",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const state = organizationOffer(read.derived(organizationOfferStates, orgId), "create_app");
-    switch (state.kind) {
-      case "allowed":
-        return OPEN;
-      case "unknown":
-        return UNREAD;
-      case "refused":
-      case "unreadable":
-        return { kind: "closed", reason: createAppClosedWords(state) };
-    }
+    const org = read.fact("hqOrganization", orgId);
+    if (
+      org.kind !== "known" ||
+      org.scope !== hqOrganizationScope(orgId) ||
+      !currentScope(read, org.scope)
+    )
+      return UNREAD;
+    const answer = projectPress(org.value, "create_app");
+    if (answer === UNREAD_PRESS) return UNREAD;
+    return answer.kind === "offered" ? OPEN : { kind: "closed", reason: answer.why };
   },
   equals: sameValue,
 } satisfies Projection<string, NewProjectRead>;

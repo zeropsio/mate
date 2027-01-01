@@ -222,6 +222,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     mate: NonNullable<HqStructure["ungrouped"][number]["mate"]>,
     projectId: string,
   ) => ({
+    ...(mate.may ? { may: mate.may } : {}),
     face: mate.face,
     madeBy: mate.madeBy ?? null,
     standupRequestedBy: mate.standupRequestedBy ?? null,
@@ -286,6 +287,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         build: "",
         viewer: { firstSignedInAt: null, founder: false },
         // HQ lists the Mates it places in no application (`ungroupedMates`); a seed holds no Chief.
+        ...(structure?.may ? { may: structure.may } : {}),
         ungroupedMates: (structure?.ungrouped ?? []).map((project) => ({
           key: project.mate.birthId ?? project.projectId,
           projectId: project.projectId,
@@ -378,6 +380,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         revision,
         value: {
           id: app.id,
+          ...(app.may ? { may: app.may } : {}),
           contents: app.contents ?? { empty: app.projects.length === 0, deletingProjectIds: [] },
           projectIds: app.projects.map(({ projectId }) => projectId),
           // HQ stamps each birth's start; a seed that names none started at the epoch.
@@ -401,6 +404,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         value: {
           projectId: project.projectId,
           appId: app.id,
+          ...(project.may ? { may: project.may } : {}),
           name: project.name,
           kind: project.kind,
           mate: project.mate == null ? null : mateOf(project.mate, project.projectId),
@@ -418,6 +422,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       value: {
         projectId: project.projectId,
         appId: null,
+        ...(project.may ? { may: project.may } : {}),
         name: project.name,
         kind: "mate",
         mate: mateOf(project.mate, project.projectId),

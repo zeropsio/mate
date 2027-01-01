@@ -1,7 +1,7 @@
 /** The registry's empty applications, empty groups and the Overview Delete offer. */
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import type { HqStructure } from "@t3tools/client-runtime/zerops/hq";
-import type { HqOfferState } from "@t3tools/shared/hqOffers";
+import type { ProjectPress } from "@t3tools/client-runtime/data";
 
 import type { HqNavigationView } from "~/state/zerops";
 
@@ -35,17 +35,15 @@ export function groupIsEmpty(
 
 /**
  * Overview draws the menu's Delete on a project without a Mate, listed or coming, by the Mate
- * door's `project.mates` (`withoutMate`, undefined while unread); while HQ's offer is still
- * unknown it draws it but cannot press it.
+ * door's `project.mates` (`withoutMate`, undefined while unread), unless its deletion is never the
+ * reader's.
  */
 export function projectDeleteOnOverview(
   withoutMate: boolean | undefined,
-  offer: HqOfferState["kind"],
-): "pressable" | "waits" | undefined {
-  if (
-    withoutMate === undefined ||
-    !projectDeleteOffered({ withoutMate, mayDelete: offer !== "refused" })
-  )
-    return undefined;
-  return offer === "allowed" ? "pressable" : "waits";
+  press: ProjectPress,
+): boolean {
+  return (
+    withoutMate !== undefined &&
+    projectDeleteOffered({ withoutMate, mayDelete: press.kind !== "absent" })
+  );
 }

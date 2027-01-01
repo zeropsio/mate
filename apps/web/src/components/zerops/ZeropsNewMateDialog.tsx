@@ -55,7 +55,6 @@ import {
   type NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { useAddMateOffer, useHqStructure, useOrgOffers } from "../../zerops/useHqOffers";
-import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 
 const BY_NAME = { order: "name" } as const;
 
@@ -125,6 +124,9 @@ export function NewMateDialog({
   usePreloadMateViews();
 
   const addOffer = useAddMateOffer()(groupId);
+  // Once offered, a dropped stream never shuts the form over what is filled in: the press asks.
+  const [offered, setOffered] = useState(false);
+  if (addOffer.kind === "allowed" && !offered) setOffered(true);
   // Whether the organization holds the API key automated Mates run on: said in their dialog. An
   // HQ that keeps no organization keys can't make them. Read from the app's root once signed in,
   // it is known before the dialog's first frame.
@@ -143,10 +145,10 @@ export function NewMateDialog({
     rereading: recipe.rereading,
   });
   const closed: NewMateDoorClosed | undefined =
-    addOffer.kind !== "allowed"
+    addOffer.kind === "refused" || (addOffer.kind === "unknown" && !offered)
       ? {
           kind: "closed",
-          reason: hqOfferWords(addOffer) ?? "Checking your access…",
+          reason: addOffer.kind === "refused" ? addOffer.reason : "Checking your access…",
           action: undefined,
         }
       : door.kind === "closed"
@@ -159,10 +161,16 @@ export function NewMateDialog({
    * next press (`creationRunId`). Its creation's id, or `null` where nothing started.
    */
   const begin = (choice: EnvironmentCreationChoice): string | null => {
-    if (activeOrganization === null || addOffer.kind !== "allowed") return null;
+    if (activeOrganization === null || addOffer.kind === "refused") return null;
+    if (
+      choice.recipe.kind === "tier"
+        ? recipe.tier === undefined || choice.recipe.revision !== recipe.tier.revision
+        : recipe.state !== "absent"
+    )
+      return null;
     const { name } = choice;
     const face = choice.face ?? recordedMateFace(undefined);
-    const tier = choice.recipe.kind === "tier" ? choice.recipe.yaml : undefined;
+    const tier = choice.recipe.kind === "tier" ? choice.recipe.tierFacts : undefined;
     // Its own id, its view's: a random one, as a New project's group's.
     const id = randomUUID();
     const organizationId = activeOrganization.id;

@@ -126,33 +126,28 @@ const WAITING: OperationPresses | undefined =
           }
         : undefined;
 
-/** An invented production tier, highly available as recipes write it, with a part of each kind. */
+const managed = (hostname: string, type: string, available = false) =>
+  ({ hostname, type, role: "managed", available, copies: 1 }) as const;
+const runtime = {
+  hostname: "app",
+  role: "app",
+  repo: "app",
+  setup: "app",
+  available: false,
+} as const;
 const TIER = [
-  "services:",
-  "  - hostname: cache",
-  "    type: valkey@7.2",
-  "    mode: HA",
-  "  - hostname: db",
-  "    type: postgresql@18",
-  "    mode: HA",
-  "  - hostname: queue",
-  "    type: nats@2.12",
-  "    mode: HA",
-  "  - hostname: storage",
-  "    type: object-storage",
-  "  - hostname: app",
-  "    type: nodejs@24",
-  "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
-  "    zeropsSetup: app",
-  "    minContainers: 2",
-  "  - hostname: api",
-  "    type: nodejs@24",
-  "  - hostname: worker",
-  "    type: nodejs@24",
-].join("\n");
-/** Production's tier as `lacking` has it: no api, which the application runs. */
-const SHEET_TIER =
-  SHEET === "lacking" ? TIER.replace("  - hostname: api\n    type: nodejs@24\n", "") : TIER;
+  managed("cache", "valkey@7.2", true),
+  managed("db", "postgresql@18", true),
+  managed("queue", "nats@2.12", true),
+  managed("storage", "object-storage"),
+  { ...runtime, type: "nodejs@24", copies: 2 },
+  managed("api", "nodejs@24"),
+  managed("worker", "nodejs@24"),
+] as const;
+const SHEET_TIER = {
+  corePackage: "LIGHT",
+  services: SHEET === "lacking" ? TIER.filter(({ hostname }) => hostname !== "api") : TIER,
+} as const;
 /** Its parts as the answers are priced by: each runtime may run as several. */
 const SHEET_PLAN = linesOn(
   putLivePlanServices(SHEET_TIER, () => PLATFORM_LIMITS),
@@ -220,16 +215,10 @@ const FINDINGS =
             },
           ]
         : undefined;
-/** An invented stage tier: one copy of each part, as recipes write a stage. */
-const STAGE_TIER = [
-  "services:",
-  "  - hostname: app",
-  "    type: bun@1.4",
-  "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
-  "    zeropsSetup: app",
-  "  - hostname: db",
-  "    type: postgresql@18",
-].join("\n");
+const STAGE_TIER = {
+  corePackage: "LIGHT",
+  services: [{ ...runtime, type: "bun@1.4", copies: 1 }, managed("db", "postgresql@18")],
+} as const;
 const NOW = Date.now();
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 const noop = () => {};
@@ -711,7 +700,13 @@ function sheetState(name: string): {
       };
     case "running":
       return {
-        standing: { kind: "going", releasing: false, startedAt: NOW - 136_000, by: "dana" },
+        standing: {
+          kind: "going",
+          id: "op-1",
+          releasing: false,
+          startedAt: NOW - 136_000,
+          by: "dana",
+        },
         shape: "small",
         process: {
           started,
@@ -722,7 +717,13 @@ function sheetState(name: string): {
       };
     case "releasing":
       return {
-        standing: { kind: "going", releasing: true, startedAt: NOW - 260_000, by: "dana" },
+        standing: {
+          kind: "going",
+          id: "op-1",
+          releasing: true,
+          startedAt: NOW - 260_000,
+          by: "dana",
+        },
         shape: "small",
         process: {
           started,
@@ -905,7 +906,7 @@ function Sheet() {
       stageSheet({
         project: "Cookbook",
         recipe: RECIPE_READING ? "loading" : "present",
-        yaml: RECIPE_READING ? undefined : STAGE_TIER,
+        tierFacts: RECIPE_READING ? undefined : STAGE_TIER,
       }),
       {
         pressedHere: STAGE === "running",

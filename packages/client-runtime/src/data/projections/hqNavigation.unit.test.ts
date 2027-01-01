@@ -35,6 +35,7 @@ import { projectRelease, releaseWaits } from "./project/index.ts";
 import { productionOfProject } from "./project/projectProduction.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
+import { pressOn } from "./projectPress.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { boardOffers } from "./boardOffers.ts";
 import { appLinks } from "./hqArtifacts.ts";
@@ -362,6 +363,72 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
       hqAppMateWork.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).ada?.work,
     ).toEqual(work);
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/projectPress.ts | { may: mayWithin(row.value.may, organizationMay(read, key.orgId)) }, → row.value,
+it("PJ-NAV-ORG-CARRIES: What the organization refuses a reader everywhere reaches each project and Mate in it; breaks: a reader without the right sees Rename and Hand over grey for an answer that never comes", () => {
+  const state = apply(read, [
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: generations,
+      reset: false,
+      rows: [
+        {
+          family: "hqOrganization",
+          id: ORG,
+          revision: { ...revision, revision: 2 },
+          value: {
+            build: "b1",
+            viewer: { firstSignedInAt: null, founder: false },
+            may: [
+              { act: "structure", not: "not_structure_writer" },
+              { act: "hand_over", not: "not_owner_or_admin" },
+            ],
+          },
+        },
+        {
+          family: "hqStructure",
+          id: "shop",
+          revision: { ...revision, revision: 2 },
+          value: {
+            id: "shop",
+            contents: { empty: false, deletingProjectIds: [] },
+            projectIds: ["ada", "stage"],
+            births: [],
+            may: [],
+          },
+        },
+        {
+          family: "placement",
+          id: "ada",
+          revision: { ...revision, revision: 2 },
+          value: {
+            projectId: "ada",
+            appId: "shop",
+            name: "Ada",
+            kind: "mate",
+            mate: { ...mate, may: [] },
+            person,
+          },
+        },
+      ],
+      removals: [],
+    },
+  ]);
+  const app = navigation(state).structure?.apps[0];
+  expect(app?.may).toContainEqual({ act: "app_rename", not: "not_structure_writer" });
+  expect(app?.projects.find(({ projectId }) => projectId === "ada")?.mate?.may).toContainEqual({
+    act: "mate_handover",
+    not: "not_owner_or_admin",
+  });
+  const reads = readsOfState(state);
+  expect(pressOn.derive(reads, { orgId: ORG, appId: "shop", act: "app_rename" }).kind).toBe(
+    "absent",
+  );
+  expect(pressOn.derive(reads, { orgId: ORG, projectId: "ada", act: "mate_handover" }).kind).toBe(
+    "absent",
+  );
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Parts = navigationRecord({ ...partsBesideWork, waits: Waits }); → const Parts = navigationRecord({ ...HqMateParts.fields, waits: Waits });
@@ -766,7 +833,7 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
                 kind,
                 mate: kind === "mate" ? mate : null,
                 person,
-                ...(offered ? { offers: ["set_up_mate"] } : {}),
+                ...(offered ? { may: [{ act: "set_up_mate" }] } : {}),
               },
             })),
           ],

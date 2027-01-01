@@ -25,12 +25,14 @@ import {
   firstReviewWanted,
   putLiveAddressFollows,
   putLiveApproves,
+  pressedRuns,
   putLiveChanges,
   startRefusalStands,
   type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { firstReleaseHold } from "../../zerops/useFirstReleaseReads.ts";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
@@ -98,6 +100,7 @@ const failed: PutLiveStanding = {
 };
 const going: PutLiveStanding = {
   kind: "going",
+  id: "op-1",
   releasing: false,
   startedAt: Date.parse("2026-11-24T10:00:00Z"),
   by: "maker",
@@ -715,42 +718,36 @@ it("MN73: A Put live waiting on a lost answer can be ended by whoever HQ offers 
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | "the Lightweight core adds no monthly fee" → "the Lightweight core is free"
+const stageService = (hostname: string, type: string, copies = 1) =>
+  ({ hostname, type, role: "managed", available: false, copies }) as const;
+const stageFacts = { corePackage: "LIGHT", services: [stageService("app", "static")] } as const;
+
+// witness: apps/web/src/zerops/addStage.logic.ts | "Lightweight core adds no monthly fee" → "Lightweight core is free"
 it("MN-PLACE-COSTS: A new Stage's cost says what Zerops bills, its services by what they use and that the core adds no monthly fee, never free or paid; breaks: a Stage reads as free while its services cost by use (Karel 12-20 19:26)", () => {
-  const costs = (...lines: ReadonlyArray<string>) =>
-    stageSheet({ project: "Shop", recipe: "present", yaml: ["services:", ...lines].join("\n") })
-      .stage.costs;
-  const two = costs(
-    "  - hostname: app",
-    "    type: bun@1.4",
-    "  - hostname: db",
-    "    type: postgresql@18",
-  );
+  const costs = (...services: ReturnType<typeof stageService>[]) =>
+    stageSheet({
+      project: "Shop",
+      recipe: "present",
+      tierFacts: { corePackage: "LIGHT", services },
+    }).stage.costs;
+  const two = costs(stageService("app", "bun@1.4"), stageService("db", "postgresql@18"));
   expect(two).toBe("What its 2 running copies use; the Lightweight core adds no monthly fee.");
   expect(two).not.toMatch(/\b(?:free|paid)\b/iu);
-  expect(costs("  - hostname: site", "    type: static")).toBe(
+  expect(costs(stageService("site", "static"))).toBe(
     "What its 1 running copy uses; the Lightweight core adds no monthly fee.",
   );
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts |     recipeTierCorePackage(yaml) === "SERIOUS" →     false
+// witness: apps/web/src/zerops/addStage.logic.ts |     facts.corePackage === "SERIOUS" →     false
 it("MN-PLACE-CORE: A new Stage's cost names the core package its setup file gives the project, with the Serious core's $10 a month; breaks: a person reads that the core is without a fee and pays for it every month", () => {
-  const costs = (...project: ReadonlyArray<string>) =>
-    stageSheet({
-      project: "Shop",
-      recipe: "present",
-      yaml: [...project, "services:", "  - hostname: site", "    type: static"].join("\n"),
-    }).stage.costs;
+  const costs = (corePackage: "SERIOUS" | "LIGHT") =>
+    stageSheet({ project: "Shop", recipe: "present", tierFacts: { ...stageFacts, corePackage } })
+      .stage.costs;
   const runs = "What its 1 running copy uses; ";
   const serious = `${runs}the Serious core adds $10 a month.`;
   const light = `${runs}the Lightweight core adds no monthly fee.`;
-  expect(costs("project:", "  name: shop", "  corePackage: SERIOUS")).toBe(serious);
-  expect(
-    costs("project: # the Mate's", "", "    # as zcp writes it", '    corePackage: "SERIOUS"'),
-  ).toBe(serious);
-  expect(costs("project:", "  corePackage: LIGHT")).toBe(light);
-  expect(costs("project:", "  envVariables:", "    corePackage: SERIOUS")).toBe(light);
-  expect(costs("project:", "  name: shop")).toBe(light);
+  expect(costs("SERIOUS")).toBe(serious);
+  expect(costs("LIGHT")).toBe(light);
 });
 
 // witness: apps/web/src/components/zerops/projects/ProjectAccessChips.tsx |   const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`; →   const who = `${picks.length} people`;
@@ -774,15 +771,7 @@ it("MN-PLACE-ADD-PEOPLE: Add access's press names what it adds, the one person b
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (draft.source === "main") return { kind: "main" }; →   if (draft.source === "main" || draft.ownMate) return { kind: "main" };
 it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that branch, main's only where HQ imports main's, and says its price is not known while that file isn't read; breaks: a person reads main's price and pays for what the branch's file makes", () => {
-  const file = (type: string, core: string) =>
-    [
-      `project:`,
-      `  corePackage: ${core}`,
-      "services:",
-      "  - hostname: app",
-      `    type: ${type}`,
-    ].join("\n");
-  const main = file("static", "LIGHT");
+  const main = stageFacts;
   const sha = "a".repeat(40);
   const settled = { busy: false, failed: false } as const;
   const home = {
@@ -790,10 +779,21 @@ it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that
     answer: { sha, ref: { name: "release", kind: "branch" }, readme: null } as GitHome,
     ...settled,
   } as const;
-  const blob = (content: string | null, truncated = false) =>
+  const blob = (
+    tierFacts: typeof main | { corePackage: "SERIOUS"; services: typeof main.services } | null,
+    truncated = false,
+  ) =>
     ({
       state: "known",
-      answer: { path: "", blobSha: sha, size: 1, binary: content === null, content, truncated },
+      answer: {
+        path: "3 — Stage/import.yaml",
+        blobSha: sha,
+        size: 1,
+        binary: tierFacts === null,
+        content: tierFacts === null ? null : "services: []",
+        truncated,
+        ...(tierFacts === null ? {} : { tierFacts }),
+      },
       ...settled,
     }) as const;
   const branch = { source: "branch", branch: "release", ownMate: false } as const;
@@ -801,7 +801,7 @@ it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that
     stageSheet({
       project: "Shop",
       recipe: "present",
-      yaml: main,
+      tierFacts: main,
       file: stageFileOf({ draft: branch, asked: "release", home, blob: undefined, ...input }),
     });
   const mains = {
@@ -812,7 +812,7 @@ it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that
     creates: undefined,
     costs: "Not known yet: Mate hasn't read the setup file on that branch.",
   };
-  const own = blob(file("bun@1.4", "SERIOUS"));
+  const own = blob({ corePackage: "SERIOUS", services: [stageService("app", "bun@1.4")] });
   const refused = (reason: string) => ({ state: "refused", reason, words: "" }) as const;
   for (const ownMate of [false, true]) {
     const draft = { ...branch, ownMate };
@@ -834,26 +834,23 @@ it("MN-PLACE-BRANCH: A Stage from a branch is priced from the setup file on that
     { blob: { state: "unread", busy: true } as const },
     { blob: blob(null) },
     { blob: blob(main, true) },
-    { blob: blob("services: []") },
   ])
     expect(stage(input).stage).toEqual(unknown);
-  // HQ takes the press or refuses it: the price alone waits.
-  expect(stage({ home: undefined }).press?.held).toBe(false);
+  expect(stage({ home: undefined }).press?.held).toBe(true);
   // No setup file for a Stage on that branch: HQ refuses the start, so nothing is priced.
   expect(stage({ blob: refused("path_not_found") }).stage).toEqual({ creates: [], costs: "" });
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.otherSetup !== false) →   if (input.otherSetup !== false && standing.kind === "going")
 it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its press waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
-  const yaml = [
-    "services:",
-    "  - hostname: app",
-    "    type: bun@1.4",
-    "    minContainers: 2",
-    "  - hostname: db",
-    "    type: postgresql@18",
-  ].join("\n");
-  const model = stageSheet({ project: "Shop", recipe: "present", yaml });
+  const model = stageSheet({
+    project: "Shop",
+    recipe: "present",
+    tierFacts: {
+      corePackage: "LIGHT",
+      services: [stageService("app", "bun@1.4", 2), stageService("db", "postgresql@18")],
+    },
+  });
   expect(model.stage.creates?.map(({ hostname }) => hostname)).toEqual(["app", "db"]);
   expect(model.stage.costs).toContain("3 running copies");
   const idle = {
@@ -870,7 +867,7 @@ it("MN547: The Stage sheet names the services and running copies the project's S
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.blocked !== undefined) →   if (false)
 it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the reader's one press is Ask ‹Mate› to fix it and nothing else is said beside the finding; with no Mate of theirs to ask, no press; breaks: Add a Stage is offered again, which HQ refuses the same way", () => {
-  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const model = stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts });
   const blocked = {
     pressedHere: false,
     standing: { kind: "none" } as const,
@@ -1050,7 +1047,7 @@ it("MN-STAGE-OWN-RUN: An Add a Stage sheet reads its own Stage's creation from H
     newest: "op-3",
     stoppedAnywhere: "op-4",
   });
-  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const model = stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts });
   const sheet = stageSheetNow(model, {
     pressedHere: false,
     standing: stageStandingOf(undefined),
@@ -1080,7 +1077,7 @@ it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, 
   const stopped = stageStandingOf({ ...ended, offers: [] });
   expect([waiting.kind, stopped.kind]).toEqual(["waiting", "failed"]);
   expect(stageStandingOf({ ...operation, tier: "production" }).kind).toBe("none");
-  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const model = stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts });
   const at = (standing: ReturnType<typeof stageStandingOf>) =>
     stageSheetNow(model, {
       pressedHere: false,
@@ -1131,7 +1128,7 @@ it("MN-STAGE-MAKER: A Stage set-up and Put live name their maker as HQ's operati
     offers: ["end"],
   };
   const sheet = stageSheetNow(
-    stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" }),
+    stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts }),
     {
       pressedHere: false,
       standing: stageStandingOf(operation),
@@ -1183,27 +1180,67 @@ it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to 
 it("MN-PUT-LIVE-LISTS-PRESSED: From the press until HQ holds its release, the window lists the changes the press named, on another device or for another person none, never one merged since; breaks: Putting live lists a change that is not going live", () => {
   const two = ["#3", "#5"];
   const three = ["#3", "#4", "#5"];
-  const going: PutLiveStanding = { kind: "going", releasing: false, startedAt: 1, by: "u1" };
+  const going: PutLiveStanding = {
+    kind: "going",
+    id: "op-1",
+    releasing: false,
+    startedAt: 1,
+    by: "u1",
+  };
   const said = (over: Partial<Parameters<typeof putLiveChanges<ReadonlyArray<string>>>[0]>) =>
     putLiveChanges({
       standing: going,
       starting: false,
       recorded: false,
       offered: three,
-      pressed: { by: "u1", changes: two },
+      pressed: { id: "op-1", changes: two },
       ...over,
     });
   expect(said({ standing: { kind: "none" }, pressed: undefined })).toEqual(three);
   expect(said({ standing: { kind: "none" }, starting: true })).toEqual(two);
   expect(said({})).toEqual(two);
   expect(said({ pressed: undefined })).toBeUndefined();
-  expect(said({ pressed: { by: "u2", changes: three } })).toBeUndefined();
+  expect(said({ pressed: { id: "op-2", changes: three } })).toBeUndefined();
   expect(said({ recorded: true, offered: two })).toEqual(two);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | standing.id === pressed?.id → pressed !== undefined
+it("CDS-RUN-QUOTE: What was approved at the press stands while its own run goes on or waits, and never beside another run; breaks: a second Put live is shown with the services and price of the first", () => {
+  const pressed = { id: "op-1" };
+  const waiting: PutLiveStanding = {
+    kind: "waiting",
+    id: "op-1",
+    yours: true,
+    by: "maker",
+    press: "Continue",
+    line: "",
+  };
+  expect(pressedRuns(going, pressed)).toBe(true);
+  expect(pressedRuns(waiting, pressed)).toBe(true);
+  expect(pressedRuns({ ...going, id: "op-2" }, pressed)).toBe(false);
+  expect(pressedRuns({ ...waiting, id: "op-2" }, pressed)).toBe(false);
+  expect(pressedRuns(failed, pressed)).toBe(false);
+});
+
+// witness: apps/web/src/zerops/useFirstReleaseReads.ts | if (facts.nothingMerged) return → if (facts.recipe !== "absent" && facts.nothingMerged) return
+it("CDS-NOTHING-MERGED: Put live says nothing is merged where HQ says so, before the setup files that leaves missing, and a merge with no commit of its own to list is not called nothing; breaks: a new project is told to ask for setup files when its first change only waits to be merged", () => {
+  const hold = (over: Partial<Parameters<typeof firstReleaseHold>[0]>) =>
+    firstReleaseHold({
+      recipe: "present",
+      nothingMerged: false,
+      otherSetup: undefined,
+      read: true,
+      refused: undefined,
+      ...over,
+    }).hold;
+  expect(hold({ recipe: "absent", nothingMerged: true })).toContain("Nothing is merged yet");
+  expect(hold({ recipe: "absent" })).toContain("no setup files");
+  expect(hold({})).toBeUndefined();
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.pressedHere && input.done !== true) →   if (false)
 it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disabled, until the Stage is set up; once set up nothing is left to press; breaks: the press band turns into a shorter Started row at the press and the sheet jumps (Karel, 12-20)", () => {
-  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const model = stageSheet({ project: "Shop", recipe: "present", tierFacts: stageFacts });
   const input = {
     pressedHere: true,
     standing: { kind: "none" } as const,
@@ -1223,4 +1260,11 @@ it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disable
     stageSheetNow(model, { ...input, pressedHere: false, standing: { kind: "going" } as never })
       .press,
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | if (creates === undefined || creates.length === 0) return undefined; → if (creates?.length === 0) return undefined;
+it("MN-PJ-WAIT: A review cannot approve a service when the production setup is unread or empty", () => {
+  const plan = { operations: [{ kind: "create", service: "cache" }] };
+  expect(putLiveApproves(plan, undefined)).toBeUndefined();
+  expect(putLiveApproves(plan, [])).toBeUndefined();
 });

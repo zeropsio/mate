@@ -57,6 +57,23 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put live exactly where HQ's Pu
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts | if (zerops && held !== undefined) return { kind: "held", reason: held }; → if (zerops && held !== undefined) return NO_PRODUCTION_OFFER;
+it("ZV-PUT-LIVE-HELD: Put live stays in its slot, held with its reason, while something passing holds it; who can and nothing merged go first; breaks: Put live vanishes from its row while the project is renamed", () => {
+  const offered = { ...offeredBoth, held: { production: "The project is being renamed." } };
+  expect(productionOffer({ held: noProduction, offered })).toEqual({
+    kind: "held",
+    reason: "The project is being renamed.",
+  });
+  const refusal = { reason: "Who can", code: "not_app_merger" };
+  expect(
+    productionOffer({
+      held: noProduction,
+      offered: { ...offered, production: false, productionRefusal: refusal },
+    }),
+  ).toEqual({ kind: "refused", reason: "Who can" });
+  expect(productionOffer({ held: { stages: 0, production: true }, offered }).kind).toBe("none");
+});
+
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops) return { kind: "offered" }; →   if (zerops || input.offered.git === true) return { kind: "offered" };
 it("ZV-PUT-LIVE-ALLOW-ONLY: Where HQ refuses an Owner Put live because production's setup files hold no production, production's slot says HQ's sentence and offers no Put live, though HQ offers them a branch of their repository; breaks: the Owner presses Put live and lands on Already live elsewhere, or on a start HQ refuses", () => {
   const absent = {

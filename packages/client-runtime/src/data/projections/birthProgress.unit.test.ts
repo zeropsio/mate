@@ -563,3 +563,60 @@ it("PJ-BORN-ADDRESS: A birth's address leads to its open birth while HQ lists it
   store.close();
   registry.dispose();
 });
+
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts | nowMs >= deadline → nowMs > deadline
+it("PJ-WEB-SETUP: Only a running Mate still awaiting hello ten minutes after success gets the warning", () => {
+  const endedAt = Date.parse(acceptedAt);
+  const setup: SharedBirth = {
+    id: "setup",
+    appId: "shop",
+    appName: "Shop",
+    face: "",
+    projectId: "p",
+    importProcessId: null,
+    intent: readBirthIntent(plan),
+    startedAt: endedAt - 60000,
+    endedAt,
+    state: "awaiting_link",
+    progress: { phase: "container-starting", next: { kind: "wait", for: "hello" }, reason: null },
+    offers: [],
+    deletes: "project",
+  };
+  const show = (birth: SharedBirth, age = 600000) => birthPresentation(birth, endedAt + age).row;
+  expect(show(setup, 599999)).not.toContain("has not called in");
+  expect(show(setup)).toContain("Ada was made at");
+  expect(show({ ...setup, state: "awaiting_registration" })).not.toContain("has not called in");
+  expect(show({ ...setup, endedAt: endedAt + 1 })).not.toContain("has not called in");
+  expect(show({ ...setup, endedAt: NaN })).not.toContain("has not called in");
+  for (const why of ["service-observation", "service", "several-services", "container"] as const)
+    expect(
+      show({ ...setup, progress: { ...setup.progress, next: { kind: "wait", for: why } } }),
+    ).not.toContain("has not called in");
+  expect(show({ ...setup, progress: { ...setup.progress, reason: "Build stopped." } })).toContain(
+    "Build stopped.",
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts | reason ?? failureWords ?? warning ?? said → reason ?? warning ?? said ?? failureWords
+it("PJ-WEB-SETUP-WAITS: A setup that waits for its maker's access says who continues it, over HQ's line for every reader; breaks: the maker is not told that Continue is theirs", () => {
+  const birth: SharedBirth = {
+    id: "setup",
+    appId: "shop",
+    appName: "Shop",
+    face: "",
+    projectId: null,
+    importProcessId: null,
+    intent: readBirthIntent(plan),
+    startedAt: Date.parse(acceptedAt),
+    state: "waiting",
+    progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+    offers: ["continue"],
+    deletes: null,
+    failure: { step: "create", code: "access_lost", origin: "hq" },
+    says: { word: "waiting", moving: false, line: "It waits." },
+  } as unknown as SharedBirth;
+  expect(birthPresentation(birth).row).not.toBe("It waits.");
+  expect(birthPresentation({ ...birth, failure: undefined } as unknown as SharedBirth).row).toBe(
+    "It waits.",
+  );
+});

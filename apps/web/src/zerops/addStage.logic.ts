@@ -12,12 +12,13 @@
  * (`PlaceSheetHost`); HQ makes the Stage as its `environment` operation.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 import {
-  recipeTierCorePackage,
-  recipeTierRunning,
-  type EnvironmentRecipeChoice,
-} from "@t3tools/client-runtime/zerops";
+  RECIPE_TIER_PATHS,
+  readTierFacts,
+  type MovedRecipe,
+  type ReadTierFacts,
+} from "@t3tools/shared/hqRecipe";
+import { recipeTierRunning, type EnvironmentRecipeChoice } from "@t3tools/client-runtime/zerops";
 import type { NewMateRecipeRead } from "@t3tools/client-runtime/zerops/newMateDoor";
 import {
   hqOperationOf,
@@ -105,7 +106,7 @@ export function setupReread(
 }
 /** HQ refused the press because the files moved: the sheet now draws the ones it answered with. */
 export const SETUP_MOVED = "The setup files changed. Here is what the Stage gets now.";
-/** The project's rename or deletion runs: HQ refuses every place's start (`operation_in_flight`). */
+/** Where HQ's own sentence for the hold is not at hand. */
 const OTHER_SETUP = "The project is being renamed or deleted: add it once that ends.";
 
 /**
@@ -154,7 +155,12 @@ const COSTS_UNKNOWN = "Not known yet: Mate hasn't read the setup file on that br
  */
 export type StageFile =
   | { readonly kind: "main" }
-  | { readonly kind: "branch"; readonly revision: string; readonly yaml: string }
+  | {
+      readonly kind: "branch";
+      readonly revision: string;
+      readonly yaml: string;
+      readonly tierFacts: ReadTierFacts;
+    }
   | { readonly kind: "absent" }
   | {
       readonly kind: "unknown";
@@ -183,9 +189,15 @@ export function stageFileOf(input: {
   if (blob?.state !== "known") return notRead(blob);
   if (blob.answer.truncated) return { kind: "unknown", why: "too_large" };
   const yaml = blob.answer.content;
-  return yaml === null || recipeTierRunning(yaml) === undefined
+  const tierFacts = readTierFacts(blob.answer.tierFacts);
+  return blob.answer.path !== RECIPE_TIER_PATHS.stage ||
+    blob.answer.binary ||
+    !revision ||
+    yaml === null ||
+    tierFacts === undefined ||
+    tierFacts.services.length === 0
     ? UNREADABLE_FILE
-    : { kind: "branch", revision, yaml };
+    : { kind: "branch", revision, yaml, tierFacts };
 }
 
 const UNREADABLE_FILE: StageFile = { kind: "unknown", why: "unreadable" };
@@ -242,8 +254,12 @@ export function movedAnswers(moved: StageRecipeMoved | undefined, draft: StageDr
   return moved !== undefined && !draft.ownMate && moved.branch === stageBranch(draft);
 }
 
-function stageRecipe(revision: string, yaml: string): StageFiles["recipe"] {
-  return { state: "present", tier: { kind: "tier", tier: "stage", revision, yaml } };
+function stageRecipe(
+  revision: string,
+  yaml: string,
+  tierFacts: ReadTierFacts,
+): StageFiles["recipe"] {
+  return { state: "present", tier: { kind: "tier", tier: "stage", revision, yaml, tierFacts } };
 }
 
 /**
@@ -269,16 +285,32 @@ export function stageFilesNow(
   const settled = file.kind === "main" ? recipe.state !== "loading" : file.kind !== "unknown";
   if (moved === undefined || !movedAnswers(moved, draft) || (settled && recipeHead !== moved.over))
     return {
-      recipe: file.kind === "branch" ? stageRecipe(file.revision, file.yaml) : recipe,
+      recipe:
+        file.kind === "branch" ? stageRecipe(file.revision, file.yaml, file.tierFacts) : recipe,
       file,
       recipeHead,
     };
   const { revision, importYaml: yaml } = moved;
+  const tierFacts = readTierFacts(moved.tierFacts);
+  if (!revision || yaml === undefined || tierFacts === undefined || tierFacts.services.length === 0)
+    return {
+      recipe: { state: moved.tierFacts === undefined ? "loading" : "unreadable", tier: undefined },
+      file: { kind: "unknown" },
+      recipeHead: undefined,
+    };
   return {
-    recipe: stageRecipe(revision, yaml),
+    recipe: stageRecipe(revision, yaml, tierFacts),
     file: { kind: "main" },
     recipeHead: revision,
   };
+}
+
+/** Why the press waits for a file that gives no services to price. */
+function fileHold(file: StageFile): string {
+  if (file.kind === "absent") return SETUP_MISSING;
+  if (file.kind !== "unknown") return SETUP_UNREADABLE;
+  if (file.why === "too_large") return SETUP_TOO_LARGE;
+  return file.why === "unreadable" ? SETUP_UNREADABLE : RECIPE_READING;
 }
 
 /** The sheet from what the project's setup files say of its Stage. */
@@ -287,31 +319,46 @@ export function stageSheet(input: {
   /** The Stage's recipe, as read (`useZeropsGroupRecipe`). */
   readonly recipe: NewMateRecipeRead;
   /** The Stage's setup file on `main`, once read. */
-  readonly yaml: string | undefined;
+  readonly tierFacts: ReadTierFacts | undefined;
   /** The setup file HQ imports it from (`stageFileOf`); `main`'s where absent. */
   readonly file?: StageFile;
 }): StageSheetModel {
   const file = input.file ?? { kind: "main" };
   const read = input.recipe !== "loading";
-  const known = read && file.kind !== "unknown";
-  const yaml = file.kind === "main" ? input.yaml : file.kind === "branch" ? file.yaml : undefined;
-  const creates = !known ? undefined : yaml === undefined ? [] : putLiveServices(yaml);
+  const facts =
+    input.recipe !== "present"
+      ? undefined
+      : file.kind === "main"
+        ? input.tierFacts
+        : file.kind === "branch"
+          ? file.tierFacts
+          : undefined;
+  const known = facts !== undefined && facts.services.length > 0;
+  // With no branch to read yet the press is open: it answers with what the branch's name lacks.
+  const unnamed = file.kind === "unknown" && file.why === "branch" && input.recipe === "present";
+  const creates = known
+    ? putLiveServices(facts)
+    : file.kind === "absent" || input.recipe === "absent"
+      ? []
+      : undefined;
   return {
     title: `Add a Stage to ${input.project}`,
     stage: {
       creates,
-      costs: !read
-        ? undefined
-        : !known
-          ? COSTS_UNKNOWN
-          : yaml === undefined
-            ? ""
-            : stageCosts(yaml),
+      costs: known
+        ? stageCosts(facts)
+        : creates !== undefined
+          ? ""
+          : read && file.kind === "unknown"
+            ? COSTS_UNKNOWN
+            : undefined,
     },
-    press: { act: "add", label: ADD, held: input.recipe !== "present" },
+    press: { act: "add", label: ADD, held: !known && !unnamed },
     hold:
       input.recipe === "present"
-        ? undefined
+        ? known || unnamed
+          ? undefined
+          : fileHold(file)
         : input.recipe === "loading"
           ? RECIPE_READING
           : input.recipe === "absent"
@@ -349,7 +396,7 @@ export function stageSheetNow(
     readonly maker?: string | undefined;
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
-    /** The project's rename or deletion runs, which holds every place's start. */
+    /** Something holds the start: HQ's sentence, or `true` where it is not at hand. */
     readonly otherSetup: boolean | string;
     /** HQ offers a Zerops Stage; `undefined` before it says. */
     readonly zeropsStage: boolean | undefined;
@@ -412,19 +459,19 @@ export function stageSheetNow(
  * both of which HQ imports as the file sets them. A highly available managed service runs three;
  * storage's are left uncounted.
  */
-function stageCosts(yaml: string): string {
-  const running = recipeTierRunning(yaml) ?? [];
-  if (running.length === 0) return "";
+function stageCosts(facts: ReadTierFacts): string {
+  const running = recipeTierRunning(facts);
+  const core =
+    facts.corePackage === "SERIOUS"
+      ? `Serious core adds $${String(PRICE_LIST.serious)} a month`
+      : "Lightweight core adds no monthly fee";
+  if (running.length === 0) return `The ${core}.`;
   const counted = running.map((service) =>
     service.runtime || !service.highlyAvailable
       ? service.copies
       : highlyAvailableCopies(service.type),
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
-  const core =
-    recipeTierCorePackage(yaml) === "SERIOUS"
-      ? `the Serious core adds $${String(PRICE_LIST.serious)} a month`
-      : "the Lightweight core adds no monthly fee";
   const atLeast = counted.some((copies) => copies === undefined) ? "at least " : "";
-  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy uses", "copies use")}; ${core}.`;
+  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy uses", "copies use")}; the ${core}.`;
 }

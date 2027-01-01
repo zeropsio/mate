@@ -4,8 +4,8 @@
  * and its steps as the `add-stage` process. One per open sheet.
  */
 import {
-  appWideOperation,
-  placeStartHeld,
+  pressWhy,
+  projectPress,
   operationFailureWords,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
@@ -31,6 +31,7 @@ import {
   type StageRecipeMoved,
 } from "~/zerops/addStage.logic";
 import {
+  draftSource,
   NEW_STAGE_DRAFT,
   newStageName,
   stageDraftProblem,
@@ -48,10 +49,7 @@ import {
   useEnvironmentCreation,
   useEnvironmentCreationActivity,
 } from "~/zerops/useEnvironmentCreation";
-import {
-  applicationOperationAtom,
-  applicationPlaceOperationsAtom,
-} from "~/zerops/useEnvironmentOperation";
+import { applicationPlaceOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useStageFile } from "~/zerops/useStageFile";
@@ -91,19 +89,8 @@ export function useSheetProject(groupId: string) {
   const flow = useCompactProjectFlows(useMemo(() => [groupId], [groupId])).flows.get(groupId);
   const offers = useEnvironmentOffers()(groupId);
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "stage", enabled: true });
-  // Each place's own creation (`application.places`); the application's own operation only for
-  // its rename or deletion, which holds every Stage's press.
   const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
-  const appOperation = useAtomValue(applicationOperationAtom(groupId));
-  // HQ's admission, as every press reads it (`placeStartHeld`): the words of what holds the add.
-  const running = placeStartHeld(
-    {
-      appName: entry?.group.name,
-      places: [],
-      appOperation: appWideOperation({ operation: appOperation }),
-    },
-    { act: "add-stage" },
-  );
+  const running = pressWhy(projectPress(places, "add_stage"));
   const create = useEnvironmentCreation();
   return { entry, flow, offers, recipe, places, running, create };
 }
@@ -140,7 +127,7 @@ function stageCreation(
   tier: NonNullable<SheetProject["recipe"]["tier"]>,
   accessChanges: AccessHeld["chosen"],
   draft: StageDraft,
-  recipeHead: string | undefined,
+  stage: NonNullable<ReturnType<typeof stageStartOf>>,
 ): Parameters<SheetProject["create"]>[0] {
   return {
     group,
@@ -152,7 +139,7 @@ function stageCreation(
       ...(draft.ownMate ? { face: stageMateFace(environments, draft.name) } : {}),
       recipe: tier,
       accessChanges,
-      stage: stageStartOf(draft, recipeHead),
+      stage,
     },
   };
 }
@@ -164,9 +151,15 @@ function stageCreation(
  */
 type StagePress =
   | { readonly kind: "idle" }
-  | { readonly kind: "sending"; readonly at: number; readonly before: string | undefined }
+  | {
+      readonly kind: "sending";
+      readonly at: number;
+      readonly before: string | undefined;
+      readonly model: ReturnType<typeof stageSheet>;
+    }
   | {
       readonly kind: "started";
+      readonly model: ReturnType<typeof stageSheet>;
       readonly at: number;
       readonly before: string | undefined;
       readonly stages: number;
@@ -176,6 +169,8 @@ type StagePress =
     }
   | {
       readonly kind: "refused";
+      /** The source and setup files it was about: another branch or commit answers for itself. */
+      readonly about: string;
       readonly reason: string;
       /** What HQ found where it refused on the setup files. */
       readonly problems?: Parameters<typeof StageSheet>[0]["findings"];
@@ -257,13 +252,20 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     stages <= press.stages &&
     stopped === undefined &&
     standing.kind !== "waiting";
-  const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const branchFile = useStageFile(groupId, draft);
   const read = { recipe, file: branchFile.file };
   const files = stageFilesNow(read, moved, draft);
   const { state, tier } = files.recipe;
-  const model = stageSheet({ project, recipe: state, yaml: tier?.yaml, file: files.file });
+  const about = JSON.stringify([draftSource(draft), files.recipeHead]);
+  // One whose files moved stands by the files HQ answered with (`movedAnswers`).
+  const refusal =
+    press.kind === "refused" && (press.moved === true || press.about === about) ? press : undefined;
+  const findings = refusal?.problems;
+  const model =
+    pressed && stopped === undefined
+      ? press.model
+      : stageSheet({ project, recipe: state, tierFacts: tier?.tierFacts, file: files.file });
   // Its maker as HQ's operation names them, on any device: "You" only for the reader. HQ names
   // every environment start's maker (`madeBy`, mate-hq ee3653be63), Stage and Production alike.
   const maker =
@@ -281,8 +283,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     zeropsStage: offers?.zerops?.stage,
     waits: entry === undefined || flow === undefined ? "Reading the project…" : undefined,
     refused:
-      press.kind === "refused" && (press.moved !== true || movedAnswers(moved, draft))
-        ? press.reason
+      refusal !== undefined && (refusal.moved !== true || movedAnswers(moved, draft))
+        ? refusal.reason
         : undefined,
     blocked:
       findings === undefined || findings.length === 0
@@ -294,7 +296,16 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   });
   /** The press: `true` once HQ took it, so its dialog closes and the row carries the run. */
   const add = async (): Promise<boolean> => {
-    if (press.kind === "sending" || entry === undefined || tier === undefined) return false;
+    const stage = stageStartOf(draft, files.recipeHead);
+    if (
+      entry === undefined ||
+      tier === undefined ||
+      stage === undefined ||
+      sheet.press?.act !== "add" ||
+      sheet.press.held ||
+      sheet.press.sent
+    )
+      return false;
     setTried(true);
     if (problem !== undefined) return false;
     const before = standing.kind === "failed" ? standing.id : undefined;
@@ -302,14 +313,15 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     setDraft(draft);
     if (changes !== chosen) choose(changes);
     keepPressed({ draft, chosen: changes });
-    setPress({ kind: "sending", at: now, before });
-    const run = await create(stageCreation(entry, tier, changes, draft, files.recipeHead));
+    setPress({ kind: "sending", at: now, before, model });
+    const run = await create(stageCreation(entry, tier, changes, draft, stage));
     const answered = run.kind === "refused" ? run.recipe : undefined;
     if (answered !== undefined) setMoved(stageMoved(answered, draft, read));
     setPress(
       run.kind !== "refused"
         ? {
             kind: "started",
+            model,
             at: now,
             before,
             stages,
@@ -318,8 +330,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
         : run.reason === null
           ? { kind: "idle" }
           : answered !== undefined
-            ? { kind: "refused", reason: SETUP_MOVED, moved: true }
-            : { kind: "refused", reason: run.reason, problems: run.problems },
+            ? { kind: "refused", about, reason: SETUP_MOVED, moved: true }
+            : { kind: "refused", about, reason: run.reason, problems: run.problems },
     );
     return run.kind !== "refused";
   };

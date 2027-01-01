@@ -12,6 +12,7 @@ function headline(projectTitle: string | null, canCreateProjects: boolean) {
     props: { activeProjectRef: null, activeProjectTitle: projectTitle },
     evidence: projectEvidence({
       projects: projectTitle === null ? [] : [draftHeadlineProject],
+      organization: { build: "fixture", viewer: { firstSignedInAt: null, founder: false } },
       roleCode: "BASIC_USER",
       canCreateProjects,
     }),

@@ -146,57 +146,21 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
   ]);
 });
 
-const deleteHeld = (kind: string, more: object) => {
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && matePress(candidate, state.held, "mate_restart").kind === "offered") {
+it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a restart runs, above the quiet verbs", () => {
   const candidate = {
     ...mate,
-    project: { ...mate.project, hq: { ...app, operation: { ...restart, kind, ...more } } },
-  };
-  const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
-  const entry = entries.find(({ id }) => id === "delete");
-  return entry !== undefined && "intent" in entry ? entry.disabled : undefined;
-};
-
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | busy || holdsMateDeletion(project.hq?.operation), → busy,
-it("MMO-HELDDELETE: A Mate HQ is stopping, or whose rename waits for its maker, keeps Delete visible but held, and offers it again once that ended; breaks: Delete Rook… opens and HQ refuses it", () => {
-  const failure = { step: "stop", code: "token_expired", at, origin: "hq" };
-  expect({
-    stopping: deleteHeld("mate_stop", {}),
-    waiting: deleteHeld("mate_rename", { failure, continueBy: "maker" }),
-    ended: deleteHeld("mate_stop", { failure }),
-  }).toEqual({ stopping: true, waiting: true, ended: false });
-});
-
-// witness: packages/client-runtime/src/data/projections/mateProjectChange.ts | !(standing.yours && ENDED_BY_DELETION.has(operation.kind)) → true
-it("MMO-OWNDELETE: Delete is held by any operation HQ runs on the Mate's project and by a waiting one, but not by the person's own waiting change, which HQ ends when they delete; breaks: Delete stays grey until they find End", () => {
-  const failure = { step: "stop", code: "token_expired", at, origin: "hq" };
-  const waiting = { failure, continueBy: "maker" };
-  const offered = { ...waiting, offers: ["continue", "end"] };
-  const yields = [
-    "mate_rename",
-    "project_move",
-    "mate_restart",
-    "mate_stop",
-    "mate_start",
-    "service_restarts",
-  ];
-  for (const kind of [...yields, "mate_handover", "proposal_effect", "app_deletion"]) {
-    expect(
-      {
-        running: deleteHeld(kind, {}),
-        mine: deleteHeld(kind, offered),
-        another: deleteHeld(kind, { ...waiting, offers: ["end"] }),
-        failed: deleteHeld(kind, { failure }),
+    project: {
+      ...mate.project,
+      hq: {
+        ...app,
+        may: [{ act: "project_move" }],
+        mate: { may: [{ act: "mate_rename" }] },
+        operation: restart,
       },
-      kind,
-    ).toEqual({ running: true, mine: !yields.includes(kind), another: true, failed: false });
-  }
-});
-
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && state.held === undefined) {
-it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a restart runs, above the quiet verbs", () => {
-  const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
-  const held = { ...viewer, state: { ...viewer.state, held: {} } };
-  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, held, {
+    },
+  };
+  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
     name: "Rook",
     version: "1.2.3",
   });
@@ -219,7 +183,7 @@ it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a res
   ]);
 });
 
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | !(entry.id === "restart" && state.held.restarts) → true
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | matePress(candidate, state.held, act) → matePress(candidate, undefined, act)
 it("MMO-HQAWAY: While HQ is away what only HQ carries out stands disabled with the reason said once, on the first held, and a Restart Zerops takes is pressable; breaks: a hanging Mate cannot be restarted in an outage, or a press goes grey with no word why", () => {
   const why = "Mate's servers aren't reachable. Try again shortly.";
   const read = (held: { why: string; restarts?: true }) => {
@@ -292,6 +256,7 @@ it("MMO-AGAIN: A failed hand-over HQ offers again carries Hand over again beside
       ...mate.project,
       hq: {
         ...app,
+        mate: { may: [{ act: "mate_handover" }] },
         // The navigation row HQ shows after Zerops refused the hand-over's service write.
         operation: {
           id: "handover-1",
@@ -392,4 +357,67 @@ it("MMO-KEYSTART: A failed Start cannot offer another Start after Zerops refuses
   } as const;
   const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
   expect(menu.entries.some((entry) => entry.id === "start")).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (answer.kind === "absent") return []; → if (answer.kind === "offered") return [];
+it("MMO-WEB-ABSENT: A Mate's verb that is never the reader's is not in its menu, nor its divider; breaks: a person who may not delete the Mate reads a grey Delete that never comes back", () => {
+  const may = [{ act: "mate_deletion", not: "admin", line: "Only an Owner or an Admin can." }];
+  const candidate = {
+    ...mate,
+    project: { ...mate.project, hq: { ...app, mate: { may } } },
+  };
+  const ids = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row).entries.map(
+    (entry) => entry.id,
+  );
+  expect(ids).not.toContain("delete");
+  expect(ids).not.toContain("delete-apart");
+  expect(ids).toContain("stop");
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | pressed("mate_deletion", { → pressed("mate_start", {
+it("MMO-WEB-HOLD: Delete shows the warning or refusal that HQ gave this Mate", () => {
+  for (const [operation, answer, disabled] of [
+    [restart, { act: "mate_deletion", line: "Deleting ends your move." }, false],
+    [
+      undefined,
+      { act: "mate_deletion", not: "operation_in_flight", line: "Restart in progress." },
+      true,
+    ],
+  ] as const) {
+    const hq = { ...app, mate: { may: [answer] }, ...(operation ? { operation } : {}) };
+    const candidate = { ...mate, project: { ...mate.project, hq } };
+    const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
+    expect(menu.entries.find((entry) => entry.id === "delete")).toMatchObject({
+      disabled,
+      why: answer.line,
+    });
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/hqOperation.ts | word === "waiting" → word === "failed"
+it("MMO-WEB-READER: Each reader sees only the recovery and name in their answer", () => {
+  for (const [name, offers] of [
+    ["First", ["continue"]],
+    ["Second", ["end"]],
+  ] as const) {
+    const says = {
+      word: "waiting",
+      line: name,
+      label: "Waiting",
+      moving: false,
+      tone: "warning",
+      since: at,
+      seen: null,
+    };
+    const operation = { ...restart, says, offers, continueBy: "maker" };
+    const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation } } };
+    const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
+      ...row,
+      name,
+    });
+    const presses = mateOperationPresses(menu.entries);
+    expect(presses.map((entry) => entry.id)).toEqual([offers[0] + "-restart"]);
+    if (offers[0] === "continue") expect(presses[0]).toMatchObject({ why: name });
+    else expect(presses[0]).toMatchObject({ intent: { candidate } });
+  }
 });

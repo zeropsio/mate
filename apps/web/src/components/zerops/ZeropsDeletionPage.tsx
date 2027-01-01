@@ -17,21 +17,19 @@ import {
   type ProjectRepositories,
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
+import { birthFaceOf, HqError } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
-import { randomUUID } from "~/lib/utils";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
-import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
-import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
+import { pressOn, pressWhy, UNREAD_PRESS, type ProjectPress } from "@t3tools/client-runtime/data";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useMatesListingSettled } from "~/zerops/fixMates";
-import { refusedStart } from "~/zerops/pressAttempt";
+import { useOfficialHq } from "~/zerops/accountHq";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
@@ -62,24 +60,27 @@ import { MateFace } from "./primitives";
 import {
   applicationHoldings,
   chooseDeletionFate,
-  deletionChoiceAgain,
+  deletionAnswered,
+  deletionAskedAgain,
   deletionPageMate,
   deletionPageState,
-  deletionCodeRead,
-  deletionProjectOf,
-  deletionReview,
-  deletionStart,
-  sameDeletionStart,
   deletionPageWords,
+  deletionPlanView,
+  deletionReadFault,
+  deletionProjectOf,
   deletionReturn,
+  deletionReviewFor,
   deletionStandingWords,
+  deletionHoldPasses,
+  deletionUnanswered,
   deletionWaitingPerson,
+  FATE_WORDS,
   partStateWords,
   type ApplicationHoldings,
-  type DeletionChoice,
-  type DeletionMateNames,
+  type DeletionBecomes,
   type DeletionPart,
   type DeletionReturn,
+  type DeletionReview,
   type DeletionRow,
 } from "./deletion.logic";
 import {
@@ -103,7 +104,7 @@ const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
   jobsWhole: false,
 });
 const SERVICES_UNREAD = Atom.make(false);
-const NOT_HELD = Atom.make<string | null>(null);
+const UNANSWERED = Atom.make<ProjectPress>(UNREAD_PRESS);
 
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
@@ -111,13 +112,21 @@ const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   onGithub: undefined,
 });
 
+/** What the person confirmed, as HQ's plan said it. */
+export interface DeletionPress {
+  readonly plan: NonNullable<DeletionReview["plan"]>;
+  readonly start: NonNullable<ReturnType<typeof deletionPlanView>["start"]>;
+  readonly becomes: DeletionBecomes;
+}
+
 export function ZeropsDeletionPage({
   state,
   mate,
   mateNames,
   tintOf,
   holdings,
-  holdingsFailure,
+  review,
+  onReview,
   pending,
   error,
   held,
@@ -127,7 +136,6 @@ export function ZeropsDeletionPage({
   onCancel,
   onConfirm,
   onAgain,
-  initial,
   back,
 }: {
   readonly state: ReturnType<typeof deletionPageState>;
@@ -140,19 +148,17 @@ export function ZeropsDeletionPage({
       }
     | undefined;
   /** Each Mate's name by its project id, as its row names it. */
-  readonly mateNames: DeletionMateNames;
+  readonly mateNames: Parameters<typeof deletionPlanView>[0]["mateNames"];
   /** Each Mate's tint by its row id, as every surface draws it. */
   readonly tintOf: (id: string) => MateTintId;
-  readonly holdings: ApplicationHoldings | undefined;
-  /** Why HQ cannot read the application's holdings, with *Read again*; `undefined` where it can. */
-  readonly holdingsFailure?: { readonly reason: string; readonly again: () => void } | undefined;
+  readonly holdings: ApplicationHoldings;
+  /** The deletion as the person reviews it; absent where the page shows no form. */
+  readonly review: DeletionReview | undefined;
+  readonly onReview: (change: (held: DeletionReview) => DeletionReview) => void;
   readonly pending: boolean;
   /** Why the last press did not start; `null` where it did not fail. */
   readonly error: string | null;
-  /**
-   * Another change holds the application, said before anything is chosen or typed: which one runs
-   * and that the deletion waits for its end (`changeHeldBy`). Delete stays shut until it ends.
-   */
+  /** HQ's reason for holding Delete. */
   readonly held?: string | undefined;
   readonly waiting?:
     | {
@@ -168,15 +174,12 @@ export function ZeropsDeletionPage({
   /** The gone or refused page's one button, to the place `deletionReturn` names. */
   readonly onReturn: (to: DeletionReturn["to"]) => void;
   readonly onCancel: () => void;
-  readonly onConfirm: (review: ReturnType<typeof deletionReview>) => void;
+  /** The press: HQ's plan with its basis and the choices it answers, and what becomes of the project. */
+  readonly onConfirm: (press: DeletionPress) => void;
   readonly onAgain: () => void;
-  readonly initial?: DeletionChoice | undefined;
   /** Its way back to the project's page, over its title, as a part of the project's page has it. */
   readonly back?: ReactNode;
 }) {
-  const [choice, setChoice] = useState<DeletionChoice>(
-    () => initial ?? { fates: {}, repoFates: {}, slid: {}, projectName: "" },
-  );
   const page = deletionPageWords("project" in state ? state.project.name : "");
   if (state.kind === "reading") return <Loading label={page.reading} shape="words" />;
   if (state.kind === "gone" || state.kind === "refused") {
@@ -274,47 +277,55 @@ export function ZeropsDeletionPage({
   }
 
   const failed =
-    state.kind === "form" && state.failedDeletion !== undefined
-      ? deletionStandingWords(project, state.failedDeletion)
-      : undefined;
-  const review = deletionReview({ project, mate, mateNames, holdings, choice });
-  const codeRead = deletionCodeRead(holdings, holdingsFailure?.reason);
+    state.kind !== "form" || state.failedDeletion === undefined
+      ? undefined
+      : deletionStandingWords(project, state.failedDeletion);
+  const plan = review?.plan;
+  const readFault = review === undefined ? null : deletionReadFault(review);
+  const view =
+    review === undefined || plan === undefined
+      ? undefined
+      : deletionPlanView({ project, plan, review, mate, mateNames, holdings });
   const renderRow = (row: DeletionRow) => (
-    <div key={`${row.kind}:${row.id}`} data-zerops-surface="delete-page-part">
+    <div key={row.key} data-zerops-surface="delete-page-part">
       <Row
-        badges={<Badge>{row.badge}</Badge>}
+        badges={row.badge === row.title ? undefined : <Badge>{row.badge}</Badge>}
         control={
-          row.switchable ? (
+          row.may.length === 0 ? undefined : (
             <ToggleGroup
               aria-label={row.title}
               disabled={pending}
-              value={[row.fate]}
+              value={[row.picked]}
               onValueChange={(value) => {
-                const fate = value[0];
-                if (fate === "goes" || fate === "stays")
-                  setChoice((held) => chooseDeletionFate(held, row, fate));
+                const fate = row.may.find((each) => each === value[0]);
+                if (fate !== undefined) onReview((held) => chooseDeletionFate(held, row, fate));
               }}
             >
-              <Toggle value="goes">Goes</Toggle>
-              <Toggle value="stays">Stays</Toggle>
+              {[...row.may]
+                .sort((a, b) => Number(a === "stays") - Number(b === "stays"))
+                .map((fate) => (
+                  <Toggle key={fate} value={fate}>
+                    {FATE_WORDS[fate]}
+                  </Toggle>
+                ))}
             </ToggleGroup>
-          ) : undefined
+          )
         }
         meta={
-          row.switchable ? undefined : (
+          row.may.length > 0 ? undefined : (
             <Badge dot tone={row.fate === "goes" ? "danger" : "success"}>
-              {row.fate === "goes" ? page.goes : page.stays}
+              {FATE_WORDS[row.fate]}
             </Badge>
           )
         }
         lead={
-          row.kind === "mate" ? (
-            <MateFace size={32} state="idle" tint={tintOf(row.id)} />
+          row.face !== undefined ? (
+            <MateFace size={32} state="idle" tint={tintOf(row.face)} />
           ) : (
             <LogoTile>
-              {row.kind === "stage" ? (
+              {row.part === "stage" ? (
                 <BoxIcon />
-              ) : row.kind === "code" || row.kind === "setup" ? (
+              ) : row.part === "repo" || row.part === "setup" ? (
                 <GitBranchIcon />
               ) : (
                 <GlobeIcon />
@@ -339,20 +350,28 @@ export function ZeropsDeletionPage({
             confirmedLabel={row.slide.confirmedLabel}
             confirmed={row.slide.confirmed}
             locked={pending}
-            onConfirmedChange={(confirmed) =>
-              setChoice((held) => ({ ...held, slid: { ...held.slid, [row.id]: confirmed } }))
-            }
+            onConfirmedChange={(confirmed) => {
+              const says = confirmed ? (row.slide?.says ?? "") : "";
+              onReview((held) => ({ ...held, slid: { ...held.slid, [row.key]: says } }));
+            }}
           />
         </div>
       )}
     </div>
   );
-  const mates = review.rows.filter((row) => row.kind === "mate");
-  const zerops = review.rows.filter(
-    (row) => row.kind !== "mate" && row.kind !== "code" && row.kind !== "setup",
-  );
-  const code = review.rows.filter((row) => row.kind === "code" || row.kind === "setup");
-  const canDelete = review.ready && !pending && held === undefined;
+  const mates = view?.rows.filter((row) => row.face !== undefined) ?? [];
+  const code = view?.rows.filter((row) => row.part === "repo" || row.part === "setup") ?? [];
+  const parts = view?.rows.filter((row) => !mates.includes(row) && !code.includes(row)) ?? [];
+  const press =
+    view?.start === undefined || plan === undefined || pending || held !== undefined
+      ? undefined
+      : { plan, start: view.start, becomes: view.becomes };
+  const lines = (said: ReadonlyArray<string>) =>
+    said.map((line) => (
+      <span className="block" key={line}>
+        {line}
+      </span>
+    ));
   return (
     <div className="contents" data-zerops-surface="delete-page-form">
       <PageHeader line={page.line} title={page.title} trail={back} />
@@ -369,103 +388,149 @@ export function ZeropsDeletionPage({
           size="line"
         />
       )}
-      {mates.length === 0 ? null : (
-        <Section title="Mates">
-          <Card variant="flat">
-            <List>{mates.map(renderRow)}</List>
-          </Card>
-        </Section>
+      {review?.moved === true ? (
+        <Alert data-zerops-surface="delete-moved" surface="tint" variant="warning">
+          <AlertTitle>{page.moved}</AlertTitle>
+        </Alert>
+      ) : null}
+      {readFault === null ? null : (
+        <ZeropsReadFailure
+          action="Read again"
+          again={() => onReview((held) => deletionAskedAgain(held))}
+          reason={readFault}
+        />
       )}
-      <Section title="Project parts">
-        {project.environmentRecordsRead ? null : (
-          <Text render={<p />} variant="description">
-            Environment details are unavailable, so this list may be incomplete.
-          </Text>
-        )}
-        {zerops.length === 0 ? (
-          <Text render={<p />} variant="description">
-            {page.nothing}
-          </Text>
-        ) : (
-          <Card variant="flat">
-            <List>{zerops.map(renderRow)}</List>
-          </Card>
-        )}
-      </Section>
-      <Section title="Code">
-        {codeRead.kind === "reading" ? (
+      {view === undefined ? (
+        review?.failure == null ? (
           <Loading label={page.holdingsReading} shape="words" />
-        ) : codeRead.kind === "failed" ? (
-          <ZeropsReadFailure
-            action="Read again"
-            again={holdingsFailure?.again}
-            reason={codeRead.reason}
-          />
-        ) : (
-          <Card variant="flat">
-            <List>{code.map(renderRow)}</List>
-          </Card>
-        )}
-      </Section>
-      <Section title="Confirm">
-        <div className="flex flex-col gap-5">
-          <Text render={<p />} variant="description">
-            {review.becomes.line}
-          </Text>
-          <Card size="md" variant="inset">
-            <Facts>
-              <Fact label={page.goes}>
-                {review.goes === undefined
-                  ? "…"
-                  : review.goes.length === 0
-                    ? "Nothing"
-                    : review.goes.map((line) => (
-                        <span className="block" key={line}>
-                          {line}
-                        </span>
-                      ))}
-              </Fact>
-              <Fact label={page.stays}>
-                {review.stays.map((line) => (
-                  <span className="block" key={line}>
-                    {line}
-                  </span>
-                ))}
-              </Fact>
-            </Facts>
-          </Card>
-          <Card size="md" variant="flat">
-            <ZeropsConfirmName
-              hold={review.missing ?? held ?? null}
-              name={project.name}
-              onTyped={(projectName) => setChoice((held) => ({ ...held, projectName }))}
-              pending={pending}
-              subject="project"
-              typed={choice.projectName}
-            />
-            {error === null ? null : <Failure cause={error} role="alert" size="line" />}
-            <div className="flex items-center justify-end gap-3">
-              <Button onClick={onCancel} type="button" variant="ghost">
-                {page.cancel}
-              </Button>
-              <Button
-                aria-busy={pending || undefined}
-                data-zerops-surface="delete-page-confirm"
-                disabled={!canDelete}
-                onClick={() => {
-                  if (canDelete) onConfirm(review);
-                }}
-                type="button"
-                variant={canDelete ? "destructive" : "secondary"}
-              >
-                {pending ? MATE_DELETING_WORD : review.submit}
-              </Button>
+        ) : null
+      ) : (
+        <>
+          {mates.length === 0 ? null : (
+            <Section title="Mates">
+              <Card variant="flat">
+                <List>{mates.map(renderRow)}</List>
+              </Card>
+            </Section>
+          )}
+          <Section title="Project parts">
+            {parts.length === 0 ? (
+              <Text render={<p />} variant="description">
+                {page.nothing}
+              </Text>
+            ) : (
+              <Card variant="flat">
+                <List>{parts.map(renderRow)}</List>
+              </Card>
+            )}
+          </Section>
+          {code.length === 0 ? null : (
+            <Section title="Code">
+              <Card variant="flat">
+                <List>{code.map(renderRow)}</List>
+              </Card>
+            </Section>
+          )}
+          <Section title="Confirm">
+            <div className="flex flex-col gap-5">
+              <Text render={<p />} variant="description">
+                {view.offered ? `${view.summary} ${view.becomes.line}` : view.summary}
+              </Text>
+              {view.offered ? (
+                <Card size="md" variant="inset">
+                  <Facts>
+                    <Fact label={page.goes}>
+                      {view.goes.length === 0 ? "Nothing" : lines(view.goes)}
+                    </Fact>
+                    {view.letGo.length === 0 ? null : (
+                      <Fact label={page.letGo}>{lines(view.letGo)}</Fact>
+                    )}
+                    <Fact label={page.stays}>{lines(view.stays)}</Fact>
+                  </Facts>
+                </Card>
+              ) : null}
+              <Card size="md" variant="flat">
+                <ZeropsConfirmName
+                  hold={view.missing ?? held ?? null}
+                  name={project.name}
+                  onTyped={(projectName) => onReview((held) => ({ ...held, projectName }))}
+                  pending={pending}
+                  subject="project"
+                  typed={review?.projectName ?? ""}
+                />
+                {error === null ? null : <Failure cause={error} role="alert" size="line" />}
+                <div className="flex items-center justify-end gap-3">
+                  <Button onClick={onCancel} type="button" variant="ghost">
+                    {page.cancel}
+                  </Button>
+                  <Button
+                    aria-busy={pending || undefined}
+                    data-zerops-surface="delete-page-confirm"
+                    disabled={press === undefined}
+                    onClick={() => {
+                      if (press !== undefined) onConfirm(press);
+                    }}
+                    type="button"
+                    variant={press === undefined ? "secondary" : "destructive"}
+                  >
+                    {pending ? MATE_DELETING_WORD : page.submit}
+                  </Button>
+                </div>
+              </Card>
             </div>
-          </Card>
-        </div>
-      </Section>
+          </Section>
+        </>
+      )}
     </div>
   );
+}
+
+/** How soon HQ is asked again about a hold that passes. */
+const HOLD_ASKED_AGAIN_MS = 4_000;
+
+/**
+ * The person's review of the deletion, answered by HQ: its plan of exactly their choices, asked
+ * again whenever they change one or the project's `facts` do. `form` names the form on the page.
+ */
+function useDeletionReview(appId: string, form: string | undefined, facts: string) {
+  const api = useOfficialHq()?.api;
+  const [held, setHeld] = useState<DeletionReview>();
+  const review =
+    form === undefined ? undefined : deletionReviewFor(held, `${appId}:${form}`, facts);
+  if (review !== undefined && review !== held) setHeld(review);
+  const onReview = (change: (held: DeletionReview) => DeletionReview) =>
+    setHeld((now) => (now === undefined ? now : change(now)));
+  const ask = review?.ask;
+  const choices = review?.choices;
+  useEffect(() => {
+    if (api === undefined || ask === undefined || choices === undefined) return;
+    const reading = new AbortController();
+    const said = (change: (held: DeletionReview) => DeletionReview) => {
+      if (!reading.signal.aborted) setHeld((now) => (now === undefined ? now : change(now)));
+    };
+    api.deletionPlan(appId, choices, reading.signal).then(
+      (plan) => said((now) => deletionAnswered(now, ask, plan)),
+      (cause: unknown) =>
+        said((now) =>
+          deletionUnanswered(now, ask, {
+            invalid: cause instanceof HqError && cause.code === "invalid",
+            words: zeropsErrorMessage(cause),
+          }),
+        ),
+    );
+    return () => reading.abort();
+    // One question a number: the choices are those it was asked with.
+  }, [api, appId, ask]);
+  const passes = deletionHoldPasses(review);
+  useEffect(() => {
+    if (!passes) return;
+    const timer = setTimeout(
+      () => setHeld((now) => (now === undefined ? now : deletionAskedAgain(now))),
+      HOLD_ASKED_AGAIN_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [passes, ask]);
+  return { review, onReview };
 }
 
 /** Reads the page's facts and writes only the operation the person presses. */
@@ -491,17 +556,14 @@ export function ZeropsDeletionPageContainer({
     NO_ENVIRONMENTS,
   );
   const deletion = hqOperationOf(useAtomValue(applicationOperationAtom(appId)), "app_deletion");
-  // HQ holds the whole application for one change: a Stage or Production being added or removed
-  // refuses the deletion `operation_in_flight`, so the page says which runs before anything is typed.
-  const held =
-    useProjection(
-      changeHeld,
-      orgId === undefined ? null : { orgId, appId, press: { act: "delete-project" } },
-      NOT_HELD,
-    ) ?? undefined;
+  const answer = useProjection(
+    pressOn,
+    orgId === undefined ? null : { orgId, appId, act: "app_deletion" },
+    UNANSWERED,
+  );
+  const held = pressWhy(answer);
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
-  const listed = useMatesListingSettled();
   const candidates = heldCandidates(listing).rows;
   const births = useAppBirths(appId);
   const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
@@ -522,17 +584,18 @@ export function ZeropsDeletionPageContainer({
       ? undefined
       : { projectId: address, name: address === mateId ? mateName : mateNameFor(address) };
   const [past, setPast] = useState<string>();
-  const [againChoice, setAgainChoice] = useState<DeletionChoice>();
+  const [opened, setOpened] = useState<string>();
+  const pageOf = `${orgId ?? ""}:${appId}`;
   const state = deletionPageState({
     structureRead: structure !== null,
-    rosterReading: !listed,
     project,
     mate: requestedMate,
     formMate: mateFacts,
     past,
+    opened: opened === pageOf,
   });
+  if (state.kind === "form" && opened !== pageOf) setOpened(pageOf);
   const { openChanges } = useHqAppDetail(appId);
-  const holdingsFailure = useHqAppFailure(appId);
   const { all } = useProjection(
     projectRepositories,
     orgId === undefined ? null : { orgId, appId },
@@ -556,17 +619,18 @@ export function ZeropsDeletionPageContainer({
         };
   const failedFormId = state.kind === "form" ? state.failedDeletion?.id : undefined;
   const formId = failedFormId ?? past;
-  const startId = useRef<{
-    readonly formId: string | undefined;
-    readonly start: NonNullable<ReturnType<typeof deletionStart>>;
-  } | null>(null);
+  const { review, onReview } = useDeletionReview(
+    appId,
+    state.kind === "form" ? (formId ?? "first") : undefined,
+    JSON.stringify([project, all?.map(({ name, role }) => [name, role]), openChanges]),
+  );
   const active = useRef(true);
   const landed = useRef(false);
   const [acceptedReview, setAcceptedReview] = useState<
     | {
         readonly orgId: string;
         readonly project: NonNullable<typeof project>;
-        readonly becomes: ReturnType<typeof deletionReview>["becomes"];
+        readonly becomes: DeletionBecomes;
       }
     | undefined
   >();
@@ -606,11 +670,6 @@ export function ZeropsDeletionPageContainer({
   }, [acceptedReview, appId, deletion.kind, navigate, orgId, structure]);
   const submit = (intent: Parameters<typeof operations.submit>[0]) =>
     operations.submit(intent).then(({ requestId, progress, evidence }) => {
-      if (
-        (intent.kind === "start-app-deletion" || intent.kind === "start-mate-deletion") &&
-        refusedStart(progress, intent.id, startId.current?.start.id)
-      )
-        startId.current = null;
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
       return requestId;
@@ -632,50 +691,56 @@ export function ZeropsDeletionPageContainer({
       },
     );
   };
-  const confirm = (review: ReturnType<typeof deletionReview>) => {
-    if (orgId === undefined || state.kind !== "form" || pressingRef.current || formAccepted) return;
-    sendStart(review, formId);
-  };
-  const sendStart = (
-    review: ReturnType<typeof deletionReview>,
-    startFormId: string | undefined,
-  ) => {
-    if (orgId === undefined || state.kind !== "form") return;
-    const previous =
-      startId.current?.formId === startFormId ? (startId.current?.start ?? null) : null;
-    let start = deletionStart({
-      orgId,
-      id: previous?.id ?? randomUUID(),
-      offer: state.offer,
-      review,
-    });
-    if (start === undefined) return;
-    if (previous !== null && !sameDeletionStart(previous, start))
-      start = { ...start, id: randomUUID() };
-    startId.current = { formId: startFormId, start };
-    const accepted = start;
+  const confirm = ({ plan, start, becomes }: DeletionPress) => {
+    if (
+      answer.kind !== "offered" ||
+      orgId === undefined ||
+      state.kind !== "form" ||
+      pressingRef.current ||
+      formAccepted
+    )
+      return;
+    const intent =
+      plan.act === "mate_deletion" && plan.projectId !== undefined
+        ? {
+            kind: "start-mate-deletion" as const,
+            orgId,
+            projectId: plan.projectId,
+            review: { appId, ...start },
+          }
+        : { kind: "start-app-deletion" as const, orgId, appId, ...start };
     settle(
-      submit(accepted).then(async (requestId) => {
-        if (!active.current) return;
-        setAcceptedForm({ orgId, formId: startFormId });
-        const application = await operations.untilApplied(requestId);
-        if (!active.current) return;
-        if (application === "unconfirmed") {
-          setError("The deletion has started. Its progress has not arrived.");
-          return;
-        }
-        if (accepted.kind === "start-mate-deletion") {
-          tellKept(
-            state.project,
-            review.becomes,
-            (id) => void navigate({ to: "/git", search: { appId: id } }),
-          );
-          back();
-          return;
-        }
-        landed.current = false;
-        setAcceptedReview({ orgId, project: state.project, becomes: review.becomes });
-      }),
+      operations
+        .press((id) => ({ ...intent, id }))
+        .then(async ({ requestId, progress, evidence }) => {
+          // What HQ refused is not what it planned: the person reviews what it says now.
+          if (progress.stage === "refused" && active.current) {
+            const moved = progress.code === "held_changed";
+            onReview((held) => deletionAskedAgain(held, moved));
+            if (moved) return;
+          }
+          const trouble = writeTrouble(progress, evidence);
+          if (trouble !== null) throw new Error(trouble);
+          if (!active.current) return;
+          setAcceptedForm({ orgId, formId });
+          const application = await operations.untilApplied(requestId);
+          if (!active.current) return;
+          if (application === "unconfirmed") {
+            setError("The deletion has started. Its progress has not arrived.");
+            return;
+          }
+          if (intent.kind === "start-mate-deletion") {
+            tellKept(
+              state.project,
+              becomes,
+              (id) => void navigate({ to: "/git", search: { appId: id } }),
+            );
+            back();
+            return;
+          }
+          landed.current = false;
+          setAcceptedReview({ orgId, project: state.project, becomes });
+        }),
     );
   };
   const end = endOperationIntent(deletion, orgId, appId);
@@ -716,28 +781,25 @@ export function ZeropsDeletionPageContainer({
             </InlineButton>
           )
         }
-        key={failedFormId === undefined ? `past:${past ?? "first"}` : `failed:${failedFormId}`}
         state={state}
         mate={mate}
         mateNames={mateRows}
         tintOf={tintOf}
         holdings={holdings}
-        holdingsFailure={holdingsFailure}
+        review={review}
+        onReview={onReview}
         pending={pressing || (state.kind === "form" && formAccepted)}
         error={error}
         held={held}
         waiting={waiting}
-        initial={failedFormId === undefined ? againChoice : undefined}
         canGoBack={canGoBack}
         onReturn={goTo}
         onCancel={back}
         onConfirm={confirm}
         onAgain={() => {
           if (state.kind !== "standing" || state.offer.deletion.kind !== "failed") return;
-          startId.current = null;
           setAcceptedReview(undefined);
           setError(null);
-          setAgainChoice(deletionChoiceAgain(state.project, holdings));
           setPast(state.offer.deletion.id);
         }}
       />

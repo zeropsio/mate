@@ -33,10 +33,10 @@ import { APP_RENAME, appRenameView, renameAttemptFor } from "./ZeropsRenameProje
 import { ZeropsRenameDialog } from "./ZeropsRenameDialog";
 import { useProjectName } from "~/zerops/projectDoor";
 import { useProjection } from "~/zerops/accountData";
-import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
+import { pressOn, pressWhy, UNREAD_PRESS, type ProjectPress } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
-const NOT_HELD = Atom.make<string | null>(null);
+const UNANSWERED = Atom.make<ProjectPress>(UNREAD_PRESS);
 
 /** Whom a stopped rename waits for, by the member list's name of them; mounted only for one. */
 function RenameWaitingWords({
@@ -67,14 +67,13 @@ export function ZeropsRenameProjectDialog({
   // A Stage or Production being added or removed holds the application: HQ would refuse the rename
   // `operation_in_flight`, so the dialog says which change runs before anything is typed.
   const heldOrg = activeOrganization?.id;
-  const held =
+  const held = pressWhy(
     useProjection(
-      changeHeld,
-      heldOrg === undefined
-        ? null
-        : { orgId: heldOrg, appId: groupId, press: { act: "rename-project" } },
-      NOT_HELD,
-    ) ?? undefined;
+      pressOn,
+      heldOrg === undefined ? null : { orgId: heldOrg, appId: groupId, act: "app_rename" },
+      UNANSWERED,
+    ),
+  );
   const standing = hqOperationOf(operation, APP_RENAME);
   // HQ's name of the application, the one it renames; absent while unread.
   const hqName = useProjectName(groupId);

@@ -7,8 +7,11 @@
  */
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 
+import { mayWithin, projectPress, type ProjectPress } from "../../../zerops/hq/projectPress.ts";
+import { currentScope, organizationMay } from "../projectPress.ts";
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
 import {
+  hqStructuresScope,
   knownStructure,
   placementsScope,
   type PlacementValue,
@@ -30,40 +33,52 @@ export interface ProjectOffersRead {
   readonly app: HqOffers | undefined;
   /** The organization's offers (rename, delete, structure); `undefined` while undecided. */
   readonly org: HqOffers | undefined;
-  /** View: Add a Stage is offered (`add_stage`, or a Stage delivered to Git). */
-  readonly addStage: boolean;
+  /** View: Add a Stage (`addStagePress`). */
+  readonly addStage: ProjectPress;
   /** View: the reader decides who reaches the project (the organization's `structure`). */
   readonly editAccess: boolean | undefined;
-  /** View: the project's own actions the organization offers the reader, which General draws. */
-  readonly actions: ReadonlyArray<ProjectAction>;
+  /** View: the project's rename, which General draws. */
+  readonly rename: ProjectPress;
+  /** View: the project's deletion, which General draws. */
+  readonly remove: ProjectPress;
   /** View: the reader may change nothing on the project and may not release it. */
   readonly readOnly: boolean;
 }
 
-/** The project's own actions, which its General tab offers. */
-export type ProjectAction = "rename" | "delete";
-
-const PROJECT_ACTIONS = [
-  { id: "rename", verb: "rename_app" },
-  { id: "delete", verb: "delete_app" },
-] as const;
+/**
+ * Add a Stage: HQ's answer for a Stage in Zerops (`add_stage`), or offered where only a Stage
+ * delivered to Git is the reader's.
+ */
+export function addStagePress(
+  subject: Parameters<typeof projectPress>[0],
+  app: HqOffers | undefined,
+): ProjectPress {
+  const zerops = projectPress(subject, "add_stage");
+  const git = environmentOffersOf(app)?.git === true;
+  return zerops.kind === "absent" && git ? { kind: "offered" } : zerops;
+}
 
 /**
- * The project's own actions and whether the reader only reads it: no action of its own, no
+ * The project's own presses and whether the reader only reads it: neither ever theirs, no
  * release HQ's gate lets them make, and every verb on the application refused.
  */
 export function projectAccess(
   app: HqOffers | undefined,
-  org: HqOffers | undefined,
+  subject: Parameters<typeof projectPress>[0],
   mayRelease: boolean,
-): { readonly actions: ReadonlyArray<ProjectAction>; readonly readOnly: boolean } {
-  const actions = PROJECT_ACTIONS.filter(({ verb }) => hqOffer(org, verb).kind === "allowed").map(
-    ({ id }) => id,
-  );
+): {
+  readonly rename: ProjectPress;
+  readonly remove: ProjectPress;
+  readonly readOnly: boolean;
+} {
+  const rename = projectPress(subject, "app_rename");
+  const remove = projectPress(subject, "app_deletion");
   return {
-    actions,
+    rename,
+    remove,
     readOnly:
-      actions.length === 0 &&
+      rename.kind === "absent" &&
+      remove.kind === "absent" &&
       !mayRelease &&
       (["structure", "comment_change", "add_mate"] as const).every(
         (verb) => hqOffer(app, verb).kind === "refused",
@@ -81,6 +96,10 @@ export const offersOfProject = {
   derive: (read, { orgId, appId }) => {
     const facts = livePermissionFacts(read, orgId);
     const organization = read.derived(organizationOfferStates, orgId);
+    const structure = knownStructure(read, appId);
+    const subject = currentScope(read, hqStructuresScope(orgId))
+      ? { may: mayWithin(structure?.may, organizationMay(read, orgId)) }
+      : undefined;
     const org = organization.kind === "known" ? organization.can : undefined;
     const app = read.fact("hqApp", appId);
     let can: HqOffers | undefined;
@@ -91,7 +110,6 @@ export const offersOfProject = {
           return placement.kind === "known" ? [[id, placement.value] as const] : [];
         }),
       );
-      const structure = knownStructure(read, appId);
       const projects = applicationPlacements(appId, structure, placements);
       can = applicationCan(
         facts,
@@ -106,10 +124,10 @@ export const offersOfProject = {
     }
     const release = read.derived(releaseOfProject, { orgId, appId });
     return {
-      ...projectAccess(can, org, release.known && !release.refused),
+      ...projectAccess(can, subject, release.known && !release.refused),
       app: can,
       org,
-      addStage: environmentOffersOf(can)?.stage === true,
+      addStage: addStagePress(subject, can),
       editAccess: org === undefined ? undefined : hqOffer(org, "structure").kind === "allowed",
     };
   },

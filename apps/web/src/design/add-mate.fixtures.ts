@@ -56,6 +56,19 @@ const recipe = (appId: string): Baseline =>
           state: "present",
           mainHead: "0123456789abcdef0123456789abcdef01234567",
           importYaml,
+          tierFacts: {
+            corePackage: "LIGHT",
+            services: [
+              { hostname: "app", type: "nodejs@22", role: "managed", available: false, copies: 1 },
+              {
+                hostname: "db",
+                type: "postgresql@16",
+                role: "managed",
+                available: false,
+                copies: 1,
+              },
+            ],
+          },
         },
       },
       revision: hqRevision,

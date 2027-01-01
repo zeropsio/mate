@@ -207,7 +207,7 @@ function containerDown(status: ServiceStatus | undefined): boolean {
  * being made at all: a Mate that is only asleep, stopped or restarting is not coming.
  */
 export function mateComing(input: MateComingInput): MateComing | undefined {
-  if (input.birth.kind === "open") return comingOfBirth(input.birth.birth);
+  if (input.birth.kind === "open") return comingOfBirth(input.birth.birth, input.nowMs);
   const coming = comingWords(input);
   // The Mate this tab made counts on one clock, from its Create or Add, whatever step it is on —
   // its row's "Coming up · 0:05" never drops its clock as the press's own record goes.
@@ -216,8 +216,8 @@ export function mateComing(input: MateComingInput): MateComing | undefined {
 }
 
 /** A birth uses HQ's line, clock and attention on every device. */
-export function comingOfBirth(birth: SharedBirth): MateComing {
-  const shown = birthPresentation(birth);
+export function comingOfBirth(birth: SharedBirth, nowMs?: number): MateComing {
+  const shown = birthPresentation(birth, nowMs);
   return {
     kind: "coming",
     line: shown.row,

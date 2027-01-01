@@ -41,6 +41,7 @@ import {
   firstReleaseOf,
   makerOf,
   mayStillOpen,
+  pressedRuns,
   putLiveAddressFollows,
   putLiveApproves,
   putLiveChanges,
@@ -170,14 +171,6 @@ export function usePutLiveSheet(groupId: string) {
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
   }, [flow, mateNames, mates, now, work]);
-  const [went, setWent] = useState<{
-    readonly by: string | undefined;
-    readonly changes: typeof offeredChanges;
-    /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
-     * is tagged only once production is set up. */
-    readonly at: number;
-  }>();
-  const pressedAt = went?.at;
   // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
   // press creates production with them.
   const [planEdits, setPlanEdits] = useState<PlanEdits>({});
@@ -267,9 +260,32 @@ export function usePutLiveSheet(groupId: string) {
       (standing.kind === "failed"
         ? standing.failure.at === press.after
         : standing.kind === "none" && !placed));
+  const quote = {
+    creates,
+    plan,
+    shape,
+    shapes: shapesSaying(shapes, services, planEdits, known),
+    kept: keptForGood(services),
+    publicRow: publicParts.row,
+    unreached: publicParts.unreached,
+  };
+  const [went, setWent] = useState<{
+    /** The operation this press starts. */
+    readonly id: string;
+    readonly changes: typeof offeredChanges;
+    readonly quote: typeof quote;
+    /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
+     * is tagged only once production is set up. */
+    readonly at: number;
+  }>();
+  const pressedAt = went?.at;
+  const shown =
+    pressedHere || press.kind === "uncertain" || pressedRuns(standing, went)
+      ? (went?.quote ?? quote)
+      : quote;
   const changes = putLiveChanges({
     standing,
-    starting: pressedHere,
+    starting: pressedHere || press.kind === "uncertain",
     recorded: production?.release != null,
     offered: offeredChanges,
     pressed: went,
@@ -298,9 +314,13 @@ export function usePutLiveSheet(groupId: string) {
         : { tag: production.release.tag, steps: production.release.steps },
   });
   const putLive = async () => {
-    if (orgId === null || entry === undefined || press.kind === "sending") return;
+    if (orgId === null || entry === undefined || view.press?.act !== "put-live" || view.press.held)
+      return;
     const groupHead = release?.groupHead;
-    if (release === undefined || groupHead === undefined) return;
+    if (release === undefined || groupHead === undefined || recipe.tier?.revision !== groupHead)
+      return;
+    const approves = putLiveApproves(reviewed, creates);
+    if (approves === undefined) return;
     const { group, environments: members } = entry;
     const startOf = (id: string): PutLiveIntent => ({
       kind: "start-put-live",
@@ -329,23 +349,14 @@ export function usePutLiveSheet(groupId: string) {
                 services: productionServicesOf(plan, shape, publicParts.sent),
               }),
         },
-        // The press approves what the sheet named, and nothing else.
-        approves: putLiveApproves(
-          firstReview.view.kind === "ready" ? firstReview.view.plan : undefined,
-          creates,
-        ),
+        approves,
       },
     });
-    // After a lost answer the same start again, under its own id. One the person changed since is
-    // a new start: HQ gives an application one production, so it refuses it where the first landed.
-    const again =
-      press.kind === "uncertain" &&
-      JSON.stringify(startOf(press.intent.start.id)) === JSON.stringify(press.intent);
+    const again = press.kind === "uncertain";
     const intent = again ? press.intent : startOf(randomUUID());
-    // The answer it goes with is the person's from here, picked or left as it stood.
-    setShape(shape);
+    if (!again) setShape(shape);
     setPress({ kind: "sending", intent });
-    setWent({ by: viewer, changes: offeredChanges, at: Date.now() });
+    if (!again) setWent({ id: intent.start.id, changes: offeredChanges, quote, at: Date.now() });
     const requestId = intent.start.id;
     try {
       if (again) await operations.askAgain(requestId);
@@ -433,7 +444,7 @@ export function usePutLiveSheet(groupId: string) {
             : releasing || view.at === "live" || view.at === "review"
               ? { state: "done" }
               : { state: "next" },
-    parts: creates?.map(({ hostname }) => hostname) ?? [],
+    parts: shown.creates?.map(({ hostname }) => hostname) ?? [],
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
     ...(made === undefined ? {} : { releasedAt: Date.parse(made.taggedAt) }),
     tag: releaseTag ?? release?.suggestion,
@@ -447,7 +458,6 @@ export function usePutLiveSheet(groupId: string) {
       ? { opening: true as const }
       : {}),
   };
-  const shaped = shapesSaying(shapes, services, planEdits, known);
   // The Zerops project the press makes, as its start names it.
   const zeropsName =
     entry === undefined
@@ -473,7 +483,7 @@ export function usePutLiveSheet(groupId: string) {
     /** The press here: idle, on its way, taken by HQ, its answer lost, or refused. */
     pressed: press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */
-    creates,
+    ...shown,
     /** Changes are merged and nothing says what production runs on: its setup stands ahead. */
     setupAhead:
       recipe.state !== "absent" || nothingMerged
@@ -506,26 +516,14 @@ export function usePutLiveSheet(groupId: string) {
         );
     },
     reader,
-    /** The answers with what each costs, the picked one saying what the person changed of it; absent until it is known whether there are two. */
-    shapes: shaped,
-    shape,
-    /** The answer the person gave here; none where the window opened on a run already under way. */
-    chosen: shaped?.find((choice) => choice.shape === picked),
+    chosen: shown.shapes?.find((choice) => choice.shape === picked),
     setShape,
-    /** The managed services whose number of copies the answer decides for good. */
-    kept: keptForGood(services),
-    /** Production's services as they will be created, the person's edits over the answer. */
-    plan,
     editPlan: (hostname: string, change: Partial<ServiceSettings>) => {
       const service = services.find((each) => each.hostname === hostname);
       if (service !== undefined && shape !== undefined)
         setPlanEdits((now) => editPlan(now, service, shape, change));
     },
     resetPlan: () => setPlanEdits({}),
-    /** The row naming the parts that get a public address; once it is known. */
-    publicRow: publicParts.row,
-    /** No part of it gets a public address: nobody outside opens it. */
-    unreached: publicParts.unreached,
     changes,
     putLive,
     /** What the sheet says beside its free press where the start's answer was lost. */

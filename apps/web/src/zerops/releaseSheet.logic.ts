@@ -5,6 +5,7 @@
  *
  * Pure: no DOM, no clock.
  */
+import type { ProjectPress } from "@t3tools/client-runtime/data";
 import type {
   FlowRelease,
   ReleaseCreation,
@@ -68,7 +69,6 @@ import type { FixProblem } from "./fixRequest";
 import { movedSinceRead } from "./releaseReviewRound.logic";
 import { appVaultName, HIDDEN_READERS, holdsValue } from "./vaultWords";
 import type { KeyRenewal } from "./renewDeployKey.logic";
-import type { ProjectChange } from "./useEnvironmentCreation";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -1182,10 +1182,10 @@ export type ReleaseSeatView =
     }
   | {
       readonly kind: "missing";
-      /** Add stage, where HQ offers it to the reader (`projectOffers`); none otherwise. */
-      readonly onAdd: (() => void) | undefined;
+      /** The one answer about Add a Stage (`projectOffers`). */
+      readonly press: ProjectPress;
+      readonly onAdd: () => void;
       readonly adding: boolean;
-      readonly blocked: ProjectChange | undefined;
     };
 
 /**

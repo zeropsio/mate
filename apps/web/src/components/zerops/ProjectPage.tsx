@@ -258,7 +258,7 @@ function useProjectPageFacts(
   const openAddStage = useOpenAddStage();
   const openStageDetails = useOpenStageDetails();
   const offers = useProjectOffers(groupId);
-  const { held: placesHeld, adding } = useEnvironmentCreationActivity();
+  const { adding } = useEnvironmentCreationActivity();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
     useMemo(() => heldCandidates(listing).rows.map(({ project }) => project.id), [listing]),
@@ -278,6 +278,7 @@ function useProjectPageFacts(
             id: entry.projectId,
             tier: entry.tier,
             finish: entry.finish,
+            held: entry.held,
           })),
           productionRuns:
             production?.target.kind !== "zerops"
@@ -321,16 +322,13 @@ function useProjectPageFacts(
     environments,
     slots,
     release,
-    // Only the project's rename or deletion holds an add; a Stage being created holds none.
-    addingBlocked: placesHeld.get(groupId),
+    // A Stage being created holds no add.
+    addStage: offers.addStage,
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
     onStageDetails: (projectId?: string) => openStageDetails(groupId, projectId),
-    // Another Stage, its own Zerops project, where HQ offers one and one already stands.
-    onAddAnotherStage:
-      offers.addStage && environments.some((entry) => entry.tier === "stage")
-        ? () => openAddStage(groupId)
-        : undefined,
+    // Another Stage is its own Zerops project, added where one already stands.
+    another: environments.some((entry) => entry.tier === "stage"),
     productionOffer,
     onFinish: (projectId) => {
       const entry = halfMadeHere.find((candidate) => candidate.projectId === projectId);

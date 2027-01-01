@@ -92,6 +92,7 @@ import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStore";
 
+import { withMay } from "./evidence-may";
 import { NOW } from "./time.fixtures";
 
 /** The kit's reference clock as a DateTime, for fixtures whose contract holds one. */
@@ -141,6 +142,39 @@ type StoreCommit =
       }
     >
   | OperationInput;
+
+/** HQ's stream live for what the evidence describes and a press reads, unless it tells the stream itself. */
+function liveScopes(
+  orgId: string,
+  commits: ReadonlyArray<StoreCommit>,
+): ReadonlyArray<StoreCommit> {
+  const link = `hq:${orgId}` as const;
+  const told = new Set<string>(
+    commits.flatMap((commit) => (commit.kind === "stream" ? [commit.key] : [])),
+  );
+  if (told.has(link)) return [];
+  const pressed = new Set<string>(
+    ["hq-organization", "hq-structures", "hq-app-deploys", "hq-placements"].map(
+      (scope) => `${link}:${scope}`,
+    ),
+  );
+  const described = commits.flatMap((commit) =>
+    commit.kind === "baseline-commit" &&
+    (pressed.has(commit.scope) || commit.scope.startsWith(`${link}:hq-app-detail:`))
+      ? [commit.scope]
+      : [],
+  );
+  const live = [...new Set(described)].filter((scope) => !told.has(scope));
+  if (live.length === 0) return [];
+  return [link, ...live].flatMap((key) =>
+    [
+      { kind: "demand", demanded: true } as const,
+      { kind: "attempt" } as const,
+      { kind: "handshake" } as const,
+      { kind: "baseline-committed" } as const,
+    ].map((event) => ({ kind: "stream" as const, key, now: Date.now(), event })),
+  );
+}
 
 export interface FlowEvidence {
   readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization"> &
@@ -377,7 +411,7 @@ function FixtureArrivals({
   useEffect(() => {
     const timers = arrivals.map((arrival) =>
       setTimeout(() => {
-        for (const commit of arrival.commits ?? []) store.dispatch(commit);
+        for (const commit of arrival.commits ?? []) store.dispatch(withMay(commit));
         // The listing is derived with no writer: the fixture's value stands in for its answer.
         if (arrival.candidates !== undefined)
           registry.ensureNode(allCandidateListingAtom).setInitialValue(arrival.candidates);
@@ -527,7 +561,12 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   if (evidence.account !== undefined) {
     const { orgId, commits, recoveryInvocations, usageReport, usageGroups, usageAtMs } =
       evidence.account;
-    for (const commit of commits) store.dispatch(commit);
+    const createsProjects = evidence.viewer?.activeOrganization?.canCreateProjects !== false;
+    for (const commit of [
+      ...commits.map((commit) => withMay(commit, createsProjects)),
+      ...liveScopes(orgId, commits),
+    ])
+      store.dispatch(commit);
     if (recoveryInvocations !== undefined)
       registry.set(recoveryOwnerOf(store.data).invocations, recoveryInvocations);
     account = {

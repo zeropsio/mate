@@ -1,9 +1,8 @@
-import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
+import { matePress, mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import { mateServiceAsks } from "@t3tools/client-runtime/zerops/mateServiceAsks";
 import type { HqNavigationMateStage } from "@t3tools/shared/hqStream";
 import {
   birthPresentation,
-  holdsMateDeletion,
   mateHandOverOf,
   mateProjectChangeOf,
   mateRestartOf,
@@ -269,6 +268,7 @@ export function mateMenuOffers(
       entries.push({
         id: continueId,
         label: standing.press,
+        ...(standing.says ? { why: standing.says.line } : {}),
         disabled: busy,
         intent: { kind: "continue-operation", key, orgId, id: standing.id, projectId: project.id },
       });
@@ -311,64 +311,83 @@ export function mateMenuOffers(
     return { setupOnly: true, entries };
   }
   const moving = projectMoveOf(project);
-  const moveRuns = moving.kind === "going" || moving.kind === "waiting";
   const restarting = mateRestartOf(project);
   const mateOperation = mateProjectChangeOf(project.hq?.operation);
-  const changeRuns = mateOperation?.open === true;
+  /** The entry as the one answer about its act draws it: gone where it is never the reader's. */
+  const pressed = (
+    act: Parameters<typeof matePress>[2],
+    entry: Omit<MateMenuAction, "disabled" | "why">,
+  ): ReadonlyArray<MateMenuAction> => {
+    const answer = matePress(candidate, state.held, act);
+    if (answer.kind === "absent") return [];
+    const held = answer.kind === "held";
+    const why = held ? answer.why : answer.note;
+    // One reason holding several is said once, on the first.
+    const said = held && entries.some((one) => "why" in one && one.why === why);
+    return [
+      {
+        ...entry,
+        disabled: busy || held,
+        ...(why === undefined || said ? {} : { why }),
+      },
+    ];
+  };
   const canRetry = operates && mateOperation?.standing.kind === "failed";
   const handingOver = mateHandOverOf(project);
-  const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
-  // HQ cannot be asked now: what only HQ carries out waits for it, a Restart Zerops takes does not.
-  const away = state.held?.why;
-  const deleteAction: MateMenuAction | undefined = verbs.delete
-    ? {
-        id: "delete",
-        label: deleteMateVerb(row.name),
-        variant: "destructive",
-        disabled: busy || away !== undefined || holdsMateDeletion(project.hq?.operation),
-        intent: { kind: "delete", candidate },
-      }
-    : undefined;
+  const deleteAction = () =>
+    verbs.delete
+      ? pressed("mate_deletion", {
+          id: "delete",
+          label: deleteMateVerb(row.name),
+          variant: "destructive",
+          intent: { kind: "delete", candidate },
+        })
+      : [];
   // A Mate still coming up holds Delete alone.
   if (menu === "setup") {
-    return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
+    return { setupOnly: true, entries: deleteAction() };
   }
 
-  // One reason stands for the group, on its first held entry.
-  const computerVerb = (entry: Pick<MateMenuAction, "id" | "label" | "intent">): MateMenuAction => {
-    const held = state.held !== undefined && !(entry.id === "restart" && state.held.restarts);
-    const said = entries.some((one) => "why" in one);
-    return {
-      ...entry,
-      disabled: busy || held,
-      ...(!held || away === undefined || said ? {} : { why: away }),
-    };
-  };
   if (
     verbs.start ||
     (canRetry && mateOperation?.kind === "mate_start" && mateStartOwner(candidate) !== null)
   ) {
     entries.push(
-      computerVerb({ id: "start", label: "Start", intent: { kind: "start", candidate } }),
+      ...pressed("mate_start", {
+        id: "start",
+        label: "Start",
+        intent: { kind: "start", candidate },
+      }),
     );
   }
   if (verbs.restart) {
     entries.push(
-      computerVerb({ id: "restart", label: "Restart", intent: { kind: "restart", candidate } }),
+      ...pressed("mate_restart", {
+        id: "restart",
+        label: "Restart",
+        intent: { kind: "restart", candidate },
+      }),
     );
   }
   if (verbs.stop || (canRetry && mateOperation?.kind === "mate_stop")) {
-    entries.push(computerVerb({ id: "stop", label: "Stop", intent: { kind: "stop", candidate } }));
+    entries.push(
+      ...pressed("mate_stop", {
+        id: "stop",
+        label: "Stop",
+        intent: { kind: "stop", candidate },
+      }),
+    );
   }
   if (entries.length > 0) entries.push({ id: "quick", separator: true });
 
   if (verbs.rename) {
-    entries.push({
-      id: "rename-agent",
-      label: "Rename Mate",
-      disabled: busy || changeRuns || away !== undefined,
-      intent: { kind: "rename", candidate },
-    });
+    entries.push(
+      ...pressed("mate_rename", {
+        id: "rename-agent",
+        label: "Rename Mate",
+        intent: { kind: "rename", candidate },
+      }),
+    );
   }
   if (mateFaceOffered(verbs.face, busy)) {
     entries.push({
@@ -402,12 +421,13 @@ export function mateMenuOffers(
   // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.
   const handOverAgain = handingOver.kind === "failed" && handingOver.again === true;
   if (verbs.assign || handOverAgain) {
-    entries.push({
-      id: handOverAgain ? "again-handover" : "assign",
-      label: handOverAgain ? HAND_OVER_AGAIN : HAND_OVER_VERB,
-      disabled: busy || handOverRuns,
-      intent: { kind: "assign", candidate },
-    });
+    entries.push(
+      ...pressed("mate_handover", {
+        id: handOverAgain ? "again-handover" : "assign",
+        label: handOverAgain ? HAND_OVER_AGAIN : HAND_OVER_VERB,
+        intent: { kind: "assign", candidate },
+      }),
+    );
   }
   if (verbs.access) {
     entries.push({
@@ -429,23 +449,25 @@ export function mateMenuOffers(
   }
   offerOperation(handingOver, "mate_handover", "continue-handover", "end-handover");
   if (verbs.move !== "no") {
-    entries.push({
-      id: "move",
-      label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
-      disabled: busy || moveRuns || away !== undefined || verbs.move === "held",
-      intent: { kind: "move", candidate },
-    });
+    entries.push(
+      ...pressed("project_move", {
+        id: "move",
+        label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
+        intent: { kind: "move", candidate },
+      }),
+    );
   }
   if (verbs.leave !== "no") {
-    entries.push({
-      id: "leave",
-      label: "Leave the project",
-      disabled: busy || moveRuns || away !== undefined || verbs.leave === "held",
-      intent: { kind: "leave", candidate },
-    });
+    entries.push(
+      ...pressed("detach", {
+        id: "leave",
+        label: "Leave the project",
+        intent: { kind: "leave", candidate },
+      }),
+    );
   }
-  if (deleteAction !== undefined)
-    entries.push({ id: "delete-apart", separator: true }, deleteAction);
+  const deletes = deleteAction();
+  if (deletes.length > 0) entries.push({ id: "delete-apart", separator: true }, ...deletes);
   if (row.version !== undefined) {
     entries.push(
       { id: "version", separator: true },

@@ -397,14 +397,20 @@ it.effect(
     Effect.gen(function* () {
       const store = account();
       const [seen, now] = ["a".repeat(40), "b".repeat(40)];
-      const importYaml = "services:\n  - hostname: search\n    type: meilisearch@1.20\n";
+      const importYaml = "services: [{hostname: cache, type: 'valkey@7.2'}]";
+      const tierFacts = {
+        services: [
+          { hostname: "cache", type: "valkey@7.2", role: "managed", available: false, copies: 1 },
+        ],
+        corePackage: "LIGHT",
+      };
       const heads: unknown[] = [];
       const operations = operationsOf(
         store,
         hqDoor(async (_url, init) => {
           heads.push(JSON.parse(String(init?.body)).recipeHead);
           return Response.json(
-            { code: "conflict", reason: "group_moved", revision: now, importYaml },
+            { code: "conflict", reason: "group_moved", revision: now, importYaml, tierFacts },
             { status: 409 },
           );
         }),
@@ -424,7 +430,7 @@ it.effect(
       expect(progress(store, "r1")).toMatchObject({
         stage: "refused",
         code: "group_moved",
-        recipe: { revision: now, importYaml },
+        recipe: { revision: now, importYaml, tierFacts },
       });
     }),
 );
@@ -772,82 +778,36 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | : { mates: intent.mates }), → : {}),
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | : { review: { id: intent.id, ...intent.review } }, → : { id: intent.id },
 it.effect(
-  "OP34: Deleting an application sends HQ one start under one id naming every live Mate, exactly the stages, Zerops projects and productions set to go, the repositories that go and, only where it was said, that nothing stays, and the web deletes no Mate, stage or production project itself",
+  "OP34: A reviewed deletion sends HQ one start under one id naming the plan's basis and the choices the person made in it, on the Mate's project or on the application, and a Mate deleted outside a review names only its operation and what it said of the Git; breaks: HQ deletes something other than the page showed, or refuses the start as malformed",
   () =>
     Effect.gen(function* () {
       const sent: unknown[] = [];
       const operations = operationsOf(account(), {
         startAppDeletion: async (...args) => {
-          sent.push(["start-app-deletion", ...args]);
+          sent.push(["app", ...args]);
         },
         startMateDeletion: async (...args) => {
-          sent.push(["start-mate-deletion", ...args]);
+          sent.push(["mate", ...args]);
         },
       });
+      const choices = [{ part: "repo", id: "docs", fate: "stays" }] as const;
+      const reviewed = { appId: "app-1", basis: "b-1", choices };
       yield* operations.submit({
         kind: "start-app-deletion",
         orgId: ORG,
-        appId: "app-1",
         id: "op-1",
-        mates: ["p-mate", "p-other"],
-        stages: ["p-stage-a", "p-stage-b"],
-        plains: ["p-plain"],
-        productions: ["p-prod"],
-        nothingStays: true,
-        deleteRepos: ["docs"],
-        deleteEnvironments: ["env-git"],
-        openBirths: ["birth-1"],
-        names: { "p-stage-a": "stage", "p-plain": "plain", "p-prod": "production" },
+        ...reviewed,
       });
+      const mate = { kind: "start-mate-deletion", orgId: ORG, projectId: "p-mate" } as const;
+      yield* operations.submit({ ...mate, id: "op-2", review: reviewed }, "r2");
+      yield* operations.submit({ ...mate, id: "op-3", keptGit: "keep" }, "r3");
       expect(sent).toEqual([
-        [
-          "start-app-deletion",
-          "app-1",
-          {
-            id: "op-1",
-            mates: ["p-mate", "p-other"],
-            stages: ["p-stage-a", "p-stage-b"],
-            plains: ["p-plain"],
-            productions: ["p-prod"],
-            nothingStays: true,
-            deleteRepos: ["docs"],
-            deleteEnvironments: ["env-git"],
-            openBirths: ["birth-1"],
-            names: { "p-stage-a": "stage", "p-plain": "plain", "p-prod": "production" },
-          },
-        ],
+        ["app", "app-1", { review: { id: "op-1", ...reviewed } }],
+        ["mate", "p-mate", { review: { id: "op-2", ...reviewed } }],
+        ["mate", "p-mate", { id: "op-3", keptGit: "keep" }],
       ]);
-      for (const optional of [
-        {},
-        {
-          names: {},
-          mates: [],
-          plains: [],
-          productions: [],
-          deleteRepos: [],
-          deleteEnvironments: [],
-          openBirths: [],
-        },
-        { plains: [], deleteRepos: [] },
-      ] as const) {
-        const withoutNames: unknown[] = [];
-        const next = operationsOf(account(), {
-          startAppDeletion: async (...args) => {
-            withoutNames.push(args);
-          },
-        });
-        yield* next.submit({
-          kind: "start-app-deletion",
-          orgId: ORG,
-          appId: "app-1",
-          id: "op-2",
-          stages: [],
-          ...optional,
-        });
-        expect(withoutNames).toEqual([["app-1", { id: "op-2", stages: [] }]]);
-      }
     }),
 );
 
@@ -1168,7 +1128,7 @@ it.effect(
 it("OP64: After a lost answer a Mate's deletion and an application's deletion are adopted only when HQ's navigation shows the operation under the id their press fixed, whatever its state, or their target gone; breaks: a colleague's running deletion is taken for the person's refused one, or the person's own start that failed at once stays uncertain.", () => {
   for (const intent of [
     { kind: "start-mate-deletion", orgId: ORG, projectId: "p", id: "ours" },
-    { kind: "start-app-deletion", orgId: ORG, appId: "a", id: "ours", stages: [] },
+    { kind: "start-app-deletion", orgId: ORG, appId: "a", id: "ours", basis: "b", choices: [] },
   ] as const) {
     const kind = HQ_WRITE_KINDS.find((entry) => entry.kind === intent.kind);
     const operationKind = intent.kind === "start-mate-deletion" ? "mate_deletion" : "app_deletion";
