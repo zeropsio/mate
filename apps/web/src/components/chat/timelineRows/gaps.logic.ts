@@ -169,7 +169,7 @@ export function rowGap(
   // A crew's errand follows from nothing above it: a crewmate opens a turn of its own, in its room.
   if (isQuietLine(row)) {
     if (isQuietLine(previous)) return "line";
-    if (row.kind === "crew-errand") return turnAfter(previous);
+    if (row.kind === "crew-errand") return endsInCopyLine(previous) ? "errand-after-words" : "turn";
     return endsInCopyLine(previous) ? "none" : "part";
   }
   // Something that happened outside the turn before it (a change landing, a release, a command,

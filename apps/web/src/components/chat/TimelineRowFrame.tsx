@@ -84,6 +84,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   "speaker-words": "pt-1.5",
   turn: "pt-10 sm:pt-14",
   "turn-after-words": "pt-3 sm:pt-7",
+  "errand-after-words": "pt-7",
   "turn-after-words-folded": "pt-2",
   run: "pt-7 sm:pt-11",
   "run-after-words": "sm:pt-4",

@@ -778,6 +778,8 @@ export type RowGap =
   | "speaker-words"
   | "turn"
   | "turn-after-words"
+  /** A crewmate's ask under an answer: a line with no surface of its own, so a phone keeps it too. */
+  | "errand-after-words"
   /** A folded answer from another Mate under the words of the turn that asked it. */
   | "turn-after-words-folded"
   /** A folded Up next row under the card or the row before it. */
