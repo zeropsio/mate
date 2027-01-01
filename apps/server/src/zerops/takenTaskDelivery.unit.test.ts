@@ -666,6 +666,43 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (crewTake !== undefined) { → if (crewTake !== undefined && main !== undefined) {
+it.effect(
+  "RH-TAKE-CREW-FIRST: A Take onto a crew of a Mate with no conversation yet makes the Mate's first one and asks the crew from it; one the crew refused runs in that same conversation, its brief keeping why; breaks: the crew is never asked, the Mate does the task alone and its card does not say so",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive } = yield* inMate;
+      const asked: Array<string> = [];
+      const refused: CrewTakeRefused = { crewId: "crew2", crew: "Color", reason: "off-main" };
+      const crewTake = (answer: CrewTakeRefused | null) => (main: string) =>
+        Effect.sync(() => {
+          asked.push(main);
+          return answer;
+        });
+      const conversations = Effect.map(engine.conversations, ({ views }) =>
+        views.map(({ conversationId, agent: has }) => ({ conversationId, agent: has != null })),
+      );
+      const given = yield* receive(task, noCrews, crewTake(null));
+      yield* world.settle;
+      const whileCrew = yield* conversations;
+      const alone = yield* receive(task, noCrews, crewTake(refused));
+      yield* world.settle;
+      const [first] = whileCrew;
+      assert(first !== undefined);
+      const told = (yield* world.items(runId(first.conversationId, 1))).map(
+        ({ body }) => body.from,
+      );
+      expect([given, alone, asked, whileCrew, yield* conversations, told]).toEqual([
+        { heard: "crew" },
+        { heard: "sent" },
+        [first.conversationId, first.conversationId],
+        [{ conversationId: first.conversationId, agent: true }],
+        whileCrew,
+        [expect.objectContaining({ crewRefused: refused })],
+      ]);
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | other === undefined || → false ||
 it.effect(
   "RH-UNHELD: If the conversation is archived during delivery, the refusal leaves the brief available for a retry",

@@ -374,10 +374,19 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
         return { heard: "crew" } as const;
       }
       // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.
+      // Its card stands in the main conversation: a Mate with none yet gets its first one for it.
       let crewRefused: CrewTakeRefused | undefined;
-      if (crewTake !== undefined && main !== undefined) {
+      let at = main?.conversationId;
+      if (crewTake !== undefined) {
+        if (at === undefined) {
+          const first = yield* agentFor(main, person);
+          if (first === undefined) return notNow("no agent is available");
+          at = ConversationId.make(yield* crypto.uuidV4());
+          if (!(yield* engine.assignAgent(at, first)))
+            return notNow("the conversation did not get its agent");
+        }
         // Whole: one a stop interrupts could leave a crew at work that no one lets go.
-        const refused = yield* Effect.uninterruptible(crewTake(main.conversationId, person));
+        const refused = yield* Effect.uninterruptible(crewTake(at, person));
         if (refused === null) return { heard: "crew" } as const;
         crewRefused = refused;
       }
@@ -391,7 +400,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const endedMeanwhile = yield* ends;
       if (endedMeanwhile !== undefined) return endedMeanwhile;
       const attempt = yield* crypto.uuidV4();
-      const conversationId = main?.conversationId ?? ConversationId.make(attempt);
+      const conversationId = at ?? ConversationId.make(attempt);
       const commandId = CommandId.make(`taken-task:${task.id}:${attempt}`);
       // Once submitted, a Send can commit even if the HQ link closes. Keep its attachments
       // until the engine gives its receipt.
