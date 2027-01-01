@@ -1,4 +1,4 @@
-import { applicationPlaceFacts, placeWords } from "../data/projections/place/placeLine.ts";
+import { applicationPlaceFacts, placeStands } from "../data/projections/place/placeLine.ts";
 import { expect, it } from "vite-plus/test";
 
 import { type Deployment, type StopService, stopView } from "./flow/deployment.ts";
@@ -98,7 +98,7 @@ it("ZV-STAGE-REDEPLOY: A Stage that runs and takes a merge says it deploys, in i
       untold: [],
     }).stages!;
     const verdict = stopVerdict({
-      place: placeWords(chip),
+      place: placeStands(chip),
       tier: "stage",
       view: stopView({ deployment, row: undefined, nowMs: 0 }),
       failed: [],
@@ -147,7 +147,7 @@ it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, also 
     releaseFailed: false,
     untold: [],
   }).stages!;
-  expect(placeWords(chip)).toMatchObject({
+  expect(placeStands(chip)).toMatchObject({
     state: { word: "Deploying", moving: true },
     second: "Stage is missing SMTP_KEY, read by web",
   });
@@ -379,7 +379,6 @@ it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts |   "changed", →   "ok",
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | chip.state === "lacking" ? failedDeploysSaid(input.failed) : undefined → undefined
 it("ZV-FAILED-KEPT: A deploy that failed is told with why and its Run again whatever word its place has: a version changed by hand, a value it waits for; breaks: a redeploy over a version changed by hand fails and the page offers it again without a word", () => {
   const says = (state: string) => {
     const { text, detail, deploy, why, verb } = stopVerdict({

@@ -213,7 +213,6 @@ it("ZV-GIT-PUSH-OPEN: A push whose branch HQ still reads is on its way, and one 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/gitDelivery.ts | (failed?.reason === "credential" && !replaced && !settled) → (failed?.reason === "credential" && !replaced)
 // witness: packages/client-runtime/src/zerops/gitDelivery.ts | const token = credential && !app; → const token = credential;
 it("ZV-GIT-APP-STOP: A Git release a stopped GitHub app holds says the connection's words and offers no token, one GitHub refused a working app is checked again, and a refused token is still replaced; breaks: a person is sent to replace a token the repository never had", () => {
   const app = { ...remote, via: "app" as const, githubAppId: 31 };

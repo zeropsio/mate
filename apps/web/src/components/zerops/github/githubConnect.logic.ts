@@ -18,7 +18,11 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import { remoteGithubAppId, repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  remoteGithubAppId,
+  repoRelationship,
+  type RepoAtHost,
+} from "@t3tools/client-runtime/zerops/repoState";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
@@ -167,7 +171,7 @@ export interface PickerRepository {
 }
 
 export function pickerRelationship(
-  entry: RepoListEntry | undefined,
+  entry: RepoAtHost | undefined,
   accounts: readonly PickerAccount[],
 ) {
   const relationship = repoRelationship(entry);

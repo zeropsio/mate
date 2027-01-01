@@ -26,7 +26,7 @@ import type { HqStage } from "@t3tools/shared/hqStage";
 import type { StageLacks } from "./stageLacks.ts";
 
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
-import { deployRowTone, deployStand } from "./hq/deployEnd.ts";
+import { deployEndTone, deployStand } from "./hq/deployEnd.ts";
 import type { HqJob, ServiceJobs } from "./hq/environments.ts";
 import { isReleaseTag } from "./release.ts";
 import { isWholeSha, parseVersionName, sameCommit, shortCommit } from "./versionName.ts";
@@ -212,7 +212,7 @@ function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowT
     if (deploy === undefined) continue;
     const stand = deployStand(deploy.latest);
     unresolved ||= stand === "unknown";
-    const tone = deployRowTone(deploy.latest);
+    const tone = deployEndTone(deploy.latest);
     if (tone === "bad") return "bad";
     if (tone === "pending" || seen !== "pending") seen = tone;
   }
@@ -234,7 +234,7 @@ function partException(
     return stopped.rollbackTo === null
       ? `${hostname} stopped`
       : `${hostname} stopped by rollback to ${stopped.rollbackTo}`;
-  const tone = service.deploy === undefined ? "neutral" : deployRowTone(service.deploy.latest);
+  const tone = service.deploy === undefined ? "neutral" : deployEndTone(service.deploy.latest);
   if (tone === "bad") return `${hostname} failed`;
   if (tone === "pending") return `${hostname} building`;
   const version = deployedVersion(service.appVersionName);

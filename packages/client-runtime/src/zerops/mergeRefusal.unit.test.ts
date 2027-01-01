@@ -41,7 +41,7 @@ it("ZV-MERGE-TOO-LARGE: A merge HQ refused as too large without naming a file's 
 });
 
 // witness: packages/client-runtime/src/zerops/mergeRefusal.ts | return cause.message; → return undefined;
-it("ZV-MERGE-STOPPED: A merge ended by a stopped GitHub connection says HQ's reason for the stop; breaks: a person reads only that GitHub was disconnected, and not that the app was suspended", () => {
+it("ZV-MERGE-CONNECTION-STOPPED: A merge ended by a stopped GitHub connection says HQ's reason for the stop; breaks: a person reads only that GitHub was disconnected, and not that the app was suspended", () => {
   const said = (message?: string) =>
     mergeRefusalWords(
       {

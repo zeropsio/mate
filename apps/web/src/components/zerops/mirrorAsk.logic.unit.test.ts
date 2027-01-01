@@ -47,7 +47,7 @@ it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why
   expect(told({})).toBe(null);
 });
 
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | if (input.state === "open") { → if (input.state === "closed") {
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | endsItself: outcome.kind === "copying", → endsItself: false,
 it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and keeps Not now, and while main is pushed it only explains; breaks: a person puts off a push that is already under way", () => {
   for (const [pauseReason, words, notNow] of [
     ["main_refused", "branch rules", true],
@@ -98,7 +98,7 @@ it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and kee
   }
 });
 
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | (copy.url === null || outcome.kind → (outcome.kind
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | (copy.url === null || outcome.kind === "copying" || → (copy.url === null ||
 it("MN-MIRROR-ANSWER: An open ask settles only once HQ says main is on GitHub or paused, and a refused or stopped connection keeps it open with the reason; breaks: the card says On GitHub before a line of code is there", () => {
   const url = "https://github.com/example/shop";
   const capabilities = { originOnAsk: false } as Parameters<typeof mirrorAskAnswer>[2];

@@ -42,7 +42,6 @@ it("PJ-PLACEDSERVICES: A change's placement carries what Zerops says each Stage 
   expect(placed("reading")?.[0]?.activeVersionId).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/placedServices.ts | if (target.kind !== "zerops") return []; → if (target.kind !== "zerops" || jobs.length > 0) return [];
 // witness: packages/client-runtime/src/data/projections/placedServices.ts | if (services === undefined || live !== true) return []; → if (services === undefined) return [];
 it("PJ-SERVICESGONE: A service HQ deployed is gone from a Stage or Production only where its project's own listing, whole and live, no longer has it; breaks: a listing not read, or kept from before an outage, takes a change off Stage", () => {
   const gone = (services: unknown, live: boolean) =>

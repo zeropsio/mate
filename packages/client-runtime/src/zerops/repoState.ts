@@ -23,6 +23,9 @@ import { agoWords } from "@t3tools/shared/timeWords";
 /** The repository as its page showed it, which a press that changes what stands there says to HQ. */
 export type ShownRepo = Pick<RepoListEntry, "name" | "remote" | "follows" | "createdAt">;
 
+/** Where a repository's code goes, or came from once, with HQ's word of its connection. */
+export type RepoAtHost = Pick<RepoListEntry, "remote" | "follows" | "connection">;
+
 export function sameRepoConnection(shown: ShownRepo, entry: ShownRepo) {
   return (
     shown.name === entry.name &&

@@ -98,7 +98,6 @@ it("MN4: Adopting existing code is accepted only with fresh tips of every connec
   expect(gitSetupReview([recipe], "live", undefined)).toBe("empty");
 });
 
-// witness: packages/client-runtime/src/zerops/repoConnection.ts | (remote.invalidSince === null && !APP_STOPS.has(word)) → remote.invalidSince === null
 // witness: apps/web/src/components/zerops/GitEnvironmentForm.logic.ts | sameRemote && stop === undefined → sameRemote && remote.invalidSince === null
 it("MN-GIT-APP-STOP: A repository whose GitHub app stopped is left out with the connection's own words, and its address asks for no token; breaks: the form says the remote refused a token nobody gave, or adds an environment nothing can be pushed to", () => {
   const app = {

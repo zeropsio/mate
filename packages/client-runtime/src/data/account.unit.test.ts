@@ -528,7 +528,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/standing.ts | if (pending.length > 0) → if (pending.length > 0 && observed === null)
+// witness: packages/client-runtime/src/data/operations/standing.ts | return pending.some(({ ownerId }) => unobservedFollow(read, orgId, ownerId)); → return observed === null && pending.some(({ ownerId }) => unobservedFollow(read, orgId, ownerId));
 it.effect(
   "ST-DELETE-FOLLOW: The read by id determines whether a deletion can still be followed when project history and the process disagree",
   () =>

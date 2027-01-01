@@ -10,7 +10,7 @@ import type {
 import type { ComputersView } from "@t3tools/client-runtime/zerops/computers";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { placeWords } from "@t3tools/client-runtime/data";
+import { placeStands } from "@t3tools/client-runtime/data";
 import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
 
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
@@ -267,14 +267,14 @@ function placesLine(
     ...(stages === undefined
       ? []
       : (stages.stages ?? [{ ...stages, name: "Stage" }]).map((stage) => {
-          const { state, second } = placeWords(stage, stage.name);
+          const { state, second } = placeStands(stage, stage.name);
           return `${oneLine(stage.name, NAME_CHARS)}: ${state.word}${second === undefined ? "" : `. ${second}`}`;
         })),
     ...(production === undefined
       ? []
       : [
           [
-            `Production: ${placeWords(production).state.word}`,
+            `Production: ${placeStands(production).state.word}`,
             production.next,
             production.git !== undefined || production.version === undefined
               ? undefined

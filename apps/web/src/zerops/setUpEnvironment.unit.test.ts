@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { gitEnvironmentSetup } from "./setUpEnvironment";
 
 // witness: packages/shared/src/hqGitTargets.ts | seenKeptAt: shown?.keptAt ?? null → seenKeptAt: null
-it("MN-SEEN-KEPT: A press on a repository's connection says to HQ which one the page showed, by its address and when it was kept; breaks: a page left open puts its token on a connection made again since at the same address", async () => {
+it("CDS-SEEN-KEPT: A press on a repository's connection says to HQ which one the page showed, by its address and when it was kept; breaks: a page left open puts its token on a connection made again since at the same address", async () => {
   const sent: unknown[] = [];
   const setup = gitEnvironmentSetup({
     orgId: "example",

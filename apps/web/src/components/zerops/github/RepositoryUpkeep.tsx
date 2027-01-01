@@ -28,7 +28,7 @@ import { StatusMark } from "~/components/ui/status-mark";
 import { installWay, mayInstall } from "./githubConnect.logic";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
+import { type GitMirror, useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -184,7 +184,7 @@ type UpkeepInput = {
   readonly entry: RepoListEntry;
   readonly project: string;
   readonly projectName: string;
-  readonly mirror?: ReturnType<typeof useGitMirrorApps>;
+  readonly mirror?: GitMirror;
   readonly apps: RepoStateApps | null;
   readonly orgId: string | null;
   readonly orgName: string | undefined;
@@ -677,7 +677,7 @@ export function FixButton({
   ...input
 }: {
   readonly state: RepoState;
-  readonly mirror?: ReturnType<typeof useGitMirrorApps> | undefined;
+  readonly mirror?: GitMirror | undefined;
   readonly writes: boolean;
   readonly admin: boolean;
   readonly onConnect: () => void;

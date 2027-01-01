@@ -1,3 +1,4 @@
+import { heldAskOf } from "../mate/heldAsk.ts";
 import { repairAsk } from "../../../zerops/work/workStep.ts";
 import { namedWork } from "../appWork.ts";
 import { serviceAsksOf } from "../mate/serviceAsks.ts";
@@ -434,16 +435,6 @@ function personOf(
 ): NeedsYouPerson | undefined {
   const person = userId === undefined ? undefined : people.get(userId);
   return person === undefined ? undefined : { called: person.called, avatarUrl: person.avatarUrl };
-}
-
-/** What a question of a Mate asks of a repository where only an Owner or Admin may answer it. */
-export function heldAskOf(
-  asks: NonNullable<MateLiveView["asks"]>,
-  questionId: string,
-): { readonly on: "origin" | "mirror"; readonly name: string } | undefined {
-  const origin = asks[`origin-held:${questionId}`];
-  const held = origin ?? asks[`mirror-held:${questionId}`];
-  return held && { on: origin === undefined ? "mirror" : "origin", name: held.title };
 }
 
 const isQuestion = Schema.is(MateAttentionQuestion.fields.kind);

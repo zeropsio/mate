@@ -472,7 +472,6 @@ it("ZV-TIER-REPOS: Stage and Production show the merged changes of their own rep
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | !gone.has(hostname) && → true &&
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | filter((name) => !neverCreated.has(name)) → filter(() => true)
 it("ZV-SERVICE-GONE: A service removed from Zerops is in no row, so its old failure is nobody's, and one Zerops never created keeps its failure; breaks: a Stage reads Deploy failed for a part it no longer has, and its page asks to run it again", () => {
   const failed = stageCreation({
     kind: "deploy",
@@ -490,7 +489,6 @@ it("ZV-SERVICE-GONE: A service removed from Zerops is in no row, so its old fail
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | Date.parse(creation.at) > Date.parse(held.at) → false
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | Date.parse(latest.at) > Date.parse(at); → false;
 it("ZV-SERVICE-GONE-PROD: A Production's service that a later release created or deployed is in no row once it is removed from Zerops, whatever older creations HQ still lists, and one no release created keeps its failure; breaks: an open project reads Not known over a Production that runs, and Live again once its page closes", () => {
   const creation = (id: string, state: HqNavigationJob["state"], at: string) =>
     stageCreation({ id, state, at, cause: "release", ref: `v${id}`, services: ["api"] });

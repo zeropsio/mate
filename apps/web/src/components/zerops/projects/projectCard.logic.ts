@@ -20,7 +20,11 @@ import {
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import { placeWords, stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import {
+  placeStands,
+  stageStanding,
+  type CanonicalProjectFlow,
+} from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
   placeStandingLine,
@@ -141,7 +145,7 @@ export function setupHolds(
 }
 
 export function placeLineStatus(chip: ProductionChip, name: string) {
-  const { state, second } = placeWords(chip, name);
+  const { state, second } = placeStands(chip, name);
   const dot: PlaceDot =
     chip.state === "down"
       ? "down"
@@ -252,7 +256,7 @@ function stagePlaceLine(
                 ? "running"
                 : "none";
 
-  const words = chip === undefined ? [] : [placeWords(chip).state.word];
+  const words = chip === undefined ? [] : [placeStands(chip).state.word];
   if (line !== undefined && !words.includes(line.text)) words.push(line.text);
   if (dot === "running" && addressComing({ addresses: stop.addresses.length, pending }))
     words.push("Turning its address on…");

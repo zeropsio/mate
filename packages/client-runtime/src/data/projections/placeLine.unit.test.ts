@@ -2,7 +2,7 @@ import { serviceStatusOf, type ServiceStatus } from "../../zerops/platformStatus
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
-import { applicationPlaceFacts, chipWords, placeWords } from "./place/placeLine.ts";
+import { applicationPlaceFacts, chipWords, placeStands } from "./place/placeLine.ts";
 
 const version = (label: string) => ({
   name: label,
@@ -527,7 +527,7 @@ it("PJ-STAGE-STOPPED-LACKS: A stopped Stage that misses a value says both; break
   };
   const chip = stageOf([running], { lacks, status: serviceStatusOf("STOPPED") });
   expect(chip).toMatchObject({ state: "stopped", lacks });
-  expect(placeWords(chip!).second).toBe("SMTP_KEY, read by web");
+  expect(placeStands(chip!).second).toBe("SMTP_KEY, read by web");
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | return { label, state, lacks: stop.lacks }; → return { label, state };
@@ -540,13 +540,13 @@ it("PJ-STAGE-KEY-LACKS: A Stage without its deploy key that also misses a value 
   };
   const chip = stageOf([running], { keyHeld: false, lacks });
   expect(chip).toMatchObject({ state: "missing-key", lacks });
-  expect(placeWords(chip!).second).toBe("SMTP_KEY, read by web");
+  expect(placeStands(chip!).second).toBe("SMTP_KEY, read by web");
   const down = stageOf([running], {
     keyHeld: false,
     lacks,
     status: serviceStatusOf("ACTION_FAILED"),
   });
   expect(down).toMatchObject({ state: "down", lacks });
-  expect(placeWords(down!).second).toBe("SMTP_KEY, read by web");
+  expect(placeStands(down!).second).toBe("SMTP_KEY, read by web");
   expect(stageOf([running], { keyHeld: false })?.lacks).toBeUndefined();
 });

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
-import { createElement, type ComponentProps } from "react";
-import { flushSync } from "react-dom";
+import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
@@ -20,6 +19,8 @@ import {
 } from "./github/githubConnect.logic";
 import { GithubConnectPickerView } from "./github/GithubConnectPicker";
 import { FixButton, StateWords } from "./github/RepositoryUpkeep";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const app = {
   appId: 7,
@@ -268,9 +269,7 @@ it("MN-CONNECTION: An open picker loses its connect press when the repository st
   const host = document.createElement("div");
   const root = createRoot(host);
   const draw = (now: RepoListEntry) =>
-    flushSync(() =>
-      root.render(pickerElement(now, false, { initial: { picked: `${app.owner}/shop` } })),
-    );
+    act(() => root.render(pickerElement(now, false, { initial: { picked: `${app.owner}/shop` } })));
   try {
     draw({ ...base, remote: null, connection: answer("mate_only", "Only in Mate", "connect") });
     expect(host.textContent).toContain("Connect shop");
@@ -399,7 +398,7 @@ it("MN-RECONNECTCLOSED: A selected Reconnect loses its press when another Admin 
   const host = document.createElement("div");
   const root = createRoot(host);
   const draw = (entry: RepoListEntry) =>
-    flushSync(() =>
+    act(() =>
       root.render(pickerElement(entry, false, { initial: { picked: `${app.owner}/shop` } })),
     );
   try {
@@ -420,7 +419,7 @@ it("MN-PICKERAGAIN: A picker closed because another Admin changed the connection
   const host = document.createElement("div");
   const root = createRoot(host);
   const draw = (entry: RepoListEntry) =>
-    flushSync(() =>
+    act(() =>
       root.render(pickerElement(entry, false, { initial: { picked: `${app.owner}/shop` } })),
     );
   const again = () =>
@@ -429,7 +428,7 @@ it("MN-PICKERAGAIN: A picker closed because another Admin changed the connection
     draw(replaced);
     expect(again()).toBeUndefined();
     draw({ ...replaced, remote: { ...remote, keptAt: "2026-12-02T08:00:00.000Z" } });
-    flushSync(() => again()?.click());
+    act(() => again()?.click());
     expect(again()).toBeUndefined();
     expect(host.textContent).toContain("connected now");
     expect(host.textContent).toContain("Connect shop");
@@ -454,7 +453,7 @@ it("MN-PICKERREFUSED: Another repository picked after a refused connect offers i
     words: "GitHub refused it.",
   } as const;
   const draw = (state: typeof press | { readonly kind: "none" }) =>
-    flushSync(() =>
+    act(() =>
       root.render(
         pickerElement(imported, false, {
           press: state,
@@ -477,7 +476,7 @@ it("MN-PICKERREFUSED: Another repository picked after a refused connect offers i
     const other = [...host.querySelectorAll<HTMLElement>("[role=radio]")].find(
       (each) => each.getAttribute("aria-checked") !== "true",
     );
-    flushSync(() => other?.click());
+    act(() => other?.click());
     expect(host.textContent).toContain(`Connect ${base.name}`);
     expect(host.textContent).not.toContain("GitHub refused it.");
   } finally {

@@ -5,7 +5,7 @@
  *
  * Pure: no React, no clock, no store.
  */
-import { placeWords } from "@t3tools/client-runtime/data";
+import { placeStands } from "@t3tools/client-runtime/data";
 import type { ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops";
 
@@ -14,7 +14,7 @@ export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinne
 
 /** A stop's dot, by the state its chip says: on its tag and in the jump box. */
 export function chipDot(chip: ProductionChip): ChipDot {
-  const { state } = placeWords(chip);
+  const { state } = placeStands(chip);
   if (chip.state === "stopped") return "hollow";
   if (chip.state === "down") return "failed";
   if (state.moving) return "spinner";

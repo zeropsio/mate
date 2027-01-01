@@ -1688,7 +1688,6 @@ it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work tit
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(row.stopped ? { stopped: true as const } : {}), → ...{},
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const ask = asks[`${row.need}:${row.key}`]; → const ask = asks[`origin:${row.key}`];
 it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub for the Owner or Admin HQ asks, with the repository, the conversation it stands in and whether that Mate is stopped; breaks: only the member's screen knows the Mate stands, or the row names nothing", () => {
   const { store, read } = account();

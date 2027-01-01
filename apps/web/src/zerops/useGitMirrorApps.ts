@@ -94,7 +94,8 @@ export type GitMirrorInstallAction =
   | { readonly kind: "working" }
   | { readonly kind: "refused"; readonly words: string };
 
-export function useGitMirrorApps(shown = true): {
+/** The organization's GitHub apps as read now, with what may be asked of GitHub about them. */
+export interface GitMirror {
   readonly viewerId: string | null;
   readonly apps: GitMirrorApps | null;
   readonly again: () => void;
@@ -112,7 +113,9 @@ export function useGitMirrorApps(shown = true): {
    */
   readonly make: (owner: string | null, name: string, returnTo?: string) => Promise<boolean>;
   readonly installing: GitMirrorInstallAction;
-} {
+}
+
+export function useGitMirrorApps(shown = true): GitMirror {
   const { read, again, install, manifest } = useGithubApp(shown);
   const session = useZeropsSessionOptional();
   const { connectGithub } = viewerOffers(session);

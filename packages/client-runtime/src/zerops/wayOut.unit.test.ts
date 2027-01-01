@@ -631,7 +631,6 @@ it("ZV-WAY-OLD-JOB: An old offer cannot retry a replacement job, a commit the St
 });
 
 // witness: packages/client-runtime/src/zerops/flow/wayOut.ts | press.look === "primary" ? { ...press, look: "secondary" } : press → press
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | if (press.act === "ask-to-fix") return []; → if (press.act === "open-log") return [];
 it("ZV-WAY-OUT-DOWN: A place that is down asks the person's own Mate first and keeps the failed deploy's one Run again or its key's renewal beside it, quieter; without a Mate the failure's own press leads; breaks: a place down beside a failed deploy hides Run again, or shows two loud presses", () => {
   const out = (input: Partial<Input>, fixer: boolean) =>
     placeWayOut(failedDeployWayOut({ ...CODE, log: false, fixer, ...input }), {

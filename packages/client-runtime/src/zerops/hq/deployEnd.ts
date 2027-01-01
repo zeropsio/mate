@@ -57,7 +57,7 @@ export function deployMay(job: Verdict): readonly string[] | undefined {
     : [];
 }
 
-export function deployRowTone(job: HqJob): GroupRowTone {
+export function deployEndTone(job: HqJob): GroupRowTone {
   if (!job.says) return DEPLOY_STAND_TONE[deployStand(job)];
   if (job.says.moving) return "pending";
   if (job.says.tone === "danger") return "bad";

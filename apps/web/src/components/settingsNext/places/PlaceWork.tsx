@@ -14,7 +14,7 @@ import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTabl
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
-import { hqNavigation, placeWords } from "@t3tools/client-runtime/data";
+import { hqNavigation, placeStands } from "@t3tools/client-runtime/data";
 import {
   type FlowPullRequest,
   flowStandingLine,
@@ -482,7 +482,7 @@ function usePlaceWork({
       state: "unverified",
     } as const);
   const verdict = stopVerdict({
-    place: placeWords(chip, environmentTitle(stop.tier, stop.name)),
+    place: placeStands(chip, environmentTitle(stop.tier, stop.name)),
     tier: stop.tier,
     view,
     failed: failedDeploys.map((entry) => ({ ...entry, mayRunAgain })),

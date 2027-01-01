@@ -233,7 +233,7 @@ export function stageSource(stage: HqStage | undefined) {
       };
 }
 
-export function placeWords(
+export function placeStands(
   chip: ProductionChip,
   name = chip.label === "prod" ? "Production" : "Stage",
 ) {
@@ -351,7 +351,7 @@ export function chipWords(chip: ProductionChip & { readonly name?: string }): st
   if (chip.stages !== undefined)
     return `Stages: ${chip.stages.map((stage) => chipWords(stage)).join(", ")}`;
   const { name } = chip;
-  const { line, second } = placeWords(chip, name);
+  const { line, second } = placeStands(chip, name);
   return second === undefined || chip.state === "lacking" ? line : `${line}. ${second}`;
 }
 

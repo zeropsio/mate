@@ -117,7 +117,6 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | ...(item.stopped ? { stopped: true as const } : {}), → ...{},
-// witness: apps/web/src/zerops/waitingKinds.ts | act: (item) => (item.mate.held === undefined ? answerAct(item) : GO), → act: (item) => answerAct(item),
 it("CDS-REPOASK: A question about a repository's GitHub names the repository to the Owner or Admin who may answer it, and its press goes to the conversation that asks; the Mate's own person, who may not, reads whom it waits for; a stopped Mate's says that it is stopped and opens it, where it starts; breaks: the member is asked to answer what Mate refuses from them, or Answer opens a Mate that cannot take one", () => {
   const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
   const named = {
@@ -558,7 +557,6 @@ it("CDS-READASK: Each read ask opens its own row on its application's Access tab
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | connection: item.connection, → connection: undefined,
-// witness: apps/web/src/zerops/waitingKinds.ts | word: resumableInstallation(item) === undefined ? NEED_WORDS.open : NEED_WORDS.resume, → word: NEED_WORDS.open,
 it("CDS-OVERLAP: Installation acceptance keeps the decimal id and the repair count beside old Work and installation rows", () => {
   const connection = { appId: "a", repo: "code", count: 10, word: "not_accepted" };
   const sourceKey = "9007199254740993";

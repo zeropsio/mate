@@ -16,7 +16,7 @@ import { formatElapsed } from "~/components/ui/progress.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { keyGapOnLine, type PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
+import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
 import { placeLineView } from "./PlaceLine.logic";
 import { RunMeter } from "./RunMeter";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";

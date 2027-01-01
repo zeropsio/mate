@@ -14,7 +14,6 @@
 import {
   NOT_READ_VAULT,
   type VaultAskActivityPayload,
-  type VaultRestarts,
   type VaultScopeRef,
   type VaultView,
   projectOperator,
@@ -193,7 +192,7 @@ export function VaultAskHome({
   const { ask, running, deploying } = useMemo((): {
     readonly ask: VaultAskModel;
     readonly running: ReadonlyArray<string>;
-    readonly deploying: VaultRestarts["deploying"];
+    readonly deploying: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
   } => {
     const { restart: _named, ...rest } = askedFor;
     const ref = askScopeRef(view, askedFor);

@@ -35,13 +35,13 @@ export type RepositoryUpkeepEntry =
 /** Whether the changes open on the repository wait for its link to the host: nothing can be pushed there. */
 export const holdsChanges = (
   fix: RepoState["fix"] | undefined,
-  entry: Pick<RepoListEntry, "name" | "remote" | "connection">,
+  entry: Parameters<typeof remoteStop>[0],
 ) => fix === "reconnect" || fix === "replace-token" || remoteStop(entry) !== undefined;
 
 /** The ordered upkeep offered for the facts and operations HQ gives this person. */
 export function repositoryUpkeep(input: {
-  readonly remote: RepoListEntry["remote"];
-  readonly follows: RepoListEntry["follows"];
+  readonly remote: ShownRepo["remote"];
+  readonly follows: ShownRepo["follows"];
   readonly canDelete: RepoListEntry["canDelete"];
   readonly destination: RepoState["destination"];
   readonly offers?: RepoState["offers"];

@@ -1,5 +1,5 @@
 /** The activity of the Mates shown in one organization. */
-import { heldAskOf } from "../viewer/needsYou.ts";
+import { heldAskOf } from "./heldAsk.ts";
 import type { HqWait } from "@t3tools/shared/hqStream";
 import type { MateConversationInput } from "./mateStands.ts";
 import type {

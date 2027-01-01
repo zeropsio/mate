@@ -47,7 +47,9 @@ const PURE_SHARED_MODULES: ReadonlySet<string> = new Set([
   "@t3tools/shared/listWords",
   "@t3tools/shared/mateFaces",
   "@t3tools/shared/messagePreview",
+  "@t3tools/shared/recipeRepo",
   "@t3tools/shared/semver",
+  "@t3tools/shared/timeWords",
 ]);
 
 const NETWORK_AND_STORAGE_USES: ReadonlyArray<ForbiddenUse> = [

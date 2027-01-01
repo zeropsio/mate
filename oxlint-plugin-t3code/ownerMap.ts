@@ -1399,7 +1399,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds", "WORK_CARD_WORDS"],
+    answer: [
+      "workStep",
+      "repairAsk",
+      "WORK_CELLS",
+      "workBuildFailed",
+      "withWorkBuilds",
+      "WORK_CARD_WORDS",
+    ],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -1446,12 +1453,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${PROJECTIONS}/place/placeLine.ts`, `${WEB}/zerops/applicationFlow.ts`],
     answer: [
       "chipWords",
-      "placeWords",
+      "placeStands",
       "PlaceLineRead",
       "PlaceLineFacts",
       "ProductionChip",
       "ChipLabel",
-      "ChipState",
       "StopServing",
       "ReleasesAnswer",
       "applicationPlaceFacts",
@@ -3197,6 +3203,45 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`wordsEdit` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the words a person changed, with HQ's mark of those they opened",
   },
   {
+    // What a repository's connection to GitHub stands at, why it stopped and what may be pressed:
+    // every surface says it from here, never from the connection HQ records.
+    concept: "how a repository and its connection stand",
+    owner: [`${RUNTIME}/repoState.ts`, `${RUNTIME}/repoConnection.ts`],
+    answer: [
+      "repoState",
+      "RepoState",
+      "repoAnswer",
+      "remoteStop",
+      "connectionOffers",
+      "connectionState",
+      "sameRepoConnection",
+      "RepoAtHost",
+    ],
+    derive: [],
+    read: "`repoState` or `repoAnswer` from `@t3tools/client-runtime/zerops/repoState`",
+  },
+  {
+    concept: "what frees a change GitHub holds",
+    owner: [`${RUNTIME}/standingTable.ts`],
+    answer: ["GithubFreeMove", "githubFreeMove", "WAIT_FOR_GITHUB"],
+    derive: [],
+    read: "`githubFreeMove` from `@t3tools/client-runtime/zerops/standingTable`",
+  },
+  {
+    concept: "a place's failed deploys and their Run again",
+    owner: [`${RUNTIME}/flow/stopDetail.ts`],
+    answer: ["StopFailedDeploy", "stopFailedDeploys", "stopRunAgain"],
+    derive: [],
+    read: "`stopFailedDeploys` and `stopRunAgain` from `@t3tools/client-runtime/zerops/flow/stopDetail`",
+  },
+  {
+    concept: "connecting a Git repository from its form",
+    owner: [`${WEB}/zerops/setUpEnvironment.ts`],
+    answer: ["gitEnvironmentSetup", "GitEnvironmentSetup"],
+    derive: [],
+    read: "`gitEnvironmentSetup` from `zerops/setUpEnvironment.ts`",
+  },
+  {
     concept: "the repository a press names",
     owner: [`${RUNTIME}/repoState.ts`],
     answer: ["ShownRepo"],
@@ -3881,7 +3926,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "signInAsked",
       // What waits in the organization itself, and its GitHub account accepted from its row.
       "isOrgWait",
-      "useInstallationAccept",
+      "useInstallationAction",
       // A proposed schedule's days, said the same in Settings.
       "scheduleDays",
       "waitingCountWords",

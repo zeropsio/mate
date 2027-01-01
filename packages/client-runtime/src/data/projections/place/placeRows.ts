@@ -40,7 +40,12 @@ import { platformCapabilities } from "../platformCapabilities.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { orgReadAccessRequests, type ReadAccessRead } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
-import { applicationPlaceRead, placeWords, stageSource, type ProductionChip } from "./placeLine.ts";
+import {
+  applicationPlaceRead,
+  placeStands,
+  stageSource,
+  type ProductionChip,
+} from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
 import { projectBeingDeleted } from "../project/stagesBeingRemoved.ts";
 
@@ -312,7 +317,7 @@ function placeRow(
   all: PlaceRowsFacts,
 ): PlaceRowRead {
   const chip = facts.chip;
-  const words = chip && placeWords(chip, environmentTitle(kind, facts.name));
+  const words = chip && placeStands(chip, environmentTitle(kind, facts.name));
   if (chip?.state === "hidden")
     return {
       // An ask to read it names its project, as a hidden place's own id does.
@@ -567,7 +572,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
           ? [
               {
                 ...emptyRow("production", "production"),
-                state: facts.production.chip && placeWords(facts.production.chip).state,
+                state: facts.production.chip && placeStands(facts.production.chip).state,
               },
             ]
           : facts.production.kind === "outside"
