@@ -20,6 +20,7 @@ import { runningScope } from "./families/process.ts";
 import {
   projectServicesDemand,
   projectServicesScope,
+  projectsServicesDemand,
   serviceDemand,
   serviceScope,
 } from "./families/service.ts";
@@ -214,6 +215,18 @@ it("ST-COMPUTERS-NAMED: Of 150 Mates the 19 whose link is down have their contai
   const running = held(account(Object.fromEntries(Object.keys(links).map((id) => [id, "live"]))));
   expect(running.asked).toEqual([]);
   running.release();
+});
+
+// witness: packages/client-runtime/src/data/mateComputers.ts | unconnected.length > 1 ? projectsServicesDemand(unconnected) : null → null
+it("ST-COMPUTERS-TOGETHER: Mates that never connected are asked for in one listing of them all, one alone by its project's own; breaks: an opening asks Zerops for a list and its changes once per such Mate", () => {
+  const served = { state: "never" } as Served;
+  const many = held(account({ b: undefined, a: undefined, c: undefined }, { served }));
+  expect(many.asked[0]).toEqual(projectsServicesDemand(["a", "b", "c"]));
+  many.release();
+  expect(many.now()).toEqual([]);
+  const one = held(account({ m: undefined }, { served }));
+  expect(one.asked).toEqual([projectServicesDemand("m")]);
+  one.release();
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | return listed ? null : serviceDemand(mate.serviceId); → return serviceDemand(mate.serviceId);

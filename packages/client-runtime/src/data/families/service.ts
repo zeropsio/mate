@@ -202,6 +202,12 @@ export const projectServicesDemand = (projectId: string) =>
  * owner is the projects' ids, sorted and joined with `,`.
  */
 export const PROJECTS_SERVICES = "projects-services";
+export const projectsServicesDemand = (projectIds: ReadonlyArray<string>) =>
+  ({
+    family: "service",
+    listing: PROJECTS_SERVICES,
+    ownerId: projectIds.toSorted().join(","),
+  }) as const;
 /**
  * The organization's services the platform marks failed (`SERVICE_DOWN_WORDS`), wherever they are:
  * what says a place nobody looks at may be down. Its owner is the organization.

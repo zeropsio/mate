@@ -3,10 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { Known } from "../knowledge/known.ts";
 import type { CandidateRow } from "../projections/candidates.ts";
-import { candidatePresence, listTargets, type RememberedTarget } from "./targets.ts";
-import { deriveZeropsCandidates } from "../candidates.ts";
-import type { ZeropsProject } from "../api/project.ts";
-import type { ZeropsService } from "../api/service.ts";
+import { listTargets, type RememberedTarget } from "./targets.ts";
 
 const ORIGIN = "https://zcp-1-abc.prg1.zerops.app";
 const KEY = "project-1:service-1";

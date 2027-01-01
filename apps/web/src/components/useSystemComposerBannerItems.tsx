@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { mateHealthAtom } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
+import { ContainerPress } from "./zerops/ContainerPress";
 import { useMateRecoveryAction } from "./zerops/useMateRecoveryAction";
 import { useReviveFailedMate } from "../zerops/mateRestart";
 import { useTryMateAgain } from "../zerops/accountEnvironments";
@@ -65,18 +66,25 @@ export function useSystemComposerBannerItems({
     if (!reviveFailedMate(routeServiceId)) tryMateAgain(environmentId);
   }, [environmentId, reviveFailedMate, routeServiceId, tryMateAgain]);
   // The same words and press, for the one line the Design tab says them on.
-  const mateAway = useMemo(
-    () =>
-      recoveryMate.kind !== "mate"
-        ? null
-        : mateAwayLine({
-            voice: mateLinkVoice,
-            presses: mateRecoveryAction.presses,
-            busy: mateRecoveryAction.busy,
-            onRetry: retry,
-          }),
-    [mateLinkVoice, mateRecoveryAction.presses, mateRecoveryAction.busy, recoveryMate.kind, retry],
-  );
+  const mateAway = useMemo(() => {
+    if (recoveryMate.kind !== "mate") return null;
+    const line = mateAwayLine({
+      voice: mateLinkVoice,
+      presses: mateRecoveryAction.presses,
+      busy: mateRecoveryAction.busy,
+      onRetry: retry,
+    });
+    // A press held now says why beside it, which the line's own button has no place for.
+    return line?.press?.held === undefined
+      ? line
+      : { ...line, press: null, control: <ContainerPress {...line.press} /> };
+  }, [
+    mateLinkVoice,
+    mateRecoveryAction.presses,
+    mateRecoveryAction.busy,
+    recoveryMate.kind,
+    retry,
+  ]);
   const systemComposerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const items: ComposerBannerStackItem[] = [];
     const unavailableConnection = activeEnvironmentUnavailableState?.connection ?? null;

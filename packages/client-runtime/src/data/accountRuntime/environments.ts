@@ -104,7 +104,6 @@ import type { PlatformSignal } from "../../zerops/knowledge/signals.ts";
 import {
   finishedEnableAt,
   heldCandidates,
-  presentCandidates,
   type CandidateRow,
 } from "../../zerops/projections/candidates.ts";
 import { addressWatchedProjects } from "../../zerops/account/addressWatch.ts";

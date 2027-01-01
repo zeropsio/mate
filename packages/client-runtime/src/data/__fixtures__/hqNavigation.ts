@@ -15,7 +15,6 @@ import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDe
 import { hqBellFamily } from "../families/hqBell.ts";
 import { hqVoiceFamily } from "../families/hqVoice.ts";
 import { hqMediaKeysFamily } from "../families/hqMediaKeys.ts";
-import { hqMateComputersScope } from "../families/hqMateComputers.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import {
   hqMateDetailFamily,

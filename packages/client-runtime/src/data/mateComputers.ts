@@ -14,10 +14,12 @@ import { platformWord, processEnded, type ProcessStatus } from "../zerops/platfo
 import type { DetailDemand } from "./demand.ts";
 import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
+import { PROJECT_SERVICES, projectsServicesDemand } from "./families/service.ts";
 import { navigationLive } from "./projections/mateAttention.ts";
 import {
   computerGone,
   computerRead,
+  neverLinked,
   ownReadNeeded,
   placedMate,
 } from "./projections/mate/mateContainers.ts";
@@ -28,6 +30,8 @@ const ENDED_BEFORE_MS = 120_000;
 
 interface ComputersView {
   readonly hqSpeaks: boolean;
+  /** One listing of every Mate that never connected: beside it none of their own asks anything. */
+  readonly together: DetailDemand | null;
   readonly mates: ReadonlyArray<{
     readonly projectId: string;
     /** HQ names a computer Zerops no longer has. */
@@ -54,9 +58,19 @@ const touchesComputer = (
   process.serviceStackIds.includes(serviceId);
 
 function computersView(read: ProjectionReads, orgId: string): ComputersView {
+  const placed = read.members(placementsScope(orgId)).ids;
+  // A container found gone joins no set: each such answer comes alone and would ask the whole set again.
+  const unconnected = placed.filter((projectId) => {
+    const key = { orgId, projectId };
+    return (
+      ownReadNeeded(read, key)?.listing === PROJECT_SERVICES &&
+      (placedMate(read, key)?.serviceId === undefined || neverLinked(read, key))
+    );
+  });
   return {
     hqSpeaks: read.derived(navigationLive, orgId),
-    mates: read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
+    together: unconnected.length > 1 ? projectsServicesDemand(unconnected) : null,
+    mates: placed.flatMap((projectId) => {
       const key = { orgId, projectId };
       const mate = placedMate(read, key);
       if (mate === undefined) return [];
@@ -113,6 +127,15 @@ export function holdMateComputers(options: {
     return changed;
   };
 
+  let together: { readonly ownerId: string | undefined; readonly stop: () => void } | null = null;
+  const readTogether = (demand: DetailDemand | null) => {
+    if (together?.ownerId === demand?.ownerId) return;
+    const before = together;
+    together =
+      demand === null ? null : { ownerId: demand.ownerId, stop: options.demandDetail(demand) };
+    before?.stop();
+  };
+
   let hqLooks: (() => void) | null = null;
   const lookAtGone = (gone: boolean) => {
     if (gone && hqLooks === null) hqLooks = options.demandDetail(mateComputersDemand(orgId));
@@ -126,6 +149,7 @@ export function holdMateComputers(options: {
   const lookAt = (view: ComputersView) => {
     if (view.hqSpeaks) moved.clear();
     lookAtGone(view.mates.some(({ gone }) => gone));
+    readTogether(view.together);
     for (const mate of view.mates) {
       const changed = processMoved(mate);
       if (changed && !view.hqSpeaks) moved.add(mate.projectId);
@@ -173,6 +197,7 @@ export function holdMateComputers(options: {
     stopListening();
     for (const { stop } of held.values()) stop();
     held.clear();
+    readTogether(null);
     hqLooks?.();
   };
 }

@@ -34,12 +34,7 @@ import type {
   AppAddress,
   PlaceVersionLine,
 } from "@t3tools/client-runtime/data/projections/place";
-import type {
-  MateRowAskLine,
-  MateRowReply,
-  MateRowSecond,
-  MateRowView,
-} from "../SidebarMateRow.logic";
+import type { MateRowAskLine, MateRowReply, MateRowSecond } from "../SidebarMateRow.logic";
 import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops/movedAway";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";

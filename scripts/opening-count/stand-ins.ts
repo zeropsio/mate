@@ -80,7 +80,8 @@ function computersOf(
 
 /**
  * The scope with each Mate's address, which HQ names since this recording was made: a Mate that has
- * linked once has the address of its project. A recording that holds an address keeps it.
+ * linked once has the address of its project. A recording that holds an address keeps it. One of the
+ * recorded test Mates stood with a word for its container's id; HQ names none of it today.
  */
 function withOrigins(
   { scope, frames }: Recording["scopes"][number],
@@ -99,10 +100,18 @@ function withOrigins(
     key.startsWith("mate:") && value["presence"] !== undefined
       ? { key, value: { ...originOf(key.slice("mate:".length)), ...value } }
       : { key, value };
+  const contained = ({ key, value }: { readonly key: string; readonly value: Json }) => {
+    const mate = value["mate"] as Json | null | undefined;
+    return typeof mate?.["serviceId"] === "string" && !mate["serviceId"].startsWith("Openings")
+      ? { key, value: { ...value, mate: { ...mate, serviceId: null } } }
+      : { key, value };
+  };
   return {
     scope,
     frames: frames.map((frame) =>
-      Array.isArray(frame["values"]) ? { ...frame, values: frame["values"].map(addressed) } : frame,
+      Array.isArray(frame["values"])
+        ? { ...frame, values: frame["values"].map(addressed).map(contained) }
+        : frame,
     ),
   };
 }

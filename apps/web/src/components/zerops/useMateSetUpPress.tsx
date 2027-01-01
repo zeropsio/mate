@@ -1,6 +1,6 @@
 import { createElement, useState } from "react";
 import { projectNameInApp } from "@t3tools/client-runtime/zerops";
-import { type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { Failure } from "../ui/failure";
 import { useMateEnable } from "./useMateEnable";
 import { setUpMateEffect } from "./ZeropsProjectRow.logic";

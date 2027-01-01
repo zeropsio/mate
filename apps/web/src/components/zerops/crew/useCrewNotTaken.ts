@@ -2,7 +2,7 @@ import { crewNotTakenLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewTakeRefused, ScopedThreadRef } from "@t3tools/contracts";
 
 import { usePanelDraws } from "~/components/chat/conversationWatch";
-import { openCrewView } from "./crewTab";
+import { openCrewView } from "~/zerops/crew/crewTab";
 
 export interface CrewNotTaken {
   readonly refused: CrewTakeRefused;

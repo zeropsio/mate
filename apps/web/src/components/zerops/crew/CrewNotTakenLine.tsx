@@ -1,6 +1,6 @@
 import { InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
-import { type CrewNotTaken, useCrewNotTaken } from "~/zerops/crew/useCrewNotTaken";
+import { type CrewNotTaken, useCrewNotTaken } from "./useCrewNotTaken";
 
 /**
  * A task's card where the crew its Take named did not take it: one quiet line under where the task

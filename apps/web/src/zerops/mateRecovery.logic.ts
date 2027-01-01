@@ -1,8 +1,6 @@
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 
-import { createElement, type ReactNode } from "react";
-
-import { ContainerPress } from "~/components/zerops/ContainerPress";
+import type { ReactNode } from "react";
 
 import type { WebMateVoice } from "./mateNoticeVoice";
 
@@ -45,6 +43,8 @@ export interface MateAwayLine {
     readonly label: string;
     readonly onPress: () => void;
     readonly busy?: boolean;
+    /** Why it cannot be pressed now (`MatePresses.held`). */
+    readonly held?: string;
   } | null;
   /** In place of `press`: the stage's own line of presses (`MateLinkLine`), where it says them. */
   readonly control?: ReactNode;
@@ -65,12 +65,7 @@ export function mateAwayLine(input: {
   if (container !== null && press !== undefined && held !== undefined)
     return {
       words,
-      press: null,
-      control: createElement(ContainerPress, {
-        label: mateRecoveryActionLabel(container),
-        held,
-        onPress: press,
-      }),
+      press: { label: mateRecoveryActionLabel(container), onPress: press, held },
     };
   if (container !== null && press !== undefined)
     return {

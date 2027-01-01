@@ -1,56 +1,56 @@
 {
   "overview ×1": {
-    "hq": 4,
-    "zerops": 21,
+    "hq": 3,
+    "zerops": 25,
     "mate": 0,
     "files": 18,
     "elements": 1210,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "overview ×10": {
-    "hq": 3,
-    "zerops": 17,
+    "hq": 2,
+    "zerops": 39,
     "mate": 0,
     "files": 18,
     "elements": 2528,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "project ×1": {
-    "hq": 13,
-    "zerops": 22,
+    "hq": 11,
+    "zerops": 26,
     "mate": 8,
     "files": 139,
     "elements": 1230,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "project ×10": {
-    "hq": 13,
-    "zerops": 19,
+    "hq": 11,
+    "zerops": 41,
     "mate": 8,
     "files": 139,
     "elements": 2290,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "conversation ×1": {
-    "hq": 11,
-    "zerops": 34,
-    "mate": 14,
+    "hq": 10,
+    "zerops": 38,
+    "mate": 13,
     "files": 174,
     "elements": 1735,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "conversation ×10": {
-    "hq": 11,
-    "zerops": 31,
-    "mate": 14,
+    "hq": 10,
+    "zerops": 53,
+    "mate": 13,
     "files": 174,
     "elements": 2631,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "press on a Mate ×1": {
     "hq": 7,
     "zerops": 11,
-    "mate": 14,
+    "mate": 13,
     "files": 160,
     "elements": 1432,
     "decision": "d_ab65ae937102069fd9e086856bcb758e"
@@ -58,73 +58,73 @@
   "press on a Mate ×10": {
     "hq": 7,
     "zerops": 11,
-    "mate": 14,
+    "mate": 13,
     "files": 160,
     "elements": 2599,
     "decision": "d_ab65ae937102069fd9e086856bcb758e"
   },
   "change of organisation ×1": {
-    "hq": 4,
-    "zerops": 21,
+    "hq": 3,
+    "zerops": 25,
     "mate": 0,
     "files": 6,
     "elements": 1213,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "change of organisation ×10": {
-    "hq": 3,
-    "zerops": 17,
+    "hq": 2,
+    "zerops": 39,
     "mate": 0,
     "files": 6,
     "elements": 2530,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "git ×1": {
-    "hq": 7,
-    "zerops": 24,
+    "hq": 6,
+    "zerops": 28,
     "mate": 0,
     "files": 117,
     "elements": 1862,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "git ×10": {
-    "hq": 5,
-    "zerops": 21,
+    "hq": 4,
+    "zerops": 43,
     "mate": 0,
     "files": 117,
     "elements": 9080,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "settings ×1": {
-    "hq": 3,
-    "zerops": 20,
+    "hq": 2,
+    "zerops": 24,
     "mate": 0,
     "files": 119,
     "elements": 1133,
-    "decision": "d_da5524a2141542bb82ada844e6960692"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "settings ×10": {
-    "hq": 3,
-    "zerops": 17,
+    "hq": 2,
+    "zerops": 39,
     "mate": 0,
     "files": 119,
     "elements": 2193,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "overview on a phone ×1": {
-    "hq": 3,
-    "zerops": 15,
+    "hq": 2,
+    "zerops": 19,
     "mate": 0,
     "files": 16,
-    "elements": 385,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "elements": 323,
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   },
   "overview on a phone ×10": {
-    "hq": 3,
-    "zerops": 15,
+    "hq": 2,
+    "zerops": 37,
     "mate": 0,
     "files": 16,
-    "elements": 621,
-    "decision": "d_ab65ae937102069fd9e086856bcb758e"
+    "elements": 422,
+    "decision": "d_b7eaf351a8d925282992176ef233c1e5"
   }
 }

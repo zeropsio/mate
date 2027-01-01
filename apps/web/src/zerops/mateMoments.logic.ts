@@ -4,7 +4,7 @@
  * face plays it when it becomes true while the face is on screen (`mateFaceMoment.logic.ts`).
  */
 import { loaderSwitching } from "@t3tools/client-runtime/data";
-import { type Reachability } from "@t3tools/client-runtime/zerops/environments";
+import type { Reachability } from "@t3tools/client-runtime/zerops/environments";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 

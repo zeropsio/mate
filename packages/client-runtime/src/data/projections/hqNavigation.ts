@@ -12,7 +12,7 @@ import { mateDetailOwner, mateInventoryRead, mateRunsRead } from "../families/hq
 import { mayWithin, projectPress } from "../../zerops/hq/projectPress.ts";
 import { currentScope, organizationMay } from "./projectPress.ts";
 import { hqStructuresScope, hqAppDeploysScope } from "../families/hqNavigation.ts";
-import { type HqOffers } from "@t3tools/shared/hqOffers";
+import type { HqOffers } from "@t3tools/shared/hqOffers";
 import type { HqMateWork, HqNavigationEnvironment, HqProjectMay } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,

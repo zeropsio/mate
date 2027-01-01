@@ -2135,7 +2135,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "why the crew a task's Take named did not take it, as its card says it",
-    owner: [`${WEB}/zerops/crew/useCrewNotTaken.ts`],
+    owner: [`${WEB}/components/zerops/crew/useCrewNotTaken.ts`],
     answer: ["CrewNotTaken", "useCrewNotTaken"],
     derive: [],
   },

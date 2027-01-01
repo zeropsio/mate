@@ -10,7 +10,6 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { mateCardsOf, type MateCardRead } from "@t3tools/client-runtime/data/mateCard";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/data/mateState";
 import { mateStateChip, mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
-import { ThreadId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
