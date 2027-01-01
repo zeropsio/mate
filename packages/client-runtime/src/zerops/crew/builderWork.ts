@@ -211,6 +211,9 @@ function handedAt(state: CrewTask["state"]): PieceProcess["at"] {
       return "queued";
     case "parked":
       return "stopped";
+    case "merging":
+    case "checking":
+      return "checks";
     case "review":
     case "ready":
     case "waiting-on-you":
@@ -245,7 +248,10 @@ export function handedPieceMoment(
   const { stage, asks } = crewPieceRead(task);
   const handed = handedAt(stage);
   const stopped = input.stopped;
-  const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
+  const at =
+    stopped && (handed === "building" || handed === "queued" || handed === "checks")
+      ? "stopped"
+      : handed;
   // Its builder asked and waits for the answer, or its next turn waits for the Mate's update: it
   // builds nothing meanwhile.
   const moment = at !== "building" ? at : asks ? "waits" : input.heldForUpdate ? "held" : at;
@@ -256,7 +262,8 @@ export function handedPieceMoment(
 /**
  * A handed piece as its card's process: its builder's Build, then the owner's Review, whose Accept
  * adds it to the task's work. Build has taken from its attempt's start until now while it builds,
- * and until it landed once in; nothing where its start is not recorded.
+ * until its check began while that runs, and until it landed once in; nothing where a moment is not
+ * recorded.
  */
 export function handedPieceProcess(input: {
   readonly task: CrewTask;
@@ -291,7 +298,9 @@ export function handedPieceProcess(input: {
       ? input.nowMs
       : moment === "done" && task.landedAt !== null
         ? Date.parse(task.landedAt)
-        : Number.NaN;
+        : moment === "checks" && task.check?.startedAt !== undefined
+          ? Date.parse(task.check.startedAt)
+          : Number.NaN;
   const tookMs = until - started;
   const review =
     crew === null || moment !== "review" ? null : crewPieceReview(task, crew, input.mate, reading);

@@ -158,6 +158,8 @@ export const CrewCheck = Schema.Struct({
   state: CrewCheckState,
   /** A failed run's last line of output, which the person is told; empty for any other. */
   output: Schema.String,
+  /** When the check of a piece under way began; absent for any other, and from an older server. */
+  startedAt: Schema.optionalKey(IsoDateTime),
 });
 export type CrewCheck = typeof CrewCheck.Type;
 

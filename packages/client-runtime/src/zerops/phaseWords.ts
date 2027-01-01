@@ -477,8 +477,9 @@ export const PROCESS_STEP_WORDS = {
   you: "You",
   /** A person whose name the reader's directory no longer knows (they left the org). */
   someone: "Someone",
-  /** The person's step on a crew piece, in its own sheet. */
+  /** The person's step on a crew piece, in its own sheet; or its crewmates'. */
   review: "Review",
+  reviewed: "Reviewed",
   accepted: "Accepted",
   /** The GitHub pull request a change is mirrored to, as the glossary names it ("PR #n"). */
   pullRequest: "PR",

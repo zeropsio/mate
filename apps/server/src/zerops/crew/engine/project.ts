@@ -255,7 +255,14 @@ const toTask = (
         : null,
     // Only a review's report is read, as its reviewer's notes on the piece it reviews.
     report: task.reviews === undefined ? null : (task.report?.summary ?? null),
-    check: task.check === null ? null : checkShown(task.check),
+    check:
+      task.check === null
+        ? null
+        : {
+            ...checkShown(task.check),
+            // It came to its check with its last move.
+            ...(task.state === "checking" ? { startedAt: iso(task.updatedAt) } : {}),
+          },
     review: reviewShown(task),
     version: task.version?.number ?? 0,
     accept,

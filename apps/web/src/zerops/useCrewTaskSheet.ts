@@ -13,12 +13,17 @@ import {
   crewPieceRead,
   crewRunWorkOf,
 } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
-import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewPieceStory, crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewPieceReview,
+  type CrewReviewSnapshot,
+} from "@t3tools/client-runtime/zerops/crew/crewReview";
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import { crewPieceFiles } from "@t3tools/client-runtime/zerops/crew/crewPieceDiff";
 import type { GitCommitFile } from "@t3tools/shared/hqGitBrowse/commit";
 import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { PieceProcess, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   recordedPersonId,
   type CrewCommand,
@@ -73,6 +78,10 @@ export interface CrewTaskSheet {
   readonly reader: ProcessReader;
   /** How long its builder took to build it. */
   readonly builtMs: number | undefined;
+  /** The crewmates who judge it, or will once it is checked; `null` where that is its reader. */
+  readonly judges: NonNullable<PieceProcess["reviewer"]> | null;
+  /** Its crew adds it by itself once its lead accepts it: nobody's Accept is waited for. */
+  readonly addsItself: boolean;
   /** What happened to it, oldest first. */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   readonly acceptWaits: ReturnType<typeof crewAcceptWaits>;
@@ -90,6 +99,46 @@ export interface CrewTaskSheet {
   readonly showFailed: string | null;
   /** A review piece's piece (`task.reviews`), by its name and id; `null` for any other piece. */
   readonly reviews: { readonly taskId: string; readonly name: string } | null;
+}
+
+/**
+ * Which crewmates judge a piece: whoever is at it or next to it now (`crewPieceReview`), else the
+ * readers its plan gave it, else the lead of a run that adds its pieces by itself. `null` where its
+ * person alone does.
+ */
+function judgesOf(
+  task: CrewTask,
+  snapshot: CrewReviewSnapshot,
+  mateName: string,
+): CrewTaskSheet["judges"] {
+  const { crewmates, board, run } = snapshot;
+  const face = (handle: string, names: ReadonlyArray<string>, now: boolean, words: string) => {
+    const mate = crewmates.find((each) => each.handle === handle);
+    return mate === undefined
+      ? null
+      : { id: mate.handle, name: listWords(names), tint: mate.tint, now, words };
+  };
+  const review = crewPieceReview(task, snapshot, mateName, crewRunRead(snapshot));
+  if (review !== null) return face(review.handle, review.names, review.now, review.words);
+  const readers = crewmates.filter((mate) =>
+    board.tasks.some(
+      (each) =>
+        each.reviews === task.id && each.owner === mate.handle && !crewPieceRead(each).discarded,
+    ),
+  );
+  const next =
+    readers.length > 0 || run?.options.landing !== "lead"
+      ? readers
+      : crewmates.filter((mate) => mate.kind === "lead");
+  const [first] = next;
+  return first === undefined
+    ? null
+    : face(
+        first.handle,
+        next.map((mate) => mate.displayName),
+        false,
+        "",
+      );
 }
 
 /** The piece's sheet, or `null` while its crew is still being read. */
@@ -168,7 +217,13 @@ export function useCrewTaskSheet(
       };
     })(),
     conflicts: paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : [],
-    builtMs: story.builtMs,
+    builtMs:
+      story.builtMs ??
+      (task.check?.startedAt === undefined || task.startedAt === undefined
+        ? undefined
+        : Math.max(0, Date.parse(task.check.startedAt) - Date.parse(task.startedAt))),
+    judges: judgesOf(task, snapshot, mateName),
+    addsItself: snapshot.run?.options.landing === "lead",
     builderThread: owner?.crewmate.currentThreadId ?? null,
     face,
     history: story.history,
@@ -260,9 +315,12 @@ export function crewTaskSheetVerdict({
   pressedAt,
   lock,
   acceptWaits,
+  judges = null,
   reviewsName = null,
 }: {
   readonly task: CrewTask;
+  /** The crewmates who judge it (`CrewTaskSheet.judges`). */
+  readonly judges?: CrewTaskSheet["judges"];
   readonly ownerName: string;
   readonly mateName: string;
   readonly conflicts: ReadonlyArray<string>;
@@ -318,6 +376,8 @@ export function crewTaskSheetVerdict({
     // A piece whose Accept waits still stands at the reader's step: the step says why it waits.
     at: pieceAt(model.verdict.state, {
       offered: primary !== undefined && model.primary?.enabled === true,
+      crewJudges: judges !== null,
+      merging: crewPieceRead(task).stage === "merging" && press.kind === "idle",
     }),
     discard,
     waits: primary === undefined ? null : (acceptWaits?.line ?? null),

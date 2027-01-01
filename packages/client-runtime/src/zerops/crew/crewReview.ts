@@ -25,6 +25,8 @@ interface Judge {
 export interface CrewPieceReview {
   /** Whose face its row shows. */
   readonly handle: string;
+  /** Everyone at the same of it, by name, the one whose face shows first. */
+  readonly names: ReadonlyArray<string>;
   /** Its judge has a turn on it now: only then does the face's ring turn. */
   readonly now: boolean;
   /** Beside the piece's title: "Theo reviews", "Theo waits for Fen", "Waits for Theo". */
@@ -72,6 +74,7 @@ export function crewPieceReview(
     .map((judge) => judge.mate.displayName);
   return {
     handle: first.mate.handle,
+    names,
     now: first.at === "reviews",
     ...wordsOf(first, names, mateName),
   };

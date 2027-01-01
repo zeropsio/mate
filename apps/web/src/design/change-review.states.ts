@@ -60,5 +60,8 @@ export default {
     { id: "crew-passed-untried", label: "Crew piece checked, its work not to be opened now" },
     { id: "crew-sent-back-works", label: "Crew piece sent back, its builder at work on it" },
     { id: "crew-rebuilt", label: "Crew piece built again after its reviewer sent it back" },
+    { id: "crew-checks", label: "Crew piece built, its check runs" },
+    { id: "crew-judges", label: "Crew piece its crewmates judge now" },
+    { id: "crew-goes-in", label: "Crew piece accepted, on its way into the code" },
   ],
 } as const;

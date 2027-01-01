@@ -23,7 +23,11 @@ import {
   handedPieceProcess,
   pieceDraft,
 } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_CHECKING_ITS_WORK,
+  CREW_PROCESS_WORDS,
+  crewTaskName,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { STOPPED_WORD, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   PieceProcess,
@@ -333,7 +337,8 @@ export function HandedPieceCard({
   readonly unseen?: boolean;
 }) {
   const { at, builder, reviewer } = process;
-  const judging = reviewer?.now === true && !unseen;
+  // Who is at it: whoever judges it now, and its builder while its check runs.
+  const working = (reviewer?.now === true || at === "checks") && !unseen;
   const yours = acts && at === "review" && (reviewer === undefined || acceptWaits !== null);
   const fix = at === "stopped" ? (stopped?.fix ?? null) : null;
   if (!yours && fix === null)
@@ -346,9 +351,9 @@ export function HandedPieceCard({
             // Whose it is, as its row on the crew's list leads; the red dot where it broke.
             <span className="relative flex">
               <MateFace
-                ring={judging}
+                ring={working}
                 size={16}
-                state={judging ? "working" : "idle"}
+                state={working ? "working" : "idle"}
                 tint={(reviewer ?? builder).tint}
               />
               {at === "stopped" ? <Dot corner="top-end" size="sm" tone="danger" /> : null}
@@ -489,6 +494,10 @@ function pieceStands({
       return CREW_PROCESS_WORDS.pieceNextTurn;
     case "queued":
       return CREW_PROCESS_WORDS.pieceQueued(builder.name);
+    case "checks":
+      return CREW_CHECKING_ITS_WORK;
+    case "goes-in":
+      return CREW_PROCESS_WORDS.pieceGoesIn(mateName);
     case "stopped":
       return stopped?.words ?? STOPPED_WORD;
     case "done":

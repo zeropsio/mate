@@ -1125,13 +1125,18 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
     });
   }
   if (input.check?.state === "running" || state === "checking") {
-    return blocked({
-      state: "land-check-running",
-      tone: "busy",
-      title: "Checking its work",
-      why: "It can go in once its checks pass",
-      fix: undefined,
-    });
+    // Nothing is wrong: it waits for its check, and no press hurries it.
+    return {
+      verdict: {
+        state: "land-check-running",
+        tone: "busy",
+        title: "Checking its work",
+        why: "It can go in once its checks pass",
+        fix: undefined,
+      },
+      consequence: lands,
+      primary: off,
+    };
   }
   if (state === "waiting-on-you" || input.waitingOn.length > 0) {
     // The button takes it from here once the edits are committed: it merges again first.

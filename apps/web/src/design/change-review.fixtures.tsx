@@ -228,7 +228,13 @@ function Crew({
   untried,
   works,
   refused,
+  crew,
 }: {
+  /** Its crew judges it and adds it by itself. */
+  readonly crew?: Pick<
+    Parameters<typeof CrewTaskReviewView>[0],
+    "judges" | "addsItself" | "builtMs"
+  >;
   /** Why its last Accept was refused. */
   readonly refused?: string;
   /** Its work cannot be tried now: *Try it* beside Accept stands off. */
@@ -242,6 +248,7 @@ function Crew({
 }) {
   return (
     <CrewTaskReviewView
+      {...crew}
       acceptWaits={works ? { disabled: true, line: "Juno is working on it" } : null}
       conflicts={conflicts}
       review={review}
@@ -269,6 +276,13 @@ function Crew({
     />
   );
 }
+
+/** Two readers judge the piece, `now` or once it is checked, and its crew adds it by itself. */
+const CREW_JUDGES = (now: boolean) =>
+  ({
+    addsItself: true,
+    judges: { id: "dora", name: "Dora and Filip", tint: "olive", now, words: "" },
+  }) as const;
 
 export interface ChangeReviewStageProps {
   /** Drawn as the change's own page, a window's height, rather than as the work's sheet. */
@@ -628,6 +642,37 @@ export const changeReviewFixtures = {
     sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} works />,
   },
   "crew-rebuilt": { sheet: <Crew history={REBUILT_HISTORY} /> },
+  "crew-checks": {
+    sheet: (
+      <Crew
+        crew={{ ...CREW_JUDGES(false), builtMs: 71 * 60_000 }}
+        over={{
+          state: "checking",
+          check: {
+            state: "running",
+            output: "",
+            startedAt: new Date(NOW - 130_000).toISOString(),
+          },
+        }}
+      />
+    ),
+  },
+  "crew-judges": {
+    sheet: (
+      <Crew
+        crew={{ ...CREW_JUDGES(true), builtMs: 71 * 60_000 }}
+        over={{ state: "review", check: { state: "passed", output: "" }, accept: null }}
+      />
+    ),
+  },
+  "crew-goes-in": {
+    sheet: (
+      <Crew
+        crew={{ ...CREW_JUDGES(false), builtMs: 71 * 60_000 }}
+        over={{ state: "landing", check: { state: "passed", output: "" }, accept: null }}
+      />
+    ),
+  },
 } satisfies Record<
   (typeof states.states)[number]["id"],
   ChangeReviewStageProps | EvidenceFixture<ChangeReviewStageProps>

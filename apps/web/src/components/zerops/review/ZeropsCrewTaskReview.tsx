@@ -212,6 +212,10 @@ interface CrewTaskReviewViewProps {
   readonly reader: ProcessReader;
   /** How long its builder took to build it (`crewPieceStory`). */
   readonly builtMs?: number | undefined;
+  /** The crewmates who judge it (`CrewTaskSheet.judges`); none where its reader does. */
+  readonly judges?: CrewTaskSheet["judges"] | undefined;
+  /** Its crew adds it by itself (`CrewTaskSheet.addsItself`). */
+  readonly addsItself?: boolean | undefined;
   /** What happened to it, oldest first (`crewPieceStory`). */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   readonly onLand: () => void;
@@ -248,6 +252,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     pressedAt: props.pressedAt,
     lock,
     acceptWaits: props.acceptWaits ?? null,
+    judges: props.judges ?? null,
     reviewsName: props.reviews?.name ?? null,
   });
   const builder: ProcessMate = {
@@ -420,6 +425,13 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
                   owner: props.reader.person,
                   at,
                   tookMs: props.builtMs,
+                  checkedSince:
+                    task.check?.startedAt === undefined
+                      ? undefined
+                      : Date.parse(task.check.startedAt),
+                  ...(task.check?.state === "passed" ? { checked: true } : {}),
+                  ...(props.judges == null ? {} : { reviewer: props.judges }),
+                  ...(props.addsItself === true ? { into: props.mateName } : {}),
                 }}
                 reader={props.reader}
                 writing={press.kind === "running"}

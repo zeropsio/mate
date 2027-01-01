@@ -141,7 +141,7 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
   expect(handedPieces(tasks, builder, true).map((task) => task.id)).toEqual(["task-2", "task-3"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed; →   const at = handed;
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |     stopped && (handed === "building" || handed === "queued" || handed === "checks") →     stopped && handed === "queued"
 it("CA-PIECESTOP: A handed piece its crew's run stopped before it was built reads Stopped, while one built still waits on its owner's Accept; breaks: the builder's page says it is building a piece nobody works on since the person stopped the crew", () => {
   const tasks = [piece("task-1", "working", false), piece("task-2", "ready", false)];
   const at = (state: "running" | "stopped") =>
@@ -206,6 +206,26 @@ it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting,
     ["waits", "Wren"],
     ["waits", undefined],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |       return "checks"; →       return "building";
+it("CA-PIECECHECKS: A handed piece its builder is done with reads as checked while its check runs, its work ended when that began; breaks: the builder's conversation says the piece waits for its next turn, and its sheet shows no step of it", () => {
+  const checking = {
+    ...piece("task-1", "checking", false),
+    startedAt: "2026-09-27T10:00:00.000Z",
+    check: { state: "running", output: "", startedAt: "2026-09-27T11:11:00.000Z" },
+  } as CrewTask;
+  const { at, tookMs } = handedPieceProcess({
+    task: checking,
+    builder: lark,
+    owner: dana,
+    nowMs: Date.parse("2026-09-27T11:13:00.000Z"),
+    crew: crewAt("running"),
+    mate: "Wren",
+    heldForUpdate: false,
+    working: false,
+  });
+  expect([at, tookMs]).toEqual(["checks", 71 * 60_000]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | input.heldForUpdate ? "held" → !input.heldForUpdate ? "held"

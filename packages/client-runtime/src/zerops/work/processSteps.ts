@@ -650,7 +650,8 @@ export interface PieceProcess {
    * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
    * `held`: its builder's next turn waits for its Mate's update (`waitsFor`), building nothing;
    * `next-turn`: under way, its builder in no turn as its crew's pulse says, building nothing;
-   * `stopped`: it stopped, or its run did, before it was built.
+   * `stopped`: it stopped, or its run did, before it was built; `checks`: built, its builder done
+   * with it, its check runs; `goes-in`: accepted, on its way into the Mate's code.
    */
   readonly at:
     | "queued"
@@ -659,13 +660,21 @@ export interface PieceProcess {
     | "held"
     | "next-turn"
     | "stopped"
+    | "checks"
     | "review"
+    | "goes-in"
     | "done";
+  /** When its running check began (wall ms), where its Mate says. */
+  readonly checkedSince?: number | undefined;
+  /** Its check passed: the step stands done. Absent where it has none, or none is known. */
+  readonly checked?: true | undefined;
+  /** The Mate whose code it goes into, where its crew adds it by itself, by name. */
+  readonly into?: string | undefined;
   /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
   /**
-   * The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the
-   * person's. `now`: they have a turn on it; `words`: what they are at (`crewPieceReview`).
+   * The crewmate who judges it at `review`, or will once it is checked, its Accept asked of nobody
+   * meanwhile; absent: the person's. `now`: they have a turn on it; `words`: what they are at (`crewPieceReview`).
    */
   readonly reviewer?:
     | (Pick<ProcessMate, "id" | "name" | "tint"> & {
@@ -2217,9 +2226,49 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
     actor: mateActor(piece.builder),
     time: tookOf(piece.tookMs),
   });
-  if (piece.at === "done") return [built];
+  const { reviewer, into } = piece;
+  const checked =
+    piece.at === "checks"
+      ? [step("check", "running", PROCESS_STEP.check, { since: piece.checkedSince })]
+      : piece.checked === true
+        ? [step("check", "done", PROCESS_STEP.checked)]
+        : [];
+  const goesIn = (mark: ProcessStepMark, act: (mate: string) => string) =>
+    into === undefined ? [] : [step("into", mark, act(into))];
+  if (piece.at === "done")
+    return [built, ...checked, ...goesIn("done", CREW_PROCESS_WORDS.pieceWentIn)];
+  // Its crew judges it, or the person once it is checked.
+  const judged = (mark: ProcessStepMark) =>
+    step("review", mark, mark === "done" ? PROCESS_STEP.reviewed : PROCESS_STEP.review, {
+      actor:
+        reviewer === undefined
+          ? personActor(piece.owner, reader)
+          : mateActor(reviewer, mark === "running" && reviewer.now ? "working" : undefined),
+    });
+  if (piece.at === "goes-in")
+    return [
+      built,
+      ...checked,
+      ...(reviewer === undefined ? [] : [judged("done")]),
+      ...goesIn("running", CREW_PROCESS_WORDS.pieceGoesIn),
+    ];
+  if (piece.at === "checks" || reviewer !== undefined)
+    return [
+      built,
+      ...checked,
+      judged(piece.at === "checks" ? "waiting" : "running"),
+      // Its person's Accept follows its crew's review, where the crew does not add it by itself.
+      ...(into === undefined && reviewer !== undefined
+        ? [
+            step("accept", "waiting", PROCESS_STEP.review, {
+              actor: personActor(piece.owner, reader),
+            }),
+          ]
+        : goesIn("waiting", CREW_PROCESS_WORDS.pieceGoesIn)),
+    ];
   return [
     built,
+    ...checked,
     // The reader's Review holds the sheet's own presses (`ProcessLine`'s `yours`).
     personsStep("review", PROCESS_STEP.review, piece.owner, reader, { presses: [] }),
   ];
