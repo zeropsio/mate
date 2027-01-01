@@ -330,8 +330,8 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (review || first) return view({ kind: "waiting" }, { first }); →   if (review) return view({ kind: "waiting" }, { first });
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | theirs && !review && next?.word !== "outside" && releaseAct → theirs && !review && releaseAct
-it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason, or a Production outside Mate is offered a second one", () => {
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | if (next.word === "outside") → if (false)
+it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason, or a card waits for somebody to release to a Production that runs outside Mate", () => {
   const ask = (next: Partial<typeof readyNext> | object, mayRelease = true) =>
     releaseOfferView({
       params: { head: "f".repeat(40), suggestion: "v0.1.0" },
@@ -363,11 +363,12 @@ it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the fi
     ask(held, false),
     ask({ word: "nothing", may: [] }),
     ask({ word: "first_making", may: [{ act: "put_live", not: "first_running" }] }),
-    ask({
-      word: "outside",
-      line: "Mate can't say what Production runs.",
-      may: [{ act: "put_live" }],
-    }),
+    ...[true, false].map((mayRelease) =>
+      ask(
+        { word: "outside", label: "Production runs outside Mate", may: [{ act: "put_live" }] },
+        mayRelease,
+      ),
+    ),
   ].map(({ state, first, blocked }) => [state.kind, first, blocked]);
   expect(seen).toEqual([
     ["waiting", false, undefined],
@@ -376,7 +377,8 @@ it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the fi
     ["othersToAnswer", false, undefined],
     ["replaced", false, undefined],
     ["working", false, undefined],
-    ["waiting", false, "Mate can't say what Production runs."],
+    ["replaced", false, undefined],
+    ["replaced", false, undefined],
   ]);
 });
 

@@ -148,8 +148,7 @@ export function releaseOfferView(input: {
   const next = live?.next;
   const theirs = live?.mayRelease === true;
   const review = theirs && releaseAct(next, "review_release").allowed;
-  const first =
-    theirs && !review && next?.word !== "outside" && releaseAct(next, "put_live").allowed;
+  const first = theirs && !review && releaseAct(next, "put_live").allowed;
   // Until HQ answers, the card cannot know it ended: it says nothing rather than wait.
   if (!input.decisionKnown) return view({ kind: "reading" });
   // Said without the releases: the card stops reading them once the person put it off.
@@ -214,6 +213,12 @@ export function releaseOfferView(input: {
       { collapsed: true, suggestion: params.suggestion },
     );
   if (live === undefined || next === undefined) return view({ kind: "reading" });
+  // Nobody releases there through Mate, so the card waits for nobody.
+  if (next.word === "outside")
+    return view(
+      { kind: "replaced", words: next.label },
+      { collapsed: true, suggestion: params.suggestion },
+    );
   if (review || first) return view({ kind: "waiting" }, { first });
   if (next.word === "reading") return view({ kind: "reading" });
   if (next.word === "nothing" || next.word === "nothing_here")
