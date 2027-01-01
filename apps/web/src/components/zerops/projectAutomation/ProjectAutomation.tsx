@@ -19,7 +19,7 @@ import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { monthSpend, shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 
 import { openCodeChanges } from "~/components/chat/draftlessPanel";
 
@@ -62,6 +62,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
+import { appLazy } from "../../../lib/appChunks";
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
 import { appReaching } from "../../settings/automationSettings.logic";
@@ -79,10 +80,24 @@ import {
   sourceRows,
   type SourceKind,
 } from "./projectAutomation.logic";
-import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { useTaskTake } from "./useTaskTake";
 import { boardOf, taskRowPress, taskWordsPress, type BoardRow } from "./taskBoard.logic";
+
+/** A source's form is drawn on a press, never on the first screen: its code comes in the background. */
+const sourceForms = () => import("./sourceForms");
+const AppIntakeView = appLazy(() =>
+  sourceForms().then((forms) => ({ default: forms.AppIntakeView })),
+);
+const AppChannelView = appLazy(() =>
+  sourceForms().then((forms) => ({ default: forms.AppChannelView })),
+);
+const AppWebhooksView = appLazy(() =>
+  sourceForms().then((forms) => ({ default: forms.AppWebhooksView })),
+);
+const AppSchedulesView = appLazy(() =>
+  sourceForms().then((forms) => ({ default: forms.AppSchedulesView })),
+);
 
 /** Where the organization's connections are set: Settings › Automation. */
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
@@ -699,7 +714,15 @@ function AdminSources({
       form={
         open === null
           ? undefined
-          : { kind: open, body: form(open), onBack: () => page.onKind(null) }
+          : {
+              kind: open,
+              body: (
+                <Suspense fallback={<Loading label="Reading task sources" />}>
+                  {form(open)}
+                </Suspense>
+              ),
+              onBack: () => page.onKind(null),
+            }
       }
       onBoard={page.onBoard}
       sources={sources}

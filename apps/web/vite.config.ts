@@ -1085,7 +1085,15 @@ export default defineConfig(({ command, mode }) => {
         output:
           harnessBuild || command === "serve"
             ? {}
-            : { codeSplitting: { groups: [{ name: "startup", tags: ["$initial" as const] }] } },
+            : {
+                codeSplitting: {
+                  groups: [
+                    { name: "startup", tags: ["$initial" as const], priority: 1 },
+                    // The icons only demanded surfaces draw: a few hundred bytes each, one fetch for all.
+                    { name: "icons", test: /[\\/]lucide-react[\\/]/u },
+                  ],
+                },
+              },
       },
     },
     test: {
