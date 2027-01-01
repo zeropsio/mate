@@ -12,7 +12,7 @@ import {
   lead,
   newTask,
   reader,
-} from "./crewDecideFixture.ts";
+} from "./testing/crewDecideFixture.ts";
 import { LEAD_WAKE_SPACING_MS } from "./decide.run.ts";
 
 const crew = (askedBy: string | null) => ({ kind: "crew", startedBy: "user-1", askedBy }) as const;

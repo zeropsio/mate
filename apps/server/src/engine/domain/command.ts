@@ -9,7 +9,6 @@
  *
  * @module engine/domain/command
  */
-import type { OwnerEnvelope } from "../owners.ts";
 import type {
   BootId,
   CallRecord,
@@ -18,6 +17,7 @@ import type {
   ChatImageAttachment,
   ConversationAgent,
   CrewCard,
+  CommandId,
   CommandResult,
   ConversationId,
   DrewHow,
@@ -33,6 +33,7 @@ import type {
   ItemFrom,
   MessageAbout,
   RecordedCrewSeam,
+  Principal,
   ProviderInteractionMode,
   ProviderOptionSelection,
   Rejection,
@@ -637,6 +638,17 @@ export type Command =
     };
 
 export type CommandTag = Command["_tag"];
+
+/** An owner's command as its caller addressed it: whose it is, who asks, and its number. */
+export interface OwnerEnvelope<C> {
+  /** The wire binds the request before it resolves settings or replaces uploads with claimed copies. */
+  readonly requestKey?: string;
+  readonly commandId: CommandId;
+  /** The owner's id: a conversation's, or `crew/main`. */
+  readonly conversationId: ConversationId;
+  readonly principal: Principal;
+  readonly command: C;
+}
 
 export type Envelope = OwnerEnvelope<Command> & {
   readonly wokenHelper?: boolean;

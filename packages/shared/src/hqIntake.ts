@@ -22,6 +22,7 @@ import {
   mateBoardProtocolOf,
   TakeNumber,
   TrimmedNonEmptyString,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
@@ -556,6 +557,28 @@ export const HqAppTask = Schema.Struct({
   ),
 });
 export type HqAppTask = typeof HqAppTask.Type;
+
+/** Of the open tasks HQ lists to a Mate, what says whether one is still taken, and on which Mate. */
+export const HqMateOpenTasks = Schema.Struct({
+  tasks: Schema.Array(
+    Schema.Struct({
+      id: HqAppTask.fields.id,
+      state: HqAppTask.fields.state,
+      stored: Schema.optionalKey(HqAppTask.fields.state),
+      take: HqAppTask.fields.take,
+      startedAt: Schema.optionalKey(HqAppTask.fields.startedAt),
+      taker: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            mateProjectId: Schema.String,
+            kind: Schema.optionalKey(Schema.String),
+            userId: Schema.optionalKey(ZeropsUserId),
+          }),
+        ),
+      ),
+    }),
+  ),
+});
 
 /**
  * `GET /api/apps/:appId/tasks`: what is queued, at work, and the latest that ended (mate-hq

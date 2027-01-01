@@ -10,7 +10,7 @@ import {
   newTask,
   reader,
   writer,
-} from "./crewDecideFixture.ts";
+} from "./testing/crewDecideFixture.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import { crewNeedsYou } from "./project.ts";
 

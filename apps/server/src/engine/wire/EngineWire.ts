@@ -34,7 +34,6 @@ import {
   type ChatAttachment,
   type ChatFileAttachment,
   type ChatImageAttachment,
-  type CommandId,
   type ConversationId,
   type EngineAnswerInput,
   type EngineDismissInput,
@@ -1269,7 +1268,10 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             }
             return Cause.hasInterrupts(exit.cause) ? Effect.void : release;
           }),
-          Effect.map(({ duplicate: _, ...accepted }): EngineCallResult => accepted),
+          Effect.map((result): EngineCallResult => {
+            const { duplicate: _duplicate, ...accepted } = result;
+            return accepted;
+          }),
           Effect.catchTags({
             CommandRejected: (rejected) =>
               Effect.succeed<EngineCallResult>({ _tag: "Rejected", rejection: rejected.rejection }),

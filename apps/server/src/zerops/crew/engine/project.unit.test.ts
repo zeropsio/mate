@@ -2,7 +2,7 @@ import { RunId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { laneBranch } from "../crewLanes.ts";
-import { CrewWorld, OPTIONS, home, lead, reader, writer } from "./crewDecideFixture.ts";
+import { CrewWorld, OPTIONS, home, lead, reader, writer } from "./testing/crewDecideFixture.ts";
 import type { CrewEvent } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
 import { crewSnapshotOf, nextCrewFrame, type CrewView } from "./project.ts";

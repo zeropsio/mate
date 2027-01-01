@@ -2,7 +2,7 @@
  * A crew owner in a test: `decideCrew` and `evolveCrew` folded over inputs, with the engine around
  * it played by hand — effects settled, a crewmate's conversation running and ending its runs.
  *
- * @module crew/engine/crewDecideFixture
+ * @module crew/engine/testing/crewDecideFixture
  */
 import {
   CommandId,
@@ -20,7 +20,7 @@ import {
 } from "@t3tools/contracts";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
-import { leftToCrew } from "../../../engine/domain/decide.runs.ts";
+import { leftToCrew } from "../../../../engine/domain/decide.runs.ts";
 import type {
   CrewDecision,
   CrewEffectDraft,
@@ -28,12 +28,12 @@ import type {
   CrewInput,
   CrewToolCall,
   DeliverCommand,
-} from "./command.ts";
-import { deliveryCommandId } from "./command.ts";
-import { decideCrew } from "./decide.ts";
-import { stampCrewEvents } from "./events.ts";
-import { evolveCrew } from "./evolve.ts";
-import { initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
+} from "../command.ts";
+import { deliveryCommandId } from "../command.ts";
+import { decideCrew } from "../decide.ts";
+import { stampCrewEvents } from "../events.ts";
+import { evolveCrew } from "../evolve.ts";
+import { initialCrewState, type CrewState, type TaskRecord } from "../state.ts";
 
 export const T0 = Date.parse("2026-10-08T10:00:00.000Z");
 

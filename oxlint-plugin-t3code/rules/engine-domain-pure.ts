@@ -15,9 +15,11 @@ const TEST_FILE_PATTERN =
 const ALLOWED_SOURCES: ReadonlySet<string> = new Set([
   "@t3tools/contracts",
   "@t3tools/shared/agentCards",
+  "@t3tools/shared/askWords",
   "@t3tools/shared/composerPictures",
   "@t3tools/shared/hqChanges",
   "@t3tools/shared/listWords",
+  "@t3tools/shared/messagePreview",
   "@t3tools/shared/modelOptions",
   "@t3tools/shared/userAsk",
   "@t3tools/shared/contextCompaction",

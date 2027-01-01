@@ -32,7 +32,7 @@ import { initialState } from "../domain/state.ts";
 import * as EngineSignals from "../EngineSignals.ts";
 import { OwnerDomains } from "../owners.ts";
 import { crewDomain, type CrewOwnerCommand } from "../../zerops/crew/engine/CrewOwner.ts";
-import { home, writer } from "../../zerops/crew/engine/crewDecideFixture.ts";
+import { home, writer } from "../../zerops/crew/engine/testing/crewDecideFixture.ts";
 import type { CrewState } from "../../zerops/crew/engine/state.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
 import {

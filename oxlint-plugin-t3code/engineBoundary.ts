@@ -33,6 +33,8 @@ const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/engine/layer.ts",
   "apps/server/src/engine/ports.ts",
   "apps/server/src/engine/registerEngineRpc.ts",
+  // The records the wire sends, which the link to HQ sends too.
+  "apps/server/src/engine/wire/records.ts",
 ]);
 
 /** The wiring files and graft layers that reach the engine's public surface. */
@@ -76,6 +78,10 @@ const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/RpcStreamWindow.ts",
   // The guard every migration chain calls.
   "apps/server/src/persistence/NewerState.ts",
+  // The driver of the shared SQLite file: long reads go over a read-only connection of their own.
+  "apps/server/src/persistence/NodeSqliteClient.ts",
+  // The line that names a picture's path to an agent, as every driver says it.
+  "apps/server/src/providerPictures.ts",
 ]);
 const ENGINE_ALLOWED_OUTSIDE_DIRS: ReadonlyArray<string> = ["apps/server/src/spi/"];
 

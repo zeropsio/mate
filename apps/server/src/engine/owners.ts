@@ -25,7 +25,15 @@ import type {
   Rejection,
 } from "@t3tools/contracts";
 
-import type { Command, EffectDraft, ItemDataDraft, ItemDetailDraft } from "./domain/command.ts";
+import type {
+  Command,
+  EffectDraft,
+  ItemDataDraft,
+  ItemDetailDraft,
+  OwnerEnvelope,
+} from "./domain/command.ts";
+
+export type { OwnerEnvelope } from "./domain/command.ts";
 
 /**
  * What the engine's own fibers tell any owner (the worker, the scheduler and boot): every kind's
@@ -52,16 +60,6 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 /** An event before the store stamps its header. */
 export type DraftOf<E> = DistributiveOmit<E, keyof EventHeader>;
-
-export interface OwnerEnvelope<C> {
-  /** The wire binds the request before it resolves settings or replaces uploads with claimed copies. */
-  readonly requestKey?: string;
-  readonly commandId: CommandId;
-  /** The owner's id: a conversation's, or `crew/main`. */
-  readonly conversationId: ConversationId;
-  readonly principal: Principal;
-  readonly command: C;
-}
 
 interface OwnerStep<D> {
   readonly events: ReadonlyArray<D>;

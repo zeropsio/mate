@@ -105,7 +105,7 @@ import {
   newTask,
   reader,
   writer,
-} from "./crewDecideFixture.ts";
+} from "./testing/crewDecideFixture.ts";
 
 const OVERFLOW = { kind: "failed", reason: "prompt_too_long", next: null } as const;
 

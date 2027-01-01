@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
-import { CrewWorld, OPTIONS, OTHER, home, newTask, reader } from "./crewDecideFixture.ts";
+import { CrewWorld, OPTIONS, OTHER, home, newTask, reader } from "./testing/crewDecideFixture.ts";
 import { movedPlanUsage, planUsageReadings } from "./planUsage.ts";
 import { loginHold } from "./state.ts";
 

@@ -13,7 +13,7 @@ import {
   newTask,
   reader,
   writer,
-} from "./crewDecideFixture.ts";
+} from "./testing/crewDecideFixture.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import { LEAD_WAKE_SPACING_MS } from "./decide.run.ts";
 import { crewNeedsYou } from "./project.ts";

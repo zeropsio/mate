@@ -1,5 +1,12 @@
 import type { CrewTaskState } from "@t3tools/contracts";
-import { CrewWorld, home, writer, lead, OPTIONS, PERSON } from "./engine/crewDecideFixture.ts";
+import {
+  CrewWorld,
+  home,
+  writer,
+  lead,
+  OPTIONS,
+  PERSON,
+} from "./engine/testing/crewDecideFixture.ts";
 import { expect, it } from "vite-plus/test";
 
 import {

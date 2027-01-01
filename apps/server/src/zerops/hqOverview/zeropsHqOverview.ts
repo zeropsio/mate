@@ -805,7 +805,11 @@ function fitted(
     rows = rows.toSpliced(oldest, 1);
     oldest = rows.findLastIndex(droppable);
   }
-  if (!within()) rows = rows.map(({ stands: _, ...row }) => row);
+  if (!within())
+    rows = rows.map((row) => {
+      const { stands: _stands, ...unstood } = row;
+      return unstood;
+    });
   if (!within()) rows = rows.map((row) => linkRowOf(row, 8));
   // Keep the primary and waiting rows longest if even the legacy rows exceed the link limit.
   while (wholeFrameBytes(sized()) > MATE_LINK_FRAME_MAX) {

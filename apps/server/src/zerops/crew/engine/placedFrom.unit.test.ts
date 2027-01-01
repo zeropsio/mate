@@ -2,7 +2,7 @@ import type { CrewCommand, CrewRunFrom } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 
-import { CrewWorld, OPTIONS, home, writer } from "./crewDecideFixture.ts";
+import { CrewWorld, OPTIONS, home, writer } from "./testing/crewDecideFixture.ts";
 import { type BoardGiving, placedFrom } from "./placedFrom.ts";
 
 /** The Mate's conversation drew the answer last; Fen's has nothing yet. */

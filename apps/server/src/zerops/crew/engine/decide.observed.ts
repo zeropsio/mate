@@ -46,7 +46,6 @@ import {
   RESTART_CUT,
   NEW_SESSION,
   checkpoint,
-  awaitsLanding,
   endWait,
   keepAlong,
   keepSteered,

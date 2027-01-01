@@ -1,7 +1,7 @@
 import type { ServerProvider } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
-import { home, lead, reader, writer } from "./crewDecideFixture.ts";
+import { home, lead, reader, writer } from "./testing/crewDecideFixture.ts";
 import { onChatAccount, plansHeldAsRunBegins } from "./chatAccount.ts";
 
 const account = (instanceId: string, status: "authenticated" | "unauthenticated") =>

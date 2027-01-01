@@ -1,7 +1,7 @@
 import { CrewTaskState, type CrewAttention } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { CrewWorld, home, lead, newTask, OPTIONS, writer } from "./crewDecideFixture.ts";
+import { CrewWorld, home, lead, newTask, OPTIONS, writer } from "./testing/crewDecideFixture.ts";
 import { pieceStands } from "./pieceStands.ts";
 import type { CrewState, TaskRecord } from "./state.ts";
 

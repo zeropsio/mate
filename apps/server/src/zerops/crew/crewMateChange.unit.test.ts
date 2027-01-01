@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { changedCrew } from "./crewMateChange.ts";
-import { home, lead, reader, writer } from "./engine/crewDecideFixture.ts";
+import { home, lead, reader, writer } from "./engine/testing/crewDecideFixture.ts";
 
 const crew = home(
   lead(),

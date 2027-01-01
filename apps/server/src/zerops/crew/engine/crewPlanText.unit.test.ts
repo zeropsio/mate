@@ -1,6 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
-import { CrewWorld, PERSON, finish, home, landIt, lead, writer } from "./crewDecideFixture.ts";
+import {
+  CrewWorld,
+  PERSON,
+  finish,
+  home,
+  landIt,
+  lead,
+  writer,
+} from "./testing/crewDecideFixture.ts";
 import { crewPieceText, crewPlanText } from "./crewPlanText.ts";
 
 const LONG = "The board holds its place while the pieces fall. ".repeat(40).trim();

@@ -21,10 +21,10 @@ import {
   type RunId,
   type ServerSettingsError,
   type TakenTaskBrief,
-  ZeropsUserId,
+  type ZeropsUserId,
 } from "@t3tools/contracts";
 import {
-  HqAppTask,
+  HqMateOpenTasks,
   type HqTaskClaimRequest,
   type HqTaskProgressRequest,
   type HqTaskStartedRequest,
@@ -58,29 +58,7 @@ import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 /** How long one word waits on HQ before it is told again. */
 const TELL_WAIT = Duration.seconds(15);
 
-/** Of HQ's open tasks, what says whether one is still taken, and on which Mate. */
-const decodeOpenTasks = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    tasks: Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        state: HqAppTask.fields.state,
-        stored: Schema.optionalKey(HqAppTask.fields.state),
-        take: HqAppTask.fields.take,
-        startedAt: Schema.optionalKey(HqAppTask.fields.startedAt),
-        taker: Schema.optionalKey(
-          Schema.NullOr(
-            Schema.Struct({
-              mateProjectId: Schema.String,
-              kind: Schema.optionalKey(Schema.String),
-              userId: Schema.optionalKey(ZeropsUserId),
-            }),
-          ),
-        ),
-      }),
-    ),
-  }),
-);
+const decodeOpenTasks = Schema.decodeUnknownEffect(HqMateOpenTasks);
 
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({ code: Schema.String, reason: Schema.optionalKey(Schema.String) }),

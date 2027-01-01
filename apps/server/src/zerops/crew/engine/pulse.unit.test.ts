@@ -12,7 +12,7 @@ import {
   newTask,
   reader,
   writer,
-} from "./crewDecideFixture.ts";
+} from "./testing/crewDecideFixture.ts";
 import { crewPulseOf } from "./pulse.ts";
 import type {
   ActiveRun,

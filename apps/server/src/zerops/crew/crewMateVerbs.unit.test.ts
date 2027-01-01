@@ -12,7 +12,7 @@ import {
   lead,
   newTask,
   writer,
-} from "./engine/crewDecideFixture.ts";
+} from "./engine/testing/crewDecideFixture.ts";
 import { crewSnapshotOf } from "./engine/project.ts";
 
 const person: TurnPrincipal = {
