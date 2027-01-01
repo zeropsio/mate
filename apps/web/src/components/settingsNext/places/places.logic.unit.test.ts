@@ -7,6 +7,7 @@ import {
   bandServiceRows,
   placeRowOf,
   placeSubPage,
+  releaseRunSays,
   withContainersWhy,
   withTierStops,
   type BandServiceRow,
@@ -239,4 +240,41 @@ it("SNL-CONTAINERS-WHY: Production's page says why beside a service that runs on
     "1 container, because it keeps uploads on its own disk.",
   ]);
   expect(withContainersWhy(rows, undefined)).toEqual(rows);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const failed = tone === "failed" && !over; → const failed = tone !== "ok" && !over;
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (tone === "busy") → if (tone === "busy" && !rollback)
+it("SNL-RELEASEROW: A release going out, or one whose end nobody knows, is not in red in Production's list, a failed one is until a newer one is live, and a roll back says it happened only once it is live; breaks: every release reads as a failure while it goes out, and a failed roll back reads as done", () => {
+  const says = (release: Partial<Parameters<typeof releaseRunSays>[0]>) =>
+    releaseRunSays(
+      { verdict: "approved", standing: "live", word: "Live", line: "", ...release } as Parameters<
+        typeof releaseRunSays
+      >[0],
+      { held: "1 change", by: "Anna" },
+    );
+  const failure = { last: true, over: false, failed: [], why: null };
+  const over = { ...failure, over: true } as never;
+  expect(says({ standing: "rolling", word: "Releasing" })).toEqual({
+    words: "Releasing",
+    failed: false,
+  });
+  expect(says({ standing: "not_known", word: "Deploy status unknown" }).failed).toBe(false);
+  expect(says({ standing: "failed", word: "Deploy failed", failure: failure as never })).toEqual({
+    words: "Deploy failed",
+    failed: true,
+  });
+  expect(says({ standing: "failed", word: "Deploy failed", failure: over })).toEqual({
+    words: "didn't go live",
+    failed: false,
+  });
+  expect(says({}).words).toBe("1 change");
+  const back = { rollbackOf: "v1.0.3" };
+  expect(says(back).words).toBe("Rolled back to v1.0.3 by Anna");
+  expect(says({ ...back, standing: "rolling", word: "Rolling back" }).words).toBe(
+    "Rolling back to v1.0.3 by Anna",
+  );
+  expect(says({ ...back, standing: "failed", word: "Deploy failed" })).toEqual({
+    words: "Roll back to v1.0.3 by Anna · Deploy failed",
+    failed: true,
+  });
 });

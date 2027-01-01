@@ -10,7 +10,6 @@ import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   flowVerbKey,
   flowVerbLabel,
-  RELEASE_DIDNT_GO_LIVE,
   releaseMoment,
   type FlowPullRequest,
   type FlowReleaseRow,
@@ -31,8 +30,6 @@ import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import { failureSpeaks, nextReleaseView } from "~/components/zerops/system";
 import { ChangeAge } from "~/components/zerops/system/ChangeFacts";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
-import { RELEASE_ROW_WORDS } from "~/components/zerops/ZeropsReleaseRows";
-import { releaseRowTone } from "~/components/zerops/ZeropsProjectRow.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
@@ -50,6 +47,7 @@ import {
   RowSeat,
   RowUnfolds,
 } from "../pageRows";
+import { releaseRunSays, saidFacts } from "./places.logic";
 
 /** What ran, before its first rows are read and once they are. */
 export type PlaceRunsRead =
@@ -196,9 +194,6 @@ function First({ children }: { readonly children: ReactNode }) {
 /** *Live* after the version Production runs: said once, on its row. */
 const LIVE = <Badge tone="success">Live</Badge>;
 
-const said = (parts: ReadonlyArray<string | undefined>) =>
-  parts.filter((part) => part !== undefined && part !== "").join(" · ") || undefined;
-
 /**
  * Production's next release as its list's first row; nothing where nothing waits. Named by the
  * version its slide makes: how many changes and who made them, never their titles (the release's
@@ -238,18 +233,18 @@ export function NextReleaseRow({
   const what: ReactNode =
     view === undefined ? (
       // Its key's trouble is said above it on this page, with what mends it.
-      said([counted, release.keyless ? undefined : release.reason, creates])
+      saidFacts([counted, release.keyless ? undefined : release.reason, creates])
     ) : view.kind === "releasing" ? (
       later
     ) : view.kind === "failed" ? (
       <>
         <FailedWords>{view.pill}</FailedWords>
-        {said([...view.facts, creates]) === undefined
+        {saidFacts([...view.facts, creates]) === undefined
           ? null
-          : ` · ${said([...view.facts, creates])}`}
+          : ` · ${saidFacts([...view.facts, creates])}`}
       </>
     ) : (
-      said([counted, creates])
+      saidFacts([counted, creates])
     );
   const shownFaces = view?.kind === "releasing" ? [] : faces;
   const press =
@@ -320,9 +315,8 @@ export interface ReleaseRunSummary {
 }
 
 /**
- * One release of Production's list: its version, *Live* on the one that runs, *Went live* where
- * only HQ's record says so, and why with exceptions; what it held (how many changes), or a roll back's version and who asked, a refused release's reason or one that did
- * not go live, in red while nothing live came after it; who made its changes and when. The row opens
+ * One release of Production's list: its version, *Live* on the one that runs; what is known of it
+ * (`releaseRunSays`), in red only where it failed; who made its changes and when. The row opens
  * the release's own sheet; an earlier one's way back stands over its time under the pointer or
  * focus, and while it runs (on a phone, in the sheet the row opens).
  */
@@ -350,39 +344,15 @@ export function ReleaseRunRow({
   readonly backTo: boolean;
 }) {
   const live = release.standing === "live";
-  const tone = releaseRowTone(release);
-  const over = tone !== "ok" && release.failure?.over === true;
   const rollingBack = pending.has(flowVerbKey({ kind: "roll-back", groupId, tag: release.tag }));
   const rolledBackBy =
     release.rollbackOf === undefined || release.by === undefined ? undefined : nameOf?.(release.by);
-  const failedWord = tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word;
   const phone = useIsMobile();
   const moment = when(releaseMoment(release));
   const held =
     summary.count === undefined || summary.count === 0 ? undefined : changesWords(summary.count);
-  const receipt = release.receipt?.label;
-  const what: ReactNode =
-    release.verdict === "refused" && release.detail !== undefined ? (
-      over ? (
-        release.detail
-      ) : (
-        <FailedWords>{release.detail}</FailedWords>
-      )
-    ) : release.rollbackOf !== undefined ? (
-      [
-        receipt === undefined ? undefined : `${receipt} ·`,
-        `${RELEASE_ROW_WORDS.rolledBack} ${release.rollbackOf}`,
-        rolledBackBy === undefined ? undefined : RELEASE_ROW_WORDS.by(rolledBackBy),
-      ]
-        .filter((part) => part !== undefined)
-        .join(" ")
-    ) : live || tone === "ok" ? (
-      said([receipt, release.became?.tone === "warning" ? release.line : held])
-    ) : over ? (
-      failedWord.toLocaleLowerCase()
-    ) : (
-      <FailedWords>{release.word}</FailedWords>
-    );
+  const says = releaseRunSays(release, { held, by: rolledBackBy });
+  const what: ReactNode = says.failed ? <FailedWords>{says.words}</FailedWords> : says.words;
   const open = (event: MouseEvent<HTMLElement>) => {
     onOpen(release.tag, event.currentTarget);
   };

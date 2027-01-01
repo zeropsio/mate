@@ -6,9 +6,13 @@ import type {
   ServiceTrend,
 } from "@t3tools/client-runtime/data/projections/place";
 import type { ChangePartMark } from "@t3tools/client-runtime/zerops/changeSites";
+import { RELEASE_DIDNT_GO_LIVE, type FlowReleaseRow } from "@t3tools/client-runtime/zerops";
 import type { StopTierStop } from "@t3tools/client-runtime/zerops/flow";
 import { becauseSaid } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
+
+import { RELEASE_ROW_WORDS } from "~/components/zerops/ZeropsReleaseRows";
+import { releaseRowTone } from "~/components/zerops/ZeropsProjectRow.logic";
 
 /**
  * What a place's Domains or Vault page stands on: the place's row and its Zerops project, or why
@@ -211,4 +215,56 @@ export function withTierStops(
           ],
     ),
   ];
+}
+
+/** The facts of one line that are there, between middle dots. */
+export const saidFacts = (parts: ReadonlyArray<string | undefined>): string | undefined =>
+  parts.filter((part) => part !== undefined && part !== "").join(" · ") || undefined;
+
+/**
+ * What a release's row says of it, and whether it failed with nothing live after it, which the row
+ * says in red. `held` is how many changes it took, `by` who asked for a roll back. A roll back has
+ * happened only once it went live.
+ */
+export function releaseRunSays(
+  release: Pick<
+    FlowReleaseRow,
+    | "became"
+    | "detail"
+    | "failure"
+    | "line"
+    | "receipt"
+    | "rollbackOf"
+    | "standing"
+    | "verdict"
+    | "word"
+  >,
+  { held, by }: { readonly held: string | undefined; readonly by: string | undefined },
+): { readonly words: string | undefined; readonly failed: boolean } {
+  const tone = releaseRowTone(release);
+  const over = release.failure?.over === true;
+  const failed = tone === "failed" && !over;
+  if (release.verdict === "refused" && release.detail !== undefined)
+    return { words: release.detail, failed };
+  const back = (act: string): string =>
+    [act, release.rollbackOf, by === undefined ? undefined : RELEASE_ROW_WORDS.by(by)]
+      .filter((part) => part !== undefined)
+      .join(" ");
+  const rollback = release.rollbackOf !== undefined;
+  if (tone === "ok") {
+    const took = release.became?.tone === "warning" ? release.line : held;
+    return {
+      words: saidFacts([
+        release.receipt?.label,
+        rollback ? back(RELEASE_ROW_WORDS.rolledBack) : took,
+      ]),
+      failed,
+    };
+  }
+  if (tone === "busy")
+    return { words: rollback ? back(RELEASE_ROW_WORDS.rollingBack) : release.word, failed };
+  const word = over
+    ? (tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word).toLocaleLowerCase()
+    : release.word;
+  return { words: rollback ? saidFacts([back(RELEASE_ROW_WORDS.rollBack), word]) : word, failed };
 }
