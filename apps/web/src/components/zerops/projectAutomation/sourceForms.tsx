@@ -21,7 +21,15 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import { DEFAULT_INTAKE_LABEL } from "@t3tools/shared/hqIntake";
-import { type ComponentProps, useEffect, useEffectEvent, useId, useState } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+} from "react";
 
 import { CodeBlock } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
@@ -32,7 +40,6 @@ import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Textarea } from "../../ui/textarea";
-import { TaskBrief } from "../TaskBrief";
 import { WaitLine } from "../WaitLine";
 import {
   NamedCopyLine,
@@ -67,6 +74,20 @@ type Controls<F extends AppSetting> = TaskSourceControls<F>;
 
 /** HQ's own label on an issue whose task waits for a person's answer: no form takes tasks by it. */
 const BLOCKED_LABEL = "mate:blocked";
+
+/** A schedule's brief brings the markdown drawer, which Settings fetches only where one stands. */
+const TaskBrief = lazy(() =>
+  import("../TaskBrief").then((module) => ({ default: module.TaskBrief })),
+);
+
+/** A schedule's brief: its words at once, drawn as markdown when the drawer is here. */
+function ScheduleBrief({ text }: { readonly text: string }) {
+  return (
+    <Suspense fallback={<p className="whitespace-pre-wrap">{text}</p>}>
+      <TaskBrief text={text} />
+    </Suspense>
+  );
+}
 
 // ── GitHub issues ───────────────────────────────────────────────────────────────────────────
 
@@ -851,7 +872,7 @@ export function ScheduleDetails({
     <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
       {named && <Text variant="label">{schedule.name}</Text>}
       <Text variant="note">{scheduleLine(schedule.rule)}</Text>
-      <TaskBrief text={schedule.brief} />
+      <ScheduleBrief text={schedule.brief} />
       <SourceReading reading={scheduleReading(schedule)} />
       {offer && (
         <Button
