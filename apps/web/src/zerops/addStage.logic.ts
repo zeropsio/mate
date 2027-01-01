@@ -104,6 +104,31 @@ export function setupReread(
 ): SetupReread | undefined {
   return hold === SETUP_UNREADABLE ? { press: recipe.reread, busy: recipe.rereading } : undefined;
 }
+/**
+ * What reads the Stage's setup files again: its branch's file, where that is what could not be read,
+ * and `main`'s beside it where the sheet stands on `main`'s too. A Stage with its own agent stands
+ * on its branch's file alone (`stageFilesNow`).
+ */
+export function stageReread(
+  file: StageFile,
+  ownMate: boolean,
+  branch: () => void,
+  recipe: {
+    readonly state: NewMateRecipeRead;
+    readonly reread: () => void;
+    readonly rereading: boolean;
+  },
+): { readonly reread: () => void; readonly rereading: boolean } {
+  if (file.kind !== "unknown" || file.why !== "unreadable") return recipe;
+  if (ownMate || recipe.state !== "unreadable") return { reread: branch, rereading: false };
+  return {
+    reread: () => {
+      branch();
+      recipe.reread();
+    },
+    rereading: recipe.rereading,
+  };
+}
 /** HQ refused the press because the files moved: the sheet now draws the ones it answered with. */
 export const SETUP_MOVED = "The setup files changed. Here is what the Stage gets now.";
 /** Where HQ's own sentence for the hold is not at hand. */

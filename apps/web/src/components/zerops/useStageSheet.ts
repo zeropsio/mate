@@ -22,6 +22,7 @@ import {
   movedAnswers,
   SETUP_MOVED,
   setupReread,
+  stageReread,
   sheetOperation,
   stageMoved,
   stageFilesNow,
@@ -297,17 +298,11 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   /** The press: `true` once HQ took it, so its dialog closes and the row carries the run. */
   const add = async (): Promise<boolean> => {
     const stage = stageStartOf(draft, files.recipeHead);
-    if (
-      entry === undefined ||
-      tier === undefined ||
-      stage === undefined ||
-      sheet.press?.act !== "add" ||
-      sheet.press.held ||
-      sheet.press.sent
-    )
+    if (entry === undefined || sheet.press?.act !== "add" || sheet.press.held || sheet.press.sent)
       return false;
+    // What the draft lacks is said first: a Stage without its branch's name has no file to read yet.
     setTried(true);
-    if (problem !== undefined) return false;
+    if (problem !== undefined || tier === undefined || stage === undefined) return false;
     const before = standing.kind === "failed" ? standing.id : undefined;
     // What was pressed is what stays: the next free name moves on as the Stage it names arrives.
     setDraft(draft);
@@ -385,10 +380,7 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     /** Reads the setup files again, where they could not be read. */
     reread: setupReread(
       sheet.hold,
-      // A Stage with its own agent stands on its branch's file alone (`stageFilesNow`).
-      draft.ownMate && branchFile.file.kind === "unknown" && branchFile.file.why === "unreadable"
-        ? { reread: branchFile.reread, rereading: false }
-        : recipe,
+      stageReread(branchFile.file, draft.ownMate, branchFile.reread, recipe),
     ),
     /** The Zerops project the press makes, from the typed name; `undefined` while read. */
     zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),

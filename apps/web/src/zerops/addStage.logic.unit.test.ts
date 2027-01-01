@@ -7,6 +7,7 @@ import {
   stageFileOf,
   stageFilesNow,
   stageMoved,
+  stageReread,
   stageSheet,
   type StageFile,
   type StageFilesRead,
@@ -366,4 +367,23 @@ it("CDS-STORAGE-CORE: A Stage with only object storage quotes its Serious core w
   });
   expect(model.stage.costs).toContain("$10");
   expect(model.stage.costs).not.toContain("running");
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | if (file.kind !== "unknown" || file.why !== "unreadable") return recipe; → if (file.kind !== "unknown" || !ownMate) return recipe;
+it("CDS-STAGE-REREAD: Try again beside a Stage's unreadable setup files reads its branch's file where that one is unreadable, main's where main's is, and both where both are; breaks: a person presses Try again and the same file is never asked for", () => {
+  const asked = (
+    file: StageFile,
+    state: StageFilesRead["recipe"]["state"],
+    ownMate = false,
+  ): ReadonlyArray<string> => {
+    const reads: string[] = [];
+    const main = { state, reread: () => void reads.push("main"), rereading: false };
+    stageReread(file, ownMate, () => void reads.push("branch"), main).reread();
+    return reads;
+  };
+  const unreadable = { kind: "unknown", why: "unreadable" } as const;
+  expect(asked(unreadable, "present")).toEqual(["branch"]);
+  expect(asked(unreadable, "unreadable")).toEqual(["branch", "main"]);
+  expect(asked(unreadable, "unreadable", true)).toEqual(["branch"]);
+  expect(asked({ kind: "main" }, "unreadable")).toEqual(["main"]);
 });
