@@ -123,7 +123,7 @@ export function CrewAtTask({
   const draftState = useReplyDraft();
   const says = <CrewSays actions={actions} crew={crew} listed />;
   return (
-    <section aria-label={crew.name} className="grid min-w-0 gap-2.5 px-4 pt-3.5 pb-3">
+    <section aria-label={crew.name} className="grid min-w-0 gap-2.5 px-4 pt-3.5 pb-4">
       <div className="grid min-w-0 gap-1">
         <Text render={<h4 />} truncate variant="headline">
           {crew.name}

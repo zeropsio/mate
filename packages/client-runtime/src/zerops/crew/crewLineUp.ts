@@ -10,8 +10,8 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 
 import { CREW_WORDS, crewSeatTip } from "./phrases.ts";
 
-/** What a crewmate is at, as its face says it. */
-export type CrewFaceState = "idle" | "working" | "asks" | "failed" | "leaving";
+/** What a crewmate is at, as its face says it; `rests` at nothing while its crew is at a task. */
+export type CrewFaceState = "idle" | "rests" | "working" | "asks" | "failed" | "leaving";
 
 /**
  * What a face says of its crewmate, state only: the ring while it works, the needs-you dot while something of
@@ -77,6 +77,8 @@ export interface CrewLineUpFace {
   /** Its face's mood: `needs` while it asks, `working` while it works. */
   readonly mood: MateMarkState;
   readonly corner: CrewFaceCorner | null;
+  /** Its crew is at a task and it is at nothing of it: grey. */
+  readonly rests: boolean;
   /** It leaves with the crew Remove crew asks about: dimmed. */
   readonly leaving: boolean;
   readonly marked: boolean;
@@ -118,6 +120,7 @@ const SEATS_AT_44 = 7;
 
 const MOOD: Record<CrewFaceState, MateMarkState> = {
   idle: "idle",
+  rests: "idle",
   working: "working",
   asks: "needs",
   failed: "idle",
@@ -126,6 +129,7 @@ const MOOD: Record<CrewFaceState, MateMarkState> = {
 
 const CORNER: Record<CrewFaceState, CrewFaceCorner | null> = {
   idle: null,
+  rests: null,
   working: "working",
   asks: "asks",
   failed: "failed",
@@ -160,6 +164,7 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
         shape: seat.shape,
         mood: MOOD[seat.state],
         corner: CORNER[seat.state],
+        rests: seat.state === "rests",
         leaving: seat.state === "leaving",
         marked: seat.handle === input.marked,
         open: seat.handle === input.open,
@@ -232,7 +237,14 @@ export interface CrewLightsModel {
 }
 
 /** Which of a crewmate's states its one face wears when it sits in several crews. */
-const RANK: Record<CrewFaceState, number> = { asks: 4, working: 3, failed: 2, idle: 1, leaving: 0 };
+const RANK: Record<CrewFaceState, number> = {
+  asks: 4,
+  working: 3,
+  failed: 2,
+  idle: 1,
+  rests: 1,
+  leaving: 0,
+};
 
 /**
  * A crew's crewmates as lights, the one derivation the top bar and the menu's row draw: each in its

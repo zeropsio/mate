@@ -2815,9 +2815,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // The crews' card, the task's card, the work's sheets and the Crew tab draw one crew alike.
     concept: "the rows of a crew at its task",
     owner: [`${WEB}/components/ask/crewBody.logic.ts`],
-    answer: ["CrewBodyRows", "CrewRow", "crewBodyRows", "crewRestWords"],
+    answer: [
+      "CrewBodyRows",
+      "CrewRow",
+      "crewBodyRows",
+      "crewFoldWords",
+      "crewOverGroups",
+      "crewSeatAt",
+    ],
     derive: [],
-    read: "`CrewBody` from `components/ask/CrewBody.tsx` draws them, and `CrewRowLine` one row: who works or asks, on what, and what they do now; `crewBodyRows` keeps their places",
+    read: "`CrewBody` from `components/ask/CrewBody.tsx` draws them on one set of columns (`CREW_COLUMNS`), and `CrewRowLine` one row: who works or asks, and on what; `crewBodyRows` keeps their places, `crewFoldWords` says what is folded under them",
   },
   {
     // Every place that draws a crewmate at work says what they do from one reading.

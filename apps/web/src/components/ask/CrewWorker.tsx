@@ -1,17 +1,16 @@
 /**
  * The parts of a crew on a task's lifecycle card (`ChangeCard`), as `crewOnCard` says it. Proposed,
  * the crew as a crew is drawn everywhere: its name and its line-up at 44 (a face opens that
- * crewmate's job under it). Once it has the task, its one line (`CrewLine`), which its body holds in
- * every place that draws it (`CrewBody`): its seats each captioned once before its faces, a ring on
- * whoever works, the reader's mark on their own seat while something waits on them, and at the line's
- * end how far its pieces are (`crewFarWords`). While something of it waits on the reader, their part
+ * crewmate's job under it). Once it has the task, the same people smaller (`CrewSeated`), which its
+ * body holds in every place that draws it (`CrewBody`): a ring on whoever works, grey whoever is at
+ * nothing, and beside them how far its pieces are (`crewFarWords`). While something of it waits on the reader, their part
  * is one block in the attention wash (`CrewTurn`): their move, or why the crew stands, then their
  * answer's field and its presses. Otherwise only what the crew leads the card with: one line of words
  * (a limit it nears comes up there, alone), what this task may use while it is proposed, and the
  * crew's presses. Each part draws its answer and decides nothing; what a press does is the caller's.
  */
-import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronDownIcon } from "lucide-react";
 import type { Parents, Root } from "mdast";
@@ -29,13 +28,13 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
-import { StopGlyph, WaitsOnYou } from "../ui/stops";
+import { StopGlyph } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { CrewFace } from "../zerops/crew/CrewFace";
-import { CrewLineUp, CrewmateTip, PersonAvatar } from "../zerops/primitives";
+import { CrewLineUp } from "../zerops/primitives";
 import type { CrewCardJob } from "./crewCard.logic";
 import {
+  crewLineUpSeats,
   type CrewCardActions,
   type CrewCardPress,
   type CrewCardReply,
@@ -45,72 +44,13 @@ import {
   replyUnderPress,
   type CrewOnCard,
 } from "./crewOnCard.logic";
-import type { CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
+import { crewRowWaits, type CrewRow } from "./crewBody.logic";
+import type { CrewRunTone } from "./crewRunCard.logic";
+import { RunsOnGlyph } from "../zerops/crew/RunsOnMark";
 import { PiecesMeter } from "./EndedRunRow";
 
-/**
- * One crewmate on the crew's line (`CrewFace`): its name and what it is at on hover and focus;
- * with a press, one that opens it as the app bar's crews do, lit on the item's hover ground.
- */
-function SeatFace({
-  face,
-  runsOn,
-  press,
-}: {
-  readonly face: CrewRunSeatFace;
-  readonly runsOn: string | undefined;
-  /** Where it opens it; `null`, it is no press. */
-  readonly press: (() => void) | null;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          press === null ? (
-            <span aria-label={face.words} className="relative flex shrink-0" role="img" />
-          ) : (
-            <Button
-              aria-label={face.words}
-              className="group/face relative flex shrink-0"
-              onClick={press}
-              shape="round"
-              variant="bare"
-            />
-          )
-        }
-      >
-        {press === null ? null : (
-          <span
-            aria-hidden="true"
-            className="absolute -inset-1.5 rounded-full transition-colors duration-150 ease-out pointer-fine:group-hover/face:bg-item-hover"
-          />
-        )}
-        <CrewFace corner={face.corner} tint={face.tint} />
-      </TooltipTrigger>
-      <TooltipPopup className="max-w-xs">
-        <CrewmateTip runsOn={runsOn} words={face.words} />
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/** The reader in their seat: their avatar, wearing their mark while the task waits on them. */
-function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
-  const avatar = <PersonAvatar name={you.name} picture={you.picture ?? null} size={20} />;
-  return you.waits === true ? <WaitsOnYou>{avatar}</WaitsOnYou> : avatar;
-}
-
 /** How far a crew is on its task, wherever its line or its head ends: its meter, or a word before a plan. */
-export function CrewEnd({
-  end,
-  crowded = false,
-  reviewGoes,
-}: {
-  readonly end: CrewOnCard["end"];
-  readonly reviewGoes?: "@max-[40rem]:hidden" | undefined;
-  /** Its row holds more faces than a phone has room for beside the meter (`PiecesMeter`). */
-  readonly crowded?: boolean;
-}) {
+export function CrewEnd({ end }: { readonly end: CrewOnCard["end"] }) {
   return end === null ? null : end.kind === "word" ? (
     <Text className="shrink-0" variant="note">
       {end.word}
@@ -118,30 +58,26 @@ export function CrewEnd({
   ) : (
     <Tooltip disabled={end.last === undefined}>
       <TooltipTrigger render={<span className="flex shrink-0" />}>
-        <PiecesMeter
-          barGoes={crowded ? "@max-sm:hidden" : undefined}
-          last={end.last?.word}
-          meter={end.meter}
-          {...(reviewGoes === undefined ? {} : { reviewGoes })}
-        />
+        <PiecesMeter last={end.last?.word} meter={end.meter} reviewGoes="@max-[40rem]:hidden" />
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{end.last?.why}</TooltipPopup>
     </Tooltip>
   );
 }
 
-/** How many faces a phone's row holds beside the whole meter, its words as long as "3 of 17 done". */
-const PHONE_FACES = 4;
+const NO_ROWS: ReadonlyArray<CrewRow> = [];
 
 /**
- * The crew's one line: who does the task, who of them works, and how far its pieces are. A face
- * opens that crewmate as the app bar's crews do; the meter opens the pieces where it is their fold.
+ * Who does the task, by name in their seats, and how far its pieces are beside them, under them where
+ * they take the whole width. A face opens that crewmate as the app bar's crews do; the meter opens
+ * the pieces where it is their fold.
  */
-export function CrewLine({
+export function CrewSeated({
   crew,
   open,
   onFold,
   faceOpens,
+  rows = NO_ROWS,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
@@ -149,51 +85,56 @@ export function CrewLine({
   readonly faceOpens?: CrewCardActions["faceOpens"];
   /** Opens and closes the pieces from the meter; `null` where it is only a figure. */
   readonly onFold: (() => void) | null;
+  /** The rows under them, where they head a crew's body. */
+  readonly rows?: ReadonlyArray<CrewRow>;
 }) {
-  const { end } = crew;
-  const reviews = crew.seats.some((seat) => seat.kind === "reader");
-  const faces = crew.seats.flatMap((seat) => seat.faces).length + (crew.you === null ? 0 : 1);
-  const crowded = faces > PHONE_FACES;
-  // The more of them there are, the sooner the captions give their room to the faces.
-  const captionGoes = crowded ? "@max-lg:hidden" : "@max-sm:hidden";
+  const meter = crew.end?.kind === "meter" ? crew.end : null;
+  // What comes last is its lead's row where that stands: the meter keeps its count beside it.
+  const end =
+    meter?.last !== undefined && rows.some(({ title }) => title === meter.last?.word)
+      ? { kind: meter.kind, meter: meter.meter }
+      : crew.end;
+  // A face says here what it says on its row: its ring, the mark of what waits on the reader, or grey
+  // where it is at nothing. With no rows nobody is at anything, and the crew stands in its colours.
+  const seats = crewLineUpSeats(crew);
+  const atTask = rows.length > 0 || seats.some(({ state }) => state === "working");
+  const waits = new Set(rows.filter(crewRowWaits).map(({ who }) => who));
+  const works = new Set(rows.filter((row) => row.works).map(({ who }) => who));
+  const people = seats.map((seat) =>
+    seat.state !== "idle"
+      ? seat
+      : works.has(seat.handle)
+        ? { ...seat, state: "working" as const }
+        : waits.has(seat.handle)
+          ? { ...seat, state: "asks" as const }
+          : atTask
+            ? { ...seat, state: "rests" as const }
+            : seat,
+  );
+  const runsOn = (handle: string) => crew.roster.find((each) => each.handle === handle)?.runsOn;
   return (
-    <div className="@container flex min-h-6 w-full min-w-0 items-center gap-2" data-crew-line="">
-      {/* One line at any width: where it is narrow the seats' captions give way, and every face
-          stays: the lead, the builders, who reviews. */}
-      <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
-        {crew.seats.map((seat) => (
-          <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
-            <Text className={captionGoes} variant="note">
-              {seat.caption}
-            </Text>
-            {seat.faces.map((face) => (
-              <SeatFace
-                face={face}
-                key={face.handle}
-                press={faceOpens?.(face.handle) ?? null}
-                runsOn={crew.roster.find((each) => each.handle === face.handle)?.runsOn?.words}
-              />
-            ))}
-          </span>
-        ))}
-        {crew.you === null ? null : (
-          // Beside the crew's own reviewer, the reader's face joins its Reviews, said once.
-          <span className={cn("flex shrink-0 items-center gap-2", reviews && "-ms-2")}>
-            {reviews ? null : (
-              <Text className={captionGoes} variant="note">
-                {CREW_WORDS.seats.reader}
-              </Text>
-            )}
-            <ReaderSeat you={crew.you} />
-          </span>
-        )}
-      </span>
-      <span className="min-w-0 flex-1" />
+    <div
+      className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3"
+      data-crew-line=""
+    >
+      <CrewPeople
+        badge={(handle) => {
+          const on = runsOn(handle);
+          const rests = people.some((seat) => seat.handle === handle && seat.state === "rests");
+          return on === undefined ? null : <RunsOnGlyph quiet={rests} runsOn={on} />;
+        }}
+        onFace={(handle) => faceOpens?.(handle)?.()}
+        pressable={(handle) => (faceOpens?.(handle) ?? null) !== null}
+        runsOn={(handle) => runsOn(handle)?.words}
+        seats={people}
+        size={32}
+        you={crew.you}
+      />
       {end?.kind !== "meter" || onFold === null ? (
-        <CrewEnd crowded={crowded} end={end} reviewGoes="@max-[40rem]:hidden" />
+        <CrewEnd end={end} />
       ) : (
         <CrewPiecesFold onFold={onFold} open={open}>
-          <CrewEnd crowded={crowded} end={end} reviewGoes="@max-[40rem]:hidden" />
+          <CrewEnd end={end} />
         </CrewPiecesFold>
       )}
     </div>

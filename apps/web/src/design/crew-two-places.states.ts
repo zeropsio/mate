@@ -6,6 +6,7 @@ export default {
     { id: "two-setup", group: "Before a plan", label: "Setting up: the builders' copies coming" },
     { id: "two-planning", group: "Before a plan", label: "Its lead plans" },
     { id: "two-plan", group: "Before a plan", label: "The plan waits for your Accept" },
+    { id: "two-begun", group: "At work", label: "Accepted: one of five has begun" },
     { id: "two-small", group: "At work", label: "A lead and one builder on three pieces" },
     { id: "two-building", group: "At work", label: "Three builders on a short plan" },
     { id: "two-seven", group: "At work", label: "Five builders, a long plan" },
@@ -14,5 +15,13 @@ export default {
     { id: "two-held", group: "At work", label: "A usage limit holds one" },
     { id: "two-paused", group: "At work", label: "Paused" },
     { id: "two-wrapping", group: "At work", label: "Every piece in: its lead wraps up" },
+    { id: "two-review", group: "At work", label: "A piece waits for your review" },
+    { id: "two-broke", group: "At work", label: "A limit holds all of them" },
+    {
+      id: "two-stuck",
+      group: "At work",
+      label: "A piece could not start: its reason and its way on",
+    },
+    { id: "two-ended", group: "Ended", label: "Stopped with work left" },
   ],
 } as const;

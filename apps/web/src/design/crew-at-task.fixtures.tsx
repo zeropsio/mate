@@ -2,6 +2,7 @@
  * A crew at its task from its own side, for every page that opens the crews' card: five who build,
  * a lead and a reviewer, on a plan with pieces in every state; and a small crew of two.
  */
+import { minutesAgo } from "@t3tools/client-runtime/zerops/__fixtures__/kitClock";
 import { withCrewWork } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewTask, Crewmate } from "@t3tools/contracts";
 
@@ -69,6 +70,19 @@ export const made = (
   state,
   ...rest,
 });
+/** Its reviewer's own task on the piece it checks: how long the check has taken is that task's. */
+const REVIEW_OF_13 = made(17, "Review: Product page", "vale", "working", {
+  reviews: "made-13",
+  startedAt: minutesAgo(6),
+});
+/** What each of them does this moment, at the piece that is theirs. */
+const AT_WORK_DOING = {
+  kit: { words: "Running the filter's tests", since: minutesAgo(1) },
+  mira: { words: "Checking the grid on a phone's width", since: minutesAgo(2) },
+  edda: { words: "Reading stock.service.ts", since: minutesAgo(1) },
+  pax: { words: "Editing EmptyCart.tsx", since: minutesAgo(3) },
+  vale: { words: "Running the product page's tests", since: minutesAgo(2) },
+};
 export const AT_WORK = runWith(
   "working",
   () => ({
@@ -99,10 +113,29 @@ export const AT_WORK = runWith(
         made(15, "Product page: three more products under each", "theo", "queued"),
         // It waits for another builder's piece.
         made(16, "Sold out: what else to buy", "edda", "queued", { dependsOn: ["made-12"] }),
+        REVIEW_OF_13,
       ],
     },
   }),
-  { working: new Set(["kit", "mira", "edda", "pax", "vale"]) },
+  { working: new Set(["kit", "mira", "edda", "pax", "vale"]), doing: AT_WORK_DOING },
+);
+const QUESTION = run("choice").crew!.attention[0]!;
+const { pax: _asks, ...DOING_BUT_PAX } = AT_WORK_DOING;
+/** The same crew at the same work, and one of its builders asks the reader something. */
+export const ASKS = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN,
+    attention: [{ ...QUESTION, id: "question:made-12", handle: "pax", taskId: "made-12" }],
+    board: {
+      tasks: AT_WORK.crew!.board.tasks.map((task) =>
+        task.id === "made-12"
+          ? { ...task, state: "blocked" as const, question: QUESTION.text }
+          : task,
+      ),
+    },
+  }),
+  { working: new Set(["kit", "mira", "edda", "vale"]), doing: DOING_BUT_PAX },
 );
 /** One reviewer has three built pieces: its first review waits for the lead, two are not begun. */
 export const REVIEW_WAITS = runWith(
@@ -137,6 +170,26 @@ export const REVIEW_WAITS = runWith(
     },
   }),
   { working: new Set(["lead"]) },
+);
+/** Accepted a moment ago: one of the five has begun. */
+export const BEGUN = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN,
+    board: {
+      tasks: [
+        made(1, "Grid: every product on one page", "kit", "working"),
+        made(2, "Pictures: three sizes of each", "mira", "queued"),
+        made(3, "Search: find a product by its name", "theo", "queued"),
+        made(4, "Zoom: a closer look at a picture", "edda", "queued"),
+        made(5, "Badges: sold out and the last few", "pax", "queued"),
+        made(6, "Prices: in the shopper's currency", "kit", "queued"),
+        made(7, "Sort: by price and by what is new", "mira", "queued"),
+        made(8, "Filters: size, colour and price in one row", "kit", "queued"),
+      ],
+    },
+  }),
+  { working: new Set(["kit"]) },
 );
 /** Every piece in, two taken off the plan on the way: its lead brings the task to an end. */
 export const ALL_IN = runWith(

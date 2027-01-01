@@ -38,6 +38,7 @@ import { Button } from "../../ui/button";
 import { Dot } from "../../ui/dot";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { FACE_GREY } from "../menuFace";
 import { MateFace } from "./MateFace";
 import { NobodyRing, PersonAvatar } from "./PersonAvatar";
 
@@ -382,17 +383,19 @@ function FaceSeat({
         data-marked={marked}
       />
       <span className={cn("relative", FACE_BOX[size])}>
-        <MateFace
-          ring={face.corner === "working"}
-          shape={face.shape}
-          size={look.face}
-          state={face.mood}
-          tint={face.tint}
-        />
+        <span className={cn("flex", face.rests && FACE_GREY)}>
+          <MateFace
+            ring={face.corner === "working"}
+            shape={face.shape}
+            size={look.face}
+            state={face.mood}
+            tint={face.tint}
+          />
+        </span>
         <FaceCorner corner={face.corner} />
         {badge == null ? null : (
           // Cut out of its face in the ground it stands on, lit with it.
-          <span className="absolute -end-1 -bottom-1 flex rounded-full bg-popover">
+          <span className="absolute -end-1 -bottom-1 flex rounded-full bg-(--mark-ground,var(--color-popover))">
             <span
               aria-hidden="true"
               className={cn(ground, "inset-0 rounded-full")}
@@ -404,7 +407,11 @@ function FaceSeat({
       </span>
       <span className="relative flex max-w-full min-w-0 items-center gap-0.5">
         <span
-          className={cn("line-clamp-2 min-w-0 text-center text-balance wrap-anywhere", look.name)}
+          className={cn(
+            "line-clamp-2 min-w-0 text-center text-balance wrap-anywhere",
+            look.name,
+            face.rests && "text-muted-foreground",
+          )}
         >
           {face.name}
         </span>

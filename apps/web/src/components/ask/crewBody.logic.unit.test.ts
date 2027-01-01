@@ -62,8 +62,8 @@ const atWork = (
   })!;
 };
 
-// witness: apps/web/src/components/ask/crewBody.logic.ts |     const row = chosen.get(id) ?? free.shift(); →     const row = free.shift() ?? chosen.get(id);
-it("AK-CREWROWS: A crew at its task is a row for each who works, saying what they do at this moment, its lead by name while it is at no piece, and the rest of its plan is behind them; as a piece ends its builder's next one takes the place it left and the rows stay as many; breaks: a card that lists the whole plan or moves its rows each time a piece ends, or says who works and not what they do", () => {
+// witness: apps/web/src/components/ask/crewBody.logic.ts |     if (row !== undefined && working.has(id)) return { row, held: true }; →     if (row !== undefined) return { row, held: true };
+it("AK-CREWROWS: A crew at its task is a row for each who is at a piece, saying what they do at this moment, and none for its lead while anyone builds; the next three pieces stand under them and the rest is folded; as a piece ends its builder's next one takes the place it left and the rows stay as many; breaks: a card that lists the whole plan or moves its rows each time a piece ends, says who works and not what they do, or gains and loses a row each time its lead has a word for a builder", () => {
   const begins = atWork(
     [
       ["grid", "backend", "working"],
@@ -71,6 +71,7 @@ it("AK-CREWROWS: A crew at its task is a row for each who works, saying what the
       ["prices", "backend", "queued"],
       ["zoom", "frontend", "queued"],
       ["sort", "backend", "queued"],
+      ["badges", "frontend", "queued"],
     ],
     { backend: "Editing grid.ts", frontend: "Thinking", lead: "Reading the plan" },
   );
@@ -82,43 +83,98 @@ it("AK-CREWROWS: A crew at its task is a row for each who works, saying what the
       ["prices", "backend", "queued"],
       ["zoom", "frontend", "working"],
       ["sort", "backend", "queued"],
+      ["badges", "frontend", "queued"],
     ],
     { backend: "Running the tests", frontend: "Editing zoom.ts", lead: "Reading the plan" },
   );
   const then = crewBodyRows(goesOn, first.places);
-  const said = ({ rows, rest }: typeof first) => ({
+  const titles = (rows: typeof first.rows) => rows.map(({ title }) => title);
+  const said = ({ rows, next, later, over }: typeof first) => ({
     rows: rows.map(({ title, says }) => [title, says]),
-    rest: rest.map(({ title }) => title),
+    next: titles(next),
+    folded: titles([...later, ...over]),
   });
   expect([said(first), said(then)]).toEqual([
     {
       rows: [
         ["grid", "Editing grid.ts"],
         ["filters", "Thinking"],
-        ["Lead", "Reading the plan"],
       ],
-      rest: ["prices", "zoom", "sort"],
+      next: ["prices", "zoom", "sort"],
+      folded: ["badges"],
     },
     {
       rows: [
         ["grid", "Running the tests"],
         ["zoom", "Editing zoom.ts"],
-        ["Lead", "Reading the plan"],
       ],
-      rest: ["prices", "sort", "filters"],
+      next: ["prices", "sort", "badges"],
+      folded: ["filters"],
     },
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewBody.logic.ts | faces.find((face) => face.handle === at)?.name → undefined
-it("AK-CREWNAMED: A row whose crewmate's step is not told says their name there; breaks: every row of a crew at work says the same one word", () => {
-  const pieces = [
-    ["grid", "backend", "working"],
-    ["filters", "frontend", "working"],
-  ] as const;
-  const { rows } = crewBodyRows(
-    atWork([...pieces], { backend: null, frontend: "Editing filters.ts" }),
+// witness: apps/web/src/components/ask/crewBody.logic.ts |   for (const row of waiting) if (!has.has(row.id)) put(row, places.length < room); →   for (const row of waiting) if (!has.has(row.id)) put(row, places.length > room);
+it("AK-CREWPLACES: A piece being checked has a place of its own beside its builder's next one, and a finished piece keeps its place until someone starts the next; breaks: a card that hides what is being checked, or grows shorter each time a piece ends", () => {
+  const checked = crewBodyRows(
+    atWork(
+      [
+        ["grid", "backend", "review"],
+        ["filters", "frontend", "working"],
+        ["prices", "backend", "working"],
+        ["zoom", "frontend", "queued"],
+      ],
+      { backend: "Editing prices.ts", frontend: "Thinking" },
+    ),
     [],
   );
-  expect(rows.slice(0, 2).map(({ says }) => says)).toEqual(["Backend", "Editing filters.ts"]);
+  const ended = crewBodyRows(
+    atWork(
+      [
+        ["grid", "backend", "landed"],
+        ["filters", "frontend", "landed"],
+        ["prices", "backend", "landed"],
+        ["zoom", "frontend", "landed"],
+      ],
+      { lead: "Reading what came in" },
+    ),
+    checked.places,
+  );
+  const titles = ({ rows }: typeof checked) => rows.map(({ title }) => title);
+  expect([titles(checked), ended.rows.length]).toEqual([["filters", "prices", "grid"], 3]);
+});
+
+// witness: apps/web/src/components/ask/crewBody.logic.ts |     if (!has.has(row.id) && !whose.has(row.who)) put(row, room > places.length); →     if (!has.has(row.id) && !whose.has(row.who)) put(row, room < places.length);
+it("AK-CREWSTARTS: A crew that starts stands as tall as it will work: a builder who has not begun holds their place with their first piece; breaks: a card that shrinks after Accept and grows a row for every builder who starts", () => {
+  const pieces = (grid: CrewTask["state"], filters: CrewTask["state"]) =>
+    [
+      ["grid", "backend", grid],
+      ["prices", "backend", "queued"],
+      ["filters", "frontend", filters],
+      ["zoom", "frontend", "queued"],
+    ] as const;
+  const starts = crewBodyRows(atWork([...pieces("working", "queued")], { backend: null }), []);
+  const works = crewBodyRows(
+    atWork([...pieces("working", "working")], { backend: null, frontend: null }),
+    starts.places,
+  );
+  const said = ({ rows }: typeof starts) => rows.map(({ title, works }) => [title, works]);
+  expect([said(starts), said(works)]).toEqual([
+    [
+      ["grid", true],
+      ["filters", false],
+    ],
+    [
+      ["grid", true],
+      ["filters", true],
+    ],
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewBody.logic.ts |             who: leads ? lead.handle : null, →             who: null,
+it("AK-CREWPLANS: While a crew plans, its row is its lead's, between two of the lead's turns too; breaks: the lead's face and name go as its turn ends and come back with the next, and the word jumps to their place", () => {
+  const rows = (doing: Readonly<Record<string, string | null>>) =>
+    crewBodyRows(atWork([], doing), []).rows.map(({ id, who, title }) => ({ id, who, title }));
+  const planning = [{ id: "who:lead", who: "lead", title: "Planning" }];
+  expect([rows({ lead: "Reading the plan" }), rows({})]).toEqual([planning, planning]);
 });

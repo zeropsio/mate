@@ -1308,18 +1308,22 @@ export const CREW_TASK_WORDS = {
   /** Folds the pieces open and closed from the meter. */
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",
-  /** The groups of a crew's pieces under those at work, each counted where it folds. */
+  /** The groups of a crew's pieces under those at work. */
   piecesNext: "Next",
+  piecesIn: "Done",
   /** What a run its person stopped left begun, on the crew's card, and in its line in the bar's list. */
   piecesLeft: "Unfinished",
   leftUnfinished: (count: number) => `${countWords(count, "piece")} unfinished`,
-  piecesLater: (count: number) => `Later · ${String(count)}`,
-  piecesDone: (count: number) => `Done · ${String(count)}`,
-  /** Under the pieces finished last, those finished before them. */
-  piecesEarlier: (count: number) => `Earlier · ${String(count)}`,
-  piecesNotAdded: (count: number) => `Not added · ${String(count)}`,
   /** The same on a piece's own row, where the pieces stand in the plan's order. */
   pieceNotAdded: "Not added",
+  /** What a crewmate at none of the plan's pieces is at, by their seat: a row of the crew is titled by it. */
+  atPlan: "Leading",
+  atReview: "Reviewing",
+  offPlan: "Outside the plan",
+  /** What is folded under a crew's rows, in one line. */
+  foldedLater: (count: number) => `Later ${String(count)}`,
+  foldedDone: (count: number) => `Done ${String(count)}`,
+  foldedNotAdded: (count: number) => `Not added ${String(count)}`,
   /** The panel's folds. */
   used: "Used",
 } as const;

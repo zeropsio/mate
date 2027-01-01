@@ -18,10 +18,11 @@ import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLin
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { CrewCommand, CrewTask } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { type CrewCommandPress, crewCommandKey, crewPressState } from "~/zerops/crew/crewAct";
+import { FixedNowContext } from "~/zerops/useNowMs";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE } from "../../chat/runTray";
 import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
@@ -103,18 +104,24 @@ export interface CrewTaskCardState {
   readonly task?: CrewOnCardInput["task"];
 }
 
-/** Its pieces begun, each some minutes apart: how long each has taken shows on its row. */
+/**
+ * Its pieces begun, each some minutes apart: how long each has taken shows on its row. One whose
+ * fixture says when it began keeps that.
+ */
 const begun = (tasks: ReadonlyArray<CrewTask>): ReadonlyArray<CrewTask> =>
   tasks.map((task, index) => {
     if (task.state === "proposed" || task.state === "queued") return task;
     const minutes = 3 + index * 9;
-    if (task.state !== "landed") return { ...task, begunAt: minutesAgo(minutes) };
+    if (task.state !== "landed") return { ...task, begunAt: task.begunAt ?? minutesAgo(minutes) };
     const landedAt = task.landedAt ?? minutesAgo(1);
     const begunAt = new Date(Date.parse(landedAt) - minutes * 60_000).toISOString();
     return { ...task, begunAt, landedAt };
   });
 
-/** What crewmates at work do this moment, as their conversations say it (`liveStepWords`). */
+/**
+ * What crewmates at work do this moment, as their conversations say it (`liveStepWords`): a builder
+ * one of a builder's steps, a lead and a reviewer what they do, who read and run and edit nothing.
+ */
 const STEPS = [
   "Editing ProductGrid.tsx",
   "Running the filter's tests",
@@ -123,11 +130,20 @@ const STEPS = [
   "Checking the page on a phone's width",
   "Searching for the price formatter",
 ];
+const STEP_OF = { lead: "Reading catalogue.routes.ts", reader: "Running the product page's tests" };
 const doingOf = (input: CrewRunCardInput): NonNullable<CrewRunCardInput["doing"]> =>
   Object.fromEntries(
-    (input.crew?.crewmates ?? []).flatMap(({ handle }, index) =>
+    (input.crew?.crewmates ?? []).flatMap(({ handle, kind }, index) =>
       input.working.has(handle)
-        ? [[handle, { words: STEPS[index % STEPS.length]!, since: minutesAgo(2 + index) }] as const]
+        ? [
+            [
+              handle,
+              {
+                words: kind === "writer" ? STEPS[index % STEPS.length]! : STEP_OF[kind],
+                since: minutesAgo(2 + index),
+              },
+            ] as const,
+          ]
         : [],
     ),
   );
@@ -184,6 +200,17 @@ export function stillCrew(state: CrewTaskCardState, frame: CrewTaskFrame): CrewO
     mateName: frame.mate.name,
     task: state.task,
   });
+}
+
+/** What a still's running clocks count to, where its made-up run is dated; absent, the page's own. */
+export function CrewTaskClock({
+  now,
+  children,
+}: {
+  readonly now: number | undefined;
+  readonly children: ReactNode;
+}) {
+  return now === undefined ? children : <FixedNowContext value={now}>{children}</FixedNowContext>;
 }
 
 /** The faces the Crew tab shows while that crew is at its task. */

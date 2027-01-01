@@ -21,7 +21,9 @@ import type { ReactNode } from "react";
 
 import { AnimatedHeight } from "~/components/AnimatedHeight";
 import { CrewHead } from "~/components/ask/CrewAtTask";
-import { CrewRowLine } from "~/components/ask/CrewBody";
+import { CREW_COLUMNS, CrewRowLine } from "~/components/ask/CrewBody";
+import { crewSeatAt } from "~/components/ask/crewBody.logic";
+import { useCalmLine } from "~/components/chat/useCalmLine";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
@@ -193,28 +195,35 @@ function CrewmateAtWork({
   readonly onOpen: (() => void) | null;
 }) {
   const since = seat.working ? (now?.since ?? null) : null;
+  // With no piece in hand the row is what they do, which changes several times in a second at times.
+  const does = seat.working ? (now?.words ?? null) : null;
+  const doing = useCalmLine(does, does ?? "", !seat.working);
   return (
     <div className="@container col-span-full min-w-0 px-4">
-      <CrewRowLine
-        person={{ name: seat.name, tint: seat.tint, runsOn }}
-        press={onOpen}
-        row={{
-          id: seat.handle,
-          title: piece?.title ?? (of === null ? seat.name : `${seat.name}${SEP}${of}`),
-          piece: null,
-          who: seat.handle,
-          works: seat.working,
-          asks: seat.asks,
-          rests: !seat.working && !seat.asks,
-          says: seat.working
-            ? (now?.words ?? CREW_WORDS.seats[seat.kind])
-            : seat.asks
-              ? CREW_WAITING_ON_YOU
-              : (piece?.why ?? null),
-          // The piece's own time; one with no piece in hand, a lead above all, has its turn's.
-          time: piece !== undefined ? piece.time : since === null ? null : { since },
-        }}
-      />
+      <div className={CREW_COLUMNS}>
+        <CrewRowLine
+          person={{ name: seat.name, tint: seat.tint, runsOn }}
+          press={onOpen}
+          row={{
+            id: seat.handle,
+            title: piece?.title ?? doing ?? crewSeatAt(seat.kind),
+            piece: null,
+            who: seat.handle,
+            works: seat.working,
+            reviews: false,
+            asks: seat.asks,
+            rests: !seat.working && !seat.asks,
+            says: seat.working
+              ? (now?.words ?? null)
+              : seat.asks
+                ? CREW_WAITING_ON_YOU
+                : (piece?.why ?? null),
+            // The piece's own time; one with no piece in hand, a lead above all, has its turn's.
+            time: piece !== undefined ? piece.time : since === null ? null : { since },
+          }}
+          word={of ?? undefined}
+        />
+      </div>
     </div>
   );
 }
