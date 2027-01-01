@@ -1013,7 +1013,7 @@ it("CD180: Applying a seated crewmate's new name and tint gives its agent the ne
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | member.carryOn.as === null && run === undefined → member.carryOn.as === null && b.state.run === null
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | continueTask(b, task, as, continueCard(task, member.carryOn.why), "continue"); → void as;
 it("CD9: A restart sends no turn into a run the person paused; Resume carries the task on", () => {
   const w = new CrewWorld();
   w.apply(home(reader("reviewer")));
@@ -7155,8 +7155,8 @@ it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (judged ?? early) b.emit({ _tag: "LeadUpdated", set: { woken } }); → if (judged === undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
-it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at work on it, and which the builder then reports done again, goes to its lead once more; breaks: the new version stands in review with nobody called to judge it, and minutes later the person is asked to review it", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (judged ?? early) b.emit({ _tag: "LeadUpdated", set: { woken } }); → void [judged, early, woken];
+it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at work on it, and which the builder then reports done again with nothing changed since, goes to its lead once more; breaks: it stands in review with nobody called to judge it, and minutes later the person is asked to review it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   newTask(w, "backend", "Buttons");
@@ -7171,7 +7171,10 @@ it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at wor
   w.end("lead");
   const accepted = w.task(1).state;
   w.advance(2 * 60_000);
-  finish(w, "backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend", false);
+  w.mergeAndCheck("backend");
   expect([accepted, w.task(1).state, w.turns("lead")]).toEqual([
     "ready",
     "review",
@@ -7757,7 +7760,7 @@ it("CD-TRYGIVENUP: Try it whose start the Mate gave up on says so on the crewmat
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || from === "blocked"
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const built = BUILT_STATES.has(task.state); → const built = false;
 it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -7765,16 +7768,14 @@ it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept 
   w.start("backend");
   finish(w, "backend");
   w.press({ _tag: "message", handle: "backend", text: "Show it on dev first.", attachments: [] });
-  const messaged = [w.task(1).state, w.turns("backend").at(-1)];
+  expect([w.task(1).state, w.turns("backend").at(-1)]).toEqual(["ready", "message"]);
   w.run("backend");
   w.press({ _tag: "land", taskId: w.task(1).id });
   const acceptMidTurn = w.rejection();
   w.tool("backend", { tool: "report", input: { status: "done", summary: "Changed it." } });
   w.end("backend");
   w.checkpoint("backend");
-  expect([...messaged, acceptMidTurn, w.task(1).state, !!w.pending("crew.mergeIn")]).toEqual([
-    "ready",
-    "message",
+  expect([acceptMidTurn, w.task(1).state, !!w.pending("crew.mergeIn")]).toEqual([
     "wrong-state",
     "merging",
     true,
@@ -9615,7 +9616,7 @@ it("CD-CONFLICTLEFT: A piece asked to merge with conflict markers still in its c
   ]).toEqual([["working", 0], 1, "resolve", true, undefined]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | takeLanded: null, → takeLanded: task.takeLanded ?? null,
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | takeLanded: null, → ...{},
 it("CD-TAKECONFLICT: A builder's ask for landed code that meets conflicts leaves its piece open with the conflicts to resolve, and Land now on it then merges and checks it as any piece; breaks: Land now sends the piece back to its builder instead, and it never reaches the person", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
