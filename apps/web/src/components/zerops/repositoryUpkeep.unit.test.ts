@@ -180,7 +180,7 @@ it("MN-HEALTHYUPKEEP: A connection HQ says stands well keeps Change repository, 
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "replace-token" || remoteStop(entry) !== undefined → fix === "replace-token" || entry.connection != null
-it("MN590: A repository's page says its open changes wait for GitHub only where nothing can be pushed there; breaks: a repository in sync says its changes wait for it", () => {
+it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub only where nothing can be pushed there; breaks: a repository in sync says its changes wait for it", () => {
   const standing = (word: string, invalidSince: string | null = null) =>
     holdsChanges(undefined, {
       name: "code",
