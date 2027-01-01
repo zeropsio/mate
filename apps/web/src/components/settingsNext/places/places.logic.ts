@@ -263,8 +263,6 @@ export function releaseRunSays(
   }
   if (tone === "busy")
     return { words: rollback ? back(RELEASE_ROW_WORDS.rollingBack) : release.word, failed };
-  const word = over
-    ? (tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word).toLocaleLowerCase()
-    : release.word;
+  const word = over && tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word;
   return { words: rollback ? saidFacts([back(RELEASE_ROW_WORDS.rollBack), word]) : word, failed };
 }

@@ -264,7 +264,7 @@ it("SNL-RELEASEROW: A release going out, or one whose end nobody knows, is not i
     failed: true,
   });
   expect(says({ standing: "failed", word: "Deploy failed", failure: over })).toEqual({
-    words: "didn't go live",
+    words: "Didn't go live",
     failed: false,
   });
   expect(says({}).words).toBe("1 change");
