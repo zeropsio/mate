@@ -15,7 +15,10 @@ import { useEffect, useMemo } from "react";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./ZeropsAccountData";
 
-const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
+/** Who has what in each project whose Mate key is taken over, by project id. */
+export type TakeOverGrants = Readonly<Record<string, ProjectGrantsRead>>;
+
+const UNREAD_GRANTS = Atom.make<TakeOverGrants>({});
 const UNREAD = Atom.make<MemberTakeOverRead>({
   list: { state: "unread" },
   action: { kind: "idle" },

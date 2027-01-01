@@ -1,14 +1,6 @@
 /** How a change's sheet lays out: its version times, which folds and files start open. */
 
-import type { HqChangeMetadata } from "@t3tools/client-runtime/data";
-import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { clockWords, dayWords, type HourClock } from "@t3tools/shared/dateWords";
-
-export function changeReadReason(read: Exclude<HqChangeMetadata, { kind: "read" }>) {
-  if (read.kind === "reading") return undefined;
-  if (read.kind === "gone") return hqRefusalWords({ code: "change_not_found", reason: undefined });
-  return read.reason.trim() || "No answer right now.";
-}
 
 export function versionTime(at: string, now: number, clock: HourClock): string {
   const time = new Date(at);

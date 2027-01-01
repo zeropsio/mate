@@ -11,7 +11,7 @@ import type { useQuestionAttachments } from "./chat/useQuestionAttachments";
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 
 export function draftsWithAttachments(
-  questions: PendingUserInput["questions"],
+  questions: ReadonlyArray<{ readonly id: string }>,
   drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>,
   { entries, pending, uploads }: ReturnType<typeof useQuestionAttachments>,
 ): Record<string, PendingUserInputDraftAnswer> {

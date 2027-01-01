@@ -164,8 +164,11 @@ export function refsOf(
   });
 }
 
-/** A name that reaches the app as literal text: nothing has it, or it names itself. */
-type OnLiteral = (name: string, itself: boolean) => void;
+/**
+ * A name that reaches the app as literal text: nothing has it, or it names itself. `at` is the
+ * service it was looked up in: one name can be set in one service and missing in another.
+ */
+type OnLiteral = (name: string, itself: boolean, at: string) => void;
 
 /**
  * The vault values a template reaches from a service: directly, through the entries it names, and
@@ -185,11 +188,11 @@ function reach(
 ): void {
   for (const { name, defaulted } of parseRefs(template)) {
     if (name === entryKey) {
-      onLiteral(name, true);
+      onLiteral(name, true, service.serviceId);
       continue;
     }
     const target = lookup(world, service, name);
-    if (target.kind === "missing" && !defaulted) onLiteral(name, false);
+    if (target.kind === "missing" && !defaulted) onLiteral(name, false, service.serviceId);
     if (target.kind === "entry") {
       const id = `entry\u0000${service.serviceId}\u0000${target.key}`;
       if (depth >= MAX_DEPTH || seen.has(id)) continue;
@@ -216,7 +219,7 @@ const readsOfEntry = (
   onLiteral: OnLiteral,
 ) => {
   const into = new Map<string, boolean>();
-  if (namesItself(service, key)) onLiteral(key, true);
+  if (namesItself(service, key)) onLiteral(key, true, service.serviceId);
   else
     reach(
       world,
@@ -261,7 +264,7 @@ export function readersOf(
   };
   for (const service of world.services) {
     if (service.kind !== "runtime") continue;
-    const literal: OnLiteral = (name, itself) => onLiteral?.(service.serviceId, name, itself);
+    const literal: OnLiteral = (...found) => onLiteral?.(service.serviceId, ...found);
     for (const [key, template] of service.entries)
       for (const [id, defaulted] of readsOfEntry(world, service, key, template, literal))
         read(id, service, key, defaulted);

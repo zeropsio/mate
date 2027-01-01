@@ -871,15 +871,15 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               const applied = { ...mode, writes: review.writes };
               setMode(applied);
               setApplying(true);
-              const finish = (written: ReadonlyArray<VaultWrite>) => {
+              const finish = (written: ReadonlyArray<string>) => {
                 setApplying(false);
-                const done = new Set(written.map((change) => change.key));
+                const done = new Set(written);
                 const tried = writes.map((change) => change.key);
                 setMode(reviewAfter(applied, tried, done) ?? { kind: "list" });
               };
               const [only] = writes;
               if (writes.length === 1 && only !== undefined) {
-                void write(editScope, only).then((saved) => finish(saved ? [only] : []));
+                void write(editScope, only).then((saved) => finish(saved ? [only.key] : []));
                 return;
               }
               void writeVaultBatch(
@@ -887,9 +887,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                 (change) => writeOne(editScope, change, false),
                 (written) => props.restartsOf?.(editScope.ref, written),
               ).then(({ written, plan }) => {
-                finish(written);
-                if (plan === undefined || written.length === 0) return;
                 const keys = written.map((change) => change.key);
+                finish(keys);
+                if (plan === undefined || written.length === 0) return;
                 const rowKeys = written.flatMap((change) =>
                   change.kind === "remove" ? [] : [vaultRowKey(editScope.id, change.key)],
                 );

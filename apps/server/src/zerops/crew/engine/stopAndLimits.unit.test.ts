@@ -940,7 +940,7 @@ it("CD-RODEALONG: A person's older words that went with a newer message wait for
   ]).toEqual(Array.from({ length: 4 }, () => ["Make it red", "Go on"]));
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ? crewAs(record.principal.subject) → ? record.principal
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ? crewFor(record.principal) → ? record.principal
 it("CD-CREWSTOP: When a person stops or pauses the crew, the crew stops each turn on their behalf so chat leaves unread words with the crew", () => {
   for (const action of ["stop", "pause"] as const) {
     const w = atWork();

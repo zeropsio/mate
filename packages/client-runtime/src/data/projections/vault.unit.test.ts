@@ -1033,8 +1033,43 @@ it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither fo
   expect(restarted([remove], [app])).not.toContain("appdev");
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | !before.get(serviceId)?.has(name) → true
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | !restarted.some((each) => each.serviceId === service.serviceId), → true,
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | `${at}\u0000${name}` → name
+it("PJ-REMOVALELSEWHERE: An app whose own value is removed restarts for no other value saved with it, also where another app it reads lacks a value of the same name; breaks: a mixed save starts the app on the address http://appstage:${PORT_NUMBER}", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...RESOLVED_ROWS,
+      userData("s-app", "PORT_NUMBER", "3000"),
+      entry("s-app", "BACKEND", "http://appstage:${PORT_NUMBER}"),
+      entry("s-app", "ORIGIN", "${ORIGIN_URL}"),
+      entry("s-app", "OPTIONAL", "${appstage_LABEL}"),
+      userData("s-stage", "LABEL", "preview-${PORT_NUMBER}"),
+    ]),
+  );
+  const own = { kind: "service", serviceId: "s-app" } as const;
+  const add = {
+    scope: { kind: "shared" } as const,
+    write: { kind: "add", key: "ORIGIN_URL", value: "x", sensitive: false } as const,
+  };
+  const remove = {
+    scope: own,
+    write: {
+      kind: "remove",
+      id: valueOf(view, "s-app", "PORT_NUMBER").id,
+      key: "PORT_NUMBER",
+      from: null,
+    } as const,
+  };
+  const restarted = (writes: Parameters<typeof vaultRestarts>[1]) => {
+    const { restart, notRunning, deploying } = vaultRestarts(view, writes, [], { byName: false });
+    return [...restart, ...notRunning, ...deploying].map((each) => each.hostname);
+  };
+  expect(restarted([add])).toContain("appdev");
+  expect(restarted([add, remove])).not.toContain("appdev");
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | !before.get(serviceId)?.has(id) → true
 it("PJ-UNSETSAVE: A save restarts an app that already names a value nobody set, and the agent hears of the missing value only where nothing restarted; breaks: one optional value left unset keeps every later save from the app with nobody told", () => {
   const scope = { kind: "shared" } as const;
   const add = (key: string) => ({
@@ -1085,7 +1120,7 @@ it("PJ-UNSETSAVE: A save restarts an app that already names a value nobody set, 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | onLiteral(key, true) → onLiteral(key, false)
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | onLiteral(key, true, service.serviceId) → onLiteral(key, false, service.serviceId)
 it("PJ-BLOCKEDWORDS: What holds a restart is said by the app and the name it has no value for, a name that points to itself apart, and a removed value's app by where it gets it now; breaks: a person reads of unresolved references and cannot tell which name to set", () => {
   const shared = { kind: "shared" } as const;
   const viewWith = (...rows: Array<ReturnType<typeof entry>>) =>

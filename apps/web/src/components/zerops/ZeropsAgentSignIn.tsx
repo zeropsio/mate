@@ -90,7 +90,9 @@ import {
   abbreviatedCode,
   agentSignInSteps,
   agentSignInWords,
+  type CancellingLogins,
   cardLogin,
+  type LeftLogins,
   claimThenSignIn,
   currentAttempt,
   HIDE_WHATS_HAPPENING,
@@ -150,7 +152,7 @@ interface AgentSignInViewProps {
   readonly onCancel: (agentId: ZeropsAgentId) => void;
   /** The open card folds: a sign-in still waiting on its Mate's claim does not start. */
   readonly onFold?: (() => void) | undefined;
-  readonly cancelling?: ReadonlyMap<ZeropsAgentId, Promise<boolean>>;
+  readonly cancelling?: CancellingLogins;
   /** Resolves whether the Mate took the code. */
   readonly onSubmitCode: (agentId: ZeropsAgentId, code: string) => Promise<boolean>;
   /** The login's own terminal, for *Show what's happening*; null where there is none to show. */
@@ -188,9 +190,7 @@ interface SignInOpening {
 /** The tiles, or in their place the steps of the one chosen. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { fixed = false, viewerSubject } = props;
-  const [left, setLeft] = useState<
-    Partial<Record<ZeropsAgentId, ZeropsAgentLoginState["startedAt"]>>
-  >({});
+  const [left, setLeft] = useState<LeftLogins>({});
   const agents = props.agents.map((agent) => {
     const { agentId } = agent;
     const card = cardLogin(agent.login, viewerSubject, left[agentId]);
@@ -1151,7 +1151,7 @@ export function ZeropsAgentSignIn({
   // The press waiting on the claim; a fold, a cancel or a closed card clears it.
   type Press = { agentId: ZeropsAgentId; starting?: ReturnType<typeof start> };
   const pressed = useRef<Press | null>(null);
-  const [cancelling, setCancelling] = useState(() => new Map<ZeropsAgentId, Promise<boolean>>());
+  const [cancelling, setCancelling] = useState<CancellingLogins>(() => new Map());
   const stopPress = useCallback(
     (id?: ZeropsAgentId) => {
       const press = pressed.current;

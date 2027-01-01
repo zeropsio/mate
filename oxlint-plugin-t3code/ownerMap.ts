@@ -507,6 +507,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useBellMates",
       "setBellMate",
       "useBellDevices",
+      "useBellDeviceOffered",
       "useRingingMates",
       "RingingOrganization",
       "useOtherChatsNotice",
@@ -3220,7 +3221,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/vault/vaultText.logic.ts`,
       `${WEB}/components/zerops/vault/vaultReview.logic.ts`,
     ],
-    answer: ["openVaultText", "diffVaultText", "reviewedWrites", "reviewAfter", "VaultTextEdit"],
+    answer: [
+      "openVaultText",
+      "diffVaultText",
+      "reviewedWrites",
+      "reviewAfter",
+      "writeVaultBatch",
+      "VaultTextEdit",
+    ],
     derive: [],
     read: "`openVaultText` as the text opens, `diffVaultText` and `reviewedWrites` for what it writes",
   },
@@ -3246,6 +3254,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useVaultAskRestartsAtHq",
       "useVaultRestartsOpen",
       "restartAskAtHq",
+      "useRestartAskAtHq",
       "restartReadersAtHq",
       "useRestartReadersAtHq",
       "VaultSave",
@@ -3536,6 +3545,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "composerModeEntries",
       "composerModeChip",
       "manualTaskPut",
+      "manualTaskResult",
       "BoardPutHere",
       "boardPutsHere",
       "ComposerBoardTask",
@@ -3876,7 +3886,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // the Mate has it, after a reload too.
     concept: "a Draft sent back once its message is out",
     owner: [`${WEB}/zerops/sendBack.ts`, `${WEB}/composerDraftStore.ts`],
-    answer: ["ChangeSendBack", "OfferedBack", "sendBackOf", "useSendBack"],
+    answer: ["ChangeSendBack", "OfferedBack", "sendBackOf", "sendBackNoteKey", "useSendBack"],
     derive: [],
   },
   {
@@ -3902,6 +3912,74 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "where a stashed prompt's pictures stand once saved",
     owner: [`${WEB}/components/chat/stashedImages.ts`],
     answer: ["settleStashedImages"],
+    derive: [],
+  },
+  {
+    // A change HQ does not know or could not read says why in the sheet's place; while it is asked, nothing.
+    concept: "why a change's sheet has nothing to show",
+    owner: [`${WEB}/zerops/changeRead.ts`],
+    answer: ["changeReadReason"],
+    derive: [],
+  },
+  {
+    // Settings › General edits the Mate last opened, or one the person may change: which one, and why
+    // its rows cannot be changed now, is told once for all of them.
+    concept: "whose settings Settings › General edits",
+    owner: [
+      `${WEB}/components/settings/useGeneralSettings.ts`,
+      `${WEB}/components/settings/SettingsPanels.logic.ts`,
+    ],
+    answer: [
+      "useGeneralSettings",
+      "generalSettingsEnvironment",
+      "generalSettingsTarget",
+      "mateSettingsLine",
+    ],
+    derive: [],
+  },
+  {
+    // Zerops refuses to remove a member while keys they minted are in use: the keys, and who may take them.
+    concept: "what a member's removal waits on",
+    owner: [`${WEB}/zerops/useMemberTakeOver.ts`],
+    answer: ["useMemberTakeOver", "TakeOverGrants"],
+    derive: [],
+  },
+  {
+    // A card shows the login its viewer started and hides another person's, which still holds the agent.
+    concept: "the login an agent's sign-in card shows",
+    owner: [`${WEB}/components/zerops/ZeropsAgentSignIn.logic.ts`],
+    answer: ["cardLogin", "loginRunning", "CancellingLogins", "LeftLogins"],
+    derive: [],
+  },
+  {
+    // A crewmate's page opened at a message it did not get, or at what it needs, until that is settled.
+    concept: "what a crewmate's page opens on",
+    owner: [
+      `${WEB}/components/zerops/crew/useCrewPageNeed.ts`,
+      `${WEB}/components/zerops/crew/CrewRows.logic.ts`,
+    ],
+    answer: ["useCrewPageNeed", "crewDeliveryFix"],
+    derive: [],
+  },
+  {
+    // Whether the viewer may write in a conversation, as whom, and who owns its Mate.
+    concept: "who the viewer is in a conversation",
+    owner: [`${WEB}/components/chat/useConversationAccess.ts`],
+    answer: ["useConversationAccess"],
+    derive: [],
+  },
+  {
+    // A message between Mates is asked, answered or told: its row and its heading say the same verb.
+    concept: "what a message between Mates does, in a word",
+    owner: ["packages/contracts/src/mateMessage.ts"],
+    answer: ["mateMessageVerb"],
+    derive: [],
+  },
+  {
+    // Amounts shown in whole cents beside their sum add up to it.
+    concept: "an amount's parts in whole cents",
+    owner: [`${PROJECTIONS}/shares.ts`],
+    answer: ["shareCents"],
     derive: [],
   },
 ];

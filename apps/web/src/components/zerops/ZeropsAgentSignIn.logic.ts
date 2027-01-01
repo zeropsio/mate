@@ -34,6 +34,12 @@ import * as DateTime from "effect/DateTime";
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
   loginInFlight(login?.phase);
 
+/** The logins being stopped from the card, each until its Mate answers whether it stopped. */
+export type CancellingLogins = ReadonlyMap<ZeropsAgentId, Promise<boolean>>;
+
+/** The logins put away on the card, by when each started: a later one of that agent shows. */
+export type LeftLogins = Partial<Record<ZeropsAgentId, ZeropsAgentLoginState["startedAt"]>>;
+
 export function cardLogin(
   login: ZeropsAgentLoginState | undefined,
   viewer: ZeropsUserId | undefined,

@@ -380,8 +380,6 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/ZeropsSetup.ts | sendVerdict(userId, standup.callStartedAt, verdict) → sendVerdict(userId, standup.startedAt, verdict)
-// witness: apps/server/src/zerops/ZeropsSetup.ts | handOverReadings(standup.callStartedAt, verdict) → handOverReadings(standup.startedAt, verdict)
-// witness: apps/server/src/zerops/zeropsSetupSteps.ts | state === "running" ? standup.callStartedAt : → state === "running" ? standup.startedAt :
 it.effect(
   "RH-STANDUPCALL: A failure of a later call that goes on with the same stand-up is a failure of its own: it shows as not handed over and its Try again reaches the agent, and while that call runs the setup counts from its start; breaks: the second failure shows as already with the agent and Try again does nothing",
   () =>

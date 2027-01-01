@@ -29,15 +29,7 @@ import {
   useTheme,
 } from "../../hooks/useTheme";
 import { getThemeColorsForAppearance, ZEROPS_THEME } from "@t3tools/shared/themePalettes";
-import {
-  usePrimarySettings,
-  useSettingsForTarget,
-  useUpdatePrimarySettings,
-} from "../../hooks/useSettings";
-import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
-import { useLastRouteEnvironmentId, useMateHeld } from "../../zerops/accountEnvironments";
-import { useMateReach, useReadOnlyMates } from "../../zerops/useMateReadOnly";
-import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
+import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { expressClientId } from "../express/expressSdk";
 import { askConfirm } from "../../confirmDialog";
 import { cn, isMacPlatform } from "../../lib/utils";
@@ -80,14 +72,14 @@ import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
   durationToSeconds,
-  generalSettingsEnvironment,
-  generalSettingsTarget,
+  type generalSettingsTarget,
   mateSettingsLine,
   getChangedTypographySettingLabels,
   normalizeIntervalSeconds,
   hasChangedBackgroundActivitySettings,
   resolveBackgroundActivityProfileOption,
 } from "./SettingsPanels.logic";
+import { useGeneralSettings } from "./useGeneralSettings";
 import {
   SettingResetButton,
   SettingsGroup,
@@ -162,27 +154,6 @@ function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
       overrides: {},
     },
   };
-}
-
-function useGeneralSettings() {
-  const directory = useZeropsMateDirectory();
-  const readOnly = useReadOnlyMates();
-  const id = generalSettingsEnvironment(
-    useLastRouteEnvironmentId(),
-    usePrimaryEnvironmentId(),
-    directory,
-    readOnly,
-  );
-  useMateHeld(id);
-  const environment = useEnvironment(id);
-  const mate = id === null ? null : directory.get(id);
-  const { operate } = useMateReach(id);
-  const target = generalSettingsTarget(
-    environment,
-    operate && (mate?.projectId === undefined || !readOnly.has(mate.projectId)),
-    mate?.name ?? environment?.label,
-  );
-  return { ...useSettingsForTarget(target.editable), target };
 }
 
 export function useSettingsRestore(onRestored?: () => void) {
@@ -318,7 +289,7 @@ function BackgroundActivityAdvancedDialog({
   readonly name: string | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-} & ReturnType<typeof useSettingsForTarget>) {
+} & Pick<ReturnType<typeof useGeneralSettings>, "settings" | "updateSettings">) {
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const activeProfile = resolvedBackgroundActivity.profile;
   const automaticGitFetchIntervalSeconds = durationToSeconds(

@@ -46,8 +46,12 @@ const MATE_ONLY: VaultImpact = { restart: [], unread: false, literal: [], mateOn
 
 const isMates = (view: VaultView, ref: VaultScopeRef) => scopeIn(view, ref)?.kind === "mate";
 
-/** The names each service gets as literal text, by its id, and whether each names itself. */
-type OnText = ReadonlyMap<string, ReadonlyMap<string, boolean>>;
+/**
+ * The names each service gets as literal text, by its id, each by where it was looked up, and
+ * whether it names itself.
+ */
+type Literals = ReadonlyMap<string, { readonly name: string; readonly itself: boolean }>;
+type OnText = ReadonlyMap<string, Literals>;
 
 /** An impact read off a view: where it was not whole, it claims no absence. */
 function asRead(view: VaultView, impact: VaultImpact, onText: OnText): VaultImpact {
@@ -56,7 +60,11 @@ function asRead(view: VaultView, impact: VaultImpact, onText: OnText): VaultImpa
     const names = onText.get(service.serviceId);
     if (names === undefined) return [];
     const named = (itself: boolean) =>
-      [...names].flatMap(([name, own]) => (own === itself ? [name] : [])).sort();
+      [
+        ...new Set(
+          [...names.values()].flatMap((each) => (each.itself === itself ? [each.name] : [])),
+        ),
+      ].sort();
     return [{ ...service, missing: named(false), itself: named(true) }];
   });
   return blocked.length === 0 ? impact : { ...impact, blocked };
@@ -84,7 +92,7 @@ function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
     return values;
   };
   const { world = EMPTY_WORLD } = view;
-  const onText = new Map<string, Map<string, boolean>>();
+  const onText = new Map<string, Literals>();
   const readers = readersOf(
     {
       ...world,
@@ -95,8 +103,11 @@ function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
       })),
     },
     view.complete
-      ? (serviceId, name, itself) =>
-          onText.set(serviceId, (onText.get(serviceId) ?? new Map()).set(name, itself))
+      ? (serviceId, name, itself, at) =>
+          onText.set(
+            serviceId,
+            new Map(onText.get(serviceId)).set(`${at}\u0000${name}`, { name, itself }),
+          )
       : undefined,
   );
   return { readers, onText };
@@ -280,7 +291,7 @@ export function vaultRestarts(
   const { onText: before } = readersAfter(view, []);
   const onText = new Set(
     [...literals].flatMap(([serviceId, names]) =>
-      [...names.keys()].some((name) => !before.get(serviceId)?.has(name)) ? [serviceId] : [],
+      [...names.keys()].some((id) => !before.get(serviceId)?.has(id)) ? [serviceId] : [],
     ),
   );
   if (!view.complete) {

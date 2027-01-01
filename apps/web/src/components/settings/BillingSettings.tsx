@@ -262,12 +262,13 @@ function lastsWords(days: number): string {
   return `${String(Math.floor(days / 365))} years`;
 }
 
-function creditParts(balance: NonNullable<OrganizationBilling["balance"]>, total: number) {
+function creditParts(
+  balance: { readonly credit: number; readonly promoCredit: number },
+  total: number,
+) {
   const amounts = [balance.credit, balance.promoCredit];
   const [toppedUp, promo] =
-    total < 0.01
-      ? []
-      : shareCents(amounts, Number(formatUsd(total).replace(/\D/gu, ""))).parts;
+    total < 0.01 ? [] : shareCents(amounts, Number(formatUsd(total).replace(/\D/gu, ""))).parts;
   const dollars = (value: number, cents: number | undefined) =>
     cents === undefined ? value : (Math.sign(value) * Math.abs(cents)) / 100;
   return [
@@ -347,12 +348,7 @@ function CreditCard({
           )}
         </div>
         {balance === null || total === null || total <= 0 ? null : (
-          <ShareBar
-            format={formatUsd}
-            label="Credit"
-            legend
-            parts={creditParts(balance, total)}
-          />
+          <ShareBar format={formatUsd} label="Credit" legend parts={creditParts(balance, total)} />
         )}
       </div>
       <List edges="top">

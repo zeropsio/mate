@@ -21,7 +21,8 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { crewShownReview } from "~/zerops/useCrewTaskSheet";
-import { changeReadReason, sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
+import { changeReadReason } from "../../../zerops/changeRead.ts";
+import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
   releaseChangeRows,
@@ -791,7 +792,7 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key, "deploy_key"));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return read.reason.trim() || "No answer right now."; → return undefined;
+// witness: apps/web/src/zerops/changeRead.ts | return read.reason.trim() || "No answer right now."; → return undefined;
 it("RV-READREASON: An unavailable change explains a refused or unanswered read separately from a missing change; breaks: a reader sees only Change unavailable when access could not be checked", () => {
   const unanswered = "Access could not be checked.";
   const refused = "You have no access to that project.";

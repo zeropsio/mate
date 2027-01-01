@@ -348,6 +348,19 @@ export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | 
   );
 }
 
+/** `restartAskAtHq` on the account's operations. */
+export function useRestartAskAtHq(run: VaultRestartsRun) {
+  const operations = useAccountOperations();
+  return useCallback(
+    (
+      ask: Parameters<typeof restartAskAtHq>[1],
+      write: Parameters<typeof restartAskAtHq>[2],
+      onWritten: () => void,
+    ) => restartAskAtHq(run, ask, write, onWritten, operations),
+    [operations, run],
+  );
+}
+
 /** The first that did not restart, with every one any part left. */
 function joinFailed(
   first: VaultRestartsEnded["failed"],

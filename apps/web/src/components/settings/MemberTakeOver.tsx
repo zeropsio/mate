@@ -9,10 +9,11 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqTakeOverItem, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
-import type { MemberTakeOverRead, ProjectGrantsRead } from "@t3tools/client-runtime/data";
+import type { MemberTakeOverRead } from "@t3tools/client-runtime/data";
 import { useState } from "react";
 
 import { cannotOpen } from "~/zerops/mateHandOver.logic";
+import type { TakeOverGrants } from "~/zerops/useMemberTakeOver";
 import { Text } from "../ui/text";
 import { Button } from "../ui/button";
 import { Failure } from "../ui/failure";
@@ -49,7 +50,7 @@ function TakeOverRow({
   readonly item: HqTakeOverItem;
   readonly member: string;
   readonly people: ReadonlyArray<TakeOverPerson>;
-  readonly grantRead: ProjectGrantsRead | undefined;
+  readonly grantRead: TakeOverGrants[string] | undefined;
   readonly busy: boolean;
   /** The operation this viewer's replace of it started, while the list still holds it. */
   readonly replacing: HqTakeOverStarted["kind"] | undefined;
@@ -149,7 +150,7 @@ export function MemberTakeOverView({
   onReplace,
   onAgain,
 }: {
-  readonly grants?: Readonly<Record<string, ProjectGrantsRead>>;
+  readonly grants?: TakeOverGrants;
   readonly read: MemberTakeOverRead;
   /** The leaving member's Zerops user id. */
   readonly member: string;
