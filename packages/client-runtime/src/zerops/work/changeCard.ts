@@ -771,7 +771,7 @@ export function phaseTips(
     ];
   if (process.setup === true)
     // A setup change passes no Draft and no Preview: its Mate changes the setup files on its
-    // branch; HQ merges it by itself unless it changes how Stage or Production is built, which a
+    // branch; HQ merges it by itself unless it changes how Stage or Production is built or takes a service out, which a
     // person merges; merged, Stage is built again from main; Production gets it with its next
     // release.
     return [
@@ -792,7 +792,7 @@ export function phaseTips(
           here: "It is ready to merge.",
           ahead: "Ready to merge once nothing blocks it.",
         },
-        "Its setup files are checked, and if they are valid and merge cleanly, it merges by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
+        "Its setup files are checked, and if they are valid and merge cleanly, it merges by itself unless it changes how Stage or Production is built or takes a service out of the setup: then someone who may merge it does.",
         "It comes here once its setup files are valid.",
       ),
       tip(
