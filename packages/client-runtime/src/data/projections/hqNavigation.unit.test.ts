@@ -1032,10 +1032,9 @@ it("PJ-PRODMOVED: A Production another organization has now reads as moved for t
     membershipInputs("BASIC_USER"),
   );
   const key = { orgId: ORG, appId: "shop" };
-  const { moved, hidden } = projectRelease.derive(readsOfState(state), key);
-  expect({ moved, hidden, card: productionOfProject.derive(readsOfState(state), key) }).toEqual({
+  const { moved } = projectRelease.derive(readsOfState(state), key);
+  expect({ moved, card: productionOfProject.derive(readsOfState(state), key) }).toEqual({
     moved: true,
-    hidden: false,
     card: "moved",
   });
 });

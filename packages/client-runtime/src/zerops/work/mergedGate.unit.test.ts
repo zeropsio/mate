@@ -324,7 +324,7 @@ it("WSA-GATEMOVED: The gate of a Production another organization has says it mov
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts | const open = next.word === "nothing" || next.word === "nothing_here"; → const open = true;
 it("WSA-RELEASERBEFOREMERGE: Before Merge the Production step names who can release or put it live, and nobody where HQ names nobody or the gate is held for another reason", () => {
   const people = [{ id: "u-1" }];
-  const nothing = { ...landed, wentLive: undefined, tag: undefined };
+  const nothing = { ...readyNext, word: "nothing", changes: 0, may: [] };
   const named: MergedGateReader = {
     id: "me",
     nameOf: (id) => (id === "u-1" ? "Reviewer" : undefined),
@@ -337,6 +337,7 @@ it("WSA-RELEASERBEFOREMERGE: Before Merge the Production step names who can rele
     [{ ...landed, people }, false, "Reviewer can release it"],
     [nothing, false, null],
     [{ ...nothing, word: "held", people }, true, null],
+    [{ ...nothing, word: "future", people }, true, null],
     [{ ...readyNext, word: "first_ready", people, may: [] }, false, "Reviewer can put it live"],
     [{ ...readyNext, word: "first_waits", people, may: [] }, false, "Reviewer can put it live"],
     [{ ...readyNext, word: "first_waits", people: [], may: [] }, false, null],

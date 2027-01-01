@@ -591,7 +591,7 @@ export function releaseAfterMerge(gate: MergedGateState | undefined): string | n
       releaser = gate.afterMerge ?? null;
       break;
     case "noRelease":
-      if (!gate.closed) releaser = gate.releasers;
+      releaser = gate.releasers;
       break;
     case "noProduction":
       if (gate.first.kind === "yours") releaser = "you";

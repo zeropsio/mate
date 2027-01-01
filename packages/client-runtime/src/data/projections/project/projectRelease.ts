@@ -158,10 +158,12 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   const operation = placeCreations(structure, "production").at(-1)?.operation;
   const offer = releases?.releaseOffer;
   if (offer == null) return UNREAD;
+  const moved = productionMoved(read, appId) ? { moved: true as const } : {};
   const next = releases?.next;
   if (next == null)
     return {
       ...UNREAD,
+      ...moved,
       known: true,
       refused: true,
       reading: true,
@@ -196,7 +198,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
       : next.line,
     halves,
     fromRoot,
-    ...(productionMoved(read, appId) ? { moved: true as const } : {}),
+    ...moved,
     ...(offer.requests?.length ? { requests: offer.requests } : {}),
     ...(releaseAct(next, "ask_release").allowed ? { mayRequest: true as const } : {}),
   };
