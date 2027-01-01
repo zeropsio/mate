@@ -135,3 +135,12 @@ it("PJ-ACTMAKER: A failed restart names the person who asked for it beside the c
   const chip = mateStateChip(standing, "Mate", { kind: "restart-failed", text: "Restart failed." });
   expect(chip.detail).toContain("Operator");
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return "moved-away"; → return undefined;
+it("PJ-AWAYCHIP: A Mate whose project another organization has now carries that reason on its row, so no row offers a repair.", () => {
+  expect(mateStateChip(currentStanding({ link: "elsewhere" }), "Mate")).toMatchObject({
+    label: "Moved away",
+    kind: "moved-away",
+    cannotWork: true,
+  });
+});

@@ -149,7 +149,6 @@ export interface MateChip {
     | "zerops-key-refused"
     | "sign-in"
     | "restart"
-    | "moved-away"
     | undefined;
   readonly detail?: string | undefined;
   readonly reportedError?: string | undefined;
