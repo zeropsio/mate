@@ -9,7 +9,11 @@
  *
  * @module composerWordsKept
  */
-import { ForwardCompatibleRecord, type EnvironmentId } from "@t3tools/contracts";
+import {
+  ForwardCompatibleRecord,
+  type EnvironmentId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import { fileLabel, pictureLabel } from "@t3tools/shared/composerPictures";
 import * as Schema from "effect/Schema";
@@ -48,6 +52,8 @@ interface WordsInBox {
   readonly take: () => Promise<WordsTaken> | void;
   /** They left the draft again, which now reads this. */
   readonly onGone?: (prompt: string) => void;
+  /** Pressed to go again: once they are this composer's they are sent, the draft still reading this. */
+  readonly sendAgain?: { readonly threadRef: ScopedThreadRef; readonly prompt: string };
 }
 
 /** The sends each draft last kept, and the words that left one with a send: that keeps them. */
@@ -169,18 +175,36 @@ export function settleWordsInBox(): void {
   for (const one of ready) void ask(one);
 }
 
+/**
+ * Sends words a Send again put here, now that no other composer gets them: the draft goes as it is,
+ * its pictures back in their places, unless the person sent or changed it meanwhile.
+ */
+function sendTaken({ target, sendAgain }: WordsInBox) {
+  if (sendAgain === undefined) return;
+  const drafts = useComposerDraftStore.getState();
+  const prompt = drafts.getComposerDraft(target)?.prompt ?? "";
+  if (attachmentsMarked(prompt) === attachmentsMarked(sendAgain.prompt))
+    drafts.requestSend(sendAgain.threadRef, prompt);
+}
+
 /** The mark goes with the answer: a page closed before it asks again as it opens. */
 async function ask(one: WordsInBox): Promise<void> {
   const { conversationKey, back } = one;
   askFor(conversationKey, back.messageId);
   const answer = one.take();
-  if (answer === undefined) return void inBoxIn(conversationKey).delete(back.messageId);
+  if (answer === undefined) {
+    inBoxIn(conversationKey).delete(back.messageId);
+    return sendTaken(one);
+  }
   asking = [...asking, one];
   const said = await answer;
   if (!asking.includes(one)) return;
   asking = asking.filter((other) => other !== one);
-  if (said === "taken") inBoxIn(conversationKey).delete(back.messageId);
-  else if (said === "refused") giveUp(one);
+  if (said === "taken") {
+    inBoxIn(conversationKey).delete(back.messageId);
+    // After an ask nobody answered the person has had the words a while: they send them.
+    if (!unheard.has(one)) sendTaken(one);
+  } else if (said === "refused") giveUp(one);
   else {
     unheard.add(one);
     unanswered = [...unanswered, one];

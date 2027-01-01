@@ -2309,7 +2309,11 @@ function ConversationView(props: ChatViewProps) {
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
   /** Puts words after what the box holds; it has them once storage does (`composerWordsKept`). */
   const putInBox = useCallback(
-    (items: ReadonlyArray<EngineWordsBack>, aim?: EngineWordsBack["about"] | null) => {
+    (
+      items: ReadonlyArray<EngineWordsBack>,
+      aim?: EngineWordsBack["about"] | null,
+      sendAgain = false,
+    ) => {
       if (activeThreadRef === null || conversationKey === null) return "";
       const prompt = putWordsBack({
         target: composerDraftTarget,
@@ -2329,6 +2333,7 @@ function ConversationView(props: ChatViewProps) {
           back,
           take: () => takeWords(back),
           onGone: wordsLeftBox,
+          ...(sendAgain ? { sendAgain: { threadRef: activeThreadRef, prompt } } : {}),
         })),
       );
       return prompt;
@@ -2655,12 +2660,20 @@ function ConversationView(props: ChatViewProps) {
    * Sends again a message its agent did not get, or may not have: a new message with its words,
    * pictures and aim, sent as the composer's own. With other words in the box it only joins them,
    * and the person sends them all. The one it repeats stays where it is, with what is known of it.
+   * Words their Mate still offers go the offer's way, and are sent once it gave them to this box.
    */
   const onSendMessageAgain = (message: ChatMessage) => {
     if (activeThreadRef === null) return;
     const inBox = promptRef.current;
-    if (message.text.length > 0 && inBox.includes(message.text)) return focusComposer();
+    if (inBoxIds.includes(message.id) || (message.text.length > 0 && inBox.includes(message.text)))
+      return focusComposer();
     const composerHeld = composerHasPrompt || composerHasNonPromptContent || inBox.length > 0;
+    const offered = wordsOffer?.items.filter(({ messageId }) => messageId === message.id) ?? [];
+    if (offered.length > 0) {
+      putOfferInBox(offered, !composerHeld);
+      if (composerHeld) focusComposer();
+      return;
+    }
     const prompt = putWordsBack({
       target: composerDraftTarget,
       environmentId: activeThreadRef.environmentId,
@@ -4627,14 +4640,16 @@ function ConversationView(props: ChatViewProps) {
   const wordsStopper = useRecordedPerson(wordsOffer?.stoppedBy ?? null);
   const composerHeld = composerHasPrompt || composerHasNonPromptContent;
   const putOfferInBox = useCallback(
-    (items: ReadonlyArray<EngineWordsBack>) => {
+    (items: ReadonlyArray<EngineWordsBack>, sendAgain = false) => {
       if (conversationKey === null) return;
       const aimed = composerDrafts().getComposerAim(composerDraftTarget) !== undefined;
       for (const back of items) {
         takenBackIn(conversationKey).delete(back.messageId);
         sentIn(conversationKey).delete(back.sentId ?? back.messageId);
       }
-      putInBox(items, composerHeld || aimed ? undefined : commonAim(items));
+      // Sent again, it goes where it went: the composer's own aim is for other words.
+      if (sendAgain) putInBox(items, commonAim(items) ?? null, true);
+      else putInBox(items, composerHeld || aimed ? undefined : commonAim(items));
     },
     [composerDraftTarget, composerDrafts, composerHeld, conversationKey, putInBox],
   );

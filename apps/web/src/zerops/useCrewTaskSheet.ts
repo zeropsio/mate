@@ -20,6 +20,7 @@ import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   CREW_FINISHED_TASK_STATES,
+  recordedPersonId,
   type CrewCommand,
   type CrewTask,
   type EnvironmentId,
@@ -118,6 +119,7 @@ export function useCrewTaskSheet(
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
   const nameOfCrewmate = (handle: string) =>
     view.crewmates.find((row) => row.crewmate.handle === handle)?.crewmate.displayName ?? handle;
+  const giver = task.createdBy === null ? null : recordedPersonId(task.createdBy);
   const story = crewPieceStory(
     task,
     snapshot.attention,
@@ -125,10 +127,7 @@ export function useCrewTaskSheet(
       builder: face.name,
       lead: lead?.name,
       mate: mateName,
-      person:
-        task.createdBy === null || task.createdBy === viewerId
-          ? "you"
-          : (nameOf(task.createdBy) ?? "someone"),
+      person: giver === null || giver === viewerId ? "you" : (nameOf(giver) ?? "someone"),
     },
     // The review pieces that judged it, each verdict a moment of its own.
     snapshot.board.tasks

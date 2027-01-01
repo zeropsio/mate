@@ -33,7 +33,7 @@ const inBrowser = async (
     readonly answers: Array<Promise<WordsTaken>>;
     readonly refuse: (drafts: boolean) => void;
     readonly reload: () => Promise<void>;
-    readonly put: (back: EngineWordsBack) => void;
+    readonly put: (back: EngineWordsBack, sendAgain?: boolean) => void;
     readonly resume: (...back: ReadonlyArray<EngineWordsBack>) => void;
   }) => Promise<void>,
 ) => {
@@ -76,14 +76,15 @@ const inBrowser = async (
         await closeAccountLifetime();
         openAccountLifetime("words-kept");
       },
-      put: (back) => {
-        putWordsBack({ target, environmentId, messages: [back] });
+      put: (back, sendAgain = false) => {
+        const prompt = putWordsBack({ target, environmentId, messages: [back] });
         keepWordsUntilStored([
           {
             target,
             conversationKey: "mate:kept",
             back,
             take: () => take(back),
+            ...(sendAgain ? { sendAgain: { threadRef: target, prompt } } : {}),
           },
         ]);
       },
@@ -295,5 +296,61 @@ it("E4.2-UNHEARD: Words whose first take got no answer stay in the box when the 
         await answered();
       }
       expect(boxOf(target)).toBe("Fix the footer");
+    });
+});
+
+// witness: apps/web/src/composerWordsKept.ts |     if (!unheard.has(one)) sendTaken(one); →     sendTaken(one);
+it("E4.5: Send again on words their Mate still offers sends them once the Mate gave them to this box, and only then: words another device has are not sent, a take with no answer leaves them in the box for the person to send, and words sent or changed by hand before the answer go once; breaks: the offer stays after its words were sent and they go twice", async () => {
+  const back = { ...message("Fix the footer"), messageId: "m1" };
+  const again = (
+    run: (page: {
+      readonly box: () => string;
+      readonly asked: () => string | null;
+      readonly say: (answer: WordsTaken, meanwhile?: () => void) => Promise<void>;
+      readonly type: (words: string) => void;
+    }) => Promise<void>,
+  ) =>
+    inBrowser(async ({ target, answers, put }) => {
+      const drafts = useComposerDraftStore.getState();
+      put(back, true);
+      const asked = () => drafts.takeSendRequest(target)?.prompt ?? null;
+      // Nothing goes before the Mate answered.
+      expect(asked()).toBeNull();
+      await run({
+        box: () => boxOf(target),
+        asked,
+        say: async (answer, meanwhile) => {
+          answers.push(Promise.resolve(answer));
+          settleWordsInBox();
+          meanwhile?.();
+          await answered();
+        },
+        type: (words) => drafts.setPrompt(target, words),
+      });
+    });
+  await again(async ({ say, asked }) => {
+    await say("taken");
+    expect(asked()).toBe("Fix the footer");
+    settleWordsInBox();
+    expect(asked()).toBeNull();
+  });
+  await again(async ({ say, asked, box }) => {
+    await say("refused");
+    expect(asked()).toBeNull();
+    expect(box()).toBe("");
+  });
+  await again(async ({ say, asked, box }) => {
+    await say("unanswered");
+    expect(asked()).toBeNull();
+    followWordsInBox("mate:kept", [back]);
+    await say("taken");
+    expect(asked()).toBeNull();
+    expect(box()).toBe("Fix the footer");
+  });
+  for (const mine of ["", "Fix the footer on phones"])
+    await again(async ({ say, asked, type, box }) => {
+      await say("taken", () => type(mine));
+      expect(asked()).toBeNull();
+      expect(box()).toBe(mine);
     });
 });
