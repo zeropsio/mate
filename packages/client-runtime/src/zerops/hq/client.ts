@@ -2237,7 +2237,6 @@ const readAiKey = decoded(HqAiKeyView, "an AI key");
 /** What a reviewed deletion's start says where the project is not as it was reviewed. */
 const DELETION_CHANGED = {
   heldChanged: "The project changed. Review it again.",
-  refused: { unread: "HQ could not read everything in this project. Read it again." },
 };
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");

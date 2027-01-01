@@ -453,7 +453,7 @@ function pageReview(): DeletionReview {
           fate: "stays",
           may: [],
           why: "unread",
-          line: "HQ could not read everything in this project.",
+          line: "Not everything in this project could be read.",
         },
       ],
       may: { act: "app_deletion", not: "unread", line },
@@ -464,7 +464,7 @@ function pageReview(): DeletionReview {
     const again = deletionAskedAgain(held);
     return deletionUnanswered(again, again.ask, {
       invalid: false,
-      words: "HQ could not read everything in this project. Read it again.",
+      words: "Not everything in this project could be read. Read it again.",
     });
   }
   const slides = [

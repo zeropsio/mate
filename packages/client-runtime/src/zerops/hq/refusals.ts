@@ -447,6 +447,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   call_not_found: "This call is no longer there.",
   sets_it_themselves: "You can set up voice for the organization yourself, in Settings.",
   offer: UNREAD_REQUEST,
+  seen: UNREAD_REQUEST,
+  unread: "Not everything in this project could be read. Read it again.",
   session: UNREAD_REQUEST,
   report: UNREAD_REQUEST,
   language: UNREAD_REQUEST,
