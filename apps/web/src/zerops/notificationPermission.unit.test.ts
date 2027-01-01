@@ -1,22 +1,20 @@
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { notificationPermission, onNotificationPermission } from "./notificationPermission";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 // witness: apps/web/src/zerops/notificationPermission.ts | status.addEventListener("change", hear); →
-it("RPB-BLOCKEDOPEN: Notifications refused while the page is open are known at once, without a reload; breaks: the page leaves a crew's question to a ring the browser no longer shows", async () => {
-  const browser = { permission: "granted" };
+it("CDS-BLOCKEDOPEN: Notifications refused while the page is open are known at once, without a reload; breaks: the page leaves a crew's question to a ring the browser no longer shows", async () => {
+  const said: { permission: NotificationPermission } = { permission: "granted" };
   const status = new EventTarget();
-  vi.stubGlobal("Notification", browser);
-  vi.stubGlobal("navigator", { permissions: { query: async () => status } });
+  const browser = {
+    Notification: said,
+    navigator: { permissions: { query: async () => status as PermissionStatus } },
+  };
   const heard: NotificationPermission[] = [];
-  const stop = onNotificationPermission(() => heard.push(notificationPermission()));
+  const stop = onNotificationPermission(() => heard.push(notificationPermission(browser)), browser);
   await Promise.resolve();
   await Promise.resolve();
-  browser.permission = "denied";
+  said.permission = "denied";
   status.dispatchEvent(new Event("change"));
   expect(heard).toEqual(["denied"]);
   stop();
@@ -24,9 +22,9 @@ it("RPB-BLOCKEDOPEN: Notifications refused while the page is open are known at o
   expect(heard).toEqual(["denied"]);
 });
 
-it("RPB-NOPERMISSIONS: A browser that has no notifications counts as refusing them, and one that tells of no change breaks nothing", () => {
-  vi.stubGlobal("Notification", undefined);
-  vi.stubGlobal("navigator", {});
-  expect(notificationPermission()).toBe("denied");
-  onNotificationPermission(() => undefined)();
+// witness: apps/web/src/zerops/notificationPermission.ts | ?? "denied" → ?? "default"
+it("CDS-NOPERMISSIONS: A browser that has no notifications counts as refusing them, and one that tells of no change breaks nothing; breaks: the page waits for a browser that will never ring", () => {
+  const browser = { navigator: {} };
+  expect(notificationPermission(browser)).toBe("denied");
+  onNotificationPermission(() => undefined, browser)();
 });

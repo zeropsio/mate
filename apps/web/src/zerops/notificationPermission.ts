@@ -4,15 +4,22 @@
  */
 import { useSyncExternalStore } from "react";
 
-export const notificationPermission = (): NotificationPermission =>
-  typeof Notification === "undefined" ? "denied" : Notification.permission;
+interface Browser {
+  readonly Notification?: { readonly permission: NotificationPermission };
+  readonly navigator: { readonly permissions?: Pick<Permissions, "query"> };
+}
+
+export const notificationPermission = (browser: Browser = globalThis): NotificationPermission =>
+  browser.Notification?.permission ?? "denied";
 
 /** Calls `hear` when the person changes it in the browser's own settings, until the result is called. */
-export function onNotificationPermission(hear: () => void): () => void {
+export function onNotificationPermission(
+  hear: () => void,
+  browser: Browser = globalThis,
+): () => void {
   let status: PermissionStatus | null = null;
   let stopped = false;
-  const permissions = navigator.permissions as Permissions | undefined;
-  permissions?.query({ name: "notifications" }).then(
+  browser.navigator.permissions?.query({ name: "notifications" }).then(
     (answer) => {
       if (stopped) return;
       status = answer;
@@ -28,4 +35,8 @@ export function onNotificationPermission(hear: () => void): () => void {
 }
 
 export const useNotificationPermission = (): NotificationPermission =>
-  useSyncExternalStore(onNotificationPermission, notificationPermission, () => "default");
+  useSyncExternalStore(
+    onNotificationPermission,
+    () => notificationPermission(),
+    () => "default",
+  );
