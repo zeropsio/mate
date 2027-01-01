@@ -365,5 +365,39 @@ function stillVideos() {
   still.addEventListener("change", hold);
 }
 
-/** The runtime inside a played page, as a script: `designConditions` and `designStarts` are it. */
-export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(LEADS.join(", "))});\nconst designStarts = (${startsRuntime.toString()})({ readStart: ${readStart.toString()}, keyMatches: ${keyMatches.toString()}, clickPresses: ${clickPresses.toString()}, hoverOver: ${hoverOver.toString()} }, designConditions, ${JSON.stringify(START_ATTRIBUTE)}, ${JSON.stringify(STARTED_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});\n(${stillVideos.toString()})();`;
+/**
+ * Makes the presses a page draws as words or a box (a headline that leads on, a header's words)
+ * pressable as a link is: reached by Tab and pressed by Enter, and by a finger in Safari, which
+ * gives a tap on what cannot take the focus no click. Reached by the keys, one wears a ring unless
+ * the page draws its own. The call it gives marks the page again once its body is another.
+ */
+function reachRuntime(presses: string) {
+  const own = "a[href], button, input, select, textarea";
+  const ring = document.createElement("style");
+  ring.textContent = `:where(${presses}):focus-visible{outline:2px solid Highlight;outline-offset:2px}`;
+  document.head.append(ring);
+  const mark = () => {
+    for (const element of document.querySelectorAll(presses)) {
+      if (!(element instanceof HTMLElement) || element.matches(own)) continue;
+      if (!element.hasAttribute("tabindex")) element.tabIndex = 0;
+      if (!element.hasAttribute("role")) element.setAttribute("role", "link");
+    }
+  };
+  mark();
+  addEventListener("keydown", (event) => {
+    const target = event.target;
+    if (
+      event.key === "Enter" &&
+      target instanceof HTMLElement &&
+      target.matches(presses) &&
+      !target.matches(own)
+    ) {
+      event.preventDefault();
+      target.click();
+    }
+  });
+  return mark;
+}
+
+/** The runtime inside a played page, as a script: `designConditions`, `designStarts` and `designReach` are it. */
+export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(LEADS.join(", "))});\nconst designStarts = (${startsRuntime.toString()})({ readStart: ${readStart.toString()}, keyMatches: ${keyMatches.toString()}, clickPresses: ${clickPresses.toString()}, hoverOver: ${hoverOver.toString()} }, designConditions, ${JSON.stringify(START_ATTRIBUTE)}, ${JSON.stringify(STARTED_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});\nconst designReach = (${reachRuntime.toString()})(${JSON.stringify(PRESS_SELECTOR)});\n(${stillVideos.toString()})();`;

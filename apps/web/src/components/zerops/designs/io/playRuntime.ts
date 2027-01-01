@@ -93,6 +93,8 @@ function playRuntime(
   presses: string,
   conditions: ConditionsRuntime,
   starts: StartsRuntime,
+  /** Marks the page's presses as reached and pressed like links, again once its body is another. */
+  reachable: () => void,
   /** How far the page stands scrolled once drawn: as it was left, when the play came back to it. */
   scroll: number,
 ) {
@@ -200,37 +202,6 @@ function playRuntime(
     "data-on",
   ];
   const NAMED_BUTTON = "button[name], input[type=submit][name], input[type=button][name]";
-
-  // A press the page draws as words or a box (a headline that leads on) is reached by Tab as a
-  // link is and pressed by Enter; reached by the keys, a press wears a ring unless the page draws
-  // its own.
-  const ringStyle = document.createElement("style");
-  ringStyle.textContent = `:where(${presses}):focus-visible{outline:2px solid Highlight;outline-offset:2px}`;
-  document.head.append(ringStyle);
-  const reachable = () => {
-    for (const element of document.querySelectorAll(presses)) {
-      if (
-        !(element instanceof HTMLElement) ||
-        element.matches("a[href], button, input, select, textarea")
-      )
-        continue;
-      if (!element.hasAttribute("tabindex")) element.tabIndex = 0;
-      if (!element.hasAttribute("role")) element.setAttribute("role", "link");
-    }
-  };
-  reachable();
-  addEventListener("keydown", (event) => {
-    const target = event.target;
-    if (
-      event.key === "Enter" &&
-      target instanceof HTMLElement &&
-      target.matches(presses) &&
-      !target.matches("a[href], button, input, select, textarea")
-    ) {
-      event.preventDefault();
-      target.click();
-    }
-  });
 
   addEventListener(
     "click",
@@ -421,7 +392,7 @@ const PLAY_RUNTIME = `${CONDITIONS_RUNTIME}\n(${playRuntime.toString()})(${[
   PRESS_SELECTOR,
 ]
   .map((value) => JSON.stringify(value))
-  .join(", ")}, designConditions, designStarts, `;
+  .join(", ")}, designConditions, designStarts, designReach, `;
 
 /**
  * The runtime as a page's script, the page coming in with what the play remembers, scrolled as far
