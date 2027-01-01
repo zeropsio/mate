@@ -342,6 +342,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/timelineRows/cache.ts`,
       `${WEB}/components/chat/timelineRows/chapters.logic.ts`,
       `${WEB}/components/chat/timelineRows/crewRows.logic.ts`,
+      `${WEB}/components/chat/timelineRows/errands.logic.ts`,
       `${WEB}/components/chat/timelineRows/folds.logic.ts`,
       `${WEB}/components/chat/timelineRows/gaps.logic.ts`,
       `${WEB}/components/chat/timelineRows/input.ts`,
@@ -360,7 +361,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/timelineRows/turns.logic.ts`,
       `${WEB}/components/chat/timelineRows/words.logic.ts`,
     ],
-    answer: ["deriveMessagesTimelineRows"],
+    answer: ["deriveMessagesTimelineRows", "withParts", "holdsRow"],
     derive: [],
   },
   {

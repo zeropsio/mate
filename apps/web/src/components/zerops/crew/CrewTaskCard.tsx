@@ -46,12 +46,15 @@ import {
 import { createContext, use, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../../ChatMarkdown";
-import type { CrewCard } from "../../chat/conversation.logic";
+import { type CrewCard, formatWorkDuration } from "../../chat/conversation.logic";
 import { FoldedWords } from "../../chat/FoldedWords";
+import { useKeptOpen } from "../../chat/keptOpens";
 import { LineMark, NoteMark } from "../../chat/LineMark";
 import { foldsLikeAMessage } from "../../chat/messageFold";
+import { runClockMs, workedMs } from "../../chat/runCard.logic";
 import { TEXT_EDGE } from "../../chat/runTray";
 import { SpeakerTurn } from "../../chat/SpeakerTurn";
+import type { RunStatus } from "../../chat/timelineRows/row";
 import { cn } from "~/lib/utils";
 import { ChapterHeading } from "../MateTaskCard";
 import { MateFace } from "../primitives";
@@ -59,9 +62,13 @@ import type { CrewTold, CrewToldNote } from "~/zerops/crew/crewTold";
 import { type CrewToldBy, type CrewToldHere, useCrewTold } from "~/zerops/crew/useCrewTold";
 import { useOpenReview } from "~/zerops/review";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { formatRunClock } from "@t3tools/client-runtime/zerops";
 import { countWords } from "@t3tools/shared/listWords";
+import { firstLineWords, pathNames } from "@t3tools/shared/messagePreview";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 
 export interface CrewTimeline {
@@ -294,6 +301,61 @@ function Voice({
         </FoldedWords>
       )}
     </SpeakerTurn>
+  );
+}
+
+/**
+ * An errand of the crew's in its Mate's conversation (`crewErrands`), one line: who asked, for what,
+ * and how long the Mate is or was at it. It opens in place to the crew's whole words and the Mate's
+ * run and answer (`children`), which are written to the crew.
+ */
+export function CrewErrand({
+  card,
+  environmentId,
+  status,
+  children,
+}: Omit<CrewWrittenHere, "to"> & {
+  readonly status: RunStatus | null;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useKeptOpen("errand", false);
+  const { told, named, mate } = useTold(card, environmentId);
+  if (told.kind !== "said") return null;
+  const by = sayerOf(told, named, mate);
+  // Open, its words stand under the line whole.
+  const first = open ? null : firstLineWords(told.words);
+  return (
+    <div className="grid min-w-0" data-crew-errand={open ? "open" : "closed"}>
+      <SpeakerTurn
+        face={
+          by.face === null ? (
+            <LineMark>{CREW_MARK}</LineMark>
+          ) : (
+            <MateFace size={20} state="idle" tint={by.face.tint} />
+          )
+        }
+        meta={first === null ? "asked" : `asked · ${pathNames(first)}`}
+        name={by.name}
+        other={{ tint: by.face?.tint }}
+        surface="crew-told"
+        time={status === null ? undefined : <ErrandTime status={status} />}
+        toggle={{ open, onToggle: () => setOpen(!open) }}
+      >
+        <ChatMarkdown cwd={undefined} lineBreaks text={told.words} variant="answer" />
+      </SpeakerTurn>
+      {open ? children : null}
+    </div>
+  );
+}
+
+/** How long the Mate is at an errand, turning and counting while it is, or was. */
+function ErrandTime({ status }: { readonly status: RunStatus }) {
+  const now = useSecondsNowMs(status.live);
+  return (
+    <span className="flex items-center gap-1.5 tabular-nums">
+      {status.live ? <Spinner aria-hidden="true" size="sm" tone="busy" /> : null}
+      {status.live ? formatRunClock(runClockMs(status, now)) : formatWorkDuration(workedMs(status))}
+    </span>
   );
 }
 

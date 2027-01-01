@@ -27,6 +27,7 @@ export default defineFlow(states, {
     reviewer: crewChat("reviewer"),
     lead: crewChat("lead"),
     mate: crewChat("mate"),
+    errands: crewChat("errands"),
     "no-lead": crewChat("no-lead"),
   },
 });

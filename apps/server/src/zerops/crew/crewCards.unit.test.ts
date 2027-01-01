@@ -388,6 +388,26 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
   );
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts | is for ${asker}, not for the person → is for the person
+it("CM-MATECLOSES: The turn an ask of the Mate opens says its closing words are for who asked, and that what only the person can decide is put to them on its own; breaks: the Mate reports each errand of its crew to the person, or keeps from them what waits on them", () => {
+  const piece = crewMateAsk({
+    taskId: "task-2",
+    number: 2,
+    title: "Catalogue grid",
+    handle: "pax",
+    builder: "Pax",
+    host: null,
+    question: "Set the mail key.",
+  });
+  const lead = crewLeadMateAsk({ handle: "nell", lead: "Nell", question: "Which key?" });
+  expect(piece.text).toContain("is for Pax, not for the person");
+  expect(lead.text).toContain("is for Nell, not for the person");
+  for (const { text } of [piece, lead])
+    expect(text).toContain("What only the person can decide or do, put to them");
+  // One that joins a turn the person opened leaves that turn's words theirs.
+  expect(piece.into.context).not.toContain("not for the person");
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts | A picture it has to see goes with your answer → A picture it has to see you describe
 it("CM-MATEDESCRIBES: An ask of the Mate lets it use the tools the person connected, has it send a picture with its answer and describe any other file it opened, and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a look is judged from a description, or a picture meant only for looking at ends in a commit", () => {
   const ask = {

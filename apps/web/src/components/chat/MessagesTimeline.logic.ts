@@ -16,6 +16,7 @@ import type { TimelineRowsInput } from "./timelineRows/input";
 import { isLooseActivity, looseRow } from "./timelineRows/loose.logic";
 import { pausesOf } from "./timelineRows/pauses.logic";
 import { taskBriefsOf, personRowsOf } from "./timelineRows/personRows.logic";
+import { crewErrands } from "./timelineRows/errands.logic";
 import { placedRows } from "./timelineRows/placed.logic";
 import { batchReadingOf } from "./timelineRows/record.logic";
 import { draftsSettledBy, changeRefusalRow } from "./timelineRows/refusals.logic";
@@ -221,5 +222,6 @@ export function deriveMessagesTimelineRows(input: TimelineRowsInput): MessagesTi
   dropFolded(rows, cardRanges);
   const placed = placedRows(rows, cardRanges, input);
   if (cache !== undefined) forgetUnused(cache);
-  return placed;
+  // What a crewmate asks its lead is the lead's own work, read whole in its conversation.
+  return input.crewmate === true ? placed : crewErrands(placed);
 }

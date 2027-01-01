@@ -70,6 +70,7 @@ import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { livePauseId, livePauseStageId } from "./timelineRows/pauses.logic";
 import { helperFinishesOf } from "./timelineRows/backgroundRows.logic";
 import type { MessagesTimelineRow, TimelineLatestTurn, MateAway } from "./timelineRows/row";
+import { holdsRow } from "./timelineRows/stable.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
@@ -701,12 +702,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           : [row],
     );
   }, [stableRows, rowsHeldKey]);
-  // The list row a row stands in: a card's part stands in its card.
+  // The list row a row stands in: a card's part stands in its card, an errand's run in its errand.
   const listIndexOf = useCallback(
-    (id: string) =>
-      rows.findIndex(
-        (row) => row.id === id || (row.kind === "card" && row.parts.some((part) => part.id === id)),
-      ),
+    (id: string) => rows.findIndex((row) => holdsRow(row, id)),
     [rows],
   );
   const newestReleaseAsk = useTimelineProposals(stableRows, mateProjectId);

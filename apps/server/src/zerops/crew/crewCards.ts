@@ -444,6 +444,11 @@ const MATE_GIVES =
   "A picture it has to see goes with your answer, named in its pictures: it then sees it itself, and no words of yours stand in for it. Any other file it only has to read never copy for it: it opens one in a plain folder of your home (a name with no dot before it) itself, so name its path; of one in a hidden folder say in your answer all its question needs. " +
   "Put nothing for the crew into a copy you hold: a changed file there is offered to the person as their own work without a Draft. What must run for the crew goes into a folder outside every checkout. ";
 
+/** Whose the turn's closing words are: the person sees the errand as one closed line (`crewErrands`). */
+const closingWords = (asker: string): string =>
+  ` What you write here when you are done is for ${asker}, not for the person, who sees one closed line that ${asker} asked: a sentence is enough. ` +
+  `What only the person can decide or do, put to them as a question or a card of its own.`;
+
 /** A question of the crew's to its Mate: a turn's words and its card, and how it joins one going. */
 interface CrewMateAsk {
   readonly text: string;
@@ -481,7 +486,7 @@ export const crewMateAsk = (piece: {
     `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
     `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`;
   return {
-    text: `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n${duty}`,
+    text: `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n${duty}${closingWords(piece.builder)}`,
     into: {
       text: `${CREW_CARD_OPENER}\n${piece.builder} asks you, at work on “${piece.title}” (piece ${piece.number})\n${why}`,
       context: `${duty} Do this before you go on: ${piece.builder} stands still until then.`,
@@ -515,7 +520,7 @@ export const crewLeadMateAsk = (ask: {
     `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`;
   const asks = `${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you`;
   return {
-    text: `${CREW_REPORT_OPENER}\n${asks}: ${why}\n${duty}`,
+    text: `${CREW_REPORT_OPENER}\n${asks}: ${why}\n${duty}${closingWords(ask.lead)}`,
     into: { text: `${CREW_CARD_OPENER}\n${asks}\n${why}`, context: duty },
     card: {
       kind: "question",

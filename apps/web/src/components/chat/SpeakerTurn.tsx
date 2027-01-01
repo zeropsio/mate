@@ -22,6 +22,7 @@ export function SpeakerTurn({
   verb = "asked",
   quiet = false,
   meta,
+  time,
   toggle,
   other,
   children,
@@ -40,6 +41,8 @@ export function SpeakerTurn({
   readonly quiet?: boolean;
   /** A quiet fact after the name: "answered", "approved by you to send", where it was said. */
   readonly meta?: ReactNode;
+  /** How long it took, after the line's words: it stays whole where they are cut short. */
+  readonly time?: ReactNode;
   /**
    * Its words are another voice's than the conversation's own Mate (another Mate, a colleague, a
    * request sent in): they hang on the name's edge under a rule running down from its mark, in the
@@ -102,6 +105,11 @@ export function SpeakerTurn({
               </Text>
             )}
           </span>
+          {time == null ? null : (
+            <Text className="shrink-0" render={<span />} variant="voice">
+              {time}
+            </Text>
+          )}
           {toggle === undefined ? null : (
             <ChevronDownIcon
               aria-hidden="true"

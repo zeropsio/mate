@@ -245,6 +245,77 @@ it("CS-PIECEONCE: In its crewmate's conversation a piece's title heads the first
   expect(drawn([]).filter((row) => row.startsWith("went in"))).toHaveLength(1);
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return input.crewmate === true ? placed : crewErrands(placed); →   return placed;
+it("CS-CREWERRAND: What a crewmate asks its Mate and the Mate's run and answer for it are one line of the Mate's conversation, which holds both, while an errand whose answer puts something to the person, and every turn the person asked for, stands open; breaks: the Mate's answers to its crew read as words to the person, or a question to the person is folded away", () => {
+  const asked = (id: string, time: string): TimelineEntry => {
+    const entry = card(id, time, "task-1");
+    if (entry.kind !== "message") return entry;
+    return {
+      ...entry,
+      message: {
+        ...entry.message,
+        crewCard: {
+          ...entry.message.crewCard!,
+          kind: "question",
+          why: "My copy has no mail key.",
+          links: [{ kind: "crewmate", handle: "fen" }],
+        },
+      },
+    };
+  };
+  const puts = (id: string, time: string, turn: string): TimelineEntry => {
+    const entry = said(id, time, turn);
+    if (entry.kind !== "message") return entry;
+    const text = ["Which one?", "```crew-ask", "title: A crew for the shop", "```"].join("\n");
+    return { ...entry, message: { ...entry.message, text } };
+  };
+  const entries = [
+    said("ask-1", "10:00:00"),
+    said("answer-1", "10:01:00", "turn-1"),
+    asked("errand-1", "10:02:00"),
+    said("answer-2", "10:04:00", "turn-2"),
+    asked("errand-2", "10:05:00"),
+    puts("answer-3", "10:06:00", "turn-3"),
+    asked("errand-3", "10:07:00"),
+    said("answer-4", "10:08:00", "turn-4"),
+    said("ask-2", "10:09:00"),
+    said("answer-5", "10:10:00", "turn-5"),
+  ];
+  const drawn = (crewmate: boolean) => {
+    const words = (rows: ReturnType<typeof deriveMessagesTimelineRows>): string[] =>
+      rows.flatMap((row) =>
+        row.kind === "crew-errand"
+          ? [`${row.id} folds ${words([...row.parts]).join(", ")}`]
+          : row.kind === "crew-card"
+            ? [row.id]
+            : row.kind === "message"
+              ? [String(row.message.id)]
+              : [],
+      );
+    return words(
+      deriveMessagesTimelineRows({
+        crewmate,
+        runCards: turnRunCards(entries),
+        isWorking: false,
+        activeTurnStartedAt: null,
+        timelineEntries: entries,
+      }),
+    );
+  };
+  expect(drawn(false)).toEqual([
+    "ask-1",
+    "answer-1",
+    "errand-1 folds answer-2",
+    "errand-2",
+    "answer-3",
+    "errand-3 folds answer-4",
+    "ask-2",
+    "answer-5",
+  ]);
+  // What its builder asks a lead is the lead's own work: its conversation reads it whole.
+  expect(drawn(true)).not.toContain("errand-1 folds answer-2");
+});
+
 // witness: apps/web/src/zerops/crew/crewTold.ts |   if (crewNoteOf(why) !== null) return crewsNote(why, by); →   if (crewNoteOf(why) === null) return crewsNote(why, by);
 it("CS-CREWSAID: What a crew writes an agent is told by who said it: the lead's words are the lead's, a report and a question the crewmate's who sent them, and the crew's own orders to the agent are a note of what happened, never quoted; breaks: 'end your turn now' stands under the lead's face as if the lead had written it", () => {
   const told = (

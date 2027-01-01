@@ -32,6 +32,11 @@ function isChangeNotice(row: MessagesTimelineRow): boolean {
   return row.kind === "event" && row.event.type === "change-notice";
 }
 
+/** One quiet line of what happened beside the person's own turns: of a change, or a crew's errand. */
+function isQuietLine(row: MessagesTimelineRow): boolean {
+  return isChangeNotice(row) || row.kind === "crew-errand";
+}
+
 /** A crew's line saying what became of a task: its work went in, or closed with nothing to add. */
 function isTaskOutcome(row: MessagesTimelineRow): boolean {
   return row.kind === "crew-seam" && (row.seam.seam === "landed" || row.seam.seam === "closed");
@@ -161,8 +166,8 @@ export function rowGap(
   // stands under that turn: in the copy line's room under words, a part's room under anything
   // else, and a line from the step before it. A turn's room on both sides left one grey line
   // adrift between two turns; what opens the next turn keeps its turn's room under it.
-  if (isChangeNotice(row)) {
-    if (isChangeNotice(previous)) return "line";
+  if (isQuietLine(row)) {
+    if (isQuietLine(previous)) return "line";
     return endsInCopyLine(previous) ? "none" : "part";
   }
   // Something that happened outside the turn before it (a change landing, a release, a command,

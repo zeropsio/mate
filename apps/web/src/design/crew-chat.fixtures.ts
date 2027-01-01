@@ -8,8 +8,10 @@ import {
   engineThreadOfRecords,
   markerItem,
   noteItem,
+  personItem,
   type EngineRecords,
 } from "@t3tools/client-runtime/data/fixtures";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
 import { timelineFixture } from "./mate-notice.fixtures";
 import { engineFixtureTimeline } from "./mount";
@@ -30,7 +32,7 @@ const mate = (handle: string, displayName: string, tint: string, kind: string) =
   ({ handle, displayName, tint, kind }) as Crewmate;
 const ADA = mate("ada", "Ada", "violet", "lead");
 const IRIS = mate("iris", "Iris", "coral", "writer");
-const MAX = mate("max", "Max", "lime", "writer");
+const MAX = mate("max", "Max", "olive", "writer");
 const VERA = mate("vera", "Vera", "amber", "reader");
 const CREW = [ADA, IRIS, MAX, VERA];
 
@@ -391,6 +393,53 @@ const CHATS: Readonly<
       },
     ],
   },
+  errands: {
+    who: null,
+    live: true,
+    runs: [
+      {
+        asked: "How is the delivery work going?",
+        minutes: 1,
+        says: "The slots are in. Iris is on the prices now.",
+      },
+      {
+        card: {
+          kind: "question",
+          why: "My copy has no MAIL_KEY, so the order's mail can't be tried. Can you set one for it?\nA test key is enough: the piece only has to show that the mail leaves, and nothing may reach a customer.",
+          links: by("iris"),
+        },
+        on: 13,
+        minutes: 2,
+        works: ["Set MAIL_KEY for Iris's copy"],
+        says: "Iris, your copy has a key now. It sends to the test inbox only.",
+      },
+      {
+        card: {
+          kind: "question",
+          why: "Which `countries` does the price table on production name? I can't read production from here.",
+          links: by("max"),
+        },
+        on: 12,
+        minutes: 6,
+        works: ["Read the price table on production"],
+        says: "Max, it names 27 countries, Norway and Switzerland not among them.",
+      },
+      {
+        asked: "Will it be done today?",
+        minutes: 1,
+        says: "Yes, the prices are the last piece.",
+      },
+      {
+        card: {
+          kind: "question",
+          why: "Vera needs a browser signed in as a shopper to try the picker. Can you open one for her?",
+          links: by("ada"),
+        },
+        minutes: 3,
+        works: ["Opened the shop in a browser"],
+      },
+    ],
+  },
   "no-lead": {
     who: IRIS,
     led: false,
@@ -441,10 +490,9 @@ export function crewChat(state: keyof typeof CHATS) {
     const next = () => (n += 1);
     items.push(
       at(
-        noteItem(run, next(), did.asked ?? "Piece", {
-          ...(did.asked === undefined ? { card: typed(did) } : { by: { kind: "person" } }),
-          answer: false,
-        } as never),
+        did.asked === undefined
+          ? noteItem(run, next(), "Piece", { card: typed(did), answer: false } as never)
+          : personItem(run, next(), did.asked),
         start,
       ),
     );
@@ -470,7 +518,7 @@ export function crewChat(state: keyof typeof CHATS) {
       );
     return engineRun(conversationId, ordinal, {
       ...(running ? { state: "running", end: null, endSource: null } : {}),
-      trigger: { kind: "note", itemId: `${run}/i/1` },
+      trigger: { kind: did.asked === undefined ? "note" : "person", itemId: `${run}/i/1` },
       queuedAt: start,
       admittedAt: start,
       startedAt: start,
@@ -527,8 +575,25 @@ export function crewChat(state: keyof typeof CHATS) {
           onOpenThread: () => undefined,
           onSaveJob: null,
         };
+  const feed = crewSnapshotFixture();
   return {
     ...fixture,
+    // In the Mate's own conversation its crew is read from its feed.
+    evidence: {
+      ...fixture.evidence,
+      atomSeeds: {
+        ...fixture.evidence.atomSeeds,
+        crews: [
+          [
+            environmentId,
+            {
+              ...feed,
+              crewmates: CREW.map((crewmate) => ({ ...feed.crewmates[0]!, ...crewmate })),
+            },
+          ] as const,
+        ],
+      },
+    },
     props: {
       ...fixture.props,
       crew,

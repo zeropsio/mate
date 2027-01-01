@@ -475,6 +475,19 @@ export type MessagesTimelineRowBody =
       turnId?: string;
     }
   /**
+   * An errand the crew gave its Mate and the Mate's run for it, as one line (`crewErrands`): who
+   * asked, for what, how long; it opens to the crew's words and the run with its answer.
+   */
+  | {
+      kind: "crew-errand";
+      id: string;
+      createdAt: string;
+      ask: CrewCard;
+      /** The run's line, for how long it took; `null` while none stands. */
+      status: RunStatus | null;
+      parts: ReadonlyArray<MessagesTimelineRow>;
+    }
+  /**
    * Something said about the task after its Mate took it: its author's, never the viewer's; with
    * the task it is of (HQ's id, and the source its brief brought, where the conversation holds it).
    */

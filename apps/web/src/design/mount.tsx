@@ -26,6 +26,7 @@ import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
   UsageReportQuery,
+  type CrewSnapshot,
   type EnvironmentId,
   type OrchestrationThread,
   type OrchestrationThreadActivity,
@@ -79,6 +80,7 @@ import {
   type AccountOperationExecutors,
 } from "~/zerops/accountOperations";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
+import { zeropsFeeds } from "~/zerops/feeds";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { recoveryOwnerOf, type RecoveryInvocation } from "~/zerops/recoveryOutcomes";
@@ -158,6 +160,8 @@ export interface FlowEvidence {
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
     /** The projects the reader's environments hold (`useProjects`). */
     readonly projects?: Atom.Type<typeof environmentProjects.projectsAtom>;
+    /** The crew each Mate's feed answers with, by the Mate's environment. */
+    readonly crews?: ReadonlyArray<readonly [environmentId: EnvironmentId, crew: CrewSnapshot]>;
     readonly stopServices?: Readonly<
       Record<
         string,
@@ -479,6 +483,19 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     ...(atomSeeds?.projects === undefined
       ? []
       : [[environmentProjects.projectsAtom, atomSeeds.projects] as const]),
+    ...(atomSeeds?.crews ?? []).map(
+      ([environmentId, value]) =>
+        [
+          zeropsFeeds.crew({ environmentId, input: {} }),
+          {
+            state: "known" as const,
+            value,
+            asOf: { ordinal: 1, atMs: 0 },
+            coverage: "complete" as const,
+            freshness: { kind: "settled" as const },
+          },
+        ] as const,
+    ),
     ...(evidence.threads ?? []).map(
       ({ environmentId, thread }) =>
         [

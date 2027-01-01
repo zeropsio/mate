@@ -7,17 +7,27 @@ export interface StableMessagesTimelineRowsState {
   result: MessagesTimelineRow[];
 }
 
-/** The rows with each run's card's parts in its place (`cardRows`). */
+/** The rows with each run's card's parts in its place (`cardRows`), an errand's run's too. */
 export function withParts(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTimelineRow[] {
-  return rows.flatMap((row) => (row.kind === "card" ? row.parts : [row]));
+  return rows.flatMap((row) =>
+    row.kind === "card"
+      ? row.parts
+      : row.kind === "crew-errand"
+        ? [row, ...withParts(row.parts)]
+        : [row],
+  );
 }
+
+/** The row of the list `id` stands in: itself, or the card or the errand that holds it. */
+export const holdsRow = (row: MessagesTimelineRow, id: string): boolean =>
+  row.id === id || withParts([row]).some((part) => part.id === id);
 
 /**
  * The rows as the list draws them: each run's card, told as slices (`card`), one row of its own,
  * keyed by its line's row (`kind: "card"`), so it paints only inside the one box the list measures
  * and places, and a change of its height moves nothing the list does not know about.
  */
-function cardRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+function cardRows(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTimelineRow[] {
   const out: MessagesTimelineRow[] = [];
   let parts: MessagesTimelineRow[] = [];
   const close = () => {
@@ -33,7 +43,7 @@ function cardRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
       continue;
     }
     close();
-    out.push(row);
+    out.push(row.kind === "crew-errand" ? { ...row, parts: cardRows(row.parts) } : row);
   }
   close();
   return out;
@@ -112,18 +122,22 @@ const sameDrawn = (a: ReadonlyArray<DesignDrawn>, b: ReadonlyArray<DesignDrawn>)
       drawn.how === b[index]!.how,
   );
 
-/** A card that changed keeps the parts of it that did not, so only those draw again. */
+/** A card or an errand that changed keeps the parts of it that did not: only those draw again. */
 function stableParts(
   previous: MessagesTimelineRow | undefined,
   row: MessagesTimelineRow,
 ): MessagesTimelineRow {
-  if (previous?.kind !== "card" || row.kind !== "card") return row;
+  if (!(
+    (previous?.kind === "card" && row.kind === "card") ||
+    (previous?.kind === "crew-errand" && row.kind === "crew-errand")
+  ))
+    return row;
   const held = new Map(previous.parts.map((part) => [part.id, part]));
   return {
     ...row,
     parts: row.parts.map((part) => {
       const kept = held.get(part.id);
-      return kept !== undefined && isRowUnchanged(kept, part) ? kept : part;
+      return kept !== undefined && isRowUnchanged(kept, part) ? kept : stableParts(kept, part);
     }),
   };
 }
@@ -149,6 +163,15 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.parts.length === bc.parts.length &&
         a.parts.every((part, index) => isRowUnchanged(part, bc.parts[index]!))
+      );
+    }
+    case "crew-errand": {
+      const be = b as typeof a;
+      return (
+        sameValue(a.ask, be.ask) &&
+        sameValue(a.status, be.status) &&
+        a.parts.length === be.parts.length &&
+        a.parts.every((part, index) => isRowUnchanged(part, be.parts[index]!))
       );
     }
     case "message": {

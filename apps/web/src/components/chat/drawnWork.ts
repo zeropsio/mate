@@ -15,6 +15,7 @@ import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
+import { withParts } from "./timelineRows/stable.logic";
 import { changeRows, changesUnread, type ResultFacts, type ResultRow } from "./runResult.logic";
 import { useMateGroup } from "../../zerops/useMateGroup";
 import { HandedResultFactsContext } from "./runResultFacts";
@@ -114,7 +115,7 @@ function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
 /** The conversation's runs that left changes, each once, as one string: a streaming row asks nothing anew. */
 function drawnTurnsKey(rows: ReadonlyArray<MessagesTimelineRow>): string {
   const turns = new Map<string, DrawnTurn>();
-  for (const row of rows.flatMap((each) => (each.kind === "card" ? each.parts : [each]))) {
+  for (const row of withParts(rows)) {
     const outcome = rowOutcome(row);
     if (outcome?.cards !== undefined && outcome.cards.length > 0)
       turns.set(outcome.key, { key: outcome.key, cards: outcome.cards });

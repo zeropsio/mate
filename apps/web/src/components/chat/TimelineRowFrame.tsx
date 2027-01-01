@@ -55,10 +55,11 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { isMateStandUpAsk } from "@t3tools/shared/userAsk";
 import { easeRoomFrom } from "./runRoom";
+import { TimelineRowKeyCtx } from "./keptOpens";
 import { TimelineRowCtx } from "./timelineContext";
 import { PauseBlock, StandUpAskLine } from "./ConversationRows";
 import { PersonaAsk } from "../persona/PersonaAsk";
-import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { CrewErrand, CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { MateTaskMessageRow, TaskUpNext } from "../zerops/MateTaskCard";
 import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateMessageRow";
 
@@ -122,6 +123,7 @@ function rowInset(row: TimelineRow): string {
     row.kind === "board-request" ||
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
+    row.kind === "crew-errand" ||
     // The crew reporting is a named voice (`SpeakerTurn`'s own row).
     (row.kind === "event" && row.event.type === "crew-report") ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
@@ -442,6 +444,20 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
           row={row}
           to={ctx.speaker.name}
         />
+      ) : null}
+      {/* Its run's rows stand as anywhere in the conversation, each keeping its own opens. */}
+      {row.kind === "crew-errand" ? (
+        <CrewErrand
+          card={row.ask}
+          environmentId={ctx.activeThreadEnvironmentId}
+          status={row.status}
+        >
+          {row.parts.map((part) => (
+            <TimelineRowKeyCtx key={part.id} value={part.id}>
+              <TimelineRowContent row={part} />
+            </TimelineRowKeyCtx>
+          ))}
+        </CrewErrand>
       ) : null}
       {/* A task opens its conversation as its card; what is said of it after its Mate took it
           follows as its authors'. Its brief draws no row. */}

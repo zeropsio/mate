@@ -10,6 +10,7 @@ import {
 import type { LegendListRef } from "@legendapp/list/react";
 import { MOTION } from "@t3tools/shared/brand";
 import type { MessagesTimelineRow } from "./timelineRows/row";
+import { withParts } from "./timelineRows/stable.logic";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import { scrollOwn } from "./timelineEndFollow";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -278,9 +279,7 @@ export function useAnswerLanding({
           : [],
       ),
     );
-    const live = rows
-      .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
-      .findLast((row) => row.kind === "record" && row.live);
+    const live = withParts(rows).findLast((row) => row.kind === "record" && row.live);
     if (!left || live === undefined || landingRef.current !== null) return;
     const head = listRef.current
       ?.getScrollableNode()
