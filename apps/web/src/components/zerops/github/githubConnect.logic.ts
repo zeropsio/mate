@@ -7,7 +7,10 @@
  * (`githubTrip`).
  */
 import type { RepoGovernanceRead } from "@t3tools/client-runtime/data";
-import type { RepositoryLine } from "@t3tools/client-runtime/data/projections/project";
+import type {
+  ProjectRepositories,
+  RepositoryLine,
+} from "@t3tools/client-runtime/data/projections/project";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import type {
@@ -23,6 +26,16 @@ import {
   repoRelationship,
   type RepoAtHost,
 } from "@t3tools/client-runtime/zerops/repoState";
+
+/**
+ * The repository the picker was opened for, among every one HQ holds: a Mate may ask for a utility's
+ * copy, which the project's code list leaves out. `"reading"` until HQ said them, `"gone"` once it
+ * holds none of the name.
+ */
+export function pickerRepository({ all }: ProjectRepositories, repo: string) {
+  if (all === undefined) return "reading";
+  return all.find(({ name }) => name === repo) ?? "gone";
+}
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();

@@ -16,8 +16,9 @@ import {
   pickerAccounts,
   pickerRepositories,
   pickerRelationship,
+  pickerRepository,
 } from "./github/githubConnect.logic";
-import { GithubConnectPickerView } from "./github/GithubConnectPicker";
+import { GithubConnectPickerView, GithubRepositoryGone } from "./github/GithubConnectPicker";
 import { FixButton, StateWords } from "./github/RepositoryUpkeep";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -217,6 +218,21 @@ it("MN-RENAMEDREPO: Reconnect marks a repository renamed on GitHub as connected 
 it("MN-IMPORTNAME: Connect shows a name match only when the suggested source shares the code repository's name", () => {
   expect(picker(imported)).not.toContain("name matches");
   expect(picker({ ...imported, name: "shop" })).toContain("name matches");
+});
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | return all.find(({ name }) => name === repo) ?? "gone"; → return all.find(({ name, role }) => name === repo && role === "project") ?? "gone";
+it("MN-PICKUTILITY: Connect a Mate asked for opens on a utility's copy the code list leaves out; breaks: the card says a repository HQ holds is no longer available", () => {
+  const utility = { ...imported, role: "utility" as const, name: "mailpit", github: null };
+  const read = { all: [utility], shown: [], onGithub: [] };
+  expect(pickerRepository(read, "mailpit")).toBe(utility);
+  expect(pickerRepository(read, "shop")).toBe("gone");
+  expect(pickerRepository({ ...read, all: undefined }, "mailpit")).toBe("reading");
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | GithubRepositoryGone({ footerEnd }: → GithubRepositoryGone({ other: footerEnd }:
+it("MN-GONENOTNOW: A card whose repository was deleted meanwhile keeps its Not now; breaks: the card says the repository is gone and offers no way to answer", () => {
+  const gone = createElement(GithubRepositoryGone, { footerEnd: "Not now" });
+  expect(renderToStaticMarkup(gone)).toContain("Not now");
 });
 
 const lineOf = (entry: RepoListEntry) =>

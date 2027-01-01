@@ -93,6 +93,7 @@ import {
   type PickerCreator,
   pickerRepositories,
   pickerRelationship,
+  pickerRepository,
   rememberLeaving,
   rememberSeen,
   returnWithSeen,
@@ -152,12 +153,13 @@ export function GithubConnectPicker({
     (id: string) => navigation.structure?.apps.find((app) => app.id === id)?.name,
     [navigation],
   );
-  const { shown: repos } = useProjection(
+  const repositories = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: project },
     UNREAD_REPOSITORIES,
   );
-  const entry = repos?.find((each) => each.name === repo);
+  const found = pickerRepository(repositories, repo);
+  const entry = typeof found === "string" ? undefined : found;
   // The repository's line as its row says it: the connect's steps end where it says they stop.
   const now = useNowMs(entry?.remote != null);
   const line = useProjection(
@@ -196,9 +198,8 @@ export function GithubConnectPicker({
       repo,
       apps,
     );
-  if (repos === undefined) return <GithubConnectReading />;
-  if (entry === undefined)
-    return <Text variant="note">This repository is no longer available.</Text>;
+  if (found === "reading") return <GithubConnectReading footerEnd={footerEnd} />;
+  if (found === "gone") return <GithubRepositoryGone footerEnd={footerEnd} />;
   return (
     <GithubConnectPickerView
       recovery={
@@ -322,7 +323,7 @@ export function GithubConnectPicker({
       projectNameOf={projectNameOf}
       repo={repo}
       returned={before?.returned ?? null}
-      usedApps={usedAppIds(repos, repo)}
+      usedApps={usedAppIds(repositories.shown, repo)}
       viewerId={session?.user?.id ?? null}
     />
   );
@@ -345,6 +346,16 @@ export function GithubConnectReading({ footerEnd }: { readonly footerEnd?: React
         <Spinner size="xs" />
         Reading GitHub…
       </Button>
+      {footerEnd}
+    </div>
+  );
+}
+
+/** HQ holds no repository of the name any more; in an ask card, what the card adds still ends it. */
+export function GithubRepositoryGone({ footerEnd }: { readonly footerEnd?: React.ReactNode }) {
+  return (
+    <div className="grid justify-items-start gap-2.5">
+      <Text variant="note">This repository is no longer available.</Text>
       {footerEnd}
     </div>
   );
