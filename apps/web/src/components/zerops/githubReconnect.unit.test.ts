@@ -476,6 +476,84 @@ it("MN-REUSEDNAME: Reconnect suggests the original repository after a rename and
   expect(renamed).toContain("Connect appdev");
 });
 
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | (replaced || relationship.kind === "connected") → replaced
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | inactive ?? (different → (different
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | relationship.replaced || relationship.kind === "connected" → relationship.replaced
+it("MN-PICKERHELD: While a repository is connected the picker offers only that one again, and says of any other to disconnect first or why it can never be picked; breaks: a person picks another repository or creates a new one, and HQ refuses it after the press", () => {
+  const github = installation(app.owner, ["appdev", "shop", "old"]);
+  const rowsOf = (entry: RepoListEntry) => {
+    const accounts = pickerAccounts(
+      {
+        kind: "ready",
+        apps: [app],
+        installations: [
+          {
+            ...github,
+            repositories: github.repositories.map((repo) => ({
+              ...repo,
+              archived: repo.fullName === "tea-co/old",
+            })),
+          },
+        ],
+      },
+      "u-dana",
+      [],
+    );
+    return pickerRepositories({
+      account: accounts[0]!,
+      project: "p",
+      repo: base.name,
+      relationship: pickerRelationship(entry, accounts),
+      fresh: new Set(),
+      projectNameOf: () => undefined,
+    }).map((row) => [row.repository.fullName, row.inactive]);
+  };
+  const first = "Disconnect before choosing another repository.";
+  const onGitlab = {
+    ...connected,
+    remote: {
+      ...remote,
+      url: "https://gitlab.com/t/shop.git",
+      repositoryId: null,
+      via: "token" as const,
+    },
+  };
+  expect({
+    connected: rowsOf(connected),
+    gitlab: rowsOf(onGitlab),
+    free: rowsOf(imported).map(([, inactive]) => inactive),
+  }).toEqual({
+    connected: [
+      ["tea-co/shop", null],
+      ["tea-co/appdev", first],
+      ["tea-co/old", "Archived on GitHub"],
+    ],
+    gitlab: [
+      ["tea-co/appdev", first],
+      ["tea-co/old", "Archived on GitHub"],
+      ["tea-co/shop", first],
+    ],
+    free: [null, null, "Archived on GitHub"],
+  });
+  const creates = { ...installation(app.owner, ["shop"]), createsRepositories: true };
+  const offered = (entry: RepoListEntry) =>
+    renderToStaticMarkup(
+      pickerElement(entry, false, {
+        apps: { kind: "ready", apps: [app], installations: [creates] },
+        actions: {
+          connectViaApp: async () => null,
+          createViaApp: async () => null,
+          install: async () => false,
+          again: () => {},
+          checking: false,
+          leaving: () => {},
+          dismiss: () => {},
+        },
+      }),
+    ).includes("Mate creates it on GitHub");
+  expect([offered({ ...base, remote: null }), offered(onGitlab)]).toEqual([true, false]);
+});
+
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | && progress !== "done" → && connection !== undefined
 it("MN-PICKERRULES: A completed connection keeps the protection result and tells how to protect an unguarded branch", () => {
   const entry = {

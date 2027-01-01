@@ -242,12 +242,13 @@ export function pickerRepositories(input: {
         : !replaced &&
           (connected === key ||
             (mine && (relationship.kind === "connected" || relationship.kind === "unknown")));
-    const different = !current && (replaced || (recorded != null && connected === key));
+    // HQ connects another one only once the connection here is gone.
+    const different = !current && (replaced || relationship.kind === "connected");
     return {
       repository,
       app,
       installation,
-      inactive: different ? "Disconnect before choosing another repository." : inactive,
+      inactive: inactive ?? (different ? "Disconnect before choosing another repository." : null),
       suggested:
         inactive === null &&
         !different &&

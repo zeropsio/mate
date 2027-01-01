@@ -543,7 +543,9 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     [account, fresh, relationship, props.project, props.projectNameOf, repo],
   );
   const offer =
-    account === null || relationship.replaced ? null : newRepositoryOffer(account, repo);
+    account === null || relationship.replaced || relationship.kind === "connected"
+      ? null
+      : newRepositoryOffer(account, repo);
   // Named like the code, the repository to create is the suggestion where no listed one is.
   const suggested =
     rows.find((row) => row.suggested)?.repository.fullName ??
