@@ -596,6 +596,22 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
   }),
 });
 
+/** The Mate's own words to a crewmate on its piece, which it did not ask for. */
+export const mateWordsCard = (
+  task: TaskRecord,
+  mate: ConversationId | undefined,
+  words: string,
+): SentCard => ({
+  text: lines(`Piece ${task.number} “${task.title}” · from your Mate`, [
+    words.trim(),
+    "",
+    "Your piece stands as it is: use this where it helps and go on.",
+  ]),
+  card: taskCardOf(task, "message", words.trim(), {
+    links: mate === undefined ? [] : [{ kind: "conversation", conversationId: mate }],
+  }),
+});
+
 /**
  * Others' pieces that landed in the code a piece under way goes into: the piece takes them in when
  * it reports done, before its check, or sooner when its builder asks (`crew_take_landed`), so it

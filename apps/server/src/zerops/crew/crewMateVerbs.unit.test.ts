@@ -74,6 +74,30 @@ it("CM-MATETELLS: The Mate tells the lead a fact of its own from the crew's turn
   ]).toEqual([fact, fact, fact, "refused", "refused", "refused"]);
 });
 
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (verb.verb === "tell" && verb.also !== undefined) { →   if (verb.verb === "tell" && verb.also === null) {
+it("CM-MATEALSO: The Mate names, with a fact of its own for the lead, the crewmates it is for, by name or handle; one the crew has not is refused with whom it has, and so are crewmates named with the person's words, which go to the lead alone; breaks: a builder the lead asked something for hears it only once the lead passes it on, or the person's words reach a builder past the lead", () => {
+  const roster = [
+    { handle: "backend", name: "Pip" },
+    { handle: "frontend", name: "Lena" },
+  ];
+  const told = (also: ReadonlyArray<string>, own?: true) => {
+    const press = crewMatePress(
+      { verb: "tell", words: "It is in shared.", also, ...(own ? { own } : {}) },
+      person,
+      "run-1",
+      [],
+      undefined,
+      roster,
+    );
+    return press.kind === "press" && press.press._tag === "tell" ? press.press.also : press.kind;
+  };
+  expect([told(["pip", "@frontend"], true), told(["Zed"], true), told(["Pip"])]).toEqual([
+    { handles: ["backend", "frontend"], text: "It is in shared." },
+    "refused",
+    "refused",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | press: { _tag: verb.verb, runId: crewRun }, → press: { _tag: "stop", runId: crewRun },
 it("CM69: A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none", () => {
   const tell = crewMatePress(

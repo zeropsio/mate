@@ -7691,6 +7691,37 @@ it("CD-MATESFACT: A fact the Mate tells the lead on its own reaches the lead, ye
   ]).toEqual([true, ["question"], 3]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       missed.push(`@${handle}`); →       reached.push(`@${handle}`);
+it("CD-MATEALSO: What the Mate tells the lead of its own for crewmates the lead named reaches each at once on the piece it works on, in the Mate's name, starts no piece for one at none, and the lead is told who has it and whom to pass it on to; breaks: the lead waits for what it asked and carries it over by hand, or a note opens a piece nobody planned", () => {
+  const w = new CrewWorld();
+  w.apply({ ...home(lead(), writer("backend"), writer("frontend")), leadAsksFirst: true });
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  planned(w, "First");
+  w.end("lead");
+  w.start("backend");
+  const pieces = Object.keys(w.state.tasks).length;
+  w.press(
+    {
+      _tag: "tell",
+      text: "From your Mate: the tools are in shared.",
+      mentions: [],
+      also: { handles: ["backend", "frontend"], text: "The tools are in shared." },
+    },
+    { kind: "crew", startedBy: "user-2" },
+  );
+  const told = (handle: string) => JSON.stringify(w.pending("crew.deliver", handle) ?? null);
+  expect([
+    told("backend").includes("from your Mate") &&
+      told("backend").includes("The tools are in shared."),
+    told("frontend"),
+    told("lead").includes("I told @backend this too"),
+    told("lead").includes("It did not reach @frontend"),
+    Object.keys(w.state.tasks).length - pieces,
+  ]).toEqual([true, "null", true, true, 0]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts |       ...(words === null ? {} : { lastSaid: { words, at: event.at } }), →       lastSaid: words === null ? null : { words, at: event.at },
 it("CD-SAIDSTAYS: The crew's newest finished words stay said while who said them works again, and through a turn of theirs that says nothing, until newer ones are finished; breaks: once everyone in a crew works its Mate's menu line falls back to the Mate's own words of hours ago", () => {
   const w = new CrewWorld();

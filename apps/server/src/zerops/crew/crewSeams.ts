@@ -233,6 +233,8 @@ export type CrewMateVerb = (
       readonly verb: "tell";
       readonly words: string;
       readonly own?: true;
+      /** The crewmates who read it too, by name: whom the lead asked it for. */
+      readonly also?: ReadonlyArray<string>;
       /** Pictures the lead sees with the words, by their files (`crewPictures`). */
       readonly pictures?: ReadonlyArray<string>;
     }

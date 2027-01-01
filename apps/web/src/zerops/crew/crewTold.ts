@@ -55,6 +55,10 @@ export type CrewTold =
 
 const note = (told: CrewToldNote): CrewTold => ({ kind: "note", note: told });
 
+/** Words name the conversation they come from only where the crewmate's Mate wrote them. */
+const mateWrote = ({ links }: CrewCard): { readonly byMate?: true } =>
+  links.some((link) => link.kind === "conversation") ? { byMate: true } : {};
+
 export function crewToldOf(
   card: { readonly title: string; readonly text: string; readonly typed?: CrewCard | undefined },
   /** The conversation is the crew's lead's own. */
@@ -88,8 +92,7 @@ export function crewToldOf(
         ? {
             kind: "said",
             by,
-            // An answer names the conversation it was given in only where its Mate gave it.
-            ...(typed.links.some((link) => link.kind === "conversation") ? { byMate: true } : {}),
+            ...mateWrote(typed),
             did: "answered",
             words: why,
           }
@@ -145,7 +148,13 @@ function messageTold(text: string, why: string, by: By, typed: CrewCard, leads: 
   if (typed.taskId === null) return note({ is: "plain", text: typed.title });
   // Nobody writes to the lead but the crew: a message naming a crewmate says its piece stopped.
   if (leads && by !== null) return note({ is: "stopped", by, why });
-  return { kind: "said", by, did: "wrote", words: why === "" ? typed.title : why };
+  return {
+    kind: "said",
+    by,
+    ...mateWrote(typed),
+    did: "wrote",
+    words: why === "" ? typed.title : why,
+  };
 }
 
 /** Whether it holds words to read, or is one line of what happened: what follows keeps that room. */

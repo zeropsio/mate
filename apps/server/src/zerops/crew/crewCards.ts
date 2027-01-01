@@ -511,7 +511,7 @@ export const crewLeadMateAsk = (ask: {
   const why = ask.question.trim();
   const duty =
     MATE_GIVES +
-    `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
+    `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. When it is for crewmates ${ask.lead} names, name them in also: they have it at once. ` +
     `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`;
   const asks = `${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you`;
   return {

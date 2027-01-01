@@ -1242,6 +1242,10 @@ const crewCommandVariants = {
     text: TrimmedNonEmptyString,
     /** The composer's crewmate mention nodes, in the order typed. */
     mentions: Schema.Array(Schema.Struct(handleRef)),
+    /** The Mate's own words, and who beside the lead reads them, each on the piece it works on. */
+    also: Schema.optionalKey(
+      Schema.Struct({ handles: Schema.Array(CrewHandle), text: TrimmedNonEmptyString }),
+    ),
   },
   taskCreate: {
     owner: CrewHandle,

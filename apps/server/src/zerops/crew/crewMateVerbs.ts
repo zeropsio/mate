@@ -13,7 +13,8 @@
  * person started from the Board or the crew's card tells the Mate nothing until its report.
  *
  * Three verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
- * telling the lead a fact of its own (a file it made for a piece, a tool it set up), marked as the
+ * telling the lead a fact of its own (a file it made for a piece, a tool it set up), and with it the
+ * crewmates it is for, marked as the
  * Mate's and never as the person's words, also from the Mate's own wakes; answering a piece that asked it for what is closed to it or its copy lacks (`asks`), as the person's answer press
  * does, for whom that turn runs, and only a piece that asks the Mate; and sending on a start that
  * waited on it to clear a builder's copy (`startAgain`), which the engine refuses where none waits.
@@ -86,6 +87,12 @@ export interface CrewMateAsk {
   readonly taskId: string;
 }
 
+/** A crewmate as the Mate names it. */
+export interface CrewmateNamed {
+  readonly handle: string;
+  readonly name: string;
+}
+
 /** What the Mate tells the lead of itself, unasked or to the lead's own question: it redirects nothing. */
 const ownFact = (words: string): string =>
   `From your Mate itself, not from the person, so your goal and plan stand:\n\n${words}`;
@@ -105,6 +112,7 @@ export const crewMatePress = (
   crewRun: string | null,
   asks: ReadonlyArray<CrewMateAsk>,
   upNext?: string,
+  crewmates: ReadonlyArray<CrewmateNamed> = [],
 ): CrewMatePress => {
   if (verb.verb === "read") return { kind: "read" };
   if (verb.verb === "answer") return mateAnswer(verb, asker, asks);
@@ -120,7 +128,13 @@ export const crewMatePress = (
     };
   }
   if (verb.verb === "tell" && (verb.own === true || asker?.kind !== "session")) {
-    return mateTells(verb.words, asker);
+    return mateTells(verb, asker, crewmates);
+  }
+  if (verb.verb === "tell" && verb.also !== undefined) {
+    return {
+      kind: "refused",
+      text: "The person's words go to the lead alone, who gives out the work. Leave also out, or give own when the words are yours.",
+    };
   }
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
@@ -181,19 +195,45 @@ export const crewMatePress = (
  * that person's press: they answer no question the lead has with the person. A task's or another
  * Mate's turn runs for nobody here, so it tells the crew nothing.
  */
-const mateTells = (words: string, asker: CrewPressPrincipal | null): CrewMatePress => {
+const mateTells = (
+  { words, also = [] }: Extract<CrewMateVerb, { readonly verb: "tell" }>,
+  asker: CrewPressPrincipal | null,
+  crewmates: ReadonlyArray<CrewmateNamed>,
+): CrewMatePress => {
   if (asker === null || asker.kind === "task" || asker.kind === "mate") {
     return { kind: "refused", text: NOBODY_ASKED };
   }
+  const readers: Array<string> = [];
+  for (const name of also) {
+    const asked = name.replace(/^@/u, "").toLowerCase();
+    const reader = crewmates.find(
+      (each) => each.handle === asked || each.name.toLowerCase() === asked,
+    );
+    if (reader === undefined) {
+      return {
+        kind: "refused",
+        text: `The crew has no crewmate ${name}: it has ${crewmates.map((each) => each.name).join(", ")}.`,
+      };
+    }
+    readers.push(reader.handle);
+  }
   return {
     kind: "press",
-    press: { _tag: "tell", text: ownFact(words), mentions: [] },
+    press: {
+      _tag: "tell",
+      text: ownFact(words),
+      mentions: [],
+      ...(readers.length === 0 ? {} : { also: { handles: readers, text: words } }),
+    },
     as: {
       kind: "crew",
       ...(asker.askedBy === undefined ? {} : { askedBy: asker.askedBy }),
       startedBy: asker.kind === "session" ? recordedPersonId(asker.subject) : asker.startedBy,
     },
-    done: "The lead has it, as from you. Its answer reaches the crew's card and its report.",
+    done:
+      readers.length === 0
+        ? "The lead has it, as from you. Its answer reaches the crew's card and its report."
+        : `The lead has it, as from you, and so has ${readers.map((handle) => `@${handle}`).join(" and ")} on the piece it works on. The lead is told of anyone it could not reach there, and passes it on.`,
   };
 };
 

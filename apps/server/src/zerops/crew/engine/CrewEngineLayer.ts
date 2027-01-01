@@ -2045,6 +2045,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               isAtWork(current) ? (current.starting?.run.id ?? current.run?.id ?? null) : null,
               mateAsksOf(current),
               current.upNext === null ? undefined : upNextKey(current.upNext),
+              membersInOrder(current)
+                .filter((member) => member.kind !== "lead")
+                .map(({ handle, displayName }) => ({ handle, name: displayName })),
             );
             if (decided.kind === "refused") return { text: decided.text, isError: true };
             if (decided.kind === "read") {

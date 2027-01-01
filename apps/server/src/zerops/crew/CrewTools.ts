@@ -665,6 +665,10 @@ const TellLeadInput = Schema.Struct({
     description:
       "true when this is a fact of yours the person did not ask you to pass on: the lead reads it as from you, not as their words. In a turn the person's message did not start, it always is.",
   }),
+  also: Schema.optional(Schema.Array(TrimmedNonEmptyString)).annotate({
+    description:
+      "Who reads a fact of yours beside the lead, by name: the crewmates the lead asked it for, or whose piece it is about. Each has it at once on the piece it works on, without having asked you; pictures go to the lead. Only with own.",
+  }),
   pictures: picturesField(MATE_PICTURES),
 });
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
@@ -676,6 +680,7 @@ const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
     verb: "tell",
     words: input.words,
     ...(input.own === true ? { own: true } : {}),
+    ...(input.also === undefined ? {} : { also: input.also }),
     ...(input.pictures === undefined ? {} : { pictures: input.pictures }),
     ...crewNamed(input),
   }),

@@ -21,7 +21,14 @@ import * as DateTime from "effect/DateTime";
 import { tasksOfRun } from "./runWork.ts";
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
-import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
+import {
+  answerCard,
+  fixCard,
+  goalCard,
+  mateWordsCard,
+  resolveCard,
+  type SentCard,
+} from "./cards.ts";
 import {
   CHANGED_OUTSIDE_WORDS,
   type CrewEffectPayload,
@@ -57,6 +64,8 @@ import {
   type TaskRecord,
   changedSince,
   ownsTask,
+  accepted,
+  personStopped,
   plannedFor,
   leadReplyKey,
   questionKey,
@@ -65,6 +74,7 @@ import {
 } from "./state.ts";
 import {
   busyWords,
+  dispatchPrincipal,
   Rejected,
   wrongState,
   type Builder,
@@ -407,7 +417,15 @@ export const pressed = (
     case "message":
       return message(b, press.handle, press.text, as, press.attachments, mate);
     case "tell":
-      return tell(b, press.text, press.mentions, as, shown);
+      return tell(
+        b,
+        press.also === undefined
+          ? press.text
+          : `${press.text}\n\n${alsoReads(b, press.also, as, mate)}`,
+        press.mentions,
+        as,
+        shown,
+      );
     case "taskCreate": {
       b.member(press.owner);
       for (const id of press.dependsOn) b.task(id);
@@ -807,6 +825,52 @@ export const message = (
   // A pool builder with no copy gets one first: its piece starts once the copy stands (`pump`).
   if (!isFree(b.state, handle) || !copyAtHand(b, member)) return;
   startTask(b, task, as, true);
+};
+
+/**
+ * The Mate's own words on the pieces of the crewmates its lead asked them for, beside the lead: into a
+ * running turn, or the piece goes on with them. They start no piece and move none a person stopped,
+ * that is accepted or whose copy is being written. What the lead is told of it: who has them, and whom
+ * they did not reach.
+ */
+const alsoReads = (
+  b: Builder,
+  { handles, text }: { readonly handles: ReadonlyArray<string>; readonly text: string },
+  as: Principal,
+  mate: ConversationId | undefined,
+): string => {
+  const reached: Array<string> = [];
+  const missed: Array<string> = [];
+  for (const member of handles.map((handle) => b.member(handle))) {
+    const { handle } = member;
+    const open = openTaskOf(b.state, handle);
+    const takes =
+      open !== undefined &&
+      !personStopped(open) &&
+      !(open.state === "checking" && accepted(open)) &&
+      (member.active !== null ||
+        !(open.state === "merging" || open.state === "landing" || copyWriting(b.state, handle)));
+    if (!takes) {
+      missed.push(`@${handle}`);
+      continue;
+    }
+    mixAsker(b, open, askerOf(as));
+    const sent = mateWordsCard(open, mate, text);
+    const principal = dispatchPrincipal(b.state, open);
+    if (member.active === null) continueTask(b, open, principal, sent, "message");
+    else sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId);
+    reached.push(`@${handle}`);
+  }
+  return [
+    ...(reached.length === 0
+      ? []
+      : [`I told ${reached.join(" and ")} this too, on the piece each works on.`]),
+    ...(missed.length === 0
+      ? []
+      : [
+          `It did not reach ${missed.join(" and ")}, at no piece that takes words now: pass it on.`,
+        ]),
+  ].join(" ");
 };
 
 /** *Tell the crew*: to the lead, or one task per crewmate it mentions. */
