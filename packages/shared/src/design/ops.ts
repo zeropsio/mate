@@ -794,6 +794,71 @@ const withoutRivals = (list: string, token: string, property: string | null): st
 };
 
 /**
+ * An agent's classes that give way to a person's look, by that look (the law's first row, as
+ * `unseen` says it for words): where her look and the agent's step took away the same class of an
+ * element and no step between them in the order put it back, neither had seen the other (a class
+ * comes off only once), so what the agent put in its place goes while hers stands, whichever came
+ * later, and the agent is told. What it put in its place: a class other than hers its step put in
+ * at that class's variants that sets what it set, read by Tailwind's own utilities, never the
+ * design's theme (two Mates may hold two versions of it at one moment, and both must fold one page).
+ */
+function givingWay(placed: ReadonlyArray<Placed>): ReadonlyMap<Placed, Placed> {
+  const out = new Map<Placed, Placed>();
+  // Her looks that stand: each the latest op of its value, a person's.
+  const standing = new Map<string, Placed>();
+  for (const one of placed)
+    if (one.live && one.op.op === "style") standing.set(valueKeyOf(one.op) ?? "", one);
+  const hers = Map.groupBy(
+    [...standing.values()].filter((one) => seatKind(one.step.seat) === "person"),
+    (one) => ("id" in one.op ? one.op.id : ""),
+  );
+  if (hers.size === 0) return out;
+  const tailwind = tailwindClasses(null);
+  const meets = (a: string, b: string) =>
+    tailwind.isReplacedBy(a, b) || tailwind.isReplacedBy(b, a);
+  // What puts a class on each of her elements, and which class each step takes off which element.
+  const puts = Map.groupBy(
+    placed.filter(
+      ({ op }) => ((op.op === "class" && op.to) || op.op === "style") && hers.has(op.id),
+    ),
+    ({ op }) => ("id" in op ? op.id : ""),
+  );
+  const takes = new Set(
+    placed.flatMap(({ op, step }) =>
+      op.op === "class" && !op.to ? [`${stepKey(step)}\n${op.id}\n${op.name}`] : [],
+    ),
+  );
+  /** Whether an op strictly between `a` and `b` in the order puts `name` on element `id`. */
+  const putBetween = (id: Id, name: string, a: Stamp, b: Stamp) =>
+    (puts.get(id) ?? []).some(
+      ({ op, stamp }) =>
+        (later(stamp, a) ? later(b, stamp) : later(stamp, b) && later(a, stamp)) &&
+        (op.op === "class" ? op.name === name : op.op === "style" && op.add.includes(name)),
+    );
+  for (const one of placed) {
+    const { op, step } = one;
+    if (!one.live || op.op !== "class" || !op.to || seatKind(step.seat) !== "mate") continue;
+    const put = splitVariants(op.name);
+    const look = hers.get(op.id)?.find(
+      (her) =>
+        her.op.op === "style" &&
+        !her.op.add.includes(op.name) &&
+        her.op.drop.some((name) => {
+          const was = splitVariants(name);
+          return (
+            was.variants === put.variants &&
+            meets(was.utility, put.utility) &&
+            takes.has(`${stepKey(step)}\n${op.id}\n${name}`) &&
+            !putBetween(op.id, name, her.stamp, one.stamp)
+          );
+        }),
+    );
+    if (look !== undefined) out.set(one, look);
+  }
+  return out;
+}
+
+/**
  * A class list with `name` put in the place of the first class `kept` leaves out of `list` (one it
  * replaces), with none at the end; there already, it keeps its place and the others go.
  */
@@ -3869,7 +3934,17 @@ function foldPage(
     typed.has(op.parent)
       ? op.parent
       : undefined;
+  // An agent's class that gives way to her look is no value: her look takes it away in its place
+  // where a page holds it (`givingWay`).
+  const gives = givingWay(placed);
+  const givenWay = new Map<Placed, Array<string>>();
+  for (const [one, look] of gives) {
+    const { seat, clock } = look.stamp;
+    lost.push({ step: one.step, op: one.op, by: { seat, clock }, over: true });
+    if (one.op.op === "class") givenWay.set(look, [...(givenWay.get(look) ?? []), one.op.name]);
+  }
   for (const one of valued.flatMap((each) => [each, ...nested(each)])) {
+    if (gives.has(one)) continue;
     const holder = looseHolder(one.op);
     const keys =
       one.op.op === "head"
@@ -4173,7 +4248,10 @@ function foldPage(
               op.prop,
             );
           } else {
-            const away = ours.filter((token) => !op.add.includes(token));
+            const away = [
+              ...ours.filter((token) => !op.add.includes(token)),
+              ...(givenWay.get(one) ?? []),
+            ];
             done = writeTokens(el, away, op.add, op.to, op.prop);
           }
           break;

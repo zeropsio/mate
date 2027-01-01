@@ -5174,7 +5174,7 @@ it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes ba
 });
 
 // witness: packages/shared/src/design/ops.ts |                   ? inPlaceOf(now, withoutRivals(now, op.name, null), op.name) →                   ? inPlaceOf(now, now, op.name)
-it("DSG-OPS-ONEVALUECLASS: Ana lines a box up while her agent writes the whole page from a copy where the box stood elsewhere: the agent's later left stands alone, as one value a side; breaks: the box holds both lefts (“left-36.5 left-[214px]”) and an undo later brings back the one she never saw (one-d 236)", () => {
+it("DSG-OPS-ONEVALUECLASS: Two agents, Juno's lining a box up and another writing the whole page from a copy where the box stood elsewhere: the later left stands alone, as one value a side; breaks: the box holds both lefts (“left-36.5 left-[214px]”) and an undo later brings back the one its writer never saw (one-d 236)", () => {
   const start = project(page('<div class="absolute left-[626px] top-[264px]">Box</div>'));
   const box = "c:p0:0";
   const aligned = step("juno", 360, {
@@ -5198,7 +5198,7 @@ it("DSG-OPS-ONEVALUECLASS: Ana lines a box up while her agent writes the whole p
       .split(" ")
       .filter((one) => one.startsWith("left-"));
   expect(lefts(pageNow(FILE, start, [aligned, written]).text)).toEqual(["left-[214px]"]);
-  // The other way round in the order: her later move stands alone.
+  // The other way round in the order: Juno's later move stands alone.
   const later = step("juno", 390, {
     op: "style",
     id: box,
