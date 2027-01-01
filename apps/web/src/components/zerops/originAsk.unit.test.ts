@@ -1,3 +1,4 @@
+import { mirrorCopy, mirrorStopped } from "./mirror/mirrorAsk.logic";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
@@ -55,7 +56,7 @@ const stateOf = (state: "open" | "connected", repos: ReadonlyArray<RepoListEntry
     at: state === "connected" ? "15:44" : null,
   });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return { kind: "copying" }; → return { kind: "copied" };
+// witness: packages/client-runtime/src/zerops/repoState.ts | return { kind: "copying" }; → return { kind: "copied" };
 it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty", () => {
   const copying = originOutcome(ASK, listed(null), NOW);
   expect(originAskAnswer("open", null, copying, NOT_BROUGHT, {})).toBe(null);
@@ -68,7 +69,7 @@ it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's m
   });
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (mirrorDivergedSince(entry) !== undefined) → if (mirrorDivergedSince(entry) === undefined)
+// witness: packages/client-runtime/src/zerops/repoState.ts | if (mirrorDivergedSince(entry) !== undefined) → if (mirrorDivergedSince(entry) === undefined)
 it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mains that differ or refused, and the card never waits on a copy the pause or the refusal rules out: paused, the Mate hears Kept on GitHub so it wakes to the realignment, and the card says to ask it to bring them in step until HQ reports the copy; refused, the card says why and the Mate hears nothing; breaks: the card spins on Bringing the code in forever and the Mate sleeps", () => {
   const split = { divergedSince: "2026-12-12T14:47:58Z" };
   const paused = originOutcome(ASK, listed(null, split), NOW);
@@ -93,7 +94,7 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
   });
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (pauseReason !== null && pauseReason !== "main_diverged") → if (pauseReason === "main_diverged")
+// witness: packages/client-runtime/src/zerops/repoState.ts | if (pauseReason !== null && pauseReason !== "main_diverged") → if (pauseReason === "main_diverged")
 it("MN-ORIGIN-STOPPED: The card explains a stopped copy and a current refusal keeps the ask open even after an earlier sync", () => {
   const stopped = (split: Parameters<typeof listed>[1]) => {
     const outcome = originOutcome(ASK, listed(null, split), NOW);
@@ -176,4 +177,45 @@ it("MN-ORIGIN-NOT-MOUNTED: A pick on GitHub HQ holds no mount of (never made, or
   expect(stateOf("connected", listed("2026-12-12T16:10:00Z"))).toMatchObject({
     words: "Kept on GitHub · Ada, 15:44",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | return state.offers?.acts.includes("connect") ? null : state.line; → return state.offers?.picker ? null : state.line;
+it("MN-CONNECTIONWORDS: Waiting cards explain a lost installation or a replaced repository even after a successful copy", () => {
+  const repos = listed("2026-12-12T16:10:00Z", { invalidSince: "2026-12-12T16:14:00Z" }).map(
+    (entry) => ({
+      ...entry,
+      connection: {
+        stands: {
+          word: "not_accepted",
+          label: "Needs acceptance",
+          line: "Waiting.",
+          tone: "warning",
+          moving: false,
+          since: null,
+          seen: null,
+        },
+        turn: "structure-writers",
+        githubAppId: "31",
+        installationId: "124",
+        account: null,
+        may: [],
+      } as const,
+    }),
+  );
+  const changed = repos.map((entry) => ({
+    ...entry,
+    connection: {
+      ...entry.connection,
+      stands: { ...entry.connection.stands, word: "replaced" },
+      may: [{ act: "reconnect" }, { act: "disconnect" }],
+    },
+  }));
+  expect(mirrorStopped(mirrorCopy(ASK.repo, changed, NOW)!, "Mate")).toContain(
+    "different repository",
+  );
+  const words = "Stopped · An Owner or Admin must accept the GitHub app in Mate.";
+  expect([
+    stateOf("open", repos),
+    mirrorStopped(mirrorCopy(ASK.repo, repos, NOW)!, "Mate"),
+  ]).toMatchObject([{ words }, words]);
 });

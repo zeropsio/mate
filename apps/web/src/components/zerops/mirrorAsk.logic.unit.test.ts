@@ -5,9 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { MirrorAskCard } from "./mirror/MirrorAskCard";
-import { mirrorAskState, mirrorCopy } from "./mirror/mirrorAsk.logic.ts";
+import { mirrorAskAnswer, mirrorAskState, mirrorCopy } from "./mirror/mirrorAsk.logic.ts";
 
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | !hqMirrors(entry.remote) → entry.remote == null
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | connection === undefined ? !hqMirrors(remote) → connection === undefined ? remote == null
 it("MN-MIRROR-CONNECTED: An ask to connect a repository to GitHub is answered only by a remote HQ keeps in step, through a working app; breaks: the agent hears the person connected it for a repository a token reaches or an app no longer does", () => {
   const url = "https://github.com/acme/shop.git";
   const answered = (remote: object | null) =>
@@ -96,4 +96,52 @@ it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and kee
     expect(owner).not.toContain("On GitHub at");
     expect(draw(true)).not.toContain("Not now");
   }
+});
+
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | (copy.url === null || outcome.kind → (outcome.kind
+it("MN-MIRROR-ANSWER: An open ask settles only once HQ says main is on GitHub or paused, and a refused or stopped connection keeps it open with the reason; breaks: the card says On GitHub before a line of code is there", () => {
+  const url = "https://github.com/example/shop";
+  const capabilities = { originOnAsk: false } as Parameters<typeof mirrorAskAnswer>[2];
+  const seen = (word: string, remote: object | null = { url, via: "app", invalidSince: null }) => {
+    const repos = [
+      {
+        name: "shop",
+        main: { branch: "main" },
+        remote,
+        mirror: { syncedAt: "2026-12-20T10:00:00Z", divergedSince: null },
+        connection: {
+          stands: {
+            word,
+            label: "GitHub",
+            line: word,
+            tone: "quiet",
+            moving: false,
+            since: null,
+            seen: null,
+          },
+          turn: "nobody",
+          githubAppId: "1",
+          installationId: "2",
+          account: "example",
+        },
+      },
+    ] as unknown as ReadonlyArray<RepoListEntry>;
+    const card = mirrorAskState({
+      state: "open",
+      pending: null,
+      refusal: null,
+      copy: mirrorCopy("shop", repos, 0),
+      refused: null,
+      mateName: "Mate",
+      by: null,
+      at: null,
+    });
+    return { card: card.kind, answer: mirrorAskAnswer("shop", repos, capabilities, 0) };
+  };
+  expect(seen("copying")).toEqual({ card: "othersToAnswer", answer: null });
+  expect(seen("main_refused")).toEqual({ card: "othersToAnswer", answer: null });
+  expect(seen("not_installed", null)).toEqual({ card: "othersToAnswer", answer: null });
+  expect(seen("mate_only", null)).toEqual({ card: "waiting", answer: null });
+  expect(seen("both_moved")).toEqual({ card: "done", answer: url });
+  expect(seen("in_step")).toEqual({ card: "done", answer: url });
 });

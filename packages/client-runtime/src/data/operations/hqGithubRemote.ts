@@ -57,6 +57,7 @@ declare module "../model.ts" {
     };
     /** HQ asks GitHub again for the repository's refused pushes (`POST …/remote/check`). */
     readonly "check-github-repository": {
+      readonly basis?: string;
       readonly orgId: string;
       readonly appId: string;
       /** HQ's repository: `appdev`. */

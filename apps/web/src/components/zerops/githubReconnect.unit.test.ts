@@ -1,9 +1,13 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+
+import { createElement, type ComponentProps } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { repositoryLinesOf } from "@t3tools/client-runtime/data/repositoryLines";
-import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
+import { repoState } from "@t3tools/client-runtime/zerops/repoState";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import {
@@ -12,8 +16,10 @@ import {
   openingAccount,
   pickerAccounts,
   pickerRepositories,
+  pickerRelationship,
 } from "./github/githubConnect.logic";
 import { GithubConnectPickerView } from "./github/GithubConnectPicker";
+import { FixButton, StateWords } from "./github/RepositoryUpkeep";
 
 const app = {
   appId: 7,
@@ -102,7 +108,7 @@ it("MN-ARCHIVEDINACTIVE: A repository archived on GitHub is listed inactive with
     account: account!,
     project: "tea",
     repo: "appdev",
-    relationship: repoRelationship({ remote: null }),
+    relationship: pickerRelationship(undefined, []),
     fresh: new Set(),
     projectNameOf: () => undefined,
   });
@@ -137,46 +143,54 @@ const remote = { ...base.remote!, repositoryId: "1", invalidSince: null, githubS
 const imported = { ...base, remote: null, follows: remote.url };
 const connected = { ...imported, remote };
 
-function picker(entry: RepoListEntry | undefined, inUse = false) {
+function pickerElement(
+  entry: RepoListEntry | undefined,
+  inUse = false,
+  options: Partial<ComponentProps<typeof GithubConnectPickerView>> = {},
+) {
   const installed = installation(app.owner, [base.name, "shop"]);
   const repositories = installed.repositories.map((repo) => ({
     ...repo,
+    id: repo.id === 0 ? 3 : repo.id,
     usedBy:
       inUse && repo.fullName === `${app.owner}/shop`
         ? { application: "p", repo: base.name, githubAppId: app.appId }
         : null,
   }));
-  return renderToStaticMarkup(
-    createElement(GithubConnectPickerView, {
-      apps: { kind: "ready", apps: [app], installations: [{ ...installed, repositories }] },
-      entry,
-      project: "p",
-      projectName: "p",
-      repo: entry?.name ?? base.name,
-      line: undefined,
-      rules: undefined,
-      usedApps: [],
-      viewerId: app.setUpBy,
-      admin: true,
-      orgName: undefined,
-      nameOf: () => undefined,
-      projectNameOf: () => undefined,
-      authority: null,
-      fresh: new Set<string>(),
-      returned: null,
-      press: { kind: "none" },
-      installing: { kind: "idle" },
-      density: "compact",
-      actions: {
-        connectViaApp: async () => null,
-        install: async () => false,
-        again: () => {},
-        checking: false,
-        leaving: () => {},
-        dismiss: () => {},
-      },
-    }),
-  );
+  return createElement(GithubConnectPickerView, {
+    apps: { kind: "ready", apps: [app], installations: [{ ...installed, repositories }] },
+    entry,
+    project: "p",
+    projectName: "p",
+    repo: entry?.name ?? base.name,
+    line: entry && lineOf(entry),
+    rules: undefined,
+    usedApps: [],
+    viewerId: app.setUpBy,
+    admin: true,
+    orgName: undefined,
+    nameOf: () => undefined,
+    projectNameOf: () => undefined,
+    authority: null,
+    fresh: new Set<string>(),
+    returned: null,
+    press: { kind: "none" },
+    installing: { kind: "idle" },
+    density: "compact",
+    actions: {
+      connectViaApp: async () => null,
+      install: async () => false,
+      again: () => {},
+      checking: false,
+      leaving: () => {},
+      dismiss: () => {},
+    },
+    ...options,
+  });
+}
+
+function picker(entry: RepoListEntry | undefined, inUse = false) {
+  return renderToStaticMarkup(pickerElement(entry, inUse));
 }
 
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | connected === key || → mine || key === held ||
@@ -191,7 +205,10 @@ it("MN-IMPORTSOURCE: Connect suggests the source of a one-time import and marks 
 
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | (mine && (relationship.kind === "connected" || relationship.kind === "unknown")) → (mine && relationship.kind === "unknown")
 it("MN-RENAMEDREPO: Reconnect marks a repository renamed on GitHub as connected now, since HQ knows it by its id; breaks: the picker says Mate cannot reach the old name and marks nothing", () => {
-  const renamed = { ...connected, remote: { ...remote, url: "https://github.com/tea-co/old.git" } };
+  const renamed = {
+    ...connected,
+    remote: { ...remote, repositoryId: null, url: "https://github.com/tea-co/old.git" },
+  };
   expect(picker(renamed, true)).toContain("connected now");
 });
 
@@ -201,16 +218,19 @@ it("MN-IMPORTNAME: Connect shows a name match only when the suggested source sha
   expect(picker({ ...imported, name: "shop" })).toContain("name matches");
 });
 
+const lineOf = (entry: RepoListEntry) =>
+  repositoryLinesOf([{ ...entry, github: null }], {
+    now: 0,
+    apps: null,
+    orgName: undefined,
+    offered: true,
+  }).lines[0];
+
 const progressOf = (entry: RepoListEntry) =>
   connectProgress({
     answered: true,
     entry,
-    line: repositoryLinesOf([{ ...entry, github: null }], {
-      now: 0,
-      apps: null,
-      orgName: "Tea Co",
-      offered: true,
-    }).lines[0],
+    line: lineOf(entry),
     syncedAt: entry.mirror == null ? undefined : entry.mirror.syncedAt,
     rules: { kind: "read", governance: "no_ruleset" },
   });
@@ -221,4 +241,157 @@ it("MN-CONNECTARCHIVED: Connecting a repository archived on GitHub ends stopped,
     progressOf(archived(undefined)),
     progressOf(archived({ syncedAt: null, divergedSince: null })),
   ]).toEqual(["stopped", "stopped"]);
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | if (blocked) { → if (blocked && working !== null) {
+it("MN-CONNECTION: An open picker loses its connect press when the repository starts catching up on another device", () => {
+  const entry = {
+    ...connected,
+    mirror: { syncedAt: base.updatedAt, divergedSince: null },
+    connection: {
+      stands: {
+        word: "catching_up",
+        label: "Catching up",
+        line: "Reading.",
+        moving: true,
+        tone: "info",
+        since: null,
+        seen: null,
+      },
+      turn: "nobody",
+      githubAppId: "7",
+      installationId: null,
+      account: null,
+      may: [],
+    },
+  } as const;
+  expect(picker(entry)).toContain("Mate is catching up with GitHub");
+  expect(picker(entry)).not.toContain("Connect shop");
+  expect(progressOf(entry)).toBe("push");
+});
+
+function answer(word: string, label: string, act?: string) {
+  return {
+    stands: { word, label, line: "Reading.", moving: false, tone: "info", since: null, seen: null },
+    turn: act ? "structure-writers" : "nobody",
+    githubAppId: String(app.appId),
+    installationId: null,
+    account: null,
+    may: act ? [{ act }] : [],
+  } as const;
+}
+
+const replaced = {
+  ...connected,
+  connection: answer("replaced", "Repository changed", "reconnect"),
+};
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | ? String(repository.id) === recorded → ? connected === key
+it("MN-REUSEDNAME: Reconnect suggests the original repository after a rename and rejects a replacement at its old address", () => {
+  const reused = { ...replaced, remote: { ...remote, repositoryId: "2" } };
+  const page = picker(reused);
+  expect(page).not.toContain("connected now");
+  expect(page).not.toContain("Suggested");
+  expect(page).not.toContain("Connect shop");
+  const renamed = picker({ ...replaced, remote: { ...remote, repositoryId: "3" } });
+  expect(renamed).toContain("connected now");
+  expect(renamed).toContain("Connect appdev");
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | && progress !== "done" → && connection !== undefined
+it("MN-PICKERRULES: A completed connection keeps the protection result and tells how to protect an unguarded branch", () => {
+  const entry = {
+    ...connected,
+    connection: answer("in_step", "In sync"),
+    mirror: { syncedAt: base.updatedAt, divergedSince: null },
+  };
+  for (const [rules, words] of [
+    [{ kind: "read", governance: "no_ruleset" }, "mate/gate"],
+    [{ kind: "read", governance: "governed" }, "is protected"],
+    [{ kind: "unavailable" }, "whether the default branch"],
+  ] as const) {
+    const page = renderToStaticMarkup(
+      pickerElement(entry, false, {
+        rules,
+        initial: { sent: { app, target: `${app.owner}/shop` } },
+      }),
+    );
+    expect(page).toContain("Mate and GitHub are in sync");
+    expect(page).toContain(words);
+  }
+});
+
+const missing = answer("not_installed", "Installation missing", "install");
+const state = repoState(
+  { ...connected, connection: missing },
+  { apps: null, orgName: undefined, now: 0 },
+);
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | `${connection.label} · ${line}` → line
+it("MN-CONNECTIONLABEL: The repository shows the short label that HQ supplied beside the explanation", () => {
+  const words = renderToStaticMarkup(createElement(StateWords, { state }));
+  expect(words).toContain(missing.stands.label);
+  expect(words).toContain("cannot find");
+});
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | !mayInstall(app, mirror.viewerId) → app.setUpBy === null
+it("MN-REPOINSTALL: Only the Admin who set up a personal app can install it from the repository after the list arrives", () => {
+  const install = (viewerId: string, loaded: boolean) => {
+    const mirror: ComponentProps<typeof FixButton>["mirror"] = {
+      viewerId,
+      apps: loaded
+        ? {
+            kind: "ready",
+            apps: [
+              { ...app, appId: 8 },
+              { ...app, ownerType: "User" },
+            ],
+            installations: [],
+          }
+        : null,
+      again: () => {},
+      checking: false,
+      installing: { kind: "idle" },
+      install: async () => false,
+      make: async () => false,
+    } as const;
+    return renderToStaticMarkup(
+      createElement(FixButton, {
+        state,
+        mirror,
+        admin: true,
+        writes: true,
+        onConnect: () => {},
+        onFix: () => {},
+        onToken: () => {},
+        onSetUpGithub: () => {},
+      }),
+    ).includes(">Install<");
+  };
+  expect([install("other", false), install("other", true), install(app.setUpBy, true)]).toEqual([
+    false,
+    false,
+    true,
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | !samePicker → false
+it("MN-RECONNECTCLOSED: A selected Reconnect loses its press when another Admin disconnects the repository", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (entry: RepoListEntry) =>
+    flushSync(() =>
+      root.render(pickerElement(entry, false, { initial: { picked: `${app.owner}/shop` } })),
+    );
+  try {
+    draw(replaced);
+    expect(host.textContent).toContain("Connect shop");
+    draw({ ...replaced, remote: { ...remote, keptAt: "2026-12-02T08:00:00.000Z" } });
+    expect(host.textContent).not.toContain("Connect shop");
+    draw({ ...base, remote: null, connection: answer("mate_only", "Only in Mate", "connect") });
+    expect(host.textContent).not.toContain("Connect shop");
+    expect(host.textContent).toContain("Mate keeps the code here");
+  } finally {
+    root.unmount();
+  }
 });

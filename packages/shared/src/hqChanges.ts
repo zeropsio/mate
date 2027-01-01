@@ -66,6 +66,8 @@
  */
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
+import { Says } from "./says.ts";
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
@@ -1585,7 +1587,37 @@ export const HqRepoMain = Schema.Struct({
 });
 export type HqRepoMain = typeof HqRepoMain.Type;
 
+const DecimalText = Schema.String.check(Schema.isPattern(/^\d+$/u));
+export const HqConnectionMay = Schema.Struct({
+  act: Schema.NonEmptyString,
+  basis: Schema.optionalKey(Schema.String),
+  not: Schema.optionalKey(Schema.NonEmptyString),
+  line: Schema.optionalKey(Schema.String),
+});
+export type HqConnectionMay = typeof HqConnectionMay.Type;
+
+export const HqConnection = Schema.Struct({
+  stands: Schema.Struct({
+    ...Says.fields,
+    word: Schema.NonEmptyString,
+    label: Schema.NonEmptyString,
+    line: Schema.NonEmptyString,
+    since: Schema.NullOr(RunInstant),
+    seen: Schema.NullOr(RunInstant),
+  }),
+  turn: Schema.NullOr(Schema.NonEmptyString),
+  githubAppId: Schema.NullOr(DecimalText),
+  installationId: Schema.NullOr(DecimalText),
+  account: Schema.NullOr(Schema.String),
+  may: Schema.optionalKey(Schema.Array(HqConnectionMay)),
+});
+export type HqConnection = typeof HqConnection.Type;
+
 export const RepoListEntry = Schema.Struct({
+  // Only an absent answer permits the old reader. Keep a broken one distinct.
+  connection: Schema.optionalKey(
+    Schema.NullOr(HqConnection).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
+  ),
   name: RepoName,
   role: RepoRole,
   remote: Schema.optionalKey(Schema.NullOr(HqRepoRemote)),

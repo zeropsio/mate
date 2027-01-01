@@ -19,9 +19,9 @@ import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
 export interface GitRepositoryFacts extends Pick<
   RepoListEntry,
-  "follows" | "updatedAt" | "usedBytes"
+  "follows" | "updatedAt" | "usedBytes" | "connection"
 > {
-  readonly remote?: { readonly url: string } | null;
+  readonly remote?: { readonly url: string; readonly expiresAt?: string | null } | null;
 }
 
 /** An open change on a repository's row: the flow's own, and its number with its Mate's name. */
@@ -78,10 +78,11 @@ export function gitOverview(input: {
         app.repositories.map((repository) => [repository.name, []]),
       );
       const facts = new Map(
-        app.repositories.map(({ name, remote, follows, updatedAt, usedBytes }) => [
+        app.repositories.map(({ name, remote, follows, updatedAt, usedBytes, connection }) => [
           name,
           {
             ...(remote === undefined ? {} : { remote }),
+            ...(connection === undefined ? {} : { connection }),
             ...(follows === undefined ? {} : { follows }),
             ...(usedBytes === undefined ? {} : { usedBytes }),
             updatedAt,

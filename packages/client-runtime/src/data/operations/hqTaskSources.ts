@@ -125,11 +125,11 @@ export type TaskSourceWrite =
   /** HQ's install link goes to the screen that asked, never into the record: its state is one-time. */
   | { readonly kind: "github-install"; readonly githubAppId: number; readonly returnTo: string }
   /** HQ acts on a waiting installation's repositories. */
-  | { readonly kind: "github-accept"; readonly installationId: number }
+  | { readonly kind: "github-accept"; readonly installationId: number | string }
   /** GitHub suspends the installation. */
   | { readonly kind: "github-suspend"; readonly installationId: number }
   /** GitHub resumes an installation the app suspended. */
-  | { readonly kind: "github-resume"; readonly installationId: number };
+  | { readonly kind: "github-resume"; readonly installationId: number | string };
 
 declare module "../model.ts" {
   interface OperationIntents {

@@ -21,10 +21,12 @@ import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import {
+  connectionOffers,
   githubName,
   hqMirrors,
-  mirrorDivergedSince,
-  repoState,
+  repoAnswer,
+  repositoryCopy,
+  type RepositoryCopy,
 } from "@t3tools/client-runtime/zerops/repoState";
 import { originAddress } from "@t3tools/shared/askWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
@@ -65,10 +67,7 @@ export type OriginAskSaid = "connected" | "declined";
 export type OriginOutcome =
   | { readonly kind: "unread" }
   | { readonly kind: "mounting" }
-  | { readonly kind: "copying" }
-  | { readonly kind: "copied" }
-  | { readonly kind: "paused" }
-  | { readonly kind: "stopped"; readonly line: string | null; readonly retries: boolean };
+  | RepositoryCopy;
 
 /**
  * HQ's outcome for the asked origin, as its repository list says it: every outcome HQ can reach
@@ -82,19 +81,14 @@ export function originOutcome(
   // Unread is not unmounted: a recorded pick on GitHub is only contradicted by HQ's own list.
   if (repos === undefined) return { kind: "unread" };
   const entry = repos.find(({ name }) => name === ask.repo);
-  if (entry?.remote == null || !originConnected(ask, repos)) return { kind: "mounting" };
-  const { githubState = "present", invalidSince, pauseReason = null } = entry.remote;
-  const line = () => repoState(entry, { apps: null, orgName: undefined, now }).line;
-  if (githubState !== "present") return { kind: "stopped", line: line(), retries: false };
-  // Without the organization's apps the row says only since when.
-  if (invalidSince !== null) return { kind: "stopped", line: null, retries: false };
-  // After a dead connection, over which nobody can bring the mains in step; before any other stop,
-  // because only the Mate can, so it has to wake.
-  if (mirrorDivergedSince(entry) !== undefined) return { kind: "paused" };
-  if (pauseReason !== "main_refused" && entry.mirror?.syncedAt != null) return { kind: "copied" };
-  if (pauseReason !== null && pauseReason !== "main_diverged")
-    return { kind: "stopped", line: line(), retries: pauseReason === "github_unreachable" };
-  return { kind: "copying" };
+  if (entry === undefined) return { kind: "mounting" };
+  if (entry.remote == null || !originConnected(ask, repos)) {
+    const state = repoAnswer(entry, { now });
+    if (entry.remote == null && state?.connection?.phase === "copying")
+      return { kind: "copying", line: state.line };
+    return { kind: "mounting" };
+  }
+  return repositoryCopy(entry, now);
 }
 
 /**
@@ -127,12 +121,16 @@ export function originAskState(input: {
   // The told line alone: the next step is the person's, through the Mate.
   const paused: AskState = {
     kind: "done",
-    words: `Paused: GitHub's main and Mate's differ. Ask ${input.mateName} to bring them in step: one change that holds both, merged in Mate.`,
+    words:
+      (input.outcome.kind === "paused" && input.outcome.line) ||
+      `Paused: GitHub's main and Mate's differ. Ask ${input.mateName} to bring them in step: one change that holds both, merged in Mate.`,
     told: null,
   };
   switch (input.state) {
     case "connected":
       if (input.outcome.kind === "paused") return paused;
+      if (input.outcome.kind === "stopped" && input.outcome.current && input.outcome.line)
+        return { kind: "done", words: input.outcome.line, told: null };
       // HQ's list is the one fact: picked on GitHub, but HQ holds no mount of it (never made, or
       // disconnected since), so the card says so, as the project's Code line does, and the way on.
       if (input.outcome.kind === "mounting")
@@ -153,6 +151,10 @@ export function originAskState(input: {
         case "paused":
           return paused;
         case "stopped":
+          if (input.outcome.current && input.outcome.line)
+            return input.outcome.retries
+              ? { kind: "working", words: input.outcome.line, pressed: null }
+              : { kind: "failed", words: input.outcome.line };
           if (input.outcome.retries)
             return {
               kind: "working",
@@ -169,7 +171,11 @@ export function originAskState(input: {
             words: `Stopped: Mate can't reach ${originAddress(input.url)} any more. Reconnect it from the project's Code, and ${input.mateName} starts from its code.`,
           };
         case "copying":
-          return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
+          return {
+            kind: "working",
+            words: input.outcome.line ?? "Bringing the code in from GitHub…",
+            pressed: null,
+          };
         case "unread":
         case "mounting":
           break;
@@ -430,14 +436,16 @@ function mountStepOf(input: {
     return input.unreadable === undefined
       ? { kind: "reading", of: "hq" }
       : { kind: "unreadable", failure: input.unreadable };
-  const remote = repos.find((entry) => entry.name === ask.repo)?.remote;
+  const entry = repos.find((each) => each.name === ask.repo);
+  const remote = entry?.remote;
   if (remote != null)
     return originConnected(ask, repos)
       ? { kind: "mounted", remote }
       : { kind: "taken", url: remote.url };
   // HQ's refusal is said before GitHub is asked: a member never waits out a read to learn it.
   if (input.mountable === undefined) return { kind: "reading", of: "hq" };
-  if (!input.mountable) return { kind: "refused" };
+  if (!input.mountable || (entry && connectionOffers(entry)?.picker === false))
+    return { kind: "refused" };
   if (apps === null) return { kind: "reading", of: "github" };
   if (apps.kind === "unknown")
     return apps.words === undefined

@@ -6,6 +6,8 @@
  *
  * @module zerops/repoState
  */
+import { connectionOffers, connectionState, type ConnectionAct } from "./repoConnection.ts";
+export { connectionOffers, connectionMirrors, FIX_WORDS } from "./repoConnection.ts";
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -13,6 +15,16 @@ import { agoWords } from "@t3tools/shared/timeWords";
 
 /** The repository as its page showed it, which a press that changes what stands there says to HQ. */
 export type ShownRepo = Pick<RepoListEntry, "name" | "remote" | "follows" | "createdAt">;
+
+export function sameRepoConnection(shown: ShownRepo, entry: ShownRepo) {
+  return (
+    shown.name === entry.name &&
+    shown.createdAt === entry.createdAt &&
+    shown.remote?.url === entry.remote?.url &&
+    shown.remote?.keptAt === entry.remote?.keptAt &&
+    shown.remote?.repositoryId === entry.remote?.repositoryId
+  );
+}
 
 /** A repository kept on GitHub, and GitHub's default branch there, which HQ's `main` follows. */
 export interface MainBranch {
@@ -235,16 +247,7 @@ function pausedWords(
 }
 
 /** What a row's one button does for its state: the fix for it, or nothing. */
-export type RepoFix =
-  | "connect"
-  | "how-to-fix"
-  | "reconnect"
-  | "replace-token"
-  | "set-up-github"
-  | "disconnect"
-  /** HQ asks GitHub again now, after the person changed what GitHub refused (`POST …/remote/check`). */
-  | "check"
-  | null;
+export type RepoFix = ConnectionAct | null;
 
 /** A code repository's state as its row, the dialog and the ask card say it. */
 export interface RepoState {
@@ -256,6 +259,8 @@ export interface RepoState {
   /** `busy`: a press is on its way; `ok`, `warn`, `bad`: the mark beside the line; `quiet`: none. */
   readonly tone: "ok" | "warn" | "bad" | "busy" | "quiet";
   readonly fix: RepoFix;
+  readonly connection?: ReturnType<typeof connectionState> & { readonly withDestination: string };
+  readonly offers?: ReturnType<typeof connectionOffers>;
 }
 
 /** A press this tab sent for a repository that HQ's record does not show yet. */
@@ -280,13 +285,82 @@ export interface RepoStateApps {
  * stop is said without naming why.
  */
 export function repoState(
-  repo: Pick<RepoListEntry, "remote" | "follows" | "mirror" | "main">,
+  repo: Pick<RepoListEntry, "remote" | "follows" | "mirror" | "main" | "connection"> & {
+    readonly name?: string;
+  },
   context: {
     readonly apps: RepoStateApps | null;
     readonly orgName: string | undefined;
     readonly now: number;
     readonly press?: RepoPress;
   },
+): RepoState {
+  return repoAnswer(repo, context) ?? legacyRepoState(repo, context);
+}
+
+export function repoAnswer(
+  repo: RepoSource<{ readonly url: string; readonly expiresAt?: string | null }> &
+    Pick<RepoListEntry, "connection"> & { readonly name?: string },
+  context: {
+    readonly now: number;
+    readonly apps?: RepoStateApps | null;
+    readonly press?: RepoPress;
+  },
+): RepoState | undefined {
+  const offers = connectionOffers(repo);
+  if (repo.connection !== undefined && offers !== undefined) {
+    const { address, github } = repoRelationship(repo);
+    const destination = address === undefined ? null : remoteDestination(address, github);
+    const app = context.apps?.apps.find((each) => each.appId === offers.githubAppId);
+    const connection = connectionState(
+      repo.connection,
+      destination?.label ?? repo.name ?? "this repository",
+      app?.name,
+      context.now,
+    );
+    const expires = repo.remote?.expiresAt;
+    const word = repo.connection?.stands.word;
+    const soon =
+      word === "token" &&
+      expires != null &&
+      Date.parse(expires) > context.now &&
+      Date.parse(expires) - context.now <= TWO_WEEKS;
+    const line = soon
+      ? `${connection.line} The token expires ${shortDay(expires)}.`
+      : connection.line;
+    const marked = `${connection.label} · ${line}`;
+    const withDestination =
+      destination && !line.includes(destination.label)
+        ? `${destination.label} · ${marked}`
+        : marked;
+    return {
+      destination,
+      offers,
+      connection: { ...connection, line: marked, withDestination },
+      line,
+      tone:
+        connection.tone === "warning"
+          ? "warn"
+          : connection.tone === "danger"
+            ? "bad"
+            : connection.tone === "success"
+              ? "ok"
+              : connection.phase === "copying"
+                ? word === "catching_up"
+                  ? "ok"
+                  : "busy"
+                : soon
+                  ? "warn"
+                  : "quiet",
+      fix: context.press == null ? (offers.acts[0] ?? null) : null,
+    };
+  }
+  return undefined;
+}
+
+function legacyRepoState(
+  repo: Parameters<typeof repoState>[0],
+  context: Parameters<typeof repoState>[1],
 ): RepoState {
   const { kind, address, github, remote } = repoRelationship(repo);
   const { apps, now, press = null } = context;
@@ -338,7 +412,7 @@ export function repoState(
         destination,
         line: `${stopped} · ${org} has no GitHub app`,
         tone: "warn",
-        fix: "set-up-github",
+        fix: "setup-github",
       };
     const id = remote.githubAppId;
     const app = apps.apps.find((each) => each.appId === id);
@@ -418,4 +492,58 @@ export function repoState(
     tone: "ok",
     fix: null,
   };
+}
+
+export type RepositoryCopy =
+  | { readonly kind: "copying"; readonly line?: string }
+  | { readonly kind: "copied" }
+  | { readonly kind: "paused"; readonly line?: string }
+  | {
+      readonly kind: "stopped";
+      readonly line: string | null;
+      readonly retries: boolean;
+      readonly current?: boolean;
+    };
+
+export function repositoryCopy(entry: RepoListEntry, now: number): RepositoryCopy {
+  const state = repoAnswer(entry, { now });
+  if (state !== undefined) {
+    const { connection, line } = state;
+    switch (connection?.phase) {
+      case "complete":
+        return { kind: "copied" };
+      case "paused":
+        return { kind: "paused", line };
+      case "copying":
+        return { kind: "copying", line };
+      default:
+        return { kind: "stopped", line, retries: connection?.moving === true, current: true };
+    }
+  }
+  if (entry.remote == null) return { kind: "stopped", line: null, retries: false };
+  const { githubState = "present", invalidSince, pauseReason = null } = entry.remote;
+  const line = () => legacyRepoState(entry, { apps: null, orgName: undefined, now }).line;
+  if (githubState !== "present") return { kind: "stopped", line: line(), retries: false };
+  // Without the organization's apps the row says only since when.
+  if (invalidSince !== null) return { kind: "stopped", line: null, retries: false };
+  // After a dead connection, over which nobody can bring the mains in step; before any other stop,
+  // because only the Mate can, so it has to wake.
+  if (mirrorDivergedSince(entry) !== undefined) return { kind: "paused" };
+  if (pauseReason !== "main_refused" && entry.mirror?.syncedAt != null) return { kind: "copied" };
+  if (pauseReason !== null && pauseReason !== "main_diverged")
+    return { kind: "stopped", line: line(), retries: pauseReason === "github_unreachable" };
+  return { kind: "copying" };
+}
+
+export function mirrorNote(entry: RepoListEntry, now: number, mateName: string): string | null {
+  const state = repoAnswer(entry, { now });
+  if (state !== undefined) return state.offers?.acts.includes("connect") ? null : state.line;
+  if (entry.remote == null) return null;
+  const diverged = mirrorDivergedSince(entry);
+  if (diverged !== undefined)
+    return `Paused: its main and Mate's each have commits the other doesn't. ${mateName} can bring them back in step with one change.`;
+  const { pauseReason = null } = entry.remote;
+  return pauseReason === null || pauseReason === "main_diverged"
+    ? null
+    : legacyRepoState(entry, { apps: null, orgName: undefined, now }).line;
 }

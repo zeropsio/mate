@@ -8,6 +8,7 @@
  */
 import {
   repoState,
+  FIX_WORDS,
   type RepoFix,
   type RepoState,
   type RepoStateApps,
@@ -27,6 +28,7 @@ export interface RepositoryLineParts {
   /** It goes somewhere and stopped going there. */
   readonly outOfSync: boolean;
   readonly text: string;
+  readonly connection?: RepoState["connection"];
 }
 
 /** A repository's one fix, its words, and whether the reader may press it (HQ's remotes offer). */
@@ -52,16 +54,6 @@ export interface RepositoryLinesRead {
   readonly together: string | undefined;
 }
 
-const FIX_WORDS: Readonly<Record<Exclude<RepoFix, null>, string>> = {
-  connect: "Connect to GitHub…",
-  "how-to-fix": "How to fix",
-  reconnect: "Reconnect GitHub",
-  "replace-token": "Replace token…",
-  "set-up-github": "Set up GitHub…",
-  disconnect: "Disconnect…",
-  check: "Check again…",
-};
-
 /** A repository's state in a line's parts: Code's row and the Overview's card say the same. */
 export function repositoryLineOf(state: RepoState): RepositoryLineParts {
   const destination = state.destination?.label;
@@ -72,17 +64,21 @@ export function repositoryLineOf(state: RepoState): RepositoryLineParts {
     destination,
     destinationHref,
     outOfSync: tone !== undefined && destination !== undefined,
+    connection: state.connection,
     text:
-      state.tone === "ok"
-        ? (state.syncDetail ?? "In sync")
-        : state.tone === "quiet" && destination === undefined
-          ? "Kept in Mate"
-          : state.line,
+      state.connection !== undefined
+        ? state.line
+        : state.tone === "ok"
+          ? (state.syncDetail ?? "In sync")
+          : state.tone === "quiet" && destination === undefined
+            ? "Kept in Mate"
+            : state.line,
   };
 }
 
 /** The parts as one sentence. */
-function sentence({ destination, outOfSync, text }: RepositoryLineParts): string {
+function sentence({ destination, outOfSync, text, connection }: RepositoryLineParts): string {
+  if (connection !== undefined) return connection.withDestination;
   if (destination === undefined) return text;
   return outOfSync ? `Out of sync with ${destination} · ${text}` : `${destination} · ${text}`;
 }
@@ -125,9 +121,19 @@ export function repositoryLinesOf(
         fix:
           state.fix === null
             ? undefined
-            : { kind: state.fix, label: FIX_WORDS[state.fix], offered: context.offered },
+            : {
+                kind: state.fix,
+                label: FIX_WORDS[state.fix],
+                offered: state.offers !== undefined || context.offered,
+              },
       };
     })
     .sort((left, right) => Number(right.tone !== undefined) - Number(left.tone !== undefined));
-  return { read: "known", lines, together: repositoriesTogether(lines) };
+  return {
+    read: "known",
+    lines,
+    together: lines.some((line) => line.connection !== undefined)
+      ? undefined
+      : repositoriesTogether(lines),
+  };
 }

@@ -1596,11 +1596,11 @@ export interface HqApi {
     request: HqGithubInstallRequest,
   ) => Promise<HqGithubInstallView>;
   /** HQ acts on a waiting installation's repositories (`POST …/installations/:id/accept`). */
-  readonly githubAcceptInstallation: (installationId: number) => Promise<void>;
+  readonly githubAcceptInstallation: (installationId: number | string) => Promise<void>;
   /** GitHub suspends an installation of the app (`POST …/installations/:id/suspend`). */
   readonly githubSuspendInstallation: (installationId: number) => Promise<void>;
   /** GitHub resumes an installation the app suspended (`POST …/installations/:id/resume`). */
-  readonly githubResumeInstallation: (installationId: number) => Promise<void>;
+  readonly githubResumeInstallation: (installationId: number | string) => Promise<void>;
   /**
    * A repository mirrored to one an organization's GitHub app is installed on, or to an empty
    * private one HQ creates there first, with no token: HQ's operation, carried to its end without
@@ -1624,7 +1624,7 @@ export interface HqApi {
    * 202), after a person fixed what GitHub refused: it drops the refused pushes of change branches
    * and queues the repository's follow, which pushes a refused `main` again too.
    */
-  readonly checkRepoRemote: (appId: string, repo: string) => Promise<void>;
+  readonly checkRepoRemote: (appId: string, repo: string, basis?: string) => Promise<void>;
   /** The repository made at `seen` and its code are deleted from Mate (`DELETE /api/apps/:appId/repos/:repo`). */
   readonly deleteRepo: (appId: string, repo: string, seen: string) => Promise<void>;
   /**
@@ -4209,7 +4209,7 @@ export function makeHqApi(input: {
       ),
     githubAcceptInstallation: async (installationId) => {
       await authorized(
-        `/api/org/github/installations/${String(installationId)}/accept`,
+        `/api/org/github/installations/${encodeURIComponent(installationId)}/accept`,
         { method: "POST", body: JSON.stringify({}) },
         true,
       );
@@ -4223,7 +4223,7 @@ export function makeHqApi(input: {
     },
     githubResumeInstallation: async (installationId) => {
       await authorized(
-        `/api/org/github/installations/${String(installationId)}/resume`,
+        `/api/org/github/installations/${encodeURIComponent(installationId)}/resume`,
         { method: "POST", body: JSON.stringify({}) },
         true,
       );
@@ -4249,9 +4249,10 @@ export function makeHqApi(input: {
         true,
       );
     },
-    checkRepoRemote: async (appId, repo) => {
+    checkRepoRemote: async (appId, repo, basis) => {
+      const query = basis === undefined ? "" : `?basis=${encodeURIComponent(basis)}`;
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/check`,
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/check${query}`,
         { method: "POST", body: JSON.stringify({}) },
         true,
       );

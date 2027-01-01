@@ -21,6 +21,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { StatusMark } from "../ui/status-mark";
 import { Row } from "../ui/row";
 import { connectLeadLine } from "./gitMirror.logic";
 import { repoState } from "@t3tools/client-runtime/zerops/repoState";
@@ -89,13 +90,20 @@ export function GitMirrorDialog({
                     <Row
                       key={entry.name}
                       line={
-                        state.destination === null
-                          ? state.line
-                          : `${state.destination.label} · ${state.line}`
+                        state.connection ? (
+                          <StatusMark
+                            state={{ ...state.connection, word: state.connection.withDestination }}
+                          />
+                        ) : state.destination === null ? (
+                          state.line
+                        ) : (
+                          `${state.destination.label} · ${state.line}`
+                        )
                       }
+                      lineWraps
                       onClick={() => setChosen(entry.name)}
                       pressable
-                      render={<button type="button" />}
+                      render={<button disabled={state.offers?.picker === false} type="button" />}
                       size="sm"
                       title={<Text variant="code">{entry.name}</Text>}
                     />

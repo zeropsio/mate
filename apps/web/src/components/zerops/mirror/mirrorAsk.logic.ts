@@ -17,7 +17,15 @@ import type {
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { githubName, hqMirrors, repoState } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  connectionMirrors,
+  connectionOffers,
+  githubName,
+  hqMirrors,
+  mirrorNote,
+  repoState,
+  repositoryCopy,
+} from "@t3tools/client-runtime/zerops/repoState";
 
 /** Where a mirror ask stands in the timeline: the run card it was asked in. */
 export interface MirrorAskPlace {
@@ -144,8 +152,9 @@ export function mirrorAskAnswer(
 }
 
 /**
- * The asked repository's remote that HQ keeps in step through a working GitHub app, and how far its
- * main is; `null` while it has none, a token connected it, or HQ has not said.
+ * How far the main of the asked repository is on GitHub, at the address HQ keeps in step through a
+ * working GitHub app; no address where the connection stands still. `null` while a person can still
+ * connect it, a token connected it, or HQ has not said.
  */
 export function mirrorCopy(
   repo: string,
@@ -153,22 +162,29 @@ export function mirrorCopy(
   now: number,
 ) {
   const entry = repos?.find((each) => each.name === repo);
-  if (!entry || !hqMirrors(entry.remote)) return null;
-  const url = entry.remote.url;
-  const outcome = originOutcome({ repo, url }, repos, now);
-  return { url, outcome, entry, now };
+  if (entry === undefined) return null;
+  const { connection, remote } = entry;
+  if (connection === undefined ? !hqMirrors(remote) : remote != null && remote.via !== "app")
+    return null;
+  const unconnected =
+    connectionOffers(entry)?.acts.includes("connect") ||
+    ["mate_only", "brought_in"].includes(connection?.stands.word ?? "");
+  if (remote == null && unconnected) return null;
+  const mirrors = connection === undefined || connectionMirrors(connection);
+  return {
+    url: mirrors ? (remote?.url ?? null) : null,
+    outcome: repositoryCopy(entry, now),
+    entry,
+    now,
+  };
 }
 
-/** Why a connected repository's mirror stands still; `null` while it is in step. */
+/** Why a connected repository's mirror stands still; `null` while an older HQ says it is in step. */
 export function mirrorStopped(copy: NonNullable<ReturnType<typeof mirrorCopy>>, mateName: string) {
   const { entry, now, outcome } = copy;
-  if (outcome.kind === "paused")
-    return `Paused: its main and Mate's each have commits the other doesn't. ${mateName} can bring them back in step with one change.`;
   if (outcome.kind === "stopped") return outcome.line;
-  const reason = entry.remote?.pauseReason;
-  return reason == null || reason === "main_diverged"
-    ? null
-    : repoState(entry, { apps: null, orgName: undefined, now }).line;
+  if (outcome.kind === "copied" && entry.connection !== undefined) return null;
+  return mirrorNote(entry, now, mateName);
 }
 
 /** Whom the ask waits for, to a person who may not connect it (HQ's `mirror-held`). */
@@ -209,17 +225,16 @@ export function mirrorAskState(input: {
     return { kind: "working", words: "Not now…", pressed: "notNow" };
   const { copy } = input;
   if (copy !== null && input.state !== "declined") {
-    if (input.state === "open") {
-      const { outcome, entry, now } = copy;
-      if (outcome.kind === "copying" || outcome.kind === "stopped")
-        return {
-          kind: "othersToAnswer",
-          endsItself: outcome.kind === "copying",
-          words:
-            (outcome.kind === "stopped" ? outcome.line : null) ??
-            repoState(entry, { apps: null, orgName: undefined, now }).line,
-        };
-    }
+    const { outcome, entry, now } = copy;
+    const line = () =>
+      ("line" in outcome ? outcome.line : null) ??
+      repoState(entry, { apps: null, orgName: undefined, now }).line;
+    if (
+      input.state === "open" &&
+      (copy.url === null || outcome.kind === "copying" || outcome.kind === "stopped")
+    )
+      return { kind: "othersToAnswer", endsItself: outcome.kind === "copying", words: line() };
+    if (copy.url === null) return { kind: "done", words: line(), told: null };
     return {
       kind: "done",
       words: answeredWords(

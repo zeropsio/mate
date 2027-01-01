@@ -1,4 +1,5 @@
 /** A repository's upkeep, using the same held press and operations as the project row. */
+import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { OperationStopped } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
@@ -22,6 +23,9 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup } from "~/components/ui/popover";
+import { useInstallationAction } from "~/zerops/useInstallationAccept";
+import { StatusMark } from "~/components/ui/status-mark";
+import { installWay, mayInstall } from "./githubConnect.logic";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
@@ -35,8 +39,11 @@ import { stoppedWords } from "~/zerops/stoppedWords";
 import { GitMirrorDialog } from "../GitMirrorDialog";
 import { StorageLimit } from "../gitBrowser/GitStorageFigure";
 import {
+  connectionOffers,
+  FIX_WORDS,
   hostWords,
   repoState,
+  sameRepoConnection,
   type RepoPress,
   type RepoState,
   type RepoStateApps,
@@ -75,10 +82,12 @@ export function RepositoryConnectDialog({
  */
 export interface RepoStanding {
   readonly words: ReactNode;
+  /** Why, under those words, where they only name the state. */
+  readonly line: string | null;
+  /** Its link to GitHub stopped: the changes open on it wait for it. */
+  readonly holds: boolean;
   readonly fix: ReactNode;
   readonly note: ReactNode;
-  /** Its link to GitHub stopped, and why: the changes open on it wait for it. */
-  readonly stopped: string | null;
 }
 
 type Slots = {
@@ -111,7 +120,11 @@ export function RepositoryUpkeep({
   const storage = useRepoStorage(appId, repo);
   const now = useNowMs();
   const navigate = useNavigate();
-  const needsApps = entry?.remote?.via === "app" && entry.remote.invalidSince !== null;
+  const offers = entry && connectionOffers(entry);
+  const needsApps =
+    offers === undefined
+      ? entry?.remote?.via === "app" && entry.remote.invalidSince !== null
+      : offers.acts.includes("install");
   const mirror = useGitMirrorApps(needsApps);
   const pressState = useRepoPress(git.orgId, appId, repo, entry);
   // A GitHub hold sends a person here to disconnect: its Disconnect opens on arrival.
@@ -132,6 +145,7 @@ export function RepositoryUpkeep({
           orgId: git.orgId,
           orgName: session?.activeOrganization?.name,
           now,
+          mirror,
           apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
           writes: git.authority === null,
           authority: git.authority,
@@ -169,6 +183,7 @@ type UpkeepInput = {
   readonly entry: RepoListEntry;
   readonly project: string;
   readonly projectName: string;
+  readonly mirror?: ReturnType<typeof useGitMirrorApps>;
   readonly apps: RepoStateApps | null;
   readonly orgId: string | null;
   readonly orgName: string | undefined;
@@ -226,6 +241,7 @@ function useRepositoryUpkeepSlots(
   useEffect(() => {
     if (input === null || arrived.current) return;
     if (input.arrival !== "disconnect" || input.entry.remote == null) return;
+    if (connectionOffers(input.entry)?.acts.includes("disconnect") === false) return;
     arrived.current = true;
     open("disconnect", null);
   });
@@ -304,11 +320,23 @@ function useRepositoryUpkeepSlots(
     follows: entry.follows,
     canDelete: entry.canDelete,
     destination: state.destination,
+    offers: state.offers,
     writes,
     press,
     actions,
   });
-  const groups = upkeep.repositoryUpkeepGroups(offered);
+  const groups = upkeep.repositoryUpkeepGroups(
+    state.offers
+      ? offered.filter(
+          (item) =>
+            item !== "connect" && item !== "change" && item !== "token" && item !== "disconnect",
+        )
+      : offered,
+  );
+  const panelAllowed =
+    panel === "disconnect" || panel === "token"
+      ? shown !== null && sameRepoConnection(shown, entry) && offered.includes(panel)
+      : panel !== "fix" || state.fix === "how-to-fix";
   const menuItem = (item: RepositoryUpkeepEntry) => {
     switch (item) {
       case "open":
@@ -402,7 +430,11 @@ function useRepositoryUpkeepSlots(
           finalFocus={opener}
           width="md"
         >
-          {panel === "fix" ? (
+          {!panelAllowed ? (
+            <Text variant="note">
+              {state.offers?.denial ?? "This action is no longer available."}
+            </Text>
+          ) : panel === "fix" ? (
             <HowToFix />
           ) : panel === "disconnect" && remote != null ? (
             <Confirm
@@ -511,41 +543,69 @@ function useRepositoryUpkeepSlots(
       />
     </>
   );
+  // A fix the person can press; Disconnect only where nothing else helps, as it stands in the menu.
+  const helps =
+    press !== null ? [] : (state.offers?.acts ?? (state.fix === null ? [] : [state.fix]));
+  const others = helps.filter((act) => act !== "disconnect");
+  const fixes = others.length > 0 ? others : helps;
+  const disconnected = state.fix === "reconnect" || state.fix === "replace-token";
   const standing: RepoStanding | null =
     // Something needs the person, a press is on its way, or there is a way on (Connect to GitHub).
-    stateSays(state) || state.tone === "busy" || said !== null || state.fix !== null
+    stateSays(state) || state.tone === "busy" || said !== null || fixes.length > 0
       ? {
-          words: <StateWords state={state} />,
-          fix: (
-            <FixButton
-              state={state}
-              writes={writes}
-              admin={admin}
-              onConnect={() => setConnecting(true)}
-              onFix={(from) => open("fix", from)}
-              onToken={(from) => open("token", from)}
-              onSetUpGithub={onSetUpGithub}
-              onDisconnect={(from) => open("disconnect", from)}
-              checking={checking}
-              onCheck={
-                actions.check === undefined
-                  ? undefined
-                  : () => {
-                      const check = actions.check;
-                      if (check === undefined) return;
-                      setAnswer(null);
-                      setChecking(true);
-                      check(entry.name)
-                        .catch((cause: unknown) =>
-                          setAnswer(
-                            stoppedWords(cause, "Asking GitHub again wasn't confirmed. Try again."),
-                          ),
-                        )
-                        .finally(() => setChecking(false));
-                    }
-              }
-            />
+          words: disconnected ? (
+            GITHUB_DISCONNECTED
+          ) : state.connection ? (
+            <StatusMark state={{ ...state.connection, word: state.connection.label }} />
+          ) : (
+            <StateWords state={state} />
           ),
+          line: disconnected || state.connection ? state.line : null,
+          holds: disconnected || (state.connection !== undefined && stateSays(state)),
+          fix:
+            fixes.length === 0 ? null : (
+              <>
+                {fixes.map((fix) => (
+                  <FixButton
+                    key={fix}
+                    mirror={input.mirror}
+                    state={{ ...state, fix }}
+                    writes={writes}
+                    admin={admin}
+                    onConnect={() => setConnecting(true)}
+                    onFix={(from) => open("fix", from)}
+                    onToken={(from) => open("token", from)}
+                    onSetUpGithub={onSetUpGithub}
+                    onDisconnect={
+                      offered.includes("disconnect")
+                        ? (from) => open("disconnect", from)
+                        : undefined
+                    }
+                    checking={checking}
+                    onCheck={
+                      actions.check === undefined
+                        ? undefined
+                        : () => {
+                            const check = actions.check;
+                            if (check === undefined) return;
+                            setAnswer(null);
+                            setChecking(true);
+                            check(entry.name, state.offers?.basis)
+                              .catch((cause: unknown) =>
+                                setAnswer(
+                                  stoppedWords(
+                                    cause,
+                                    "Asking GitHub again wasn't confirmed. Try again.",
+                                  ),
+                                ),
+                              )
+                              .finally(() => setChecking(false));
+                          }
+                    }
+                  />
+                ))}
+              </>
+            ),
           note:
             said !== null ? (
               <Text render={<span />} variant="error" role="status">
@@ -554,10 +614,11 @@ function useRepositoryUpkeepSlots(
                   Dismiss
                 </InlineButton>
               </Text>
+            ) : state.offers?.denial !== undefined ? (
+              state.offers.denial
             ) : authority !== null && (state.fix === "connect" || state.fix === "reconnect") ? (
               authority
             ) : null,
-          stopped: state.fix === "reconnect" || state.fix === "replace-token" ? state.line : null,
         }
       : null;
   const limit = limitOffered ? (
@@ -572,10 +633,19 @@ function useRepositoryUpkeepSlots(
 const DOT_WORDS = { ok: "Working", warn: "Needs attention", bad: "Stopped" } as const;
 
 /** Where something stopped or needs the person: its line is said whole, never cut. */
-export const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
+export const stateSays = (state: RepoState) =>
+  state.connection !== undefined || state.tone === "warn" || state.tone === "bad";
 
 /** The state's mark and words, in the ink its tone takes; the line around them is the caller's. */
-export function StateWords({ state }: { readonly state: RepoState }) {
+export function StateWords({
+  state,
+  words,
+}: {
+  readonly state: RepoState;
+  readonly words?: ReactNode;
+}) {
+  if (state.connection)
+    return <StatusMark state={{ ...state.connection, word: words ?? state.connection.line }} />;
   return (
     <span
       className={
@@ -611,6 +681,7 @@ export function FixButton({
   ...input
 }: {
   readonly state: RepoState;
+  readonly mirror?: ReturnType<typeof useGitMirrorApps> | undefined;
   readonly writes: boolean;
   readonly admin: boolean;
   readonly onConnect: () => void;
@@ -633,7 +704,72 @@ export function FixButton({
       return null;
     case "how-to-fix":
       return press("How to fix", input.onFix);
-    case "set-up-github":
+    case "install": {
+      const mirror = input.mirror;
+      const id = state.offers?.githubAppId;
+      if (!mirror || id === undefined) return null;
+      const app =
+        mirror.apps?.kind === "ready"
+          ? mirror.apps.apps.find((each) => each.appId === id)
+          : undefined;
+      if (!app)
+        return (
+          <Button
+            onClick={mirror.again}
+            disabled={mirror.apps === null || mirror.checking}
+            size="sm"
+            variant="secondary"
+          >
+            {mirror.apps === null ? "Reading GitHub…" : "Read GitHub apps again"}
+          </Button>
+        );
+      if (!mayInstall(app, mirror.viewerId))
+        return <Text variant="note">Ask the person who set up the GitHub app to install it.</Text>;
+      const way = installWay(app);
+      return way.kind === "page" ? (
+        <Button
+          render={<a href={way.url} target="_blank" rel="noreferrer" />}
+          size="sm"
+          variant="secondary"
+        >
+          Install
+        </Button>
+      ) : (
+        <>
+          <Button
+            disabled={mirror.installing.kind === "working"}
+            onClick={() => void mirror.install(id)}
+            size="sm"
+            variant="secondary"
+          >
+            Install
+          </Button>
+          {mirror.installing.kind === "refused" && (
+            <Text variant="error">{mirror.installing.words}</Text>
+          )}
+        </>
+      );
+    }
+    case "accept-installation":
+    case "resume-installation":
+      return state.offers?.installationId !== undefined ? (
+        <InstallationButton act={state.fix} installationId={state.offers.installationId} />
+      ) : null;
+    case "unarchive":
+      return (
+        state.destination && (
+          <Button
+            render={<a href={state.destination.href} target="_blank" rel="noreferrer" />}
+            size="sm"
+            variant="secondary"
+          >
+            {FIX_WORDS.unarchive}
+          </Button>
+        )
+      );
+    case "github-settings":
+      return press(FIX_WORDS[state.fix], input.onSetUpGithub);
+    case "setup-github":
       return input.admin ? press("Set up GitHub", input.onSetUpGithub) : null;
     case "connect":
       return input.writes ? press("Connect to GitHub", input.onConnect) : null;
@@ -655,6 +791,25 @@ export function FixButton({
       );
     }
   }
+}
+
+function InstallationButton({
+  act,
+  installationId,
+}: {
+  readonly act: "accept-installation" | "resume-installation";
+  readonly installationId: string;
+}) {
+  const resume = act === "resume-installation";
+  const action = useInstallationAction(installationId, resume ? "github-resume" : "github-accept");
+  return (
+    <>
+      <Button disabled={action.busy} onClick={action.press} size="sm" variant="secondary">
+        {action.working ? (resume ? "Resuming…" : "Accepting…") : FIX_WORDS[act]}
+      </Button>
+      {action.words && <Text variant="error">{action.words}</Text>}
+    </>
+  );
 }
 
 function HowToFix() {

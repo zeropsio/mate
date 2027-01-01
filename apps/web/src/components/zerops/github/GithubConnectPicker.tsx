@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
+import { StatusMark } from "~/components/ui/status-mark";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { DialogFooter, DialogPanel } from "~/components/ui/dialog";
@@ -67,7 +68,8 @@ import { reconcileMirrorAsk } from "@t3tools/client-runtime/zerops/work/changeSh
 import {
   hostWords,
   remoteSyncedAt,
-  repoRelationship,
+  connectionOffers,
+  sameRepoConnection,
 } from "@t3tools/client-runtime/zerops/repoState";
 import {
   projectRepositories,
@@ -90,6 +92,7 @@ import {
   pickerAccounts,
   type PickerCreator,
   pickerRepositories,
+  pickerRelationship,
   rememberLeaving,
   rememberSeen,
   returnWithSeen,
@@ -193,6 +196,9 @@ export function GithubConnectPicker({
       repo,
       apps,
     );
+  if (repos === undefined) return <GithubConnectReading />;
+  if (entry === undefined)
+    return <Text variant="note">This repository is no longer available.</Text>;
   return (
     <GithubConnectPickerView
       recovery={
@@ -455,7 +461,8 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     () => (ready === null ? [] : pickerAccounts(ready, viewerId, usedApps)),
     [ready, usedApps, viewerId],
   );
-  const relationship = useMemo(() => repoRelationship(entry), [entry]);
+  const relationship = useMemo(() => pickerRelationship(entry, accounts), [entry, accounts]);
+  const [opened] = useState(entry);
   const [step, setStep] = useState<Step>(initial?.step ?? "pick");
   const [chosenAccount, setAccount] = useState<string | null>(initial?.account ?? null);
   const [chosenRepository, setPicked] = useState<string | null>(initial?.picked ?? null);
@@ -494,7 +501,8 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
           }),
     [account, fresh, relationship, props.project, props.projectNameOf, repo],
   );
-  const offer = account === null ? null : newRepositoryOffer(account, repo);
+  const offer =
+    account === null || relationship.replaced ? null : newRepositoryOffer(account, repo);
   // Named like the code, the repository to create is the suggestion where no listed one is.
   const suggested =
     rows.find((row) => row.suggested)?.repository.fullName ??
@@ -615,7 +623,22 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   let foot: React.ReactNode;
   let card: React.ReactNode;
   const size = pressSize(density);
-  if (target !== null && progress !== null) {
+  const offers = entry && connectionOffers(entry);
+  const act = opened?.remote == null ? "connect" : "reconnect";
+  const samePicker =
+    opened === undefined || (entry !== undefined && sameRepoConnection(opened, entry));
+  const blocked = progress === null && (!samePicker || offers?.acts.includes(act) === false);
+  if (blocked) {
+    body = (
+      <>
+        {props.line?.connection && (
+          <StatusMark state={{ ...props.line.connection, word: props.line.connection.line }} />
+        )}
+        <Refusal words={pressWords ?? offers?.denial ?? null} />
+      </>
+    );
+    foot = card = null;
+  } else if (target !== null && progress !== null) {
     ({ body, foot, card } = progressStep({ ...props, sent: target, progress }));
   } else if (step === "explain" || (step === "pick" && opens)) {
     ({ body, foot, card } = explainStep({
@@ -1498,6 +1521,28 @@ function progressStep(
   const size = pressSize(input.density);
   const href = sent.app === null ? sent.target : `https://github.com/${sent.target}`;
   const shownAs = sent.app === null ? sent.target.replace(/^https:\/\//u, "") : sent.target;
+  const connection = input.line?.connection;
+  if (connection && progress !== "connect" && progress !== "rules" && progress !== "done") {
+    const controls = (
+      <>
+        {progress === "paused" && input.line?.fix?.kind === "how-to-fix" && input.recovery && (
+          <Button onClick={input.recovery.ask} size={size}>
+            Ask {input.recovery.name} to bring them in step
+          </Button>
+        )}
+        {actions.onConnected && progress !== "push" && (
+          <Button onClick={actions.onConnected} size={size}>
+            Done
+          </Button>
+        )}
+      </>
+    );
+    return {
+      body: <StatusMark state={{ ...connection, word: connection.line }} />,
+      foot: controls,
+      card: controls,
+    };
+  }
   if (progress === "paused") {
     const open = (
       <Button
@@ -1630,17 +1675,23 @@ function progressStep(
     return {
       body: (
         <div className="grid justify-items-start gap-2.5 pt-3">
-          <p className="text-body">
-            <Badge dot tone="success">
-              In sync
-            </Badge>
-          </p>
-          <p className="text-title font-medium">{repo} is on GitHub</p>
-          <Text render={<p />} variant="description">
-            <span className="font-mono text-foreground">{shownAs}</span> has {repo}'s main. Mate's
-            next change opens there for review.
-          </Text>
-          {gate === undefined || governance === "governed" ? null : (
+          {connection ? (
+            <StatusMark state={{ ...connection, word: connection.line }} />
+          ) : (
+            <>
+              <p className="text-body">
+                <Badge dot tone="success">
+                  In sync
+                </Badge>
+              </p>
+              <p className="text-title font-medium">{repo} is on GitHub</p>
+              <Text render={<p />} variant="description">
+                <span className="font-mono text-foreground">{shownAs}</span> has {repo}'s main.
+                Mate's next change opens there for review.
+              </Text>
+            </>
+          )}
+          {gate === undefined || (!connection && governance === "governed") ? null : (
             <Text render={<p />} variant="note">
               {gate}
             </Text>

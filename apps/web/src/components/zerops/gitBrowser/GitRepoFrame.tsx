@@ -3,7 +3,6 @@
  * Download), then its first line (which branch, tag or commit the pages read, the pages' tabs, its
  * way to GitHub and its menu), then what its state asks of the person, as a row.
  */
-import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/data";
 import type { GitHome, GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import type { ReactElement, ReactNode } from "react";
@@ -238,7 +237,7 @@ export function RepoStandingRow({
   readonly openChanges: number | undefined;
 }) {
   const waiting =
-    standing.stopped !== null && openChanges !== undefined && openChanges > 0
+    standing.holds && openChanges !== undefined && openChanges > 0
       ? `${String(openChanges)} ${oneOrMany(openChanges, "change waits", "changes wait")} for it`
       : null;
   return (
@@ -250,15 +249,15 @@ export function RepoStandingRow({
         </LogoTile>
       }
       line={
-        standing.stopped === null && standing.note === null ? undefined : (
+        standing.line === null && standing.note === null ? undefined : (
           <>
-            {standing.stopped === null ? null : `${standing.stopped}. `}
+            {standing.line === null ? null : `${standing.line.replace(/\.$/u, "")}. `}
             {waiting === null ? null : `${waiting}. `}
             {standing.note}
           </>
         )
       }
-      title={standing.stopped === null ? standing.words : GITHUB_DISCONNECTED}
+      title={standing.words}
     />
   );
 }

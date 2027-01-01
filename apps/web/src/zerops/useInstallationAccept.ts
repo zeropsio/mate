@@ -14,17 +14,25 @@ export function useInstallationAccept(installationId: number): {
   readonly words: string | null;
   readonly accept: () => void;
 } {
+  const action = useInstallationAction(installationId, "github-accept");
+  return { working: action.working, busy: action.busy, words: action.words, accept: action.press };
+}
+
+export function useInstallationAction(
+  installationId: number | string,
+  verb: "github-accept" | "github-resume",
+) {
   const { read, write } = useOrgTaskSource("hqGithub", false);
   const [pressed, setPressed] = useState(false);
   const { action } = read;
-  const own = pressed && action.installationId === installationId;
+  const own = pressed && action.verb === verb && action.installationId === installationId;
   return {
     working: own && action.kind === "working",
     busy: action.kind === "working",
     words: own && (action.kind === "failed" || action.kind === "unresolved") ? action.words : null,
-    accept: () => {
+    press: () => {
       setPressed(true);
-      write({ kind: "github-accept", installationId });
+      write({ kind: verb, installationId });
     },
   };
 }

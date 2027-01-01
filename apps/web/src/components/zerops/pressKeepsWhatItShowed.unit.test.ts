@@ -39,8 +39,8 @@ const button = (words: string) =>
   [...document.body.querySelectorAll("button")].find((each) => each.textContent?.trim() === words);
 const press = (words: string) => act(async () => button(words)?.click());
 
-// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | actions.sendDisconnect(shown) → actions.sendDisconnect(entry)
-it("MN-PANEL-SEEN: A repository's open Disconnect panel disconnects the address it was opened on, also once somebody connected another; breaks: the press cuts a connection its person never saw", async () => {
+// witness: packages/client-runtime/src/zerops/repoState.ts | shown.remote?.url === entry.remote?.url → shown.remote?.repositoryId === entry.remote?.repositoryId
+it("MN-PANEL-SEEN: An open Disconnect panel withdraws its press when the repository address changes", async () => {
   const at = (url: string) => ({
     ...weather,
     remote: {
@@ -85,10 +85,12 @@ it("MN-PANEL-SEEN: A repository's open Disconnect panel disconnects the address 
     });
   await mounted(async (render) => {
     await render(view("https://github.com/o/old.git"));
+    expect(button("Disconnect")).toBeDefined();
     await render(view("https://github.com/o/new.git"));
+    expect(button("Disconnect")).toBeUndefined();
     await press("Disconnect");
   });
-  expect(sent).toEqual(["https://github.com/o/old.git"]);
+  expect(sent).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/KeptCodeQuestion.tsx | (changed ? CHANGED_SINCE_SEEN : null) → null

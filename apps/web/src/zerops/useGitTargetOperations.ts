@@ -1,5 +1,10 @@
 /** Mounted Git controls use the account coordinator and the official HQ's offered verdicts. */
-import { hqEnvironmentOffers, hqNavigation } from "@t3tools/client-runtime/data";
+import {
+  hqEnvironmentOffers,
+  hqNavigation,
+  OperationStopped,
+  STREAM_POLICY,
+} from "@t3tools/client-runtime/data";
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import {
   HQ_FOLLOW_VERB,
@@ -10,7 +15,7 @@ import {
 } from "@t3tools/shared/hqOffers";
 import type { ShownRepo } from "@t3tools/client-runtime/zerops/repoState";
 import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import {
   useAccountOperationsOptional,
   type AccountOperations,
@@ -54,6 +59,7 @@ export function useGitTargetOperations(appId: string) {
   const orgId = useAccountOrgId();
   const navigation = useProjection(hqNavigation, orgId, NONE);
   const operations = useAccountOperationsOptional();
+  const account = useAccountDataOptional();
   const app = navigation?.structure?.apps.find((row) => row.id === appId);
   const scope = orgId === null || hqWritesOf(orgId) === null ? null : { orgId, appId };
   const options = {
@@ -153,11 +159,29 @@ export function useGitTargetOperations(appId: string) {
               await operations.run(start(requestId), { ...options, requestId });
             },
             // HQ asks GitHub again now, after the person fixed what GitHub refused there.
-            check: async (repo: string) => {
-              await operations.run(
-                { kind: "check-github-repository", orgId: scope.orgId, appId, repo },
-                options,
-              );
+            check: async (repo: string, basis?: string) => {
+              try {
+                await operations.run(
+                  {
+                    kind: "check-github-repository",
+                    ...scope,
+                    repo,
+                    ...(basis === undefined ? {} : { basis }),
+                  },
+                  options,
+                );
+              } catch (cause) {
+                if (
+                  basis !== undefined &&
+                  (!(cause instanceof OperationStopped) || cause.code === "repository_changed")
+                ) {
+                  await account?.readAfresh(
+                    { family: "hqAppDetail", ownerId: appId },
+                    { within: STREAM_POLICY.baselineTimeoutMs },
+                  );
+                }
+                throw cause;
+              }
             },
             unfollow: async (shown: ShownRepo) => {
               await operations.run(

@@ -52,7 +52,10 @@ export function ProjectCode({
   const now = useNowMs();
   const [connecting, setConnecting] = useState<string | null>(null);
   const needsApps = (repos ?? []).some(
-    (entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null,
+    (entry) =>
+      entry.connection === undefined &&
+      entry.remote?.via === "app" &&
+      entry.remote.invalidSince !== null,
   );
   const mirror = useGitMirrorApps(needsApps);
   const listed = repos?.filter((entry) => entry.name !== RECIPE_REPO);
@@ -131,6 +134,7 @@ function RepoRow({
     follows: entry.follows,
     canDelete: entry.canDelete,
     destination: state.destination,
+    offers: state.offers,
     writes,
     press,
     actions: {},

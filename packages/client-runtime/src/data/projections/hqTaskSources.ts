@@ -89,7 +89,7 @@ function writeAction(read: Reads, requestId: string, state?: HqAppTask["state"])
   const stands: TaskWriteAction =
     action.kind === "done" && !request.value.refreshed ? { kind: "working", verb } : action;
   if (write.kind === "schedule-adopt") return { ...stands, scheduleId: write.scheduleId };
-  return write.kind === "github-accept"
+  return write.kind === "github-accept" || write.kind === "github-resume"
     ? { ...stands, installationId: write.installationId }
     : stands;
 }
@@ -215,8 +215,8 @@ export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
   readonly scheduleId?: string;
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;
-  /** Which GitHub installation the `github-accept` accepts. */
-  readonly installationId?: number;
+  /** Which GitHub installation the person accepts or resumes. */
+  readonly installationId?: number | string;
 };
 
 /**

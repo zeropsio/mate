@@ -18,7 +18,7 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import { remoteGithubAppId, type repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
+import { remoteGithubAppId, repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
@@ -166,6 +166,28 @@ export interface PickerRepository {
   readonly fresh: boolean;
 }
 
+export function pickerRelationship(
+  entry: RepoListEntry | undefined,
+  accounts: readonly PickerAccount[],
+) {
+  const relationship = repoRelationship(entry);
+  const recorded = entry?.remote?.repositoryId;
+  const replaced = entry?.connection?.stands.word === "replaced";
+  const original =
+    recorded == null
+      ? undefined
+      : accounts
+          .flatMap((account) => account.reach)
+          .find(({ repository }) => String(repository.id) === recorded)?.repository.fullName;
+  return {
+    ...relationship,
+    recorded,
+    replaced,
+    github: original ?? relationship.github,
+    connectedGithub: original ?? relationship.connectedGithub,
+  };
+}
+
 /**
  * An account's repositories: the suggested one first, then the rest by name, the inactive ones last.
  * The remote or import source takes precedence over a name match.
@@ -174,13 +196,14 @@ export function pickerRepositories(input: {
   readonly account: PickerAccount;
   readonly project: string;
   readonly repo: string;
-  readonly relationship: ReturnType<typeof repoRelationship>;
+  readonly relationship: ReturnType<typeof pickerRelationship>;
   readonly fresh: ReadonlySet<string>;
   readonly projectNameOf: (applicationId: string) => string | undefined;
 }): ReadonlyArray<PickerRepository> {
   const { account, project, repo, relationship, fresh, projectNameOf } = input;
   const held = relationship.github?.toLowerCase();
   const connected = relationship.connectedGithub?.toLowerCase();
+  const { recorded, replaced } = relationship;
   const anyHeld = account.reach.some(
     ({ repository }) => repository.fullName.toLowerCase() === held,
   );
@@ -196,17 +219,24 @@ export function pickerRepositories(input: {
         : usedBy.application === null || usedBy.repo === null
           ? "A project you can't open uses it"
           : `${projectNameOf(usedBy.application) ?? "Another project"} · ${usedBy.repo} uses it`;
+    const current =
+      recorded != null
+        ? String(repository.id) === recorded
+        : !replaced &&
+          (connected === key ||
+            (mine && (relationship.kind === "connected" || relationship.kind === "unknown")));
+    const different = !current && (replaced || (recorded != null && connected === key));
     return {
       repository,
       app,
       installation,
-      inactive,
-      suggested: inactive === null && (anyHeld ? key === held : nameMatches),
+      inactive: different ? "Disconnect before choosing another repository." : inactive,
+      suggested:
+        inactive === null &&
+        !different &&
+        (recorded != null ? current : anyHeld ? key === held : nameMatches),
       nameMatches,
-      // HQ tells the repository by its id, so a renamed one stays the connected one.
-      current:
-        connected === key ||
-        (mine && (relationship.kind === "connected" || relationship.kind === "unknown")),
+      current,
       fresh: fresh.has(key),
     };
   });
@@ -305,33 +335,25 @@ export const newRepositoryUrl = (account: string, name: string) =>
   `https://github.com/new?${new URLSearchParams({ owner: account, name, visibility: "private" }).toString()}`;
 
 /**
- * Whether `app` belongs to another person's own GitHub account: a personal account owns it and
- * someone other than the viewer set it up (or nobody has yet). An app's owner holds its key, so
- * nobody else is ever sent to install it, and no step names it (the owner, 2026-11-11, shown a
- * colleague's app by name: "in what case would you ever want to install some random … whatever you
- * have no idea what even is?").
+ * Whether the viewer may be sent to install `app`: it is in use, and not another person's own. A
+ * personal app's owner holds its key, so nobody else is ever sent to install it, and no step names
+ * it (the owner, 2026-11-11, shown a colleague's app by name: "in what case would you ever want to
+ * install some random … whatever you have no idea what even is?").
  */
-const anothersOwnApp = (app: GitMirrorAppEntry, viewerId: string | null): boolean =>
-  app.ownerType === "User" && (viewerId === null || app.setUpBy !== viewerId);
-
-/** The apps a person may be sent to install: in use, and not another person's own. */
-const ownApps = (
-  apps: ReadonlyArray<GitMirrorAppEntry>,
-  viewerId: string | null,
-): ReadonlyArray<GitMirrorAppEntry> =>
-  apps.filter((app) => app.setUpBy !== null && !anothersOwnApp(app, viewerId));
+export const mayInstall = (app: GitMirrorAppEntry, viewerId: string | null) =>
+  app.setUpBy !== null && (app.ownerType !== "User" || app.setUpBy === viewerId);
 
 /**
  * The app the trip to GitHub installs: the one the viewer set up, else the one the project's
  * other repositories go through, else the oldest — among those the viewer may be sent to
- * (`ownApps`). The person is never asked which.
+ * (`mayInstall`). The person is never asked which.
  */
 function openingApp(
   apps: ReadonlyArray<GitMirrorAppEntry>,
   viewerId: string | null,
   used: ReadonlyArray<number>,
 ): number | null {
-  const own = ownApps(apps, viewerId);
+  const own = apps.filter((app) => mayInstall(app, viewerId));
   return (
     own.find((app) => viewerId !== null && app.setUpBy === viewerId)?.appId ??
     used.find((id) => own.some((app) => app.appId === id)) ??
@@ -409,9 +431,12 @@ export function connectProgress(input: {
 }): ConnectStep | "paused" | "stopped" | "done" {
   const remote = input.entry?.remote;
   if (!input.answered || remote == null || input.line === undefined) return "connect";
+  const phase = input.line.connection?.phase;
+  if (phase === "copying") return "push";
+  if (phase === "paused" || phase === "stopped") return phase;
   if (input.line.tone !== undefined)
     return input.line.fix?.kind === "how-to-fix" ? "paused" : "stopped";
-  if (input.syncedAt === null) return "push";
+  if (phase === undefined && input.syncedAt === null) return "push";
   if (
     remote.via === "app" &&
     input.syncedAt !== undefined &&

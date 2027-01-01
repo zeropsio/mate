@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
-import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
+import { repoAnswer, repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 import type { KnownMateFace } from "~/zerops/mateFaces";
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -32,6 +32,7 @@ import { Dot } from "../ui/dot";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { LogoTile } from "../ui/logo-tile";
+import { StatusMark } from "../ui/status-mark";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -179,8 +180,11 @@ function GitRepositoryRow({
   const changesHref = repositoryHref?.(appId, repository.name, "changes");
   const status = gitChangesStatus(repository.changes, marks);
   const { github } = repoRelationship(repository.facts);
+  const answer =
+    repository.facts &&
+    repoAnswer({ ...repository.facts, name: repository.name }, { now: Date.now() });
   const line = [
-    repositoryWhere(repository.facts),
+    answer?.connection?.withDestination ?? repositoryWhere(repository.facts),
     repository.facts?.usedBytes === undefined
       ? undefined
       : formatStorageBytes(repository.facts.usedBytes),
@@ -236,7 +240,14 @@ function GitRepositoryRow({
         data-zerops-git-app={appId}
         data-zerops-git-repository={repository.name}
         lead={<LogoTile>{github !== null ? <GitHubIcon /> : <FolderGit2Icon />}</LogoTile>}
-        line={line.length === 0 ? undefined : line.join(" · ")}
+        line={
+          answer?.connection ? (
+            <StatusMark state={{ ...answer.connection, word: line.join(" · ") }} />
+          ) : line.length === 0 ? undefined : (
+            line.join(" · ")
+          )
+        }
+        lineWraps={answer !== undefined}
         onClick={(event) => {
           if (!(event.target as Element).closest("a,button")) openRow();
         }}

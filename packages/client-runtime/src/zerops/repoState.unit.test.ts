@@ -1,3 +1,7 @@
+import { gitOverview } from "./gitOverview.ts";
+import { RepoListEntry } from "@t3tools/shared/hqChanges";
+import * as Schema from "effect/Schema";
+import { repositoryLinesOf } from "../data/projections/project/repositoryLines.ts";
 import { expect, it } from "vite-plus/test";
 
 import { remotePageOf, remoteSyncedAt, repoState } from "./repoState.ts";
@@ -98,4 +102,127 @@ it("ZV-TOKEN-NOT-SYNCED: A repository connected with a token never reads in sync
     fresh: ["Pushing main…", "busy", null, null],
     copied: ["In sync with main · pushed 4 minutes ago", "ok", null, synced.syncedAt],
   });
+});
+
+const reading = (word: string, may: readonly object[] = []) => ({
+  stands: {
+    word,
+    label: "Connection",
+    line: "A later answer.",
+    tone: "warning",
+    moving: false,
+    since: null,
+    seen: null,
+  },
+  turn: "structure-writers",
+  githubAppId: "31",
+  installationId: "124",
+  account: null,
+  may,
+});
+const repo = (connection: unknown) =>
+  Schema.decodeUnknownSync(RepoListEntry)({
+    name: "web",
+    role: "project",
+    mainHead: null,
+    updatedAt: stoppedRemote.keptAt,
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
+    remote: { ...stoppedRemote, url: "https://github.com/o/web.git", invalidSince: null },
+    mirror: { syncedAt: stoppedRemote.keptAt, divergedSince: null },
+    connection,
+  });
+const context = { apps: null, orgName: undefined, now: NOW, offered: true };
+
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | case "catching_up": → case "caught_up":
+it("ZV-CONNECTION: Code and the repository show the same current connection even after an earlier copy", () => {
+  const cases = {
+    catching_up: "catching up",
+    mate_only: "keeps the code",
+    brought_in: "once",
+    connecting: "connecting",
+    app_forgotten: "removed",
+    not_installed: "cannot find",
+    not_accepted: "must accept",
+    out_of_reach: "cannot see",
+    archived: "archived o/web",
+    suspended: "suspended",
+    unsealed: "set up",
+    replaced: "different repository",
+    both_moved: "each have commits",
+    held_for_release: "Production",
+    main_refused: "push of main",
+    refused: "request",
+    content_refused: "files",
+    silent: "cannot reach",
+    own_trouble: "behind GitHub",
+    copying: "first time",
+    in_step: "in sync",
+    token_refused: "saved token",
+    token_expired: "expired",
+    token: "Git stage",
+    unknown: "still allows",
+    later: "A later answer.",
+  };
+  for (const [word, fragment] of Object.entries(cases)) {
+    const answer = reading(word);
+    const entry = repo(
+      word === "catching_up"
+        ? {
+            ...answer,
+            turn: "nobody",
+            stands: { ...answer.stands, tone: "info", moving: true },
+          }
+        : answer,
+    );
+    const state = repoState(entry, context);
+    expect(state.line, word).toContain(fragment);
+    expect(repositoryLinesOf([{ ...entry, github: null }], context).lines[0]?.text).toBe(
+      state.line,
+    );
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | offer.not !== undefined → offer.not === "unread"
+it("ZV-READER: A missing answer keeps the old actions and only understood explicit offers survive a new answer", () => {
+  const entry = repo(reading("not_installed"));
+  const stopped = { ...entry.remote!, invalidSince: stoppedRemote.keptAt };
+  const fix = (connection: unknown) =>
+    repoState({ ...repo(connection), remote: stopped }, context).fix;
+  expect(
+    fix(
+      reading("not_installed", [{ act: "install", not: "not_structure_writer", line: "Denied." }]),
+    ),
+  ).toBeNull();
+  expect(fix(null)).toBeNull();
+  expect(fix({ may: [{ act: "disconnect" }] })).toBeNull();
+  expect(fix(reading("later", [{ act: "later" }]))).toBeNull();
+  expect(fix(reading("later", [{ act: "check" }]))).toBeNull();
+  expect(fix({ ...reading("later", [{ act: "check", basis: "7821" }]), turn: "later" })).toBe(
+    "check",
+  );
+  expect(repoState({ remote: stopped, main: entry.main }, context).fix).toBe("reconnect");
+});
+
+// witness: packages/client-runtime/src/zerops/repoConnection.ts | "accept-installation": "Accept installation", → "accept-installation": "Resume installation",
+it("ZV-REMEDY: Missing, waiting, suspended and archived connections offer their own repairs even before the app list arrives", () => {
+  for (const [word, act, label] of [
+    ["not_installed", "install", "Install"],
+    ["not_accepted", "accept-installation", "Accept installation"],
+    ["suspended", "resume-installation", "Resume installation"],
+    ["archived", "unarchive", "Unarchive on GitHub"],
+  ] as const) {
+    const entry = repo(reading(word, [{ act }, { act: "disconnect" }]));
+    const line = repositoryLinesOf([{ ...entry, github: null }], context).lines[0];
+    expect(line?.fix).toEqual({ kind: act, label, offered: true });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | ...(connection === undefined ? {} : { connection }), → ...(remote === undefined ? { connection } : {}),
+it("ZV-GITCONNECTION: The Git overview keeps a connection problem beside the repository that has it", () => {
+  const entry = repo(reading("not_installed"));
+  const [app] = gitOverview({
+    apps: [{ appId: "a", name: "app", changes: [], repositories: [entry] }],
+    mateName: () => undefined,
+  });
+  expect(app?.repositories[0]?.facts?.connection).toEqual(entry.connection);
 });

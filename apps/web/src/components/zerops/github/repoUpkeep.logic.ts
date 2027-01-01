@@ -17,7 +17,7 @@ export interface RepoRowActions {
   readonly replaceToken?: (shown: ShownRepo, token: string) => Promise<HqRemoteProbe>;
   readonly unfollow?: (shown: ShownRepo) => Promise<void>;
   /** HQ asks GitHub again for the repository's refused push (`POST …/remote/check`). */
-  readonly check?: (repo: string) => Promise<void>;
+  readonly check?: (repo: string, basis?: string) => Promise<void>;
   readonly deleteRepository?: (shown: ShownRepo) => Promise<void>;
 }
 
@@ -36,6 +36,7 @@ export function repositoryUpkeep(input: {
   readonly follows: RepoListEntry["follows"];
   readonly canDelete: RepoListEntry["canDelete"];
   readonly destination: RepoState["destination"];
+  readonly offers?: RepoState["offers"];
   readonly writes: boolean;
   readonly press: RepoPress;
   readonly actions: RepoRowActions;
@@ -44,17 +45,20 @@ export function repositoryUpkeep(input: {
   const { kind, remote } = repoRelationship(input);
   const entries: RepositoryUpkeepEntry[] = [];
   if (remote != null && destination !== null) entries.push("open");
-  if (writes && press === null) entries.push(kind === "local" ? "connect" : "change");
+  if (writes && press === null && (input.offers?.picker ?? true))
+    entries.push(kind === "local" ? "connect" : "change");
   if (
     writes &&
     press === null &&
     remote != null &&
     remote.via !== "app" &&
+    (input.offers?.acts.includes("replace-token") ?? true) &&
     actions.replaceToken !== undefined
   )
     entries.push("token");
-  if (writes && press === null && remote != null && actions.sendDisconnect !== undefined)
-    entries.push("disconnect");
+  if (writes && press === null && remote != null && actions.sendDisconnect !== undefined) {
+    if (input.offers?.acts.includes("disconnect") ?? true) entries.push("disconnect");
+  }
   if (writes && kind === "imported" && actions.unfollow !== undefined) entries.push("unfollow");
   if (canDelete?.allow === true && actions.deleteRepository !== undefined) entries.push("delete");
   return entries;

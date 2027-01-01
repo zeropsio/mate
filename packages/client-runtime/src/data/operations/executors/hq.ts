@@ -1307,8 +1307,8 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.checkRepoRemote(intent.appId, intent.repo),
-            catch: faultOf,
+            try: () => api.checkRepoRemote(intent.appId, intent.repo, intent.basis),
+            catch: (cause) => faultOf(cause, true),
           });
           // HQ queued the repository's follow (202); the change or the row moves once it pushed.
           return {

@@ -95,6 +95,7 @@ export type GitMirrorInstallAction =
   | { readonly kind: "refused"; readonly words: string };
 
 export function useGitMirrorApps(shown = true): {
+  readonly viewerId: string | null;
   readonly apps: GitMirrorApps | null;
   readonly again: () => void;
   /** HQ is asked again (Check again, a reconnect) while `apps` is what it said before. */
@@ -113,7 +114,8 @@ export function useGitMirrorApps(shown = true): {
   readonly installing: GitMirrorInstallAction;
 } {
   const { read, again, install, manifest } = useGithubApp(shown);
-  const { connectGithub } = viewerOffers(useZeropsSessionOptional());
+  const session = useZeropsSessionOptional();
+  const { connectGithub } = viewerOffers(session);
   const action = read.action;
   const installing: GitMirrorInstallAction =
     action.kind === "working" &&
@@ -168,6 +170,7 @@ export function useGitMirrorApps(shown = true): {
     apps =
       setting.state === "failed" ? { kind: "unknown", words: setting.words } : { kind: "unknown" };
   return {
+    viewerId: session?.user?.id ?? null,
     apps,
     again,
     checking: setting.state === "known" && setting.checking,
