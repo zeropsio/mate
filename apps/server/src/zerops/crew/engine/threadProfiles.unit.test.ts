@@ -1,3 +1,8 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Lays out a real home for the sandbox's closed paths.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
@@ -679,6 +684,47 @@ it("CD47: A crewmate's Codex thread and every turn run with the person as review
       "/var/www": "read",
       "/var/www/.*": "deny",
     },
+  });
+});
+
+// witness: apps/server/src/spi/codexThreadProfile.ts |         .flatMap((path) => closedAt(path, reads)) →         .flatMap((path) => [path])
+it("CD-LINKEDRULES: Where Codex itself lies in a closed folder, each of that folder's entries is closed but a link, which is closed where it leads: nowhere into a folder closed already, and by its own path in an open one; breaks: no lead or reviewer on Codex starts on a Mate whose Codex lies beside a link to the Mate's instructions", () => {
+  const root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "reads-")));
+  const [home, code] = [`${root}/home`, `${root}/code`];
+  for (const folder of [`${home}/.codex/bin`, `${home}/notes`, `${code}/.zcp`])
+    NodeFS.mkdirSync(folder, { recursive: true });
+  for (const file of [
+    `${home}/.codex/bin/codex`,
+    `${home}/.codex/auth.json`,
+    `${home}/notes/keys`,
+    `${code}/.zcp/AGENTS.md`,
+  ])
+    NodeFS.writeFileSync(file, "");
+  NodeFS.symlinkSync(`${code}/.zcp/AGENTS.md`, `${home}/.codex/AGENTS.md`);
+  NodeFS.symlinkSync(`${home}/notes/keys`, `${home}/.codex/keys`);
+  NodeFS.symlinkSync(`${root}/gone`, `${home}/.codex/gone`);
+  const { thread } = codexThreadSetup(
+    {
+      ...PROFILE,
+      readOnly: true,
+      reads: { under: [code, home], never: [`${code}/.zcp`, `${home}/.codex`] },
+    },
+    ignoreWords,
+    ZCP,
+    undefined,
+    undefined,
+    undefined,
+    `${home}/.codex/bin`,
+  );
+  NodeFS.rmSync(root, { recursive: true });
+  expect(thread.config?.["permissions.mate-reads.filesystem"]).toEqual({
+    ":minimal": "read",
+    [code]: "read",
+    [home]: "read",
+    [`${code}/.zcp`]: "deny",
+    [`${home}/.codex/auth.json`]: "deny",
+    [`${home}/notes/keys`]: "deny",
+    [`${home}/.codex/bin`]: "read",
   });
 });
 

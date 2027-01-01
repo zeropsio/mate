@@ -399,6 +399,23 @@ const closedAround = (path: string, program: string | undefined): ReadonlyArray<
 const READS = "mate-reads";
 
 /**
+ * A closed path as the sandbox closes it. A link is closed where it leads, for nothing can be put over
+ * the link itself: bwrap follows it, and where it leads into another closed folder nothing is there
+ * to cover, so no thread of the session starts. What it leads to outside the open folders is not open.
+ */
+const closedAt = (
+  path: string,
+  { under, never }: NonNullable<ThreadToolProfile["reads"]>,
+): ReadonlyArray<string> => {
+  if (NodeFS.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return [path];
+  if (!NodeFS.existsSync(path)) return [];
+  const real = NodeFS.realpathSync(path);
+  const within = (folders: ReadonlyArray<string>) =>
+    folders.some((folder) => real === folder || real.startsWith(`${folder}/`));
+  return within(under) && !within(never) ? [real] : [];
+};
+
+/**
  * A reading thread's sandbox by Codex's permissions, which alone can close a read: the system's own
  * files, the folders it reads in and none of what is closed in them, nothing to write and no network.
  * `program` is the folder Codex itself is in, which starts each command from inside the sandbox too.
@@ -406,15 +423,18 @@ const READS = "mate-reads";
  * home holds thousands.
  */
 const readsOnly = (
-  { under, never }: NonNullable<ThreadToolProfile["reads"]>,
+  reads: NonNullable<ThreadToolProfile["reads"]>,
   program: string | undefined,
 ): Record<string, Schema.Json> => ({
   default_permissions: READS,
   [`permissions.${READS}.filesystem`]: {
     ":minimal": "read",
-    ...Object.fromEntries(under.map((folder) => [folder, "read"])),
+    ...Object.fromEntries(reads.under.map((folder) => [folder, "read"])),
     ...Object.fromEntries(
-      never.flatMap((path) => closedAround(path, program)).map((path) => [path, "deny"]),
+      reads.never
+        .flatMap((path) => closedAround(path, program))
+        .flatMap((path) => closedAt(path, reads))
+        .map((path) => [path, "deny"]),
     ),
     ...(program === undefined ? {} : { [program]: "read" }),
   },
