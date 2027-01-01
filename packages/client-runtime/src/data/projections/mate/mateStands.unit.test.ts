@@ -2,7 +2,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { liveZerops, ORG } from "../../__fixtures__/account.ts";
 import { seedHqNavigation } from "../../__fixtures__/hqNavigation.ts";
 import { makeAccountStore, readsOfState } from "../../store.ts";
-import { mateStandingOf } from "./index.ts";
+import { mateStandingOf } from "./mateStanding.ts";
 import { ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { matePartsFamily } from "../../families/hqNavigation.ts";

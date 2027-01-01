@@ -18,7 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { useEnvironment } from "~/state/environments";
+import { useMateCapabilities } from "~/zerops/useMateCapabilities";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -205,7 +205,7 @@ function AskCard({
     first,
     repos?.find((entry) => entry.name === first),
   );
-  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const capabilities = useMateCapabilities(environmentId);
   const due = originAskAnswer(ask.state, pending, outcome, bringing, capabilities);
   const answered = useRef(false);
   // The Mate did not take the answer HQ's record gave: the card says so, with a press to tell it

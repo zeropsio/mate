@@ -112,6 +112,16 @@ export function mateStoppedReason(
   };
 }
 
+/** What brings a Mate whose run broke off back to work. */
+export function mateStoppedPress(
+  run: MateStoppedRun,
+  mateName: string,
+): "agent-settings" | "continue" | "try-again" {
+  if (mateStoppedReason(run, mateName).kind !== "work-stopped") return "agent-settings";
+  const { interruption } = run;
+  return interruption == null ? "try-again" : "continue";
+}
+
 /** A Mate whose run broke off, in the one line its menu row and its card share. */
 export function mateStoppedLine(run: MateStoppedRun, mateName: string): string {
   return `${WORK_STOPPED} · ${mateStoppedReason(run, mateName).words}`;

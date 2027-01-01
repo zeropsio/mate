@@ -5,7 +5,8 @@
  * facts of it — what it does (`mateActivityAtom`), a Stop pressed here (`useStopPress`), its
  * drafts and the clock. Its hooks (`mateFaceLine.ts`) read those inputs; this module is the rule.
  */
-import type { MateRowFacts, mateStandingOf } from "@t3tools/client-runtime/data/projections/mate";
+import type { mateStandingOf } from "@t3tools/client-runtime/data";
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateDot,
   matePoseOf,

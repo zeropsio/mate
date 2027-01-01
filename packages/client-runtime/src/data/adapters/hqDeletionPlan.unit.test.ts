@@ -55,7 +55,7 @@ const PLAN = {
 } as const;
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | body: JSON.stringify({ choices }), → body: JSON.stringify({ choices: [] }),
-it("WEB-PLAN: A project's deletion is asked of HQ with exactly the choices the person made, and its answer reads as the plan with every part, what may be chosen and the press's basis; breaks: the page shows a plan of other choices than the ones on it", async () => {
+it("AD-PLAN: A project's deletion is asked of HQ with exactly the choices the person made, and its answer reads as the plan with every part, what may be chosen and the press's basis; breaks: the page shows a plan of other choices than the ones on it", async () => {
   const { api, asked } = answering(200, PLAN);
   const choices = [{ part: "production", id: "p", fate: "stays" }] as const;
   expect(await api.deletionPlan("shop", choices)).toEqual(PLAN);
@@ -63,7 +63,7 @@ it("WEB-PLAN: A project's deletion is asked of HQ with exactly the choices the p
 });
 
 // witness: packages/client-runtime/src/zerops/hq/deletionPlan.ts | plan.appId === appId && → true &&
-it("WEB-PLAN-UNREAD: An answer that is another project's plan, has no basis or reason, asks a confirmation this version does not know, or names no Mate for a Mate's deletion is refused whole; breaks: a person deletes on a plan drawn in part", async () => {
+it("AD-PLAN-UNREAD: An answer that is another project's plan, has no basis or reason, asks a confirmation this version does not know, or names no Mate for a Mate's deletion is refused whole; breaks: a person deletes on a plan drawn in part", async () => {
   for (const body of [
     { ...PLAN, appId: "other" },
     { ...PLAN, may: { act: "app_deletion" } },

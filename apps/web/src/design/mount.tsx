@@ -92,7 +92,7 @@ import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStore";
 
-import { withMay } from "./evidence-may";
+import { withMay } from "./evidence-may.fixtures";
 import { NOW } from "./time.fixtures";
 
 /** The kit's reference clock as a DateTime, for fixtures whose contract holds one. */

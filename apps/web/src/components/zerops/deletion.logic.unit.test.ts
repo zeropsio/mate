@@ -659,7 +659,7 @@ it("MN88: A Production Mate did not make that leaves the project is a part the d
   );
 });
 // witness: apps/web/src/components/zerops/deletion.logic.ts | deleteApp: DELETE_APP[pressRight(remove)], → deleteApp: remove.kind === "offered" ? "allowed" : "refused",
-it("PJ-WEB-DELETE-HELD: A change that holds the project leaves its Delete to whoever may delete it, and nobody is told it is an Owner's before HQ knows their role; breaks: an Owner is refused as if they were not one while a rename runs", () => {
+it("MN-DELETE-APP-HELD: A change that holds the project leaves its Delete to whoever may delete it, and nobody is told it is an Owner's before HQ knows their role; breaks: an Owner is refused as if they were not one while a rename runs", () => {
   const read = (not: string) =>
     deletionProjectOf(
       {
@@ -898,7 +898,7 @@ it("MN-ADOPTION-FIRST: Only an adopted birth is an adoption in the project's del
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | staying.some(({ part }) => PROJECT_PARTS.has(part)) || → false ||
-it("WEB-PLAN: The project's deletion page draws HQ's parts as HQ answers them: each with its fate, its sentence and only the choices HQ gives it, a Production that goes behind its own slide, what goes, is let go of and stays, where the project ends, and a press that names HQ's basis with the person's choices alone; breaks: the page counts for itself what a deletion takes and HQ refuses the press, or a person deletes an online Production without having been asked for it", () => {
+it("MN-PLAN: The project's deletion page draws HQ's parts as HQ answers them: each with its fate, its sentence and only the choices HQ gives it, a Production that goes behind its own slide, what goes, is let go of and stays, where the project ends, and a press that names HQ's basis with the person's choices alone; breaks: the page counts for itself what a deletion takes and HQ refuses the press, or a person deletes an online Production without having been asked for it", () => {
   const first = view({ ...answered(), projectName: "bakery" });
   expect(first.rows.map(({ badge, title, fate, may }) => [badge, title, fate, may])).toEqual([
     ["Mate", "Rye", "goes", []],
@@ -967,7 +967,7 @@ it("WEB-PLAN: The project's deletion page draws HQ's parts as HQ answers them: e
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | codeStays.every(({ part, may }) => part === "environment" && may.length === 0) → false
-it("WEB-PLAN-PLACE: A project that outlives its deletion with only what the person cannot let go of stays in the menu, one that keeps code waits under Code, and one a Mate alone leaves stands by the kinds it still holds, a Mate's own Stage not among them; breaks: the page sends a person to look for the project where it is not", () => {
+it("MN-PLAN-PLACE: A project that outlives its deletion with only what the person cannot let go of stays in the menu, one that keeps code waits under Code, and one a Mate alone leaves stands by the kinds it still holds, a Mate's own Stage not among them; breaks: the page sends a person to look for the project where it is not", () => {
   const mateOnly = [PARTS[0]!];
   expect(view(answered(planOf({ parts: mateOnly }))).becomes.place).toBe("menu");
   expect(view(answered(planOf({ parts: [PARTS[0]!, PARTS[3]!] }))).becomes.place).toBe("git");
@@ -1009,7 +1009,7 @@ it("WEB-PLAN-PLACE: A project that outlives its deletion with only what the pers
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | ...(changed ? { moved: true, slid: {}, projectName: "" } : {}), →
-it("WEB-PLAN-MOVED: When the project changes under the review the page keeps the choices, says so and asks for the slide and the name again; an answer to an earlier question changes nothing, a changed row is slid again, and a choice HQ no longer knows never closes the page; breaks: a name typed over one plan starts another", () => {
+it("MN-PLAN-MOVED: When the project changes under the review the page keeps the choices, says so and asks for the slide and the name again; an answer to an earlier question changes nothing, a changed row is slid again, and a choice HQ no longer knows never closes the page; breaks: a name typed over one plan starts another", () => {
   const live = { part: "production", id: "Z_LIVE", may: ["stays", "goes"] } as const;
   const chosen = chooseDeletionFate({ ...answered(), projectName: "bakery" }, live, "goes");
   const reviewed = {
@@ -1065,7 +1065,7 @@ it("WEB-PLAN-MOVED: When the project changes under the review the page keeps the
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | review.answered !== review.ask → false
-it("WEB-PLAN-UNREAD: While HQ has not answered, could not, or says the project cannot be deleted now, the page has no Delete and says HQ's reason; breaks: a person deletes by a plan HQ took back", () => {
+it("MN-PLAN-UNREAD: While HQ has not answered, could not, or says the project cannot be deleted now, the page has no Delete and says HQ's reason; breaks: a person deletes by a plan HQ took back", () => {
   const typed = { ...answered(), projectName: "bakery" };
   const waiting = view(deletionAskedAgain(typed));
   expect([waiting.missing, waiting.start]).toEqual(["Reading what the project holds.", undefined]);
@@ -1112,7 +1112,7 @@ it("MN-MOVEDDELETE: Deleting a Mate another organization has starts its own dele
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | input.opened === true && → false &&
-it("WEB-DELETE-FORM-STAYS: The form on the page stays while HQ does not say who may delete, and closes once HQ refuses; breaks: a lost connection takes away the form a person is filling in", () => {
+it("MN-DELETE-FORM-STAYS: The form on the page stays while HQ does not say who may delete, and closes once HQ refuses; breaks: a lost connection takes away the form a person is filling in", () => {
   const page = (deleteApp: "unknown" | "refused", opened: boolean) =>
     deletionPageState({
       structureRead: true,
@@ -1126,7 +1126,7 @@ it("WEB-DELETE-FORM-STAYS: The form on the page stays while HQ does not say who 
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | may.not === "unread" → may.not === "never"
-it("WEB-PLAN-READ-AGAIN: A plan HQ could not read whole offers to read it again, and one held by something else does not; breaks: the page says to read the project again and has nothing to press", () => {
+it("MN-PLAN-READ-AGAIN: A plan HQ could not read whole offers to read it again, and one held by something else does not; breaks: the page says to read the project again and has nothing to press", () => {
   const plan = (not: string) =>
     answered(planOf({ may: { act: "app_deletion", not, line: "Read the project again." } }));
   const unread = plan("unread");
@@ -1141,7 +1141,7 @@ it("WEB-PLAN-READ-AGAIN: A plan HQ could not read whole offers to read it again,
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | held?.answered === held?.ask ? held?.plan?.may : undefined → held?.plan?.may
-it("WEB-PLAN-HOLD-PASSES: A plan held by a deploy or an open operation is asked again on its own once answered, one held by a missing right is not; breaks: Delete stays grey after the deploy ended until the page is loaded again", () => {
+it("MN-PLAN-HOLD-PASSES: A plan held by a deploy or an open operation is asked again on its own once answered, one held by a missing right is not; breaks: Delete stays grey after the deploy ended until the page is loaded again", () => {
   const plan = (not: string) =>
     answered(planOf({ may: { act: "app_deletion", not, line: "Wait." } }));
   expect(deletionHoldPasses(answered())).toBe(false);

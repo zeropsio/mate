@@ -544,7 +544,7 @@ it("ZV-KEYSTOP: If Zerops refused the key, an Owner can hand the stopped Mate ov
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateState.ts | && !mate.automated) return null → ) return null
-it("MN-AUTOSTART: A stopped automated Mate whose key was refused can start, since nobody hands it over", () => {
+it("ZV-AUTOSTART: A stopped automated Mate whose key was refused can start, since nobody hands it over", () => {
   const stopped = (automated: boolean): ZeropsCandidate => ({
     ...RUNNING,
     project: {

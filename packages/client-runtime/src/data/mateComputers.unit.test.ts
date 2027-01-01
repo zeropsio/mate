@@ -25,9 +25,10 @@ import {
 } from "./families/service.ts";
 import { holdMateComputers } from "./mateComputers.ts";
 import { linkKeys } from "./model.ts";
-import { hqMateLinks, mateContainerVerbs, mateRow } from "./projections/mate/index.ts";
+import { hqMateLinks, mateRow } from "./projections/mate/index.ts";
 import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { mateState } from "./projections/mate/mateState.ts";
+import { mateContainerVerbs } from "./projections/mate/mateComputer.ts";
 import { mateRestartsAtZerops } from "./projections/mateRestart.ts";
 import { pressOn } from "./projections/projectPress.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
@@ -364,7 +365,7 @@ it("ST-COMPUTERS-BACK: A Mate read as stopped offers Start only while HQ has no 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | told: origin === undefined ? {} : { origin }, → told: {},
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | ? { origin: parts.value.origin } → ? {}
 it("ST-CONTAINERS-TOLD: A Mate whose link stands runs at the address HQ names, with nothing asked of Zerops, and a project no Mate is placed in stays unasked; breaks: a running Mate has no address to open", () => {
   for (const link of ["live", "restarting"] as const) {
     const store = account({ m: link });

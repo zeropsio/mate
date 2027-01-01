@@ -1205,7 +1205,7 @@ it("MN-PUT-LIVE-LISTS-PRESSED: From the press until HQ holds its release, the wi
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | standing.id === pressed?.id → pressed !== undefined
-it("CDS-RUN-QUOTE: What was approved at the press stands while its own run goes on or waits, and never beside another run; breaks: a second Put live is shown with the services and price of the first", () => {
+it("MN-CDS-RUN-QUOTE: What was approved at the press stands while its own run goes on or waits, and never beside another run; breaks: a second Put live is shown with the services and price of the first", () => {
   const pressed = { id: "op-1" };
   const waiting: PutLiveStanding = {
     kind: "waiting",
@@ -1223,7 +1223,7 @@ it("CDS-RUN-QUOTE: What was approved at the press stands while its own run goes 
 });
 
 // witness: apps/web/src/zerops/useFirstReleaseReads.ts | if (facts.nothingMerged) return → if (facts.recipe !== "absent" && facts.nothingMerged) return
-it("CDS-NOTHING-MERGED: Put live says nothing is merged where HQ says so, before the setup files that leaves missing, and a merge with no commit of its own to list is not called nothing; breaks: a new project is told to ask for setup files when its first change only waits to be merged", () => {
+it("MN-CDS-NOTHING-MERGED: Put live says nothing is merged where HQ says so, before the setup files that leaves missing, and a merge with no commit of its own to list is not called nothing; breaks: a new project is told to ask for setup files when its first change only waits to be merged", () => {
   const hold = (over: Partial<Parameters<typeof firstReleaseHold>[0]>) =>
     firstReleaseHold({
       recipe: "present",

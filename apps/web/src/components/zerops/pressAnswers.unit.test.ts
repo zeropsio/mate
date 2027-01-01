@@ -23,7 +23,7 @@ const drawn = (markup: string) => ({
 });
 
 // witness: apps/web/src/components/zerops/place/StageMissing.tsx | press.kind === "absent" ? null → press.kind !== "offered" ? null
-it("WEB-PRESS-STAGE-MISSING: The missing Stage draws Add a Stage as the one press answer says; breaks: the press vanishes while the project is renamed, or stands for a reader who can never use it", () => {
+it("MN-PRESS-STAGE-MISSING: The missing Stage draws Add a Stage as the one press answer says; breaks: the press vanishes while the project is renamed, or stands for a reader who can never use it", () => {
   const seat = (press: ProjectPress) =>
     drawn(renderToStaticMarkup(createElement(StageMissing, { press, onAdd: () => {} })));
   expect(seat(offered)).toEqual({ press: "offered", why: false });
@@ -32,7 +32,7 @@ it("WEB-PRESS-STAGE-MISSING: The missing Stage draws Add a Stage as the one pres
 });
 
 // witness: apps/web/src/components/zerops/place/RemovalRow.tsx | if (press.kind === "absent" && stands === undefined && below === undefined) → if (press.kind !== "offered" && stands === undefined && below === undefined)
-it("WEB-PRESS-REMOVAL: A Stage's and Production's Remove stands grey with its reason while something passing holds it, is gone where it is never the reader's, and gives its place to the removal once that runs; breaks: Remove vanishes with a dropped stream, or stands pressable on a place being removed", () => {
+it("MN-PRESS-REMOVAL: A Stage's and Production's Remove stands grey with its reason while something passing holds it, is gone where it is never the reader's, and gives its place to the removal once that runs; breaks: Remove vanishes with a dropped stream, or stands pressable on a place being removed", () => {
   const row = (press: ProjectPress, stands?: string) =>
     renderToStaticMarkup(
       createElement(RemovalRow, {
@@ -52,7 +52,7 @@ it("WEB-PRESS-REMOVAL: A Stage's and Production's Remove stands grey with its re
 });
 
 // witness: apps/web/src/components/zerops/ProductionRow.tsx | press(WORDS.putLiveOpen, onOpen, true) → press(WORDS.putLiveOpen, onOpen)
-it("WEB-PRESS-PUT-LIVE: Put live and Put live again stay in Production's row, grey with their reason, while something passing holds them; breaks: a person sees an empty row and cannot tell Put live is coming back", () => {
+it("MN-PRESS-PUT-LIVE: Put live and Put live again stay in Production's row, grey with their reason, while something passing holds them; breaks: a person sees an empty row and cannot tell Put live is coming back", () => {
   for (const slot of [{ kind: "offer" } as const, { kind: "again", may: true } as const])
     for (const view of [ProductionRowView, ProductionPageRowView]) {
       const row = (why?: string) =>

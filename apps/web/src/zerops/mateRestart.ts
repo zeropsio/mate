@@ -3,7 +3,7 @@
  * operation every device reads from navigation, or Zerops' own where HQ cannot carry it.
  * Its container is then intended to come up as a restart's is (`intendContainer`).
  */
-import { containerFailed } from "@t3tools/client-runtime/data";
+import { containerFailed, mateContainerVerbs } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import { useRecoveryCommand } from "./recoveryOutcomes";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -14,7 +14,6 @@ import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "./accountOperations";
 import { MateRestartError } from "./mateRestartRefusal";
 import { restartRefusal } from "./mateNoticeVoice";
-import { mateContainerVerbs } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountData, useProjection } from "./accountData";
 import { useHeldZeropsDetailCandidates } from "./useZeropsCandidates";

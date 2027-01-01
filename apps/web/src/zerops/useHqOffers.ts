@@ -15,7 +15,7 @@ import {
   type OrganizationOffersRead,
 } from "@t3tools/client-runtime/data";
 import { hqMateOffers, type HqMateOfferStates } from "@t3tools/client-runtime/zerops/hq";
-import { type HqOfferState } from "@t3tools/shared/hqOffers";
+import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
@@ -68,6 +68,14 @@ export function useOrgOffers(): (verb: string) => HqOfferState {
       return { kind: "unknown" };
     },
     [read, create],
+  );
+}
+
+/** HQ's answer about one act on a project of the organization in view (`projectPress`). */
+export function useProjectPress(appId: string, act: Parameters<typeof projectPress>[1]) {
+  return projectPress(
+    useHqStructure()?.apps.find((app) => app.id === appId),
+    act,
   );
 }
 

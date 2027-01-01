@@ -221,7 +221,7 @@ it("MN-KEYFACE: The menu and card explain the missing project until navigation c
   expect(restored?.line).not.toBe(reason);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject, → keyWithoutProject: undefined,
+// witness: packages/client-runtime/src/data/projections/mate/mateStanding.ts | keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject, → keyWithoutProject: undefined,
 it("MN-KEYSETTINGS: Settings explains the missing project until navigation clears the refusal", () => {
   const [refused, restored] = readRefusal();
   expect(refused?.detail).toContain(reason);

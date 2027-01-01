@@ -28,7 +28,11 @@ import {
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 
-import { answerAwaitedWords, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import {
+  answerAwaitedWords,
+  waitsForContinue,
+  type ZeropsAgentActivity,
+} from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateDeletionWaitLine,
@@ -334,9 +338,7 @@ export function mateRowView(
     dot:
       state === "needs" ||
       state === "paused" ||
-      (state === "failed" &&
-        activity.remembered !== true &&
-        activity.interruption?.continuation === "manual")
+      (state === "failed" && activity.remembered !== true && waitsForContinue(activity))
         ? ("attention" as const)
         : state === "unread"
           ? ("unread" as const)

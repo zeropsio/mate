@@ -85,6 +85,7 @@ export {
   seenResultsOf,
   shownMateActionTargetsAtom,
   underWay,
+  waitsForContinue,
   type MateActivityInput,
   type MateActivityView,
 } from "./projections/mate/mateActivity.ts";
@@ -1040,7 +1041,9 @@ export {
   type BoardTaskOffer,
 } from "./projections/boardOffers.ts";
 
+export { mateContainerVerbs } from "./projections/mate/mateComputer.ts";
 export { mateSignIn } from "./projections/mate/mateSignIn.ts";
+export { mateStandingOf } from "./projections/mate/mateStanding.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";
 export { browserRead, browsersView, openBrowsers } from "./projections/hqBrowsers.ts";
 export type { BrowserPress } from "./adapters/hqBrowsers.ts";

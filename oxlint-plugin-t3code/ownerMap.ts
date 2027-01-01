@@ -2419,6 +2419,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "mateGoing",
+      "mateDeletionOf",
       "mateDeletionWaitLine",
       "mateDeletionWaitingText",
       "deletionNotice",
@@ -2524,10 +2525,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${PROJECTIONS}/mate/mateName.ts`,
       `${PROJECTIONS}/mate/mateSignInAsk.ts`,
       `${PROJECTIONS}/mate/projectMates.ts`,
+      `${PROJECTIONS}/mate/mateStanding.ts`,
+      `${PROJECTIONS}/mate/mateStands.ts`,
+      `${PROJECTIONS}/mate/mateState.ts`,
     ],
     answer: [
+      "mateStandingOf",
+      "matePress",
+      "mateContainerVerbs",
       "mateAwake",
-      "zeropsContainerOf",
       "mateComputerOf",
       "mateMomentOf",
       "placedMateName",
@@ -2651,7 +2657,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "the Delete a person is offered on a birth",
     owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
-    answer: ["birthDeleteOf", "SharedBirth.deletes"],
+    answer: ["birthDeleteOf", "birthPresses", "SharedBirth.deletes"],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
   },
@@ -2693,6 +2699,81 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "what the Chief page shows, from its offer to its conversation",
     owner: [`${WEB}/components/zerops/chief/chiefTop.logic.ts`],
     answer: ["chiefPageView", "ChiefPageView"],
+    derive: [],
+  },
+  {
+    concept: "how a Mate coming up stands, as its screens and its menu say it",
+    owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
+    answer: ["birthPresentation"],
+    derive: [],
+  },
+  {
+    // HQ answers each act on a project or a Mate; a surface draws the answer and decides nothing.
+    concept: "whether a press on a project or a Mate is offered, held or absent",
+    owner: [
+      `${RUNTIME}/hq/projectPress.ts`,
+      `${PROJECTIONS}/projectPress.ts`,
+      `${WEB}/zerops/useHqOffers.ts`,
+    ],
+    answer: ["projectPress", "pressOn", "useProjectPress"],
+    derive: [],
+  },
+  {
+    concept: "whether HQ takes writes now",
+    owner: [`${PROJECTIONS}/hqLink.ts`],
+    answer: ["hqWritesAway"],
+    derive: [],
+  },
+  {
+    concept: "HQ's plan of a project's deletion, as its page draws it",
+    owner: [
+      `${WEB}/components/zerops/deletion.logic.ts`,
+      `${WEB}/components/zerops/useDeletionReview.ts`,
+    ],
+    answer: ["deletionPlanView", "useDeletionReview"],
+    derive: [],
+  },
+  {
+    concept: "what deleting a project's kept code takes with it",
+    owner: [`${WEB}/components/zerops/KeptGitQuestions.logic.ts`],
+    answer: ["keptCodeAsk", "keptCodeConfirm"],
+    derive: [],
+  },
+  {
+    // The app's icon counts what the menu counts, from the same reading.
+    concept: "the menu's rows and what waits on the viewer, read once for a window",
+    owner: [`${WEB}/components/zerops/SidebarReading.tsx`],
+    answer: ["SidebarReadingContext", "useSidebarReading"],
+    derive: [],
+  },
+  {
+    concept: "one Mate's standing for the reader, live",
+    owner: [`${WEB}/zerops/mateActivityAtoms.ts`],
+    answer: ["mateStandingAtom", "sharedMateStandingAtom"],
+    derive: [],
+  },
+  {
+    concept: "whether a restart left a Mate waiting for its person's Continue",
+    owner: [`${PROJECTIONS}/mate/mateActivity.ts`],
+    answer: ["waitsForContinue"],
+    derive: [],
+  },
+  {
+    concept: "a Mate's operation as its settings say it",
+    owner: [`${WEB}/components/settingsNext/mates/mates.logic.ts`],
+    answer: ["settingsMateOperation"],
+    derive: [],
+  },
+  {
+    concept: "what a recipe's file brings into a new Mate",
+    owner: [`${WEB}/zerops/newProjectBirth.ts`],
+    answer: ["recipeManaged", "recipeRuntimes"],
+    derive: [],
+  },
+  {
+    concept: "what a connected Mate's server can do",
+    owner: [`${WEB}/zerops/useMateCapabilities.ts`],
+    answer: ["useMateCapabilities"],
     derive: [],
   },
   {
@@ -3647,7 +3728,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "why a connected repository's mirror stands still, as the connect card says it",
     owner: [`${WEB}/components/zerops/mirror/mirrorAsk.logic.ts`],
-    answer: ["mirrorStopped"],
+    answer: ["mirrorStopped", "mirrorCopy", "mirrorAskAnswer"],
     derive: [],
     read: "`mirrorStopped` from `components/zerops/mirror/mirrorAsk.logic.ts`",
   },

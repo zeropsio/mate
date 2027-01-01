@@ -16,11 +16,16 @@ import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/ma
 import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "../../../zerops/movedAway.ts";
 import type { RunWord } from "../../../zerops/platformStatus.ts";
 import { needsSignIn, SIGN_IN_WORDS } from "../../../zerops/signInWords.ts";
-import { birthPresentation, birthStopped, type SharedBirth } from "../birthProgress.ts";
+import {
+  birthPresentation,
+  birthPresses,
+  birthStopped,
+  type SharedBirth,
+} from "../birthProgress.ts";
 import { operationOpen } from "../placeOperations.ts";
 import {
   mateStoppedLine,
-  mateStoppedReason,
+  mateStoppedPress,
   type MateChip,
   type MateStoppedRun,
 } from "./mateStatus.ts";
@@ -253,14 +258,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
           "danger",
           false,
           "maker",
-          birth
-            ? [
-                ...birth.offers,
-                ...(birth.deletes === "birth" || birth.deletes === "project"
-                  ? ["delete" as const]
-                  : []),
-              ]
-            : [],
+          birth ? birthPresses(birth) : [],
         );
   }
   if (act === "stopping")
@@ -445,14 +443,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
       "clock",
       normal,
     );
-  if (main?.failedRun) {
-    const stopped = mateStoppedReason(main.failedRun, name);
-    const repair =
-      stopped.kind !== "work-stopped"
-        ? "agent-settings"
-        : main.failedRun.interruption
-          ? "continue"
-          : "try-again";
+  if (main?.failedRun)
     return show(
       "work_stopped",
       "Work stopped",
@@ -460,9 +451,8 @@ export function mateStands(input: MateStandsInput): MateStanding {
       "danger",
       false,
       "owner",
-      [repair, ...normal],
+      [mateStoppedPress(main.failedRun, name), ...normal],
     );
-  }
   if (working) return show("working", "Working", working.line, "info", true, "mate", normal);
   return known && asksComplete
     ? show("free", "Running", null, "success", false, "nobody", normal)

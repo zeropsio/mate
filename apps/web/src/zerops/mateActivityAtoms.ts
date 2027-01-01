@@ -12,7 +12,8 @@ import {
   mateAttentionAtom,
   shownAttentionProjectsAtom,
 } from "@t3tools/client-runtime/data";
-import { mateStandingOf, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { mateStandingOf } from "@t3tools/client-runtime/data";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";

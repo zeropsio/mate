@@ -29,11 +29,7 @@ import {
   type StageHold,
 } from "../../../zerops/changeSites.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
-import {
-  knownStructure,
-  placementsScope,
-  type MatePartsValue,
-} from "../../families/hqNavigation.ts";
+import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
@@ -41,8 +37,8 @@ import type { HqMateFailedService } from "@t3tools/shared/hqStream";
 import { servicesNotBuilt } from "../../../zerops/serviceNotBuilt.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
-import { hqMateLink, hqMateOverview, hqMatePresence } from "../hqMates.ts";
-import { mateAttention, navigationLive, type MateProjectKey } from "../mateAttention.ts";
+import { hqMateLink, hqMateOverview } from "../hqMates.ts";
+import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink, mateOfEnvironment } from "../mateLinks.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
@@ -55,12 +51,7 @@ import { mateSignInNeeded, mateSignInWaitsOnViewer } from "../../../zerops/mateS
 import { usualAgentOf } from "../../../zerops/agentSignIn.ts";
 import { BirthAgent } from "../../../zerops/birthIntent.ts";
 import { placedInApplication } from "../hqNavigation.ts";
-import { sharedBirths, mateBirthReadOf } from "../birthProgress.ts";
-import { operationOpen } from "../placeOperations.ts";
-import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { mateHasNoContainer } from "../../../zerops/candidates.ts";
-import { mateConversation, type MateActivityInput } from "./mateActivity.ts";
-import { mateStands, olderHq, type MateStandsInput } from "./mateStands.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
@@ -317,104 +308,6 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   },
   equals: sameValue,
 };
-
-/** The current reader's standing, with the presses offered by the existing controls. */
-export function mateStandingOf(
-  read: ProjectionReads,
-  key: MateProjectKey,
-  view: Omit<MateActivityInput, "attention" | "overview" | "previous" | "visitedAt"> & {
-    readonly allowed: MateStandsInput["allowed"];
-    readonly upcoming: (iso: string) => string;
-    readonly past: (iso: string) => string;
-    readonly elapsed: (iso: string) => string;
-  },
-) {
-  const { orgId, projectId } = key;
-  if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
-  const placement = read.fact("placement", projectId);
-  if (placement.kind !== "known") return undefined;
-  const { mate, appId } = placement.value;
-  const viewer = zeropsViewerId(read, orgId);
-  const setup = mateBirthReadOf(
-    read.derived(sharedBirths, { orgId, personId: viewer ?? "" }),
-    projectId,
-  );
-  const birth = setup.kind === "open" ? setup.birth : undefined;
-  if (!mate && !birth) return undefined;
-  const app = appId == null ? undefined : knownStructure(read, appId)?.operation;
-  const deleting =
-    app?.kind === "app_deletion" &&
-    operationOpen(app) &&
-    app.steps?.some((step) => step.projectId === projectId && step.state !== "gone");
-  const operation = deleting ? app : (birth?.deletion ?? placement.value.operation ?? undefined);
-  const fact = read.fact("mateParts", projectId);
-  const parts = fact.kind === "known" ? fact.value : undefined;
-  const overview = read.derived(hqMateOverview, key);
-  const presence = overview?.presence;
-  const told =
-    parts?.act !== undefined && parts.link !== undefined
-      ? { act: parts.act, link: parts.link }
-      : olderHq({ state: parts?.state, presence, birth, operation, keyRefused: mate?.keyRefused });
-  // Its placement says it where the reader gets no parts of a project another organization has.
-  const hq = mate?.elsewhereSince === undefined ? told : { ...told, link: "elsewhere" as const };
-  const project = read.fact("project", projectId);
-  const own = ownComputer(read, key);
-  const fresh = own?.current === true;
-  const computer =
-    fresh && mateHasNoContainer(own.computer)
-      ? "missing"
-      : computerPower(mateComputerOf(read, key) ?? {}, null).word;
-  const stopped = computer === "stopped" ? mateStoppedBy(read, key) : undefined;
-  const signIn = read.derived(mateSignIn, { ...key, viewer });
-  const reach = read.derived(readerReach, key);
-  const allowed = view.allowed.filter((action) => {
-    switch (action) {
-      case "open":
-        return reach.conversation.read;
-      case "answer":
-      case "try-again":
-        return reach.conversation.write;
-      case "start":
-      case "stop":
-      case "restart":
-        return reach.doors.work;
-      default:
-        return true;
-    }
-  });
-  const conversation = mateConversation(
-    {
-      ...view,
-      visitedAt: undefined,
-      attention: read.derived(mateAttention, key),
-      overview,
-    },
-    signIn,
-    parts?.waits ?? [],
-    view.upcoming,
-  );
-  return mateStands({
-    ...hq,
-    operation,
-    birth,
-    conversation,
-    allowed,
-    name:
-      placedMateName(read, projectId, project.kind === "known" ? (project.value.name ?? "") : "")
-        ?.name || MATE_WORD,
-    computer: computer === "late stop" ? "stopped" : computer,
-    current: read.derived(navigationLive, orgId),
-    fresh,
-    version: overview?.identity?.serverVersion,
-    failedUpdate: parts?.failedUpdate ?? (parts?.state === "update_failed" ? true : undefined),
-    automated: mate?.automated,
-    keyRefused: mate?.keyRefused,
-    keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject,
-    stoppedBy: stopped && { ...stopped, at: view.past(stopped.at) },
-    elapsed: presence && !presence.online ? view.elapsed(presence.since) : undefined,
-    actor: operation?.madeBy ? zeropsPeople(read, orgId).get(operation.madeBy)?.called : undefined,
-  });
-}
 
 /** A service a Mate's project came with that Zerops never built. */
 export type MateServiceNotBuilt = HqMateFailedService;
@@ -1083,8 +976,6 @@ export const hqMateLinks: Projection<
     ),
   equals: sameValue,
 };
-
-export { mateContainerVerbs } from "./mateComputer.ts";
 
 /**
  * Facts: `mate.reach` for every Mate HQ places for the reader. Question: what may the reader do on

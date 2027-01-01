@@ -7,13 +7,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   hqMateLinks,
-  mateContainerVerbs,
   readerReaches,
   type MateState,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import {
   hqWritesAway,
+  mateContainerVerbs,
   mateDeletionOfProject,
   mateGoing,
   shownMateVisibilitiesAtom,

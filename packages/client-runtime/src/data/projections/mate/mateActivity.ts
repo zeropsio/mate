@@ -2,7 +2,13 @@
 import { heldAskOf } from "../viewer/needsYou.ts";
 import type { HqWait } from "@t3tools/shared/hqStream";
 import type { MateConversationInput } from "./mateStands.ts";
-import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  MateAttention,
+  MateInterruption,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
 import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
 import {
@@ -114,9 +120,19 @@ export function createMateActivityReaders(view: MateActivityView) {
   return { mateActivity, mateActivityOfProject };
 }
 
+type MaybeInterrupted = { readonly interruption?: MateInterruption | null | undefined };
+
+/** The restart that cut a run, as its record says it. */
+const interruptionOf = <T extends MaybeInterrupted>(run: T | null | undefined) =>
+  run?.interruption as T["interruption"] | undefined;
+
+/** Whether a restart left the Mate waiting for its person's Continue. */
+export const waitsForContinue = (activity: MaybeInterrupted): boolean =>
+  interruptionOf(activity)?.continuation === "manual";
+
 function restartQuestionOf(attention: MateAttention) {
   const first = attention.questions[0];
-  return first?.interruption === undefined ? undefined : first;
+  return interruptionOf(first) === undefined ? undefined : first;
 }
 
 function activityThreadId(attention: MateAttention): ThreadId | null {
@@ -193,7 +209,7 @@ function activitySource(input: MateActivityInput, attention: MateAttention, thre
     input.followed || (engineRow === undefined && main?.id !== threadId) ? input.shell : null;
   const row = shell === null ? engineRow : undefined;
   const words = shell ?? (main?.id === threadId ? { ...main, environmentId } : undefined);
-  const anchor = main?.updatedAt ?? restartQuestionOf(attention)?.interruption?.restart.at;
+  const anchor = main?.updatedAt ?? interruptionOf(restartQuestionOf(attention))?.restart.at;
   const thread =
     words ??
     (anchor == null ? undefined : wordlessChat(threadId, environmentId, anchor, attention));
@@ -303,7 +319,7 @@ export function mateConversation(
     limit?.kind !== "expired" && (failure || mainRead?.kind === "failed")
       ? {
           errorLine: mainRead?.errorLine,
-          interruption: failure?.interruption ?? mainRead?.interruption,
+          interruption: interruptionOf(failure) ?? interruptionOf(mainRead),
         }
       : null;
   const known = threadId === null ? matches : mainRead !== undefined;
@@ -393,7 +409,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
     ...rest
   } = read;
   // Its own failure keeps its own restart, never another conversation's.
-  const restart = told === "failed" ? undefined : question?.interruption;
+  const restart = told === "failed" ? undefined : interruptionOf(question);
   const activity: ZeropsAgentActivity = {
     ...rest,
     subject: !working && underWay(read.kind) ? read.task : read.subject,

@@ -163,14 +163,17 @@ function placedContainers(
     if (linkStands(link)) {
       const { complete: _whole, ...said } = scopeFreshness(read, placementsScope(key.orgId));
       const parts = read.fact("mateParts", key.projectId);
-      const origin = parts.kind === "known" ? parts.value.origin : undefined;
+      const told =
+        parts.kind === "known" && parts.value.origin !== undefined
+          ? { origin: parts.value.origin }
+          : {};
       return {
         ...said,
         services: [
           {
             id: serviceId,
             status: serviceStatusOf("ACTIVE"),
-            told: origin === undefined ? {} : { origin },
+            told,
           },
         ],
       };

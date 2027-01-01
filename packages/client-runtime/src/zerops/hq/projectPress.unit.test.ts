@@ -9,7 +9,7 @@ const press = (not?: string, line = "Why.") =>
   );
 
 // witness: packages/client-runtime/src/zerops/hq/projectPress.ts | HOLDS.has(answer.not) → !HOLDS.has(answer.not)
-it("PJ-WEB-HOLD: A press has one ready answer: offered, held in its place with the reason that passes, or absent where the right is not the reader's; breaks: an Owner loses Delete while a rename runs, or a reader is shown a press that is never theirs", () => {
+it("HQE-PRESS-HOLD: A press has one ready answer: offered, held in its place with the reason that passes, or absent where the right is not the reader's; breaks: an Owner loses Delete while a rename runs, or a reader is shown a press that is never theirs", () => {
   expect(press()).toEqual({ kind: "offered" });
   for (const hold of ["operation_in_flight", "project_write_in_flight", "slot_taken"])
     expect(press(hold), hold).toEqual({ kind: "held", why: "Why." });
@@ -17,7 +17,7 @@ it("PJ-WEB-HOLD: A press has one ready answer: offered, held in its place with t
 });
 
 // witness: packages/client-runtime/src/zerops/hq/projectPress.ts | { kind: "held", why: line, unread: true } → { kind: "absent", why: line }
-it("PJ-WEB-UNREAD: Before anyone has said whether the press is the reader's, it stays in its place and says so without naming our own parts; breaks: a slow answer takes the press away, or a person reads HQ", () => {
+it("HQE-PRESS-UNREAD: Before anyone has said whether the press is the reader's, it stays in its place and says so without naming our own parts; breaks: a slow answer takes the press away, or a person reads HQ", () => {
   expect(press("unread")).toEqual({ kind: "held", why: "Why.", unread: true });
   expect(projectPress(undefined, "app_deletion")).toEqual(UNREAD_PRESS);
   expect(projectPress({ may: [] }, "app_deletion")).toEqual(UNREAD_PRESS);
@@ -31,7 +31,7 @@ it("PJ-WEB-UNREAD: Before anyone has said whether the press is the reader's, it 
 });
 
 // witness: packages/client-runtime/src/zerops/hq/projectPress.ts | const why = line ?? hqOfferWords({ kind: "refused", reason: answer.not }); → const why = line ?? ""; if (!line) return UNREAD_PRESS;
-it("PJ-WEB-RIGHT-CODE: A right that is not the reader's comes from HQ as its code alone: the press is gone and our words say who can; breaks: a reader sees Delete grey for ever, waiting for an answer that came", () => {
+it("HQE-PRESS-RIGHT-CODE: A right that is not the reader's comes from HQ as its code alone: the press is gone and our words say who can; breaks: a reader sees Delete grey for ever, waiting for an answer that came", () => {
   const bare = (not: string) =>
     projectPress({ may: [{ act: "app_deletion", not }] }, "app_deletion");
   expect(bare("not_structure_writer")).toEqual({
@@ -43,7 +43,7 @@ it("PJ-WEB-RIGHT-CODE: A right that is not the reader's comes from HQ as its cod
 });
 
 // witness: packages/client-runtime/src/zerops/hq/projectPress.ts | (answer) => answer.act === carrier && answer.not !== undefined && answer.not !== "unread" → (answer) => answer.act === act && answer.not !== undefined && answer.not !== "unread"
-it("PJ-WEB-ORG-CARRIES: A refusal the whole organization shares is said on it alone and stands for each of its projects and Mates, whose own answer wins; breaks: a reader without the right sees grey presses that never answer", () => {
+it("HQE-PRESS-ORG-CARRIES: A refusal the whole organization shares is said on it alone and stands for each of its projects and Mates, whose own answer wins; breaks: a reader without the right sees grey presses that never answer", () => {
   const org = [
     { act: "structure", not: "not_structure_writer" },
     { act: "add_stage", not: "cannot_create_projects" },

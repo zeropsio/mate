@@ -1,9 +1,8 @@
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { Suspense, useState } from "react";
 
-import { projectPress } from "@t3tools/client-runtime/data";
 import { appLazy } from "~/lib/appChunks";
-import { useHqStructure } from "~/zerops/useHqOffers";
+import { useProjectPress } from "~/zerops/useHqOffers";
 
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 
@@ -22,10 +21,7 @@ export function ZeropsProjectRenameMenu({
   readonly group: Pick<CanonicalGroup, "groupId" | "name">;
   readonly actions?: ReadonlyArray<ZeropsMenuEntry>;
 }) {
-  const rename = projectPress(
-    useHqStructure()?.apps.find((app) => app.id === group.groupId),
-    "app_rename",
-  );
+  const rename = useProjectPress(group.groupId, "app_rename");
   const [renaming, setRenaming] = useState(false);
   return (
     <>

@@ -466,8 +466,9 @@ export function mateMenuOffers(
       }),
     );
   }
-  const deletes = deleteAction();
-  if (deletes.length > 0) entries.push({ id: "delete-apart", separator: true }, ...deletes);
+  const deletePresses = deleteAction();
+  if (deletePresses.length > 0)
+    entries.push({ id: "delete-apart", separator: true }, ...deletePresses);
   if (row.version !== undefined) {
     entries.push(
       { id: "version", separator: true },

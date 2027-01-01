@@ -7,7 +7,7 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useEnvironment } from "~/state/environments";
+import { useMateCapabilities } from "~/zerops/useMateCapabilities";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useThreadDetail } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -50,7 +50,7 @@ function Watch({
   const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const detail = useHqAppDetail(application?.id ?? null);
   const repos = detail.live ? detail.repos : undefined;
-  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const capabilities = useMateCapabilities(environmentId);
   const now = useNowMs(false);
   const tell = useTellMirror(environmentId, threadRef);
 

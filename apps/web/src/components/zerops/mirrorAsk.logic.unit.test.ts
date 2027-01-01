@@ -48,7 +48,6 @@ it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why
 });
 
 // witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | if (input.state === "open") { → if (input.state === "closed") {
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | endsItself: outcome.kind === "copying", → endsItself: false,
 it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and keeps Not now, and while main is pushed it only explains; breaks: a person puts off a push that is already under way", () => {
   for (const [pauseReason, words, notNow] of [
     ["main_refused", "branch rules", true],

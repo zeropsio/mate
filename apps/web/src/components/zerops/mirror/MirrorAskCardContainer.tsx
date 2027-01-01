@@ -10,7 +10,7 @@ import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { use, useMemo } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { useEnvironment } from "~/state/environments";
+import { useMateCapabilities } from "~/zerops/useMateCapabilities";
 import { useThreadDetail } from "~/state/entities";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -85,7 +85,7 @@ function MirrorAsk({
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);
   const notNow = () => void tell(requestId, { outcome: "declined" });
-  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const capabilities = useMateCapabilities(environmentId);
   const due =
     refusal?.outcome === "connected" ? mirrorAskAnswer(ask.repo, repos, capabilities, now) : null;
   const retry = () => {

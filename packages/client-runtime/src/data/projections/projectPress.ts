@@ -67,7 +67,8 @@ export const pressOn: Projection<Key, ProjectPress> = {
         serviceId !== undefined &&
         read.derived(mateRestartsAtZerops, { orgId, projectId, serviceId })
       ) {
-        const last = projectPress(row.kind === "known" ? row.value.mate : undefined, act);
+        if (row.kind !== "known") return { kind: "offered" };
+        const last = projectPress(row.value.mate, act);
         return last.kind === "absent" ? last : { kind: "offered" };
       }
       if (

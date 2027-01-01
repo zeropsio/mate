@@ -438,6 +438,12 @@ export function helloDeadline(birth: SharedBirth): number | undefined {
   return endedAt + 600_000;
 }
 
+/** What its reader may press on a stopped birth: HQ's ways on, and Delete where HQ offers it. */
+export const birthPresses = ({ offers, deletes }: SharedBirth) => [
+  ...offers,
+  ...(deletes === "birth" || deletes === "project" ? (["delete"] as const) : []),
+];
+
 /** The row, detail and actions of a birth, from HQ's state and offers and Zerops' evidence. */
 export function birthPresentation(
   birth: SharedBirth,

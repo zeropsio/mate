@@ -683,6 +683,13 @@ export function knownAppDeploys(
   return deploys.value;
 }
 
+/** HQ's parts of a Mate's standing once read; `undefined` while awaited, never drawn as none. */
+export function knownMateParts(read: ProjectionReads, projectId: string) {
+  const parts = read.fact("mateParts", projectId);
+  if (parts.kind !== "known") return undefined;
+  return parts.value;
+}
+
 /**
  * An application's Board revision and task intake (`tasks:<appId>`) once read; `undefined` while
  * awaited (not read yet, withheld or withdrawn), never drawn as none.

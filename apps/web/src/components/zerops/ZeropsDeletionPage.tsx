@@ -17,7 +17,7 @@ import {
   type ProjectRepositories,
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import { birthFaceOf, HqError } from "@t3tools/client-runtime/zerops/hq";
+import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
@@ -29,7 +29,6 @@ import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useOfficialHq } from "~/zerops/accountHq";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
@@ -60,7 +59,6 @@ import { MateFace } from "./primitives";
 import {
   applicationHoldings,
   chooseDeletionFate,
-  deletionAnswered,
   deletionAskedAgain,
   deletionPageMate,
   deletionPageState,
@@ -69,10 +67,7 @@ import {
   deletionReadFault,
   deletionProjectOf,
   deletionReturn,
-  deletionReviewFor,
   deletionStandingWords,
-  deletionHoldPasses,
-  deletionUnanswered,
   deletionWaitingPerson,
   FATE_WORDS,
   partStateWords,
@@ -88,6 +83,7 @@ import {
   landingAfterProjectDelete,
   MATE_DELETING_WORD,
 } from "./ZeropsDeleteMateDialog.logic";
+import { useDeletionReview } from "./useDeletionReview";
 import { ZeropsConfirmName } from "./ZeropsConfirmName";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 
@@ -483,54 +479,6 @@ export function ZeropsDeletionPage({
       )}
     </div>
   );
-}
-
-/** How soon HQ is asked again about a hold that passes. */
-const HOLD_ASKED_AGAIN_MS = 4_000;
-
-/**
- * The person's review of the deletion, answered by HQ: its plan of exactly their choices, asked
- * again whenever they change one or the project's `facts` do. `form` names the form on the page.
- */
-function useDeletionReview(appId: string, form: string | undefined, facts: string) {
-  const api = useOfficialHq()?.api;
-  const [held, setHeld] = useState<DeletionReview>();
-  const review =
-    form === undefined ? undefined : deletionReviewFor(held, `${appId}:${form}`, facts);
-  if (review !== undefined && review !== held) setHeld(review);
-  const onReview = (change: (held: DeletionReview) => DeletionReview) =>
-    setHeld((now) => (now === undefined ? now : change(now)));
-  const ask = review?.ask;
-  const choices = review?.choices;
-  useEffect(() => {
-    if (api === undefined || ask === undefined || choices === undefined) return;
-    const reading = new AbortController();
-    const said = (change: (held: DeletionReview) => DeletionReview) => {
-      if (!reading.signal.aborted) setHeld((now) => (now === undefined ? now : change(now)));
-    };
-    api.deletionPlan(appId, choices, reading.signal).then(
-      (plan) => said((now) => deletionAnswered(now, ask, plan)),
-      (cause: unknown) =>
-        said((now) =>
-          deletionUnanswered(now, ask, {
-            invalid: cause instanceof HqError && cause.code === "invalid",
-            words: zeropsErrorMessage(cause),
-          }),
-        ),
-    );
-    return () => reading.abort();
-    // One question a number: the choices are those it was asked with.
-  }, [api, appId, ask]);
-  const passes = deletionHoldPasses(review);
-  useEffect(() => {
-    if (!passes) return;
-    const timer = setTimeout(
-      () => setHeld((now) => (now === undefined ? now : deletionAskedAgain(now))),
-      HOLD_ASKED_AGAIN_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [passes, ask]);
-  return { review, onReview };
 }
 
 /** Reads the page's facts and writes only the operation the person presses. */
