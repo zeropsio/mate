@@ -128,6 +128,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly movedByAgent?: true | undefined;
   /** On an engine conversation, steered into a running turn: when the agent's model took it (ISO). */
   readonly takenAt?: string | undefined;
+  /** What its author wrote, where its crew sent something along (`EngineMessage.own`). */
+  readonly own?: Pick<OrchestrationMessage, "text" | "attachments"> | undefined;
   /** When it was sent, where it stands later in the conversation (`EngineMessage.sentAt`). */
   readonly sentAt?: string | undefined;
   /** On an engine conversation, refused by its agent, or of unknown arrival. */

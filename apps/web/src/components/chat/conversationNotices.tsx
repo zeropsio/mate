@@ -135,6 +135,15 @@ export function wordsBackNotice(input: {
 }
 
 /**
+ * The person asked for a message's words and the Mate does not answer (`takeBacks.silent`): the
+ * message stays as it was, and its words come once the Mate does.
+ */
+export function takeBackSilentNotice(mate: string): ConversationNotice {
+  const words = `${mate} doesn't answer yet. Your message stays here, and its words come to the box once ${mate} does.`;
+  return { id: "take-back-silent", icon: <HourglassIcon />, words, wraps: true, announce: words };
+}
+
+/**
  * Where a conversation's notices stand: its last rows while it holds any; just above the composer,
  * within its empty state, while there is no conversation to hold them — a fresh draft's hero, an
  * empty conversation, a crewmate's with only its seams — so the empty state stays drawn and no

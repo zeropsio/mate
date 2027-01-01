@@ -50,6 +50,7 @@ import {
   noticesHome,
   personNoticeArrived,
   setupFailedNotice,
+  takeBackSilentNotice,
   wordsBackNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
@@ -94,6 +95,7 @@ import {
   useLayoutEffect,
   useMemo,
   useEffectEvent,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -113,15 +115,16 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
-import { takeBacks } from "../composerTakeBack";
-import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
 import {
-  followWordsInBox,
-  keepWordsUntilStored,
-  letWordsGo,
-  resumeWordsInBox,
+  type AskMate,
+  type PressedAs,
+  takeBacks,
+  type TakenMessage,
+  useTakeBackMoves,
   type WordsTaken,
-} from "../composerWordsKept";
+} from "../composerTakeBack";
+import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
+import { waitOfPress } from "../lib/pressWait";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
@@ -470,7 +473,6 @@ import {
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
-  commonAim,
   wordsBackHere,
   sendAgainBy,
   wordsBackOffer,
@@ -531,6 +533,12 @@ const wordsTaken = (result: AtomCommandResult<unknown, unknown>): WordsTaken =>
     : NOT_ASKED.includes(engineRefusalCode(squashAtomCommandFailure(result)))
       ? "unanswered"
       : "refused";
+/** A returned message as its Mate is asked for it; one it does not keep is asked of nobody. */
+const takenMessage = ({ messageId, runId, itemId }: EngineWordsBack): TakenMessage => ({
+  messageId,
+  ...(runId === undefined || itemId === undefined ? {} : { runId, itemId }),
+});
+const SEND_AGAIN_FAILED = "Sending it again failed.";
 const NO_IDS: ReadonlyArray<string> = [];
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
@@ -2257,65 +2265,43 @@ function ConversationView(props: ChatViewProps) {
   // whatever is there, oldest first, into its conversation's draft with what it carried
   // (`putWordsBack`).
   // Read again once a send is marked: its refusal can be here before its answer is.
-  const [newestTaken, setNewestTaken] = useState<string | null>(null);
-  // Messages a Stop left unread that the person sends again: their words, once back, are sent.
-  const sendAgainRef = useRef(new Set<string>());
+  const [acceptedSends, noteAcceptedSend] = useReducer((sends: number) => sends + 1, 0);
+  const takeBackMoves = useTakeBackMoves(({ moves }) => moves);
   const conversationKey =
     activeThreadRef === null
       ? null
       : `${activeThreadRef.environmentId}:${activeThreadRef.threadId}`;
-  // A refused message's words leave the composer once a Try again says them, or they would be sent
-  // twice; its mark goes back, so a try refused too brings them again.
   const keepsWordsBack =
     activeEnvironment?.serverConfig?.environment.capabilities.wordsBack === true;
-  /** Asks the Mate for returned words: it gives them to one composer. */
-  const takeWords = useCallback(
-    ({ runId, itemId }: EngineWordsBack): Promise<WordsTaken> | void => {
-      if (!keepsWordsBack || runId === undefined || itemId === undefined) return;
-      if (activeThreadRef === null) return;
-      return withdrawMessage({
-        environmentId: activeThreadRef.environmentId,
-        input: { threadId: activeThreadRef.threadId, runId, itemId },
-      }).then(wordsTaken);
+  /** Whether the Mate keeps returned words; undefined while this page has not read that. */
+  const keepsWords = activeEnvironment?.serverConfig == null ? undefined : keepsWordsBack;
+  /** Asks the Mate for a message's words: it gives them to one composer. */
+  const askMate = useCallback<AskMate>(
+    async ({ runId, itemId, commandId }) => {
+      if (activeThreadRef === null) return "unanswered";
+      const { environmentId, threadId } = activeThreadRef;
+      return wordsTaken(
+        await withdrawMessage({ environmentId, input: { threadId, runId, itemId, commandId } }),
+      );
     },
-    [activeThreadRef, keepsWordsBack, withdrawMessage],
+    [activeThreadRef, withdrawMessage],
   );
   // A take whose answer never came, before a reload or a lost connection: the Mate says what became
   // of it, once it is there to ask and whenever the conversation's returned words move.
   const mateHeard = activeEnvironment?.serverConfig != null && mateAwayWords === null;
   useEffect(() => {
-    if (!mateHeard || activeThreadRef === null || conversationKey === null) return;
-    const { environmentId, threadId } = activeThreadRef;
-    takeBacks.settle(
-      conversationKey,
-      ({ runId, itemId, commandId }) =>
-        withdrawMessage({
-          environmentId,
-          input: { threadId, runId, itemId, commandId },
-        }).then(wordsTaken),
-      setNewestTaken,
-    );
-  }, [activeThreadRef, conversationKey, mateHeard, withdrawMessage, wordsBack]);
+    if (conversationKey === null) return;
+    takeBacks.follow(conversationKey, composerDraftTarget, mateHeard ? askMate : null);
+  }, [askMate, composerDraftTarget, conversationKey, mateHeard, wordsBack]);
+  // A refused message's words leave the composer once a Try again says them, or they would be sent
+  // twice; its mark goes back, so a try refused too brings them again.
   const wordsBackSeen = useRef({ conversationKey, wordsBack });
-  /** Words another composer has left this one's draft again. */
-  const wordsLeftBox = useCallback(
-    (prompt: string) => {
-      if (wordsBackSeen.current.conversationKey !== conversationKey) return;
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-        prompt,
-        detectTrigger: false,
-      });
-    },
-    [composerRef, conversationKey],
-  );
   useLayoutEffect(() => {
     const before = wordsBackSeen.current;
     wordsBackSeen.current = { conversationKey, wordsBack };
     if (conversationKey === null || before.conversationKey !== conversationKey) return;
     const taken = takenUpSince(before.wordsBack, wordsBack);
     if (taken.length === 0) return;
-    letWordsGo(conversationKey, taken);
     if (!takeWordsOut(composerDraftTarget, taken)) return;
     for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
     const prompt =
@@ -2326,84 +2312,59 @@ function ConversationView(props: ChatViewProps) {
       detectTrigger: false,
     });
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
-  /** Puts words after what the box holds; it has them once storage does (`composerWordsKept`). */
-  const putInBox = useCallback(
-    (
-      items: ReadonlyArray<EngineWordsBack>,
-      aim?: EngineWordsBack["about"] | null,
-      sendAgain = false,
-    ) => {
-      if (activeThreadRef === null || conversationKey === null) return "";
-      const prompt = putWordsBack({
-        target: composerDraftTarget,
-        environmentId: activeThreadRef.environmentId,
-        messages: items,
-        ...(aim === undefined ? {} : { aim }),
-      });
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-        prompt,
-        detectTrigger: true,
-      });
-      keepWordsUntilStored(
-        items.map((back) => ({
-          target: composerDraftTarget,
-          conversationKey,
-          back,
-          take: () => takeWords(back),
-          onGone: wordsLeftBox,
-          ...(sendAgain ? { sendAgain: { threadRef: activeThreadRef, prompt } } : {}),
-        })),
-      );
-      return prompt;
-    },
-    [activeThreadRef, composerDraftTarget, composerRef, conversationKey, takeWords, wordsLeftBox],
-  );
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
-    resumeWordsInBox({
-      target: composerDraftTarget,
-      environmentId: activeThreadRef.environmentId,
-      conversationKey,
-      back: wordsBack,
-      take: takeWords,
-      onGone: wordsLeftBox,
-      offers: keepsWordsBack,
-    });
-    followWordsInBox(conversationKey, wordsBack);
-    const composerHeld =
+    const boxHolds =
       composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
+    const boxAimed = composerDrafts().getComposerAim(composerDraftTarget) !== undefined;
     const here = wordsBackHere({
-      composerHolds: composerHeld,
-      composerAimed: composerDrafts().getComposerAim(composerDraftTarget) !== undefined,
+      composerHolds: boxHolds,
+      composerAimed: boxAimed,
       back: wordsBack,
       takenBackHere: takenBackIn(conversationKey),
       sentHere: sentIn(conversationKey),
-      offers: keepsWordsBack,
+      offers: keepsWords !== false,
     });
-    if (here === null) return;
-    // The send it began is over: its message is gone, so nothing will acknowledge it.
-    if (here.withdrawn) resetLocalDispatch();
-    const prompt = putInBox(here.items, here.aim);
-    // Send again: the composer sends them as its own (it waits while their pictures are read);
-    // with other words already there it leaves them all for the person to send.
-    const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
-    if (again.length > 0 && !composerHeld && again.length === here.items.length)
-      composerDrafts().requestSend(activeThreadRef, prompt);
+    if (here !== null) {
+      // The send it began is over: its message is gone, so nothing will acknowledge it.
+      if (here.withdrawn) resetLocalDispatch();
+      void takeBacks.press(conversationKey, here.items.map(takenMessage), askMate, {
+        byItself: true,
+        aims: here.withdrawn,
+      });
+    }
+    const brought = takeBacks.bring({
+      key: conversationKey,
+      target: composerDraftTarget,
+      environmentId: activeThreadRef.environmentId,
+      back: wordsBack,
+      boxHolds,
+      boxAimed,
+    });
+    if (brought === null) return;
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(brought.prompt, brought.prompt.length),
+      prompt: brought.prompt,
+      detectTrigger: true,
+    });
+    // Send again: the composer sends them as its own (it waits while their pictures are read).
+    if (brought.again) composerDrafts().requestSend(activeThreadRef, brought.prompt);
   }, [
+    acceptedSends,
     activeThreadRef,
+    askMate,
     composerDraftTarget,
+    composerDrafts,
     composerHasNonPromptContent,
     composerHasPrompt,
+    composerRef,
     conversationKey,
-    keepsWordsBack,
+    keepsWords,
     newestRecovered,
-    newestTaken,
-    putInBox,
-    takeWords,
+    promptRef,
+    takeBackMoves,
     wordsBack,
-    wordsLeftBox,
     resetLocalDispatch,
   ]);
   const admission = agentAdmission({
@@ -2630,10 +2591,12 @@ function ConversationView(props: ChatViewProps) {
     if (!activeThread) return;
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     takenBack.add(messageId);
-    const result = await withdrawMessage({
+    const answer = withdrawMessage({
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId },
     });
+    waitOfPress(answer);
+    const result = await answer;
     if (result._tag === "Failure") {
       takenBack.delete(messageId);
       if (!isAtomCommandInterrupted(result))
@@ -2644,35 +2607,49 @@ function ConversationView(props: ChatViewProps) {
     }
   };
   /**
+   * Asks the Mate for `messages` for this box. Until it answers they stay where they are, the
+   * pressed button says that it works, and then `takeBackSilentNotice` that no answer came.
+   */
+  const pressForWords = (
+    messages: ReadonlyArray<TakenMessage>,
+    as: PressedAs,
+    failed: string,
+  ): void => {
+    if (activeThreadRef === null || conversationKey === null) return;
+    const { threadId } = activeThreadRef;
+    const end = takeBacks.press(conversationKey, messages, askMate, as);
+    waitOfPress(end);
+    void end.then((said) => {
+      if (said === "refused") setThreadError(threadId, failed);
+      if (said === "unstored")
+        setThreadError(
+          threadId,
+          `This browser's storage is full, so your message stays with ${pageMateName ?? "the Mate"}.`,
+        );
+    });
+  };
+  /**
    * A message the person's Stop left unread: Take it back gives its words back to the composer
    * (`engineWordsBack`); Send again does too, and then sends them as the composer's own send,
    * when the composer held nothing else. Either way it goes from where it stood.
    */
-  const onTakeBackStopped = async (
-    messageId: string,
-    runId: string,
-    itemId: string,
-    again: boolean,
-  ) => {
-    if (!activeThread) return;
-    const { environmentId, id: threadId } = activeThread;
-    const said = await takeBacks.press(
-      `${environmentId}:${threadId}`,
-      { messageId, runId, itemId },
-      async ({ commandId }) => {
-        const result = await withdrawMessage({
-          environmentId,
-          input: { threadId, runId, itemId, commandId },
-        });
-        if (result._tag === "Failure")
-          setThreadError(threadId, again ? "Sending it again failed." : "Taking it back failed.");
-        return wordsTaken(result);
-      },
+  const onTakeBackStopped = (messageId: string, runId: string, itemId: string, again: boolean) =>
+    pressForWords(
+      [{ messageId, runId, itemId }],
+      { again, aims: true },
+      again ? SEND_AGAIN_FAILED : "Taking it back failed.",
     );
-    if (said !== "taken") return;
-    // With no answer heard they come where the Mate says so, and are never sent unasked.
-    if (again) sendAgainRef.current.add(messageId);
-    setNewestTaken(messageId);
+  const putOfferInBox = (items: ReadonlyArray<EngineWordsBack>, again = false) => {
+    if (conversationKey === null) return;
+    for (const back of items) {
+      takenBackIn(conversationKey).delete(back.messageId);
+      sentIn(conversationKey).delete(back.sentId ?? back.messageId);
+    }
+    pressForWords(
+      items.map(takenMessage),
+      { again },
+      again ? SEND_AGAIN_FAILED : "Putting it in the box failed.",
+    );
   };
   /**
    * Sends again a message its agent did not get, or may not have: a new message with its words,
@@ -2686,8 +2663,9 @@ function ConversationView(props: ChatViewProps) {
     const { by, back } = sendAgainBy(message, sendAgainFrom);
     if (by === "none" || by === "waits") return;
     const inBox = promptRef.current;
-    if (by === "box" || (message.text.length > 0 && inBox.includes(message.text)))
-      return focusComposer();
+    // What its crew sent along is the crew's to say again.
+    const { text, attachments } = message.own ?? message;
+    if (by === "box" || (text.length > 0 && inBox.includes(text))) return focusComposer();
     const composerHeld = composerHasPrompt || composerHasNonPromptContent || inBox.length > 0;
     if (back !== undefined) {
       putOfferInBox([back], !composerHeld);
@@ -2699,8 +2677,8 @@ function ConversationView(props: ChatViewProps) {
       environmentId: activeThreadRef.environmentId,
       messages: [
         {
-          text: message.text,
-          attachments: (message.attachments ?? []).filter(isStoredAttachment),
+          text,
+          attachments: (attachments ?? []).filter(isStoredAttachment),
           ...(message.forBoard === true ? { forBoard: true as const } : {}),
         },
       ],
@@ -4647,7 +4625,6 @@ function ConversationView(props: ChatViewProps) {
     (store) => store.getComposerDraft(composerDraftTarget)?.wordsBack ?? NO_IDS,
   );
   // Who has the words of a message its agent did not get: the rows' Send again and its press read it.
-  const keepsWords = activeEnvironment?.serverConfig == null ? undefined : keepsWordsBack;
   const sendAgainFrom = useMemo(
     () => ({
       back: wordsBack,
@@ -4656,32 +4633,30 @@ function ConversationView(props: ChatViewProps) {
     }),
     [composerPlace, inBoxIds, keepsWords, wordsBack],
   );
+  const onTheirWay =
+    conversationKey === null ? "" : takeBacks.onTheirWay(conversationKey).join(" ");
   const wordsOffer = useMemo(
     () =>
       keepsWordsBack
         ? wordsBackOffer({
             back: wordsBack,
             viewer: zeropsViewerSubject,
-            inBox: sendAgainFrom.inBox,
+            inBox:
+              sendAgainFrom.inBox === null
+                ? null
+                : [...sendAgainFrom.inBox, ...onTheirWay.split(" ")],
           })
         : null,
-    [keepsWordsBack, sendAgainFrom, wordsBack, zeropsViewerSubject],
+    [keepsWordsBack, onTheirWay, sendAgainFrom, wordsBack, zeropsViewerSubject],
   );
   const wordsStopper = useRecordedPerson(wordsOffer?.stoppedBy ?? null);
-  const composerHeld = composerHasPrompt || composerHasNonPromptContent;
-  const putOfferInBox = useCallback(
-    (items: ReadonlyArray<EngineWordsBack>, sendAgain = false) => {
-      if (conversationKey === null) return;
-      const aimed = composerDrafts().getComposerAim(composerDraftTarget) !== undefined;
-      for (const back of items) {
-        takenBackIn(conversationKey).delete(back.messageId);
-        sentIn(conversationKey).delete(back.sentId ?? back.messageId);
-      }
-      // Sent again, it goes where it went: the composer's own aim is for other words.
-      if (sendAgain) putInBox(items, commonAim(items) ?? null, true);
-      else putInBox(items, composerHeld || aimed ? undefined : commonAim(items));
-    },
-    [composerDraftTarget, composerDrafts, composerHeld, conversationKey, putInBox],
+  const { putOffer } = useStableHandlers({ putOffer: putOfferInBox });
+  const mateOfLine =
+    (inCrewChat ? activeCrewmate?.crewmate.displayName : pageMateName) ?? "this Mate";
+  const mateSilent = conversationKey !== null && takeBacks.silent(conversationKey);
+  const takeBackSilent = useMemo(
+    () => (mateSilent ? takeBackSilentNotice(mateOfLine) : null),
+    [mateOfLine, mateSilent],
   );
   const wordsBackLine = useMemo(
     () =>
@@ -4689,12 +4664,12 @@ function ConversationView(props: ChatViewProps) {
         ? null
         : wordsBackNotice({
             count: wordsOffer.items.length,
-            mate: (inCrewChat ? activeCrewmate?.crewmate.displayName : pageMateName) ?? "this Mate",
+            mate: mateOfLine,
             stopper: wordsStopper,
             why: wordsOffer.why,
-            onPut: () => putOfferInBox(wordsOffer.items),
+            onPut: () => putOffer(wordsOffer.items),
           }),
-    [activeCrewmate, inCrewChat, pageMateName, putOfferInBox, wordsOffer, wordsStopper],
+    [mateOfLine, putOffer, wordsOffer, wordsStopper],
   );
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
     if (threadDetailLoading || readAlong) return EMPTY_CONVERSATION_NOTICES;
@@ -4705,6 +4680,7 @@ function ConversationView(props: ChatViewProps) {
       usageLimitsAnswer,
       sendCheckNotice,
       wordsBackLine,
+      takeBackSilent,
     ].filter((notice): notice is ConversationNotice => notice !== null);
     return notices.length === 0 ? EMPTY_CONVERSATION_NOTICES : notices;
   }, [
@@ -4713,6 +4689,7 @@ function ConversationView(props: ChatViewProps) {
     feedbackNotices,
     sendCheckNotice,
     setupFailedNoticeItem,
+    takeBackSilent,
     threadDetailLoading,
     usageLimitsAnswer,
     wordsBackLine,
@@ -5094,7 +5071,7 @@ function ConversationView(props: ChatViewProps) {
       onTurnAccepted: (messageId) => {
         if (!engineConversation || conversationKey === null) return;
         sentIn(conversationKey).add(messageId);
-        setNewestTaken(messageId);
+        noteAcceptedSend();
       },
       isShowingThisConversation,
       scrollToEnd,

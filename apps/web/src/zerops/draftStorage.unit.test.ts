@@ -269,6 +269,45 @@ it("CDS-PENDINGFILE: A file still uploading here survives a rewrite in another t
   }
 });
 
+// witness: apps/web/src/composerDraftStore.ts | const theirs = withReturnedInPlace(mine, written); → const theirs = written;
+it("CDS-OTHERTAB-RETURNED: A picture and a file that came back here and are not stored yet keep their places when another tab adds words; breaks: the other tab's keystroke moves the picture to the front and leaves its name behind", async () => {
+  const chat = thread("returned");
+  await withStoredDrafts(version, [], async (stored, otherTab) => {
+    const drafts = useComposerDraftStore.getState();
+    const picture = new File(["a"], "t.png", { type: "image/png" });
+    const note = new File(["a"], "t.txt", { type: "text/plain" });
+    const of = (file: File) => ({
+      id: file.name,
+      name: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      file,
+    });
+    const [P, F] = [INLINE_PICTURE_PLACEHOLDER, INLINE_FILE_PLACEHOLDER];
+    drafts.insertImage(
+      chat,
+      `Look\n${P}`,
+      { type: "image", ...of(picture), previewUrl: "blob:t", standsFor: "[Picture 1]" },
+      0,
+    );
+    drafts.insertFile(
+      chat,
+      `Look\n${P}\n${F}`,
+      { type: "file", ...of(note), uploaded: null, standsFor: "[File 1]" },
+      0,
+    );
+    saveComposerDrafts();
+    const labels = "Look\n[Picture 1]\n[File 1]";
+    expect(JSON.parse(stored(chat) ?? "null")).toMatchObject({ prompt: labels });
+    otherTab(chat, JSON.stringify({ prompt: `Now ${labels}`, attachments: [] }));
+    expect(drafts.getComposerDraft(chat)).toMatchObject({
+      prompt: `Now Look\n${P}\n${F}`,
+      images: [{ id: "t.png" }],
+      files: [{ id: "t.txt" }],
+    });
+  });
+});
+
 // witness: apps/web/src/composerDraftStore.ts | mergedPlaceIds(source.images, merged.images) → mergedPlaceIds(merged.images, merged.images)
 it("CDS-CAPTIONS: Removing the first picture or file in another tab keeps the second under its caption when this tab adds words", async () => {
   for (const [kind, marker] of [

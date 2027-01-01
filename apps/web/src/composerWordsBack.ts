@@ -38,6 +38,7 @@ import {
   INLINE_PICTURE_PLACEHOLDER,
   type ComposerPicture,
   pictureNeedsNewCopy,
+  placeOfLabel,
 } from "./lib/composerPictures";
 import { storedValue, withNewest } from "./lib/storedState";
 import { randomUUID } from "./lib/utils";
@@ -112,6 +113,12 @@ function storedOf(attachment: {
   };
 }
 
+/** How many labels of each kind stand before a message's own in a draft. */
+export interface LabelCount {
+  readonly pictures: number;
+  readonly files: number;
+}
+
 /**
  * The draft's words for messages going back, oldest first, and what they carried: each picture
  * and file stands as its label where the send wrote it, numbered after `after` (labels still
@@ -119,7 +126,7 @@ function storedOf(attachment: {
  */
 export function draftWordsBack(
   messages: ReadonlyArray<WordsBackMessage>,
-  after: { readonly pictures: number; readonly files: number },
+  after: LabelCount,
 ): {
   readonly words: string;
   readonly attachments: ReadonlyArray<AttachmentBack>;
@@ -180,23 +187,6 @@ export function draftWordsBack(
   });
   const words = parts.filter((text) => text.length > 0).join("\n\n");
   return { words, attachments, parts };
-}
-
-/**
- * `prompt` with `label`'s line made the place of what it stood for, and that place's index among
- * its kind's places; null when no line is the label any more.
- */
-function placeOfLabel(
-  prompt: string,
-  label: string,
-  placeholder: string,
-): { readonly prompt: string; readonly index: number } | null {
-  const lines = prompt.split("\n");
-  const at = lines.indexOf(label);
-  if (at < 0) return null;
-  const before = lines.slice(0, at).join("\n");
-  lines[at] = placeholder;
-  return { prompt: lines.join("\n"), index: before.split(placeholder).length - 1 };
 }
 
 /** A read of one attachment going back, for the draft it goes back to. */
@@ -297,6 +287,26 @@ onAccountLifetimeClose(() => {
 });
 
 /**
+ * The highest label of each kind `target`'s draft has: of a read under way, of one that landed and
+ * storage has only as its label yet, and of one the text still says.
+ */
+export function labelsIn(target: ComposerThreadTarget): LabelCount {
+  const targetKey = composerTargetKey(target);
+  const draft = useComposerDraftStore.getState().getComposerDraft(target);
+  const labels = [
+    ...useWordsBackReadStore
+      .getState()
+      .reads.filter((read) => read.targetKey === targetKey)
+      .map(({ kind, n }) => (kind === "picture" ? pictureLabel(n) : fileLabel(n))),
+    ...[...(draft?.images ?? []), ...(draft?.files ?? [])].map(({ standsFor }) => standsFor ?? ""),
+    ...(draft?.prompt ?? "").split("\n"),
+  ];
+  const highest = (label: RegExp) =>
+    Math.max(0, ...labels.map((line) => Number(label.exec(line)?.[1] ?? 0)));
+  return { pictures: highest(/^\[Picture (\d+)\]$/), files: highest(/^\[File (\d+)\]$/) };
+}
+
+/**
  * Writes messages going back into `target`'s draft, after what it holds, and starts reading what
  * they carried. `aim`: the Draft the newest message taken back was aimed at, null for none,
  * absent when the aim stays as it is. Returns the draft's words.
@@ -309,15 +319,7 @@ export function putWordsBack(input: {
 }): string {
   const { target } = input;
   const targetKey = composerTargetKey(target);
-  const pending = useWordsBackReadStore
-    .getState()
-    .reads.filter((read) => read.targetKey === targetKey);
-  const highest = (kind: AttachmentBack["kind"]) =>
-    Math.max(0, ...pending.filter((read) => read.kind === kind).map((read) => read.n));
-  const { words: drafted, attachments } = draftWordsBack(input.messages, {
-    pictures: highest("picture"),
-    files: highest("file"),
-  });
+  const { words: drafted, attachments } = draftWordsBack(input.messages, labelsIn(target));
   const drafts = useComposerDraftStore.getState();
   const held = drafts.getComposerDraft(target)?.prompt ?? "";
   const words = withBoardBack(held, input.messages, drafted);
@@ -369,7 +371,7 @@ const ATTACHMENT_LINE = new RegExp(
 );
 
 /** Words with each picture and file as one mark, whether its bytes came back yet or not. */
-export const attachmentsMarked = (words: string): string =>
+const attachmentsMarked = (words: string): string =>
   words
     .split("\n")
     .map((line) =>
@@ -413,6 +415,7 @@ function attachmentsAsBack(
   attachments: ReadonlyArray<AttachmentBack>,
 ): boolean {
   const marksOf = (text: string) => text.split("\n").filter((line) => ATTACHMENT_LINE.test(line));
+  const numbers = { Picture: 0, File: 0 };
   const expected = marksOf(words);
   const named = expected.map((label) =>
     attachments.find(
@@ -427,12 +430,20 @@ function attachmentsAsBack(
       const image = draft.images[picture++];
       return back !== undefined && image !== undefined && pictureAsBack(image, back);
     }
-    if (mark !== INLINE_FILE_PLACEHOLDER) return mark === expected[index];
+    if (mark !== INLINE_FILE_PLACEHOLDER) {
+      // Where it was numbered from is its draft's; the order within it is the message's.
+      const kind = mark.startsWith("[Picture") ? "Picture" : "File";
+      const n = Number(ATTACHMENT_LINE.exec(mark)?.[1]);
+      const inOrder = n > numbers[kind];
+      numbers[kind] = n;
+      return inOrder;
+    }
     const attached = draft.files[file++];
     return back !== undefined && attached !== undefined && sameFile(attached, back);
   });
 }
 
+/** Knows several messages that stand in `target`'s draft from before a reload as returned together. */
 export function resumeReturnedBatch(
   target: ComposerThreadTarget,
   back: ReadonlyArray<EngineWordsBack>,
@@ -492,7 +503,7 @@ export function takeWordsOut(
   )
     return false;
   const remaining = returned.filter((item) => !retried(item));
-  const labels = new Map<string, number>();
+  let stays = new Set<string>();
   if (remaining.length === 0) {
     returnedBatches.delete(targetKey);
     drafts.clearComposerContent(target);
@@ -525,16 +536,8 @@ export function takeWordsOut(
       }
     }
     if (picture !== draft.images.length || file !== draft.files.length) return false;
-    const renumbered = draftWordsBack(remaining, { pictures: 0, files: 0 }).words.split("\n");
-    const heldLines = kept.join("\n\n").split("\n");
-    const promptLines = heldLines.map((mark, index) => {
-      const label = renumbered[index] ?? mark;
-      const n = ATTACHMENT_LINE.exec(label)?.[1];
-      if (n === undefined || !ATTACHMENT_LINE.exec(mark)?.[1]) return mark;
-      labels.set(mark, Number(n));
-      return label;
-    });
-    const prompt = withBoardBack("", remaining, promptLines.join("\n"));
+    const prompt = withBoardBack("", remaining, kept.join("\n\n"));
+    stays = new Set(prompt.split("\n"));
     returnedBatches.set(targetKey, remaining);
     drafts.setPrompt(target, prompt);
     drafts.markWordsBack(
@@ -546,39 +549,12 @@ export function takeWordsOut(
     drafts.syncFiles(target, files);
   }
   useWordsBackReadStore.setState((state) => ({
-    reads: state.reads.flatMap((read) => {
-      if (read.targetKey !== targetKey) return [read];
-      const n = labels.get(read.kind === "picture" ? pictureLabel(read.n) : fileLabel(read.n));
-      return n === undefined ? [] : [{ ...read, n }];
-    }),
+    reads: state.reads.filter(
+      ({ targetKey: key, kind, n }) =>
+        key !== targetKey || stays.has(kind === "picture" ? pictureLabel(n) : fileLabel(n)),
+    ),
   }));
   return true;
-}
-
-/**
- * Takes one message's words out again: another composer has them. A draft of nothing else empties;
- * words of its own among others leave them, where they stand once as they came and carry no picture
- * or file. Anything the person changed stays. Returns the draft's words where it changed.
- */
-export function takeBlockOut(
-  target: ComposerThreadTarget,
-  message: WordsBackMessage & Pick<EngineWordsBack, "about">,
-): string | null {
-  const drafts = useComposerDraftStore.getState();
-  if (takeWordsOut(target, [message])) return drafts.getComposerDraft(target)?.prompt ?? "";
-  if (message.attachments.length > 0) return null;
-  const { words } = draftWordsBack([message], { pictures: 0, files: 0 });
-  const edge = "\n\n";
-  const parts = `${edge}${drafts.getComposerDraft(target)?.prompt ?? ""}${edge}`.split(
-    `${edge}${words}${edge}`,
-  );
-  const [before = "", after = ""] = parts;
-  if (words.length === 0 || parts.length !== 2) return null;
-  const prompt = [before.slice(edge.length), after.slice(0, -edge.length)]
-    .filter(Boolean)
-    .join(edge);
-  drafts.setPrompt(target, prompt);
-  return prompt;
 }
 
 /**
@@ -659,6 +635,7 @@ export async function landWordsBack(
         previewUrl: URL.createObjectURL(file),
         file,
         ...(picture === undefined ? {} : { picture }),
+        standsFor: pictureLabel(current.n),
       };
       drafts.insertImage(read.target, place.prompt, image, place.index);
       return;
@@ -673,6 +650,7 @@ export async function landWordsBack(
       sizeBytes: file.size,
       file,
       uploaded: null,
+      standsFor: fileLabel(current.n),
     };
     drafts.insertFile(read.target, place.prompt, attached, place.index);
   } finally {

@@ -695,7 +695,10 @@ it("PJ-WORDSBACK-OWN: A message its crew sent something along with goes back to 
       key,
     ),
   ).toMatchObject([{ text: "Blue", attachments: [{ id: "mine" }] }]);
-  expect(thread(state({}))?.messages.map(({ text }) => text)).toContain(whole);
+  // Copied from there, it goes to the author's box as they wrote it.
+  expect(thread(state({}))?.messages.find(({ text }) => text === whole)).toMatchObject({
+    own: { text: "Blue", attachments: [{ id: "mine" }] },
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;

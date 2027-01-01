@@ -58,11 +58,13 @@ import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewC
 import {
   type ComposerPicture,
   INLINE_PICTURE_PLACEHOLDER,
+  placeOfLabel,
   ensureInlinePicturePlaceholders,
   reconcileInlinePicturePlaceholders,
   restorePicturePlaces,
 } from "./lib/composerPictures";
 import {
+  INLINE_FILE_PLACEHOLDER,
   type ComposerFileAttachment,
   composerAttachmentCount,
   hydrateComposerFiles,
@@ -254,6 +256,8 @@ export interface ComposerImageAttachment extends Omit<ChatImageAttachment, "prev
   file: File;
   /** How a pasted picture's copy was made; absent for an image not yet made a picture. */
   picture?: ComposerPicture;
+  /** The label it came back in place of (`landWordsBack`): a draft keeps that until it keeps this. */
+  standsFor?: string;
 }
 
 /** A picture's edits as a draft keeps them. */
@@ -1837,6 +1841,36 @@ function joinComposerContent(first: ComposerContent, second: ComposerContent): C
   };
 }
 
+/**
+ * A draft as storage has it: a picture or file that came back and only this page has yet is its
+ * label there, in its place, so a page closed before it is stored can read it again into it.
+ */
+function withLabelsOfUnstored(draft: ComposerContent): ComposerContent {
+  const stored = new Set(draft.persistedAttachments.map(({ id }) => id));
+  const images = draft.images.filter(({ id, standsFor }) => !standsFor || stored.has(id));
+  const files = draft.files.filter(({ uploaded, standsFor }) => !standsFor || uploaded !== null);
+  if (images.length === draft.images.length && files.length === draft.files.length) return draft;
+  const pictures = draft.images.values();
+  const attached = draft.files.values();
+  const chars = [...draft.prompt];
+  const prompt = chars
+    .map((char, at) => {
+      const one =
+        char === INLINE_PICTURE_PLACEHOLDER
+          ? pictures.next().value
+          : char === INLINE_FILE_PLACEHOLDER
+            ? attached.next().value
+            : undefined;
+      if (!one?.standsFor || images.some(({ id }) => id === one.id)) return char;
+      if (files.some(({ id }) => id === one.id)) return char;
+      const before = at === 0 || chars[at - 1] === "\n" ? "" : "\n";
+      const after = at === chars.length - 1 || chars[at + 1] === "\n" ? "" : "\n";
+      return `${before}${one.standsFor}${after}`;
+    })
+    .join("");
+  return { ...draft, prompt, images, files };
+}
+
 function persistedComposerContent(draft: ComposerContent) {
   return {
     prompt: draft.prompt,
@@ -1921,7 +1955,7 @@ export function partializeComposerDraftStoreState(
       continue;
     }
     const persistedDraft: DeepMutable<PersistedComposerThreadDraftState> = {
-      ...persistedComposerContent(draft),
+      ...persistedComposerContent(withLabelsOfUnstored(draft)),
       ...(draft.pendingSends?.length
         ? {
             pendingSends: draft.pendingSends.map((send) => ({
@@ -3824,7 +3858,7 @@ function keepLocalDraftEdits(
     threadKey,
   );
   const base = normalizePersistedDrafts({ [threadKey]: entry })[threadKey];
-  const local = persistedComposerContent(mine);
+  const local = persistedComposerContent(withLabelsOfUnstored(mine));
   const pictures = restorePicturePlaces(local.prompt, local.pictureIds, local.attachments);
   const files = restoreFilePlaces(pictures.prompt, local.fileIds, local.files ?? []);
   const merged = { ...incoming };
@@ -3837,7 +3871,10 @@ function keepLocalDraftEdits(
   if (!Equal.equals(files.files, base?.files ?? [])) {
     merged.files = mine.files;
   } else {
-    merged.files = [...pending, ...incoming.files];
+    merged.files = [
+      ...pending.filter(({ id }) => !incoming.files.some((file) => file.id === id)),
+      ...incoming.files,
+    ];
   }
   merged.terminalContexts = Equal.equals(local.terminalContexts ?? [], base?.terminalContexts ?? [])
     ? [...incoming.terminalContexts, ...mine.terminalContexts.filter((context) => context.pointed)]
@@ -3882,6 +3919,31 @@ function keepLocalDraftEdits(
   return merged;
 }
 
+/** Another tab's draft with what came back and only this tab has yet in place of its labels. */
+function withReturnedInPlace(
+  mine: Omit<ComposerThreadDraftState, "pendingSends">,
+  theirs: Omit<ComposerThreadDraftState, "pendingSends">,
+): Omit<ComposerThreadDraftState, "pendingSends"> {
+  let { prompt } = theirs;
+  const images = [...theirs.images];
+  const files = [...theirs.files];
+  for (const image of mine.images) {
+    if (!image.standsFor || images.some(({ id }) => id === image.id)) continue;
+    const place = placeOfLabel(prompt, image.standsFor, INLINE_PICTURE_PLACEHOLDER);
+    if (place === null) continue;
+    prompt = place.prompt;
+    images.splice(place.index, 0, image);
+  }
+  for (const attached of mine.files) {
+    if (!attached.standsFor || files.some(({ id }) => id === attached.id)) continue;
+    const place = placeOfLabel(prompt, attached.standsFor, INLINE_FILE_PLACEHOLDER);
+    if (place === null) continue;
+    prompt = place.prompt;
+    files.splice(place.index, 0, attached);
+  }
+  return { ...theirs, prompt, images, files };
+}
+
 function followDraftOfOtherTab(event: StorageEvent): void {
   const prefix = accountStorageKey(`${COMPOSER_DRAFT_STORAGE_KEY}:draftsByThreadKey:`);
   if (prefix === null || !event.key?.startsWith(prefix)) return;
@@ -3896,9 +3958,10 @@ function followDraftOfOtherTab(event: StorageEvent): void {
   if (entry !== null && stored === undefined) return;
   const state = useComposerDraftStore.getState();
   const current = state.draftsByThreadKey[threadKey];
-  const { pendingSends: storedSends = [], ...theirs } =
+  const { pendingSends: storedSends = [], ...written } =
     stored === undefined ? createEmptyThreadDraft() : toHydratedThreadDraft(stored);
   const { pendingSends: heldSends = [], ...mine } = current ?? createEmptyThreadDraft();
+  const theirs = withReturnedInPlace(mine, written);
   const own = heldSends.filter(({ phase }) => phase !== "elsewhere");
   const saved = storedSends.map(
     (send) =>
@@ -3925,7 +3988,9 @@ function followDraftOfOtherTab(event: StorageEvent): void {
     ...theirs,
     prompt: INLINE_PICTURE_PLACEHOLDER.repeat(unstored.length) + theirs.prompt,
     images: [...unstored, ...followed],
-    nonPersistedImageIds: unstored.map(({ id }) => id),
+    nonPersistedImageIds: [...unstored, ...theirs.images]
+      .map(({ id }) => id)
+      .filter((id) => !written.images.some((image) => image.id === id)),
     // Storage keeps no attached output's text: this tab's own copy of it stays.
     terminalContexts: theirs.terminalContexts.map(
       (context) => mine.terminalContexts.find(({ id }) => id === context.id) ?? context,

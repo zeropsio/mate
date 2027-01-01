@@ -42,6 +42,7 @@ import {
   type OrchestrationThread,
   type OrchestrationThreadActivity,
   type OrchestrationThreadShell,
+  type PersonAttachment,
   type Principal,
   type Request,
   type RequestAsk,
@@ -164,6 +165,12 @@ const runWorkedFrom = (run: RunRecord): string | null => {
   return from === null ? null : iso(from);
 };
 
+const storedAttachments = (attachments: ReadonlyArray<PersonAttachment>) =>
+  attachments.filter(
+    (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
+      attachment.type === "image" || attachment.type === "file",
+  );
+
 /** The message id a person's words go by: the send's own id, so its pending bubble is this row. */
 const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId(item);
 
@@ -241,6 +248,8 @@ interface EngineMessage extends OrchestrationMessage {
     /** `kept`: its Mate keeps its words for their author (`engineWordsBack`); `part`: only their start is here. */
     readonly words?: "kept" | "part";
   };
+  /** What its author wrote and attached, where its crew sent something along (`PersonItem.own`). */
+  readonly own?: Pick<OrchestrationMessage, "text" | "attachments">;
   /** When it was sent, where it stands later in the story than that (`createdAt`). */
   readonly sentAt?: string;
   /**
@@ -608,10 +617,12 @@ function messageOf(
         ...(item.by.kind === "person" && item.by.principal.kind === "person"
           ? { by: item.by.principal.subject }
           : {}),
-        attachments: item.attachments.filter(
-          (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
-            attachment.type === "image" || attachment.type === "file",
-        ),
+        attachments: storedAttachments(item.attachments),
+        ...(item.own === undefined
+          ? {}
+          : {
+              own: { text: item.own.text, attachments: storedAttachments(item.own.attachments) },
+            }),
         streaming: false,
       };
     }

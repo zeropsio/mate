@@ -50,6 +50,8 @@ export interface ComposerFileAttachment {
   readonly file: File | null;
   /** Its finished upload, once there is one. */
   readonly uploaded: ComposerFileUpload | null;
+  /** The label it came back in place of (`landWordsBack`): a draft keeps that until it keeps this. */
+  readonly standsFor?: string;
 }
 
 /** A file as a draft keeps it for a reload: what it is and where its upload went, never its bytes. */

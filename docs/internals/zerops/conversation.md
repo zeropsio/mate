@@ -329,7 +329,7 @@ where a test sentence names that row, and updates the row in the same commit.
   Send again; only words no Mate keeps are copied. Until the page has read who has them, it waits. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. The same holds once its turn has ended, for a message Claude itself refuses, and for one
   that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
-  E4.5, E4.6, E4.7, E4.8, E4.9, E4.10, PJ-STEER-WORDS,
+  TB-SILENT, TB-TOGETHER, E4.6, E4.7, E4.8, E4.9, E4.10, PJ-STEER-WORDS,
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
   ED-STEER-DROPPED, ED-STEER-STOPPED
 - A message that meets a turn the agent opened itself enters it once its admission settles. Refused
@@ -351,12 +351,17 @@ where a test sentence names that row, and updates the row in the same commit.
   CS-PICKTAKEN
 - A message that came back unsent, refused or ended by a Stop, is kept by its Mate and offered to its
   author alone on every device: "Your message came back: Ben stopped Ada", Put it in the box. Only
-  the page that itself stopped or sent it fills its own box unasked, while that is empty. The Mate
-  gives the words to one composer, and only once that browser has them stored whole; a composer
-  another was faster than loses them again where the person did not change them, and Send again on a
-  message lost to another device sends nothing. _Why:_ The mark was the browser's: a phone never
-  learned of words a colleague's Stop returned. _Held by:_ E4.1, E4.1-KEPT, E4.2, E4.2-UNANSWERED, E4.2-UNHEARD,
-  E4.4, RP-WORDS-STORED, ED-WORDS-REFUSED, EW-RETURNED
+  the page that itself stopped or sent it fills its own box unasked, while that is empty. Take it
+  back, Put it in the box and Send again go one way: the browser remembers the press, asks the Mate,
+  and only its yes brings the words into the box, so no words ever leave a box again. A page that
+  reloads, or finds the press of a closed one, asks again under the press's own id. The press is
+  forgotten once the draft is stored whole with its pictures and files, or once its words were sent
+  or thrown away. A Mate that is silent for ten seconds leaves the message and its buttons in place,
+  says so, and its late yes brings the words without sending them. _Why:_ Three marks in the
+  browser each told a part, and a reload between two of them lost the words or brought them twice.
+  _Held by:_ E4.1, E4.1-KEPT, E4.4, TB-RELOAD, TB-LATE, TB-REFUSED, TB-TWO-WINDOWS, TB-UNSTORED,
+  TB-PICTURE, TB-TWO-DEVICES, TB-SENT, TB-SENT-ASLEEP, TB-SILENT, TB-TYPED, TB-TOGETHER, TB-NO-ROOM,
+  CDS-OTHERTAB-RETURNED, ED-WORDS-REFUSED, EW-RETURNED
 - A Mate that does not keep them: every other message it refuses comes back whole to the composer of
   the browser that sent it, once that composer is empty; several come back together, in their order.
   They aim a composer aimed at none at the Draft all of them named. _Why:_ Of two refused in one step

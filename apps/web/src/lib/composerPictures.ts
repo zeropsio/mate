@@ -461,3 +461,20 @@ export function optimisticPictureAttachments(
     ];
   });
 }
+
+/**
+ * `prompt` with `label`'s line made the place of what it stood for, and that place's index among
+ * its kind's places; null when no line is the label any more.
+ */
+export function placeOfLabel(
+  prompt: string,
+  label: string,
+  placeholder: string,
+): { readonly prompt: string; readonly index: number } | null {
+  const lines = prompt.split("\n");
+  const at = lines.indexOf(label);
+  if (at < 0) return null;
+  const before = lines.slice(0, at).join("\n");
+  lines[at] = placeholder;
+  return { prompt: lines.join("\n"), index: before.split(placeholder).length - 1 };
+}
