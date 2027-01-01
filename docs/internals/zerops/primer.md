@@ -110,6 +110,8 @@
 - A **goal** is the crew's shared intent. A **job** is a crewmate's continuing purpose. A **piece**
   is a part of the crew's **plan** given to one crewmate. A run's **work** is what its landed
   pieces add up to, in one Draft.
+- A **leftover** is a fault a verdict leaves for later on a piece: it holds nothing back, and the lead
+  gets a run's leftovers together once everything planned is in, for one last piece.
 - A crew's **pulse** is whether it runs, worked out by its Mate from the turns that really run, never
   from the plan: it moves, it waits for something named, or nothing in it can move, which its lead is
   told. A Mate reads as its own conversation and its crews together, a project as its Mates.

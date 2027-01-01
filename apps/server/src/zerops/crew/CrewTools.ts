@@ -220,6 +220,12 @@ const DiffInput = Schema.Struct({
       description: "Only this file or directory, relative to the repository root.",
     }),
   ),
+  since_your_verdict: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true shows only what changed in the piece since the version you last gave a verdict on.",
+    }),
+  ),
 });
 const diff: CrewToolDefinition<typeof DiffInput.Type> = {
   name: "crew_diff",
@@ -395,12 +401,19 @@ const ReviewInput = Schema.Struct({
       "The version you judged, as crew_diff named it. A piece that changed since is refused: read it again.",
   }),
   verdict: Schema.Literals(["accept", "reject"]).annotate({
-    description: "accept, or reject with what must change.",
+    description:
+      "accept a version that is better than the code it goes into and breaks nothing, also when something about it is still off: that goes into later. reject only for what makes that code worse, breaks something or leaves the piece's Done when undone.",
   }),
   note: Schema.String.annotate({
     description:
-      "With accept, what you checked. With reject, what must change: the owner gets it as its rework.",
+      "With accept, what you checked. With reject, what must change and only that: the owner gets it as its rework.",
   }),
+  later: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description:
+        "What is still off and can wait, with either verdict: one fault each, with its place, so that somebody else finds it. The crew keeps them, and its lead gets them together once everything planned is in, for one last piece. Never what you reject for, nor again what you named on an earlier version.",
+    }),
+  ),
 });
 const review: CrewToolDefinition<typeof ReviewInput.Type> = {
   name: "crew_review",

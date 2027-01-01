@@ -79,6 +79,8 @@ interface DiffRange {
   readonly base?: string | undefined;
   /** Absent: the copy as it stands. */
   readonly tip?: string | undefined;
+  /** An earlier commit of the piece: what it changed from there to `tip`, in its own files alone. */
+  readonly since?: string | undefined;
 }
 
 const baseRef = (base: string | undefined): string =>
@@ -92,11 +94,24 @@ const baseRef = (base: string | undefined): string =>
 export const crewDiffScript = (
   seat: CrewSeat,
   path: string | undefined,
-  { base, tip }: DiffRange = {},
+  { base, tip, since }: DiffRange = {},
 ): string => {
   const paths = path === undefined ? [] : ["--", path];
   const shown = tip ?? `refs/heads/${laneBranch(seat)}`;
   const from = `base=$(${git("integration", ["merge-base", baseRef(base), shown])}) || exit 1\n`;
+  if (tip !== undefined && since !== undefined) {
+    const changed = ["diff", "--stat", "--patch", since, tip];
+    if (path !== undefined) return `${git("integration", [...changed, ...paths])}\n`;
+    // What others landed meanwhile came into the copy too: only the files the piece itself touches,
+    // at either version, are its change.
+    const files = (from: string, to: string) =>
+      git("integration", ["diff", "--name-only", "-z", shellVariable(from), to]);
+    return (
+      from +
+      `before=$(${git("integration", ["merge-base", baseRef(base), since])}) || exit 1\n` +
+      `{ ${files("base", tip)}; ${files("before", since)}; } | sort -zu | xargs -0r env ${git("integration", [...changed, "--"])}\n`
+    );
+  }
   if (tip !== undefined) {
     return (
       from +

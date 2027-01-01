@@ -884,7 +884,10 @@ export const startTask = (
               ? null
               : `${ZEROPS_WORKSPACE_ROOT}/${reviewed.owner.host}/${laneDirectory(seatOf(b.state, reviewed.owner.handle))}`,
           version: reviewed.task.version?.number ?? 1,
-          judged: started.verdict?.version ?? null,
+          judged:
+            started.verdict?.version === undefined
+              ? null
+              : { ...started.verdict, version: started.verdict.version },
           opens: opensApp(reviewed.owner),
           answers: reviewed.owner.app === "running",
           app: appAddressOf(reviewed.owner),

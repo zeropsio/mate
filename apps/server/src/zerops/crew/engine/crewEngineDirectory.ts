@@ -53,6 +53,7 @@ import {
   appsToLookAt,
   appToOpen,
   diffSourceOf,
+  judgedBefore,
   isOpenTask,
   membersInOrder,
   openTaskOf,
@@ -408,17 +409,28 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         // Its own copy is a crewmate's to work on; another's piece is judged as it was committed.
         const { piece } = source;
         const version = handle === member.handle ? undefined : source.version;
+        const judged =
+          input.since_your_verdict === true && piece !== undefined
+            ? judgedBefore(state, member.handle, piece)
+            : undefined;
+        if (input.since_your_verdict === true && (judged === undefined || version?.tip == null)) {
+          return error(
+            "You gave no verdict on an earlier version of it that this one could be compared with: leave since_your_verdict out.",
+          );
+        }
         const changes = yield* inputs.reads.diff(source.host, seatOf(state, handle), input.path, {
           base: piece?.base ?? undefined,
           tip: version?.tip ?? undefined,
+          since: judged?.tip,
         });
+        const against = judged === undefined ? "your tree" : `version ${judged.version}`;
         const shown =
-          changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes;
+          changes.trim() === "" ? `@${handle} has no changes against ${against}.` : changes;
         if (piece === undefined || handle === member.handle) return text(shown);
         return text(
           (version === undefined
             ? `Piece ${piece.number} as its copy stands now: @${handle} is not done with it, so there is no version to judge yet.`
-            : `Piece ${piece.number}, version ${version.number}: name this version in crew_review.`) +
+            : `Piece ${piece.number}, version ${version.number}${judged === undefined ? "" : ` against version ${judged.version}, which you judged`}: name this version in crew_review.`) +
             `\n\n${shown}`,
         );
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),

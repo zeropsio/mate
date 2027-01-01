@@ -29,6 +29,8 @@ import {
   leadHadItsSay,
   leadAnswers,
   leadReviews,
+  judging,
+  leftoversOf,
   membersInOrder,
   openTaskOf,
   personStopped,
@@ -100,11 +102,20 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       if (task.state !== "review") return notInReview(b, member, task);
       const changed = changedSince(task, call.input.version);
       if (changed !== undefined) return readAgain(b, task, changed);
-      const closing = closesUnread(b.state, task);
-      reviewTask(b, task, call.input.verdict, call.input.note, member.handle, leadAsker(b));
+      const unread = closesUnread(b.state, task);
+      reviewTask(
+        b,
+        task,
+        call.input.verdict,
+        call.input.note,
+        member.handle,
+        leadAsker(b),
+        call.input.later,
+      );
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
       }
+      const closing = keptForLater(leftoversOf(b.state, b.task(task.id)).length) + unread;
       // Its builder is still at work: only the end of that turn lets the piece land.
       const builder = b.state.members[task.owner];
       if (builder?.kind === "writer" && builder.active !== null) {
@@ -312,6 +323,12 @@ const readAgain = (b: Builder, task: TaskRecord, changed: string): void =>
 const CHECK_AFTER =
   'what should still be checked once it is in is a new piece, planned with reviews "none".';
 
+/** What the lead is told of the faults left for later on a piece it accepts (`leftoversOf`). */
+const keptForLater = (count: number): string =>
+  count === 0
+    ? ""
+    : ` ${count === 1 ? "What can wait on it is" : `The ${count} things that can wait on it are`} kept: you get them once everything planned is in, for one last piece, so plan nothing for them now.`;
+
 /** What a lead's accept of `piece` closes: the readers' reviews of it that have no verdict yet. */
 const closesUnread = (state: CrewState, piece: TaskRecord): string =>
   reviewsOf(state, piece)
@@ -350,8 +367,8 @@ const readerVerdict = (
       verdict: {
         verdict: input.verdict,
         note: input.note,
-        version: input.version,
         at: b.now,
+        ...judging(task, own.verdict, input.later ?? []),
       },
       ...asksAbout(task),
     },

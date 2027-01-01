@@ -89,6 +89,7 @@ import {
   diffSourceOf,
   holdsAsk,
   initialCrewState,
+  judgedBefore,
   reviewKey,
   type CrewState,
   type MemberRecord,
@@ -1671,7 +1672,7 @@ it("CD-WAKESAFRESH: A lead's wakes are capped only in a row, counted again from 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: fullestUsage(state)?.percent ?? null, →         used: null,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     used: fullestUsage(state)?.percent ?? null, →     used: null,
 it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
   const w = personAccepts("HUD");
   w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 8, resetsAt: null }] });
@@ -3027,7 +3028,13 @@ it("CD80: A reader's verdict lands nothing: it waits on the reader's own task fo
   expect([...after, lands(w, "backend")]).toEqual([
     "review",
     false,
-    { verdict: "accept", note: "Checked.", version: 1, at: w.now },
+    {
+      verdict: "accept",
+      note: "Checked.",
+      version: 1,
+      tip: w.task(1).version?.tip,
+      at: w.now,
+    },
     true,
   ]);
 });
@@ -3332,7 +3339,7 @@ it("CD-LEADLOOKS: The lead's browser opens every builder's app, whose address it
   const looks = (handle: string, kind: "lead" | "reader") =>
     appsToLookAt(w.state, { handle, kind });
   const early = looks("reviewer", "reader");
-  const review = reviewCard(w.state, w.task(1)).text;
+  const review = reviewCard(w.state, w.task(1), { used: null, stop: null }).text;
   reviewPlanned(w, "#1");
   w.run("reviewer");
   expect([
@@ -10305,6 +10312,162 @@ it("CD-REVIEWRUNSAGAIN: A review that opens again for a new version has the buil
   expect([w.pending("crew.app.run", "backend")?.payload.kind, w.turns("reviewer").length]).toEqual([
     "crew.app.run",
     1,
+  ]);
+});
+
+/** A led run whose builder's #1 is in review, and reader `reviewer` reviews it as #2. */
+const judged = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press(
+    { _tag: "start", ...LEAD_LANDS, from: { conversationId: ConversationId.make("main") } },
+    OTHER,
+  );
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Button", brief: "A button." },
+      { owner: "reviewer", title: "Read", brief: "Read it.", reviews: "Button" },
+    ],
+  });
+  w.end("lead");
+  w.start("backend");
+  finish(w, "backend");
+  w.run("reviewer");
+  return w;
+};
+
+/** The reader's verdict on #1, then the lead's. */
+const bothJudge = (
+  w: CrewWorld,
+  reader: { verdict: "accept" | "reject"; note: string; later?: ReadonlyArray<string> },
+  leads: { verdict: "accept" | "reject"; note: string; later?: ReadonlyArray<string> },
+) => {
+  w.tool("reviewer", { tool: "review", input: { task: 1, ...reader } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Read." } });
+  w.end("reviewer");
+  later(w);
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 1, ...leads } });
+  w.end("lead");
+};
+
+/** The words of the last turn sent to `handle`. */
+const lastSaid = (w: CrewWorld, handle: string): string => {
+  const sent = w.delivered.findLast(
+    (entry) => entry.handle === handle && entry.command._tag === "Send",
+  )?.command;
+  return sent?._tag === "Send" ? sent.text : "";
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       return faults.length === 0 || (given[task.id] ?? key) !== key →       return faults.length === 0 || given === undefined
+it("CD-LEFTFORLATER: What a reader and the lead leave for later on a piece that goes in comes to the lead together once everything planned is in, and is never given twice; breaks: a small fault holds a good piece back for another round, or is accepted away and nobody hears of it again", () => {
+  const w = judged();
+  const said = () =>
+    ["ring cut at the left", "label 2 px low", "name over the line"].filter((fault) =>
+      lastSaid(w, "lead").includes(fault),
+    );
+  bothJudge(
+    w,
+    { verdict: "reject", note: "The ring.", later: ["ring cut at the left"] },
+    { verdict: "accept", note: "Better.", later: ["label 2 px low"] },
+  );
+  w.settle("crew.land", "backend", LANDED);
+  later(w);
+  const atTheEnd = said();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Last", brief: "The rest." },
+      { owner: "reviewer", title: "Read it", brief: "Read.", reviews: "Last" },
+    ],
+  });
+  w.end("lead");
+  w.start("backend");
+  finish(w, "backend");
+  w.run("reviewer");
+  w.tool("reviewer", {
+    tool: "review",
+    input: { task: 3, verdict: "accept", note: "", later: ["name over the line"] },
+  });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Read." } });
+  w.end("reviewer");
+  later(w);
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 3, verdict: "accept", note: "" } });
+  w.end("lead");
+  w.settle("crew.land", "backend", LANDED);
+  later(w);
+  expect([atTheEnd, said()]).toEqual([
+    ["ring cut at the left", "label 2 px low"],
+    ["name over the line"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |             run.leftGiven?.[task.id] === undefined ? leftoversOf(b.state, task) : [], →             run.leftGiven?.[task.id] === undefined ? [] : [],
+it("CD-LEFTATSTOP: A run stopped before its lead got what was left for later says it in its report; breaks: the faults everyone agreed to come back to are lost with the run", () => {
+  const w = judged();
+  bothJudge(
+    w,
+    { verdict: "accept", note: "", later: ["ring cut at the left"] },
+    { verdict: "accept", note: "" },
+  );
+  w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
+  expect(reportTexts(w).map((text) => text.includes("ring cut at the left"))).toEqual([true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/cards.ts |       : `You sent version ${judged.version} back for: ${judged.note.trim()}`), →       : ""),
+it("CD-SECONDLOOK: A reader asked about the next version is told what it sent the last one back for, and both it and the lead can read what changed since the version each judged; breaks: every round is judged from the start and finds something new", () => {
+  const w = judged();
+  const before = judgedBefore(w.state, "reviewer", w.task(1));
+  bothJudge(
+    w,
+    { verdict: "reject", note: "The ring is cut." },
+    { verdict: "reject", note: "Mend the ring." },
+  );
+  const tip = w.task(1).version?.tip;
+  w.run("backend");
+  finish(w, "backend");
+  w.start("reviewer");
+  expect([
+    before,
+    lastSaid(w, "reviewer").includes("The ring is cut."),
+    judgedBefore(w.state, "reviewer", w.task(1))?.tip === tip,
+    judgedBefore(w.state, "lead", w.task(1))?.tip === tip,
+  ]).toEqual([undefined, true, true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts |     ? before.judged?.verdict === "reject" →     ? before.judged?.verdict === "accept"
+it("CD-PIECETIME: A piece's time is told apart, with its builder first, again for what a review sent back, and waiting for its verdict, and its lead is told so from the second round on; breaks: a piece goes round for half a day and its lead is asked each time as if it were the first", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "Button");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  const hour = 60 * 60_000;
+  w.start("backend");
+  w.advance(hour);
+  finish(w, "backend");
+  w.advance(2 * hour);
+  later(w);
+  w.run("lead");
+  const first = lastSaid(w, "lead").includes("1 h");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "The ring." } });
+  w.end("lead");
+  w.run("backend");
+  w.advance(4 * hour);
+  finish(w, "backend");
+  later(w);
+  const { building, again, rounds } = w.task(1).took!;
+  expect([building, again, rounds, first, lastSaid(w, "lead").includes("4 h")]).toEqual([
+    hour,
+    4 * hour,
+    2,
+    false,
+    true,
   ]);
 });
 

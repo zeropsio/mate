@@ -10,6 +10,7 @@ import {
   attemptRowsOf,
   copyUnreadRowId,
   isCopyUnreadRow,
+  tookOf,
   type AttentionRecord,
   type CrewState,
   type MemberRecord,
@@ -267,6 +268,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return withTask(state, event.taskId, (task) =>
         attemptRowsOf(task, {
           ...task,
+          ...tookOf(task, event.to, event.at),
           ...event.set,
           state: event.to,
           counters: event.counters,

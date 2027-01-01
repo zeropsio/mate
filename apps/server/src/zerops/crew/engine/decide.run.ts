@@ -3,6 +3,7 @@
  *
  * @module crew/engine/decide.run
  */
+import { formatCrewDuration } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
@@ -36,6 +37,7 @@ import {
   crewRunReport,
   crewStartHeldAsk,
   type CrewFoundReview,
+  type CrewRunTook,
 } from "../crewCards.ts";
 import { laneDirectory } from "../crewLanes.ts";
 import {
@@ -66,6 +68,7 @@ import {
   questionCard,
   reviewCard,
   longPieceCard,
+  type PieceLeftovers,
   toldCard,
   standsStillCard,
   stoppedCard,
@@ -121,6 +124,8 @@ import {
   tasksInOrder,
   nextRenewal,
   fullestUsage,
+  leftoversOf,
+  type PieceTime,
   type CrewState,
   type DeliveryRecord,
   type LeadWake,
@@ -189,7 +194,9 @@ const INTO_DRAFT: ReadonlySet<string> = new Set(["crew.tree.handBack", "crew.dra
 
 const allLanded = (
   state: CrewState,
-): { readonly key: string; readonly landed: ReadonlyArray<string> } | undefined => {
+):
+  | { readonly key: string; readonly run: RunRecord; readonly landed: ReadonlyArray<string> }
+  | undefined => {
   const run = runningRun(state);
   if (run === undefined || run.handBack != null) return undefined;
   if (Object.keys(state.lead.questions).length > 0) return undefined;
@@ -201,7 +208,30 @@ const allLanded = (
   }
   return {
     key: `finish:${run.id}:${pieces.length}`,
+    run,
     landed: pieces.flatMap((piece) => (piece.kind === "landed" ? [piece.task] : [])),
+  };
+};
+
+/**
+ * What was left for later on the run's pieces and its lead gets with the wake `key`, as all of them
+ * are in: everything no other wake gave it. The first that gives any asks for one last piece
+ * (`last`); what is left after that starts no further round.
+ */
+const leftAt = (
+  state: CrewState,
+  run: RunRecord,
+  key: string,
+): { readonly pieces: ReadonlyArray<PieceLeftovers>; readonly last: boolean } => {
+  const given = run.leftGiven ?? {};
+  return {
+    last: Object.values(given).every((by) => by === key),
+    pieces: runTasks(state, run).flatMap((task) => {
+      const faults = leftoversOf(state, task);
+      return faults.length === 0 || (given[task.id] ?? key) !== key
+        ? []
+        : [{ id: task.id, number: task.number, title: task.title, faults }];
+    }),
   };
 };
 
@@ -387,6 +417,10 @@ interface DueWake {
 
 /** What the lead is to be woken for, in the order it takes it. */
 function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Generator<DueWake> {
+  const room = {
+    used: fullestUsage(state)?.percent ?? null,
+    stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
+  };
   for (const task of tasksInOrder(state)) {
     if (leadTakesStop(state, task) && !wokenFor(state, stopKey(task))) {
       yield {
@@ -404,7 +438,7 @@ function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Gener
     ) {
       yield {
         wake: { key: reviewKey(task), kind: "review", taskId: task.id },
-        card: reviewCard(state, task),
+        card: reviewCard(state, task, room),
       };
       continue;
     }
@@ -415,7 +449,7 @@ function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Gener
     ) {
       yield {
         wake: { key: earlyReviewKey(task), kind: "review", taskId: task.id },
-        card: reviewCard(state, task),
+        card: reviewCard(state, task, room),
       };
       continue;
     }
@@ -463,10 +497,7 @@ function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Gener
     if (wokenFor(state, done.key)) return;
     yield {
       wake: { key: done.key, kind: "finish", taskId: null },
-      card: finishCard(done.landed, {
-        used: fullestUsage(state)?.percent ?? null,
-        stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
-      }),
+      card: finishCard(done.landed, room, leftAt(state, done.run, done.key)),
     };
     return;
   }
@@ -524,7 +555,21 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
       lastWakeAt: b.now,
     },
   });
-  b.emit({ _tag: "RunUpdated", set: { leadWakes: run.leadWakes + 1 } });
+  const left = next.wake.kind === "finish" ? leftAt(b.state, run, next.wake.key).pieces : [];
+  b.emit({
+    _tag: "RunUpdated",
+    set: {
+      leadWakes: run.leadWakes + 1,
+      ...(left.length === 0
+        ? {}
+        : {
+            leftGiven: {
+              ...run.leftGiven,
+              ...Object.fromEntries(left.map(({ id }) => [id, next.wake.key])),
+            },
+          }),
+    },
+  });
   const about = b.state.tasks[next.wake.taskId ?? ""];
   const as = withAsker(crewAs(run), askerOver(run, about === undefined ? [] : [about]));
   sendTurn(
@@ -3071,6 +3116,26 @@ const reviewsFound = (state: CrewState, run: RunRecord): ReadonlyArray<CrewFound
     ];
   });
 
+/** Where the time of the run's built pieces went (`PieceTime`), added up. */
+const runTook = (state: CrewState, run: RunRecord): { readonly took?: CrewRunTook } => {
+  const pieces = tasksOfRun(state, run).flatMap((task) =>
+    state.members[task.owner]?.kind === "writer" && task.took !== undefined && task.took.rounds > 0
+      ? [task.took]
+      : [],
+  );
+  if (pieces.length === 0) return {};
+  const sum = (part: keyof PieceTime) => pieces.reduce((all, took) => all + took[part], 0);
+  return {
+    took: {
+      pieces: pieces.length,
+      rounds: sum("rounds"),
+      building: formatCrewDuration(sum("building")),
+      again: formatCrewDuration(sum("again")),
+      waiting: formatCrewDuration(sum("waiting")),
+    },
+  };
+};
+
 const reportRun = (
   b: Builder,
   run: RunRecord,
@@ -3099,6 +3164,15 @@ const reportRun = (
     ...(ended === "finished" && run.summary !== undefined ? { summary: run.summary } : {}),
     ...(end.kind === "draft" ? { pools: leasedHosts(b.state, end.drafts) } : {}),
     reviews: reviewsFound(b.state, run),
+    ...runTook(b.state, run),
+    // A finish names what it leaves in its lead's words; a stop loses what its lead never got.
+    ...(ended === "finished"
+      ? {}
+      : {
+          left: runTasks(b.state, run).flatMap((task) =>
+            run.leftGiven?.[task.id] === undefined ? leftoversOf(b.state, task) : [],
+          ),
+        }),
     refused: refusalsOf(b.state, run),
     ended,
     end,

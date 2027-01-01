@@ -307,6 +307,26 @@ export interface PieceVersion {
   readonly attempt: number;
 }
 
+/** What a verdict keeps beside its words: the version it judged, and what it left for later. */
+export interface Judged {
+  readonly version?: number;
+  /** That version's commit: what changed since is read from it. */
+  readonly tip?: string;
+  /** What is still off and can wait, by every verdict of the same judge on the piece so far. */
+  readonly later?: ReadonlyArray<string>;
+}
+
+/** How long a piece was with whom, in milliseconds, and how often it came to its review. */
+export interface PieceTime {
+  /** With its builder, before any review sent it back. */
+  readonly building: number;
+  /** With its builder again, for what a review sent back. */
+  readonly again: number;
+  /** Built, waiting for its check or its verdict. */
+  readonly waiting: number;
+  readonly rounds: number;
+}
+
 /** A person's Land that waits to go in, and the version of the piece it was pressed on. */
 export interface PressedLand {
   readonly as: Principal;
@@ -349,15 +369,19 @@ export interface TaskRecord {
   readonly version?: PieceVersion;
   /** The verdict on it, and the version that verdict judged: an accept holds only for that one. */
   readonly review: (CrewReview & { readonly version?: number }) | null;
+  /**
+   * The last verdict given on it. Its builder's next report takes `review` off, and this stays: the
+   * version it was on, and what was left for later. Absent before the first, `null` started afresh.
+   */
+  readonly judged?: (CrewReview & Judged) | null;
   /** The task this reader's task reviews: the lead's plan names it. */
   readonly reviews?: string;
   /** This reader's verdict on the task it reviews, and the version of that task it judged. */
   readonly verdict?: {
     readonly verdict: CrewReview["verdict"];
     readonly note: string;
-    readonly version?: number;
     readonly at?: number;
-  };
+  } & Judged;
   /**
    * The version of the task it reviews this reader was last asked about: its review opens again
    * once that task is at another one (`reviewOwed`).
@@ -394,6 +418,8 @@ export interface TaskRecord {
     /** How the attempt ended (`no-report`, `run-paused`, …); absent when it did not end. */
     readonly ending?: string;
   } | null;
+  /** Where its time went, kept by `evolve` as the task moves; absent before its first move. */
+  readonly took?: PieceTime;
   /** Each attempt's row, oldest first: kept by `evolve` as the task moves. */
   readonly attemptRows?: ReadonlyArray<AttemptRow>;
   /** Its first turn is being prepared: the copy reset, the card on its way. */
@@ -496,6 +522,33 @@ export const attemptRowsOf = (before: TaskRecord | undefined, after: TaskRecord)
   }
   rows = rows.toSorted((a, b) => a.attempt - b.attempt);
   return { ...after, attemptRows: rows };
+};
+
+const WITH_BUILDER: ReadonlySet<CrewTaskState> = new Set(["working", "rework"]);
+const WITH_JUDGES: ReadonlySet<CrewTaskState> = new Set(["merging", "checking", "review"]);
+
+/** Where a piece's time went once it moved on to `to`: the state it leaves had it since its last move. */
+export const tookOf = (
+  before: TaskRecord,
+  to: CrewTaskState,
+  at: number,
+): Pick<TaskRecord, "took"> => {
+  const took = before.took ?? { building: 0, again: 0, waiting: 0, rounds: 0 };
+  const spent = Math.max(0, at - before.updatedAt);
+  const part = WITH_BUILDER.has(before.state)
+    ? before.judged?.verdict === "reject"
+      ? "again"
+      : "building"
+    : WITH_JUDGES.has(before.state)
+      ? "waiting"
+      : undefined;
+  return {
+    took: {
+      ...took,
+      ...(part === undefined ? {} : { [part]: took[part] + spent }),
+      rounds: took.rounds + (to === "review" ? 1 : 0),
+    },
+  };
 };
 
 /** The number of the turn a task's attempt is in: 1 before any was counted. */
@@ -607,6 +660,11 @@ export interface RunRecord {
    * (`finishUnverifiable`): no finish can verify it, and stopping keeps and reports what landed.
    */
   readonly finishRefused?: true;
+  /**
+   * The pieces whose leftovers (`leftoversOf`) its lead was given once everything planned was in, each
+   * with the wake that gave them: that wake sent again gives them again, and no other does.
+   */
+  readonly leftGiven?: Readonly<Record<string, string>>;
   /**
    * Its lead's words at its latest `crew_finish`: how the brief is met, or why nothing was needed.
    * Its report carries them to the person and the Mate. Absent for a run its lead never finished.
@@ -1333,6 +1391,52 @@ export const reviewedWorkOf = (
 /** A reader's verdict on `on` as it is now: none once `on` is at another version than it judged. */
 export const verdictOn = (reader: TaskRecord, on: TaskRecord): TaskRecord["verdict"] =>
   isAtVersion(on, reader.verdict?.version) ? reader.verdict : undefined;
+
+/** A verdict on `piece` as it is now, beside what its judge left for later on it before. */
+export const judging = (
+  piece: TaskRecord,
+  before: Judged | null | undefined,
+  later: ReadonlyArray<string>,
+): Judged => {
+  const { version } = piece;
+  const kept = [
+    ...new Set([...(before?.later ?? []), ...later.map((each) => each.trim())].filter(Boolean)),
+  ];
+  return {
+    ...(version === undefined ? {} : { version: version.number }),
+    ...(version?.tip == null ? {} : { tip: version.tip }),
+    ...(kept.length === 0 ? {} : { later: kept }),
+  };
+};
+
+/** What the lead and the readers of `piece` left for later on it. */
+export const leftoversOf = (state: CrewState, piece: TaskRecord): ReadonlyArray<string> => [
+  ...new Set([
+    ...(piece.judged?.later ?? []),
+    ...reviewsOf(state, piece).flatMap((reader) => reader.verdict?.later ?? []),
+  ]),
+];
+
+/** The version of `piece` that `handle` last gave a verdict on, where the piece moved on since. */
+export const judgedBefore = (
+  state: CrewState,
+  handle: string,
+  piece: TaskRecord,
+): (Judged & { readonly version: number; readonly tip: string }) | undefined => {
+  const given =
+    state.members[handle]?.kind === "lead"
+      ? piece.judged?.by === handle
+        ? piece.judged
+        : undefined
+      : reviewsOf(state, piece)
+          .filter((reader) => reader.owner === handle)
+          .at(-1)?.verdict;
+  return given?.version === undefined ||
+    given.tip === undefined ||
+    isAtVersion(piece, given.version)
+    ? undefined
+    : { ...given, version: given.version, tip: given.tip };
+};
 
 /** The run that planned a review ended: the review never rides into the next one. */
 export const reviewRunOver = (state: CrewState, review: TaskRecord): boolean =>

@@ -209,6 +209,26 @@ const reviewWords = (reviews: ReadonlyArray<CrewFoundReview>): string =>
         )
         .join("\n")}`;
 
+/** What a run's pieces took, added up, for its report. */
+export interface CrewRunTook {
+  readonly pieces: number;
+  readonly rounds: number;
+  /** In words: with their builders, again for what a review sent back, and waiting for a verdict. */
+  readonly building: string;
+  readonly again: string;
+  readonly waiting: string;
+}
+
+/** Where a run's time went: what shows whether its crew built, or repaired and waited. */
+const tookWords = ({ pieces, rounds, building, again, waiting }: CrewRunTook): string =>
+  `\n\nWhere the time of its pieces went, added up: ${building} building, ${again} on what reviews sent back, ${waiting} waiting for a check or a verdict, over ${pieces === 1 ? "one piece" : `${pieces} pieces`} in ${rounds === 1 ? "one round" : `${rounds} rounds`} of review. Say it to the person in one short sentence.`;
+
+/** What its reviews left for later and no piece took up, where the run stopped before its end. */
+const leftWords = (left: ReadonlyArray<string>): string =>
+  left.length === 0
+    ? ""
+    : `\n\nWhat its reviews kept for later, and nobody took up before it stopped:\n${left.map((each) => `- ${each}`).join("\n")}`;
+
 /** The calls of its crewmates the crew refused, by the tool and the reason, never the call itself. */
 export const crewRefusedLines = (
   refusals: ReadonlyArray<{ readonly who: string; readonly tool: string; readonly said: string }>,
@@ -295,6 +315,8 @@ export const crewRunReport = (
      */
     readonly pools?: Readonly<Record<string, string>> | undefined;
     readonly reviews?: ReadonlyArray<CrewFoundReview> | undefined;
+    readonly took?: CrewRunTook | undefined;
+    readonly left?: ReadonlyArray<string> | undefined;
     /** `crewRefusedLines`'s. */
     readonly refused?: Parameters<typeof crewRefusedLines>[0] | undefined;
   },
@@ -327,6 +349,8 @@ export const crewRunReport = (
   const said =
     (run.summary === undefined ? "" : leadWords(run.summary)) +
     reviewWords(run.reviews ?? []) +
+    leftWords(run.left ?? []) +
+    (run.took === undefined ? "" : tookWords(run.took)) +
     (refused.length === 0
       ? ""
       : `\n\nCalls of its crewmates that were refused; tell the person of one the work still lacks:\n${refused.join("\n")}`);

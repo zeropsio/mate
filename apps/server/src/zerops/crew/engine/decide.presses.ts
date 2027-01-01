@@ -1292,6 +1292,7 @@ export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void =
       report: null,
       askedAt: null,
       review: null,
+      judged: null,
       check: null,
       cantStart: null,
       midway: null,

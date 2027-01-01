@@ -4,6 +4,7 @@
  *
  * @module crew/engine/cards
  */
+import { formatCrewDuration } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { CREW_NOTE_OPENS, crewLandedLine } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { ConversationId, CrewCard, CrewTaskSource } from "@t3tools/contracts";
@@ -64,9 +65,13 @@ export interface ReviewedWork {
   readonly owner: string;
   /** That writer's copy, by the path a reader opens it at; `null` for a crewmate with none. */
   readonly copy: string | null;
-  /** Its version this turn asks about, and the one this reader judged before; `null` for none. */
+  /** Its version this turn asks about, and this reader's verdict on an earlier one; `null` for none. */
   readonly version: number;
-  readonly judged: number | null;
+  readonly judged: {
+    readonly version: number;
+    readonly verdict: "accept" | "reject";
+    readonly note: string;
+  } | null;
   /** The writer runs its app on a crew port (`opensApp`). */
   readonly opens: boolean;
   /** That app answered as the review started; the crew tried to get it going if it did not. */
@@ -81,18 +86,32 @@ export interface ReviewedWork {
 const judgeUnseen = (piece: number): string =>
   `judge piece ${piece} from its changes and its report, and name in your verdict what you could not see.`;
 
+/** What a reader is asked of work it judged at an earlier version: the one change since, never the whole. */
+const lookAgainLines = (
+  work: ReviewedWork,
+  judged: NonNullable<ReviewedWork["judged"]>,
+): ReadonlyArray<string> => [
+  `You review piece ${work.number} “${work.title}”, @${work.owner}'s work, again: it is at version ${work.version} now. ` +
+    (judged.verdict === "accept"
+      ? `You accepted version ${judged.version}.`
+      : `You sent version ${judged.version} back for: ${judged.note.trim()}`),
+  `Judge ${judged.verdict === "accept" ? "only" : "only whether that is put right and"} whether what changed since breaks anything: crew_diff ` +
+    `(handle ${work.owner}, since_your_verdict true) shows just that. What you saw then and did not name ` +
+    "stands, so do not look at it again, whatever your piece asks for below: that was the first look. " +
+    `What else you notice and can wait goes into later. Give your verdict on piece ${work.number}, version ${work.version}, with crew_review.`,
+];
+
 const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
-  `You review piece ${work.number} “${work.title}”, @${work.owner}'s work, at version ${work.version}: read its ` +
-    `changes with crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with ` +
-    "crew_review, naming the version crew_diff showed.",
+  ...(work.judged !== null && work.judged.version !== work.version
+    ? lookAgainLines(work, work.judged)
+    : [
+        `You review piece ${work.number} “${work.title}”, @${work.owner}'s work, at version ${work.version}: read its ` +
+          `changes with crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with ` +
+          "crew_review, naming the version crew_diff showed.",
+      ]),
   ...(work.copy === null
     ? []
     : [`Its files are in ${work.copy}/: read, search and list them there.`]),
-  ...(work.judged === null || work.judged === work.version
-    ? []
-    : [
-        `@${work.owner} changed piece ${work.number} since your verdict, which was on version ${work.judged} and counts no more: review it again.`,
-      ]),
   ...(!work.opens
     ? [`@${work.owner}'s copy has no address to open: ${judgeUnseen(work.number)}`]
     : work.answers
@@ -257,14 +276,46 @@ const verdictLine = (reader: TaskRecord, on: TaskRecord): string => {
   return given === undefined
     ? `@${reader.owner} gave no verdict on piece ${on.number}.`
     : `@${reader.owner}'s verdict on piece ${on.number}: ${given.verdict}` +
-        (given.note.trim() === "" ? "." : ` — ${given.note.trim()}`);
+        (given.note.trim() === "" ? "." : ` — ${given.note.trim()}`) +
+        (given.later === undefined ? "" : ` Kept for later: ${given.later.join("; ")}`);
+};
+
+/** How full the crew's fullest plan is, and the run's stop: what the run has left. */
+interface RunRoom {
+  readonly used: number | null;
+  readonly stop: number | null;
+}
+
+const roomLines = ({ used, stop }: RunRoom): ReadonlyArray<string> =>
+  used === null
+    ? []
+    : [
+        `The crew has used ${used}% of its logins' usage; ` +
+          (stop === null ? "the run has no usage stop." : `the run stops at ${stop}%.`),
+      ];
+
+/**
+ * A piece at its review again: what it has cost so far, and the one question that ends the rounds.
+ * A lead told only of the version at hand sends it back for each small thing it finds.
+ */
+const roundLines = (task: TaskRecord, room: RunRoom): ReadonlyArray<string> => {
+  const { took } = task;
+  if (took === undefined || took.rounds < 2) return [];
+  const all = took.building + took.again + took.waiting;
+  return [
+    `This is round ${took.rounds} on it: ${formatCrewDuration(all)} so far, ${formatCrewDuration(took.again)} of it on what reviews sent back.`,
+    ...roomLines(room),
+    "Is this version better than the code it goes into, and does it break nothing? Then accept it " +
+      "now and name what is still off in later. Send it back only for what makes that code worse, " +
+      "breaks something or leaves its Done when undone, and then for that alone.",
+  ];
 };
 
 /**
  * The lead's wake for a task in review, with what the readers said of it. A reader's own task
  * carries its verdict on the task it reviews: only the lead's verdict on that task lands it.
  */
-export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
+export const reviewCard = (state: CrewState, task: TaskRecord, room: RunRoom): SentCard => {
   const report = task.report?.summary ?? null;
   const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
   // The report goes with the verdict: a reader's piece may ask for more than the verdict (a play of
@@ -300,6 +351,7 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
       ...verdicts,
       "Its check passed on the tree that would land.",
       read,
+      ...roundLines(task, room),
       ...(elsewhere === undefined
         ? []
         : [
@@ -365,35 +417,57 @@ export const stoppedCard = (task: TaskRecord): SentCard => {
   };
 };
 
+/** What was left for later on a piece that is in. */
+export interface PieceLeftovers {
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly faults: ReadonlyArray<string>;
+}
+
+/**
+ * What could wait on the way, as its lead gets it: together, once, for one last piece (`last`); what
+ * that piece's own reviews leave goes to the person with the finish.
+ */
+const leftoverLines = (left: ReadonlyArray<PieceLeftovers>, last: boolean): ReadonlyArray<string> =>
+  left.length === 0
+    ? []
+    : [
+        "What was kept for later on the way:",
+        ...left.flatMap(({ number, title, faults }) => [
+          `Piece ${number} “${title}”:`,
+          ...faults.map((fault) => `- ${fault}`),
+        ]),
+        last
+          ? "Plan one last piece with crew_propose for what of it is worth doing and still holds in " +
+            "the result as it stands now: later pieces may have cured some. Where none is, plan none. " +
+            "Name what you leave out in your finish."
+          : "The run had its last piece for such things: name these in your finish, for the person to " +
+            "choose from.",
+      ];
+
 /**
  * The lead's wake once every piece of its run has landed and nothing waits: only its finish ends
  * the run, and with it the Mate's step after the crew.
  */
 export const finishCard = (
   landed: ReadonlyArray<string>,
-  usage: { readonly used: number | null; readonly stop: number | null },
+  room: RunRoom,
+  left: { readonly pieces: ReadonlyArray<PieceLeftovers>; readonly last: boolean },
 ): SentCard => {
   const title = "Everything planned has landed";
   const why =
     landed.length === 0
       ? "Every piece of the run is done."
       : `Landed: ${landed.map((name) => `“${name}”`).join(", ")}.`;
-  const room =
-    usage.used === null
-      ? []
-      : [
-          `The crew has used ${usage.used}% of its logins' usage; ` +
-            (usage.stop === null
-              ? "the run has no usage stop."
-              : `the run stops at ${usage.stop}%.`),
-        ];
   return {
     text: lines(title, [
       why,
+      ...leftoverLines(left.pieces, left.last),
       "Hold the result against every quality the brief names, one by one, by what the running " +
         "result shows (a reader's look, your reviews, its pages), never by the pieces' reports. A " +
         "quality the pieces only touched, or that nobody saw or measured, is not met.",
-      ...room,
+      ...roomLines(room),
       "While one falls short and the run has room, plan the next round for it with crew_propose. " +
         "Once every one is met, finish with crew_finish now: what you or a reader would still " +
         "improve beyond the brief goes into your finish as a list for the person to choose from, " +

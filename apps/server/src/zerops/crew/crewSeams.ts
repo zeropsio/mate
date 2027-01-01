@@ -130,6 +130,8 @@ export interface CrewReviewInput {
   readonly version: number;
   readonly verdict: "accept" | "reject";
   readonly note: string;
+  /** What is still off and can wait, one fault each: kept for the run's last piece (`leftoversOf`). */
+  readonly later?: ReadonlyArray<string>;
 }
 
 /** `crew_memory` operations (phase C, CONCEPT §3A). */
@@ -160,7 +162,12 @@ export class CrewToolHost extends Context.Service<
     /** A crewmate's changes against the integration HEAD; `handle` absent = the caller's own. */
     readonly diff: (
       member: CrewThreadMember,
-      input: { readonly handle?: string; readonly path?: string },
+      input: {
+        readonly handle?: string;
+        readonly path?: string;
+        /** Only what changed since the version of its piece the caller last gave a verdict on. */
+        readonly since_your_verdict?: boolean;
+      },
     ) => Effect.Effect<CrewToolText>;
     /** A page of a writer's own app: a reader's, of the writer its task reviews; the lead's, any. */
     readonly openApp: (

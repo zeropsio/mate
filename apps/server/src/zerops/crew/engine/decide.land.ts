@@ -17,6 +17,7 @@ import {
   landWaitsOnMate,
   builtReviewOf,
   linkedVerdictsOf,
+  judging,
   reviewsOf,
   reviewsUnderWay,
   waitsSilently,
@@ -406,24 +407,25 @@ export const reviewTask = (
   by: string | null,
   /** Whose the note is: sent back with it, the piece goes on with their words. */
   asker: string | null,
+  /** What is still off and can wait. */
+  later: ReadonlyArray<string> = [],
 ): TaskRecord => {
   if (verdict === "reject") mixAsker(b, task, asker);
   const { version } = task;
-  const review = {
-    verdict,
-    note,
-    by,
-    ...(version === undefined ? {} : { version: version.number }),
+  const given = { verdict, note, by };
+  const kept = {
+    review: { ...given, ...(version === undefined ? {} : { version: version.number }) },
+    judged: { ...given, ...judging(task, task.judged, later) },
   };
   b.cancel("unattended", task.id, "reviewed");
   return verdict === "accept"
-    ? stepOrRefuse(b, task, { type: "review-accepted" }, { review })
+    ? stepOrRefuse(b, task, { type: "review-accepted" }, kept)
     : stepOrRefuse(
         b,
         task,
         { type: "review-rejected" },
         {
-          review,
+          ...kept,
           wait: { on: "review", reason: note, paths: [] },
         },
       );
