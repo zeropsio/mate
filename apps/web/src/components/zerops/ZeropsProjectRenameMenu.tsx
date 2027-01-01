@@ -1,10 +1,17 @@
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
+import { appLazy } from "~/lib/appChunks";
 import { useOrgOffers } from "~/zerops/useHqOffers";
 
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
-import { ZeropsRenameProjectDialog } from "./ZeropsRenameProjectDialog";
+
+/** Its code comes the first time it is asked for: no first screen draws it. */
+const ZeropsRenameProjectDialog = appLazy(() =>
+  import("./ZeropsRenameProjectDialog").then((module) => ({
+    default: module.ZeropsRenameProjectDialog,
+  })),
+);
 
 /** The project's rename and form, shared by its row and its detail. */
 export function ZeropsProjectRenameMenu({
@@ -38,11 +45,13 @@ export function ZeropsProjectRenameMenu({
         label={`More for ${group.name}`}
       />
       {mayRename && renaming ? (
-        <ZeropsRenameProjectDialog
-          groupId={group.groupId}
-          key={`rename-group:${group.groupId}`}
-          onClose={() => setRenaming(false)}
-        />
+        <Suspense fallback={null}>
+          <ZeropsRenameProjectDialog
+            groupId={group.groupId}
+            key={`rename-group:${group.groupId}`}
+            onClose={() => setRenaming(false)}
+          />
+        </Suspense>
       ) : null}
     </>
   );
