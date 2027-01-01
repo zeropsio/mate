@@ -3298,7 +3298,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "the words of a change's card",
     owner: [`${RUNTIME}/work/changeCard.ts`],
-    answer: ["CardFacts"],
+    answer: ["CardFacts", "phaseTips"],
     derive: [],
     read: "`changeCard` from `@t3tools/client-runtime/zerops/work/changeCard`, on the `CardFacts` that `changeCardFacts` reads",
   },

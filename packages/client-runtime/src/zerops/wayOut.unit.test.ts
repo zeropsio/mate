@@ -626,15 +626,20 @@ it("ZV-WAY-OLD-JOB: An old offer cannot retry a replacement job, a commit the St
   ).toEqual({ service: "web", sha: displaced.sha, after: displaced.id });
 });
 
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | press.look === "primary" ? { ...press, look: "secondary" } : press → press
+const downWayOut = (input: Partial<Input>, fixer: boolean) =>
+  placeWayOut(failedDeployWayOut({ ...CODE, log: false, fixer, ...input }), {
+    down: true,
+    fixer,
+  }).presses.map(({ act, look }) => `${act} ${look}`);
+
 // witness: packages/client-runtime/src/zerops/flow/wayOut.ts | if (press.act === "ask-to-fix") return []; → if (press.act === "open-log") return [];
-it("ZV-WAY-OUT-DOWN: A place that is down asks the person's own Mate first and keeps the failed deploy's one Run again or its key's renewal beside it, quieter; without a Mate the failure's own press leads; breaks: a place down beside a failed deploy hides Run again, or shows two loud presses", () => {
-  const out = (input: Partial<Input>, fixer: boolean) =>
-    placeWayOut(failedDeployWayOut({ ...CODE, log: false, fixer, ...input }), {
-      down: true,
-      fixer,
-    }).presses.map(({ act, look }) => `${act} ${look}`);
-  expect(out({}, true)).toEqual(["ask-to-fix primary", "run-again quiet"]);
+it("ZV-WAY-OUT-DOWN-ONCE: A place that is down asks the person's own Mate first and once; breaks: a place down beside a failed deploy shows Ask to fix twice", () => {
+  expect(downWayOut({}, true)).toEqual(["ask-to-fix primary", "run-again quiet"]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | press.look === "primary" ? { ...press, look: "secondary" } : press → press
+it("ZV-WAY-OUT-DOWN: A place that is down keeps the failed deploy's one Run again or its key's renewal beside the ask to the person's own Mate, quieter; without a Mate the failure's own press leads; breaks: a place down beside a failed deploy hides Run again, or shows two loud presses", () => {
+  const out = downWayOut;
   expect(out({ keyGap: { mayRenew: true } }, true)).toEqual([
     "ask-to-fix primary",
     "renew-key secondary",

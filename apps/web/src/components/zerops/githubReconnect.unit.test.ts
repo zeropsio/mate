@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import { act, createElement, type ComponentProps } from "react";
-import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
@@ -222,15 +221,19 @@ it("MN-IMPORTNAME: Connect shows a name match only when the suggested source sha
 });
 
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | name === repo && role !== "setup") → name === repo && role === "project")
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | name === repo && role !== "setup") → name === repo && role !== undefined)
-it("MN-PICKUTILITY: Connect a Mate asked for opens on a utility's copy the code list leaves out, never on the setup repository; breaks: the card says a repository HQ holds is no longer available", () => {
+it("MN-PICKUTILITY: Connect a Mate asked for opens on a utility's copy the code list leaves out; breaks: the card says a repository HQ holds is no longer available", () => {
   const utility = { ...imported, role: "utility" as const, name: "mailpit", github: null };
-  const setup = { ...utility, role: "setup" as const, name: "setup" };
-  const read = { all: [utility, setup], shown: [], onGithub: [] };
+  const read = { all: [utility], shown: [], onGithub: [] };
   expect(pickerRepository(read, "mailpit")).toBe(utility);
   expect(pickerRepository(read, "shop")).toBe("gone");
-  expect(pickerRepository(read, "setup")).toBe("gone");
   expect(pickerRepository({ ...read, all: undefined }, "mailpit")).toBe("reading");
+});
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | name === repo && role !== "setup") → name === repo && role !== undefined)
+it("MN-PICKSETUP: Connect never opens on the setup repository; breaks: a person is offered GitHub for a repository HQ keeps to itself", () => {
+  const setup = { ...imported, role: "setup" as const, name: "setup", github: null };
+  const read = { all: [setup], shown: [], onGithub: [] };
+  expect(pickerRepository(read, "setup")).toBe("gone");
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | GithubRepositoryGone({ footerEnd }: → GithubRepositoryGone({ other: footerEnd }:
@@ -269,7 +272,7 @@ function tokenStep() {
   const host = document.createElement("div");
   const root = createRoot(host);
   const sent: Array<readonly [url: string, token: string]> = [];
-  flushSync(() =>
+  act(() =>
     root.render(
       pickerElement(imported, false, {
         actions: {
@@ -288,7 +291,7 @@ function tokenStep() {
     ),
   );
   const press = (words: string) =>
-    flushSync(() =>
+    act(() =>
       [...host.querySelectorAll("button")]
         .find((each) => each.textContent?.trim() === words)!
         .click(),
@@ -296,7 +299,9 @@ function tokenStep() {
   const type = (selector: string, value: string) => {
     const input = host.querySelector<HTMLInputElement>(selector)!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+    act(() => {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
   };
   const secret = "input[type=password], input[data-secret]";
   press("Use a token");
