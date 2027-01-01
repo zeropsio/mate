@@ -18,6 +18,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import {
   githubDisconnected,
+  onGithub,
   repoState,
   type RepoPress,
   type RepoStateApps,
@@ -140,7 +141,6 @@ function RepoRow({
     press,
     actions: {},
   });
-  const onGithub = state.destination?.href.startsWith("https://github.com/") === true;
   // Only a first connection, or a reconnection, is made here; any other fix on its own page.
   const fix =
     (state.fix === "connect" && offered.includes("connect")) || state.fix === "reconnect" ? (
@@ -158,7 +158,7 @@ function RepoRow({
     <PageRow
       end={<RowOpens />}
       fix={fix}
-      lead={<LogoTile>{onGithub ? <GitHubIcon /> : <GitBranchIcon />}</LogoTile>}
+      lead={<LogoTile>{onGithub(state) ? <GitHubIcon /> : <GitBranchIcon />}</LogoTile>}
       line={
         state.tone === "ok" ? undefined : githubDisconnected(state) ? (
           // Why, and what waits for it, on the repository's page.

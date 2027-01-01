@@ -277,12 +277,18 @@ export interface RepoState {
   readonly offers?: ReturnType<typeof connectionOffers>;
 }
 
+/** Whether the repository goes to GitHub, not to another host. */
+export const onGithub = (state: Pick<RepoState, "destination">) =>
+  state.destination?.href.startsWith("https://github.com/") === true;
+
 /**
- * Whether the link to the host stopped and waits for a reconnect or a new token. A token that
+ * Whether the link to GitHub stopped and waits for a reconnect or a new token. A token that
  * still works and only expires soon is quiet: a new one is offered, nothing is disconnected.
+ * Another host's stop is said by its own line.
  */
-export const githubDisconnected = (state: Pick<RepoState, "fix" | "tone">) =>
-  state.fix === "reconnect" || (state.fix === "replace-token" && state.tone !== "quiet");
+export const githubDisconnected = (state: Pick<RepoState, "destination" | "fix" | "tone">) =>
+  state.fix === "reconnect" ||
+  (state.fix === "replace-token" && state.tone !== "quiet" && onGithub(state));
 
 /** A press this tab sent for a repository that HQ's record does not show yet. */
 export type RepoPress = "connecting" | "disconnecting" | null;

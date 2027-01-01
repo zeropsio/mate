@@ -205,25 +205,34 @@ it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub 
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts | state.fix === "replace-token" && state.tone !== "quiet" → state.fix === "replace-token"
-it("MN-EXPIRESQUIET: A repository reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon; breaks: a connection that still pushes says it is disconnected", () => {
+// witness: packages/client-runtime/src/zerops/repoState.ts | state.tone !== "quiet" && onGithub(state) → state.tone !== "quiet"
+it("MN-EXPIRESQUIET: A repository on GitHub reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon, and never one on another host, which says what its host did; breaks: a connection that still pushes says it is disconnected, or a repository on GitLab says GitHub is", () => {
   const now = Date.parse("2026-12-30T12:00:00Z");
-  const says = (more: Partial<typeof token | { expiresAt: string; invalidSince: string }>) =>
-    githubDisconnected(
-      repoState(
-        {
-          name: "code",
-          main: { branch: "main", head: null, movedAt: null, movedBy: null },
-          remote: { ...token, ...more } as NonNullable<RepoListEntry["remote"]>,
-        },
-        { apps: null, orgName: undefined, now },
-      ),
+  const read = (more: object) =>
+    repoState(
+      {
+        name: "code",
+        main: { branch: "main", head: null, movedAt: null, movedBy: null },
+        remote: { ...token, url: remote.url, ...more } as NonNullable<RepoListEntry["remote"]>,
+      },
+      { apps: null, orgName: undefined, now },
     );
+  const says = (more: object) => githubDisconnected(read(more));
+  const gitlab = { url: token.url, invalidSince: "2026-12-29T00:00:00Z" };
   expect({
     works: says({}),
     expiresSoon: says({ expiresAt: "2027-01-05T00:00:00Z" }),
     expired: says({ expiresAt: "2026-12-29T00:00:00Z" }),
     refused: says({ invalidSince: "2026-12-29T00:00:00Z" }),
-  }).toEqual({ works: false, expiresSoon: false, expired: true, refused: true });
+    onGitLab: says(gitlab),
+  }).toEqual({
+    works: false,
+    expiresSoon: false,
+    expired: true,
+    refused: true,
+    onGitLab: false,
+  });
+  expect(read(gitlab).line).toContain("GitLab refused the token");
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | .filter((group) => group.length > 0) → .map((group) => group)
