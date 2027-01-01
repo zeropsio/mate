@@ -144,6 +144,7 @@ export const queueSteered = (
       kind: "person",
       text: item.body.text,
       attachments: [...item.body.attachments],
+      ...(item.body.own === undefined ? {} : { own: item.body.own }),
       sendId: as.sendId,
       // Where it came from goes with it: the Draft it was aimed at is the moved message's, not the turn's.
       from: item.body.from,

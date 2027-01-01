@@ -18,6 +18,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type {
+  ChatAttachment,
   ChatFileAttachment,
   ChatImageAttachment,
   EffectOutcome,
@@ -835,10 +836,21 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           switch (crewCommand._tag) {
             case "Send": {
               // Pictures and files reach the agent; an attachment of a kind unknown here does not.
-              const pictures = (crewCommand.attachments ?? []).filter(
-                (attachment): attachment is ChatImageAttachment | ChatFileAttachment =>
-                  attachment.type === "image" || attachment.type === "file",
-              );
+              const reaching = (attachments: ReadonlyArray<ChatAttachment>) =>
+                attachments.filter(
+                  (attachment): attachment is ChatImageAttachment | ChatFileAttachment =>
+                    attachment.type === "image" || attachment.type === "file",
+                );
+              const pictures = reaching(crewCommand.attachments ?? []);
+              const own =
+                crewCommand.own === undefined
+                  ? {}
+                  : {
+                      own: {
+                        text: crewCommand.own.text,
+                        attachments: reaching(crewCommand.own.attachments),
+                      },
+                    };
               // The run's Draft it is about, named in the Mate's application as HQ holds it now.
               const about =
                 crewCommand.about === undefined
@@ -857,6 +869,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                   _tag: "Send",
                   text: update === null ? crewCommand.text : `${crewCommand.text}\n\n${update}`,
                   ...(pictures.length === 0 ? {} : { attachments: pictures }),
+                  ...own,
                   ...(crewCommand.card === null ? {} : { card: crewCommand.card }),
                   ...(about === undefined ? {} : { about }),
                 },
@@ -869,7 +882,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 ? send
                 : {
                     ...send,
-                    command: { _tag: "Steer", runId: crewCommand.steer, text: crewCommand.text },
+                    command: {
+                      _tag: "Steer",
+                      runId: crewCommand.steer,
+                      text: crewCommand.text,
+                      ...own,
+                    },
                   };
             }
             case "Stop":

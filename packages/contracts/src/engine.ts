@@ -898,6 +898,13 @@ const itemBodyFields = {
     text: Schema.String,
     /** Pictures by reference (their asset occurrence) and files by id, never bytes. */
     attachments: Schema.Array(PersonAttachment),
+    /**
+     * In a crewmate's conversation: what its author wrote of `text`, where their crew sent other
+     * words along. The crew keeps those itself, so this alone is the author's to have back.
+     */
+    own: Schema.optionalKey(
+      Schema.Struct({ text: Schema.String, attachments: Schema.Array(PersonAttachment) }),
+    ),
     sendId: CommandId,
     /** Who or what the message came from, and what came with it (`ItemFrom`). */
     from: ItemFrom,

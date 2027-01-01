@@ -940,6 +940,20 @@ it("CD-RODEALONG: A person's older words that went with a newer message wait for
   ]).toEqual(Array.from({ length: 4 }, () => ["Make it red", "Go on"]));
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | principal.kind !== "person" ? {} : { own } → principal.kind !== "person" ? {} : {}
+it("CD-OWNWORDS: A person's message that takes older words along names what they wrote of it, and the agent still gets the whole; one that goes alone names nothing; breaks: the chat gives its author back words the crew keeps and says again itself", () => {
+  const w = redRefused();
+  const alone = sends(w, "lead").at(-1);
+  toLead(w, "And blue border.");
+  const both = sends(w, "lead").at(-1);
+  expect(both?.text).toContain("Make it red.");
+  expect(both?.text).toContain("And blue border.");
+  expect([alone?.own, both?.own]).toEqual([
+    undefined,
+    { text: "And blue border.", attachments: [] },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ? crewFor(record.principal) → ? record.principal
 it("CD-CREWSTOP: When a person stops or pauses the crew, the crew stops each turn on their behalf so chat leaves unread words with the crew", () => {
   for (const action of ["stop", "pause"] as const) {

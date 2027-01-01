@@ -867,6 +867,24 @@ it("ED-REQUEUE: The agent moves a person's message sent into its turn behind the
   ).toMatchObject({ _tag: "Reject" });
 });
 
+// witness: apps/server/src/engine/domain/decide.queue.ts | ...(item.body.own === undefined ? {} : { own: item.body.own }), →
+it("ED-OWNWORDS: A message its crew sent older words with keeps what its author wrote beside the whole, sent, steered or moved behind the turn; breaks: its author gets the crew's words back as their own", () => {
+  const own = { text: "and blue", attachments: [] };
+  const whole = "make it red\n\nand blue";
+  const started = play([{ ...send(whole), own }] as never);
+  expect(started.state.runs[r(1)]?.personBody).toMatchObject({ text: whole, own });
+
+  const into = `${r(1)}/i/2`;
+  const steered = [...runningWithSteer, { _tag: "Steer", runId: r(1), text: whole, own } as const];
+  expect(play(steered as never).state.items[into]?.body).toMatchObject({ text: whole, own });
+
+  const moved = play([
+    ...steered,
+    { command: { _tag: "Requeue", itemId: into }, by: { kind: "engine" } },
+  ] as never);
+  expect(moved.state.runs[r(2)]?.personBody).toMatchObject({ text: whole, own });
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (item.body.delivery.state !== "steered" || item.body.delivery.takenAt !== undefined) → if (item.body.delivery.state !== "steered")
 it("ED-STEER-TAKEN: A message steered into the running turn is marked taken when the agent's model took it, once, and a later telling leaves it; breaks: the person reads that the Mate read their message before it did, or the time moves", () => {
   const steer = { _tag: "Steer", runId: r(1), text: "use pnpm" } as const;

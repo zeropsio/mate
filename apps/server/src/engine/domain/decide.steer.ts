@@ -13,7 +13,13 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { returnedWords, type ConversationState, type RunRecord, type OpenItem } from "./state.ts";
+import {
+  returnedWords,
+  type ConversationState,
+  type OpenItem,
+  type PersonBody,
+  type RunRecord,
+} from "./state.ts";
 import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { isSteeredItem, queueSteered, waitsInTurn } from "./decide.queue.ts";
@@ -65,7 +71,16 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
         }
       : typedAbout(command.about);
   const words = calledWith(toldWith(command.text, command.context), from);
-  steerInto(b, run, session.id, command.text, attachments, steerWords(b, run, words), from);
+  steerInto(
+    b,
+    run,
+    session.id,
+    command.text,
+    attachments,
+    steerWords(b, run, words),
+    from,
+    command.own,
+  );
 };
 
 // The agent needs the item id to move the message behind this turn with queue_after_this.
@@ -111,6 +126,7 @@ export const steerInto = (
   attachments: ReadonlyArray<PersonAttachment>,
   told: string | ((item: ItemId) => string) = text,
   from: ItemFrom = TYPED,
+  own?: PersonBody["own"],
 ): EffectId => {
   const item = deriveItemId(run.id, run.nextItemOrdinal);
   const words = typeof told === "string" ? told : told(item);
@@ -124,6 +140,7 @@ export const steerInto = (
       kind: "person",
       text,
       attachments: [...attachments],
+      ...(own === undefined ? {} : { own }),
       sendId: b.envelope.commandId,
       from,
       delivery: { state: "steered", at: b.now },

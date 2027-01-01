@@ -309,6 +309,8 @@ export type Command =
        * the id they were uploaded under.
        */
       readonly attachments?: ReadonlyArray<ChatImageAttachment | ChatFileAttachment>;
+      /** What of `text` its author wrote, where a crew sent other words along: its item keeps it. */
+      readonly own?: Extract<ItemBody, { readonly kind: "person" }>["own"];
       /** A maintenance command (`/compact`, `/logout`): never continued after a restart. */
       readonly maintenance?: boolean;
       /**
@@ -430,6 +432,8 @@ export type Command =
       readonly context?: ReadonlyArray<string>;
       /** As `Send`'s: only where the session's steer takes them (`steerAttachments`). */
       readonly attachments?: ReadonlyArray<ChatImageAttachment | ChatFileAttachment>;
+      /** As `Send`'s: what of `text` its author wrote. */
+      readonly own?: Extract<ItemBody, { readonly kind: "person" }>["own"];
       /** As `Send`'s: the run it steers into works on it until it ends. */
       readonly about?: MessageAbout;
       /** A page wrote it for the person: its item keeps it, as a send's does. */

@@ -341,6 +341,11 @@ export type DeliverCommand =
       /** Pictures, by reference: a person's, the Mate's or a report's, kept before the crew is told. */
       readonly attachments?: ReadonlyArray<ChatAttachment>;
       /**
+       * A person's message that took words the crew keeps along: what they wrote, alone. An engine
+       * that gives a message back gives its author this; the crew says the rest again itself.
+       */
+      readonly own?: { readonly text: string; readonly attachments: ReadonlyArray<ChatAttachment> };
+      /**
        * The crewmate's running run this joins (V1 steers a message into a running turn). A run
        * that no longer takes it refuses it, and the crew sends it again (`steerRefused`).
        */

@@ -100,7 +100,16 @@ export const send = (
   if (target !== undefined) {
     const { run, sessionId } = target;
     const words = run.awaitsMessage ? told : steerWords(b, run, told);
-    return steerInto(b, run, sessionId, command.text, attachments, words, steeredFrom(from));
+    return steerInto(
+      b,
+      run,
+      sessionId,
+      command.text,
+      attachments,
+      words,
+      steeredFrom(from),
+      command.own,
+    );
   }
   const ordinal = b.state.nextRunOrdinal;
   const item = deriveItemId(deriveRunId(b.state.conversationId, ordinal), 1);
@@ -140,6 +149,7 @@ export const send = (
             kind: "person",
             text: command.text,
             attachments: [...attachments],
+            ...(command.own === undefined ? {} : { own: command.own }),
             sendId: b.envelope.commandId,
             from,
             delivery: { state: "queued", at: null },

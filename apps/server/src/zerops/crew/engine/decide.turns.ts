@@ -539,6 +539,7 @@ export const sendTurn = (
       card: sent.card,
       principal,
       ...(told.attachments.length === 0 ? {} : { attachments: told.attachments }),
+      ...(along.length === 0 || sent.card !== null || principal.kind !== "person" ? {} : { own }),
       ...(steer === undefined ? {} : { steer }),
     },
     {
