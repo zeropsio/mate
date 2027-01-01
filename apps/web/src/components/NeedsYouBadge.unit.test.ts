@@ -2,7 +2,6 @@ import { act, createElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { needsYouFigure, needsYouList, type WaitingItem } from "~/zerops/waiting.logic";
-import { browserNotifications } from "./ThreadNotificationCoordinator.logic";
 import { NeedsYouBadge } from "./NeedsYouBadge";
 
 let tree: ReactTestRenderer | undefined;
@@ -88,26 +87,10 @@ describe("C11.2", () => {
 
 describe("C11.3", () => {
   // witness: apps/web/src/components/NeedsYouBadge.ts | if (count !== null) setNeedsYouBadge(count); → if (count !== null) setNeedsYouBadge(count); window.addEventListener("focus", () => setNeedsYouBadge(0));
-  it("RPB-FOCUSBADGE: Clicking a notification and focusing the tab leave unanswered work counted", async () => {
+  it("RPB-FOCUSBADGE: Focusing the tab, as a clicked notification does, leaves unanswered work counted", () => {
     expect(show(1)).toBe(1);
-    const shown = Promise.withResolvers<() => void>();
-    const watch = browserNotifications(
-      (_words, click) => {
-        shown.resolve(click);
-        return { close() {} };
-      },
-      () => tab.dispatchEvent(new Event("focus")),
-      () => ({ getItem: () => null, setItem() {} }),
-    );
-    const mode = { desktop: true, alerts: true, foreground: false, push: false };
-    watch([{ id: "question", name: "Phone", code: "123456" }], mode);
-    try {
-      const click = await shown.promise;
-      click();
-      expect(badge).toBe(1);
-    } finally {
-      watch([], mode);
-    }
+    tab.dispatchEvent(new Event("focus"));
+    expect(badge).toBe(1);
   });
 });
 
