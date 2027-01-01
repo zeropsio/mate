@@ -214,6 +214,7 @@ export function mirrorAskState(input: {
       if (outcome.kind === "copying" || outcome.kind === "stopped")
         return {
           kind: "othersToAnswer",
+          endsItself: outcome.kind === "copying",
           words:
             (outcome.kind === "stopped" ? outcome.line : null) ??
             repoState(entry, { apps: null, orgName: undefined, now }).line,

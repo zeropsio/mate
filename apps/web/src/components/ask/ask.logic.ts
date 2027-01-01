@@ -30,7 +30,12 @@ export type AskState =
   | { readonly kind: "done"; readonly words: string | null; readonly told: string | null }
   | { readonly kind: "notNow"; readonly words: string }
   | { readonly kind: "failed"; readonly words: string }
-  | { readonly kind: "othersToAnswer"; readonly words: string }
+  | {
+      readonly kind: "othersToAnswer";
+      readonly words: string;
+      /** It ends by itself, so there is nothing left to put off. */
+      readonly endsItself?: boolean;
+    }
   | { readonly kind: "replaced"; readonly words: string };
 
 export type AskStateKind = AskState["kind"];

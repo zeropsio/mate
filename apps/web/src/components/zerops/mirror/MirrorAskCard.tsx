@@ -57,7 +57,7 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
     ) : state.kind === "othersToAnswer" ? (
       <>
         {props.remoteUrl === null ? null : settings}
-        {readerPresses ? null : (
+        {readerPresses || state.endsItself === true ? null : (
           <Button onClick={props.onNotNow} size="md" variant="ghost">
             {NOT_NOW}
           </Button>

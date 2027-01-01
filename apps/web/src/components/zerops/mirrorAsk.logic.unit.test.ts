@@ -48,10 +48,11 @@ it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why
 });
 
 // witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | if (input.state === "open") { → if (input.state === "closed") {
-it("MN-MIRROR-OPEN: While GitHub refuses main or the copy runs, the card explains the wait and keeps Not now", () => {
-  for (const [pauseReason, words] of [
-    ["main_refused", "branch rules"],
-    [null, "Pushing main"],
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | endsItself: outcome.kind === "copying", → endsItself: false,
+it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and keeps Not now, and while main is pushed it only explains; breaks: a person puts off a push that is already under way", () => {
+  for (const [pauseReason, words, notNow] of [
+    ["main_refused", "branch rules", true],
+    [null, "Pushing main", false],
   ] as const) {
     const url = "https://github.com/example/shop";
     const repos = [
@@ -92,7 +93,7 @@ it("MN-MIRROR-OPEN: While GitHub refuses main or the copy runs, the card explain
       );
     const owner = draw(false);
     expect(owner).toContain(words);
-    expect(owner).toContain("Not now");
+    expect(owner.includes("Not now")).toBe(notNow);
     expect(owner).not.toContain("On GitHub at");
     expect(draw(true)).not.toContain("Not now");
   }
