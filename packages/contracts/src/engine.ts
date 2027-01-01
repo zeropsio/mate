@@ -41,7 +41,7 @@ import {
 } from "./orchestration.ts";
 import { ThreadTokenUsageSnapshot, ToolPresentation } from "./providerRuntime.ts";
 import { callFields } from "./engineCall.ts";
-import { CrewRunId, CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
+import { CrewRunId, CrewSeam, CrewTakeRefused, CrewTaskId } from "./zeropsCrew.ts";
 import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource, TakeNumber } from "./mateTask.ts";
 import { MateMessageFrom, MateMessageItem } from "./mateMessage.ts";
 import { MessageAbout } from "./messageAbout.ts";
@@ -812,6 +812,8 @@ export const ItemFrom = forwardCompatibleUnion({
        * above the conversation's first run. Absent: the ask had no text, or its Mate predates it.
        */
       ask: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX))),
+      /** The Take named a crew that did not take it, so this Mate does it alone: its card says why. */
+      crewRefused: Schema.optionalKey(CrewTakeRefused),
     }),
     /**
      * Something said about a task its Mate took (`MateTaskMessage`: a comment on its issue, a

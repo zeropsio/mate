@@ -76,8 +76,11 @@ export function BoardAskCardContainer({
   environmentId,
   threadRef,
   head,
+  notTaken,
   crewCard,
 }: {
+  /** Why the crew its Take named did not take it (`CrewNotTakenLine`). */
+  readonly notTaken?: ReactNode;
   /** A crew's card stands for the task it put here (`crewCard` of its row): it draws nothing. */
   readonly crewCard: boolean;
   readonly requestId: string;
@@ -111,6 +114,7 @@ export function BoardAskCardContainer({
       crewCard={crewCard}
       environmentId={environmentId}
       head={head}
+      notTaken={notTaken}
       threadRef={threadRef}
     />
   );
@@ -135,8 +139,10 @@ function BoardAsk({
   environmentId,
   threadRef,
   head,
+  notTaken,
   crewCard,
 }: {
+  readonly notTaken: ReactNode;
   readonly crewCard: boolean;
   readonly ask: BoardAskPayload;
   readonly environmentId: EnvironmentId;
@@ -224,6 +230,7 @@ function BoardAsk({
       life={life}
       mark={mark}
       menu={presses?.menu}
+      notTaken={headed ? notTaken : undefined}
       onBoard={opens}
       onBrief={setBrief}
       onNotNow={() => void decline()}

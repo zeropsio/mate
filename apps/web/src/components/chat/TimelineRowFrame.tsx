@@ -464,6 +464,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
           follows as its authors'. Its brief draws no row. */}
       {row.kind === "task-ask" && row.crewCard !== true ? (
         <TaskCardTimelineRow
+          crewRefused={row.crewRefused}
           images={row.images}
           source={row.source}
           taskId={row.taskId}

@@ -8,6 +8,7 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
+  type CrewTakeRefused,
   type TaskHeldByCrew,
 } from "@t3tools/contracts";
 import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
@@ -631,25 +632,30 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* Effect.uninterruptible(crewTake(main.conversationId, person))) → if (false)
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | ...(crewRefused === undefined ? {} : { crewRefused }), → ...{},
 it.effect(
-  "RH-TAKE-CREW: A taken task whose Take names a crew goes to that crew as the owner, from the main conversation, and starts no turn there; one the crew refused is the main conversation's own; breaks: a Board Take onto a crew also runs the task in the main conversation, or a refused crew leaves the taken task with nobody on it",
+  "RH-TAKE-CREW: A taken task whose Take names a crew goes to that crew as the owner, from the main conversation, and starts no turn there; one the crew refused is the main conversation's own, its brief keeping why; breaks: a Board Take onto a crew also runs the task in the main conversation, or a refused crew leaves the taken task with nobody on it or the person with no word of why the Mate does it alone",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
       const asked: Array<{ main: string; startedBy: string }> = [];
-      const crewTake = (answer: boolean) => (main: string, startedBy: ZeropsUserId) =>
-        Effect.sync(() => {
-          asked.push({ main, startedBy });
-          return answer;
-        });
-      yield* receive(task, noCrews, crewTake(true));
+      const refused: CrewTakeRefused = { crewId: "crew2", crew: "Color", reason: "off-main" };
+      const crewTake =
+        (answer: CrewTakeRefused | null) => (main: string, startedBy: ZeropsUserId) =>
+          Effect.sync(() => {
+            asked.push({ main, startedBy });
+            return answer;
+          });
+      yield* receive(task, noCrews, crewTake(null));
       yield* world.settle;
       const whileCrew = yield* world.runs;
-      yield* receive(task, noCrews, crewTake(false));
+      yield* receive(task, noCrews, crewTake(refused));
       yield* world.settle;
-      expect([whileCrew, asked, (yield* world.runs).length]).toEqual([
+      const run = runId(mate, 1);
+      const told = (yield* world.items(run)).map(({ body }) => body.from);
+      expect([told, whileCrew, asked, (yield* world.runs).length]).toEqual([
+        [expect.objectContaining({ crewRefused: refused })],
         [],
         [
           { main: mate, startedBy: "ana" },
@@ -735,7 +741,7 @@ it.effect(
         () =>
           Effect.sync(() => {
             crewAsked += 1;
-            return false;
+            return { reason: "no-crew" as const };
           }),
         true,
       );

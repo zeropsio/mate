@@ -24,8 +24,11 @@ export const startGivenIn = (presses: ReadonlyArray<CrewCommand>): CrewRunFrom |
 };
 
 /** What the Mate hears of one: what only the person's screen says, and what the Mate does with it. */
-const refusedStartLine = (crew: string | null, why: string): string =>
-  `The start of ${crew === null ? "a crew" : `the crew "${crew}"`} given here was refused, which only the person's screen says: ${why} Tell them so, clear what you can yourself, then draw its card again with crew_card.`;
+const refusedStartLine = (crew: string | null, why: string, taken: boolean): string =>
+  // A Take's task is the Mate's own from there, and its card tells the person.
+  taken
+    ? `The task given to ${crew === null ? "a crew" : `the crew "${crew}"`} here was not taken by it, which the task's card says: ${why} Do the task yourself.`
+    : `The start of ${crew === null ? "a crew" : `the crew "${crew}"`} given here was refused, which only the person's screen says: ${why} Tell them so, clear what you can yourself, then draw its card again with crew_card.`;
 
 export interface RefusedStarts {
   /** A start from `from` ended: refused, or taken (`null`), which ends an earlier refusal of its crew. */
@@ -41,12 +44,12 @@ export interface RefusedStarts {
 export const makeRefusedStarts = (): RefusedStarts => {
   const unheard = new Map<string, Map<string | null, string>>();
   return {
-    ended: ({ conversationId }, crew, refused) => {
+    ended: ({ conversationId, task }, crew, refused) => {
       const here = unheard.get(conversationId) ?? new Map<string | null, string>();
       if (refused === null) here.delete(crew);
       else {
         const why = crewRefusalSentence(refused.reason, refused.detail);
-        here.set(crew, refusedStartLine(crew, why));
+        here.set(crew, refusedStartLine(crew, why, task !== undefined));
       }
       unheard.set(conversationId, here);
     },

@@ -6,6 +6,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type ConversationId,
+  type CrewRefusalAbout,
   type CrewRefusalReason,
   type EffectId,
   effectId as deriveEffectId,
@@ -70,13 +71,16 @@ export const busyWords = (handle: string): string =>
 export class Rejected {
   readonly reason: CrewRefusalReason;
   readonly detail: string | null;
-  constructor(reason: CrewRefusalReason, detail: string | null = null) {
+  readonly about: CrewRefusalAbout | undefined;
+  constructor(reason: CrewRefusalReason, detail: string | null = null, about?: CrewRefusalAbout) {
     this.reason = reason;
     this.detail = detail;
+    this.about = about;
   }
 }
 
-export const wrongState = (detail: string): Rejected => new Rejected("wrong-state", detail);
+export const wrongState = (detail: string, what?: CrewRefusalAbout["what"]): Rejected =>
+  new Rejected("wrong-state", detail, what === undefined ? undefined : { what });
 
 type OrdinaryEvent =
   | Exclude<

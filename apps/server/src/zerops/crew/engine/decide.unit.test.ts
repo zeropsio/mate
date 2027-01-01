@@ -2025,6 +2025,32 @@ it("CD-STILLBETWEEN: A run between two turns, one ended and the next sent but no
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewVersions.ts | : old.kind !== member.kind → : old.kind === member.kind
+it("CD-SAVEWHAT: A save refused because a crewmate needs a fresh conversation names that crewmate and the one thing that changed, its login, its role or its service, and a start refused while the crew works says so; breaks: a person is told three things that may have changed and none that did", () => {
+  const why = (now: CrewMemberSpec) => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend")));
+    const saved = w.press({ _tag: "briefSave", apply: "nextTurn" }, OTHER, home(lead(), now));
+    return saved._tag === "Reject" ? saved.rejection.about : saved._tag;
+  };
+  const crewmate = writer("backend").displayName;
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  const again = w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  expect({
+    login: why(writer("backend", { login: "codex" })),
+    kind: why(reader("backend")),
+    service: why(writer("backend", { host: "otherdev" })),
+    again: again._tag === "Reject" ? again.rejection.about : again._tag,
+  }).toEqual({
+    login: { what: "login", crewmate },
+    kind: { what: "kind", crewmate },
+    service: { what: "service", crewmate },
+    again: { what: "at-work" },
+  });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES); → if (b.state.order.length === 0) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
 it("CD-LEADALONE: A crew with nobody but its lead starts no run, from its Start or from the card that sets it up, and its setup is refused saying the lead needs a crewmate to do the work; breaks: a lead-only crew starts a run its lead can never hand a piece to", () => {
   const w = new CrewWorld();

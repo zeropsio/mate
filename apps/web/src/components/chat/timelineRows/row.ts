@@ -14,6 +14,7 @@ import type {
   MateTaskMessage,
   MateMessageItem,
   CrewSeam,
+  CrewTakeRefused,
   CallResultPage,
 } from "@t3tools/contracts";
 import type { Says } from "@t3tools/shared/says";
@@ -248,7 +249,11 @@ export type AskRow =
        * The task it put, taken into this conversation's Mate (`taskAskHeads`): its card is that
        * task's head here, and no chapter heading is drawn for it.
        */
-      task?: { readonly taskId: string; readonly source: MateTaskSource };
+      task?: {
+        readonly taskId: string;
+        readonly source: MateTaskSource;
+        readonly crewRefused?: CrewTakeRefused;
+      };
       /** The task it put, wherever it was taken. */
       putTaskId?: string;
       /** A crew's card stands for the task it put here (`crewCardTasks`): it draws nothing. */
@@ -545,6 +550,8 @@ export type MessagesTimelineRowBody =
       taskId: string | null;
       /** The pictures its brief's message carries, in order: a brief's pictures, by their labels. */
       images: ReadonlyArray<ChatImageAttachment>;
+      /** Why the crew its Take named did not take it, so this Mate does it. */
+      crewRefused?: CrewTakeRefused;
       /** A crew's card stands for the task here (`crewCardTasks`): this heading draws nothing. */
       crewCard?: true;
     }

@@ -6,6 +6,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
 import { MirrorAskCardContainer } from "../zerops/mirror/MirrorAskCardContainer";
+import { CrewNotTakenLine } from "../zerops/crew/CrewNotTakenLine";
 import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
 import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer";
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
@@ -118,6 +119,15 @@ function AskOfRow({ row }: { row: AskRow }) {
           crewCard={row.crewCard === true}
           environmentId={ctx.activeThreadEnvironmentId}
           head={head}
+          notTaken={
+            row.task?.crewRefused === undefined || threadRef === null ? undefined : (
+              <CrewNotTakenLine
+                mateName={ctx.speaker.name}
+                refused={row.task.crewRefused}
+                threadRef={threadRef}
+              />
+            )
+          }
           requestId={row.requestId}
           threadRef={threadRef}
         />

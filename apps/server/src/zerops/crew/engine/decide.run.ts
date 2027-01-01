@@ -48,6 +48,7 @@ import {
   placeRefusalWords,
   shipRefusalWords,
   startHeldWords,
+  startRefusalAbout,
   startRefusalWords,
   type OpenDraft,
   type PlaceDraftAnswer,
@@ -1009,14 +1010,16 @@ export const startRun = (
 ): void => {
   const { ask, from, whileSettingUp } = source;
   const { definition } = requireApplied(b);
-  if (b.state.starting !== null) throw wrongState("the crew is getting its Draft's code");
+  if (b.state.starting !== null)
+    throw wrongState("the crew is getting its Draft's code", "at-work");
   if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
   const active = runOn(b.state);
-  if (active !== undefined) throw wrongState(`the run is ${active.state}`);
+  if (active !== undefined) throw wrongState(`the run is ${active.state}`, "at-work");
   if (whileSettingUp !== true && !lanesReady(b.state))
-    throw wrongState("the crewmates' copies are still being made");
+    throw wrongState("the crewmates' copies are still being made", "copies");
   const decided = decideDraft("start", { draft: source.draft, changes: changesRead(b) });
-  if (isStartRefusal(decided)) throw wrongState(startRefusalWords(decided));
+  if (isStartRefusal(decided))
+    throw wrongState(startRefusalWords(decided), startRefusalAbout(decided));
   const lands = decided.kind === "no-draft" ? landsOf(b) : [];
   clearDraftRows(b);
   const title = plannedTitle(plannedFor(b.state, { ...source, ask, from }));

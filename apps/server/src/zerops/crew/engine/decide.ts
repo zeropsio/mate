@@ -50,7 +50,11 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
     tellTaskProgress(b, state, crewNeedsYou);
   } catch (error) {
     if (error instanceof Rejected) {
-      return { _tag: "Reject", rejection: { reason: error.reason, detail: error.detail } };
+      const { reason, detail, about } = error;
+      return {
+        _tag: "Reject",
+        rejection: { reason, detail, ...(about === undefined ? {} : { about }) },
+      };
     }
     throw error;
   }

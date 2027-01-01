@@ -63,6 +63,7 @@ export function BoardAskCardView({
   press,
   menu,
   headed = false,
+  notTaken,
   onBoard = null,
   onTitle,
   onBrief,
@@ -99,6 +100,8 @@ export function BoardAskCardView({
    * card says where the work stands, its line names only who put it.
    */
   readonly headed?: boolean | undefined;
+  /** Headed here, why the crew its Take named did not take it (`CrewNotTakenLine`), under its line. */
+  readonly notTaken?: ReactNode;
   /** Where it stands on its application's Board, once there: ··· offers its place there. */
   readonly onBoard?: { readonly groupId: string; readonly taskId: string } | null | undefined;
   readonly onTitle: (title: string) => void;
@@ -248,7 +251,12 @@ export function BoardAskCardView({
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <ConversationCard
         end={end}
-        lines={line}
+        lines={
+          <>
+            {line}
+            {notTaken}
+          </>
+        }
         mark={headed ? <SquareKanbanIcon aria-hidden="true" /> : mark}
         marks={marks}
         onGround={onOpenTask}

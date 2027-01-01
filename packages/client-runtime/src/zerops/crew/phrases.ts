@@ -24,7 +24,9 @@ import type {
   CrewLaneSummary,
   CrewLogin,
   CrewProgress,
+  CrewRefusalAbout,
   CrewRefusalReason,
+  CrewTakeRefused,
   CrewRun,
   CrewRunOptions,
   CrewSnapshot,
@@ -1671,6 +1673,55 @@ export function crewRefusalSentence(reason: CrewRefusalReason, detail: string | 
   if (reason === "copy-refused") return said;
   if (reason === "invalid-definition") return `${REFUSALS[reason]}: ${sentence(said)}`;
   return sentence(said);
+}
+
+/** What one crewmate's saved setup changed, or what its start was not ready in. */
+const NOT_TAKEN_ABOUT: Readonly<
+  Record<CrewRefusalAbout["what"], ((crewmate: string) => string) | null>
+> = {
+  login: (crewmate) => `${crewPossessive(crewmate)} login changed since the crew was set up`,
+  kind: (crewmate) => `${crewPossessive(crewmate)} role changed since the crew was set up`,
+  service: (crewmate) => `${crewPossessive(crewmate)} service changed since the crew was set up`,
+  "at-work": () => "it was already on other work",
+  copies: () => "its builders' copies of the code weren't ready",
+  "draft-closed": () => "the Draft it was given is no longer open",
+  "draft-repositories": () => "the Draft it was given spans several repositories",
+  "drafts-unread": () => "its open Drafts couldn't be read",
+  unknown: null,
+};
+
+const NOT_TAKEN: Readonly<Record<CrewTakeRefused["reason"], string>> = {
+  unavailable: "crews are off in this Mate",
+  "no-crew": "it is no longer set up",
+  "invalid-definition": "its setup has a mistake",
+  "copy-refused": "a builder couldn't get a copy of the code",
+  "handle-taken": "two of its crewmates share a name",
+  "no-free-disk": "its service has no free disk for another copy of the code",
+  "database-undeclared": "its setup doesn't say whether a builder may share the service's database",
+  "no-mention": "it has no lead to split the work",
+  "unknown-crewmate": "a crewmate it needs is gone",
+  "unknown-task": "the piece it was given is gone",
+  "wrong-state": "it couldn't start",
+  "off-main": "a dev service it builds on isn't on main",
+  "not-allowed": "a login it runs on isn't shared with who gave it this task",
+  "unlanded-commits": "earlier work of its builders isn't in your Mate's code yet",
+  "login-needs-fresh": "a crewmate's setup changed since the crew was set up",
+  io: "its setup couldn't be read or saved",
+  unknown: "it couldn't start",
+};
+
+/**
+ * A task's card where the crew its Take named did not take it: which crew, the one thing that
+ * stopped it, and who does it instead.
+ */
+export function crewNotTakenLine(
+  { crew, reason, about }: CrewTakeRefused,
+  mateName: string,
+): string {
+  const why =
+    NOT_TAKEN_ABOUT[about?.what ?? "unknown"]?.(about?.crewmate ?? "A crewmate") ??
+    NOT_TAKEN[reason];
+  return `${crew ?? "The crew"} didn't take this: ${crewNamingTheMate(why, mateName)}. ${mateName} does it alone.`;
 }
 
 /* ------------------------------------------------------------ drafts for the Mate */

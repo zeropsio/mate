@@ -16,7 +16,8 @@ import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { messageReceipt, unrecoveredFailures } from "./conversation.logic";
-import { personRowsOf } from "./timelineRows/personRows.logic";
+import { turnAsks } from "./timelineRows/asks.logic";
+import { personRowsOf, taskBriefsOf } from "./timelineRows/personRows.logic";
 import { placedRows } from "./timelineRows/placed.logic";
 import {
   dismissThreadError,
@@ -298,6 +299,44 @@ it("CS-LINE-RECEIPT: Only the engine's word that a run of its own began with a m
   expect(messageReceipt(message({ inTurn: true }), head, 0)).toBe("sent");
 });
 
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | ...(crewRefused === undefined ? {} : { crewRefused }), → ...{},
+it("CS-TASK-NOTTAKEN: A task whose named crew did not take it says why on the card that heads it, its own or its proposal's; breaks: a task proposed here and given to a crew is done by the Mate alone with no word of it", () => {
+  const crewRefused = { crewId: "crew2", crew: "Color", reason: "off-main" } as const;
+  const source = { kind: "board", putBy: "ana", title: "Fix the footer" } as const;
+  const entry = {
+    kind: "message",
+    id: "m",
+    createdAt: "2026-12-19T00:00:01.000Z",
+    message: { id: "m", role: "user", text: "Brief", task: source, taskId: "t1", crewRefused },
+  } as never;
+  const at = (boardAsks: ReadonlyArray<object>) => {
+    const input = { timelineEntries: [entry], boardAsks } as never;
+    const briefs = taskBriefsOf([entry], input);
+    const own = personRowsOf(
+      input,
+      [entry],
+      { stretchByIndex: new Map(), turns: [] } as never,
+      briefs,
+      { resumesToldByPause: new Set() } as never,
+    )(entry, 0, false);
+    return [
+      own,
+      ...turnAsks({ turnId: "turn", stretches: [] } as never, [], false, input, briefs),
+    ].map((row) =>
+      row?.kind === "task-ask"
+        ? row.crewRefused
+        : row?.kind === "board-request"
+          ? row.task?.crewRefused
+          : row,
+    );
+  };
+  const proposed = { requestId: "ask", taskId: "t1", turnId: "turn", createdAt: "2026-12-19" };
+  expect({ own: at([]), proposed: at([proposed]) }).toEqual({
+    own: [crewRefused],
+    proposed: [null, crewRefused],
+  });
+});
+
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | : entry.message.waitsFor !== undefined → : entry.message.waitsFor === undefined
 it("CS-LINE-WAITS: A waiting message is held by the limit only where its engine says the limit holds it: one in an archive or behind other messages says that, though the conversation is limited; one whose session opens has its line too; an older engine's queued message keeps the conversation's limit; breaks: a message in an archive promises to go when the limit resets", () => {
   const receipt = (more: object) => {
@@ -311,7 +350,12 @@ it("CS-LINE-WAITS: A waiting message is held by the limit only where its engine 
       { timelineEntries: [entry], limit: { kind: "limited", resetsAt: null } as never },
       [entry],
       { stretchByIndex: new Map(), turns: [] } as never,
-      { briefIds: new Set(), briefTasks: new Map(), askHeads: new Set() as never },
+      {
+        briefIds: new Set(),
+        briefTasks: new Map(),
+        crewRefusals: new Map(),
+        askHeads: new Set() as never,
+      },
       { resumesToldByPause: new Set() } as never,
     )(entry, 0, false);
     return row?.kind === "message" ? row.receipt : null;

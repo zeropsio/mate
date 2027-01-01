@@ -12,7 +12,12 @@
  * Fixtures only. Nothing here ships — `design-board.html` is not `index.html`, and no route imports
  * this module.
  */
-import type { ConversationSource, MateTaskSource } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadId,
+  type ConversationSource,
+  type MateTaskSource,
+} from "@t3tools/contracts";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { StrictMode, type ReactNode } from "react";
@@ -28,6 +33,7 @@ import type { AskState } from "~/components/ask/ask.logic";
 import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
 import { ComposerModeChip } from "~/components/chat/ComposerModeChip";
 import type { ComposerMode } from "~/zerops/composerTask";
+import { CrewNotTakenLine } from "~/components/zerops/crew/CrewNotTakenLine";
 import { TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
@@ -267,6 +273,8 @@ interface CardState {
   readonly takeable?: boolean;
   /** Taken into this conversation's Mate: the card heads the task here, its presses the head's. */
   readonly head?: TaskSession;
+  /** Given to a crew that did not take it: its card says why. */
+  readonly notTaken?: true;
   /** Its own task title in place of the harness's one: a title that wraps. */
   readonly taskTitle?: string;
   /** Proposed by the Chief for another Mate, by name. */
@@ -411,6 +419,15 @@ const CARDS: ReadonlyArray<CardState> = [
     head: HERE_SESSION,
   },
   {
+    id: "taken-here-crew",
+    title: "Given here to a crew that did not take it: Lark does it alone, and why",
+    state: PUT,
+    record: TAKEN_HERE,
+    face: "working",
+    head: HERE_SESSION,
+    notTaken: true,
+  },
+  {
     id: "taken-here-answered",
     title: "Taken here, Lark answered it without a change: Mark done at the card's end",
     state: PUT,
@@ -534,6 +551,7 @@ function Card({ card }: { readonly card: CardState }) {
         />
       }
       menu={head?.menu}
+      notTaken={card.notTaken === true ? NOT_TAKEN : undefined}
       onBoard={row === null ? null : { groupId: "plant-shop", taskId: row.id }}
       onBrief={nothing}
       onNotNow={nothing}
@@ -825,6 +843,20 @@ const TAKERS = (["p-moss", "p-wren"] as const).map((projectId) => ({
   face: FACES[projectId]!,
 }));
 
+/** Rhea gave the task to the Mate's crew, whose writer's login was changed meanwhile. */
+const NOT_TAKEN = (
+  <CrewNotTakenLine
+    mateName="Lark"
+    refused={{
+      crewId: "crew2",
+      crew: "Color crew",
+      reason: "login-needs-fresh",
+      about: { what: "login", crewmate: "Dev" },
+    }}
+    threadRef={{ environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") }}
+  />
+);
+
 function Composer({ mode }: { readonly mode: ComposerMode | null }) {
   return (
     <div className="flex items-center justify-end gap-2 rounded-card border border-border bg-card px-3 py-2">
@@ -913,6 +945,22 @@ const STATES: ReadonlyArray<{
         <TaskChapterView
           acts={TAKEN_ACTS}
           origin={{ words: "Put on board by Rhea" }}
+          session={TAKEN_SESSION}
+          task={TAKEN_FROM_BOARD}
+          text={`${TITLE}\n\n${BRIEF}`}
+        />
+      </div>
+    ),
+  },
+  {
+    id: "taken-crew",
+    title: "A task given to a crew that did not take it: the Mate's own, saying why",
+    view: (
+      <div className="grid gap-3">
+        <TaskChapterView
+          acts={TAKEN_ACTS}
+          notTaken={NOT_TAKEN}
+          origin={{ words: "Put on board by Rhea", putBy: "Rhea", putter: "u-rhea" }}
           session={TAKEN_SESSION}
           task={TAKEN_FROM_BOARD}
           text={`${TITLE}\n\n${BRIEF}`}

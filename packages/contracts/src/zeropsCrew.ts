@@ -1780,6 +1780,35 @@ export const CrewRefusalReason = Schema.Literals([
 ]);
 export type CrewRefusalReason = typeof CrewRefusalReason.Type;
 
+/** The one thing a refusal turned on, where its reason covers several. */
+export const CrewRefusalAbout = Schema.Struct({
+  what: forwardCompatibleLiterals([
+    /** What a crewmate's saved setup changed (`login-needs-fresh`). */
+    "login",
+    "kind",
+    "service",
+    /** Why a start found the crew or its Draft not ready (`wrong-state`). */
+    "at-work",
+    "copies",
+    "draft-closed",
+    "draft-repositories",
+    "drafts-unread",
+  ]),
+  /** The crewmate's name, where it is one's. */
+  crewmate: Schema.optionalKey(Schema.String),
+});
+export type CrewRefusalAbout = typeof CrewRefusalAbout.Type;
+
+/** Why the crew a Take named did not take its task, kept with the task's brief in the Mate's chat. */
+export const CrewTakeRefused = Schema.Struct({
+  crewId: Schema.optionalKey(Schema.String),
+  /** The crew's name; absent: its home could not be read. */
+  crew: Schema.optionalKey(Schema.String),
+  reason: forwardCompatibleLiterals(CrewRefusalReason.literals),
+  about: Schema.optionalKey(CrewRefusalAbout),
+});
+export type CrewTakeRefused = typeof CrewTakeRefused.Type;
+
 /** What a removal would delete with one builder's copy, for the question that names it. */
 export const CrewCopyHolds = Schema.Struct({
   handle: CrewHandle,
@@ -1793,6 +1822,7 @@ export type CrewCopyHolds = typeof CrewCopyHolds.Type;
 export class CrewCommandError extends Schema.TaggedError<CrewCommandError>()("CrewCommandError", {
   reason: CrewRefusalReason,
   detail: Schema.NullOr(Schema.String),
+  about: Schema.optionalKey(CrewRefusalAbout),
   /** On a removal's `unlanded-commits`: the copies whose files nobody was asked about. */
   copies: Schema.optionalKey(Schema.Array(CrewCopyHolds)),
 }) {

@@ -7,9 +7,10 @@
  * crew's Up next and holds the task as well.
  *
  * A Take the crew cannot start (its home unreadable, the crew gone, the start refused) has its
- * brief written back and is answered `false`: the Mate then takes the task into its main
- * conversation as any Take, so a task HQ holds for this Mate is never left unworked. A task being
- * given is answered `true` while its job runs: HQ tells the frame again until the task starts.
+ * brief written back and is answered with why (`CrewTakeRefused`): the Mate then takes the task into
+ * its main conversation as any Take, its card saying so, and a task HQ holds for this Mate is never
+ * left unworked. A task being given is answered as held while its job runs: HQ tells the frame again
+ * until the task starts.
  *
  * @module crew/engine/crewTakenGive
  */
@@ -19,6 +20,7 @@ import {
   type CrewFiles,
   type CrewFilesPut,
   type CrewFilesSaved,
+  type CrewTakeRefused,
   type TakenTaskBrief,
   type ZeropsUserId,
 } from "@t3tools/contracts";
@@ -63,8 +65,13 @@ export interface TakenCrewGiveInput {
   readonly startedBy: ZeropsUserId;
 }
 
-/** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
-export type CrewTakenGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean>;
+/** `null`: the crew holds the task, or is being given it; else why the Mate takes it itself. */
+export type CrewTakenGive = (input: TakenCrewGiveInput) => Effect.Effect<CrewTakeRefused | null>;
+
+const refusedBy = (
+  named: Pick<CrewTakeRefused, "crewId" | "crew">,
+  { reason, about }: Pick<CrewCommandError, "reason" | "about">,
+): CrewTakeRefused => ({ ...named, reason, ...(about === undefined ? {} : { about }) });
 
 export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
   const giving = new Set<string>();
@@ -73,17 +80,30 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
       const take = Option.getOrUndefined(decodeCrewTake(crew));
       if (take === undefined) {
         yield* Effect.logWarning("crew: a take's crew could not be read", { taskId: task.id });
-        return false;
+        return refusedBy({}, { reason: "wrong-state" });
       }
       const principal = { kind: "crew", startedBy, askedBy: startedBy } as const;
-      const had = yield* doors.readFiles(take.crewId);
+      const { crewId } = take;
+      const had = yield* doors.readFiles(crewId).pipe(
+        Effect.catchTags({
+          CrewCommandError: (error) =>
+            Effect.logWarning("crew: a taken task's crew could not be read", {
+              taskId: task.id,
+              reason: error.reason,
+            }).pipe(Effect.as(refusedBy({ crewId }, error))),
+        }),
+      );
+      if (!("files" in had)) return had;
       const definition = parseCrewHome("crew", had.files).definition;
       if (definition === undefined) {
         yield* Effect.logWarning("crew: a taken task's crew home is unreadable", {
           taskId: task.id,
-          crewId: take.crewId,
+          crewId,
         });
-        return false;
+        return refusedBy(
+          { crewId },
+          { reason: had.files.length === 0 ? "no-crew" : "invalid-definition" },
+        );
       }
       const title = task.source.title;
       const text = `${title}\n\n${task.body}`.trim();
@@ -114,7 +134,7 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
           from,
         )
         .pipe(
-          Effect.as(true),
+          Effect.as(null),
           Effect.catchTags({
             CrewCommandError: (error) =>
               Effect.logWarning("crew: a taken task was not given to its crew", {
@@ -134,22 +154,14 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
                   ),
                 ),
                 Effect.ignore,
-                Effect.as(false),
+                Effect.as(refusedBy({ crewId, crew: definition.name }, error)),
               ),
           }),
         );
-    }).pipe(
-      Effect.catchTags({
-        CrewCommandError: (error) =>
-          Effect.logWarning("crew: a taken task's crew could not be read", {
-            taskId: task.id,
-            reason: error.reason,
-          }).pipe(Effect.as(false)),
-      }),
-    );
+    });
   return (input) =>
     Effect.suspend(() => {
-      if (giving.has(input.task.id)) return Effect.succeed(true);
+      if (giving.has(input.task.id)) return Effect.succeed(null);
       giving.add(input.task.id);
       // The give runs on its own: HQ's link closing while the crew's put still runs (a reconnect)
       // stops only the wait, and a frame told again meanwhile still finds the task being given,

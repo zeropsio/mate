@@ -1,4 +1,4 @@
-import type { MateTaskSource } from "@t3tools/contracts";
+import type { CrewTakeRefused, MateTaskSource } from "@t3tools/contracts";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import { panelSenderOf } from "~/lib/conversationGrammar";
 import type { TimelineEntry } from "../../../session-logic";
@@ -54,6 +54,8 @@ export function sentInto(
 export interface TaskBriefs {
   readonly briefIds: ReadonlySet<string>;
   readonly briefTasks: ReadonlyMap<string | null, MateTaskSource>;
+  /** Why the crew a task's Take named did not take it, by the task's id. */
+  readonly crewRefusals: ReadonlyMap<string | null, CrewTakeRefused>;
   readonly askHeads: ReturnType<typeof taskAskHeads>;
 }
 
@@ -72,17 +74,20 @@ export function taskBriefsOf(
   const briefIds = new Set<string>();
   // Each task's source, by HQ's id of it: where what is said of it after came from.
   const briefTasks = new Map<string | null, MateTaskSource>();
+  const crewRefusals = new Map<string | null, CrewTakeRefused>();
   for (const entry of entries) {
     if (entry.kind !== "message" || entry.message.task === undefined) continue;
     if (entry.message.queued === true) continue;
     const taskId = entry.message.taskId ?? null;
     if (briefTasks.has(taskId)) continue;
     briefTasks.set(taskId, entry.message.task);
+    if (entry.message.crewRefused !== undefined)
+      crewRefusals.set(taskId, entry.message.crewRefused);
     briefIds.add(entry.id);
   }
   // A task proposed here and taken here is headed by its proposal's card: its brief draws no row.
   const askHeads = taskAskHeads(input.boardAsks ?? [], [...briefTasks.keys()]);
-  return { briefIds, briefTasks, askHeads };
+  return { briefIds, briefTasks, crewRefusals, askHeads };
 }
 
 /** Draws a message sent to the Mate as what it is: a person's words, a task, a Mate's, a crew's. */
@@ -111,7 +116,7 @@ export function personRowsOf(
     index: number,
     aside: boolean,
   ): MessagesTimelineRow | null => {
-    const { task: source, taskAsk, taskId } = entry.message;
+    const { task: source, taskAsk, taskId, crewRefused } = entry.message;
     if (source !== undefined && entry.message.queued !== true) {
       return !briefIds.has(entry.id) || (taskId != null && askHeads.has(taskId))
         ? null
@@ -123,6 +128,7 @@ export function personRowsOf(
             text: taskAsk ?? "",
             taskId: taskId ?? null,
             images: (entry.message.attachments ?? []).filter(isImageAttachment),
+            ...(crewRefused === undefined ? {} : { crewRefused }),
           };
     }
     // A request a panel sent stands as that request, never as the person's own words.

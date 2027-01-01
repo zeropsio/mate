@@ -16,7 +16,7 @@ export function turnAsks(
   items: ReadonlyArray<RecordItem>,
   atWork: boolean,
   input: Pick<TimelineRowsInput, "originAsks" | "mirrorAsks" | "startAsks" | "boardAsks">,
-  { briefTasks, askHeads }: TaskBriefs,
+  { briefTasks, crewRefusals, askHeads }: TaskBriefs,
 ): ReadonlyArray<AskRow> {
   const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
   // What it asked the person for, in the order it asked: each its own card under the answer,
@@ -76,6 +76,7 @@ export function turnAsks(
   for (const ask of input.boardAsks ?? []) {
     if (!turnIds.has(ask.turnId)) continue;
     const source = ask.taskId === null ? undefined : briefTasks.get(ask.taskId);
+    const crewRefused = crewRefusals.get(ask.taskId);
     asks.push({
       kind: "board-request",
       id: boardAskRowId(ask.requestId),
@@ -84,7 +85,13 @@ export function turnAsks(
       ...(ask.taskId === null ? {} : { putTaskId: ask.taskId }),
       ...(ask.taskId === null || source === undefined || askHeads.get(ask.taskId) !== ask.requestId
         ? {}
-        : { task: { taskId: ask.taskId, source } }),
+        : {
+            task: {
+              taskId: ask.taskId,
+              source,
+              ...(crewRefused === undefined ? {} : { crewRefused }),
+            },
+          }),
     });
   }
   asks.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));

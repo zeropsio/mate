@@ -363,6 +363,14 @@ export const startRefusalWords = (answer: StartRefusal): string =>
       ? CREW_TASK_WORDS.draftAcrossRepos
       : "This Mate can't read its open Drafts right now. Start again once it is connected.";
 
+/** What of the Draft a start was refused over, for a surface that says it in its own words. */
+export const startRefusalAbout = (answer: StartRefusal) =>
+  answer.kind === "not-open"
+    ? "draft-closed"
+    : answer.kind === "several-repos"
+      ? "draft-repositories"
+      : "drafts-unread";
+
 /** The start answers that refuse a run. */
 export type StartRefusal = Extract<
   StartDraftAnswer,

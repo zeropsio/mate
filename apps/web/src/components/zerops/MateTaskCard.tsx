@@ -378,6 +378,7 @@ export function TaskChapter({
   taskId,
   text,
   images,
+  notTaken,
   environmentId,
   conversationId,
 }: {
@@ -388,6 +389,8 @@ export function TaskChapter({
   readonly text: string;
   /** The pictures its brief's message carries (`TaskBrief`'s `attached`). */
   readonly images: ReadonlyArray<ChatImageAttachment>;
+  /** Why the crew its Take named did not take it (`CrewNotTakenLine`). */
+  readonly notTaken?: ReactNode;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
 }) {
@@ -396,6 +399,7 @@ export function TaskChapter({
     <TaskChapterView
       acts={head.acts}
       attached={{ environmentId, images }}
+      notTaken={notTaken}
       origin={head.origin}
       session={head.session}
       task={task}
@@ -444,6 +448,7 @@ export function TaskChapterView({
   task,
   origin,
   attached,
+  notTaken,
   text = "",
   session = NOT_KNOWN,
   acts = NO_ACTS,
@@ -456,6 +461,8 @@ export function TaskChapterView({
   readonly text?: string;
   /** The pictures its brief's message carries in its Mate's conversation (`TaskBrief`). */
   readonly attached?: TaskBriefAttached | undefined;
+  /** Why the crew its Take named did not take it (`CrewNotTakenLine`), under where it came from. */
+  readonly notTaken?: ReactNode;
   /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
   readonly session?: TaskSession;
 }) {
@@ -483,16 +490,23 @@ export function TaskChapterView({
             end={press}
             heading
             lines={
-              words === null ? null : (
-                <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-                  {putter === null ? null : (
-                    <span aria-hidden="true" className="flex shrink-0">
-                      <BoardPersonMark named={putter.name} userId={putter.userId} />
-                    </span>
-                  )}
-                  <span className="min-w-0 truncate">{words}</span>
-                </Text>
-              )
+              <>
+                {words === null ? null : (
+                  <Text
+                    className="flex min-w-0 items-center gap-1.5"
+                    render={<p />}
+                    variant="remark"
+                  >
+                    {putter === null ? null : (
+                      <span aria-hidden="true" className="flex shrink-0">
+                        <BoardPersonMark named={putter.name} userId={putter.userId} />
+                      </span>
+                    )}
+                    <span className="min-w-0 truncate">{words}</span>
+                  </Text>
+                )}
+                {notTaken}
+              </>
             }
             mark={<TaskMark />}
             title={task.title}

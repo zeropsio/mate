@@ -2,6 +2,7 @@ import type {
   ChatAttachment as ContractChatAttachment,
   ChatImageAttachment as ContractChatImageAttachment,
   CrewCard as ContractCrewCard,
+  CrewTakeRefused,
   MateMessageFrom,
   MateMessageItem,
   MateTaskMessage,
@@ -70,6 +71,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly task?: MateTaskSource | undefined;
   /** With `task`: what its asker wrote where they asked, drawn as theirs; never the brief. */
   readonly taskAsk?: string | undefined;
+  /** With `task`: why the crew its Take named did not take it. */
+  readonly crewRefused?: CrewTakeRefused | undefined;
   /**
    * HQ's id of the task this message is of: its brief, or something said about it after. Absent on
    * a task's own conversation from an older server, which its id names (`mateTaskIdOfConversation`).

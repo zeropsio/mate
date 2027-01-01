@@ -78,6 +78,7 @@ import {
   mateTaskSourceLink,
   ConversationId,
   type ConversationAgent,
+  type CrewTakeRefused,
   type TaskHeldByCrew,
   type MateTask,
   type MateTaskCommitAuthor,
@@ -641,7 +642,7 @@ export interface TaskLink {
   readonly receiveTaken: (
     task: TakenTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>,
-    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
+    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<CrewTakeRefused | null>,
     again?: boolean,
   ) => Effect.Effect<TakenHeard>;
   /**

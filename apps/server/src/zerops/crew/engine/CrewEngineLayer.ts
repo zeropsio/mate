@@ -47,6 +47,7 @@ import {
   type CrewFilesPut,
   type CrewFilesSaved,
   type CrewLogin,
+  type CrewRefusalAbout,
   type CrewRefusalReason,
   type CrewRunFrom,
   type CrewSnapshot,
@@ -159,7 +160,7 @@ import {
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
-import { decideDraft, isStartRefusal, startRefusalWords } from "../crewDraft.ts";
+import { decideDraft, isStartRefusal, startRefusalAbout, startRefusalWords } from "../crewDraft.ts";
 import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
@@ -443,8 +444,11 @@ export const crewEngineHooksLayer = Layer.effectContext(
 
 /* ------------------------------------------------------------ the front */
 
-const refuse = (reason: CrewRefusalReason, detail: string | null = null) =>
-  new CrewCommandError({ reason, detail });
+const refuse = (
+  reason: CrewRefusalReason,
+  detail: string | null = null,
+  what?: CrewRefusalAbout["what"],
+) => new CrewCommandError({ reason, detail, ...(what === undefined ? {} : { about: { what } }) });
 
 /** A pool writer's copy refused: in the crew's words, or none, a failure's own kept for diagnosis. */
 const copyRefused = (error: {
@@ -1158,6 +1162,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 return yield* refuse(
                   "wrong-state",
                   `@${spec.handle}'s previous copy is still being removed.`,
+                  "copies",
                 );
               }
               if (old && (old.pool ?? null) !== (spec.pool ?? null)) {
@@ -1192,6 +1197,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   return yield* refuse(
                     "wrong-state",
                     `@${spec.handle}'s previous copy is still being removed.`,
+                    "copies",
                   );
                 }
                 members.push(spec);
@@ -1771,7 +1777,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               // Judged at the door; the owner judges it again as it takes the press.
               const answer = decideDraft("start", { draft, changes: yield* mateChanges });
               if (isStartRefusal(answer))
-                return yield* refuse("wrong-state", startRefusalWords(answer));
+                return yield* refuse(
+                  "wrong-state",
+                  startRefusalWords(answer),
+                  startRefusalAbout(answer),
+                );
             }
             const seen = press._tag === "taskEdit" ? press.seen : undefined;
             // A stale ahead count says nothing about a copy whose lease has already ended.

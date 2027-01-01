@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   crewIdOfOwner,
   CrewCommandError,
+  CrewRefusalAbout,
   CrewRefusalReason,
   type CommandId,
   type ConversationId,
@@ -29,7 +30,7 @@ import {
 
 import type { EngineInput, Domain, OwnerDecision, OwnerEvent } from "../../../engine/owners.ts";
 import type { CrewMemoryChange } from "../CrewMemory.ts";
-import type { CrewInput, CrewStep, ToolReply } from "./command.ts";
+import type { CrewInput, CrewRejection, CrewStep, ToolReply } from "./command.ts";
 import { OBSERVED_COMMAND_PREFIX } from "./CrewObserver.ts";
 import { decideCrew } from "./decide.ts";
 import { isKnownCrewEvent, type CrewEvent, type CrewEventDraft } from "./events.ts";
@@ -59,14 +60,18 @@ const refusedAs = (reason: "wake-not-armed" | "unknown-effect"): OwnerDecision<n
  * refusal is `unknown` with the crew's reason and words in its detail, read back by
  * {@link crewRefusalOf}.
  */
-const crewRejection = (reason: CrewRefusalReason, detail: string | null): Rejection => ({
+const crewRejection = ({ reason, detail, about }: CrewRejection): Rejection => ({
   reason: "unknown",
-  detail: JSON.stringify({ crew: reason, detail }),
+  detail: JSON.stringify({ crew: reason, detail, about }),
 });
 
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ crew: CrewRefusalReason, detail: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      crew: CrewRefusalReason,
+      detail: Schema.NullOr(Schema.String),
+      about: Schema.optionalKey(CrewRefusalAbout),
+    }),
   ),
 );
 
@@ -74,7 +79,11 @@ const decodeRefusal = Schema.decodeUnknownOption(
 export const crewRefusalOf = (rejection: Rejection): CrewCommandError => {
   const refusal = decodeRefusal(rejection.detail ?? "");
   return Option.isSome(refusal)
-    ? new CrewCommandError({ reason: refusal.value.crew, detail: refusal.value.detail })
+    ? new CrewCommandError({
+        reason: refusal.value.crew,
+        detail: refusal.value.detail,
+        ...(refusal.value.about === undefined ? {} : { about: refusal.value.about }),
+      })
     : new CrewCommandError({
         reason: "unavailable",
         detail: rejection.detail ?? rejection.reason,
@@ -110,7 +119,7 @@ const decideOwner = (
   if (decision._tag === "Reject") {
     return {
       _tag: "Reject",
-      rejection: crewRejection(decision.rejection.reason, decision.rejection.detail),
+      rejection: crewRejection(decision.rejection),
     };
   }
   const step: CrewStep = decision.step;

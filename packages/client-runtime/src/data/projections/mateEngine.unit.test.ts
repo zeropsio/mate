@@ -874,6 +874,25 @@ it("PJ-NOTICE-SETTLED: A notice settled before its Mate read it draws no card, a
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(from.crewRefused === undefined ? {} : { crewRefused: from.crewRefused }), → ...{},
+it("PJ-TASK-NOTTAKEN: A task's brief carries why the crew its Take named did not take it; breaks: the card that heads the task cannot say why the Mate does it alone", () => {
+  const crewRefused = { crewId: "crew2", crew: "Color", reason: "off-main" } as const;
+  const state = held({
+    runs: [engineRun("thread-ada", 1)],
+    items: [
+      personItem(run1, 1, "Brief", {
+        from: {
+          kind: "task",
+          taskId: "t1",
+          source: { kind: "board", putBy: "ana", title: "Fix the footer" },
+          crewRefused,
+        },
+      }),
+    ],
+  });
+  expect(thread(state)?.messages[0]).toMatchObject({ taskId: "t1", crewRefused });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | (run.end.by.kind === "engine" && run.principal.kind === "mate") → false
 it("PJ-NOTICE-HELD: HQ's notice the engine sent back to wait as its turn came draws no card, and the answer before it stays the latest turn; breaks: a repair nobody asks for now reads as a turn that failed to start", () => {
   const run2 = "thread-ada/r/2";

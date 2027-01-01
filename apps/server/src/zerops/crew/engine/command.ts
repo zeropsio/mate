@@ -25,6 +25,7 @@ import type {
   ConversationId,
   CrewCard,
   CrewCommand,
+  CrewRefusalAbout,
   CrewRefusalReason,
   CrewRunDraft,
   CrewTaskState,
@@ -880,9 +881,10 @@ export interface CrewStep {
   };
 }
 
-interface CrewRejection {
+export interface CrewRejection {
   readonly reason: CrewRefusalReason;
   readonly detail: string | null;
+  readonly about?: CrewRefusalAbout;
 }
 
 export type CrewDecision =

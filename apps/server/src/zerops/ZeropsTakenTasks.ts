@@ -17,6 +17,7 @@ import {
   zeropsSubjectOf,
   type ChatImageAttachment,
   type ConversationAgent,
+  type CrewTakeRefused,
   type TaskHeldByCrew,
   type RunId,
   type ServerSettingsError,
@@ -86,7 +87,7 @@ export interface TakenCrewGiveInput {
 }
 
 /** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
-export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean>;
+export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<CrewTakeRefused | null>;
 
 /**
  * What became of a taken brief: a run of the Mate's holds it already, a crew has it, it was sent to
@@ -320,7 +321,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const receive = (
     task: TakenTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>,
-    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
+    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<CrewTakeRefused | null>,
     again = false,
   ): Effect.Effect<TakenHeard> =>
     Effect.gen(function* () {
@@ -373,10 +374,12 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
         return { heard: "crew" } as const;
       }
       // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.
+      let crewRefused: CrewTakeRefused | undefined;
       if (crewTake !== undefined && main !== undefined) {
         // Whole: one a stop interrupts could leave a crew at work that no one lets go.
-        if (yield* Effect.uninterruptible(crewTake(main.conversationId, person)))
-          return { heard: "crew" } as const;
+        const refused = yield* Effect.uninterruptible(crewTake(main.conversationId, person));
+        if (refused === null) return { heard: "crew" } as const;
+        crewRefused = refused;
       }
       const agent = main?.agent ?? (yield* agentFor(main, person));
       if (agent === undefined) return notNow("no agent is available");
@@ -403,7 +406,13 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
               _tag: "Send",
               text: claimed.body,
               attachments: claimed.attachments,
-              from: { kind: "task", taskId: task.id, source: task.source, ask: claimed.body },
+              from: {
+                kind: "task",
+                taskId: task.id,
+                source: task.source,
+                ask: claimed.body,
+                ...(crewRefused === undefined ? {} : { crewRefused }),
+              },
               takenFromHq: true,
               ...takeNamed(task.take),
             },

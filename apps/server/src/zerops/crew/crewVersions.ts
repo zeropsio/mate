@@ -53,6 +53,19 @@ const samePersona = (a: CrewMemberSpec["persona"], b: CrewMemberSpec["persona"])
 const placeOf = (member: CrewMemberSpec): string | null =>
   member.pool !== undefined ? `pool ${member.pool}` : (member.host ?? null);
 
+/** The one change that needs a fresh conversation, the login's before the others; `null`: none. */
+export const freshChange = (
+  old: CrewMemberSpec,
+  member: CrewMemberSpec,
+): "login" | "kind" | "service" | null =>
+  old.login !== member.login
+    ? "login"
+    : old.kind !== member.kind
+      ? "kind"
+      : placeOf(old) !== placeOf(member)
+        ? "service"
+        : null;
+
 const briefChanged = (previous: CrewDefinition, next: CrewDefinition): boolean =>
   previous.brief.title !== next.brief.title || previous.brief.text !== next.brief.text;
 
@@ -90,11 +103,7 @@ export const versionsAfterSave = (
     }
     const bumpJob = old.job !== member.job || !samePersona(old.persona, member.persona);
     jobs[member.handle] = bumpJob ? version + 1 : version;
-    if (
-      old.login !== member.login ||
-      old.kind !== member.kind ||
-      placeOf(old) !== placeOf(member)
-    ) {
+    if (freshChange(old, member) !== null) {
       freshOnly.push(member.handle);
     } else if (bumpBrief || bumpJob) {
       pending.push(member.handle);

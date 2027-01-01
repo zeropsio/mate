@@ -1,6 +1,6 @@
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { ChatImageAttachment } from "~/types";
-import { use } from "react";
+import { type ComponentProps, use } from "react";
 import { PublishedPage } from "./PublishedPage";
 import { ConversationAfterWork } from "./ConversationWorking";
 import { RunChat, RunLine } from "./RunChat";
@@ -12,6 +12,7 @@ import { ErrorLine, EventLine, NoticeLine, Seam } from "./ConversationRows";
 import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
+import { CrewNotTakenLine } from "../zerops/crew/CrewNotTakenLine";
 import { TaskChapter } from "../zerops/MateTaskCard";
 import type { CrewToldHere } from "~/zerops/crew/useCrewTold";
 import type { MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
@@ -22,19 +23,26 @@ export function TaskCardTimelineRow({
   text,
   taskId,
   images,
+  crewRefused,
 }: {
   source: MateTaskSource;
   text: string;
   taskId: string | null;
   images: ReadonlyArray<ChatImageAttachment>;
+  crewRefused: ComponentProps<typeof CrewNotTakenLine>["refused"] | undefined;
 }) {
-  const { threadRef } = use(TimelineRowCtx);
+  const { threadRef, speaker } = use(TimelineRowCtx);
   if (threadRef === null) return null;
   return (
     <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
       images={images}
+      notTaken={
+        crewRefused === undefined ? undefined : (
+          <CrewNotTakenLine mateName={speaker.name} refused={crewRefused} threadRef={threadRef} />
+        )
+      }
       task={source}
       taskId={taskId}
       text={text}

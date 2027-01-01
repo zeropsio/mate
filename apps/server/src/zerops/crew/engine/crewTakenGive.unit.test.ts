@@ -1,5 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import { type CrewFilesPut, CrewCommandError, ZeropsUserId } from "@t3tools/contracts";
+import {
+  type CrewFilesPut,
+  type CrewFiles,
+  CrewCommandError,
+  ZeropsUserId,
+} from "@t3tools/contracts";
 import { CREW_BRIEF_FILE, renderCrewHome, type CrewDefinition } from "@t3tools/shared/crewHome";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -25,7 +30,11 @@ const start = { stopAtUsagePercent: 80, landing: "lead", devGrant: true } as con
 const owner = ZeropsUserId.make("user-1");
 
 /** A crew's doors that record each put, refusing those whose presses include `refuse`. */
-const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
+const doors = (
+  refuse: string | undefined,
+  hold?: Deferred.Deferred<void>,
+  files: CrewFiles["files"] = had,
+) => {
   const puts: Array<{
     readonly put: CrewFilesPut;
     readonly principal: TurnPrincipal;
@@ -34,14 +43,18 @@ const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
   return {
     puts,
     doors: {
-      readFiles: (crewId: string) => Effect.succeed({ crewId, files: had }),
+      readFiles: (crewId: string) => Effect.succeed({ crewId, files }),
       writeFiles: (put: CrewFilesPut, principal: TurnPrincipal, giving?: BoardGiving) =>
         Effect.gen(function* () {
           puts.push({ put, principal, giving });
           if (hold !== undefined) yield* Deferred.await(hold);
           if (put.presses?.some((press) => press._tag === refuse))
             return yield* Effect.fail(
-              new CrewCommandError({ reason: "wrong-state", detail: null }),
+              new CrewCommandError({
+                reason: "login-needs-fresh",
+                detail: "@dev is set to another login",
+                about: { what: "login", crewmate: "Dev" },
+              }),
             );
           return { crewId: put.crewId ?? "crew" };
         }),
@@ -65,7 +78,7 @@ it.effect(
           main: "conv-main",
           startedBy: owner,
         });
-        expect(given).toBe(true);
+        expect(given).toBeNull();
         expect(puts).toHaveLength(1);
         const { put, principal, giving } = puts[0]!;
         // The start's proof of its take: no conversation holds the task yet.
@@ -86,6 +99,39 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | Effect.as(refusedBy({ crewId, crew: definition.name }, error)), → Effect.as(null),
+it.effect(
+  "CD-TAKEN-WHY: A Take its crew did not take is answered with why: the crew by its name and the one thing that changed, a crew gone from the Mate apart from one whose files have a mistake, a Take that cannot be read by itself; breaks: the crew stands silent and the person is not told why the Mate does the task alone",
+  () =>
+    Effect.gen(function* () {
+      const why = (given: ReturnType<typeof doors>, take: unknown = { crewId: "crew2", start }) =>
+        makeCrewTakenGive(given.doors)({
+          task,
+          crew: take,
+          main: "conv-main",
+          startedBy: owner,
+        });
+      expect({
+        moved: yield* why(doors("start")),
+        gone: yield* why(doors(undefined, undefined, [])),
+        broken: yield* why(
+          doors(undefined, undefined, [{ path: "crew.yaml", content: "name: [" }]),
+        ),
+        unread: yield* why(doors(undefined), { crewId: "crew2", start: { landing: "nowhere" } }),
+      }).toEqual({
+        moved: {
+          crewId: "crew2",
+          crew: "Builders",
+          reason: "login-needs-fresh",
+          about: { what: "login", crewmate: "Dev" },
+        },
+        gone: { crewId: "crew2", reason: "no-crew" },
+        broken: { crewId: "crew2", reason: "invalid-definition" },
+        unread: { reason: "wrong-state" },
+      });
+    }),
+);
+
 // witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | files: had.files.filter((file) => BRIEF_FILES.has(file.path)), → files: [],
 it.effect(
   "CD-TAKEN-REFUSED: A Take whose crew refuses the start gets the crew's brief back and is the Mate's own; one whose crew cannot be read writes nothing; breaks: a crew names a task it was never given, or a taken task is left with nobody on it",
@@ -98,7 +144,7 @@ it.effect(
         main: "conv-main",
         startedBy: owner,
       });
-      expect(given).toBe(false);
+      expect(given).not.toBeNull();
       expect(refused.puts.map(({ put }) => put.presses?.map((press) => press._tag))).toEqual([
         ["briefSave", "start"],
         ["briefSave"],
@@ -114,7 +160,7 @@ it.effect(
           main: "conv-main",
           startedBy: owner,
         }),
-      ).toBe(false);
+      ).not.toBeNull();
       expect(unread.puts).toEqual([]);
     }),
 );
@@ -130,13 +176,13 @@ it.effect(
       const input = { task, crew: { crewId: "crew2", start }, main: "conv-main", startedBy: owner };
       const first = yield* Effect.forkChild(give(input));
       for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
-      expect(yield* give(input)).toBe(true);
+      expect(yield* give(input)).toBeNull();
       // HQ's link closes while the put runs: the wait ends, the give does not.
       yield* Fiber.interrupt(first);
       const again = yield* Effect.forkChild(give(input));
       for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
       yield* Deferred.succeed(hold, undefined);
-      expect(yield* Fiber.join(again)).toBe(true);
+      expect(yield* Fiber.join(again)).toBeNull();
       for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
       expect(puts).toHaveLength(1);
     }),

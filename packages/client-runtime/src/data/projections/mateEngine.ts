@@ -28,6 +28,7 @@ import {
   type NotePicture,
   type MateMessageItem,
   type MateTaskMessage,
+  type CrewTakeRefused,
   type MateTaskSource,
   type MessageAbout,
   type CrewSeam,
@@ -204,6 +205,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly task?: MateTaskSource;
   /** With `task`: what its asker wrote where they asked, drawn as theirs; never the brief. */
   readonly taskAsk?: string;
+  /** With `task`: why the crew its Take named did not take it. */
+  readonly crewRefused?: CrewTakeRefused;
   /** Something said about a task its Mate took, told to it: drawn as its author's. */
   readonly taskMessage?: MateTaskMessage;
   /** Sent by another Mate of the person's: drawn as that Mate's row, never as the person's. */
@@ -313,6 +316,7 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
           ? {}
           : { task: from.source }),
         ...(from.ask === undefined ? {} : { taskAsk: from.ask }),
+        ...(from.crewRefused === undefined ? {} : { crewRefused: from.crewRefused }),
         ...(from.taskId === undefined ? {} : { taskId: from.taskId }),
       };
     case "task-message":

@@ -426,7 +426,7 @@ it("CD72: A wake the crew no longer holds is refused as not armed, so the schedu
   expect(decision._tag === "Reject" ? decision.rejection.reason : null).toBe("wake-not-armed");
 });
 
-// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | detail: JSON.stringify({ crew: reason, detail }), → detail: detail ?? reason,
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | detail: JSON.stringify({ crew: reason, detail, about }), → detail: detail ?? reason,
 it("CD73: A press the crew refuses comes back from the engine with the crew's own reason", () => {
   const decision = crewDomain.decide(
     crewDomain.initial(crewOwnerId("main")),

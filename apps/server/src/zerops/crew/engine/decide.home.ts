@@ -15,7 +15,7 @@ import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 import { crewHomeChange } from "../crewAccess.ts";
 import { savedSeamWords } from "../crewCards.ts";
 import { assignCrewPorts, ownContainerPorts } from "../crewPorts.ts";
-import { versionsAfterSave } from "../crewVersions.ts";
+import { freshChange, versionsAfterSave } from "../crewVersions.ts";
 import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecision.ts";
 import type { CrewEffectValues, HostRead } from "./command.ts";
 import {
@@ -539,11 +539,14 @@ export const saveHome = (
     home,
   );
   if (preview.freshOnly.length > 0 && choice !== "fresh") {
+    const moved = home.members.find(({ handle }) => preview.freshOnly.includes(handle))!;
+    const before = previous.definition.members.find(({ handle }) => handle === moved.handle)!;
     // V1's reason, which the section reads to offer *fresh*.
     throw new Rejected(
       "login-needs-fresh",
       `${preview.freshOnly.map((handle) => `@${handle}`).join(", ")} runs on a different login, ` +
         "kind or service now: save it as fresh",
+      { what: freshChange(before, moved) ?? "unknown", crewmate: moved.displayName },
     );
   }
   const save = applyHome(b, home, choice);
