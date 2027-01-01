@@ -388,6 +388,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   birth_project_unplaced:
     "A Mate being set up here has a Zerops project that was never taken in. Delete that Mate on its own first, then delete this again.",
   mate_not_found: "There is no such Mate.",
+  // A press that came after HQ had closed it as never arrived (mate-hq internal/press).
+  never_arrived: "It reached Mate too late, so nothing was done. Try again.",
   // A Stage's removal (mate-hq structure lifecycle, start admission).
   mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
   stage_rollout_running:
@@ -456,6 +458,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "Production's vault couldn't be read: Mate has no deploy key for it. Renew the key on Production's page.",
   "Production's vault could not be read, because Zerops refused its deploy key. Renew the key on Production's page.":
     "Production's vault couldn't be read: Zerops refused its deploy key. Renew the key on Production's page.",
+  "Production moved to another organization, so its vault could not be read. Remove it from the application in Projects, or move it back in Zerops, open Mate again and renew its deploy key in Projects.":
+    "Production moved to another organization, so its vault couldn't be read. Remove it from the application in Projects, or move it back in Zerops, open Mate again and renew its deploy key in Projects.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).
   revision_conflict: "Someone else changed this template meanwhile.",
   too_many_templates: `An organization keeps at most ${ORG_PERSONA_TEMPLATES_MAX} templates. Delete one first.`,
@@ -540,6 +544,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
  * code alone.
  */
 const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
+  // The link of a Mate whose Zerops key lost its project (mate-hq internal/projectkeys).
+  key_without_project:
+    "This Mate's key has no access to its project. Give the key access to this project in Zerops again and the Mate reconnects on its own.",
   revision_moved: "It changed since you opened it, so nothing was done. Look at it again.",
   revision_not_ready: "There is nothing new to build: its Preview already matches this version.",
   no_acceptance:
@@ -621,6 +628,8 @@ export const EDIT_CHANGED_WORDS =
  * in words: what is wrong, and what the person does.
  */
 const AUTOMATION_WORDS = {
+  // A Mate's word of a task its agent never began (mate-hq internal/tasks/mate_door.go).
+  not_started: "This Mate hasn't started this task yet.",
   // An Accept of a task that waits for approval.
   ask_changed: ASK_CHANGED_WORDS,
   // An intake (GitHub).
@@ -670,6 +679,7 @@ const AUTOMATION_WORDS = {
   day: "Choose the day of the week it runs on.",
   time_zone: "That time zone isn't known. Use one like Europe/Prague.",
   schedule_not_found: "That schedule is gone already.",
+  schedule_changed: "The schedule changed. Check its next run.",
   // Muting an organization.
   muted: "Say whether the organization is muted or not.",
   // The limits on each task.
@@ -719,6 +729,7 @@ const AUTOMATION_WORDS = {
   no_signer: "HQ can't vouch for who came into this Mate right now. It asks again by itself.",
   application_moved: "This Mate belongs to another project now, so nothing was created.",
   recipe_moved: "The setup files changed meanwhile. Read them again, then ask again.",
+  card: UNREAD_REQUEST,
   id: UNREAD_REQUEST,
   numbers: UNREAD_REQUEST,
   question: UNREAD_REQUEST,

@@ -16,6 +16,7 @@ import {
   automatedOpenCodeModel,
   OPENCODE_KEY_PROVIDERS,
 } from "@t3tools/shared/openCodeKeyProviders";
+import { countWords } from "@t3tools/shared/listWords";
 import { CpuIcon, TimerIcon, WalletIcon } from "lucide-react";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
@@ -952,7 +953,7 @@ function TaskLimitSetting({
         ) : setting.state === "withheld" ? undefined : setting.state === "known" &&
           "budgetReached" in setting.held ? (
           fields.includes("minutes") ? (
-            `${setting.held.minutes} ${setting.held.minutes === 1 ? "minute" : "minutes"}`
+            countWords(setting.held.minutes, "minute")
           ) : undefined
         ) : (
           <span className="relative flex items-center gap-2 max-sm:w-full">

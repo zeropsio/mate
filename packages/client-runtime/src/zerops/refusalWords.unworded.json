@@ -226,11 +226,6 @@
   },
   {
     "code": "conflict",
-    "reason": "not_offers_chief",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "not_stacked",
     "expires": "refusal-words"
   },
@@ -446,11 +441,6 @@
   },
   {
     "code": "forbidden",
-    "reason": "no_chief",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "forbidden",
     "reason": "not_birth_maker",
     "expires": "refusal-words"
   },
@@ -462,11 +452,6 @@
   {
     "code": "forbidden",
     "reason": "not_chief_project",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "forbidden",
-    "reason": "not_chiefs_person",
     "expires": "refusal-words"
   },
   {
