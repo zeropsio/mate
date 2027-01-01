@@ -929,7 +929,7 @@ export type LoginHold =
 export const loginHold = (
   state: Pick<CrewState, "attention" | "usage"> & {
     readonly run:
-      | (Pick<RunRecord, "state" | "pastStop"> & {
+      | (Pick<RunRecord, "state" | "handBack" | "pastStop"> & {
           readonly options: Pick<CrewRunOptions, "stopAtUsagePercent">;
         })
       | null;
@@ -1575,8 +1575,9 @@ export const earlierRunsOpenPiece = (state: CrewState, task: TaskRecord): boolea
   !CREW_NO_CODE_TASK_STATES.has(task.state);
 
 /** A run is on: running or paused. */
-export const runOn = (state: Pick<CrewState, "run">): RunRecord | undefined =>
-  livePhase(runPhase(state)) ? (state.run ?? undefined) : undefined;
+export const runOn = <Run extends Pick<RunRecord, "state" | "handBack">>(state: {
+  readonly run: Run | null;
+}): Run | undefined => (livePhase(runPhase(state)) ? (state.run ?? undefined) : undefined);
 
 /**
  * A builder's own piece, from the person's message while no run was on, that the Mate opens a

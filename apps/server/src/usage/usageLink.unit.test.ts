@@ -73,7 +73,7 @@ const start = Effect.gen(function* () {
     yield* Effect.forkScoped(lane.run);
     yield* lane.sender({
       mateId,
-      orgId,
+      ...(orgId === undefined ? {} : { orgId }),
       capture: AGENT_USAGE_CAPTURE_PROTOCOL,
       report: AGENT_USAGE_REPORT_PROTOCOL,
     });
