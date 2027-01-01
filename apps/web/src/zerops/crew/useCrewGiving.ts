@@ -46,6 +46,8 @@ export interface CrewNewTask {
     readonly crewName: string;
     readonly take: () => NonNullable<HqPutTaskRequest["take"]>;
   };
+  /** Its press puts (`CrewGive.mayPut`); while not, what is written in it stays. */
+  readonly mayPut: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }
@@ -84,7 +86,7 @@ export function useCrewGiving({
     setGiving(null);
     if (!given.given) onFailure(crewGiveRefusalWords(given.why));
   };
-  const { newTaskMate, takeOnPut } = give;
+  const { newTaskMate, mayPut, takeOnPut } = give;
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const newTask: CrewNewTask | null =
     appId === null || newTaskMate === null || takeOnPut === null
@@ -96,6 +98,7 @@ export function useCrewGiving({
             crewName,
             take: () => takeOnPut(start()),
           },
+          mayPut,
           open: newTaskOpen,
           onOpenChange: setNewTaskOpen,
         };
@@ -105,7 +108,7 @@ export function useCrewGiving({
       tasks: give.tasks,
       giving,
       onGive: (taskId) => void giveTask(taskId),
-      onNewTask: newTask === null ? null : () => setNewTaskOpen(true),
+      onNewTask: newTask === null || !mayPut ? null : () => setNewTaskOpen(true),
       // Where a start would land in an open Draft, the Mate's own refusal, before the press.
       held:
         refusal == null

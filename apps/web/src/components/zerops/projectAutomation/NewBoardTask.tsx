@@ -113,28 +113,31 @@ export function NewTaskPress({
 
 /**
  * The Board's New task for application `appId`, standing `at` a place: keyed by the application
- * where it is drawn, so no draft follows the person to another one. Drawn while the person's access
- * is still read (HQ decides again at the press); nothing where the rules say they may not put.
+ * where it is drawn, so no draft follows the person to another one. Its press stands once HQ says
+ * they may put; what they write stays while that is read again.
  */
 export function NewBoardTask({ appId, at }: { readonly appId: string; readonly at: NewTaskAt }) {
   const offers = useBoardOffers(appId);
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
-  if (offers?.put === false) return null;
+  const mayPut = offers?.put === true;
   return (
     <>
-      <NewTaskPress
-        at={at}
-        onClick={() => {
-          setSaid("");
-          setOpen(true);
-        }}
-      />
+      {mayPut ? (
+        <NewTaskPress
+          at={at}
+          onClick={() => {
+            setSaid("");
+            setOpen(true);
+          }}
+        />
+      ) : null}
       <span aria-live="polite" className="sr-only">
         {said}
       </span>
       <NewBoardTaskDialog
         appId={appId}
+        mayPut={mayPut}
         onOpenChange={setOpen}
         onPut={() => {
           setSaid(PUT_SAID);
@@ -161,12 +164,15 @@ export interface NewTaskFor {
  */
 export function NewBoardTaskDialog({
   appId,
+  mayPut,
   open,
   onOpenChange,
   onPut,
   for: forCrew,
 }: {
   readonly appId: string;
+  /** HQ says the reader may put; while not, the draft stays and its press waits. */
+  readonly mayPut: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onPut?: () => void;
@@ -214,7 +220,7 @@ export function NewBoardTaskDialog({
         }}
         onCancel={cancel}
         onPut={
-          manual.ready
+          manual.ready && mayPut
             ? () => {
                 const images =
                   useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
@@ -357,7 +363,7 @@ export function NewBoardTaskView({
   readonly onCancel: () => void;
   readonly onTitle: (title: string) => void;
   readonly onBrief: (brief: string) => void;
-  /** Puts it; absent while no HQ or application is known. */
+  /** Puts it; absent while no HQ or application is known, or HQ has not said the reader may. */
   readonly onPut: (() => void) | undefined;
 }) {
   const putting = put.kind === "working";
