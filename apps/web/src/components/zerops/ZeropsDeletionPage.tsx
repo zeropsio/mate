@@ -565,13 +565,12 @@ export function ZeropsDeletionPageContainer({
               ? undefined
               : deleteMateServiceCount(candidate, holding.services),
         };
-  const failedFormId = state.kind === "form" ? state.failedDeletion?.id : undefined;
-  const formId = failedFormId ?? past;
+  const formId = state.kind === "form" ? state.again : past;
   const { review, onReview } = useDeletionReview(
     appId,
     state.kind === "form" ? (formId ?? "first") : undefined,
     JSON.stringify([project, all?.map(({ name, role }) => [name, role]), openChanges]),
-    failedFormId === undefined ? undefined : project?.steps,
+    state.kind === "form" ? state.recorded : undefined,
   );
   const active = useRef(true);
   const landed = useRef(false);

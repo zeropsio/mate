@@ -227,6 +227,9 @@ export function deletionPageState(input: {
       readonly project: DeletionProject;
       readonly offer: Extract<DeletionOffer, { kind: "project" }>;
       readonly failedDeletion?: Extract<HqOperationStanding, { kind: "failed" }> | undefined;
+      /** The deletion that stopped and is asked for again here, with what it was to do. */
+      readonly again: string | undefined;
+      readonly recorded: RecordedSteps | undefined;
     } {
   if (!input.structureRead) return { kind: "reading" };
   if (input.project === undefined) return { kind: "gone" };
@@ -244,6 +247,10 @@ export function deletionPageState(input: {
   );
   const formOffer = (offer: Extract<DeletionOffer, { kind: "project" }>) =>
     pageMate === undefined ? offer : { ...offer, mate: pageMate };
+  const askedAgain = (again: string | undefined) => ({
+    again,
+    recorded: again === undefined ? undefined : project.steps,
+  });
   const offer = deletionOffer({ project, past: input.past });
   if (offer.kind === "standing") {
     const decides = offer.deletion.kind === "failed" && !offer.deletion.again;
@@ -257,6 +264,7 @@ export function deletionPageState(input: {
           project,
           offer: formOffer(fresh),
           failedDeletion: offer.deletion,
+          ...askedAgain(offer.deletion.id),
         };
     }
     return { kind: "standing", project, offer };
@@ -265,7 +273,7 @@ export function deletionPageState(input: {
   if (project.deleteApp === "unknown") return { kind: "reading" };
   if (offer.kind !== "project" || project.deleteApp === "refused")
     return { kind: "refused", project, line: project.deletionLine ?? DELETE_PROJECT_WHO };
-  return { kind: "form", project, offer: formOffer(offer) };
+  return { kind: "form", project, offer: formOffer(offer), ...askedAgain(input.past) };
 }
 
 /**
@@ -376,6 +384,10 @@ export interface DeletionReview {
   readonly projectName: string;
   /** What the deletion that stopped was to do, until HQ's first plan says it as choices. */
   readonly recorded?: RecordedSteps | undefined;
+  /** What the last plan open to a press stood on: what the person confirmed was said of it. */
+  readonly basis?: string | undefined;
+  /** Choices HQ refused together: those its next whole plan offers are made again, once (then empty). */
+  readonly refused?: ReadonlyArray<HqDeletionChoice> | undefined;
 }
 
 /** The review the page holds now: the same one, asked again where the project's facts changed. */
@@ -450,9 +462,10 @@ export function chooseDeletionFate(
 ): DeletionReview {
   const { part, id } = row;
   if (id === undefined || !row.may.includes(fate)) return held;
+  const other = (choice: HqDeletionChoice) => !(choice.part === part && choice.id === id);
   const kept = held.choices.filter(
     (choice) =>
-      !(choice.part === part && choice.id === id) &&
+      other(choice) &&
       (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part) || choice.fate === "stays"),
   );
   const { [`${part}:${id}`]: _slid, ...slid } = held.slid;
@@ -460,6 +473,7 @@ export function chooseDeletionFate(
     ...held,
     slid,
     choices: fate === row.may[0] ? kept : [...kept, { part, id, fate }],
+    refused: held.refused?.filter(other),
     ask: held.ask + 1,
     own: true,
     failure: null,
@@ -482,15 +496,25 @@ export function deletionAnswered(
       ? deletionAnswered(first, ask, plan)
       : { ...first, plan, choices, answered: ask, ask: ask + 1, own: true };
   }
+  if (held.refused !== undefined && plan.parts.some(({ part }) => part === "setup")) {
+    const again = held.refused.filter(
+      ({ part, id, fate }) =>
+        !held.choices.some((choice) => choice.part === part && choice.id === id) &&
+        plan.parts.some((row) => row.part === part && row.id === id && row.may.includes(fate)),
+    );
+    if (again.length > 0) {
+      const choices = [...again, ...held.choices];
+      return { ...held, plan, choices, refused: [], answered: ask, ask: ask + 1, own: true };
+    }
+    return deletionAnswered({ ...held, refused: undefined }, ask, plan);
+  }
+  const basis = basisOf(plan);
   const changed =
-    !held.own &&
-    held.plan !== undefined &&
-    basisOf(held.plan) !== undefined &&
-    basisOf(plan) !== undefined &&
-    basisOf(held.plan) !== basisOf(plan);
+    !held.own && held.basis !== undefined && basis !== undefined && held.basis !== basis;
   return {
     ...held,
     plan,
+    basis: basis ?? held.basis,
     answered: ask,
     own: false,
     ...(changed ? { moved: true, slid: {}, projectName: "" } : {}),
@@ -498,9 +522,9 @@ export function deletionAnswered(
 }
 
 /**
- * No plan for question `ask`. Where HQ says a choice is not open any more (`invalid`), the person's
- * last choice is asked alone and then none, so a project that changed never closes the page; what
- * they confirmed is asked again, since a choice they made is gone.
+ * No plan for question `ask`. Where HQ says a choice is not open any more (`invalid`), HQ is asked
+ * without any and every choice its plan still offers is made again, so what the person kept stays
+ * kept; what they confirmed is asked again, since a choice they made is gone.
  */
 export function deletionUnanswered(
   held: DeletionReview,
@@ -510,12 +534,12 @@ export function deletionUnanswered(
   if (ask !== held.ask) return held;
   if (!fault.invalid || held.choices.length === 0)
     return { ...held, failure: fault.words, own: false };
-  const choices = held.own && held.choices.length > 1 ? held.choices.slice(-1) : [];
   return {
     ...held,
-    choices,
+    choices: [],
+    refused: held.refused === undefined ? held.choices : undefined,
     ask: ask + 1,
-    own: choices.length > 0,
+    own: false,
     moved: true,
     slid: {},
     projectName: "",

@@ -1053,15 +1053,63 @@ it("MN-PLAN-MOVED: When the project changes under the review the page keeps the 
     ...chosen,
     choices: [{ part: "stage", id: "Z_STAGE", fate: "stays" as const }, ...chosen.choices],
   };
-  const last = deletionUnanswered(two, two.ask, invalid);
-  expect([last.choices, last.moved, last.slid]).toEqual([chosen.choices, true, {}]);
-  const none = deletionUnanswered(last, last.ask, invalid);
-  expect([none.choices, none.moved, none.ask]).toEqual([[], true, last.ask + 1]);
+  const none = deletionUnanswered(two, two.ask, invalid);
+  expect([none.choices, none.moved, none.slid, none.ask]).toEqual([[], true, {}, two.ask + 1]);
   expect(deletionUnanswered(none, none.ask, invalid).failure).toBe("Invalid.");
   expect(deletionReviewFor(reviewed, "bakery after", "facts")).toMatchObject({
     choices: [],
     projectName: "",
   });
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | refused: held.refused === undefined ? held.choices : undefined, → refused: undefined,
+it("MN-PLAN-KEPT-BESIDE: When one of two Stages the person kept is gone, the other stays kept under HQ's next plan, which is asked for with it, and choices HQ refuses again are let go; breaks: a Stage the person kept is deleted because somebody removed another", () => {
+  const setup = { part: "setup", fate: "stays", may: [], line: "Setup files stay." } as const;
+  const keep = (id: string) => ({ part: "stage", id, fate: "stays" as const });
+  const invalid = { invalid: true, words: "Invalid." };
+  const held = { ...answered(), choices: [keep("Z_GONE"), keep("Z_STAGE")] };
+  const asks = deletionUnanswered(held, held.ask, invalid);
+  const read = deletionAnswered(asks, asks.ask, planOf({ parts: [...PARTS, setup] }));
+  expect([read.choices, read.ask, read.moved]).toEqual([[keep("Z_STAGE")], asks.ask + 1, true]);
+  expect(view({ ...read, projectName: "bakery" }).start).toBeUndefined();
+
+  const whole = planOf({ parts: [...PARTS, setup] });
+  const settled = deletionAnswered(read, read.ask, whole);
+  expect([settled.choices, settled.ask, settled.answered]).toEqual([
+    [keep("Z_STAGE")],
+    read.ask,
+    read.ask,
+  ]);
+  const again = deletionUnanswered(read, read.ask, invalid);
+  const ended = deletionAnswered(again, again.ask, whole);
+  expect([ended.choices, ended.ask, ended.answered]).toEqual([[], again.ask, again.ask]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | basis: basis ?? held.basis, → basis,
+it("MN-PLAN-MOVED-HELD: A name typed over one plan is asked for again under another, also where HQ held the deletion between them; breaks: the name typed for one project state deletes the next", () => {
+  const typed = {
+    ...answered(planOf({ may: { act: "app_deletion", basis: "b1" } })),
+    projectName: "bakery",
+  };
+  const asks = deletionAskedAgain(typed);
+  const held = deletionAnswered(
+    asks,
+    asks.ask,
+    planOf({ may: { act: "app_deletion", not: "unread", line: "HQ is still reading." } }),
+  );
+  const next = deletionAskedAgain(held);
+  const other = planOf({ may: { act: "app_deletion", basis: "b2" } });
+  expect(deletionAnswered(next, next.ask, other)).toMatchObject({ moved: true, projectName: "" });
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | offer: formOffer(offer), ...askedAgain(input.past) → offer: formOffer(offer), ...askedAgain(undefined)
+it("MN-PLAN-AGAIN-PRESSED: Delete again pressed on a deletion that stopped asks with what its first press chose, as the failed page opened afresh does; breaks: Delete again takes the Stage and the code the first press kept", () => {
+  const steps = [{ part: "code", deleteRepos: ["web"], state: "pending" }] as const;
+  const project = bakery({ steps });
+  const form = (past?: string) =>
+    deletionPageState({ structureRead: true, project, mate: undefined, past });
+  expect(form("op-1")).toMatchObject({ kind: "form", again: "op-1", recorded: steps });
+  expect(form()).toMatchObject({ kind: "form", again: undefined, recorded: undefined });
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part) || choice.fate === "stays") → (CODE_PARTS.has(part) || !CODE_PARTS.has(choice.part))
