@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, createElement, type ComponentProps } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
