@@ -754,7 +754,9 @@ export function AskFooter(props: AskFooterProps) {
           </Text>
         ) : null}
       </div>
-      {action === undefined ? null : <div className="flex flex-wrap gap-2">{action}</div>}
+      {action === undefined ? null : (
+        <div className="flex flex-wrap items-center gap-2">{action}</div>
+      )}
     </div>
   );
 }
