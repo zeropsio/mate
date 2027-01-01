@@ -117,7 +117,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
   }
 });
 
-// witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | {said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />} → {null}
+// witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} /> → null
 it("MN-ROWSAID: A row of the tasks list whose held press is pressed says why on a line of the row, and a row nobody pressed says nothing; breaks: a finger's press on a held Merge does nothing it can see, its reason only in a tooltip", async () => {
   // Nothing turns: happy-dom rejects a cancelled animation's `finished`, which nobody here awaits.
   const { device } = (

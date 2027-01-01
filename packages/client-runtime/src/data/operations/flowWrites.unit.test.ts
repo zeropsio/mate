@@ -1457,9 +1457,8 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (write && response.status >= 500 && response.status !== 503) { → if (write && response.status >= 500) {
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | return Effect.andThen(baselineOf(record.intent), (baseline) => { → return Effect.andThen(Effect.map(baselineOf(record.intent), (b) => ({ ...b, sentAt: record.sentAt })), (baseline) => {
 it.effect(
-  "OP123: A 503 leaves a change press unsent and retryable under the same id, from its new sending on; breaks: HQ's outage shows a completed press or a lost outcome, or the next one gets no second try",
+  "OP123: A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -1473,15 +1472,29 @@ it.effect(
       });
       const requestId = yield* afterResends(operations.submit(pressIntents.accept));
       expect(store.state().operations.get(requestId)?.submission).toBe("unsent");
-      const first = store.state().operations.get(requestId)?.sentAt ?? 0;
-      yield* TestClock.adjust(1_000);
       yield* operations.retry(requestId);
-      expect(store.state().operations.get(requestId)?.sentAt).toBeGreaterThan(first);
       expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
         kind: "accepted",
         result: example.body,
       });
       expect(writes).toEqual([1, 2].map(() => ({ requestId, ...example.pin })));
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | return Effect.andThen(baselineOf(record.intent), (baseline) => { → return Effect.andThen(Effect.map(baselineOf(record.intent), (b) => ({ ...b, sentAt: record.sentAt })), (baseline) => {
+it.effect(
+  "OP-KEPTNEWTRY: A press pressed again after a 503 counts its resends from the new sending; breaks: the next try gets no second send",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const { body, status } = HQ_STANDING_UNAVAILABLE;
+      const operations = changeOperations(store, () => Response.json(body, { status }));
+      const sentAt = () => store.state().operations.get("press-1")?.sentAt ?? 0;
+      yield* afterResends(operations.submit(pressIntents.accept));
+      const first = sentAt();
+      yield* TestClock.adjust(1_000);
+      yield* afterResends(operations.retry("press-1"));
+      expect(sentAt()).toBeGreaterThan(first);
     }),
 );
 

@@ -341,10 +341,13 @@ export function makeTaskSourceSettings(options: {
         },
         answeredTask: (requestId, task, sentBrief) => {
           if (closed || !taskWrites.has(requestId)) return;
-          // The Board's read after the write follows with what they may see now.
-          if (unpriced.has(requestId)) task = { ...task, spentUsd: null };
-          tasks.set(requestId, sentBrief === undefined ? task : { ...task, sentBrief });
-          if (unpriced.has(requestId)) return;
+          const result = sentBrief === undefined ? task : { ...task, sentBrief };
+          if (unpriced.has(requestId)) {
+            // The Board's read after the write follows with what they may see now.
+            tasks.set(requestId, { ...result, spentUsd: null });
+            return;
+          }
+          tasks.set(requestId, result);
           const intent = store.state().operations.get(requestId)?.intent;
           // A Take's row and an edit's words stand at once: the Board's read after it follows.
           if (

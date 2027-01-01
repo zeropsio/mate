@@ -714,6 +714,8 @@ it.effect(
     }),
 );
 
+const caught = (error: unknown) => error;
+
 // Written by hand from the settlement contract until the recorded answers arrive.
 const settlements = [
   { became: "done", committed: [{ scope: { kind: "app-work", appId: "app" }, cursor: "12" }] },
@@ -742,17 +744,20 @@ it("AD-SETTLE: A settlement keeps positions and safe refusal words and requires 
     { became: "done", committed: [{ scope: { kind: "navigation" }, cursor: "-1" }] },
     { became: "refused" },
   ])
-    await expect(hqAnswering(200, body).settlePress("id", signal)).rejects.toBeInstanceOf(HqError);
-  await expect(hqSending(200, '{"became":"done"').settlePress("id", signal)).rejects.toBeInstanceOf(
-    HqError,
-  );
+    expect(await hqAnswering(200, body).settlePress("id", signal).catch(caught)).toBeInstanceOf(
+      HqError,
+    );
+  expect(
+    await hqSending(200, '{"became":"done"').settlePress("id", signal).catch(caught),
+  ).toBeInstanceOf(HqError);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (response.ok) return answerOf(response, write); → if (response.ok || response.status === 404) return answerOf(response.status === 404 ? new Response(response.body) : response, write);
 it("AD-SETTLEOLD: A missing settlement route gives no outcome", async () => {
-  await expect(
-    hqAnswering(404, settlements.at(-1)).settlePress("id", new AbortController().signal),
-  ).rejects.toMatchObject({ status: 404 });
+  const { signal } = new AbortController();
+  expect(
+    await hqAnswering(404, settlements.at(-1)).settlePress("id", signal).catch(caught),
+  ).toMatchObject({ status: 404 });
 });
 
 // witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(HQ_WIRE_NUMBER)); → headers.append("X-HQ-Wire", String(HQ_WIRE_NUMBER));
@@ -806,7 +811,7 @@ it("AD-LIMIT: Only a forbidden limits read gives the model, minutes and budget s
       ...(budgetReached ? safe : { ...limits, budgetReached }),
     });
     const answer = api.taskLimits();
-    await expect(answer).resolves.toStrictEqual(safe);
+    expect(await answer.catch(caught)).toStrictEqual(safe);
     expect(monthSpend(await answer)).toStrictEqual({
       spent: null,
       budget: null,
@@ -819,7 +824,7 @@ it("AD-LIMIT: Only a forbidden limits read gives the model, minutes and budget s
 
 // witness: packages/shared/src/hqIntake.ts | spentThisMonthUsd: Schema.Number, → spentThisMonthUsd: Schema.Number, budgetReached: Schema.Boolean,
 it("AD-OLD: A successful limits read still gives the full amounts without a budget stop field", async () => {
-  await expect(hqAnswering(200, limits).taskLimits()).resolves.toStrictEqual(limits);
+  expect(await hqAnswering(200, limits).taskLimits().catch(caught)).toStrictEqual(limits);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/accessEnded.ts | case "forbidden": → case "forbidden": return "session-ended";

@@ -28,9 +28,12 @@ const press: SavedPress = {
 };
 const next = { kind: "merge-reviewed-change", orgId: "org", link, expectedVersion: 2 } as const;
 const key = (id: string) => "hq-press:https%3A%2F%2Fhq.invalid:org:" + id;
+const NOW = 1_800_000_000_000;
+const realNow = Date.now;
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
+  Date.now = () => NOW;
   values.clear();
   const localStorage = {
     get length() {
@@ -52,6 +55,7 @@ beforeEach(() => {
   openAccountLifetime("viewer");
 });
 afterEach(async () => {
+  Date.now = realNow;
   await closeAccountLifetime();
   if (original) Object.defineProperty(globalThis, "window", original);
   else Reflect.deleteProperty(globalThis, "window");
@@ -225,9 +229,9 @@ const letGo = (press: SavedPress) =>
     }),
   );
 
-// witness: apps/web/src/zerops/pressWindow.ts | if (held.leave === undefined) check(held); → check(held);
+// witness: apps/web/src/zerops/pressWindow.ts | if (held.leave === undefined) check(held); → if (held) check(held);
 it("CDS-TABENDED: A press its own window let go of holds nothing in another, which asks nothing; breaks: an ordinary press blocks a second window, or that window closes the ID of a press HQ never took and its next try is refused", async () => {
-  const fresh = { ...press, sentAt: Date.now() };
+  const fresh = { ...press, sentAt: NOW };
   accountLocalStorage.setItem(key("one"), JSON.stringify(fresh));
   const page = tab();
   letGo({ ...fresh, requestId: "unknown" });
@@ -241,7 +245,7 @@ it("CDS-TABENDED: A press its own window let go of holds nothing in another, whi
   expect(page.ops.pressId(next).requestId).not.toBe("one");
 });
 
-// witness: apps/web/src/zerops/accountOperations.ts | held.kind === bodyOf(intent).kind → true
+// witness: apps/web/src/zerops/accountOperations.ts | held.kind === body.kind && → true &&
 it("CDS-BACKWAITS: A Send back behind another act's unanswered press was not sent and goes after it; breaks: the Mate has the person's words and the Draft is never sent back", async () => {
   accountLocalStorage.setItem(key("one"), JSON.stringify(press));
   const sent: string[] = [];
@@ -269,7 +273,7 @@ it("CDS-BACKWAITS: A Send back behind another act's unanswered press was not sen
 it("CDS-STILLSENDING: A press another window has just sent is left to that window for a minute; breaks: a second window settles it after ten seconds and the slow press it overtook is refused as gone", async () => {
   const page = tab();
   const sent = (requestId: string, ago: number) => {
-    const body = JSON.stringify({ ...press, requestId, sentAt: Date.now() - ago });
+    const body = JSON.stringify({ ...press, requestId, sentAt: NOW - ago });
     accountLocalStorage.setItem(key(requestId), body);
     window.dispatchEvent(
       Object.assign(new Event("storage"), {
@@ -286,7 +290,6 @@ it("CDS-STILLSENDING: A press another window has just sent is left to that windo
   page.stop();
 });
 
-// witness: apps/web/src/zerops/accountOperations.ts | if (press?.view === "unavailable") → if (press === null)
 // witness: apps/web/src/zerops/accountOperations.ts | windowPresses?.ask(held.requestId); →
 it("CDS-NOTNOWLOST: A Not now whose answer HQ could not give stands free and asks again when pressed; breaks: it says Answering with no word and no way on", async () => {
   const notNow = {
