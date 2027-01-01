@@ -46,7 +46,7 @@ function keptCodeQuestionFixture() {
 it("MN166: A kept-code answer pressed in the design kit is recorded as unsent and displays the executor's reason; breaks: the kit hangs waiting for an answer or loses the refusal", async () => {
   const { registry, store, orgId, readQuestion } = keptCodeQuestionFixture();
   const operations = accountOperations(store, registry, kitExecutors);
-  const { question, requestId } = readQuestion();
+  const { question, requestId, deletes } = readQuestion();
   const { progress } = await operations.submit(
     {
       kind: "answer-kept-git",
@@ -54,6 +54,7 @@ it("MN166: A kept-code answer pressed in the design kit is recorded as unsent an
       appId: question.appId,
       answer: "keep",
       seen: question.askedAt,
+      deletes,
     },
     requestId,
   );
@@ -67,7 +68,7 @@ it("MN166: A kept-code answer pressed in the design kit is recorded as unsent an
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | if (held !== undefined) { → if (held !== undefined && held.submission !== "recorded") {
 it("MN167: Two queued Delete code presses for the same question send one answer; breaks: a second press reaches HQ before its first answer returns", async () => {
   const { registry, store, orgId, readQuestion } = keptCodeQuestionFixture();
-  const { question, requestId } = readQuestion();
+  const { question, requestId, deletes } = readQuestion();
   const reachedExecutor = Promise.withResolvers<void>();
   const returnReceipt = Promise.withResolvers<void>();
   let sends = 0;
@@ -96,6 +97,7 @@ it("MN167: Two queued Delete code presses for the same question send one answer;
     appId: question.appId,
     answer: "delete",
     seen: question.askedAt,
+    deletes,
   } as const;
 
   // Queue both presses from the same view and hold the first owner's answer.

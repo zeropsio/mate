@@ -34,6 +34,7 @@ import {
   type HqRepoCapRequest,
   type HqNewProjectKind,
   type KeptGitAnswer,
+  type KeptGitNamed,
   type MatePersona,
   type VoiceLanguage,
 } from "@t3tools/contracts";
@@ -1076,6 +1077,8 @@ export interface HqApi {
     answer: KeptGitAnswer["answer"],
     /** `askedAt` of the question shown: one asked anew since is not answered. */
     seen: string,
+    /** All the question said `delete` takes. */
+    deletes: KeptGitNamed,
   ) => Promise<void>;
   readonly createBirth: (
     birth: HqCreateBirth,
@@ -3462,10 +3465,13 @@ export function makeHqApi(input: {
         "existing-once",
       );
     },
-    answerKeptGit: async (appId, answer, seen) => {
+    answerKeptGit: async (appId, answer, seen, deletes) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/kept-git`,
-        { method: "POST", body: JSON.stringify({ answer, seen }) },
+        {
+          method: "POST",
+          body: JSON.stringify(answer === "delete" ? { answer, seen, deletes } : { answer, seen }),
+        },
         true,
       );
     },

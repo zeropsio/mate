@@ -25,6 +25,7 @@ export function useKeptCodeAnswer() {
             appId: view.question.appId,
             answer,
             seen: view.question.askedAt,
+            deletes: view.deletes,
           },
           view.requestId,
         );

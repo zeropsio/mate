@@ -1,8 +1,19 @@
 /** The question whether to keep a removed project's Git, and its answer (`spec/protocol.md`, S25). */
 import * as Schema from "effect/Schema";
 
+/** What the page of `delete` named to its person, environments by id: HQ deletes nothing it does not name. */
+export const KeptGitNamed = Schema.Struct({
+  repos: Schema.Array(Schema.String),
+  setup: Schema.Boolean,
+  environments: Schema.Array(Schema.String),
+});
+export type KeptGitNamed = typeof KeptGitNamed.Type;
+
 /** An Owner's or Admin's answer: keep the application's Git, or delete the application with it. */
-export const KeptGitAnswer = Schema.Struct({ answer: Schema.Literals(["keep", "delete"]) });
+export const KeptGitAnswer = Schema.Struct({
+  answer: Schema.Literals(["keep", "delete"]),
+  deletes: Schema.optionalKey(KeptGitNamed),
+});
 export type KeptGitAnswer = typeof KeptGitAnswer.Type;
 
 export const KeptGitEnvironment = Schema.Struct({

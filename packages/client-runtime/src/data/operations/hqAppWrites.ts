@@ -1,5 +1,5 @@
 /** HQ owns answers to kept-code questions and their reflection in facts. */
-import type { KeptGitAnswer } from "@t3tools/contracts";
+import type { KeptGitAnswer, KeptGitNamed } from "@t3tools/contracts";
 import { removedForViewer } from "../model.ts";
 import type { OperationKind } from "./kind.ts";
 
@@ -11,6 +11,8 @@ declare module "../model.ts" {
       readonly answer: KeptGitAnswer["answer"];
       /** `askedAt` of the question the person read. */
       readonly seen: string;
+      /** All the question said Delete code takes. */
+      readonly deletes: KeptGitNamed;
     };
   }
 }

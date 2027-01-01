@@ -1155,7 +1155,7 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.answerKeptGit(intent.appId, intent.answer, intent.seen),
+            try: () => api.answerKeptGit(intent.appId, intent.answer, intent.seen, intent.deletes),
             catch: (cause) => faultOf(cause, true),
           });
           return {

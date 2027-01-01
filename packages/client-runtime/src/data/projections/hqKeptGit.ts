@@ -1,4 +1,4 @@
-import type { KeptGitQuestion } from "@t3tools/contracts";
+import type { KeptGitNamed, KeptGitQuestion } from "@t3tools/contracts";
 import { hqKeptGitScope, keptGitRequestId } from "../families/hqKeptGit.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -10,6 +10,8 @@ export const KEPT_GIT_UNCONFIRMED =
 
 export interface KeptGitQuestionView {
   readonly question: KeptGitQuestion;
+  /** All the question says Delete code takes, as HQ is told it: it deletes nothing else. */
+  readonly deletes: KeptGitNamed;
   readonly requestId: string;
   readonly pending: boolean;
   readonly message: string | null;
@@ -32,6 +34,11 @@ export const hqKeptGitQuestions: Projection<string, ReadonlyArray<KeptGitQuestio
       return [
         {
           question,
+          deletes: {
+            repos: question.repos,
+            setup: question.setup,
+            environments: question.environments.map(({ id }) => id),
+          },
           requestId: pending ? previousId : keptGitRequestId(orgId, question, attempt),
           pending,
           message:

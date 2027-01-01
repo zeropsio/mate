@@ -352,7 +352,14 @@ const requestId = "kept-git/git-fixture/old/2026-11-25T12%3A00%3A00Z/1";
 const pending: Commit = {
   kind: "operation-recorded",
   requestId,
-  intent: { kind: "answer-kept-git", orgId, appId: old.id, answer: "keep", seen: at },
+  intent: {
+    kind: "answer-kept-git",
+    orgId,
+    appId: old.id,
+    answer: "keep",
+    seen: at,
+    deletes: { repos: ["site"], setup: true, environments: [] },
+  },
 };
 const refused: Commit = {
   kind: "operation-receipt",

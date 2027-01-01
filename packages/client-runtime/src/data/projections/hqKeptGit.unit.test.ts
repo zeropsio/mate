@@ -42,6 +42,7 @@ it("PJ169: A kept-code answer waits once recorded, offers another answer with th
     appId: question.appId,
     answer: "keep",
     seen: question.askedAt,
+    deletes: { repos: ["site"], setup: false, environments: [] },
   } as const;
   const requestId = keptGitRequestId(orgId, question, 1);
   const nextRequestId = keptGitRequestId(orgId, question, 2);
@@ -61,4 +62,37 @@ it("PJ169: A kept-code answer waits once recorded, offers another answer with th
     pending: true,
     message: KEPT_GIT_UNCONFIRMED,
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/hqKeptGit.ts | setup: question.setup, → setup: false,
+it("PJ-KEPT-NAMED: Delete code tells HQ every repository, the setup repository and every environment its question holds; breaks: HQ refuses a delete the person read in full, or takes one they never read of", () => {
+  const question = {
+    appId: "docs",
+    appName: "Docs",
+    projectId: "docs-stage",
+    projectName: null,
+    askedAt: "2026-11-28T12:00:00Z",
+    repos: ["site"],
+    setup: true,
+    environments: [{ id: "env-1", name: "preview", tier: "stage", target: "git" } as const],
+  };
+  const store = accountOf([
+    {
+      kind: "baseline-commit",
+      scope: hqKeptGitScope("example"),
+      generation: 0,
+      via: "hq-stream",
+      members: [question.appId],
+      rows: [
+        {
+          family: "hqKeptGit",
+          id: question.appId,
+          revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+          value: question,
+        },
+      ],
+    },
+  ]);
+  const [view] = hqKeptGitQuestions.derive(readsOfState(store.state()), "example");
+  expect(view?.deletes).toEqual({ repos: ["site"], setup: true, environments: ["env-1"] });
 });

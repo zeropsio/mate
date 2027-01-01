@@ -8,7 +8,6 @@ it("MN80: The menu says how many kept-code questions are open in one line and no
   expect(keptCodeLine(3)).toBe("3 questions about kept code");
 });
 
-// witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | parts.length === 0 → false
 // witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | ...(setup ? ["the setup repository"] : []) →
 it("MN-KEPT-NAMES: Delete code names every repository it deletes, the setup repository too, and what of the project goes with them and what stays; breaks: a person deletes code without knowing it", () => {
   const says = (what: string) =>
