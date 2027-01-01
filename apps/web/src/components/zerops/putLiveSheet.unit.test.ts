@@ -1311,7 +1311,7 @@ it("MN-PUT-LIVE-LISTS-PRESSED: From the press until HQ holds its release, the wi
   expect(said({ recorded: true, offered: two })).toEqual(two);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | standing.id === pressed?.id → pressed !== undefined
+// witness: apps/web/src/zerops/putLive.logic.ts | standing.id === pressed.id → true
 it("MN-CDS-RUN-QUOTE: What was approved at the press stands while its own run goes on or waits, and never beside another run; breaks: a second Put live is shown with the services and price of the first", () => {
   const pressed = { id: "op-1" };
   const waiting: PutLiveStanding = {
@@ -1367,6 +1367,13 @@ it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disable
     stageSheetNow(model, { ...input, pressedHere: false, standing: { kind: "going" } as never })
       .press,
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | if (creates === undefined || creates.length === 0) return undefined; → if (creates?.length === 0) return undefined;
+it("MN-PJ-WAIT: A review cannot approve a service when the production setup is unread or empty", () => {
+  const plan = { operations: [{ kind: "create", service: "cache" }] };
+  expect(putLiveApproves(plan, undefined)).toBeUndefined();
+  expect(putLiveApproves(plan, [])).toBeUndefined();
 });
 
 const retryStart = {

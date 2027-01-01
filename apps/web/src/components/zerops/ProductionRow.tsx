@@ -113,6 +113,7 @@ export function productionRowParts(
   // phone under them, the words staying on their own first line.
   const held = slot.kind === "offer" || (slot.kind === "again" && slot.may) ? slot.held : undefined;
   const why =
+    held !== undefined ||
     slot.kind === "who-can" ||
     slot.kind === "nothing-yet" ||
     slot.kind === "review" ||

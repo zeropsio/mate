@@ -13,7 +13,6 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 
 import { flowWorkStep, recordedLive } from "@t3tools/client-runtime/zerops";
-import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 import { placeLineStatus, type PlaceLine } from "../projects/projectCard.logic";

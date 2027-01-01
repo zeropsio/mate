@@ -6,7 +6,7 @@ import type { ProjectReleaseRead } from "@t3tools/client-runtime/data";
  * second release or says what one would take.
  */
 export function releaseOffered(
-  release: Pick<ProjectReleaseRead, "next" | "offered" | "refused" | "says">,
+  release: Pick<ProjectReleaseRead, "next" | "offered" | "refused" | "says" | "keyless">,
 ): {
   readonly offered: boolean;
   readonly releasing: boolean;
@@ -24,5 +24,6 @@ export function releaseOffered(
     inFlight: release.next?.inFlight ?? undefined,
     reason: release.refused ? says : undefined,
     note: release.refused ? undefined : says,
+    ...(release.keyless === true ? { keyless: true as const } : {}),
   };
 }

@@ -182,16 +182,6 @@ export function usePutLiveSheet(groupId: string) {
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
   }, [flow, mateNames, mates, now, work]);
-  const [went, setWent] = useState<{
-    readonly by: string | undefined;
-    readonly changes: typeof offeredChanges;
-    /** No part of it gets a public address, as the press sent it. */
-    readonly unreached: boolean | undefined;
-    /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
-     * is tagged only once production is set up. */
-    readonly at: number;
-  }>();
-  const pressedAt = went?.at;
   // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
   // press creates production with them.
   const [planEdits, setPlanEdits] = useState<PlanEdits>({});
@@ -291,8 +281,9 @@ export function usePutLiveSheet(groupId: string) {
     unreached: publicParts.unreached,
   };
   const [went, setWent] = useState<{
-    /** The operation this press starts. */
+    /** The operation this press starts, once its answer names it. */
     readonly id: string;
+    readonly startOf: (id: string) => PutLiveIntent;
     readonly changes: typeof offeredChanges;
     readonly quote: typeof quote;
     /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
@@ -373,22 +364,24 @@ export function usePutLiveSheet(groupId: string) {
         approves,
       },
     });
-    // The answer it goes with is the person's from here, picked or left as it stood.
-    setShape(shape);
+    // Sent again after a lost answer, it is the same start: what the sheet still shows.
+    const again = press.kind === "uncertain" ? went : undefined;
+    const start = again?.startOf ?? startOf;
     setPress({ kind: "sending" });
-    setWent({
-      by: viewer,
-      changes: offeredChanges,
-      unreached: publicParts.unreached,
-      at: Date.now(),
-    });
+    if (again === undefined) {
+      // The answer it goes with is the person's from here, picked or left as it stood.
+      setShape(shape);
+      setWent({ id: "", startOf, changes: offeredChanges, quote, at: Date.now() });
+    }
     try {
-      let answer = await operations.press(startOf);
+      let answer = await operations.press(start);
       if (
         answersTheStop(standing, answer.requestId) &&
         writeTrouble(answer.progress, answer.evidence) === null
       )
-        answer = await operations.press(startOf);
+        answer = await operations.press(start);
+      const { requestId } = answer;
+      setWent((sent) => (sent === undefined ? sent : { ...sent, id: requestId }));
       const { progress, evidence } = answer;
       const trouble = writeTrouble(progress, evidence);
       setPress(
@@ -478,8 +471,8 @@ export function usePutLiveSheet(groupId: string) {
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
     ...(made === undefined ? {} : { releasedAt: Date.parse(made.taggedAt) }),
     tag: releaseTag ?? release?.suggestion,
-    unreached: went === undefined ? publicParts.unreached : went.unreached,
-    ...(stoppedOn?.reason == null ? {} : { cause: stoppedOn.reason }),
+    unreached: shown.unreached,
+    ...(reason == null ? {} : { cause: reason }),
     ...(wayOut.finding === undefined ? {} : { finding: wayOut.finding }),
     ...(stepPresses.length === 0 ? {} : { failedYours: true }),
     ...(view.at === "live" && site !== undefined

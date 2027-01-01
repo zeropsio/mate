@@ -53,7 +53,7 @@ export type PutLiveStanding =
     }
   | {
       readonly kind: "going";
-      readonly id: string;
+      readonly id: string | undefined;
       readonly releasing: boolean;
       readonly startedAt: number | undefined;
       /** Its maker's Zerops user id. */
@@ -112,6 +112,7 @@ export function putLiveStandingOf(facts: {
     case "first_making":
       return {
         kind: "going",
+        id: next.operationId,
         releasing:
           next.inFlight !== null ||
           (operation !== undefined && RELEASING_PHASES.has(operation.phase)),
@@ -201,7 +202,11 @@ export function pressedRuns<Pressed extends { readonly id: string }>(
   standing: PutLiveStanding,
   pressed: Pressed | undefined,
 ): pressed is Pressed {
-  return (standing.kind === "going" || standing.kind === "waiting") && standing.id === pressed?.id;
+  return (
+    pressed !== undefined &&
+    (standing.kind === "going" || standing.kind === "waiting") &&
+    standing.id === pressed.id
+  );
 }
 
 /**

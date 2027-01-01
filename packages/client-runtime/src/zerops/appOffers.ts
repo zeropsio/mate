@@ -58,6 +58,26 @@ export function releaseAct(
   return { allowed: false, reason: answer?.line ?? next?.line ?? RELEASE_CHECKING };
 }
 
+/** The heading while something other than its changes holds the next release. */
+export const RELEASE_HELD = "Can't release yet";
+
+/** The words of an ended or running release, which a missing key does not change. */
+const KEPT_WORDS: ReadonlySet<string> = new Set(["failed", "unknown", "releasing"]);
+
+/** `next` while HQ holds no key that deploys to Production: nobody releases it, and it says why. */
+export function keylessNext(next: HqReleaseNext, decision: HqDecision): HqReleaseNext {
+  if (decision.allow) return next;
+  const line = decisionWords(decision, undefined);
+  const may = next.may.flatMap((entry) =>
+    entry.act === "ask_release"
+      ? []
+      : [entry.act === "review_release" ? { ...entry, not: "production_key", line } : entry],
+  );
+  return KEPT_WORDS.has(next.word)
+    ? { ...next, line, may }
+    : { ...next, word: "held", label: RELEASE_HELD, line, tone: "warning", moving: false, may };
+}
+
 /** A closed gate or releaser in words: by its code where the web words it, else HQ's sentence. */
 function decisionWords(
   decision: Extract<HqDecision, { readonly allow: false }>,

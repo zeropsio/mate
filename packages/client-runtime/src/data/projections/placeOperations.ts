@@ -12,6 +12,7 @@ import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 import type { HqOperation, HqPlaceOperation } from "../../zerops/hq/client.ts";
 import { environmentKeyed } from "../../zerops/deployToken.ts";
+import { keylessNext, RELEASE_HELD } from "../../zerops/appOffers.ts";
 import { PROJECT_BEING_DELETED } from "../../zerops/stopComing.ts";
 import {
   knownAppDeploys,
@@ -136,22 +137,26 @@ function productionKeyless(read: ProjectionReads, appId: string): HqDecision | u
 export function releasesNow(read: ProjectionReads, appId: string): HqAppReleasesValue | undefined {
   const releases = knownAppReleases(read, appId);
   if (releases === undefined) return undefined;
-  const { releaseOffer: offer, putLive } = releases;
+  const { releaseOffer: offer, putLive, next } = releases;
   if (!appBeingDeleted(knownStructure(read, appId))) {
     const keyless = offer?.gate.allow === true ? productionKeyless(read, appId) : undefined;
     return offer == null || keyless === undefined
       ? releases
-      : { ...releases, releaseOffer: { ...offer, gate: keyless, mayRequest: false } };
+      : {
+          ...releases,
+          ...(next == null ? {} : { next: keylessNext(next, keyless) }),
+          releaseOffer: { ...offer, gate: keyless, mayRequest: false },
+        };
   }
   return {
     ...releases,
-    ...(releases.next == null
+    ...(next == null
       ? {}
       : {
           next: {
-            ...releases.next,
+            ...next,
             word: "held",
-            label: "Can't release yet",
+            label: RELEASE_HELD,
             line: PROJECT_BEING_DELETED,
             tone: "warning" as const,
             moving: false,

@@ -163,6 +163,25 @@ function stageNotCreatedOf(
   return notCreated;
 }
 
+/** What no release created: its newest creation failed, and no later deploy of it reached Zerops. */
+function neverCreatedOf(
+  creations: ReadonlyArray<ReleaseCreation>,
+  deploys: ReturnType<typeof standingJobs>,
+): ReadonlyArray<string> {
+  const newest = new Map<string, ReleaseCreation>();
+  for (const creation of creations)
+    for (const service of creation.services ?? []) {
+      const held = newest.get(service);
+      if (held === undefined || Date.parse(creation.at) > Date.parse(held.at))
+        newest.set(service, creation);
+    }
+  return [...newest].flatMap(([service, { state, at }]) => {
+    const latest = deploys.get(service)?.deploy?.latest;
+    const deployedSince = latest?.appVersionId != null && Date.parse(latest.at) > Date.parse(at);
+    return (state === "failed" || state === "not-known") && !deployedSince ? [service] : [];
+  });
+}
+
 /**
  * A release's creation of the services its production lacks, as HQ's `delta` job of it stands:
  * what the release's review follows from the press, before any of its deploys starts.

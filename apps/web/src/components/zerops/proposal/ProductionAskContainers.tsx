@@ -33,7 +33,7 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
-import { releaseAskSays, releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
+import { releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";

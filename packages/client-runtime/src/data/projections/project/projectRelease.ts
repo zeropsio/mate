@@ -17,7 +17,7 @@ import {
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { placeCreations, productionMoved, releasesNow } from "../placeOperations.ts";
+import { placeCreations, productionMoved, releasesNow, waitsForKey } from "../placeOperations.ts";
 import { linkKeys } from "../../model.ts";
 import { serviceStands } from "../../../zerops/platformStatus.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
@@ -180,6 +180,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     known: true,
     offered,
     refused: !offered,
+    ...(waitsForKey(offer.gate) ? { keyless: true as const } : {}),
     mayRelease: offer.releaser.allow,
     reading,
     firstProduction: next.word === "first_ready" || next.word === "first_waits",

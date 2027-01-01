@@ -54,7 +54,7 @@ import {
 } from "../place/placeLine.ts";
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
-import { stageServicesGone } from "../placedServices.ts";
+import { placedServicesGone } from "../placedServices.ts";
 import { releaseOfProject } from "./projectRelease.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";

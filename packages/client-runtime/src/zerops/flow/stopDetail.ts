@@ -9,7 +9,6 @@
 import { firstDeployLine, type FirstDeploy } from "../stopComing.ts";
 import type { ProductionChipEvidence } from "../work/placeLine.ts";
 import type { GroupEnvironmentTier } from "../groupEnvironments.ts";
-import type { GitDelivery } from "../gitDelivery.ts";
 import { releaseNotCreatedWords, type ReleaseFailure } from "../releaseFacts.ts";
 import {
   deployedVersion,
@@ -32,10 +31,8 @@ import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit, shortCommit } from "../versionName.ts";
 import {
-  releaseInFlightReason,
   RELEASE_NOTHING_NEW_ON_MAIN,
   lastReleaseFailure,
-  releaseUnknownWords,
   type FlowReleaseRow,
 } from "../release.ts";
 import {
@@ -65,6 +62,12 @@ export interface StopVerdict {
    * carries no verb of its own (a release whose services were not created, `releaseNotCreated`).
    */
   readonly reviewNext?: true;
+  /** The deploy that failed, on a place whose sentence says something worse of it (down, stopped). */
+  readonly deploy?: string | undefined;
+  /** What the deploy key stops, on such a place. */
+  readonly key?: string | undefined;
+  /** HQ's own words for the cause the sentence names, where it recorded some. */
+  readonly why?: string | undefined;
   /**
    * A Stage still being made (`stageBeingMade`): its page says that one state and nothing a
    * running Stage says (the changes waiting on it, its deploys) until it runs.
@@ -151,7 +154,7 @@ function keyBeside(keyGap: StopKeyGap | undefined): Partial<Pick<StopVerdict, "k
 }
 
 /** A stop's failed deploys as one sentence, with why where there is one. */
-function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
+function failedDeploysSaid(failed: ReadonlyArray<StopFailure>, why: string | undefined) {
   const [first, ...more] = failed;
   if (first === undefined) return undefined;
   if (more.length > 0) {
@@ -164,7 +167,7 @@ function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
         `The deploy of ${first.label} failed on ${services}.`,
         `The deploys failed on ${services}.`,
       ),
-      detail: undefined,
+      detail: why,
       verb: null,
     };
   }
@@ -173,9 +176,22 @@ function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
     text: `The deploy of ${label} failed on ${service}.`,
     // HQ's words for why say more than what still runs, which the service's row says too.
     detail:
+      why ??
       message ??
       (running === undefined ? undefined : withSince(`${running.label} still runs`, running.since)),
     verb: redeploy !== undefined && mayRunAgain ? ({ kind: "run-again" } as const) : null,
+  };
+}
+
+/** A release that ended without landing and names no deploy that failed. */
+function releaseFailureSaid(failure: ReleaseFailure | undefined) {
+  if (failure === undefined) return undefined;
+  return {
+    text:
+      failure.kind === "refused" ? `${failure.tag} was refused` : `${failure.tag} didn't go live`,
+    detail: failure.error,
+    verb: null,
+    reviewNext: true as const,
   };
 }
 
@@ -183,16 +199,15 @@ function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
 function failureBeside(
   notCreated: ReleaseNotCreated | undefined,
   recorded: ReadonlyArray<StopFailure>,
+  failure: ReleaseFailure | undefined,
   keyGap: StopKeyGap | undefined,
 ): Partial<Pick<StopVerdict, "deploy" | "why" | "reviewNext">> {
-  if (notCreated !== undefined)
-    return notCreated.state === "not-known"
-      ? { why: notCreated.reason, reviewNext: true }
-      : {
-          deploy: `${releaseNotCreatedWords(notCreated)}.`,
-          why: notCreated.reason,
-          reviewNext: true,
-        };
+  if (notCreated !== undefined) {
+    const words = failure?.error ?? releaseNotCreatedWords(notCreated.creation);
+    return notCreated.creation.state === "unresolved"
+      ? { why: words, reviewNext: true }
+      : { deploy: `${notCreated.tag} didn't go live: ${words}`, reviewNext: true };
+  }
   // A deploy only the key refused is the key's own sentence (`keyBeside`).
   const failed = recorded.filter(
     ({ job }) =>
@@ -200,11 +215,17 @@ function failureBeside(
       job === undefined ||
       !(deployMay(job)?.includes("renew-key") ?? false),
   );
-  const said = failedDeploysSaid(failed);
+  if (failed.length === 0 && recorded.length > 0) return {};
+  const said = failedDeploysSaid(failed, failure?.error);
+  if (said === undefined) {
+    const ended = failure?.kind === "not-known" ? undefined : releaseFailureSaid(failure);
+    return ended === undefined ? {} : { deploy: ended.text, why: ended.detail, reviewNext: true };
+  }
   // What still runs there is not said of a place that serves nothing.
-  return said === undefined
-    ? {}
-    : { deploy: said.text, why: failed.length > 1 ? undefined : failed[0]?.message };
+  return {
+    deploy: said.text,
+    why: failure?.error ?? (failed.length > 1 ? undefined : failed[0]?.message),
+  };
 }
 
 /** The states whose word leaves a failed deploy and the key unsaid: both stand beside it. */
@@ -298,9 +319,20 @@ export function stopVerdict(input: {
         };
   }
   if (chip.releaseUnknown)
-    return { tone: "off", text, detail: input.notCreated?.reason, verb: null, reviewNext: true };
+    return {
+      tone: "off",
+      text,
+      detail:
+        input.releaseFailure?.error ??
+        (input.notCreated && releaseNotCreatedWords(input.notCreated.creation)),
+      verb: null,
+      reviewNext: true,
+    };
   // The place's values row says what it waits for, so the verdict is the deploy that failed.
-  const failedToo = chip.state === "lacking" ? failedDeploysSaid(input.failed) : undefined;
+  const failedToo =
+    chip.state === "lacking"
+      ? failedDeploysSaid(input.failed, input.releaseFailure?.error)
+      : undefined;
   if (failedToo !== undefined) return { tone: "failed", ...failedToo };
   if (chip.git !== undefined || !["ok", "waiting", "failed", "empty"].includes(chip.state))
     return {
@@ -311,21 +343,22 @@ export function stopVerdict(input: {
       verb: null,
       ...(chip.git === undefined && SAYS_BESIDE.has(chip.state)
         ? {
-            ...failureBeside(input.notCreated, input.failed, input.keyGap),
+            ...failureBeside(input.notCreated, input.failed, input.releaseFailure, input.keyGap),
             ...keyBeside(input.keyGap),
           }
         : {}),
     };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
   // refusal of each deploy that followed says nothing more, so no part is named.
-  if (input.notCreated !== undefined) {
+  if (chip.state === "failed" && input.notCreated !== undefined) {
     const { tag, creation, deployed } = input.notCreated;
     const words = input.releaseFailure?.error ?? releaseNotCreatedWords(creation);
     if (creation.state === "unresolved")
       return {
         tone: "off",
-        text: words,
-        ...quiet,
+        text,
+        detail: words,
+        verb: null,
         reviewNext: true,
       };
     const runs = view.version?.label;
@@ -346,52 +379,12 @@ export function stopVerdict(input: {
       reviewNext: true,
     };
   }
-  const [first, ...more] = input.failed;
-  const failure = input.releaseFailure;
-  if (first === undefined && failure !== undefined) {
-    const unknown = failure.kind === "not-known";
-    return {
-      tone: unknown ? "off" : "failed",
-      text: unknown
-        ? releaseUnknownWords(failure.tag)
-        : failure.kind === "refused"
-          ? `${failure.tag} was refused`
-          : `${failure.tag} didn't go live`,
-      detail: failure.error,
-      verb: null,
-      reviewNext: true,
-    };
-  }
-  if (first !== undefined && more.length > 0) {
-    // Several parts failed: each row says its own commit, words and *Run again*.
-    const labels = new Set(input.failed.map((entry) => entry.label));
-    const services = listWords(input.failed.map((entry) => entry.service));
-    return {
-      tone: "failed",
-      text: oneOrMany(
-        labels.size,
-        `The deploy of ${first.label} failed on ${services}.`,
-        `The deploys failed on ${services}.`,
-      ),
-      verb: null,
-      detail: failure?.error,
-    };
-  }
-  if (first !== undefined) {
-    const { label, service, running, redeploy, message, mayRunAgain } = first;
-    // HQ's words for why say more than what still runs, which the service's row says too.
-    return {
-      tone: "failed",
-      text: `The deploy of ${label} failed on ${service}.`,
-      detail:
-        failure?.error ??
-        message ??
-        (running === undefined
-          ? undefined
-          : withSince(`${running.label} still runs`, running.since)),
-      verb: redeploy !== undefined && mayRunAgain ? { kind: "run-again" } : null,
-    };
-  }
+  const said =
+    chip.state === "failed"
+      ? (failedDeploysSaid(input.failed, input.releaseFailure?.error) ??
+        releaseFailureSaid(input.releaseFailure))
+      : undefined;
+  if (said !== undefined) return { tone: "failed", ...said };
   const releaseVerb =
     tier === "production" &&
     (input.waiting > 0 || input.untold.length > 0) &&
@@ -911,18 +904,15 @@ export function stopFailedDeploys(input: {
         const row = input.rows.find((entry) => entry.hostname === service);
         const record = row?.failed;
         const job = failed.parts.find((part) => part.service === service)?.job;
+        const same =
+          record !== undefined && record.job.id === job && sameCommit(commit, record.sha);
         return {
+          ...(same ? { job: record.job } : {}),
           label: failed.tag,
           service,
           sha: commit,
           running: row?.runs,
-          redeploy:
-            record === undefined ||
-            record.notAgain === true ||
-            record.jobId !== job ||
-            !sameCommit(commit, record.sha)
-              ? undefined
-              : { service, sha: record.sha, after: record.jobId },
+          redeploy: same ? againOf(record.job, record.sha).redeploy : undefined,
           message: failed.failure?.parts.find((part) => part.service === service)?.why ?? undefined,
         };
       });

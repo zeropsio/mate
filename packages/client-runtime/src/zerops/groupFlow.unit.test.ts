@@ -2,7 +2,7 @@ import { applicationPlaceFacts, placeStands } from "../data/projections/place/pl
 import { expect, it } from "vite-plus/test";
 
 import { type Deployment, type StopService, stopView } from "./flow/deployment.ts";
-import { releaseNotCreatedWords, stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
+import { stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
 import { type GroupFlowInput, groupFlow } from "./groupFlow.ts";
 import type { Shown } from "./knowledge/known.ts";
 
@@ -331,7 +331,7 @@ it("ZV-KEY-ONCE: A place that is down or stopped names a refused deploy key once
   expect(says([onKey])).toEqual(["The deploy of v0.1.4 failed on app.", undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...failureBeside(input.notCreated, input.failed, input.keyGap), → ...{},
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...failureBeside(input.notCreated, input.failed, input.releaseFailure, input.keyGap), → ...{},
 it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that failed there and why, or the release that created nothing; breaks: a place down beside a failed deploy tells only that it does not answer", () => {
   const failure = (service: string) => ({
     service,
@@ -365,14 +365,12 @@ it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that
   ]);
   const notCreated = {
     tag: "v0.1.4",
-    missing: ["mailer"],
-    state: "failed",
-    reason: "No room",
+    creation: { services: ["mailer"], state: "failed" },
     deployed: false,
   };
   expect(says("down", [], notCreated)).toEqual([
-    `${releaseNotCreatedWords(notCreated as never)}.`,
-    "No room",
+    "v0.1.4 didn't go live: mailer could not be created in production.",
+    undefined,
     true,
   ]);
   expect(says("down", [])).toEqual([undefined, undefined, undefined]);

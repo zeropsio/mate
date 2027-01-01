@@ -483,7 +483,6 @@ function usePlaceWork({
     place: placeStands(chip, environmentTitle(stop.tier, stop.name)),
     tier: stop.tier,
     view,
-    releasing: releasingTag,
     releaseFailure: production ? flow.releaseFailure : undefined,
     failed: failedDeploys.map((entry) => ({ ...entry, mayRunAgain })),
     waiting: notLive.count,
@@ -708,8 +707,12 @@ function usePlaceWork({
       )}
     </>
   );
-  const detail =
-    [panel.detail, down ? undefined : wayOut.heldBy].filter(Boolean).join(" ") || undefined;
+  const notes = [
+    verdict.deploy,
+    verdict.why,
+    wayOut.heldBy,
+    renewing?.kind === "renewed" ? undefined : verdict.key,
+  ].filter((note) => note !== undefined);
   const refusals = [
     runAgain?.refused ?? undefined,
     renewing?.kind !== "failed" ? undefined : renewing.words,
@@ -718,12 +721,12 @@ function usePlaceWork({
     (row) =>
       row.failed !== undefined &&
       row.deployLog !== undefined &&
-      (!production || failedDeploys.some((entry) => entry.redeploy?.after === row.failed?.jobId)),
+      (!production || failedDeploys.some((entry) => entry.redeploy?.after === row.failed?.job.id)),
   );
   const verdictRow = !verdictShown ? null : (
     <PlaceVerdictRow
       key="verdict"
-      line={detail}
+      line={sentences([panel.detail, ...notes].filter((part) => part !== undefined))}
       log={
         (panel.tone !== "failed" && verdict.deploy === undefined) ||
         failedLog?.deployLog === undefined

@@ -55,11 +55,7 @@ import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { notNowWords } from "../ask/ask.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
-import {
-  releaseAskSays,
-  releaseOfferProcess,
-  releaseOfferView,
-} from "./proposal/productionAsk.logic";
+import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
@@ -242,36 +238,6 @@ it("MN-ASK-PUTOFF: A release card the person put off says Not now by whom, thoug
     at: "17:09",
   });
   expect(ask.state).toEqual({ kind: "notNow", words: notNowWords("Dana", "17:09") });
-});
-
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | return release.keyless === true → return release.keyless === undefined
-it("MN-ASK-KEY: A Mate's release card held by Production's refused deploy key says so to the person who may release, and stays someone else's to anyone who may not; breaks: the card tells the one person who can act that others must answer", () => {
-  const says = "Production's deploy key was refused.";
-  const card = (mayRelease: boolean) => {
-    const { state, blocked } = releaseOfferView({
-      params: { head: "f".repeat(40), suggestion: "v0.1.4" },
-      askedAt: "2026-12-29T16:05:00.000Z",
-      live: {
-        head: "f".repeat(40),
-        suggestion: "v0.1.4",
-        ...releaseAskSays({ offered: false, keyless: true, mayRelease, says }, true),
-        inFlight: undefined,
-        waiting: 2,
-        git: false,
-      },
-      ended: [],
-      releases: [],
-      releasesRead: true,
-      newerAsk: false,
-      decision: undefined,
-      decisionKnown: true,
-      by: null,
-      at: null,
-    });
-    return [state.kind, blocked];
-  };
-  expect(card(true)).toEqual(["waiting", says]);
-  expect(card(false)).toEqual(["othersToAnswer", undefined]);
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (went.standing === "not_known") →     if (went.standing === "failed")

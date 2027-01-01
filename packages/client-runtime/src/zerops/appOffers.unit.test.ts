@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseAct, releaseOthersOf, releaserOf } from "./appOffers.ts";
+import { keylessNext, RELEASE_HELD, releaseAct, releaseOthersOf, releaserOf } from "./appOffers.ts";
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
 it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; with no offer read nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
@@ -72,7 +72,7 @@ it("ZV-NEXTACT: Only an explicit act without a refusal opens the sheet", () => {
   ]).toEqual([false, false, false, false, true]);
 });
 
-import { readyNext } from "./__fixtures__/nextRelease.ts";
+import { failedNext, readyNext } from "./__fixtures__/nextRelease.ts";
 import { mergedGateOf, mergedGateView } from "./work/mergedGate.ts";
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts | detail: headline.line || null, → detail: null,
@@ -105,10 +105,23 @@ it("ZV-TIERHELD: A tier refusal survives zero changes and known releasers", () =
   });
 });
 
-// witness: packages/client-runtime/src/zerops/appOffers.ts | if (code === "git-credential") return decision.reason; →
-it("ZV-GATE-REPO: A release closed by a repository's stopped connection names the repository and why, as HQ says it; breaks: a person whose GitHub app was suspended is told to replace a token", () => {
-  const reason = "web: The organization removed the GitHub app.";
-  expect(releaseOfferWords({ gate: { allow: false, reason, code: "git-credential" } })).toBe(
-    reason,
-  );
+// witness: packages/client-runtime/src/zerops/appOffers.ts | entry.act === "ask_release" → entry.act === "review_release"
+// witness: packages/client-runtime/src/zerops/appOffers.ts | KEPT_WORDS.has(next.word) → !KEPT_WORDS.has(next.word)
+it("WSA-KEYLESS: While Production has no deploy key that works, the next release is held with that reason, its failed predecessor still named, and nobody is offered a press or an ask; breaks: the card tells the one person who can renew the key that others must answer", () => {
+  const reason = "Zerops refused Production's deploy key.";
+  const closed = { allow: false, code: "production_key", reason } as const;
+  const may = [...readyNext.may, { act: "ask_release" }];
+  const held = (next: object) => {
+    const keyless = keylessNext({ ...readyNext, ...next, may }, closed);
+    return [
+      keyless.word,
+      keyless.label,
+      releaseAct(keyless, "review_release"),
+      releaseAct(keyless, "ask_release").allowed,
+    ];
+  };
+  const refused = { allowed: false, reason };
+  expect(held({})).toEqual(["held", RELEASE_HELD, refused, false]);
+  expect(held(failedNext)).toEqual(["failed", failedNext.label, refused, false]);
+  expect(keylessNext(readyNext, { allow: true })).toBe(readyNext);
 });

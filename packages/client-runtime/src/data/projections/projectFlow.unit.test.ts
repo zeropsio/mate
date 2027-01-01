@@ -624,7 +624,7 @@ it("PJ-ROLLBACKLESS: No earlier release is offered to roll back to, and the roll
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | productionBeingMade: release.next?.word === "first_making", → productionBeingMade: false,
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | read.derived(releaseOfProject, { orgId, appId }).next?.word === "first_making", → true,
-// witness: packages/client-runtime/src/zerops/mateBar.ts | gate.first.kind === "waits" && gate.first.making → gate.first.kind === "waits"
+// witness: packages/client-runtime/src/zerops/mateBar.ts | gate.first.run === "making" ? "releasing" : "rest" → "releasing"
 it("PL-ONE-WAIT: A first release that waits for its maker moves nowhere and one that runs moves everywhere, whichever of HQ's answers came first; breaks: the head says production is being made while the project's page waits for a person", () => {
   const surfaces = (word: string, waits: boolean) => {
     const operation = {
