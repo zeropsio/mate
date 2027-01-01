@@ -1205,7 +1205,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
   // Before the press, HQ's review; once pressed, what the release records.
-  const effects = releaseEffectsSaid(offered ? { plan, tag } : { effects: props.effects, plan });
+  const effects = releaseEffectsSaid(
+    offered ? { plan, tag } : { effects: props.effects, plan, ...(ahead ? { tag } : {}) },
+  );
   const tagsAhead = offered || (props.tags?.recorded === undefined && plan !== undefined);
   const tagLines = tagsAhead
     ? releaseTagsSaid({ tag: props.tag, pushes: plan?.tags })

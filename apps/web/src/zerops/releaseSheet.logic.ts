@@ -359,6 +359,8 @@ export function releaseEffectsSaid(
         readonly effects: ReadonlyArray<RecordedEffect> | undefined;
         /** The plan it was pressed with, where this reader pressed it: what each addition costs. */
         readonly plan?: EffectsPlan | undefined;
+        /** Its version, while what it puts there is still to come. */
+        readonly tag?: string;
       },
 ): ReleaseEffects {
   const { plan } = input;

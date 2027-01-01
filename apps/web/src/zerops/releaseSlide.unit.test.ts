@@ -4,6 +4,7 @@ import { Slider } from "@base-ui/react/slider";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { ReleaseReviewView } from "~/components/zerops/review/ZeropsReleaseReview";
+import type { ReleaseOutcome } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import { ReleaseSlide } from "~/components/zerops/review/ReleaseCard";
 
 const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -73,12 +74,14 @@ function reviewOf({
   untold = [],
   services = ["api"],
   leftByHand,
+  outcome = { kind: "offered" },
 }: {
   activeVersionId: string;
   basis?: string;
   untold?: string[];
   services?: string[];
   leftByHand?: string[];
+  outcome?: ReleaseOutcome;
   onRelease: () => void;
 }) {
   return createElement(ReleaseReviewView, {
@@ -92,7 +95,7 @@ function reviewOf({
     hasStage: false,
     services,
     replaces: { kind: "unnamed" },
-    outcome: { kind: "offered" },
+    outcome,
     press: { kind: "idle" },
     fixer: undefined,
     now: 0,
@@ -137,28 +140,36 @@ it("CDS-HAND-TURN: A different version put there by hand during a slide needs a 
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.leftByHand ?? []), →
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.byHand ?? []).map(({ service }) => service), →
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(ahead ? { tag } : {}) →
 it("RV-HAND-ONCE: A release's sheet says what it does to a version put there by hand once, and never that it puts the merged code on a service HQ leaves as it is; breaks: the sheet promises new code on a service the release does not touch", () => {
   // witness: apps/web/src/zerops/releaseSheet.logic.ts | const left = tag === undefined ? [] : (plan?.leftByHand ?? []); → const left: string[] = [];
+  const review = (outcome: ReleaseOutcome) =>
+    reviewOf({
+      activeVersionId: "first",
+      services: ["api", "web", "worker"],
+      untold: ["api", "web", "worker"],
+      leftByHand: ["web"],
+      outcome,
+      onRelease() {},
+    });
   let drawn!: ReactTestRenderer;
   act(() => {
-    drawn = create(
-      reviewOf({
-        activeVersionId: "first",
-        services: ["api", "web", "worker"],
-        untold: ["api", "web", "worker"],
-        leftByHand: ["web"],
-        onRelease() {},
-      }),
-    );
+    drawn = create(review({ kind: "offered" }));
   });
-  const said = drawn.root
-    .findAll((node) => typeof node.type === "string")
-    .flatMap((node) => {
-      const words = node.children.filter((child) => typeof child === "string").join("");
-      return /by hand|no release made/u.test(words) ? [words] : [];
-    });
-  expect(said).toEqual([
+  const said = () =>
+    drawn.root
+      .findAll((node) => typeof node.type === "string")
+      .flatMap((node) => {
+        const words = node.children.filter((child) => typeof child === "string").join("");
+        return /by hand|no release made/u.test(words) ? [words] : [];
+      });
+  expect(said()).toEqual([
     "worker runs a version no release made: this release puts the merged code on it.",
+    "api runs a version put there by hand. This release replaces it with v1.0.0.",
+    "This release leaves web on the version put there by hand.",
+  ]);
+  act(() => drawn.update(review({ kind: "releasing" })));
+  expect(said().slice(-2)).toEqual([
     "api runs a version put there by hand. This release replaces it with v1.0.0.",
     "This release leaves web on the version put there by hand.",
   ]);

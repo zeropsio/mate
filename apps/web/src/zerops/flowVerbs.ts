@@ -197,11 +197,12 @@ export function useFlowVerbs(): FlowVerbs {
         // An earlier press's end is not followed here: only the press that asked says it stands.
         const own = operations.readProgress(requestId).stage === progress.stage;
         if (says && own) publish(board, { trouble: reason });
-        // Its answer was lost, so it is said as unconfirmed only until HQ's records show it taken.
+        // Its answer was lost, so it is said as unconfirmed only until HQ's records show it taken or not.
         if (progress.stage === "uncertain" && !elsewhere)
           void operations.untilApplied(requestId).then((applied) => {
-            if (applied === "applied" && board.trouble === HQ_WRITE_UNCERTAIN)
-              publish(board, { trouble: null });
+            const settled =
+              applied === "applied" || operations.readProgress(requestId).stage === "refused";
+            if (settled && board.trouble === HQ_WRITE_UNCERTAIN) publish(board, { trouble: null });
           });
         return {
           ok: false,

@@ -4,7 +4,7 @@ import { liveZerops, ORG } from "@t3tools/client-runtime/data/fixtures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { accountOperations, AccountOperationsContext } from "~/zerops/accountOperations";
@@ -14,6 +14,20 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 const said = "It isn't confirmed whether this finished. Check the project before trying again.";
 
+function keptStorage() {
+  const values = new Map<string, string>();
+  const localStorage = {
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (name: string) => values.get(name) ?? null,
+    setItem: (name: string, value: string) => void values.set(name, value),
+    removeItem: (name: string) => void values.delete(name),
+  };
+  return localStorage;
+}
+
 async function lostAnswers(
   run: (page: {
     readonly sent: ReadonlyArray<string>;
@@ -21,6 +35,7 @@ async function lostAnswers(
     readonly rollBack: (tag: string) => ReturnType<FlowVerbs["rollBack"]> | undefined;
   }) => Promise<void>,
   storage: { readonly localStorage?: unknown } = {},
+  settlePress: OperationExecutor["settlePress"] = () => Effect.fail("retry" as const),
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -32,7 +47,7 @@ async function lostAnswers(
   };
   const operations = accountOperations(store, registry, {
     ...kitExecutors,
-    hq: { ...kitExecutors.hq, submit, settlePress: () => Effect.fail("retry" as const) },
+    hq: { ...kitExecutors.hq, submit, settlePress },
   });
   const page = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", {
@@ -86,16 +101,6 @@ it("CDS-VERB-AGAIN: A roll back pressed again after its answer was lost goes to 
 
 // witness: apps/web/src/zerops/flowVerbs.ts | if (says && own) → if (says)
 it("CDS-VERB-HELD: A roll back held behind an unconfirmed one is told so, and the project's page keeps the earlier one's word; breaks: the page says a hold for as long as it is open, though it has passed", () => {
-  const values = new Map<string, string>();
-  const localStorage = {
-    get length() {
-      return values.size;
-    },
-    key: (index: number) => [...values.keys()][index] ?? null,
-    getItem: (name: string) => values.get(name) ?? null,
-    setItem: (name: string, value: string) => void values.set(name, value),
-    removeItem: (name: string) => void values.delete(name),
-  };
   return lostAnswers(
     async ({ rollBack, read, sent }) => {
       const held = "Another release or roll back isn't confirmed yet. Try again once it is.";
@@ -104,6 +109,29 @@ it("CDS-VERB-HELD: A roll back held behind an unconfirmed one is told so, and th
       expect(read()?.trouble).toBe(said);
       expect(new Set(sent).size).toBe(1);
     },
-    { localStorage },
+    { localStorage: keptStorage() },
+  );
+});
+
+// witness: apps/web/src/zerops/flowVerbs.ts | operations.readProgress(requestId).stage === "refused" → false
+it("CDS-VERB-SETTLED: A roll back whose lost answer HQ then says it refused is no longer said as unconfirmed; breaks: the page keeps the red line until it is opened anew", () => {
+  let settled = false;
+  return lostAnswers(
+    async ({ rollBack, read }) => {
+      expect(await rollBack("v0.1.55")).toMatchObject({ ok: false, reason: said });
+      settled = true;
+      // HQ is asked again once its wait has passed.
+      const later = Date.now() + 3_600_000;
+      const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+      for (let turn = 0; turn < 20 && read()?.trouble !== null; turn++)
+        await new Promise((done) => setTimeout(done, 0));
+      clock.mockRestore();
+      expect(read()?.trouble).toBeNull();
+    },
+    { localStorage: keptStorage() },
+    () =>
+      settled
+        ? Effect.succeed({ became: "refused", code: "release_running", reason: "release_running" })
+        : Effect.fail("retry" as const),
   );
 });

@@ -781,6 +781,7 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
 });
 
 // witness: packages/shared/src/hqWorkVerdict.ts | end: Schema.optionalKey(Schema.String), → ends: Schema.optionalKey(Schema.String),
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | PUT_LIVE_MOVED[goal.refusal] ?? → undefined ??
 it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
   const said = (goal: object, change: object = {}) => {
     const work = mergedVerdict({ ask: null, busy: [], failed: [], goal: { tag: null, ...goal } });
@@ -805,6 +806,14 @@ it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads 
     "M20",
     "It didn’t go live. The last production hand-over needs to be settled.",
   ]);
+  for (const code of ["production_moved", "release_plan_changed"])
+    expect(stopped("refused", code)[1]).toBe(
+      "It didn’t go live. Production changed meanwhile. Release it from Production.",
+    );
+  for (const code of ["group_moved", "candidate_moved"])
+    expect(stopped("refused", code)[1]).toBe(
+      "It didn’t go live. What goes out changed meanwhile. Release it from Production.",
+    );
   expect(stopped("refused", "a_new_refusal")).toEqual(["M20", "It didn’t go live."]);
   expect(stopped("a_new_end")).toEqual(["M20", "It didn’t go live."]);
   expect(said({ step: "releasing" })[0]).toBe("M15");

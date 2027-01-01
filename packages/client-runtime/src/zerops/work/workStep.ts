@@ -51,6 +51,14 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
  * their words here. `phrase` says the act on the work it waits for, where a list leads with it;
  * `cause`, where one press frees every work the ask holds, names what holds them all.
  */
+/** A release that gave way on its own: nobody read a plan, so the next release is Production's to start. */
+const PUT_LIVE_MOVED: Readonly<Record<string, string>> = {
+  production_moved: "Production changed meanwhile. Release it from Production.",
+  release_plan_changed: "Production changed meanwhile. Release it from Production.",
+  group_moved: "What goes out changed meanwhile. Release it from Production.",
+  candidate_moved: "What goes out changed meanwhile. Release it from Production.",
+};
+
 /** A Draft its Mate pushed since Accept that stands ready, or whose Accept runs: the way on. */
 const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
 
@@ -1400,7 +1408,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
               ? VALUES_UNREAD
               : goal.end !== "refused" || goal.refusal === undefined
                 ? undefined
-                : knownRefusalWords({ code: goal.refusal, reason: goal.refusal }),
+                : (PUT_LIVE_MOVED[goal.refusal] ??
+                  knownRefusalWords({ code: goal.refusal, reason: goal.refusal })),
         },
         { ...opts, composer: "receipt" },
       );
