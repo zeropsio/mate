@@ -178,7 +178,7 @@ it("MN-ORIGIN-NOT-MOUNTED: A pick on GitHub HQ holds no mount of (never made, or
   });
 });
 
-// witness: packages/client-runtime/src/zerops/repoState.ts | return state.offers?.acts.includes("connect") ? null : state.line; → return state.offers?.picker ? null : state.line;
+// witness: packages/client-runtime/src/zerops/repoState.ts | return { kind: "stopped", line, retries: connection?.moving === true, current: true }; → return { kind: "stopped", line: "", retries: connection?.moving === true, current: true };
 it("MN-CONNECTIONWORDS: Waiting cards explain a lost installation or a replaced repository even after a successful copy", () => {
   const repos = listed("2026-12-12T16:10:00Z", { invalidSince: "2026-12-12T16:14:00Z" }).map(
     (entry) => ({
