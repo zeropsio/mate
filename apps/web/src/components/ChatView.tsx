@@ -119,6 +119,7 @@ import {
   type AskForWords,
   type PressedAs,
   takeBacks,
+  takenMessage,
   type TakenMessage,
   useTakeBackMoves,
   type WordsTaken,
@@ -541,11 +542,6 @@ const wordsTaken = (result: AtomCommandResult<unknown, unknown>): WordsTaken =>
     : NOT_ASKED.includes(engineRefusalCode(squashAtomCommandFailure(result)))
       ? "unanswered"
       : "refused";
-/** A returned message as its Mate is asked for it; one it does not keep is asked of nobody. */
-const takenMessage = ({ messageId, runId, itemId }: EngineWordsBack): TakenMessage => ({
-  messageId,
-  ...(runId === undefined || itemId === undefined ? {} : { runId, itemId }),
-});
 const SEND_AGAIN_FAILED = "Sending it again failed.";
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({

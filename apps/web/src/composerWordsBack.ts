@@ -468,6 +468,47 @@ export function resumeReturnedBatch(
   }
 }
 
+/**
+ * Whether `target`'s draft, kept by a page that marked no words in it (`wordsBack`), has those of
+ * `messages` with a place for each picture and file; they are marked in it then. Words that stand
+ * there alone without their pictures leave it: they come again whole, not beside it.
+ */
+export function standBefore(
+  target: ComposerThreadTarget,
+  messages: ReadonlyArray<EngineWordsBack>,
+): boolean {
+  const drafts = useComposerDraftStore.getState();
+  const draft = drafts.getComposerDraft(target);
+  if (draft === null) return false;
+  const { words, attachments } = draftWordsBack(messages, { pictures: 0, files: 0 });
+  const places = (line: string) => line === "[Picture]" || line === "[File]";
+  const alone = (marked: string) =>
+    marked
+      .split("\n")
+      .filter((line) => !places(line) && line.trim().length > 0)
+      .join("\n");
+  const held = attachmentsMarked(draft.prompt);
+  const theirs = alone(attachmentsMarked(words));
+  const placed = held.split("\n").filter(places).length;
+  if (alone(held).includes(theirs) && placed >= attachments.length) {
+    drafts.markWordsBack(
+      target,
+      messages.map(({ messageId }) => messageId),
+      true,
+    );
+    return true;
+  }
+  if (
+    theirs.length > 0 &&
+    alone(held) === theirs &&
+    placed === 0 &&
+    draft.terminalContexts.length === 0 &&
+    draft.reviewComments.length === 0
+  )
+    drafts.setPrompt(target, "");
+  return false;
+}
+
 /** Why words that came back did not go, where their Mate can tell it. */
 export const sendEndWords = (end: SentMessageEnd): string | undefined =>
   end === "never-arrived"

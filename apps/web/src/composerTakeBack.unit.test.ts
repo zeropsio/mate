@@ -1,6 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
+import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
@@ -14,6 +15,7 @@ import {
 } from "./composerTakeBack";
 import { landWordsBack, takeWordsOut, useWordsBackReadStore } from "./composerWordsBack";
 import { INLINE_PICTURE_PLACEHOLDER } from "./lib/composerPictures";
+import { storedValue } from "./lib/storedState";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 
 const environmentId = EnvironmentId.make("mate");
@@ -308,7 +310,7 @@ it("RP-TAKE-PICTURE: A picture that came back is read again into its place after
   expect(asked).toHaveLength(1);
 });
 
-// witness: apps/web/src/composerTakeBack.ts | let labels = labelsIn(target); → let labels = NO_LABELS;
+// witness: apps/web/src/composerTakeBack.ts | labelsBefore(messages, labelsIn(target)); → labelsBefore(messages, NO_LABELS);
 it("RP-TAKE-TWO-DEVICES: Two devices press for the same words while one box holds other words and a picture still loading: one has them, and the other's box stays as it was; breaks: both keep them, or the box loses what it held", async () => {
   const { answers } = mate();
   const [desk, phone] = [openPage("desk"), openPage("phone")];
@@ -333,7 +335,7 @@ it("RP-TAKE-TWO-DEVICES: Two devices press for the same words while one box hold
   ).toEqual(["1 t-b.png", "2 t-a.png"]);
 });
 
-// witness: apps/web/src/composerTakeBack.ts | take.press = { ...take.press, labels }; →
+// witness: apps/web/src/composerTakeBack.ts | take.press = { ...take.press, labels: before[index] ?? NO_LABELS }; →
 it("RP-TAKE-PARTIAL: After one of three returned messages was sent again and the page reloaded, each picture still missing is read for its own message; breaks: the second message shows the third one's picture", async () => {
   const { answers } = mate();
   const page = openPage();
@@ -461,6 +463,64 @@ it("RP-TAKE-AGAIN: A take with no answer stays remembered and is asked again und
   expect(await page.press([other], answers)).toBe("taken");
   expect(asked).toHaveLength(4);
   expect(new Set(asked).size).toBe(2);
+});
+
+// witness: apps/web/src/composerTakeBack.ts | return stored.write(presses.length === 0 ? others : { ...others, [key]: presses }); → return stored.write({ ...others, [key]: presses.slice(-40) });
+it("RP-TAKE-MANY: Each of many messages whose answer was lost comes back after a reload; breaks: the forty-first press forgets the first, whose words its Mate already gave away", async () => {
+  const { answers, mute } = mate();
+  const many = Array.from({ length: 41 }, (_, n) => message(`m${n}`, `Word ${n}`));
+  void openPage().press(many, mute);
+  await reload();
+  const page = openPage();
+  await page.read(many, answers);
+  await page.read(many, answers);
+  for (const { text } of many) expect(page.box().split("\n\n")).toContain(text);
+});
+
+/** What the page before this record left: `marked` words it put in a box that kept `draft`. */
+const leftBefore = (page: ReturnType<typeof openPage>, marked: string, draft: string) => {
+  storedValue(
+    "mate:words-in-box:v1",
+    Schema.Record(Schema.String, Schema.Array(Schema.String)),
+    {},
+  ).write({ "mate:here": [marked] });
+  page.type(draft);
+};
+
+// witness: apps/web/src/composerTakeBack.ts | takeUpBefore(key, target, input.back); → void takeUpBefore;
+it("RP-TAKE-UPDATE: Words the page before this build put in a box that did not have them whole yet are there after the update, whole and once; breaks: the update loses a message its Mate will offer nowhere", async () => {
+  for (const [draft, expected, pictures] of [
+    ["", "Look\n[Picture 1]", 1],
+    ["Look", "Look\n[Picture 1]", 1],
+    ["Look\n[Picture 1]", "Look\n[Picture 1]", 1],
+    ["Look\n[Picture 1]\n\nAnd more", "Look\n[Picture 1]\n\nAnd more", 1],
+  ] as const) {
+    const { asked, answers } = mate();
+    const page = openPage();
+    leftBefore(page, "m1", draft);
+    for (let times = 0; times < 3; times += 1) await page.read([look], answers);
+    expect(page.box(), draft).toBe(expected);
+    expect(asked, draft).toHaveLength(1);
+    expect(useWordsBackReadStore.getState().reads, draft).toHaveLength(pictures);
+    page.type("");
+    await reload();
+    await openPage().read([look], answers);
+    expect(openPage().box(), draft).toBe("");
+    expect(asked, draft).toHaveLength(1);
+  }
+});
+
+// witness: apps/web/src/composerTakeBack.ts | if (!standsIn(take.target, take.press.messageId)) forget(key, take); → if (!standsIn(take.target, take.press.messageId)) delete take.target;
+it("RP-TAKE-UPDATE-SENT: Words in the box since before the update and sent before their Mate answers do not come again; breaks: the message is sent twice", async () => {
+  const page = openPage();
+  leftBefore(page, "m1", "Fix the footer");
+  await page.read([footer], null);
+  expect(page.box()).toBe("Fix the footer");
+  page.type("");
+  const { answers } = mate();
+  await page.read([footer], answers);
+  await page.read([footer], answers);
+  expect(page.box()).toBe("");
 });
 
 // witness: apps/web/src/composerTakeBack.ts | return Promise.resolve("unstored"); → void 0;

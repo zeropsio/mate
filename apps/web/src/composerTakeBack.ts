@@ -30,10 +30,11 @@ import {
   putWordsBack,
   readAttachmentsBack,
   resumeReturnedBatch,
+  standBefore,
   useWordsBackReadStore,
   wordsBackReading,
 } from "./composerWordsBack";
-import { storedValue, withNewest } from "./lib/storedState";
+import { storedValue } from "./lib/storedState";
 import { newCommandId, randomUUID } from "./lib/utils";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./zerops/accountLifetime";
 import { webLocks } from "./zerops/keptSessions";
@@ -97,6 +98,30 @@ const NO_LABELS: LabelCount = { pictures: 0, files: 0 };
 /** Held for as long as a page lives. */
 const pageLock = (page: string) => `mate:page:${page}`;
 
+/** A returned message as its Mate is asked for it; one it does not keep is asked of nobody. */
+export const takenMessage = ({ messageId, runId, itemId }: EngineWordsBack): TakenMessage => ({
+  messageId,
+  ...(runId === undefined || itemId === undefined ? {} : { runId, itemId }),
+});
+
+/** How many labels stand before each message's own, going one after another after `from`. */
+function labelsBefore(
+  messages: ReadonlyArray<EngineWordsBack>,
+  from: LabelCount,
+): ReadonlyArray<LabelCount> {
+  let labels = from;
+  return messages.map((message) => {
+    const before = labels;
+    const { attachments } = draftWordsBack([message], before);
+    const pictures = attachments.filter(({ kind }) => kind === "picture").length;
+    labels = {
+      pictures: before.pictures + pictures,
+      files: before.files + attachments.length - pictures,
+    };
+    return before;
+  });
+}
+
 const standsIn = (target: ComposerThreadTarget, messageId: string): boolean =>
   useComposerDraftStore.getState().getComposerDraft(target)?.wordsBack?.includes(messageId) ===
   true;
@@ -131,6 +156,12 @@ export function takeBackPresses(
     {},
   );
   const takes = new Map<string, Take[]>();
+  /** Words the page before this record put in a box whose draft storage did not have whole yet. */
+  const putBefore = storedValue(
+    "mate:words-in-box:v1",
+    ForwardCompatibleRecord(Schema.Array(Schema.String)),
+    {},
+  );
   const askers = new Map<string, AskForWords | null>();
   let saving = false;
   /** Another page's takes this one waits to take over. */
@@ -166,10 +197,11 @@ export function takeBackPresses(
   };
 
   const read = (key: string) => stored.read()[key] ?? [];
-  const keep = (key: string, presses: ReadonlyArray<TakeBackPress>) =>
-    stored.write(
-      withNewest<ReadonlyArray<TakeBackPress>>(stored.read(), key, presses.slice(-40), 60),
-    );
+  // None is let go for a newer one: it is the only trace of words their Mate gave away.
+  const keep = (key: string, presses: ReadonlyArray<TakeBackPress>) => {
+    const { [key]: _replaced, ...others } = stored.read();
+    return stored.write(presses.length === 0 ? others : { ...others, [key]: presses });
+  };
   const othersIn = (key: string, { commandId }: TakeBackPress) =>
     read(key).filter((press) => press.commandId !== commandId);
   const remember = (key: string, press: TakeBackPress) =>
@@ -269,6 +301,48 @@ export function takeBackPresses(
     const manager = locks();
     if (manager === undefined) return mine();
     void manager.request(pageLock(press.page), mine).catch(() => {});
+  };
+
+  /** Takes what `putBefore` names: its Mate was not told of it yet, so it is asked now. */
+  const takeUpBefore = (
+    key: string,
+    target: ComposerThreadTarget,
+    back: ReadonlyArray<EngineWordsBack>,
+  ): void => {
+    const { [key]: ids = [], ...others } = putBefore.read();
+    const left = back.filter(
+      ({ messageId, taken, saidAgain }) =>
+        ids.includes(messageId) &&
+        taken !== true &&
+        saidAgain !== true &&
+        !takesIn(key).some(({ press }) => press.messageId === messageId),
+    );
+    if (left.length === 0) return;
+    const inBox = standBefore(target, left);
+    const before = labelsBefore(left, NO_LABELS);
+    const page = thisPage();
+    batches += 1;
+    for (const [index, message] of left.entries()) {
+      const press: TakeBackPress = {
+        ...takenMessage(message),
+        commandId: newCommandId(),
+        page,
+        labels: before[index] ?? NO_LABELS,
+      };
+      // Not remembered, its old mark stays for the next page.
+      if (!remember(key, press)) return;
+      keepTake(key, {
+        press,
+        state: press.itemId === undefined ? "taken" : "silent",
+        again: false,
+        byItself: true,
+        batch: batches,
+        ...(inBox ? { target, toReread: true } : {}),
+      });
+    }
+    const later = ids.filter((id) => !left.some(({ messageId }) => messageId === id));
+    putBefore.write(later.length === 0 ? others : { ...others, [key]: later });
+    askAgain(key);
   };
 
   const inBoxes = () =>
@@ -377,6 +451,7 @@ export function takeBackPresses(
       readonly boxAimed: boolean;
     }): { readonly prompt: string; readonly again: boolean } | null => {
       const { key, target, environmentId } = input;
+      takeUpBefore(key, target, input.back);
       const all = takesIn(key);
       const stand = input.back.filter(({ messageId }) => standsIn(target, messageId));
       resumeReturnedBatch(target, stand.length > 0 ? stand : input.back);
@@ -398,8 +473,17 @@ export function takeBackPresses(
           ),
         );
       }
+      for (const take of all) {
+        if (take.state !== "taken" || take.target === undefined) continue;
+        // Its Mate's yes came to words that stood there already; sent since, they are no take's.
+        if (!standsIn(take.target, take.press.messageId)) forget(key, take);
+        else {
+          take.state = "box";
+          watch();
+        }
+      }
       const ready = input.back.flatMap((back) => {
-        const take = all.find(
+        const take = takesIn(key).find(
           ({ press, state }) => state === "taken" && press.messageId === back.messageId,
         );
         if (
@@ -424,17 +508,11 @@ export function takeBackPresses(
           : input.boxHolds || input.boxAimed
             ? undefined
             : commonAim(messages);
-      let labels = labelsIn(target);
-      for (const { take, back } of ready) {
-        take.press = { ...take.press, labels };
+      const before = labelsBefore(messages, labelsIn(target));
+      for (const [index, { take }] of ready.entries()) {
+        take.press = { ...take.press, labels: before[index] ?? NO_LABELS };
         // Before the words: a page closed between the two finds them in no box and brings them whole.
         remember(key, take.press);
-        const { attachments } = draftWordsBack([back], labels);
-        const pictures = attachments.filter(({ kind }) => kind === "picture").length;
-        labels = {
-          pictures: labels.pictures + pictures,
-          files: labels.files + attachments.length - pictures,
-        };
       }
       const prompt = putWordsBack({
         target,

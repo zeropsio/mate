@@ -3851,6 +3851,7 @@ function keepLocalDraftEdits(
   threadKey: string,
   mine: ComposerThreadDraftState,
   incoming: ComposerThreadDraftState,
+  written: ComposerThreadDraftState,
 ): ComposerThreadDraftState {
   const entry = accountEntryStorage.knownEntry(
     COMPOSER_DRAFT_STORAGE_KEY,
@@ -3861,14 +3862,22 @@ function keepLocalDraftEdits(
   const local = persistedComposerContent(withLabelsOfUnstored(mine));
   const pictures = restorePicturePlaces(local.prompt, local.pictureIds, local.attachments);
   const files = restoreFilePlaces(pictures.prompt, local.fileIds, local.files ?? []);
+  const edited = files.prompt !== (base?.prompt ?? "");
+  const keepsPictures = !Equal.equals(pictures.attachments, base?.attachments ?? []);
+  const keepsFiles = !Equal.equals(files.files, base?.files ?? []);
+  if (edited || keepsPictures || keepsFiles) {
+    const held = base === undefined ? createEmptyThreadDraft() : toHydratedThreadDraft(base);
+    const joined = withTheirReturned(mine, held, written);
+    if (joined !== mine) return keepLocalDraftEdits(threadKey, joined, incoming, written);
+  }
   const merged = { ...incoming };
-  if (!Equal.equals(pictures.attachments, base?.attachments ?? [])) {
+  if (keepsPictures) {
     merged.images = mine.images;
     merged.nonPersistedImageIds = mine.nonPersistedImageIds;
     merged.persistedAttachments = mine.persistedAttachments;
   }
   const pending = mine.files.filter((file) => file.uploaded === null);
-  if (!Equal.equals(files.files, base?.files ?? [])) {
+  if (keepsFiles) {
     merged.files = mine.files;
   } else {
     merged.files = [
@@ -3890,7 +3899,6 @@ function keepLocalDraftEdits(
   }
   if (mine.runtimeMode !== (base?.runtimeMode ?? null)) merged.runtimeMode = mine.runtimeMode;
 
-  const edited = files.prompt !== (base?.prompt ?? "");
   const source =
     edited || (pending.length > 0 && incoming.prompt === files.prompt) ? mine : incoming;
   const count = inlineContexts(merged.terminalContexts).length;
@@ -3916,7 +3924,57 @@ function keepLocalDraftEdits(
   merged.images = placedPictures.attachments;
   merged.files = placedFiles.files;
   merged.prompt = placedFiles.prompt;
-  return merged;
+  // They name the words of the prompt that stands.
+  return {
+    ...withoutWordsBack(merged),
+    ...(source.wordsBack === undefined ? {} : { wordsBack: source.wordsBack }),
+  };
+}
+
+/**
+ * This tab's unsaved draft (`mine`, over `held`) with the messages whose words another tab had
+ * returned to it meanwhile (`written`): they join it whole, with what they carried, as they do in
+ * a box that holds words. `mine` itself where nothing came back.
+ */
+function withTheirReturned(
+  mine: ComposerThreadDraftState,
+  held: ComposerThreadDraftState,
+  written: ComposerThreadDraftState,
+): ComposerThreadDraftState {
+  const known = new Set([...(mine.wordsBack ?? []), ...(held.wordsBack ?? [])]);
+  const returned = (written.wordsBack ?? []).filter((id) => !known.has(id));
+  if (returned.length === 0) return mine;
+  // Returned words go after what the draft held; where that changed too, the whole of it joins.
+  const before = written.prompt.startsWith(held.prompt.trimEnd()) ? held.prompt.trimEnd() : "";
+  const after = stripInlineTerminalContextPlaceholders(written.prompt.slice(before.length));
+  const places = (marker: string) => before.split(marker).length - 1;
+  const not = (own: readonly { id: string }[]) => (one: { id: string }) =>
+    !own.some(({ id }) => id === one.id);
+  const images = written.images.slice(places(INLINE_PICTURE_PLACEHOLDER));
+  const pictures = restorePicturePlaces(
+    after,
+    images.map(({ id }) => id),
+    images.filter(not(mine.images)),
+  );
+  const attached = written.files.slice(places(INLINE_FILE_PLACEHOLDER));
+  const files = restoreFilePlaces(
+    pictures.prompt,
+    attached.map(({ id }) => id),
+    attached.filter(not(mine.files)),
+  );
+  return {
+    ...mine,
+    prompt: [mine.prompt.trimEnd(), files.prompt.trim()].filter((part) => part !== "").join("\n\n"),
+    images: [...mine.images, ...pictures.attachments],
+    persistedAttachments: [
+      ...mine.persistedAttachments,
+      ...written.persistedAttachments.filter(({ id }) =>
+        pictures.attachments.some((image) => image.id === id),
+      ),
+    ],
+    files: [...mine.files, ...files.files],
+    wordsBack: [...(mine.wordsBack ?? []), ...returned],
+  };
 }
 
 /** Another tab's draft with what came back and only this tab has yet in place of its labels. */
@@ -4003,7 +4061,7 @@ function followDraftOfOtherTab(event: StorageEvent): void {
     else draftsByThreadKey[threadKey] = draft;
     return draftsByThreadKey;
   };
-  const merged = keepLocalDraftEdits(threadKey, mine, content);
+  const merged = keepLocalDraftEdits(threadKey, mine, content, written);
   const known = withSends(content, [
     ...saved,
     ...unsaved.filter(({ phase }) => phase === "recovering"),

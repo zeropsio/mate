@@ -308,6 +308,45 @@ it("CDS-OTHERTAB-RETURNED: A picture and a file that came back here and are not 
   });
 });
 
+// witness: apps/web/src/composerDraftStore.ts | if (joined !== mine) return → if (joined === undefined) return
+it("CDS-OTHERTAB-TAKEN: Words that came back in another tab join what is being typed here, with their picture and once; breaks: the next letter typed here erases the message its Mate gave away", async () => {
+  const P = INLINE_PICTURE_PLACEHOLDER;
+  const picture = {
+    id: "p1",
+    name: "p1.png",
+    mimeType: "image/png",
+    sizeBytes: 1,
+    dataUrl: "data:image/png;base64,YQ==",
+  };
+  const back = { pictureIds: ["p1"], attachments: [picture], wordsBack: ["m1"] };
+  const joined = (words: string) => ({ prompt: words, images: [{ id: "p1" }], wordsBack: ["m1"] });
+  for (const [name, typed, theirs, expected] of [
+    ["typed", "First edit", `First\n\nLook\n${P}`, `First edit\n\nLook\n${P}`],
+    ["emptied", "", `First\n\nLook\n${P}`, `Look\n${P}`],
+    ["both typed", "First edit", `Other\n\nLook\n${P}`, `First edit\n\nOther\n\nLook\n${P}`],
+    ["only there", "First", `First\n\nLook\n${P}`, `First\n\nLook\n${P}`],
+  ] as const) {
+    const chat = thread(name);
+    await withStoredDrafts(
+      version,
+      [[chat, '{"prompt":"First","attachments":[]}']],
+      async (stored, otherTab) => {
+        const drafts = useComposerDraftStore.getState();
+        drafts.setPrompt(chat, typed);
+        for (const mode of ["auto", "full-access"])
+          otherTab(chat, JSON.stringify({ prompt: theirs, ...back, runtimeMode: mode }));
+        expect(drafts.getComposerDraft(chat), name).toMatchObject(joined(expected));
+        await closeAccountLifetime();
+        expect(JSON.parse(stored(chat) ?? "null"), name).toMatchObject({
+          prompt: expected,
+          attachments: [{ id: "p1" }],
+          wordsBack: ["m1"],
+        });
+      },
+    );
+  }
+});
+
 // witness: apps/web/src/composerDraftStore.ts | mergedPlaceIds(source.images, merged.images) → mergedPlaceIds(merged.images, merged.images)
 it("CDS-CAPTIONS: Removing the first picture or file in another tab keeps the second under its caption when this tab adds words", async () => {
   for (const [kind, marker] of [
