@@ -40,6 +40,22 @@
             },
             "capGiB": 2,
             "commitChanges": {},
+            "connection": {
+              "stands": {
+                "word": "mate_only",
+                "label": "Only in Mate",
+                "line": "Mate keeps the code here.",
+                "tone": "neutral",
+                "moving": false,
+                "since": null,
+                "seen": null
+              },
+              "turn": "nobody",
+              "githubAppId": null,
+              "installationId": null,
+              "account": null,
+              "may": []
+            },
             "main": {
               "branch": "v3",
               "head": null,
@@ -132,6 +148,26 @@
                 "mateId": "v8",
                 "number": 20
               }
+            },
+            "connection": {
+              "stands": {
+                "word": "mate_only",
+                "label": "Only in Mate",
+                "line": "Mate keeps the code here.",
+                "tone": "neutral",
+                "moving": false,
+                "since": null,
+                "seen": null
+              },
+              "turn": "nobody",
+              "githubAppId": null,
+              "installationId": null,
+              "account": null,
+              "may": [
+                {
+                  "act": "connect"
+                }
+              ]
             },
             "main": {
               "branch": "v3",

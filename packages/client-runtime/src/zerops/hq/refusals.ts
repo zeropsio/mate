@@ -592,6 +592,11 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   mate_unavailable: "Its Mate is not available right now. Try again later.",
   notice_kept: "Its Mate has been asked already.",
   draft_not_ready: "The Draft is not ready yet.",
+  // A first change into an empty repository (`mate-hq spec/mate-link.md`, the first code answer).
+  coming: "The repository's code is still being brought in. Wait for it to finish.",
+  asked: "Another Mate asked where to keep this repository's code. Answer it there first.",
+  unborn: "The repository has no code yet. Bring its code in first.",
+  draft: "GitHub keeps this repository, so its first code goes in through a Draft.",
   invalid: UNREAD_REQUEST,
   browser_unproven: "Reload Mate here to confirm it",
   browser_new: "Only a browser you already confirmed can do this.",
