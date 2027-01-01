@@ -806,6 +806,20 @@ function frameRuntime(
       );
     };
     let cursor = skip(fromParent.firstChild);
+    // What stood next may have moved into what was just put here (a table wrapped in a new box):
+    // the page goes on with what follows that.
+    const goOnAfter = (put: Node) => {
+      if (cursor !== null && cursor.parentNode !== fromParent) cursor = skip(put.nextSibling);
+    };
+    // One not there before enters, and what it holds is paired in turn: a thing put into it is
+    // moved in, never copied, whether it has an id itself or not (words put into a component).
+    const enter = (next: Node) => {
+      const added = document.importNode(next, false);
+      fromParent.insertBefore(added, cursor ?? (fromParent === document.body ? own : null));
+      if (log && added.nodeType === Node.ELEMENT_NODE) log.added.push(added as Element);
+      morphChildren(added, next, null);
+      goOnAfter(added);
+    };
     for (let index = 0; index < wanted.length; index += 1) {
       const next = wanted[index]!;
       const key = signatures[index]!;
@@ -844,14 +858,10 @@ function frameRuntime(
           } else
             fromParent.insertBefore(same, cursor ?? (fromParent === document.body ? own : null));
           morphNode(same, next, log);
+          goOnAfter(same);
           continue;
         }
-        // An id not there before: it enters, and what it holds is paired in turn (a thing put into
-        // it is moved in, never copied).
-        const added = document.importNode(next, false);
-        fromParent.insertBefore(added, cursor ?? (fromParent === document.body ? own : null));
-        if (log) log.added.push(added as Element);
-        morphChildren(added, next, null);
+        enter(next);
         // The element of another kind it was before, passed by already as one to be moved (a blank
         // came before what takes its place): it goes now, what it holds has moved in.
         if (
@@ -920,9 +930,7 @@ function frameRuntime(
         cursor = skip(cursor.nextSibling);
         continue;
       }
-      const added = document.importNode(next, true);
-      fromParent.insertBefore(added, cursor ?? (fromParent === document.body ? own : null));
-      if (log && added.nodeType === Node.ELEMENT_NODE) log.added.push(added as Element);
+      enter(next);
     }
     while (cursor) {
       const gone = cursor;

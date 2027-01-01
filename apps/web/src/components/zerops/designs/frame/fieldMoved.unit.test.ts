@@ -104,3 +104,22 @@ it("FRM-FIELDTWIN: Ana's field is open in her new text when Ben's new text, byte
   await turns();
   expect(seen()).toEqual({ same: true, keys: true, open: "true", order: [BEN, ANA, CLEO] });
 });
+
+// witness: apps/web/src/components/zerops/designs/frame/runtime.ts |       if (cursor !== null && cursor.parentNode !== fromParent) cursor = skip(put.nextSibling); →       if (cursor === null) cursor = skip(put.nextSibling);
+it("FRM-WRAPPED: Ana's Mate puts the table of her open page into a new box, rewrites the line under it and takes the next section out: the page shows the box with the table once, the new line, and the next section gone; breaks: the page is new down to the table and old from there on, until something else changes it", async () => {
+  const table = `<div data-node-id="t"><p data-node-id="r">Row</p></div>`;
+  const BEFORE = `<section data-node-id="one">${table}<p data-node-id="key">Old key</p></section><section data-node-id="two">Second</section><section data-node-id="end">End</section>`;
+  const AFTER = `<section data-node-id="one"><div data-node-id="box">${table}</div><p data-node-id="key">New key</p></section><section data-node-id="end">End</section>`;
+  await runtime();
+  tell({ kind: "text-edit", node: null });
+  await turns();
+  tell(morph(BEFORE, 21, "none"));
+  await turns();
+  try {
+    tell(morph(AFTER, 22, "none"));
+  } catch {
+    // A browser only reports what a listener throws: the page stays as it then stands.
+  }
+  await turns();
+  expect(document.body.innerHTML).toBe(AFTER);
+});
