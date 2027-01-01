@@ -101,22 +101,29 @@ export function mateStandUpAwaitedIn(input: {
 }
 
 /**
- * Where a draft that waited on its person's stand-up goes once the ask lands: the Mate's main
- * conversation. Only a draft opened before the Mate had a conversation waited on it, and only
- * with nothing typed in it; a new chat opened beside a conversation that already stood stays.
+ * Where a draft opened before its Mate had any conversation goes once there is one, whoever
+ * started it: the person's stand-up, a task given from the Board, another tab or person. What a
+ * reload of the same address opens, without the reload. The person's own words keep the draft
+ * (`held`), its own conversation is its own to open, and a new chat opened beside a conversation
+ * that already stood stays.
  */
-export function mateStandUpHandOver<Id extends string>(input: {
-  readonly marker: MateStandUpMarker;
-  readonly viewer: string | undefined;
+export function mateFirstConversationHandOver<Id extends string>({
+  draft,
+  openedBeforeConversation,
+  held,
+  main,
+}: {
+  /** The conversation the draft makes once its first message goes. */
+  readonly draft: Id;
   /** The draft opened while its Mate was read to have no conversation. */
   readonly openedBeforeConversation: boolean;
-  /** Something is typed in the draft: it is the person's, and stays. */
-  readonly typed: boolean;
+  /** Something of the person's stands in the draft, written or on its way. */
+  readonly held: boolean;
   /** The Mate's main conversation, once it has one. */
   readonly main: { readonly id: Id } | undefined;
 }): Id | undefined {
-  if (input.main === undefined || !input.openedBeforeConversation || input.typed) return undefined;
-  return askedOf(input.marker, input.viewer) ? input.main.id : undefined;
+  if (main === undefined || !openedBeforeConversation || held) return undefined;
+  return main.id === draft ? undefined : main.id;
 }
 
 /**

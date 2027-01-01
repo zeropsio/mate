@@ -17,6 +17,7 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
   type StandUpVerdictReading,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -28,13 +29,15 @@ import { useMateCommand, useMateOfEnvironment } from "./accountEnvironments";
 import { useMateSetup, refreshMateSetup } from "./useMateSetup";
 import { zeropsFeeds } from "./feeds";
 
+import type { DraftId } from "../composerDraftId";
+import { composerDraftHasUserContent, useComposerDraftStore } from "../composerDraftStore";
 import { useEnvironmentConversationsRead, useThreadShells } from "../state/entities";
 import { zeropsMateAt } from "./mateIdentities";
 import {
+  mateFirstConversationHandOver,
   mateStandUpAskLine,
   mateStandUpAwaitedIn,
   mateStandUpConversation,
-  mateStandUpHandOver,
   mateStandUpHoldsComposer,
   mateSetupFailure,
   mateSetupHandOver,
@@ -226,21 +229,20 @@ export function useMateStandUp(input: {
 }
 
 /**
- * Where a draft that waited on its person's stand-up hands over to (`mateStandUpHandOver`): the
- * Mate's main conversation once the ask made it, else null. Whether the draft opened before the
+ * Where a new Mate's opening draft hands over to (`mateFirstConversationHandOver`): the Mate's
+ * main conversation once anybody started it, else null. Whether the draft opened before the
  * Mate had a conversation is read once, at the first render its Mate's conversations are read:
  * until then nothing is decided, and nothing hands over.
  */
 export function useMateStandUpHandOver(
   draft: {
     /** Which draft: a route that moves to another draft reads it afresh. */
-    readonly key: string;
+    readonly id: DraftId;
     readonly environmentId: EnvironmentId;
-    readonly typed: boolean;
+    readonly threadId: ThreadId;
   } | null,
 ): ScopedThreadRef | null {
   const directory = useZeropsMateDirectory();
-  const viewer = useZeropsSessionOptional()?.user?.id;
   const threads = useThreadShells();
   const environmentId = draft?.environmentId ?? null;
   const conversationsRead = useEnvironmentConversationsRead(environmentId);
@@ -248,20 +250,22 @@ export function useMateStandUpHandOver(
     threads.filter((thread) => thread.environmentId === environmentId),
   );
   const openedAs = (): boolean | null => (conversationsRead ? primary === undefined : null);
-  const [opened, setOpened] = useState(() => ({ key: draft?.key, beforeConversation: openedAs() }));
-  if (opened.key !== draft?.key) {
-    setOpened({ key: draft?.key, beforeConversation: openedAs() });
+  const [opened, setOpened] = useState(() => ({ id: draft?.id, beforeConversation: openedAs() }));
+  if (opened.id !== draft?.id) {
+    setOpened({ id: draft?.id, beforeConversation: openedAs() });
   } else if (opened.beforeConversation === null && conversationsRead) {
-    setOpened({ key: draft?.key, beforeConversation: primary === undefined });
+    setOpened({ id: draft?.id, beforeConversation: primary === undefined });
   }
+  const held = useComposerDraftStore((store) => {
+    const words = draft === null ? null : store.getComposerDraft(draft.id);
+    return composerDraftHasUserContent(words) || (words?.pendingSends?.length ?? 0) > 0;
+  });
   if (draft === null) return null;
-  const whoLivesHere = zeropsMateAt(directory, draft.environmentId);
-  if (whoLivesHere.kind !== "mate") return null;
-  const threadId = mateStandUpHandOver({
-    marker: whoLivesHere.mate.standUp,
-    viewer,
+  if (zeropsMateAt(directory, draft.environmentId).kind !== "mate") return null;
+  const threadId = mateFirstConversationHandOver({
+    draft: draft.threadId,
     openedBeforeConversation: opened.beforeConversation === true,
-    typed: draft.typed,
+    held,
     main: primary,
   });
   return threadId === undefined ? null : scopeThreadRef(draft.environmentId, threadId);

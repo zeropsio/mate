@@ -46,13 +46,16 @@ export function DraftConversation({ draftId }: { readonly draftId: DraftId }) {
   const serverThread = useThread(serverThreadRef);
   const serverThreadStarted = threadHasStarted(serverThread);
   const backgroundSubmissionPending = useBackgroundDraftSubmissionPending(serverThreadRef);
-  // A new Mate's opening draft waits on its person's stand-up, which its server sends into a
-  // conversation of its own: the draft hands over to it once it is there.
-  const typed = useComposerDraftStore(
-    (store) => (store.getComposerDraft(draftId)?.prompt ?? "").trim().length > 0,
-  );
-  const standUpThreadRef = useMateStandUpHandOver(
-    draftSession ? { key: draftId, environmentId: draftSession.environmentId, typed } : null,
+  // A new Mate's first conversation may start elsewhere: its stand-up, a task given from the Board,
+  // another tab. Its opening draft hands over to it once it is there.
+  const firstThreadRef = useMateStandUpHandOver(
+    draftSession
+      ? {
+          id: draftId,
+          environmentId: draftSession.environmentId,
+          threadId: draftSession.threadId,
+        }
+      : null,
   );
   const canonicalThreadRef =
     resolveDraftPromotionNavigationTarget({
@@ -61,7 +64,7 @@ export function DraftConversation({ draftId }: { readonly draftId: DraftId }) {
       backgroundSubmissionPending,
       serverThreadMessages: serverThread?.messages ?? [],
       pendingMessageIds: optimisticMessages.map((message) => message.id),
-    }) ?? (optimisticMessages.length === 0 ? standUpThreadRef : null);
+    }) ?? (optimisticMessages.length === 0 && !backgroundSubmissionPending ? firstThreadRef : null);
 
   useEffect(() => {
     if (!inferredThreadRef || draftSession?.promotedTo) {

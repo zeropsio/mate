@@ -2,6 +2,7 @@ import type { StandUpHandedOver } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
+  mateFirstConversationHandOver,
   mateSetupHandOver,
   mateStandUpConversation,
   mateStandUpHoldsComposer,
@@ -76,4 +77,22 @@ it("CDS-STANDUPREACHED: A setup that reached its agent and failed before its fir
       false,
     );
   expect([stopped(null)?.failures, stopped(1_798_502_400_000)]).toEqual([1, null]);
+});
+
+// witness: apps/web/src/zerops/mateStandUp.ts | if (main === undefined || !openedBeforeConversation || held) return undefined; → if (main === undefined || !openedBeforeConversation) return undefined;
+it("CDS-FIRSTCONVERSATION: A new Mate's empty page opens the Mate's first conversation once there is one, whoever started it and wherever, and never while the person's own words stand in it, for the conversation it makes itself, or for a new chat opened beside one that stood; breaks: the page asks what to build while the Mate already works on a task given from the Board, until a reload", () => {
+  const empty = { draft: "own", openedBeforeConversation: true, held: false };
+  expect(mateFirstConversationHandOver({ ...empty, main: undefined })).toBeUndefined();
+  expect(mateFirstConversationHandOver({ ...empty, main: { id: "task" } })).toBe("task");
+  expect(
+    mateFirstConversationHandOver({ ...empty, held: true, main: { id: "task" } }),
+  ).toBeUndefined();
+  expect(mateFirstConversationHandOver({ ...empty, main: { id: "own" } })).toBeUndefined();
+  expect(
+    mateFirstConversationHandOver({
+      ...empty,
+      openedBeforeConversation: false,
+      main: { id: "task" },
+    }),
+  ).toBeUndefined();
 });
