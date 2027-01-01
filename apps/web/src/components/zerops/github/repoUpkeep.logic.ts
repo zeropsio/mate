@@ -32,11 +32,14 @@ export type RepositoryUpkeepEntry =
   | "unfollow"
   | "delete";
 
-/** Whether the changes open on the repository wait for its link to the host: nothing can be pushed there. */
+/**
+ * Whether the changes open on the repository wait for its link to the host. Only an app's link
+ * carries them there; a token pushes for a release or a Git stage alone.
+ */
 export const holdsChanges = (
   fix: RepoState["fix"] | undefined,
   entry: Parameters<typeof remoteStop>[0],
-) => fix === "reconnect" || fix === "replace-token" || remoteStop(entry) !== undefined;
+) => fix === "reconnect" || remoteStop(entry)?.via === "app";
 
 /** The ordered upkeep offered for the facts and operations HQ gives this person. */
 export function repositoryUpkeep(input: {

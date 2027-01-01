@@ -239,7 +239,7 @@ export const repositoryLines: Projection<
   name: "repositoryLines",
   keyOf: ({ orgId, appId, now }) => `${orgId}/${appId}/${now}`,
   derive: (read, { orgId, appId, now }) =>
-    repositoryLinesOf(read.derived(projectRepositories, { orgId, appId }).shown, {
+    repositoryLinesOf(read.derived(projectRepositories, { orgId, appId }).all, {
       now,
       apps: null,
       orgName: undefined,

@@ -220,12 +220,15 @@ it("MN-IMPORTNAME: Connect shows a name match only when the suggested source sha
   expect(picker({ ...imported, name: "shop" })).toContain("name matches");
 });
 
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | return all.find(({ name }) => name === repo) ?? "gone"; → return all.find(({ name, role }) => name === repo && role === "project") ?? "gone";
-it("MN-PICKUTILITY: Connect a Mate asked for opens on a utility's copy the code list leaves out; breaks: the card says a repository HQ holds is no longer available", () => {
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | name === repo && role !== "setup") → name === repo && role === "project")
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | name === repo && role !== "setup") → name === repo && role !== undefined)
+it("MN-PICKUTILITY: Connect a Mate asked for opens on a utility's copy the code list leaves out, never on the setup repository; breaks: the card says a repository HQ holds is no longer available", () => {
   const utility = { ...imported, role: "utility" as const, name: "mailpit", github: null };
-  const read = { all: [utility], shown: [], onGithub: [] };
+  const setup = { ...utility, role: "setup" as const, name: "setup" };
+  const read = { all: [utility, setup], shown: [], onGithub: [] };
   expect(pickerRepository(read, "mailpit")).toBe(utility);
   expect(pickerRepository(read, "shop")).toBe("gone");
+  expect(pickerRepository(read, "setup")).toBe("gone");
   expect(pickerRepository({ ...read, all: undefined }, "mailpit")).toBe("reading");
 });
 

@@ -17,6 +17,7 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import {
+  githubDisconnected,
   repoState,
   type RepoPress,
   type RepoStateApps,
@@ -159,8 +160,7 @@ function RepoRow({
       fix={fix}
       lead={<LogoTile>{onGithub ? <GitHubIcon /> : <GitBranchIcon />}</LogoTile>}
       line={
-        state.tone === "ok" ? undefined : state.fix === "reconnect" ||
-          state.fix === "replace-token" ? (
+        state.tone === "ok" ? undefined : githubDisconnected(state) ? (
           // Why, and what waits for it, on the repository's page.
           <>
             <Dot className="me-1.5 align-middle" tone="warning" />

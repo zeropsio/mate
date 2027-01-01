@@ -6,7 +6,7 @@ import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../mod
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { projectRepositories } from "./project/index.ts";
+import { projectRepositories, repositoryLines } from "./project/index.ts";
 
 const ORG = "org";
 const SCOPE = hqAppDetailScope(ORG, "shop");
@@ -93,4 +93,23 @@ it("PJ251: The shown view is the repositories HQ states are the project's code: 
     ["app", "project"],
     ["mailpit", "project"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/index.ts | repositoryLinesOf(read.derived(projectRepositories, { orgId, appId }).all, { → repositoryLinesOf(read.derived(projectRepositories, { orgId, appId }).shown, {
+it("PJ252: Each repository HQ holds has its line, a utility copy's too; breaks: a utility whose GitHub stopped stands in the connect picker as connecting for ever", () => {
+  const read = apply(emptyAccount, [
+    ...opened,
+    deliver([
+      row("repos", {
+        kind: "repos",
+        value: [held("app", "project"), held("mailpit", "utility")],
+      } as Row["value"]),
+    ]),
+  ]);
+  const { lines } = repositoryLines.derive(readsOfState(read), {
+    orgId: ORG,
+    appId: "shop",
+    now: 0,
+  });
+  expect(lines.map(({ name }) => name)).toEqual(["app", "mailpit"]);
 });

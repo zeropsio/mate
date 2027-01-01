@@ -41,6 +41,7 @@ import { StorageLimit } from "../gitBrowser/GitStorageFigure";
 import {
   connectionOffers,
   FIX_WORDS,
+  githubDisconnected,
   hostWords,
   repoState,
   sameRepoAddress,
@@ -558,7 +559,7 @@ function useRepositoryUpkeepSlots(
       />
     </>
   );
-  const disconnected = state.fix === "reconnect" || state.fix === "replace-token";
+  const disconnected = githubDisconnected(state);
   const standing: RepoStanding | null =
     // Something needs the person, a press is on its way, or there is a way on (Connect to GitHub).
     stateSays(state) || state.tone === "busy" || said !== null || fixes.length > 0

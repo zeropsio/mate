@@ -28,13 +28,13 @@ import {
 } from "@t3tools/client-runtime/zerops/repoState";
 
 /**
- * The repository the picker was opened for, among every one HQ holds: a Mate may ask for a utility's
- * copy, which the project's code list leaves out. `"reading"` until HQ said them, `"gone"` once it
- * holds none of the name.
+ * The repository the picker was opened for, among every one HQ holds but the setup one: a Mate may
+ * ask for a utility's copy, which the project's code list leaves out. `"reading"` until HQ said
+ * them, `"gone"` once it holds none of the name.
  */
 export function pickerRepository({ all }: ProjectRepositories, repo: string) {
   if (all === undefined) return "reading";
-  return all.find(({ name }) => name === repo) ?? "gone";
+  return all.find(({ name, role }) => name === repo && role !== "setup") ?? "gone";
 }
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */

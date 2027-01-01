@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { connectionOffers } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  connectionOffers,
+  githubDisconnected,
+  repoState,
+} from "@t3tools/client-runtime/zerops/repoState";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   deleteFromMateKeeps,
@@ -179,7 +183,8 @@ it("MN-HEALTHYUPKEEP: A connection HQ says stands well keeps Change repository, 
   expect(menu(remote, offers("connecting"))).toEqual(["open"]);
 });
 
-// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "replace-token" || remoteStop(entry) !== undefined → fix === "replace-token" || entry.connection != null
+// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "reconnect" || remoteStop(entry)?.via === "app" → fix === "reconnect" || entry.connection != null
+// witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | fix === "reconnect" || remoteStop(entry)?.via === "app" → fix === "reconnect" || remoteStop(entry) !== undefined
 it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub only where nothing can be pushed there; breaks: a repository in sync says its changes wait for it", () => {
   const standing = (word: string, invalidSince: string | null = null) =>
     holdsChanges(undefined, {
@@ -195,6 +200,31 @@ it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub 
   expect(standing("missing", "2026-12-30T00:00:00Z")).toBe(true);
   expect(holdsChanges("reconnect", { name: "code", remote: null })).toBe(true);
   expect(holdsChanges("connect", { name: "code", remote: null })).toBe(false);
+  // Nothing but a release or a Git stage pushes with a token.
+  const refused = { ...token, invalidSince: "2026-12-30T00:00:00Z" };
+  expect(holdsChanges("replace-token", { name: "code", remote: refused })).toBe(false);
+});
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | state.fix === "replace-token" && state.tone !== "quiet" → state.fix === "replace-token"
+it("MN595: A repository reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon; breaks: a connection that still pushes says it is disconnected", () => {
+  const now = Date.parse("2026-12-30T12:00:00Z");
+  const says = (more: Partial<typeof token | { expiresAt: string; invalidSince: string }>) =>
+    githubDisconnected(
+      repoState(
+        {
+          name: "code",
+          main: { branch: "main", head: null, movedAt: null, movedBy: null },
+          remote: { ...token, ...more } as NonNullable<RepoListEntry["remote"]>,
+        },
+        { apps: null, orgName: undefined, now },
+      ),
+    );
+  expect({
+    works: says({}),
+    expiresSoon: says({ expiresAt: "2027-01-05T00:00:00Z" }),
+    expired: says({ expiresAt: "2026-12-29T00:00:00Z" }),
+    refused: says({ invalidSince: "2026-12-29T00:00:00Z" }),
+  }).toEqual({ works: false, expiresSoon: false, expired: true, refused: true });
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | .filter((group) => group.length > 0) → .map((group) => group)
