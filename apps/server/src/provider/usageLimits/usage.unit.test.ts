@@ -14,7 +14,12 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { CodexSettings, ProviderInstanceId, type ProviderRuntimeEvent } from "@t3tools/contracts";
+import {
+  CodexSettings,
+  ProviderInstanceId,
+  type ProviderRuntimeEvent,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import * as CodexSchema from "effect-codex-app-server/schema";
 
 import * as ClaudeResetCredits from "../Layers/claudeResetCredits.ts";
@@ -35,7 +40,12 @@ import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../provide
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
 import * as UsageLimitSourcesModule from "../../usage/UsageLimitSources.ts";
 import { UsageLimitSources } from "../../usage/UsageLimitSources.ts";
+import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
+import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { ClaudeDriver } from "../Drivers/ClaudeDriver.ts";
+import * as ProviderEventLoggers from "../Layers/ProviderEventLoggers.ts";
+import * as ModelManifest from "../ModelManifest.ts";
 import { codexAccountFingerprint } from "../Layers/codexUsageCredential.ts";
 import { checkCodexProviderStatus } from "../Layers/CodexProvider.ts";
 import { asksOf, coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
@@ -887,4 +897,98 @@ it.effect(
         yield* changesFor(["/home/agent/.claude/history.jsonl", "/opt/bin/claude-helper"]),
       ).toBe(0);
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+/** A Claude CLI whose account is the one its config directory names now, as the real one reads it. */
+const CLAUDE_CLI = `#!/usr/bin/env node
+const { readFileSync } = require("node:fs");
+if (process.argv.includes("--version")) {
+  console.log("2.1.300 (Claude Code)");
+  process.exit(0);
+}
+const email = () =>
+  JSON.parse(readFileSync(process.env.CLAUDE_CONFIG_DIR + "/.claude.json", "utf8")).oauthAccount
+    .emailAddress;
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { type, request_id, request } = JSON.parse(line);
+  if (type !== "control_request") return;
+  const response =
+    request.subtype === "initialize"
+      ? {
+          commands: [],
+          models: [],
+          account: { email: email(), subscriptionType: "max", tokenSource: "claude.ai" },
+        }
+      : { rate_limits_available: true, rate_limits: {} };
+  const success = { subtype: "success", request_id, response };
+  console.log(JSON.stringify({ type: "control_response", response: success }));
+});
+`;
+
+// witness: apps/server/src/provider/Drivers/ClaudeDriver.ts | Stream.tap(() => forgetCapabilities) → Stream.tap(() => Effect.void)
+it.live(
+  "US-NEWLOGIN: A Claude login replaced by another account's is read again at once, under the new account, also right after the former one was read; breaks: the work the former account's limit paused waits for its reset though the new account has room",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const binaryPath = `${home}/claude`;
+      yield* fs.writeFileString(binaryPath, CLAUDE_CLI, { mode: 0o755 });
+      const signIn = (emailAddress: string) =>
+        Effect.gen(function* () {
+          yield* fs.writeFileString(
+            `${home}/.claude.json`,
+            JSON.stringify({ oauthAccount: { emailAddress } }),
+          );
+          yield* fs.writeFileString(`${home}/.credentials.json.next`, emailAddress);
+          yield* fs.rename(`${home}/.credentials.json.next`, `${home}/.credentials.json`);
+        });
+      yield* signIn("used-up@example.com");
+      const claude = yield* ClaudeDriver.create({
+        instanceId: ProviderInstanceId.make("claudeAgent-second"),
+        displayName: undefined,
+        accentColor: undefined,
+        environment: [],
+        enabled: true,
+        config: { ...ClaudeDriver.defaultConfig(), binaryPath, homePath: home },
+      });
+      const reads = yield* Queue.unbounded<ServerProvider>();
+      yield* claude.snapshot.streamChanges.pipe(
+        Stream.filter((read) => read.auth.status === "authenticated"),
+        Stream.runForEach((read) => Queue.offer(reads, read)),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      const former = yield* claude.snapshot.refresh;
+      expect(former.auth.email).toBe("used-up@example.com");
+
+      yield* signIn("with-room@example.com");
+      const next = yield* Queue.take(reads).pipe(
+        Effect.repeat({ until: (read) => read.auth.email !== former.auth.email }),
+        Effect.timeoutOrElse({ duration: "4 seconds", orElse: () => Effect.succeed(former) }),
+      );
+      expect(next.auth.email).toBe("with-room@example.com");
+      expect(claude.usageCredentialOf?.(next)).not.toBe(claude.usageCredentialOf?.(former));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          ModelManifest.layerTest,
+          ResetCreditCoordinator.layerTest,
+          BackgroundPolicy.layer,
+          Layer.succeed(
+            ProviderEventLoggers.ProviderEventLoggers,
+            ProviderEventLoggers.NoOpProviderEventLoggers,
+          ),
+        ).pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              ServerConfig.layerTest(process.cwd(), { prefix: "claude-login-" }),
+              ServerSettingsService.layerTest(),
+              Layer.succeed(HttpClient.HttpClient, respond(404, {})),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
 );

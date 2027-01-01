@@ -21,6 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
@@ -208,6 +209,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         processEnv,
       );
 
+      const forgetCapabilities = Cache.invalidate(capabilitiesProbeCache, capabilitiesCacheKey);
+
       // A public snapshot and its cached JSON never carry the engine's credential fingerprint.
       const credentialObservations = new WeakMap<ServerProvider["auth"], string>();
 
@@ -260,7 +263,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
-        files,
+        // A sign-in replaced on disk may be another account's: what the former one answered is not reused.
+        files: { ...files, changes: files.changes.pipe(Stream.tap(() => forgetCapabilities)) },
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           modelManifest.current.pipe(
@@ -406,9 +410,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         // otherwise answer from a result up to CAPABILITIES_PROBE_TTL old.
         snapshot: {
           ...snapshot,
-          refresh: Cache.invalidate(capabilitiesProbeCache, capabilitiesCacheKey).pipe(
-            Effect.andThen(snapshot.refresh),
-          ),
+          refresh: forgetCapabilities.pipe(Effect.andThen(snapshot.refresh)),
         },
         usageCredentialOf: (snapshot) => credentialObservations.get(snapshot.auth) ?? null,
         processEnvironment: processEnv,

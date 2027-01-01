@@ -1,10 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ConversationId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { Conversations } from "./Conversations.ts";
 import type { InstanceUsage } from "./ports.ts";
-import { makeEngineWorld, mate } from "./testing/pump/engineWorld.ts";
+import { providerThreadOf } from "./pump/TurnPump.ts";
+import { ana, makeEngineWorld, mate } from "./testing/pump/engineWorld.ts";
 
 const codex = ProviderInstanceId.make("codex");
 const report = (credentialFingerprint: string, checkedAt: number): InstanceUsage => ({
@@ -43,5 +44,36 @@ it.effect(
       yield* fence.cancel;
       yield* world.settle;
       assert.strictEqual((yield* world.runs).length, 2);
+    }),
+);
+
+// witness: apps/server/src/engine/usageWatch.ts | for (const row of paused) { → for (const row of paused.slice(0, 1)) {
+it.effect(
+  "BOOT-USAGECREW: A sign-in to another account lifts the pause of every conversation the former one's limit held, a crewmate's with the Mate's own; breaks: the Mate answers again while its crewmate waits for the former account's reset",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      const crewmate = ConversationId.make("crewmate-rhea");
+      yield* world.reportUsage([report("A", 1)]);
+      yield* world.boot;
+      const engine = yield* world.engine;
+      const agent = { instanceId: codex, driver: "codex", model: "test-model" };
+      yield* engine.assignAgent(mate, { ...agent, profile: { kind: "mate" } });
+      yield* engine.assignAgent(crewmate, {
+        ...agent,
+        profile: { kind: "crewmate", id: "rhea", name: "Rhea" },
+      });
+      for (const conversation of [mate, crewmate]) {
+        yield* world.tell({ _tag: "Send", text: "Go." }, ana, conversation);
+        yield* world.agent((provider) => provider.limit(providerThreadOf(conversation), null));
+      }
+      const pauses = Effect.map(world.wakes, (wakes) =>
+        wakes.filter((wake) => wake.kind === "usage-probe").map((wake) => wake.state),
+      );
+      assert.deepStrictEqual(yield* pauses, ["armed", "armed"]);
+
+      yield* world.advance(1_000);
+      yield* world.reportUsage([report("B", 1_000_000)]);
+      assert.deepStrictEqual(yield* pauses, ["fired", "fired"]);
     }),
 );
