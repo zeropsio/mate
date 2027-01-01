@@ -300,25 +300,33 @@ it("CS-LINE-RECEIPT: Only the engine's word that a run of its own began with a m
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | ...(crewRefused === undefined ? {} : { crewRefused }), → ...{},
-it("CS-TASK-NOTTAKEN: A task whose named crew did not take it says why on the card that heads it, its own or its proposal's; breaks: a task proposed here and given to a crew is done by the Mate alone with no word of it", () => {
+it("CS-TASK-NOTTAKEN: A task whose named crew did not take it says why on the card that heads it, its own or its proposal's, and a later take's answer replaces an earlier one's; breaks: a task proposed here and given to a crew is done by the Mate alone with no word of it, or its card names the crew of an earlier take", () => {
   const crewRefused = { crewId: "crew2", crew: "Color", reason: "off-main" } as const;
   const source = { kind: "board", putBy: "ana", title: "Fix the footer" } as const;
-  const entry = {
-    kind: "message",
-    id: "m",
-    createdAt: "2026-12-19T00:00:01.000Z",
-    message: { id: "m", role: "user", text: "Brief", task: source, taskId: "t1", crewRefused },
-  } as never;
-  const at = (boardAsks: ReadonlyArray<object>) => {
-    const input = { timelineEntries: [entry], boardAsks } as never;
-    const briefs = taskBriefsOf([entry], input);
+  const later = { ...crewRefused, crewId: "crew3", crew: "Maps" };
+  const at = (boardAsks: ReadonlyArray<object>, takes: ReadonlyArray<object>) => {
+    const entries = takes.map((take, index) => ({
+      kind: "message",
+      id: `m${index}`,
+      createdAt: "2026-12-19T00:00:01.000Z",
+      message: {
+        id: `m${index}`,
+        role: "user",
+        text: "Brief",
+        task: source,
+        taskId: "t1",
+        ...take,
+      },
+    })) as never as Parameters<typeof taskBriefsOf>[0];
+    const input = { timelineEntries: entries, boardAsks } as never;
+    const briefs = taskBriefsOf(entries, input);
     const own = personRowsOf(
       input,
-      [entry],
+      entries,
       { stretchByIndex: new Map(), turns: [] } as never,
       briefs,
       { resumesToldByPause: new Set() } as never,
-    )(entry, 0, false);
+    )(entries[0] as never, 0, false);
     return [
       own,
       ...turnAsks({ turnId: "turn", stretches: [] } as never, [], false, input, briefs),
@@ -331,10 +339,18 @@ it("CS-TASK-NOTTAKEN: A task whose named crew did not take it says why on the ca
     );
   };
   const proposed = { requestId: "ask", taskId: "t1", turnId: "turn", createdAt: "2026-12-19" };
-  expect({ own: at([]), proposed: at([proposed]) }).toEqual({
-    own: [crewRefused],
-    proposed: [null, crewRefused],
-  });
+  const first = { crewRefused };
+  const second = { crewRefused: later };
+  expect(
+    [[first], [first, second], [first, second, {}]].map((takes) => ({
+      own: at([], takes),
+      proposed: at([proposed], takes),
+    })),
+  ).toEqual([
+    { own: [crewRefused], proposed: [null, crewRefused] },
+    { own: [later], proposed: [null, later] },
+    { own: [undefined], proposed: [null, undefined] },
+  ]);
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | : entry.message.waitsFor !== undefined → : entry.message.waitsFor === undefined

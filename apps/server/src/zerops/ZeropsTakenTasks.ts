@@ -86,7 +86,7 @@ export interface TakenCrewGiveInput {
   readonly startedBy: ZeropsUserId;
 }
 
-/** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
+/** `null`: the crew holds the task, or is being given it; else why not, and the Mate takes it itself. */
 export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<CrewTakeRefused | null>;
 
 /**

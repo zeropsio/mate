@@ -562,12 +562,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const refusedStarts = makeRefusedStarts();
     /** How presses for the crew so named ended, which the Mate hears where one is a refused start. */
     const startEnded =
-      (presses: ReadonlyArray<CrewCommand>, crew: Effect.Effect<string | null>) =>
+      (presses: ReadonlyArray<CrewCommand>, crew: Effect.Effect<string | null>, taken = false) =>
       (refused: CrewCommandError | null): Effect.Effect<void> => {
         const from = startGivenIn(presses);
         return from === undefined
           ? Effect.void
-          : Effect.map(crew, (name) => refusedStarts.ended(from, name, refused));
+          : Effect.map(crew, (name) => refusedStarts.ended(from, name, refused, taken));
       };
     const nameOf = (front: FrontOfOne) =>
       Effect.map(front.service.latest, (snapshot) => snapshot.crew?.name ?? null);
@@ -2778,6 +2778,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   const front = fronts.get(named);
                   return front === undefined ? Effect.succeed(null) : nameOf(front);
                 }),
+            giving !== undefined,
           ),
         },
         scope,

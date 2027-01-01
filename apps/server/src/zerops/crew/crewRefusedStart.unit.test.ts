@@ -10,6 +10,12 @@ it("CM-REFUSEDSTART: A crew's start refused on the screen of the person who pres
   const start = { _tag: "start", ...options, from } as unknown as CrewCommand;
   const starts = makeRefusedStarts();
   const refused = (detail: string) => ({ reason: "wrong-state", detail }) as const;
+  // A person's start of a run already given carries its task too; only a Take's task is the Mate's.
+  const onTask = { ...from, task: { id: "t1", title: "Footer" } } as unknown as typeof from;
+  const told = [false, true].map((taken) => {
+    starts.ended(onTask, "Color", refused("another run holds it"), taken);
+    return starts.take(from.conversationId).join();
+  });
   starts.ended(startGivenIn([{ _tag: "briefSave", apply: "nextTurn" }, start])!, "Sky", {
     ...refused("Draft #8 is not open any more"),
   });
@@ -22,5 +28,15 @@ it("CM-REFUSEDSTART: A crew's start refused on the screen of the person who pres
     heard.length,
     ["Sky", "Draft #8 is not open any more"].filter((fact) => !heard.join().includes(fact)),
     starts.take("mate-thread"),
-  ]).toEqual([[], 1, [], []]);
+    told.map((line) => [line.includes("Tell them so"), line.includes("Do the task yourself")]),
+  ]).toEqual([
+    [],
+    1,
+    [],
+    [],
+    [
+      [true, false],
+      [false, true],
+    ],
+  ]);
 });

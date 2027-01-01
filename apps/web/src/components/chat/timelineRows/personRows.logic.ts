@@ -79,10 +79,11 @@ export function taskBriefsOf(
     if (entry.kind !== "message" || entry.message.task === undefined) continue;
     if (entry.message.queued === true) continue;
     const taskId = entry.message.taskId ?? null;
+    // The newest take's answer: an earlier take's crew says nothing of who works on it now.
+    if (entry.message.crewRefused === undefined) crewRefusals.delete(taskId);
+    else crewRefusals.set(taskId, entry.message.crewRefused);
     if (briefTasks.has(taskId)) continue;
     briefTasks.set(taskId, entry.message.task);
-    if (entry.message.crewRefused !== undefined)
-      crewRefusals.set(taskId, entry.message.crewRefused);
     briefIds.add(entry.id);
   }
   // A task proposed here and taken here is headed by its proposal's card: its brief draws no row.
@@ -95,7 +96,7 @@ export function personRowsOf(
   input: Pick<TimelineRowsInput, "timelineEntries" | "limit">,
   entries: ReadonlyArray<TimelineEntry>,
   structure: ConversationStructure,
-  { briefIds, briefTasks, askHeads }: TaskBriefs,
+  { briefIds, briefTasks, crewRefusals, askHeads }: TaskBriefs,
   { resumesToldByPause }: TurnPauses,
 ) {
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
@@ -116,8 +117,9 @@ export function personRowsOf(
     index: number,
     aside: boolean,
   ): MessagesTimelineRow | null => {
-    const { task: source, taskAsk, taskId, crewRefused } = entry.message;
+    const { task: source, taskAsk, taskId } = entry.message;
     if (source !== undefined && entry.message.queued !== true) {
+      const crewRefused = crewRefusals.get(taskId ?? null);
       return !briefIds.has(entry.id) || (taskId != null && askHeads.has(taskId))
         ? null
         : {
