@@ -9,7 +9,8 @@ import { crewRunCard } from "./crewRunCard.logic";
 /** The fixture's crew on a plan whose pieces stand as given, each named by its id. */
 const atWork = (
   pieces: ReadonlyArray<readonly [id: string, owner: string, state: CrewTask["state"]]>,
-  doing: Readonly<Record<string, string>>,
+  /** What each at work does; `null` where it is not told. */
+  doing: Readonly<Record<string, string | null>>,
 ) => {
   const base = crewSnapshotFixture();
   const [task] = base.board.tasks;
@@ -107,4 +108,17 @@ it("AK-CREWROWS: A crew at its task is a row for each who works, saying what the
       rest: ["prices", "sort", "filters"],
     },
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewBody.logic.ts | faces.find((face) => face.handle === at)?.name → undefined
+it("AK-CREWNAMED: A row whose crewmate's step is not told says their name there; breaks: every row of a crew at work says the same one word", () => {
+  const pieces = [
+    ["grid", "backend", "working"],
+    ["filters", "frontend", "working"],
+  ] as const;
+  const { rows } = crewBodyRows(
+    atWork([...pieces], { backend: null, frontend: "Editing filters.ts" }),
+    [],
+  );
+  expect(rows.slice(0, 2).map(({ says }) => says)).toEqual(["Backend", "Editing filters.ts"]);
 });

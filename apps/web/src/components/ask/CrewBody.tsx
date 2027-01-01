@@ -180,7 +180,9 @@ export function CrewRowLine({
               <div className={ROW} />
             ) : (
               <Button
-                aria-label={[title, person?.name, says].filter(Boolean).join(" \u00b7 ")}
+                aria-label={[...new Set([title, person?.name, says])]
+                  .filter(Boolean)
+                  .join(" \u00b7 ")}
                 className="group/piece flex w-full"
                 onClick={(event) => press(event.currentTarget)}
                 variant="bare"

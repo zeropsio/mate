@@ -29,7 +29,10 @@ export interface CrewRow {
   readonly asks: boolean;
   /** Nobody is at it and nothing of it asks: it stands back. */
   readonly rests: boolean;
-  /** What they do this moment, else where the row stands; `null` where its marks say it all. */
+  /**
+   * What they do this moment, or who they are where that is not told: each works, its ring says so.
+   * Of a piece nobody is at, where it stands; `null` where its marks say it all.
+   */
   readonly says: string | null;
   readonly time: CrewPieceTime | null;
 }
@@ -84,7 +87,7 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
       rests: at === null && !asks && piece.tone !== "attention" && piece.tone !== "failed",
       says:
         at !== null
-          ? (crew.doing[at]?.words ?? piece.place)
+          ? (crew.doing[at]?.words ?? faces.find((face) => face.handle === at)?.name ?? piece.place)
           : asks && piece.tone === null
             ? CREW_WAITING_ON_YOU
             : pieceStands(piece),
