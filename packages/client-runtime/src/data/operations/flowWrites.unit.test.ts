@@ -1539,7 +1539,7 @@ it.effect("OP-KEPTBEFORE: A converted press attempts to save its ID before the f
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | if (!signal?.aborted) yield* resumePress(press); → if(!signal?.aborted) yield* reconcile(requestId,intent,false,false);
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | yield* resumePress(press); → yield* reconcile(requestId,intent,false,false);
 it.effect(
   "OP-KEPTEND: A lost converted press settles after its resend minute under its original ID",
   () =>

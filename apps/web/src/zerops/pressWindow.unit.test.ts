@@ -261,6 +261,7 @@ it("CDS-BACKWAITS: A Send back behind another act's unanswered press was not sen
     expectedText: "text",
   } as const;
   await turn();
+  expect((await page.ops.press(next)).progress.stage).toBe("unsent");
   expect((await page.ops.press(back)).progress.stage).toBe("unsent");
   page.answers.get("one")?.("done");
   await turn();
@@ -333,6 +334,84 @@ it("CDS-BACKNEWER: A Send back of a newer version goes after the one on its way 
   expect((await page.ops.press(back("old"))).progress.stage).toBe("uncertain");
   expect((await page.ops.press(back("new"))).progress.stage).toBe("unsent");
   expect(sent).toHaveLength(1);
+  page.stop();
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | : body.kind !== "send-back-draft") → : true)
+it("CDS-BACKELSEWHERE: A Send back waits behind one another window sent, whose version this page does not know; breaks: it is taken for sent, the Mate has the words and the newer version stays ready to accept", async () => {
+  accountLocalStorage.setItem(key("one"), JSON.stringify({ ...press, kind: "send-back-draft" }));
+  const sent: string[] = [];
+  const page = tab("org", (id) => {
+    sent.push(id);
+    return Effect.never;
+  });
+  const back = {
+    kind: "send-back-draft",
+    orgId: "org",
+    link,
+    expectedHeads: { code: "new" },
+    expectedText: "text",
+  } as const;
+  await turn();
+  const first = page.ops.press(back).then(({ progress }) => progress.stage);
+  expect(await Promise.race([first, turn()])).toBe("unsent");
+  page.answers.get("one")?.("done");
+  await turn();
+  void page.ops.press(back);
+  await turn();
+  expect(sent).toHaveLength(1);
+  page.stop();
+});
+
+// witness: apps/web/src/zerops/pressWindow.ts | seen.delete(held.press.requestId); →
+it("CDS-SENTAGAIN: A press let go of and sent again under its ID is followed again in a second window; breaks: the second window shows the change as free while it is being accepted", async () => {
+  const fresh = { ...press, sentAt: NOW };
+  const page = tab();
+  const sent = () =>
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: accountStorageKey(key("one")),
+        oldValue: null,
+        newValue: JSON.stringify(fresh),
+      }),
+    );
+  sent();
+  letGo(fresh);
+  expect(page.view()?.view).toBeUndefined();
+  sent();
+  expect(page.view()?.view).toBe("checking");
+  page.stop();
+});
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | Effect.sync(() => store.dispatch({ kind: "operation-lookup-failed", requestId })); → Effect.void;
+it("CDS-LEFTORG: A press answered after its organization was left is asked about when pressed again there; breaks: the button says Accepting until the page is loaded anew", async () => {
+  const answer = Promise.withResolvers<void>();
+  const page = tab("org", (id) =>
+    Effect.as(
+      Effect.promise(() => answer.promise),
+      {
+        requestId: id,
+        operationId: id,
+        executor: "hq",
+        affected: [],
+        handles: [],
+        acceptance: { kind: "accepted" },
+        outcome: { kind: "pending" },
+      } as const,
+    ),
+  );
+  void page.ops.press(next);
+  await turn();
+  const { requestId } = page.ops.pressId(next);
+  page.ops.observePresses("other", address);
+  answer.resolve();
+  await turn();
+  values.clear();
+  page.ops.observePresses("org", address);
+  Date.now = () => NOW + 60_000;
+  void page.ops.press(next);
+  await turn();
+  expect(page.asked).toEqual([requestId]);
   page.stop();
 });
 

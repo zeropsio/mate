@@ -284,7 +284,7 @@ const DELIVER_AGAIN = Duration.minutes(1);
 const limitWords = (limit: "minutes" | "cost", limits: MateTaskLimits): string =>
   limit === "minutes" || limits.costUsd === null
     ? `It reached its ${String(limits.minutes)}-minute limit.`
-    : `It reached its $${Number.isInteger(limits.costUsd) ? String(limits.costUsd) : limits.costUsd.toFixed(2)} limit.`;
+    : "It reached its spending limit.";
 
 /**
  * What a task spent by `now`: the minutes of its ended runs the ledger counted and of its run on

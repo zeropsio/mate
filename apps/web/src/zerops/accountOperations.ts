@@ -623,10 +623,13 @@ export function accountOperations(
         const attempt = registry.get(attempts(subjectOf(intent)));
         return {
           requestId: held.requestId,
-          // Another press holds the change: this one was not sent and can go after it.
+          // Another press holds the change: this one was not sent and can go after it. A press this
+          // page did not send says nothing of the version it was for, and a Send back is for one.
           progress:
             held.kind === body.kind &&
-            (attempt?.id !== held.requestId || attempt.body === JSON.stringify(body))
+            (attempt?.id === held.requestId
+              ? attempt.body === JSON.stringify(body)
+              : body.kind !== "send-back-draft")
               ? { stage: "uncertain", next: "asking-owner" }
               : { stage: "unsent", next: "send-again" },
           evidence: null,

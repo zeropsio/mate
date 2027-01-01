@@ -183,7 +183,11 @@ export function observePresses(
       if (held?.event !== "retry") return;
       // HQ may have taken nothing of it, and asking closes its ID: whoever sent it goes on with it.
       if (held.leave === undefined) check(held);
-      else finish(held, true);
+      else {
+        finish(held, true);
+        // The next try goes under the same ID.
+        seen.delete(held.press.requestId);
+      }
     }
   };
   const wake = (connected = false) => {

@@ -233,6 +233,10 @@ export function makeOperations(options: {
       });
   };
 
+  /** Its organisation was left before the answer: a press again there asks the owner for it. */
+  const unasked = (requestId: string) =>
+    Effect.sync(() => store.dispatch({ kind: "operation-lookup-failed", requestId }));
+
   const resumePress = (press: SavedPress) =>
     Effect.gen(function* () {
       const { requestId } = press;
@@ -246,12 +250,12 @@ export function makeOperations(options: {
       try {
         const remaining = press.sentAt + CHECK_AFTER_MS - (yield* Clock.currentTimeMillis);
         if (remaining > 0) yield* Effect.sleep(remaining);
-        if (signal.aborted) return;
+        if (signal.aborted) return yield* unasked(requestId);
         const result = yield* Effect.match(settle(press, signal), {
           onFailure: (failure) => failure,
           onSuccess: (answer) => answer,
         });
-        if (signal.aborted) return;
+        if (signal.aborted) return yield* unasked(requestId);
         if (typeof result === "string") {
           if (store.state().operations.has(requestId))
             store.dispatch({ kind: "operation-lookup-failed", requestId });
@@ -279,7 +283,7 @@ export function makeOperations(options: {
     Effect.suspend(() => {
       const press = saved(requestId, intent);
       const signal = press && signalOf(press);
-      if (signal?.aborted) return Effect.void;
+      if (signal?.aborted) return unasked(requestId);
       if (press) options.onPress?.(press, "save");
       return Effect.matchEffect(
         executorOf(intent).executor.submit(
@@ -289,11 +293,11 @@ export function makeOperations(options: {
         ),
         {
           onSuccess: (answer) => {
-            if (signal?.aborted) return Effect.void;
+            if (signal?.aborted) return unasked(requestId);
             return admit(answer, requestId);
           },
           onFailure: (fault) => {
-            if (signal?.aborted) return Effect.void;
+            if (signal?.aborted) return unasked(requestId);
             if (fault.outcome === "uncertain-acceptance") {
               if (press) options.onPress?.(press, "lost");
               store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
@@ -335,7 +339,7 @@ export function makeOperations(options: {
         // A laptop can wake hours after the delay ended.
         if ((yield* Clock.currentTimeMillis) - lostAt > RESEND_WITHIN_MS) break;
         if (store.state().operations.get(requestId)?.receipt !== null) return;
-        if (signal?.aborted) return;
+        if (signal?.aborted) return yield* unasked(requestId);
         if (executor.isCurrent?.(intent) === false) break;
         const adopted = adoptable(requestId, intent, false);
         if (adopted !== null && adopted !== "none")
@@ -345,11 +349,11 @@ export function makeOperations(options: {
           : undefined;
         const settled = yield* Effect.matchEffect(executor.submit(requestId, intent, canSend), {
           onSuccess: (answer) => {
-            if (signal?.aborted) return Effect.succeed(true);
+            if (signal?.aborted) return Effect.as(unasked(requestId), true);
             return Effect.as(admit(answer, requestId), true);
           },
           onFailure: (fault) => {
-            if (signal?.aborted) return Effect.succeed(true);
+            if (signal?.aborted) return Effect.as(unasked(requestId), true);
             if (press && fault.outcome !== "uncertain-acceptance" && fault.closed) {
               recovered(press, {
                 became: "never_arrived",
@@ -374,7 +378,8 @@ export function makeOperations(options: {
       if (press) {
         const left = lostAt + RESEND_WITHIN_MS - (yield* Clock.currentTimeMillis);
         if (left > 0) yield* Effect.sleep(left);
-        if (!signal?.aborted) yield* resumePress(press);
+        if (signal?.aborted) return yield* unasked(requestId);
+        yield* resumePress(press);
         return;
       }
       yield* reconcile(requestId, intent, false, false);
