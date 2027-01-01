@@ -420,6 +420,27 @@ it("WSA-PUTLIVE-STEPS: A first Put live keeps the same rows from ready to its st
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | run.unreached === true ? PUT_LIVE_STEP.live : PUT_LIVE_STEP.liveAhead → PUT_LIVE_STEP.liveAhead
+it("WSA-PUTLIVE-UNREACHED: A first Put live whose choice gives no part a public address ends in Live, and one that may get one in Live at its own address; breaks: the sheet says nobody outside can open it and then promises an address", () => {
+  const last = (unreached: boolean | undefined) => {
+    const run: PutLiveProcess = {
+      process: "put-live",
+      mayPress: true,
+      setup: { state: "next" },
+      parts: ["worker"],
+      steps: [{ name: "live", state: "next", at: null }],
+      unreached,
+    };
+    const step = processSteps(run, reader(dana)).steps.at(-1);
+    return step?.kind === "step" ? step.act : undefined;
+  };
+  expect([last(true), last(false), last(undefined)]).toEqual([
+    "Live",
+    "Live at its own address",
+    "Live at its own address",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return state === "failed" && name === "build" && finding === DEPLOY_NOT_BUILT →   return state === "failed" && name === "build" && finding !== undefined
 it("WSA-NOTBUILT: A release's failed build step reads Didn't build where HQ's cause of its job says Zerops never started it, and Build failed otherwise, on a release's steps, whoever's they are, and a Put live's alike, while a failed deploy step keeps its own words; breaks: a build the platform paused is headed Build failed in red, as if the person's code broke it", () => {
   const failedAt = (step: "build" | "deploy") =>

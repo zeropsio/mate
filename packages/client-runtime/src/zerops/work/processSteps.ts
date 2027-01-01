@@ -574,6 +574,8 @@ export interface PutLiveProcess {
   readonly tag?: string | undefined;
   /** Where production answers once it is live. */
   readonly site?: { readonly host: string; readonly url: string } | undefined;
+  /** The choice it goes with gives no part a public address; absent where that is not known here. */
+  readonly unreached?: boolean | undefined;
   /** HQ says it is live and Zerops still opens its address: the last step goes on until it does. */
   readonly opening?: true | undefined;
   /** Why a step of its release failed, in HQ's words, where it said. */
@@ -2021,7 +2023,11 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
           ? run.opening === true
             ? step(fact.name, "running", PUT_LIVE_STEP.opening)
             : step(fact.name, "done", PUT_LIVE_STEP.live, { time })
-          : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
+          : step(
+              fact.name,
+              "waiting",
+              run.unreached === true ? PUT_LIVE_STEP.live : PUT_LIVE_STEP.liveAhead,
+            );
     const act = rolloutStepAct(fact.name, fact.state, run.finding);
     if (fact.state === "failed")
       return run.failedYours === true
