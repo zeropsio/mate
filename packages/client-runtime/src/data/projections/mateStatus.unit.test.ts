@@ -78,13 +78,8 @@ function currentStanding(
       signIn: UNKNOWN_MATE_SIGN_IN,
       asks: [],
       asksComplete: true,
-      main: {
-        threadId: ThreadId.make("main"),
-        working: true,
-        pause: null,
-        failedRun,
-        line: null,
-      },
+      working: { line: null },
+      main: { threadId: ThreadId.make("main"), pause: null, failedRun },
     },
     ...change,
   });

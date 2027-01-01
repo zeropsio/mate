@@ -160,6 +160,23 @@ function toldKind(
   return othersWork ? "working" : unread ? "done" : "idle";
 }
 
+/** The engine's own answer for the conversation read; null where its record carries none. */
+function toldOf(
+  { shell, row }: Pick<ReturnType<typeof activitySource>, "shell" | "row">,
+  followed: boolean,
+): ReturnType<typeof standsKind> {
+  // A shell this page no longer follows says where it stood then: attention decides over it.
+  return standsKind(
+    shell !== null
+      ? followed
+        ? shell.stands
+        : undefined
+      : row === undefined
+        ? undefined
+        : rowStands(row),
+  );
+}
+
 function activitySource(input: MateActivityInput, attention: MateAttention, threadId: ThreadId) {
   const environmentId = attention.source.environmentId;
   const main = input.overview?.main ?? null;
@@ -197,8 +214,8 @@ export function mateConversation(
 ): MateConversationInput {
   const { attention, live } = input.attention;
   if (!live || !attention)
-    return { known: false, signIn, asks: [], asksComplete: false, main: null };
-  const { questions, mainThreadId: threadId, source } = attention;
+    return { known: false, signIn, asks: [], asksComplete: false, working: null, main: null };
+  const { mainThreadId: threadId, source } = attention;
   const overview = input.overview;
   const matches =
     overview?.presence.overview === "live" &&
@@ -219,7 +236,20 @@ export function mateConversation(
           threadId,
         );
   const mainRead = main?.known ? main.read : undefined;
-  const asks = questions.flatMap<MateConversationInput["asks"][number]>((q) => {
+  const told = main === undefined ? null : toldOf(main, input.followed);
+  // HQ may hold attention a beat behind: the conversation's own record settles what it asks.
+  const questions: MateAttention["questions"] =
+    threadId === null || told === null
+      ? attention.questions
+      : attention.questions.filter((q) => q.threadId !== threadId || q.kind === told);
+  const unheard: MateAttention["questions"] =
+    threadId !== null &&
+    told !== null &&
+    asksPerson(told) &&
+    !questions.some((q) => q.threadId === threadId)
+      ? [{ threadId, kind: told, turnId: null }]
+      : [];
+  const asks = [...unheard, ...questions].flatMap<MateConversationInput["asks"][number]>((q) => {
     if (q.kind === "failed") return [];
     const row = matches
       ? overview.conversations?.find((item) => String(item.conversationId) === q.threadId)
@@ -270,11 +300,26 @@ export function mateConversation(
           interruption: failure?.interruption ?? mainRead?.interruption,
         }
       : null;
+  const known = threadId === null ? matches : mainRead !== undefined;
+  // Attention counts what works in any of its conversations; the told one's own record outranks it.
+  const works =
+    threadId !== null && told !== null
+      ? underWay(toldKind(told, threadId, attention, overview?.conversations, false))
+      : attention.working > 0;
   return {
-    known: threadId === null ? matches && attention.working === 0 : mainRead !== undefined,
+    known,
     signIn,
     asks,
-    asksComplete: !attention.truncated && attention.waiting === questions.length,
+    asksComplete: !attention.truncated && attention.waiting === attention.questions.length,
+    working:
+      known && works
+        ? {
+            line:
+              mainRead !== undefined && underWay(mainRead.kind)
+                ? (mainRead.liveStep?.words ?? mainRead.subject ?? null)
+                : null,
+          }
+        : null,
     main:
       threadId === null
         ? null
@@ -282,8 +327,6 @@ export function mateConversation(
             threadId,
             pause,
             failedRun,
-            working: attention.working > 0 && mainRead !== undefined && underWay(mainRead.kind),
-            line: mainRead?.liveStep?.words ?? mainRead?.subject ?? null,
           },
   };
 }
@@ -301,16 +344,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
   const { read, row, thread, shell } = activitySource(input, attention, threadId);
   if (read === undefined) return undefined;
 
-  // A shell this page no longer follows says where it stood then: attention decides over it.
-  const told = standsKind(
-    shell !== null
-      ? input.followed
-        ? shell.stands
-        : undefined
-      : row === undefined
-        ? undefined
-        : rowStands(row),
-  );
+  const told = toldOf({ shell, row }, input.followed);
   const question = attention.questions.find(
     (item) =>
       !(told !== null && item.threadId === read.threadId) &&

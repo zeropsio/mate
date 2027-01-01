@@ -20,7 +20,14 @@ const ready = {
   signedInAgents: [],
   keyAgents: [],
 } as const;
-const conversation = { known: true, signIn: ready, asks: [], asksComplete: true, main: null };
+const conversation = {
+  known: true,
+  signIn: ready,
+  asks: [],
+  asksComplete: true,
+  working: null,
+  main: null,
+};
 const normal = ["open", "stop", "restart", "update"] as const;
 const base = {
   name: "Mate",
@@ -33,7 +40,8 @@ const base = {
   allowed: [...normal, "start", "set-up", "delete", "hand-over", "sign-in", "answer", "try-again"],
 } as const;
 const threadId = ThreadId.make("main");
-const main = { threadId, working: true, pause: null, failedRun: null, line: "Checking" };
+const main = { threadId, pause: null, failedRun: null };
+const working = { line: "Checking" };
 const ask = {
   threadId,
   requestId: "q",
@@ -101,16 +109,21 @@ it("WSB-ORDER: The first proved state decides the turn and only its permitted pr
       "viewer",
       ["answer", ...normal],
     ],
-    [work({ asks: [ask], main }), "waits_on", "recipient", normal],
+    [work({ asks: [ask], main, working }), "waits_on", "recipient", normal],
     [
-      work({ main: { ...main, pause: { until: null, line: "Limit" }, failedRun: {} } }),
+      work({ working, main: { ...main, pause: { until: null, line: "Limit" }, failedRun: {} } }),
       "paused",
       "clock",
       normal,
     ],
-    [work({ main: { ...main, failedRun: {} } }), "work_stopped", "owner", ["try-again", ...normal]],
-    [work({ main }), "working", "mate", normal],
-    [work({ main, signIn: colleagues }), "working", "mate", normal],
+    [
+      work({ working, main: { ...main, failedRun: {} } }),
+      "work_stopped",
+      "owner",
+      ["try-again", ...normal],
+    ],
+    [work({ working }), "working", "mate", normal],
+    [work({ main, working, signIn: colleagues }), "working", "mate", normal],
     [work({ asks: [ask], signIn: colleagues }), "waits_on", "recipient", normal],
     [{}, "free", "nobody", normal],
   ];
@@ -207,4 +220,22 @@ it("WSB-EXTENSION: An explicit empty act survives navigation and an older answer
     mates: { p: { presence: { ...presence, online: true, overview: "none" } } },
   });
   expect(read()?.word).toBe("unknown");
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStands.ts | if (link === "elsewhere") → if (link === "elsewhere" && !missing)
+it("WSB-MOVEDAWAY: A Mate whose project went to another organization says so over whatever its computer, key or connection read, and offers Delete alone; breaks: Restart is offered on a Mate nobody here can reach", () => {
+  for (const facts of [
+    {},
+    { computer: "missing" },
+    { computer: "failed" },
+    { keyRefused: true },
+  ] as const)
+    expect(stand({ ...facts, link: "elsewhere" })).toMatchObject({
+      word: "moved_away",
+      label: "Moved away",
+      turn: "admin",
+      actions: ["delete"],
+    });
+  expect(stand({ act: "being_deleted", link: "elsewhere" }).word).toBe("being_deleted");
+  expect(olderHq({ state: "elsewhere" })).toEqual({ act: null, link: "elsewhere" });
 });

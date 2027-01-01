@@ -224,10 +224,7 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
             standing === undefined
               ? activity
               : {
-                  face:
-                    activity?.face === "done" || activity?.face === "working"
-                      ? activity.face
-                      : "idle",
+                  face: activity?.face === "done" ? "done" : "idle",
                 },
           reviewWaits: facts.reviewWaits,
           mine: facts.row.actsForViewer,
@@ -266,8 +263,7 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
       : undefined;
   return {
     view: mateWithCrews({ ...base, dot }, crew, known, life),
-    // Its word is its own conversation's; work in another one still keeps it from being free.
-    free: word === "free" && activity?.face !== "working",
+    free: word === "free",
     word,
     known,
     label:

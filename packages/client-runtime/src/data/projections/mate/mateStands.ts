@@ -38,12 +38,12 @@ export type MateConversationInput = {
     readonly line: string | null;
   }>;
   readonly asksComplete: boolean;
+  /** Any of its conversations works; the line is its main one's. */
+  readonly working: { readonly line: string | null } | null;
   readonly main: {
     readonly threadId: ThreadId;
     readonly pause: { readonly until: string | null; readonly line: string } | null;
     readonly failedRun: MateStoppedRun | null;
-    readonly working: boolean;
-    readonly line: string | null;
   } | null;
 };
 
@@ -184,7 +184,7 @@ const power = new Set<Action>(["start", "stop", "restart", "update"]);
 
 export function mateStands(input: MateStandsInput): MateStanding {
   const { act, link, computer, current, fresh, name, operation, birth, stoppedBy } = input;
-  const { known, signIn, asks, asksComplete, main } = input.conversation;
+  const { known, signIn, asks, asksComplete, working, main } = input.conversation;
   const held = operationOpen(operation);
   const keyRefused =
     !input.keyWithoutProject && (link === "key_refused" || input.keyRefused === true);
@@ -461,7 +461,7 @@ export function mateStands(input: MateStandsInput): MateStanding {
       [repair, ...normal],
     );
   }
-  if (main?.working) return show("working", "Working", main.line, "info", true, "mate", normal);
+  if (working) return show("working", "Working", working.line, "info", true, "mate", normal);
   return known && asksComplete
     ? show("free", "Running", null, "success", false, "nobody", normal)
     : unknown();

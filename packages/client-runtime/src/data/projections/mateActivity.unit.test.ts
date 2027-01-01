@@ -863,9 +863,9 @@ it("PJ-ASK-RECIPIENT: A known question for the reader wins across conversations 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | question.threadId === threadId && question.kind === "failed" → question.kind === "failed"
-it("PJ-MAIN-WORK: A secondary failure or run cannot replace the main conversation's pause, failure, work or rest.", () => {
+it("PJ-MAIN-WORK: A secondary failure replaces none of the main conversation's pause, failure, work or rest, and another conversation at work is the Mate at work; breaks: a Mate that works beside its main conversation is offered as free", () => {
   const other = ThreadId.make("other");
-  const read = (row: ConversationRow, failed = other) =>
+  const read = (row: ConversationRow, failed = other, working = 0) =>
     standingFor({
       ...input,
       followed: false,
@@ -874,14 +874,16 @@ it("PJ-MAIN-WORK: A secondary failure or run cannot replace the main conversatio
         ...input.attention,
         attention: {
           ...attention,
+          working,
           waiting: 1,
           questions: [{ threadId: failed, kind: "failed", turnId: null }],
         },
       },
     });
-  expect(read(engineRow)?.word).toBe("working");
+  expect(read(engineRow, other, 1)).toMatchObject({ word: "working", line: expect.any(String) });
   const idle: ConversationRow = { ...engineRow, activeRunId: null, state: { kind: "idle" } };
   expect(read(idle)?.word).toBe("free");
+  expect(read(idle, other, 1)).toMatchObject({ word: "working", line: null });
   expect(
     read({ ...idle, state: { kind: "paused" }, pause: { about: [], resetsAt: since + 60000 } })
       ?.word,
@@ -896,4 +898,27 @@ it("PJ-MAIN-WORK: A secondary failure or run cannot replace the main conversatio
     overview: { presence: overview.presence },
   };
   expect(standingFor(empty).word).toBe("free");
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | q.threadId !== threadId || q.kind === told → true
+it("PJ-STANDS-STANDING: A conversation's own record settles on every screen what attention still holds of it, and an ask attention has not heard of yet is already said; breaks: a stopped Mate keeps Waiting for an answer on its card after its chat has rested", () => {
+  const ask = { threadId, kind: "approval" as const, turnId: null };
+  const read = (stands: ConversationRow["stands"], questions: readonly object[], working = 1) =>
+    standingFor({
+      ...input,
+      followed: false,
+      overview: { ...overview, conversations: [{ ...engineRow, stands } as ConversationRow] },
+      attention: {
+        ...input.attention,
+        attention: { ...attention, working, waiting: questions.length, questions } as never,
+      },
+    }).word;
+  const rests = stood("stopped", "Stopped", "nobody", null);
+  const asks = stood("approval", "Needs approval", "person", null, ["approve", "stop"]);
+  expect([read(rests, [ask]), read(rests, [{ ...ask, kind: "failed" }]), read(asks, [])]).toEqual([
+    "free",
+    "free",
+    "waits_on",
+  ]);
+  expect(read(rests, [{ ...ask, threadId: ThreadId.make("other") }])).toBe("waits_on");
 });

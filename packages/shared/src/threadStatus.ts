@@ -166,7 +166,9 @@ export function viewerThreadKind(
 }
 
 /** Whether a Mate in this status asks its person: an approval, a question or a plan to accept. */
-export function asksPerson(kind: ThreadStatusKind): boolean {
+export function asksPerson(
+  kind: ThreadStatusKind,
+): kind is Extract<ThreadStatusKind, "approval" | "input" | "planReady"> {
   return kind === "approval" || kind === "input" || kind === "planReady";
 }
 

@@ -102,13 +102,6 @@ it("MN-REVIEW-DOT: A change waiting on the reader's review marks the rail as it 
   expect([view.face, railMateDot(view, false)]).toEqual(["needs", "attention"]);
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | word === "free" && activity?.face !== "working" → word === "free"
-it("MN-FREE: A Mate at work in another conversation is not offered as free", () => {
-  expect(free({ reviewWaits: false, face: "idle" }).free).toBe(true);
-  const works = free({ reviewWaits: false, face: "working" });
-  expect([works.free, works.view.face]).toEqual([false, "working"]);
-});
-
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.inNoApp) { → if (false) {
 it("MN-ALONEFAILED: A resting Mate in no application says on its row why its restart failed, never over a question, work or its stop; one in an application leaves that to its card", () => {
   const line = (
