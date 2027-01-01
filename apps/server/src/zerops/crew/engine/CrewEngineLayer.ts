@@ -71,6 +71,7 @@ import {
   renderCrewHome,
   validateCrewTopology,
   type CrewDefinition,
+  type CrewHomeFile,
   type CrewMemberSpec,
 } from "@t3tools/shared/crewHome";
 
@@ -174,7 +175,7 @@ import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { retainedCopy, wrongCaller, removedCrew } from "./decide.copies.ts";
 import { crewPressKey, pressOnce, type CrewPressKey } from "./crewPressOnce.ts";
-import { doorLogins, filesDoorLogins } from "./decide.home.ts";
+import { crewmatesMoved, doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
   handOver,
   heldBoardTasks,
@@ -550,6 +551,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
+    /** A crewmate sits in several crews: a change one crew saves reaches the others at rest. */
+    const tellOtherCrews = (crewId: string, principal: CrewPressPrincipal): Effect.Effect<void> =>
+      Effect.suspend(() =>
+        Effect.forEach(
+          [...fronts].filter(([id]) => id !== crewId),
+          ([, front]) => front.service.takeCrewmates(principal),
+          { discard: true },
+        ),
+      );
     /** The removed crews that still keep a copy, which every crew's frame names. */
     const keptList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const listKept: Effect.Effect<void> = Effect.gen(function* () {
@@ -1405,6 +1415,17 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             if (again) return yield* refuse("io", `Piece ${task.number} was not discarded.`);
           });
 
+        const writeHome = (files: ReadonlyArray<CrewHomeFile>, principal: CrewPressPrincipal) =>
+          home
+            .write(crewId, files)
+            .pipe(
+              Effect.andThen(
+                files.some((file) => file.path === CREWMATES_FILE)
+                  ? tellOtherCrews(crewId, principal)
+                  : Effect.void,
+              ),
+            );
+
         const removeFromHome = (handle: string) =>
           Effect.gen(function* () {
             const parsed = yield* home.load(crewId);
@@ -1770,7 +1791,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               const crewmates = renderCrewHome(definition).find(
                 (file) => file.path === CREWMATES_FILE,
               );
-              if (crewmates !== undefined) yield* home.write(crewId, [crewmates]);
+              if (crewmates !== undefined) yield* writeHome([crewmates], principal);
             }
             const draft = draftOf(press);
             if (draft !== undefined) {
@@ -1982,9 +2003,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             );
             if (moved === null || (yield* admitAt(moved.logins, principal)) !== null) return;
             const files = yield* home.read(crewId);
-            yield* home.write(
-              crewId,
+            yield* writeHome(
               renderCrewHome(moved.definition).filter((file) => file.path === CREWMATES_FILE),
+              principal,
             );
             // An Apply reads the home itself.
             const lead = moved.definition.members[0];
@@ -1992,7 +2013,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             yield* runCommand(
               { _tag: "jobSave", handle: lead.handle, apply: "fresh" },
               principal,
-            ).pipe(Effect.tapError(() => home.write(crewId, files).pipe(Effect.ignore)));
+            ).pipe(Effect.tapError(() => writeHome(files, principal).pipe(Effect.ignore)));
           });
 
         const answeredOnce = (
@@ -2072,10 +2093,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               const reached = filesDoorLogins(yield* state, parsed.definition, changed.definition);
               const refusal = yield* admitAt(reached, principal);
               if (refusal !== null) return yield* refuse("not-allowed", refusal);
-              yield* home.write(crewId, next);
+              yield* writeHome(next, principal);
               yield* runCommand({ _tag: "apply" }, principal).pipe(
                 Effect.tapError(() =>
-                  home.write(crewId, files).pipe(Effect.andThen(home.prune), Effect.ignore),
+                  writeHome(files, principal).pipe(Effect.andThen(home.prune), Effect.ignore),
                 ),
               );
               yield* listCrews;
@@ -2213,8 +2234,23 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               const refusal = yield* admitAt(reached, principal);
               if (refusal !== null) return yield* refuse("not-allowed", refusal);
             }
-            yield* home.write(crewId, files.files);
+            yield* writeHome(files.files, principal);
           });
+
+        /** The crewmates as the Mate has them now, where another crew changed who they are. */
+        const takeCrewmates = (principal: CrewPressPrincipal): Effect.Effect<void> =>
+          Effect.gen(function* () {
+            const current = yield* state;
+            const { definition } = yield* home.load(crewId);
+            const first = definition?.members[0];
+            if (first === undefined || !crewmatesMoved(current, definition)) return;
+            yield* runCommand({ _tag: "jobSave", handle: first.handle, apply: "fresh" }, principal);
+          }).pipe(
+            // The crew's next start takes them, or says what stands in the way.
+            Effect.catchCause((cause) =>
+              Effect.logWarning("crew: a changed crewmate was not taken by another crew", cause),
+            ),
+          );
 
         const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
           Effect.map(state, (current) => crewTaskPage(current, input));
@@ -2260,6 +2296,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Effect.map((files) => ({ crewId, files })),
           ),
           writeFiles,
+          takeCrewmates,
           runWithStartGate,
           command,
           taskPage,

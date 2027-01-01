@@ -65,6 +65,7 @@ import {
   pieceTasks,
   runProgress,
 } from "./decide.run.ts";
+import { crewmatesMoved } from "./decide.home.ts";
 import { retainedCopy } from "./decide.copies.ts";
 import { heldBoardTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
@@ -986,6 +987,53 @@ it("CD150: A crewmate whose brief or job changed since its session opened, the l
     1,
     { brief: 2, job: 1 },
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | return what === "login" && runningRun(b.state) === undefined ? [] : [{ moved, what }]; → return [{ moved, what }];
+it("CD-SHAREDMATE: A crew with no run going takes a new goal though another crew of the Mate moved one of its crewmates to another account, and that crewmate works on the new account in a new conversation while the others keep theirs; breaks: a crew whose crewmate moved elsewhere can never be started again", () => {
+  const w = new CrewWorld();
+  const [boss, review] = [lead(), reader("review")];
+  w.apply(home(boss, writer("backend"), review));
+  for (const handle of ["lead", "review"]) {
+    w.press({ _tag: "message", handle, text: "Hello.", attachments: [] }, PERSON);
+    w.run(handle);
+    w.end(handle);
+  }
+  const moved = { ...boss, login: "codex" };
+  const goal = { title: "Guestbook count", text: "Show the count in the tab title.", doneWhen: [] };
+  const saved = w.press({ _tag: "briefSave", apply: "nextTurn" }, PERSON, {
+    ...home(moved, writer("backend"), review),
+    brief: goal,
+  });
+  expect([
+    saved._tag,
+    w.state.applied?.definition.brief.title,
+    w.state.members.lead!.login,
+    sessions(w, "lead"),
+    sessions(w, "review"),
+  ]).toEqual(["Accept", "Guestbook count", "codex", 1, 0]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |   crewmatesText(state.applied.definition) !== crewmatesText(home); →   false;
+it("CD-SHAREDSEEN: A crew at rest stands on old crewmates once another crew changed one's account, model or name, and not while it works, while nothing changed, or for its own goal; breaks: one crewmate shows a different model in each of its crews", () => {
+  const w = new CrewWorld();
+  const [boss, builder] = [lead(), writer("backend")];
+  w.apply(home(boss, builder));
+  const moved = (now: Parameters<typeof crewmatesMoved>[1]) => crewmatesMoved(w.state, now);
+  const rest = {
+    same: moved(home(boss, builder)),
+    goal: moved({ ...home(boss, builder), brief: { title: "New", text: "", doneWhen: [] } }),
+    account: moved(home({ ...boss, login: "codex" }, builder)),
+    model: moved(home(boss, { ...builder, model: "claude-haiku-5-5" })),
+  };
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  expect({ ...rest, working: moved(home({ ...boss, login: "codex" }, builder)) }).toEqual({
+    same: false,
+    goal: false,
+    account: true,
+    model: true,
+    working: false,
+  });
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | old.displayName !== member.displayName → old.displayName !== old.displayName
@@ -2028,9 +2076,10 @@ it("CD-STILLBETWEEN: A run between two turns, one ended and the next sent but no
 
 // witness: apps/server/src/zerops/crew/crewVersions.ts | : old.kind !== member.kind → : old.kind === member.kind
 it("CD-SAVEWHAT: A save refused because a crewmate needs a fresh conversation names that crewmate and the one thing that changed, its login, its role or its service, and a start refused while the crew works says so; breaks: a person is told three things that may have changed and none that did", () => {
-  const why = (now: CrewMemberSpec) => {
+  const why = (now: CrewMemberSpec, running = false) => {
     const w = new CrewWorld();
     w.apply(home(lead(), writer("backend")));
+    if (running) w.press({ _tag: "start", ...OPTIONS }, OTHER);
     const saved = w.press({ _tag: "briefSave", apply: "nextTurn" }, OTHER, home(lead(), now));
     return saved._tag === "Reject" ? saved.rejection.about : saved._tag;
   };
@@ -2040,7 +2089,7 @@ it("CD-SAVEWHAT: A save refused because a crewmate needs a fresh conversation na
   w.press({ _tag: "start", ...OPTIONS }, OTHER);
   const again = w.press({ _tag: "start", ...OPTIONS }, OTHER);
   expect({
-    login: why(writer("backend", { login: "codex" })),
+    login: why(writer("backend", { login: "codex" }), true),
     kind: why(reader("backend")),
     service: why(writer("backend", { host: "otherdev" })),
     again: again._tag === "Reject" ? again.rejection.about : again._tag,

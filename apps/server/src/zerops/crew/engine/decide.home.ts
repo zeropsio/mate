@@ -11,7 +11,12 @@ import {
   type CrewCopyShown,
   crewReachLogins,
 } from "@t3tools/contracts";
-import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
+import {
+  CREWMATES_FILE,
+  renderCrewHome,
+  type CrewDefinition,
+  type CrewMemberSpec,
+} from "@t3tools/shared/crewHome";
 import { crewHomeChange } from "../crewAccess.ts";
 import { savedSeamWords } from "../crewCards.ts";
 import { assignCrewPorts, ownContainerPorts } from "../crewPorts.ts";
@@ -29,6 +34,7 @@ import {
   membersInOrder,
   openTaskOf,
   personStopped,
+  runningRun,
   tasksOf,
   type CrewState,
   type KeptCopy,
@@ -530,6 +536,22 @@ export const applyHome = (
   return save;
 };
 
+const crewmatesText = (definition: CrewDefinition): string | undefined =>
+  renderCrewHome(definition).find((file) => file.path === CREWMATES_FILE)?.content;
+
+/**
+ * Whether a crew at rest stands on crewmates as they no longer are: another crew of the Mate
+ * changed their account, model or name. One at work takes them as its next run starts.
+ */
+export const crewmatesMoved = (
+  state: Pick<CrewState, "applied" | "run" | "starting">,
+  home: CrewDefinition | undefined,
+): boolean =>
+  state.applied !== null &&
+  home !== undefined &&
+  !isAtWork(state) &&
+  crewmatesText(state.applied.definition) !== crewmatesText(home);
+
 /** A saved brief or job, applied as the person chose: at the next turn, now, or fresh. */
 export const saveHome = (
   b: Builder,
@@ -547,15 +569,23 @@ export const saveHome = (
     },
     home,
   );
-  if (preview.freshOnly.length > 0 && choice !== "fresh") {
-    const moved = home.members.find(({ handle }) => preview.freshOnly.includes(handle))!;
-    const before = previous.definition.members.find(({ handle }) => handle === moved.handle)!;
+  // Which account a crewmate runs on is the crewmate's own, and the Mate's other crews change it too
+  // (`crewmates.yaml`): a crew with no run going takes it, in a new conversation. Everything else a
+  // fresh conversation would cut off waits for the person to say so.
+  const asks = (handle: string) => {
+    const moved = home.members.find((spec) => spec.handle === handle)!;
+    const before = previous.definition.members.find((spec) => spec.handle === handle)!;
+    const what = freshChange(before, moved);
+    return what === "login" && runningRun(b.state) === undefined ? [] : [{ moved, what }];
+  };
+  const asked = choice === "fresh" ? [] : preview.freshOnly.flatMap(asks);
+  if (asked.length > 0) {
+    const names = asked.map(({ moved }) => moved.displayName).join(" and ");
     // V1's reason, which the section reads to offer *fresh*.
     throw new Rejected(
       "login-needs-fresh",
-      `${preview.freshOnly.map((handle) => `@${handle}`).join(", ")} runs on a different login, ` +
-        "kind or service now: save it as fresh",
-      { what: freshChange(before, moved) ?? "unknown", crewmate: moved.displayName },
+      `${names} changed since this crew last worked. Save the crew again in Edit crew, then start it`,
+      { what: asked[0]!.what ?? "unknown", crewmate: asked[0]!.moved.displayName },
     );
   }
   const save = applyHome(b, home, choice);
