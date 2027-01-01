@@ -180,7 +180,7 @@ it("ZV-WHOLE-RELEASE: One service at another version prevents a whole-release Li
     tags: [{ repo: "code", sha: sha("a"), github: null }],
   });
   const row = (production: typeof services) =>
-    releaseRow(made, made, { current: runsRelease(made, production) });
+    releaseRow(made, { current: runsRelease(made, production) });
   const [api, web] = [services[0]!, services[1]!];
   expect(row([api, { ...web, activeVersionId: "hand" }]).word).toBe("Went live");
   expect(row([api, { ...web, repository: "other" }]).word).toBe("Went live");

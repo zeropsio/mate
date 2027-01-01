@@ -986,7 +986,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
   ).toEqual([]);
   const refused = {
     allow: false,
-    reason: "To release, you need the right to merge this project's changes.",
+    reason: "Releasing needs the right to merge changes and access to Production.",
     code: "not_app_merger",
   };
   expect(waitsWith(1, refused)).toEqual([]);

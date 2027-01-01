@@ -292,7 +292,7 @@ it("PL-CONTINUE: A stopped first release is continued only by whom HQ offers its
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason }; →   return { kind: "refused", reason: refusal?.reason ?? "" };
 it("MN-PRODUCTION-WHO-CAN: Where HQ's Put live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; where HQ sends no verdict, no door offers production; breaks: a reader reads who can put it live where a production stands or nothing waits for one", () => {
-  const reason = "To release, you need the right to merge this project's changes.";
+  const reason = "Releasing needs the right to merge changes and access to Production.";
   const refusedBy = (decision?: { allow: false; reason: string; code: string }) =>
     productionOffer({
       held: { stages: 0, production: false },
@@ -437,7 +437,7 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put live says why: who can, in
     const sheet = putLiveSheetOf({ ...unoffered, ...input });
     return [sheet.press, sheet.hold !== undefined && sheet.hold.length > 0];
   };
-  const reason = "To release, you need the right to merge this project's changes.";
+  const reason = "Releasing needs the right to merge changes and access to Production.";
   expect(putLiveSheetOf({ ...unoffered, refusal: reason }).hold).toBe(reason);
   expect(putLiveSheetOf(unoffered).hold).toBe(unoffered.hold);
   expect([said({ hold: undefined }), said({ standing: failed, hold: undefined })]).toEqual([
@@ -459,7 +459,7 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that prod
     { kind: "offered" },
     {
       kind: "refused",
-      reason: "To release, you need the right to merge this project's changes.",
+      reason: "Releasing needs the right to merge changes and access to Production.",
     },
     { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   ];
@@ -525,7 +525,7 @@ it("ZV-REVIEW-ONCE: While production's row holds the reader's press to a release
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
 it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
-  const reason = "To release, you need the right to merge this project's changes.";
+  const reason = "Releasing needs the right to merge changes and access to Production.";
   expect(
     productionSlotOf({
       standing: failed,
@@ -553,7 +553,7 @@ it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put live that stopped tells a reade
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.hold ?? PUT_LIVE_UNOFFERED;
 it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put live who opens the sheet from the menu's mark or Next release reads who can in HQ's words, with no press; breaks: the sheet stands ready with nothing to press and no reason", () => {
-  const reason = "To release, you need the right to merge this project's changes.";
+  const reason = "Releasing needs the right to merge changes and access to Production.";
   const sheet = putLiveSheetOf({
     standing: { kind: "none" },
     pressedHere: false,
@@ -1422,18 +1422,9 @@ it("PL-NO-SETTLE: A sheet opened again after its start's answer was lost says it
 
 // witness: apps/web/src/zerops/putLive.logic.ts | standing.kind === "failed" && standing.id === requestId; → standing.kind !== "failed" && requestId === "";
 it("PL-HIDDEN-END: Put live again over a stop whose own start's answer was lost starts the next run; breaks: HQ answers with the run that stopped and the sheet waits on it for good", () => {
-  const stopped = putLiveOf({
-    id: "live-1",
-    kind: "put_live",
-    phase: "project_requested",
-    acceptedAt: "2026-11-24T10:00:00Z",
-    at: "2026-11-24T10:00:00Z",
-    failure: {
-      step: "place",
-      code: "placed_or_production_taken",
-      origin: "hq",
-      at: "2026-11-24T10:00:00Z",
-    },
+  const stopped = putLiveStandingOf({
+    next: firstNext("first_failed", { operationId: "live-1" }),
+    operation: undefined,
   });
   expect(["live-1", "live-2"].map((id) => answersTheStop(stopped, id))).toEqual([true, false]);
 });
