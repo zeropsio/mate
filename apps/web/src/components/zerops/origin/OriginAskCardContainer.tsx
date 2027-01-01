@@ -255,7 +255,8 @@ function AskCard({
                 // The holder, through the app, to the GitHub repository, held as the picker holds
                 // its press: its row and this sheet follow it.
                 for (const repo of unmounted) {
-                  const { requestId, sent } = send.viaApp(repo, repository, githubAppId);
+                  const keptAt = repos?.find((each) => each.name === repo)?.remote?.keptAt ?? null;
+                  const { requestId, sent } = send.viaApp(repo, repository, githubAppId, keptAt);
                   const held: HeldPress = {
                     kind: "connect",
                     requestId,
@@ -265,7 +266,7 @@ function AskCard({
                       github.apps?.kind === "ready"
                         ? (github.apps.apps.find((app) => app.appId === githubAppId)?.name ?? null)
                         : null,
-                    keptAt: repos?.find((each) => each.name === repo)?.remote?.keptAt ?? null,
+                    keptAt,
                   };
                   holdPress(target.orgId, appId, repo, held);
                   try {

@@ -227,14 +227,15 @@ export function GithubConnectPicker({
           : {
               connectViaApp: async (repository, app) => {
                 // Its id is the press's own (`press`): again after a lost answer, it asks.
-                const { requestId, sent } = send.viaApp(repo, repository, app.appId);
+                const keptAt = entry?.remote?.keptAt ?? null;
+                const { requestId, sent } = send.viaApp(repo, repository, app.appId, keptAt);
                 const held: HeldPress = {
                   kind: "connect",
                   requestId,
                   target: repository,
                   via: "app",
                   appName: app.name,
-                  keptAt: entry?.remote?.keptAt ?? null,
+                  keptAt,
                 };
                 holdPress(orgId, project, repo, held);
                 try {

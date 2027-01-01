@@ -95,7 +95,13 @@ export function useGitTargetOperations(appId: string) {
                 repo: shown.name,
                 ...seenRemote(shown.remote),
               }),
-            viaApp: (repo: string, repository: string, githubAppId: number) =>
+            /** `keptAt`: when the connection the page showed was kept, `null` for none. */
+            viaApp: (
+              repo: string,
+              repository: string,
+              githubAppId: number,
+              keptAt: string | null,
+            ) =>
               pressed(operations, (id) => ({
                 kind: "connect-git-remote-via-app",
                 orgId: scope.orgId,
@@ -104,6 +110,7 @@ export function useGitTargetOperations(appId: string) {
                 repo,
                 repository,
                 githubAppId,
+                keptAt,
               })),
             // HQ creates `account/name` through the installation's app, then connects to it.
             createViaApp: (repo: string, installationId: number, account: string, name: string) =>

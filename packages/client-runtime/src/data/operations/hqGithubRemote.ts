@@ -28,6 +28,8 @@ declare module "../model.ts" {
       readonly repository: string;
       /** The organization's app to go through; absent: the one whose installation reaches it. */
       readonly githubAppId?: number;
+      /** When the connection it replaces was kept; absent: the repository had none. */
+      readonly keptAt?: string | null;
     };
     readonly "create-git-remote-via-app": {
       readonly orgId: string;
@@ -110,12 +112,16 @@ function connecting(read: ProjectionReads, intent: ConnectIntent) {
     : undefined;
 }
 
-/** The repository's record shows it mirrored to `fullName` through that app, or any for none. */
+/**
+ * The repository's record shows it mirrored to `fullName` through that app, or any for none, and not
+ * by the connection the press replaces: that one ends nothing.
+ */
 function mirroredViaApp(
   read: ProjectionReads,
   intent: ConnectIntent,
   fullName: string,
   githubAppId?: number,
+  replacedKeptAt?: string | null,
 ): boolean {
   const repos = read.fact("hqAppDetail", `${intent.appId}/repos`);
   if (repos.kind !== "known" || repos.value.kind !== "repos") return false;
@@ -124,6 +130,7 @@ function mirroredViaApp(
     remote != null &&
     remote.via === "app" &&
     githubFullName(remote.url) === fullName.toLowerCase() &&
+    (replacedKeptAt == null || Date.parse(remote.keptAt) !== Date.parse(replacedKeptAt)) &&
     (githubAppId === undefined || remote.githubAppId === githubAppId)
   );
 }
@@ -158,7 +165,7 @@ function connection<Intent extends ConnectIntent>(
 export const connectGitRemoteViaApp: OperationKind<"connect-git-remote-via-app"> = {
   kind: "connect-git-remote-via-app",
   ...connection((read, intent: IntentOf<"connect-git-remote-via-app">) =>
-    mirroredViaApp(read, intent, intent.repository, intent.githubAppId),
+    mirroredViaApp(read, intent, intent.repository, intent.githubAppId, intent.keptAt),
   ),
 };
 
