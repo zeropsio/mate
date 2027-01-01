@@ -84,7 +84,7 @@ import { cn } from "~/lib/utils";
 import "../index.css";
 
 /** Who may decide a release, as HQ says it to anyone else. */
-const REVIEWERS = "Anyone who may merge this project's changes can release it.";
+const REVIEWERS = "To release, you need the right to merge this project's changes.";
 
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet");
@@ -247,7 +247,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Not live, you may not",
     slot: {
       kind: "who-can",
-      reason: "Anyone who may merge this project's changes can release it.",
+      reason: "To release, you need the right to merge this project's changes.",
     },
   },
   {
@@ -309,7 +309,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     slot: {
       kind: "again",
       may: false,
-      reason: "Anyone who may merge this project's changes can release it.",
+      reason: "To release, you need the right to merge this project's changes.",
     },
   },
 ];
@@ -679,7 +679,7 @@ function sheetState(name: string): {
     case "who-can":
       return {
         standing: { kind: "none" },
-        refusal: "Anyone who may merge this project's changes can release it.",
+        refusal: "To release, you need the right to merge this project's changes.",
         process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
       };
     case "waiting-other":
@@ -798,7 +798,7 @@ function sheetState(name: string): {
         // Its production was placed before it stopped: HQ offers no second one.
         ...(name === "failed-placed" ? { placed: true, unoffered: true } : {}),
         ...(name === "failed-who-can"
-          ? { refusal: "Anyone who may merge this project's changes can release it." }
+          ? { refusal: "To release, you need the right to merge this project's changes." }
           : {}),
         process: {
           setup: {
