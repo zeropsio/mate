@@ -372,7 +372,13 @@ const isLinkStore = Schema.is(LinkStore);
 
 const readLinkStore = Effect.gen(function* () {
   const records = yield* makeRecords;
-  const origin = yield* records.origin.pipe(Effect.orElseSucceed(() => undefined));
+  const read = yield* Effect.result(records.origin);
+  if (Result.isFailure(read)) {
+    // HQ keeps the name it holds while a hello names none.
+    yield* Effect.logWarning("Mate could not read its store's name for HQ", read.failure);
+    return undefined;
+  }
+  const origin = read.success;
   return isLinkStore(origin) ? origin : undefined;
 });
 
