@@ -10115,6 +10115,28 @@ it("CD-CLOSESUNREAD: A lead that accepts a piece its reader has not read is told
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | interruptCrew(b, [member]); → void member;
+it("CD-REVIEWCUT: A reviewer still at work on a piece that went in without its verdict has its turn stopped once, and the review closes with its reason as the turn ends; breaks: a reviewer walks every page of work that is already in, on the plan the rest of the run needs", () => {
+  const w = builtOnce("lead", reader("reviewer"));
+  w.run("reviewer");
+  const stops = () => w.controls("reviewer").filter((tag) => tag === "Stop").length;
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  const accepted = stops();
+  landIt(w, 1);
+  w.quiet();
+  const landed = [w.task(1).state, w.task(2).state, stops()];
+  w.end("reviewer", { kind: "stopped", by: { kind: "engine" } });
+  expect({
+    accepted,
+    landed,
+    after: [w.task(2).state, crewSnapshotOf(w.state, VIEW).board.tasks[1]?.reason, stops()],
+  }).toEqual({
+    accepted: 0,
+    landed: ["landed", "working", 1],
+    after: ["discarded", "Piece 1 went in before it was reviewed", 1],
+  });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | new Set(["ready", "landing", "landed"]) → new Set(["landed"])
 it("CD-EDITCLOSING: A lead's change to the review of a piece already accepted is refused and says how to have the piece checked after it is in; breaks: the lead is told the review is changed, and it closes with nobody having read the change", () => {
   const w = new CrewWorld();

@@ -350,7 +350,7 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
  * Why a linked review before its report has nothing left to judge: its piece went in or will not,
  * or the run that planned it ended, so it never rides into the next run. `undefined`: it goes on.
  */
-const reviewLeftOver = (state: CrewState, review: TaskRecord): string | undefined => {
+export const reviewLeftOver = (state: CrewState, review: TaskRecord): string | undefined => {
   if (review.reviews === undefined || !REVIEW_UNDER_WAY.has(review.state)) return undefined;
   const piece = state.tasks[review.reviews];
   if (piece?.state === "landed") return `Piece ${piece.number} went in before it was reviewed`;

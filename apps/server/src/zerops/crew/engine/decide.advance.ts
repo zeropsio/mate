@@ -26,8 +26,9 @@ import {
 } from "./state.ts";
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
-import { land, mergeIn, settleReviews } from "./decide.land.ts";
+import { land, mergeIn, reviewLeftOver, settleReviews } from "./decide.land.ts";
 import {
+  interruptCrew,
   wakeLead,
   followClock,
   followLongPieces,
@@ -207,6 +208,20 @@ const takeIntoRun = (b: Builder): void => {
 };
 
 /**
+ * A reviewer at work on a piece that went in or will not has its turn stopped: nobody reads what it
+ * would find, and the crew's next piece and its plan wait on it. `settleReviews` closes the review.
+ */
+const stopLeftReviews = (b: Builder): void => {
+  for (const review of tasksInOrder(b.state)) {
+    const member = b.state.members[review.owner];
+    if (member?.active?.taskId !== review.id || review.leaving === true) continue;
+    if (reviewLeftOver(b.state, review) === undefined) continue;
+    b.emit({ _tag: "TaskUpdated", taskId: review.id, set: { leaving: true } });
+    interruptCrew(b, [member]);
+  }
+};
+
+/**
  * The run's clock follows its crew's work, each held login waits for its next renewal
  * (`followRenewals`), its long pieces for their lead (`followLongPieces`), its pool trees' landings go to
  * the branch they share (`shareLandings`), the crew advances, the pool copies nothing needs go back
@@ -218,6 +233,7 @@ export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean)
   // Before a hold is read or its wake set anew: one that is over holds nobody.
   takeRenewals(b);
   takeIntoRun(b);
+  stopLeftReviews(b);
   settleReviews(b);
   // Before any builder moves on: what it waits for is on its way to the branch its tree follows.
   shareLandings(b);
