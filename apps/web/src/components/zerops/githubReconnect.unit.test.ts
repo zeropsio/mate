@@ -479,6 +479,8 @@ it("MN-REUSEDNAME: Reconnect suggests the original repository after a rename and
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | (replaced || relationship.kind === "connected") → replaced
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | inactive ?? (different → (different
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | relationship.replaced || relationship.kind === "connected" → relationship.replaced
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | input.entry?.remote == null && →
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | {input.entry?.remote == null ? → {true ?
 it("MN-PICKERHELD: While a repository is connected the picker offers only that one again, and says of any other to disconnect first or why it can never be picked; breaks: a person picks another repository or creates a new one, and HQ refuses it after the press", () => {
   const github = installation(app.owner, ["appdev", "shop", "old"]);
   const rowsOf = (entry: RepoListEntry) => {
@@ -552,6 +554,19 @@ it("MN-PICKERHELD: While a repository is connected the picker offers only that o
       }),
     ).includes("Mate creates it on GitHub");
   expect([offered({ ...base, remote: null }), offered(onGitlab)]).toEqual([true, false]);
+  // GitHub's own page makes one where HQ may not.
+  const linked = (entry: RepoListEntry, step: "pick" | "explain") =>
+    renderToStaticMarkup(
+      createElement(
+        Dialog,
+        { open: true, onOpenChange: () => {} },
+        pickerElement(entry, false, { initial: { step } }),
+      ),
+    ).includes("New repository on GitHub");
+  expect({
+    free: [linked(imported, "pick"), linked(imported, "explain")],
+    connected: [linked(connected, "pick"), linked(connected, "explain")],
+  }).toEqual({ free: [true, true], connected: [false, false] });
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | && progress !== "done" → && connection !== undefined

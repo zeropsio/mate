@@ -1068,7 +1068,9 @@ function pickStep(
   );
   // Where HQ creates repositories on the account, GitHub's own page is the way only after a refusal.
   const githubPage =
-    account !== null && (account.creates === null || (creating !== null && input.refusal !== null));
+    account !== null &&
+    input.entry?.remote == null &&
+    (account.creates === null || (creating !== null && input.refusal !== null));
   return {
     body: (
       <>
@@ -1500,9 +1502,9 @@ function explainStep(
               value={input.makeOwner}
             />
           ) : null}
-          <Text render={<p />} variant="note">
+          <Text className="empty:hidden" render={<p />} variant="note">
             {trip.kind === "install" ? `GitHub's page calls Mate “${trip.app.name}”. ` : null}
-            No repository yet? {newRepository} first.
+            {input.entry?.remote == null ? <>No repository yet? {newRepository} first.</> : null}
             {trip.kind === "make" && input.makeOwner === null ? (
               <>
                 {" "}
