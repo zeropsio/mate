@@ -168,14 +168,17 @@ export function CrewRowLine({
   const why = stop === undefined ? null : (piece?.words ?? stop.press.about ?? null);
   const ended = piece !== null && (piece.done || piece.dropped) && !works;
   // What waits on the reader is said once, where they answer it: the dot on the face points there.
-  // At work its ring says so; whoever reviews says that, for the piece is another's.
+  // At work its ring says so; whoever reviews says that, for the piece is another's, and so does a
+  // piece whose checks run, for its builder is done with it.
   const says =
     word !== undefined
       ? word
       : works
         ? row.reviews
           ? CREW_TASK_WORDS.atReview
-          : null
+          : row.checks
+            ? CREW_TASK_WORDS.atChecks
+            : null
         : asked && crewRowWaits(row)
           ? null
           : !ended

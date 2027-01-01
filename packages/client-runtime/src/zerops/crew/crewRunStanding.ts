@@ -19,7 +19,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
-import { crewPieceReview } from "./crewReview.ts";
+import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
@@ -31,6 +31,7 @@ import {
 } from "./crewPieceStands.ts";
 import {
   CREW_BROKE_WORDS,
+  CREW_CHECKING_ITS_WORK,
   CREW_COPIES_READYING,
   CREW_PIECE_HISTORY_WORDS,
   CREW_COPY_READYING,
@@ -371,6 +372,26 @@ function placePiece(
   }
 }
 
+/**
+ * Whether a piece's checks run this moment: it stands at them, nobody of its crew judges it, and its
+ * run goes on. A crew whose pulse stands or waits runs none, whatever the piece's state says.
+ */
+function checksRun(
+  { kind, task }: PlacedPiece,
+  snapshot: CrewReviewSnapshot,
+  mateName: string,
+): boolean {
+  const { pulse, run } = snapshot;
+  return (
+    kind === "checking" &&
+    task.reviews === undefined &&
+    crewRunGoesOn(run) &&
+    pulse?.kind !== "waits" &&
+    pulse?.kind !== "still" &&
+    crewPieceReview(task, snapshot, mateName) === null
+  );
+}
+
 /** Whether a crewmate is at none of `pieces` while one of its own waits its turn. */
 const upNextOnly = (pieces: ReadonlyArray<PlacedPiece>, handle: string): boolean => {
   const own = pieces.filter((piece) => piece.task.owner === handle);
@@ -387,11 +408,12 @@ const upNextOnly = (pieces: ReadonlyArray<PlacedPiece>, handle: string): boolean
 };
 
 /**
- * Of the crewmates whose turn runs (`working`), those whose faces work: all but one at no piece
- * while its next waits its turn, as the crew's roster draws them (`detailedStanding`).
+ * Whose faces work, as the crew's roster draws them (`detailedStanding`): of the crewmates whose
+ * turn runs (`working`) all but one at no piece while its next waits its turn, and whoever built a
+ * piece whose checks run.
  */
 export function crewFacesOf(
-  snapshot: Pick<CrewSnapshot, "board" | "work" | "progress" | "attention" | "run">,
+  snapshot: Pick<CrewSnapshot, "work" | "progress"> & CrewReviewSnapshot,
   working: ReadonlySet<string>,
 ): ReadonlySet<string> {
   const { attention, run } = snapshot;
@@ -399,7 +421,10 @@ export function crewFacesOf(
     const needs = attention.filter((need) => need.taskId === task.id);
     return placePiece(task, crewPieceStands(task, { needs, run, working }), needs, true);
   });
-  return new Set([...working].filter((handle) => !upNextOnly(placed, handle)));
+  return new Set([
+    ...[...working].filter((handle) => !upNextOnly(placed, handle)),
+    ...placed.filter((piece) => checksRun(piece, snapshot, "")).map(({ task }) => task.owner),
+  ]);
 }
 
 export function crewRunPhase(run: CrewRun, hasPieces = true) {
@@ -1330,6 +1355,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           ? `${AT_WORK.writer} ${crewTaskName(building.task.title)}`
           : AT_WORK[mate.kind],
       );
+    // Built, its checks run by themselves: its builder's face says that it moves.
+    if (
+      snapshot !== null &&
+      digest.current !== false &&
+      onPlan.some((piece) => piece.task.owner === handle && checksRun(piece, snapshot, mateName))
+    )
+      return at("working", CREW_CHECKING_ITS_WORK);
     return at("idle", crewJobLine(mate.jobFirstLine, mate.displayName));
   });
   const marked = digest.watching ? [] : rows.filter((row) => row.mark !== null);
@@ -1438,7 +1470,13 @@ export function crewRunPieceWords(
     (crewmate) => crewmate.handle === piece.task.owner && crewmate.openTaskId === piece.task.id,
   );
   const review = piece.kind === "checking" ? crewPieceReview(piece.task, snapshot, mateName) : null;
-  return { place: placeOf(), words: pieceWords(), waits: waitsFor() !== null, review };
+  return {
+    place: placeOf(),
+    words: pieceWords(),
+    waits: waitsFor() !== null,
+    review,
+    checks: checksRun(piece, snapshot, mateName),
+  };
 
   /** Waits for whoever builds the piece it waits for; `null` where that is its own builder. */
   function waitsForBuilder(after: CrewTask): string | null {

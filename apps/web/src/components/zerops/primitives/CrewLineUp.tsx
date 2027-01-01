@@ -68,7 +68,7 @@ export interface CrewLineUpProps {
 /** Everything that changes with the line-up's size. */
 interface Look {
   readonly face: 44 | 36 | 32;
-  /** Between the groups: 32, 16 at 32, where seven people stand on a phone's one line. */
+  /** Between the groups: 32, 28 at 32, where a phone's one line stands seven people 16 apart. */
   readonly groups: string;
   /** Between a group's faces, and the margin that takes that gap back while one comes or goes. */
   readonly faces: string;
@@ -110,10 +110,10 @@ const LOOK: Record<CrewLineUpSize, Look> = {
   },
   32: {
     face: 32,
-    groups: "gap-x-4",
-    faces: "gap-x-2 gap-y-1.5",
-    tuck: "-ms-2",
-    tuckFrom: "starting:-ms-2",
+    groups: "gap-x-7 @max-md:gap-x-4",
+    faces: "gap-x-4 gap-y-1.5 @max-md:gap-x-2.5",
+    tuck: "-ms-4 @max-md:-ms-2.5",
+    tuckFrom: "starting:-ms-4 @max-md:starting:-ms-2.5",
     under: "gap-1.5",
     named: "gap-1",
     room: "min-w-8 max-w-14",

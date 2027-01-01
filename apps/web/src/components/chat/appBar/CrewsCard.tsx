@@ -211,6 +211,7 @@ function CrewmateAtWork({
             who: seat.handle,
             works: seat.working,
             reviews: false,
+            checks: false,
             asks: seat.asks,
             rests: !seat.working && !seat.asks,
             says: seat.working

@@ -1,4 +1,4 @@
-import { ALL_IN, ASKS, AT_WORK, BEGUN, SMALL } from "./crew-at-task.fixtures";
+import { ALL_IN, ASKS, AT_WORK, BEGUN, CHECKS_RUN, SMALL } from "./crew-at-task.fixtures";
 import { CARD, FRAME, run, RUNS } from "./crew-task.fixtures";
 import { CrewTwoPlacesScene } from "./crew-two-places.fixtures";
 import states from "./crew-two-places.states";
@@ -15,6 +15,7 @@ export default defineFlow(states, {
     "two-small": { card: { run: SMALL } },
     "two-building": { card: CARD.building },
     "two-seven": { card: { run: AT_WORK } },
+    "two-checks": { card: { run: CHECKS_RUN } },
     "two-long": { card: { run: run("long") } },
     "two-question": { card: { run: ASKS } },
     "two-held": { card: { run: run("held") } },

@@ -171,6 +171,34 @@ export const REVIEW_WAITS = runWith(
   }),
   { working: new Set(["lead"]) },
 );
+/** Nobody's turn runs: the one thing that moves is the check of a piece its builder is done with. */
+export const CHECKS_RUN = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN.filter(({ handle }) => !["theo", "edda", "pax"].includes(handle)),
+    pulse: { kind: "works" as const, since: minutesAgo(2), who: [], step: "checking" as const },
+    board: {
+      tasks: [
+        made(1, "Grid: every product on one page", "kit", "landed"),
+        made(2, "Pictures: three sizes of each", "kit", "landed"),
+        made(3, "Search: find a product by its name", "kit", "landed"),
+        made(
+          4,
+          "Filters: one order of parts, the menus, the footer and the search",
+          "kit",
+          "merging",
+          {
+            standing: "checking",
+          },
+        ),
+        made(5, "Phone: the grid under a thumb", "mira", "queued", { dependsOn: ["made-4"] }),
+        made(6, "Empty pages say what to do next", "mira", "queued"),
+        made(7, "Sort: by price and by what is new", "kit", "queued"),
+      ],
+    },
+  }),
+  { working: new Set<string>() },
+);
 /** Accepted a moment ago: one of the five has begun. */
 export const BEGUN = runWith(
   "working",

@@ -378,7 +378,7 @@ it("CA-WHORELAYED: While a page's own link to a Mate is lost, whoever of its cre
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return new Set([...working].filter((handle) => !upNextOnly(placed, handle))); →   return working;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     ...[...working].filter((handle) => !upNextOnly(placed, handle)), →     ...working,
 it("CA-FACESUPNEXT: Every face of a crew rests while its crewmate's turn still ends and its next piece waits its turn, as the run card's does; one at a piece works, though another of its waits; breaks: a reviewer spins in the bar or the Crew tab and rests on the card", () => {
   const fixture = crewSnapshotFixture();
   const { owner } = fixture.board.tasks[0]!;

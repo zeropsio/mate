@@ -207,7 +207,7 @@ export interface CrewRunPiece {
   readonly title: string;
   /** Whom the row is about, by handle: its builder, or the reviewer whose review it draws. */
   readonly who: string;
-  /** Its builder is at it now: the face works, unless the frame is `unseen`. */
+  /** Its builder is at it now, or its checks run: the face works, unless the frame is `unseen`. */
   readonly busy: boolean;
   /** Its frame is not current: its row says what it last said, and no face on it works. */
   readonly unseen?: true | undefined;
@@ -1107,7 +1107,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             ? piece
             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
               piece);
-        const { place, words, waits, review } = pieceWords(drawn, stopped);
+        const { place, words, waits, review, checks } = pieceWords(drawn, stopped);
         const time = crewPieceTime(piece.task, !stopped && crewRunGoesOn(crew?.run ?? null), {
           attention: crew?.attention ?? [],
           works: drawn.kind === "builds",
@@ -1124,7 +1124,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           name,
           title,
           who: drawn.task.owner,
-          busy: drawn.kind === "builds",
+          busy: drawn.kind === "builds" || checks,
           ...unseen,
           judge: review,
           place,

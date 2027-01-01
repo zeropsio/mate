@@ -10,6 +10,7 @@ export default {
     { id: "two-small", group: "At work", label: "A lead and one builder on three pieces" },
     { id: "two-building", group: "At work", label: "Three builders on a short plan" },
     { id: "two-seven", group: "At work", label: "Five builders, a long plan" },
+    { id: "two-checks", group: "At work", label: "Nobody's turn runs, a built piece's check does" },
     { id: "two-long", group: "At work", label: "A plan of 54 pieces" },
     { id: "two-question", group: "At work", label: "A crewmate asks you" },
     { id: "two-held", group: "At work", label: "A usage limit holds one" },

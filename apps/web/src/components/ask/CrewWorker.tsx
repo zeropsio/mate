@@ -51,7 +51,14 @@ import { RunsOnGlyph } from "../zerops/crew/RunsOnMark";
 import { PiecesMeter } from "./EndedRunRow";
 
 /** How far a crew is on its task, wherever its line or its head ends: its meter, or a word before a plan. */
-export function CrewEnd({ end }: { readonly end: CrewOnCard["end"] }) {
+export function CrewEnd({
+  end,
+  reviews = true,
+}: {
+  readonly end: CrewOnCard["end"];
+  /** How many are in review, where no row of them stands by it. */
+  readonly reviews?: boolean;
+}) {
   return end === null ? null : end.kind === "word" ? (
     <Text className="shrink-0" variant="note">
       {end.word}
@@ -59,7 +66,11 @@ export function CrewEnd({ end }: { readonly end: CrewOnCard["end"] }) {
   ) : (
     <Tooltip disabled={end.last === undefined}>
       <TooltipTrigger render={<span className="flex shrink-0" />}>
-        <PiecesMeter last={end.last?.word} meter={end.meter} reviewGoes="@max-[40rem]:hidden" />
+        <PiecesMeter
+          last={end.last?.word}
+          meter={end.meter}
+          reviewGoes={reviews ? "@max-[40rem]:hidden" : "hidden"}
+        />
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{end.last?.why}</TooltipPopup>
     </Tooltip>
@@ -114,31 +125,34 @@ export function CrewSeated({
   );
   const runsOn = (handle: string) => crew.roster.find((each) => each.handle === handle)?.runsOn;
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3"
-      data-crew-line=""
-    >
-      <CrewPeople
-        badge={(handle) => {
-          const on = runsOn(handle);
-          const rests = people.some((seat) => seat.handle === handle && seat.state === "rests");
-          return on === undefined ? null : <RunsOnGlyph quiet={rests} runsOn={on} />;
-        }}
-        does={(handle) => crew.doing[handle]?.words ?? undefined}
-        onFace={(handle) => faceOpens?.(handle)?.()}
-        pressable={(handle) => (faceOpens?.(handle) ?? null) !== null}
-        runsOn={(handle) => crewRunsSaid([runsOn(handle)], false)[0]?.words}
-        seats={people}
-        size={32}
-        you={crew.you}
-      />
-      {end?.kind !== "meter" || onFold === null ? (
-        <CrewEnd end={end} />
-      ) : (
-        <CrewPiecesFold onFold={onFold} open={open}>
-          <CrewEnd end={end} />
-        </CrewPiecesFold>
-      )}
+    // Its people measure the line they stand on: each place gives it other room.
+    <div className="@container min-w-0">
+      <div
+        className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3"
+        data-crew-line=""
+      >
+        <CrewPeople
+          badge={(handle) => {
+            const on = runsOn(handle);
+            const rests = people.some((seat) => seat.handle === handle && seat.state === "rests");
+            return on === undefined ? null : <RunsOnGlyph quiet={rests} runsOn={on} />;
+          }}
+          does={(handle) => crew.doing[handle]?.words ?? undefined}
+          onFace={(handle) => faceOpens?.(handle)?.()}
+          pressable={(handle) => (faceOpens?.(handle) ?? null) !== null}
+          runsOn={(handle) => crewRunsSaid([runsOn(handle)], false)[0]?.words}
+          seats={people}
+          size={32}
+          you={crew.you}
+        />
+        {end?.kind !== "meter" || onFold === null ? (
+          <CrewEnd end={end} reviews={rows.length === 0} />
+        ) : (
+          <CrewPiecesFold onFold={onFold} open={open}>
+            <CrewEnd end={end} reviews={rows.length === 0} />
+          </CrewPiecesFold>
+        )}
+      </div>
     </div>
   );
 }

@@ -171,6 +171,22 @@ it("AK-CREWSTARTS: A crew that starts stands as tall as it will work: a builder 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | pulse?.kind !== "still" && → pulse?.kind === "still" &&
+it("AK-CREWCHECKS: While a built piece's checks run with nobody's turn on, its builder's face works and its row says it is checked; breaks: the whole card is grey, as if the crew stood still", () => {
+  const crew = atWork([["built", "backend", "merging"]], {});
+  const { rows } = crewBodyRows(crew, []);
+  const faces = crew.seats.flatMap((seat) =>
+    seat.faces.filter((face) => face.corner === "working"),
+  );
+  expect({
+    rows: rows.map(({ id, who, works, checks }) => ({ id, who, works, checks })),
+    faces: faces.map(({ handle }) => handle),
+  }).toEqual({
+    rows: [{ id: "built", who: "backend", works: true, checks: true }],
+    faces: ["backend"],
+  });
+});
+
 // witness: apps/web/src/components/ask/crewBody.logic.ts |             who: leads ? lead.handle : null, →             who: null,
 it("AK-CREWPLANS: While a crew plans, its row is its lead's, between two of the lead's turns too; breaks: the lead's face and name go as its turn ends and come back with the next, and the word jumps to their place", () => {
   const rows = (doing: Readonly<Record<string, string | null>>) =>

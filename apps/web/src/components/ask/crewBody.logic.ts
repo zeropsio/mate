@@ -33,6 +33,8 @@ export interface CrewRow {
   readonly works: boolean;
   /** They are at it as the one who reviews it. */
   readonly reviews: boolean;
+  /** They built it and its checks run, which nobody of the crew is at. */
+  readonly checks: boolean;
   /** They wait for the reader's answer: nobody is asked by a finished piece that waits for its review. */
   readonly asks: boolean;
   /** Nobody is at it and nothing of it asks: it stands back. */
@@ -122,6 +124,7 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
       who: at ?? piece.judge?.handle ?? piece.who,
       works: at !== null,
       reviews: at !== null && at === piece.judge?.handle,
+      checks: at !== null && at !== piece.judge?.handle && piece.built,
       asks,
       rests: at === null && !asks && piece.tone !== "attention" && piece.tone !== "failed",
       says:
@@ -159,7 +162,9 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
     };
 
   const begun = now.map(pieceRow);
-  const live = begun.filter((row) => !row.rests);
+  // What is being checked stands where what waits does: its builder's next piece has the place.
+  const live = begun.filter((row) => !row.rests && !row.checks);
+  const told = new Set(begun.flatMap((row) => (row.rests || row.who === null ? [] : [row.who])));
   const lead = faces.find((face) => face.seat.kind === "lead");
   const built = live.some((row) => row.works);
   // Whoever works or asks beside the plan, last. Its lead has a row while nobody is at a piece, and
@@ -169,7 +174,7 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
     .filter(
       (face) =>
         (face.corner === "working" || face.corner === "asks") &&
-        !live.some((row) => row.who === face.handle) &&
+        !told.has(face.handle) &&
         (face !== lead || face.corner === "asks" || !built),
     )
     .toSorted((a, b) => Number(a === lead) - Number(b === lead))
@@ -189,6 +194,7 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
         who: face.handle,
         works: face.corner === "working",
         reviews: false,
+        checks: false,
         asks: face.corner === "asks",
         rests: false,
         says: face.corner === "asks" ? CREW_WAITING_ON_YOU : (said?.words ?? null),
@@ -212,6 +218,7 @@ export function crewBodyRows(crew: CrewOnCard, kept: ReadonlyArray<string>): Cre
             who: leads ? lead.handle : null,
             works: crew.pulse,
             reviews: false,
+            checks: false,
             asks: false,
             rests: false,
             says: null,

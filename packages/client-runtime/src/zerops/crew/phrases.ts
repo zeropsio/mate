@@ -1319,6 +1319,7 @@ export const CREW_TASK_WORDS = {
   /** What a crewmate at none of the plan's pieces is at, by their seat: a row of the crew is titled by it. */
   atPlan: "Leading",
   atReview: "Reviewing",
+  atChecks: "Checking",
   offPlan: "Outside the plan",
   /** What is folded under a crew's rows, in one line. */
   foldedLater: (count: number) => `Later ${String(count)}`,
