@@ -377,6 +377,25 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsTasks.ts | held === undefined || run === undefined || !isGiving(run, entry, number) → held !== undefined && (run === undefined || !isGiving(run, entry, number))
+it.effect(
+  "RH-CLAIM-COMMENT: A comment on a Mate's first task, told while that task's claim has no answer, stays with HQ until the brief has started; breaks: the comment is acknowledged and no agent ever reads it",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const { rig, link } = yield* tasks(undefined, yield* world.engine);
+      assert.strictEqual(yield* link.receive(assignment, 41), "retry");
+      const tell = link.message(assignment.id, comment("7"), undefined, 41);
+      assert.strictEqual(yield* tell, "unrecorded");
+      assert.deepStrictEqual(rig.reports, []);
+      rig.claim = "claimed";
+      yield* link.receive(assignment, 41);
+      assert.strictEqual(yield* tell, "recorded");
+      yield* world.kill;
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsTasks.ts | const principal = principalOf(task.id, number); → const principal = principalOf(task.id);
 it.effect(
   "RH-CLAIM-REPLAY: After restart the same assignment finds its one run and reports its original number without the ledger",

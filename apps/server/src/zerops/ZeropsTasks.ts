@@ -1587,11 +1587,10 @@ export const make = Effect.gen(function* () {
       const began = yield* startUnstarted(taskId, message, number);
       if (began !== undefined) return began;
       const { conversationId, held } = yield* placeOf(taskId);
-      // Not a task this Mate took: nothing to steer.
-      if (held === undefined) return Option.none<MateTaskReport>();
-      const run = taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId }));
       const entry = yield* ledger.entry(taskId);
-      if (run === undefined || !isGiving(run, entry, number)) {
+      const run =
+        held && (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
+      if (held === undefined || run === undefined || !isGiving(run, entry, number)) {
         // Its giving's brief is still to start here: told again, it finds it.
         if (
           number !== undefined &&
@@ -1602,6 +1601,7 @@ export const make = Effect.gen(function* () {
             conversationId,
             message: "its assignment has not started",
           });
+        // Not a task this Mate took: nothing to steer.
         return Option.none<MateTaskReport>();
       }
       const take = takeOf(run.principal);
