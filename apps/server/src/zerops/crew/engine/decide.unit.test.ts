@@ -5046,7 +5046,7 @@ const branchFetch = (host: string) =>
 const startOnMain = (w: CrewWorld) =>
   w.tell({ _tag: "Press", press: { _tag: "start", ...OPTIONS }, door: { refusal: null } });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const trees = [...builderHosts(b.state)]; →   const trees = [...builderHosts(b.state)].filter(([, member]) => member.pool === null);
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | startTree(b, waiting, member.host, member); → if (waiting.run.draft !== undefined) startTree(b, waiting, member.host, member);
 it.effect(
   "CD-MAINBASE: A run on main brings each pool builder's tree to main's head as its fetch of every branch of the origin brings it before the run begins, so a tree an earlier run left on a Draft's code, or on its branch of its own, works on main; breaks: a run on main builds on an old Draft's code and its work drags that Draft along, or is refused for work the last run shipped",
   () =>
