@@ -16,6 +16,7 @@ import {
   productionReleaseOf,
   productionRowsOf,
   productionSlotOf,
+  slotHoldsReview,
   firstOfferOf,
   putLiveStandingOf,
   putLiveSheetOf,
@@ -508,6 +509,16 @@ it("MN-PRODUCTION-ROWS: Each door draws production's own line alone where its sl
     { own: false, slot: true },
     { own: false, slot: true },
   ]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   slot.kind === "review" && slot.may; →   slot.kind === "offer";
+it("ZV-REVIEW-ONCE: While production's row holds the reader's press to a release's review, the card offers that release nowhere else; breaks: one card says Review release twice, once with why it waits and once as if it were ready", () => {
+  const review = { kind: "review", label: "Waits for your review", line: "Why." } as const;
+  expect([
+    slotHoldsReview({ ...review, may: true }),
+    slotHoldsReview({ ...review, may: false }),
+    slotHoldsReview({ kind: "place" }),
+  ]).toEqual([true, false, false]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},

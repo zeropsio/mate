@@ -75,7 +75,7 @@ import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { SectionAction } from "../system/SectionAction";
 import { useProductionSlot } from "~/zerops/putLive";
-import { productionRowsOf } from "~/zerops/putLive.logic";
+import { productionRowsOf, slotHoldsReview } from "~/zerops/putLive.logic";
 import { ProductionRow } from "../ProductionRow";
 import { CardBoard } from "./CardBoard";
 import { CardMoreLink } from "./CardMoreLink";
@@ -1274,7 +1274,7 @@ function ProjectCardView<T>({
           </div>
           <CardBody>
             <CardWaits project={group.name} waits={waits} />
-            {releaseShown && !releaseAsked ? (
+            {releaseShown && !releaseAsked && !slotHoldsReview(slot.slot) ? (
               <CardWaits
                 heading={READY_FOR_PRODUCTION}
                 project={group.name}

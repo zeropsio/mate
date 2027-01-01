@@ -396,6 +396,10 @@ export function productionRowsOf(
   return { own: slot.kind === "again", slot: true };
 }
 
+/** The row holds the reader's press to the release's review, which the card then offers nowhere else. */
+export const slotHoldsReview = (slot: ProductionSlot): boolean =>
+  slot.kind === "review" && slot.may;
+
 /**
  * The one rule for production's slot (`ProductionSlot`), read by both doors: its removal first; then
  * its first release on its way, the run until it is live however it was let go; then where HQ says
