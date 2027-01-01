@@ -176,6 +176,21 @@ export function stateIn(webp: Uint8Array): PhotoState | null {
   }
 }
 
+/**
+ * A flat picture whose layers start from the design's pictures by other names, by old name and new:
+ * a photo brought to another project, whose Mate named its pictures. Any other file as it is.
+ */
+export function startingFrom(webp: Uint8Array, names: ReadonlyMap<string, string>): Uint8Array {
+  const state = stateIn(webp);
+  if (state === null) return webp;
+  const layers = state.layers.map((layer) =>
+    layer.source === undefined
+      ? layer
+      : { ...layer, source: names.get(layer.source) ?? layer.source },
+  );
+  return withState(webp, { ...state, layers }) ?? webp;
+}
+
 // ── Reading a state: whole, or not at all ─────────────────────────────────────────────────────
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

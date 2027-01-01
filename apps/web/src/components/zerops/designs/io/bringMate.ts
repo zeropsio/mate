@@ -13,6 +13,7 @@ import { namingFiles, unpackDesign } from "@t3tools/shared/design/io/mateFile";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { screenBox, type DesignSessionStore } from "../designSession";
+import { startingFrom } from "../photo/photoFolder.logic";
 
 const FONT = /\.(?:woff2?|otf|ttf)$/iu;
 
@@ -25,13 +26,16 @@ export async function bringMate(
   const s = () => store.getState();
   const whole = unpackDesign(new Uint8Array(await file.arrayBuffer()));
   // Its pictures first: the Mate gives each its name here, and the pages name them by it. A
-  // photo's own folder keeps its names, its editor finds them by.
+  // photo's own folder comes after them and keeps its names, its editor finds its tiles by; its
+  // states name the original they start from as it is called here.
   const names = new Map<string, string>();
   const all = whole.assets.size;
-  for (const [at, bytes] of whole.assets) {
+  const photos = [...whole.assets].filter(([at]) => photoOfFile(at) !== null);
+  const pictures = [...whole.assets].filter(([at]) => photoOfFile(at) === null);
+  for (const [at, bytes] of [...pictures, ...photos]) {
     howFar(`Putting in ${String(names.size + 1)} of ${countWords(all, "file")}`);
     if (photoOfFile(at) !== null) {
-      await s().putPhotoFile(at, bytes);
+      await s().putPhotoFile(at, startingFrom(bytes, names));
       names.set(at, at);
       continue;
     }

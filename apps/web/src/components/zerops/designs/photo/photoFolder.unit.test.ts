@@ -5,6 +5,7 @@ import {
   doneSends,
   nextState,
   readState,
+  startingFrom,
   stateIn,
   withState,
   type PhotoState,
@@ -127,6 +128,17 @@ it("PHO-INSIDE: A flat picture carries its photo's state inside itself and stays
     expect(stateIn(flat)).toEqual(STATE);
     expect(stateIn(webp)).toBeNull();
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/photo/photoFolder.logic.ts | { ...layer, source: names.get(layer.source) ?? layer.source } → layer
+it("PHO-BROUGHT: A photo brought to another project starts from its original by the name it got there, its layers and tiles as they were; breaks: the picture shows, and Edit photo opens on nothing: its original is not in this design", () => {
+  const named = new Map([[STATE.layers[0]!.source!, "assets/egret-k2.jpg"]]);
+  const brought = stateIn(startingFrom(withState(LOSSY, STATE)!, named));
+  expect(brought).toEqual({
+    ...STATE,
+    layers: [{ ...STATE.layers[0], source: "assets/egret-k2.jpg" }, ...STATE.layers.slice(1)],
+  });
+  expect(startingFrom(LOSSY, named)).toBe(LOSSY);
 });
 
 // witness: apps/web/src/components/zerops/designs/photo/photoFolder.logic.ts | if (adjust === null || tiles === null || mask === null) return null; → if (tiles === null || mask === null) return null;

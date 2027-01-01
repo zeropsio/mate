@@ -69,9 +69,12 @@ export function standingAlone(design: DesignFiles, library: DesignFiles | null):
   const texts = new Map(design.texts);
   const assets = new Map(design.assets);
   if (library !== null) {
-    // A picture of the library under a name the design has already comes under one of its own.
+    // A picture of the library under a name the design has for another comes under one of its own;
+    // one the design took in from it is the same picture.
     const names = new Map<string, string>();
     for (const [file, bytes] of library.assets) {
+      const held = assets.get(file);
+      if (held?.length === bytes.length && held.every((byte, at) => byte === bytes[at])) continue;
       let name = file;
       for (let n = 2; assets.has(name); n += 1)
         name = file.replace(/(\.[^./]*)?$/u, `-${String(n)}$1`);
