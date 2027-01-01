@@ -21,7 +21,7 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import { DEFAULT_INTAKE_LABEL } from "@t3tools/shared/hqIntake";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useId, useState } from "react";
 
 import { CodeBlock } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
@@ -42,7 +42,7 @@ import {
   Problem,
   PublicChoice,
   TextField,
-  working,
+  writeUnderWay,
 } from "../../settings/automationParts";
 import {
   intakeAnswerLine,
@@ -284,7 +284,7 @@ export function AppChannelView({
     choices === undefined
       ? ({ kind: "type", invite: null } as const)
       : slackChannelForm(choices.read.setting, typing);
-  const busy = working(read.action);
+  const busy = writeUnderWay(read.action);
   const take = (id: string) => {
     write({ kind: "channel", source, channelId: id });
   };
@@ -454,7 +454,7 @@ export function AppWebhooksView({
   const [hookName, setHookName] = useState("");
   const own = useOwnWrite(read.action);
   const setting = read.setting;
-  const busy = working(read.action);
+  const busy = writeUnderWay(read.action);
   const { made, listed } = webhookDisplay(read);
   return (
     <>
@@ -617,7 +617,7 @@ export function AppSchedulesView({
 }) {
   const { read, write, again } = controls;
   const setting = read.setting;
-  const make = (request: HqScheduleRequest) => {
+  const make: ComponentProps<typeof ScheduleForm>["onMake"] = (request) => {
     write({ kind: "schedule-make", request });
   };
   return (
@@ -683,7 +683,7 @@ function ScheduleForm({
   const [timeZone, setTimeZone] = useState(() => initial?.rule.timeZone ?? hostTimeZone());
   const briefId = useId();
   const own = useOwnWrite(action);
-  const busy = working(action);
+  const busy = writeUnderWay(action);
   const typed = JSON.stringify([title, brief, every, day, at, timeZone]);
   const [sent, setSent] = useState(typed);
   const nothingUnsent = answeredBy !== undefined && typed === sent;
@@ -842,7 +842,7 @@ export function ScheduleDetails({
   readonly controls: Controls<"hqAppSchedules">;
 }) {
   const { setting, action } = controls.read;
-  const adopting = action.scheduleId === schedule.id && working(action);
+  const adopting = action.scheduleId === schedule.id && writeUnderWay(action);
   const offer =
     setting.state === "known" && !setting.stale && (!setting.checking || adopting)
       ? schedule.may?.find(({ act }) => act === "adopt")
@@ -856,7 +856,7 @@ export function ScheduleDetails({
       {offer && (
         <Button
           className="justify-self-start"
-          disabled={working(action)}
+          disabled={writeUnderWay(action)}
           size="sm"
           variant="secondary"
           onClick={() =>
@@ -875,14 +875,19 @@ function ScheduleLine({
   controls,
   onDelete,
 }: {
-  readonly schedule: HqScheduleView;
+  readonly schedule: ComponentProps<typeof ScheduleDetails>["schedule"];
   readonly controls: Controls<"hqAppSchedules">;
   readonly onDelete: () => void;
 }) {
   return (
     <li className="flex min-w-0 items-center gap-2">
       <ScheduleDetails named schedule={schedule} controls={controls} />
-      <Button disabled={working(controls.read.action)} onClick={onDelete} size="sm" variant="ghost">
+      <Button
+        disabled={writeUnderWay(controls.read.action)}
+        onClick={onDelete}
+        size="sm"
+        variant="ghost"
+      >
         Delete
       </Button>
     </li>

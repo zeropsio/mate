@@ -163,7 +163,6 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | if (intake === undefined) return; → if (intake == null) return;
-// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | else if (shown) → else
 it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer even when the save answers last, another move of the board does not.", async () => {
   const saved = Promise.withResolvers<HqIntakeView>();
   const hq = account({ setIntake: () => saved.promise }, {});

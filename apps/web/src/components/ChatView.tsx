@@ -116,14 +116,21 @@ import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import {
-  type AskMate,
+  type AskForWords,
   type PressedAs,
   takeBacks,
   type TakenMessage,
   useTakeBackMoves,
   type WordsTaken,
 } from "../composerTakeBack";
-import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
+import {
+  promptIn,
+  putWordsBack,
+  sentIn,
+  takenBackIn,
+  takeWordsOut,
+  useWordsInBox,
+} from "../composerWordsBack";
 import { waitOfPress } from "../lib/pressWait";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
@@ -475,6 +482,7 @@ import {
   takenUpSince,
   wordsBackHere,
   sendAgainBy,
+  type SendAgainPress,
   wordsBackOffer,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
@@ -539,7 +547,6 @@ const takenMessage = ({ messageId, runId, itemId }: EngineWordsBack): TakenMessa
   ...(runId === undefined || itemId === undefined ? {} : { runId, itemId }),
 });
 const SEND_AGAIN_FAILED = "Sending it again failed.";
-const NO_IDS: ReadonlyArray<string> = [];
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
   plain: false,
@@ -852,6 +859,14 @@ function ConversationView(props: ChatViewProps) {
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
+  /** The composer reads its box again, its caret after the last word. */
+  const showPrompt = useCallback(
+    (prompt: string, detectTrigger = true) => {
+      const cursor = collapseExpandedComposerCursor(prompt, prompt.length);
+      composerRef.current?.resetCursorState({ cursor, prompt, detectTrigger });
+    },
+    [composerRef],
+  );
   const [callLane, setCallLane] = useState<HTMLDivElement | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [conversationOverlays, setConversationOverlays] = useState(() =>
@@ -2276,7 +2291,7 @@ function ConversationView(props: ChatViewProps) {
   /** Whether the Mate keeps returned words; undefined while this page has not read that. */
   const keepsWords = activeEnvironment?.serverConfig == null ? undefined : keepsWordsBack;
   /** Asks the Mate for a message's words: it gives them to one composer. */
-  const askMate = useCallback<AskMate>(
+  const askMate = useCallback<AskForWords>(
     async ({ runId, itemId, commandId }) => {
       if (activeThreadRef === null) return "unanswered";
       const { environmentId, threadId } = activeThreadRef;
@@ -2304,14 +2319,8 @@ function ConversationView(props: ChatViewProps) {
     if (taken.length === 0) return;
     if (!takeWordsOut(composerDraftTarget, taken)) return;
     for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
-    const prompt =
-      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
-    composerRef.current?.resetCursorState({
-      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-      prompt,
-      detectTrigger: false,
-    });
-  }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
+    showPrompt(promptIn(composerDraftTarget), false);
+  }, [composerDraftTarget, conversationKey, showPrompt, wordsBack]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
@@ -2343,11 +2352,7 @@ function ConversationView(props: ChatViewProps) {
       boxAimed,
     });
     if (brought === null) return;
-    composerRef.current?.resetCursorState({
-      cursor: collapseExpandedComposerCursor(brought.prompt, brought.prompt.length),
-      prompt: brought.prompt,
-      detectTrigger: true,
-    });
+    showPrompt(brought.prompt);
     // Send again: the composer sends them as its own (it waits while their pictures are read).
     if (brought.again) composerDrafts().requestSend(activeThreadRef, brought.prompt);
   }, [
@@ -2658,7 +2663,7 @@ function ConversationView(props: ChatViewProps) {
    * Words their Mate keeps go the offer's way, and are sent once it gave them to this box
    * (`sendAgainBy`, as the button reads it).
    */
-  const onSendMessageAgain = (message: ChatMessage) => {
+  const onSendMessageAgain: SendAgainPress = (message) => {
     if (activeThreadRef === null) return;
     const { by, back } = sendAgainBy(message, sendAgainFrom);
     if (by === "none" || by === "waits") return;
@@ -2684,11 +2689,7 @@ function ConversationView(props: ChatViewProps) {
       ],
       ...(composerHeld ? {} : { aim: message.about ?? null }),
     });
-    composerRef.current?.resetCursorState({
-      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-      prompt,
-      detectTrigger: true,
-    });
+    showPrompt(prompt);
     if (composerHeld) focusComposer();
     else composerDrafts().requestSend(activeThreadRef, prompt);
   };
@@ -4621,9 +4622,7 @@ function ConversationView(props: ChatViewProps) {
   );
   const sendCheckNotice = useMemo(() => checkingSendNotice(shownSendCheck), [shownSendCheck]);
   // What came back to its author and no composer has: one line on every device of theirs.
-  const inBoxIds = useComposerDraftStore(
-    (store) => store.getComposerDraft(composerDraftTarget)?.wordsBack ?? NO_IDS,
-  );
+  const inBoxIds = useWordsInBox(composerDraftTarget);
   // Who has the words of a message its agent did not get: the rows' Send again and its press read it.
   const sendAgainFrom = useMemo(
     () => ({

@@ -125,7 +125,6 @@ it("AK-SCHEDULEEND: Only the schedule bound to this card supplies its edited rul
   ).toBe("absent");
 });
 
-// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | setting.sequence > after → setting.sequence >= after
 // witness: apps/web/src/components/ask/scheduleAsk.logic.ts | schedule.card != null || nameKey(schedule.name) !== nameKey(request.name) → schedule.card != null
 it("AK-CARDREMOVED: Only a complete list started after approval proves deletion, and only an unbound schedule of the card's name leaves it uncertain.", () => {
   const word = (setting: Parameters<typeof scheduleAskStanding>[1]["setting"], lists = true) =>

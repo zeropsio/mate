@@ -285,7 +285,7 @@ it("CS-RECEIPT-REFUSED: a message that did not reach its agent is never read as 
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | return message.delivered === true ? "seen" : "sent"; → return message.turnId != null ? "seen" : "sent";
-it("E12.1-RECEIPT: Only the engine's word that a run of its own began with a message says its Mate has it, never the turn it names nor a turn after it; one whose words are not in the agent's own turn yet is only sent, though it stands at that turn's head; breaks: a message the Mate never got reads as read because a run named it", () => {
+it("CS-LINE-RECEIPT: Only the engine's word that a run of its own began with a message says its Mate has it, never the turn it names nor a turn after it; one whose words are not in the agent's own turn yet is only sent, though it stands at that turn's head; breaks: a message the Mate never got reads as read because a run named it", () => {
   const undrawn = { stretchByIndex: new Map(), turns: [] } as never;
   const head = {
     stretchByIndex: new Map([[0, { aside: false, turnId: "t1", turnKey: "k" }]]),
@@ -299,7 +299,7 @@ it("E12.1-RECEIPT: Only the engine's word that a run of its own began with a mes
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | : entry.message.waitsFor !== undefined → : entry.message.waitsFor === undefined
-it("E12.1-WAITS: A waiting message is held by the limit only where its engine says the limit holds it: one in an archive or behind other messages says that, though the conversation is limited; one whose session opens has its line too; an older engine's queued message keeps the conversation's limit; breaks: a message in an archive promises to go when the limit resets", () => {
+it("CS-LINE-WAITS: A waiting message is held by the limit only where its engine says the limit holds it: one in an archive or behind other messages says that, though the conversation is limited; one whose session opens has its line too; an older engine's queued message keeps the conversation's limit; breaks: a message in an archive promises to go when the limit resets", () => {
   const receipt = (more: object) => {
     const entry = {
       kind: "message",
@@ -324,7 +324,7 @@ it("E12.1-WAITS: A waiting message is held by the limit only where its engine sa
 });
 
 // witness: apps/web/src/components/chat/timelineRows/placed.logic.ts | next.now?.kind === "starting" → next.now?.kind === "paused"
-it("E12.1-SAIDBELOW: A message whose agent starts leaves the reason to the card right under it, which says it; with no such card, or waiting for anything else, its own line says it; breaks: the same start is told twice, or a waiting message says nothing of why", () => {
+it("CS-LINE-SAIDBELOW: A message whose agent starts leaves the reason to the card right under it, which says it; with no such card, or waiting for anything else, its own line says it; breaks: the same start is told twice, or a waiting message says nothing of why", () => {
   const said = (waitsFor: object, below: ReadonlyArray<object>) => {
     const message = {
       kind: "message",

@@ -727,6 +727,7 @@ export {
   taskSourceSetting,
   type TaskWriteAction,
   type TaskWriteAnswer,
+  type SettingHeld,
   type SettingValue,
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,

@@ -1029,13 +1029,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "words back",
     owner: [
       `${WEB}/composerWordsBack.ts`,
-      `${WEB}/composerWordsKept.ts`,
+      `${WEB}/composerTakeBack.ts`,
       `${WEB}/zerops/WordsBackReads.tsx`,
     ],
     answer: [
-      "keepWordsUntilStored",
-      "letWordsGo",
-      "resumeWordsInBox",
+      "takeBacks",
+      "takeBackPresses",
+      "useTakeBackMoves",
+      "AskForWords",
+      "labelsIn",
+      "promptIn",
+      "readAttachmentsBack",
+      "resumeReturnedBatch",
+      "useWordsInBox",
+      "wordsBackReading",
       "putWordsBack",
       "landWordsBack",
       "WordsBackReads",
@@ -3902,6 +3909,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a message whose words come back",
     owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/components/chat/savedSendRecovery.ts`],
     answer: [
+      "sendEndWords",
       "putWordsBack",
       "sentIn",
       "takenBackIn",
@@ -3911,6 +3919,66 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "landAim",
       "checksSend",
       "useChecksSend",
+    ],
+    derive: [],
+  },
+  {
+    // Who has the words of a message its agent did not get: the offer over the box, the row's Send
+    // again and its press read this one answer.
+    concept: "who has a returned message's words",
+    owner: [
+      `${WEB}/components/ChatView.logic.ts`,
+      `${WEB}/components/chat/SendAgain.tsx`,
+      `${WEB}/types.ts`,
+    ],
+    answer: [
+      "wordsBackOffer",
+      "sendAgainBy",
+      "SendAgainPress",
+      "useSendAgain",
+      "isStoredAttachment",
+    ],
+    derive: [],
+  },
+  {
+    // The line under a message, and why it stands there: each reason is one the record holds.
+    concept: "where a sent message stands",
+    owner: [
+      `${WEB}/components/chat/deliveryWords.logic.ts`,
+      "packages/client-runtime/src/data/projections/mateEngine.ts",
+      `${SHARED}/threadStatus.ts`,
+    ],
+    answer: ["deliveryWords", "MessageDelivery", "MessageWaitsFor", "agentNameOf"],
+    derive: [],
+  },
+  {
+    // A message goes under one id, and its Mate's refusal of it is read by its code.
+    concept: "a message's one send",
+    owner: ["packages/client-runtime/src/data/engineCommands.ts"],
+    answer: ["turnMessageKey", "engineRefusalCode"],
+    derive: [],
+  },
+  {
+    // Whether a source still brings tasks, and what a press on it is doing: Settings, the
+    // project's sources and a schedule's card read these.
+    concept: "a task source's standing",
+    owner: [
+      `${WEB}/components/settings/automatedMatesSettings.logic.ts`,
+      `${WEB}/components/settings/taskSourcesSettings.logic.ts`,
+      `${WEB}/components/settings/automationParts.tsx`,
+      `${WEB}/components/zerops/projectAutomation/projectAutomation.logic.ts`,
+      "packages/client-runtime/src/data/projections/hqTaskSources.ts",
+    ],
+    answer: [
+      "sourceReading",
+      "scheduleReading",
+      "slackRefusal",
+      "scheduleFormRequest",
+      "webhookDisplay",
+      "writeUnderWay",
+      "workingWords",
+      "SettingHeld",
+      "TaskSourceSettingValue",
     ],
     derive: [],
   },

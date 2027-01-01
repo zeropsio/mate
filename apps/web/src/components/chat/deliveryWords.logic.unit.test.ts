@@ -65,7 +65,7 @@ it("CS-DELIVERY-WHY: A message sent while the Mate worked says under it where it
 });
 
 // witness: apps/web/src/components/chat/deliveryWords.logic.ts |       if (!delivery.mine && delivery.waits && delivery.by !== undefined) →       if (!delivery.mine && delivery.by !== undefined)
-it("E12.1: Every state of a message a page's delivery line says (the message table's rows 9 to 30, 36 and 37) has its own sentence: what a waiting one waits for as its engine says it, one message ahead or more, an engine that gives no reason only Queued; a limit with and without a known reset; one not delivered with its reason or without; and another person's Stop named to the author only while they may act; breaks: every waiting message says the same Queued, or a colleague is named to a reader who can do nothing", () => {
+it("CS-LINE-STATES: Every state of a message a page's delivery line says (the message table's rows 9 to 30, 36 and 37) has its own sentence: what a waiting one waits for as its engine says it, one message ahead or more, an engine that gives no reason only Queued; a limit with and without a known reset; one not delivered with its reason or without; and another person's Stop named to the author only while they may act; breaks: every waiting message says the same Queued, or a colleague is named to a reader who can do nothing", () => {
   const queued = (on: string, more: object = {}): MessageDelivery => ({
     kind: "queued",
     by: "person",

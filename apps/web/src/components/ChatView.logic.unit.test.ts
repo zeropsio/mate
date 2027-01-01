@@ -332,7 +332,7 @@ const cameBack = (
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |       recordedPersonId(kept.author) === input.viewer && → true &&
-it("E4.1: A message a Mate keeps for its author fills only the empty box of the page that itself stopped or sent it; everywhere else, after a reload and where another person stopped it, its author alone is offered it with what brought it back; breaks: Ben stops Ana's words and her phone never learns of them, or they appear in her box unasked", () => {
+it("RPB-OFFER: A message a Mate keeps for its author fills only the empty box of the page that itself stopped or sent it; everywhere else, after a reload and where another person stopped it, its author alone is offered it with what brought it back; breaks: Ben stops Ana's words and her phone never learns of them, or they appear in her box unasked", () => {
   const marks = (
     ids: ReadonlyArray<string>,
     here: boolean,
@@ -575,25 +575,25 @@ const againBy = (
   );
 
 // witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "copy" };
-it("E4.6: Send again on words their Mate keeps and no composer has goes the offer's way, and in the box that has them already it only shows them; breaks: a copy is sent, the offer stays and the words go twice", () => {
+it("RPB-AGAIN-OFFER: Send again on words their Mate keeps and no composer has goes the offer's way, and in the box that has them already it only shows them; breaks: a copy is sent, the offer stays and the words go twice", () => {
   expect(againBy()).toEqual({ by: "offer", back: ownWords });
   expect(againBy({ inBox: ["own"], back: [{ ...ownWords, taken: true }] })).toEqual({ by: "box" });
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "offer", back };
-it("E4.7: Words another composer took, or a Try again said, have no Send again; breaks: Ana's phone has the words and her laptop sends a copy of them too", () => {
+it("RPB-AGAIN-TAKEN: Words another composer took, or a Try again said, have no Send again; breaks: Ana's phone has the words and her laptop sends a copy of them too", () => {
   expect(againBy({ back: [{ ...ownWords, taken: true }] })).toEqual({ by: "none" });
   expect(againBy({ back: [{ ...ownWords, saidAgain: true }] })).toEqual({ by: "none" });
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts | if (from.inBox === null) return { by: "none" }; → if (from.inBox === null) return { by: "waits" };
-it("E4.8: In an archived conversation no message has a Send again, kept by its Mate or not; breaks: the press puts a copy into a composer that is not there, and it goes by itself after Restore", () => {
+it("RPB-AGAIN-ARCHIVED: In an archived conversation no message has a Send again, kept by its Mate or not; breaks: the press puts a copy into a composer that is not there, and it goes by itself after Restore", () => {
   expect(againBy({ inBox: null })).toEqual({ by: "none" });
   expect(againBy({ inBox: null, back: [] }, null)).toEqual({ by: "none" });
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === undefined || words === "part") return { by: "waits" }; →
-it("E4.9: While the page cannot read who holds the words, Send again waits and makes no copy: the Mate's abilities unread, its list without a message it keeps, or only the start of the words here; breaks: a press in the first second after a reload sends a copy of words the Mate offers, or the first 16 KB of a long message", () => {
+it("RPB-AGAIN-UNREAD: While the page cannot read who holds the words, Send again waits and makes no copy: the Mate's abilities unread, its list without a message it keeps, or only the start of the words here; breaks: a press in the first second after a reload sends a copy of words the Mate offers, or the first 16 KB of a long message", () => {
   expect(againBy({ keeps: undefined, back: [] })).toEqual({ by: "waits" });
   expect(againBy({ keeps: undefined, back: [] }, null)).toEqual({ by: "waits" });
   expect(againBy({ back: [] })).toEqual({ by: "waits" });
@@ -601,7 +601,7 @@ it("E4.9: While the page cannot read who holds the words, Send again waits and m
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === false || (words === undefined && back?.itemId === undefined)) →   if (from.keeps === false)
-it("E4.10: Only words no Mate keeps are copied: a message sent into a run that its agent refused or may not have, and any message of a Mate that keeps none; breaks: Send again under such a message is gone, or never wakes", () => {
+it("RPB-AGAIN-COPY: Only words no Mate keeps are copied: a message sent into a run that its agent refused or may not have, and any message of a Mate that keeps none; breaks: Send again under such a message is gone, or never wakes", () => {
   expect(againBy({ back: [] }, null)).toEqual({ by: "copy" });
   const { kept: _kept, runId: _runId, itemId: _itemId, ...old } = ownWords;
   expect(againBy({ keeps: false, back: [old] }, null)).toEqual({ by: "copy" });

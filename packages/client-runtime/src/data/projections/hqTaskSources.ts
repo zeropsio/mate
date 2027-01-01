@@ -58,7 +58,7 @@ export interface TaskSourceSettingRead<T> {
 }
 
 /** What a setting holds as a screen reads it: of an application's tasks, the tasks. */
-type SettingHeld<F extends TaskSourceSetting> = F extends "hqAppTasks"
+export type SettingHeld<F extends TaskSourceSetting> = F extends "hqAppTasks"
   ? ReadonlyArray<HqAppTask>
   : FamilyValues[F];
 

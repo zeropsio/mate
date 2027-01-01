@@ -440,7 +440,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/engineCommands.ts | if (peer.sendInto === true) return yield* send(input.message.messageId); → if (false) return yield* send(input.message.messageId);
 it.effect(
-  "E9-ONESEND: To a Mate that decides it, a message goes once under its own id, saying only whether it may go into the work, and a refusal starts no second send; breaks: the run ended before the steer came, and the message went again under another id",
+  "ST-ONESEND: To a Mate that decides it, a message goes once under its own id, saying only whether it may go into the work, and a refusal starts no second send; breaks: the run ended before the steer came, and the message went again under another id",
   () =>
     Effect.gen(function* () {
       const taken = { projectId: "p", taskId: "t" };
@@ -481,7 +481,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/engineCommands.ts | const into = peer.sendInto === true ? → const into = true ?
 it.effect(
-  "E9-OLDMATE: A Mate that does not decide it is never told whether a message may go in",
+  "ST-OLDMATE: A Mate that does not decide it is never told whether a message may go in",
   () =>
     Effect.gen(function* () {
       const r = rig(1);
@@ -551,7 +551,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | settledAnswer(target, id, target.messageKey) → settledAnswer(target, id)
 it.effect(
-  "E10-SETTLE: A Mate that can say it is asked for a message's stored end with the words as they went, and no withdraw is sent: taken, never arrived, changed on its way or refused; the second id is asked only after a missed steer; breaks: words the Mate has come back to be sent twice, or words it never had count as sent",
+  "ST-SETTLE: A Mate that can say it is asked for a message's stored end with the words as they went, and no withdraw is sent: taken, never arrived, changed on its way or refused; the second id is asked only after a missed steer; breaks: words the Mate has come back to be sent twice, or words it never had count as sent",
   () =>
     Effect.gen(function* () {
       const settled = (became: string, result: unknown) =>

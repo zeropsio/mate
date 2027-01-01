@@ -555,7 +555,7 @@ const overRun = (
 const works = { kind: "working" as const, since, waitsOnHelpers: false };
 
 // witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | const told = toldActivity(thread.stands, unread); → const told = toldActivity(undefined, unread);
-it("W14.1: every answer the engine gives of where a conversation stands reads the same from its row, from the shell its socket follows and in the Mate's own activity: one kind, one label, one turn, and a Stop exactly where the engine offers one; breaks: two labels, different turns or a hidden eligible Stop", () => {
+it("PJ-STANDS: every answer the engine gives of where a conversation stands reads the same from its row, from the shell its socket follows and in the Mate's own activity: one kind, one label, one turn, and a Stop exactly where the engine offers one; breaks: two labels, different turns or a hidden eligible Stop", () => {
   const cut = {
     kind: "cut-by-restart" as const,
     continuedBy: null,
@@ -700,7 +700,7 @@ it("W14.1: every answer the engine gives of where a conversation stands reads th
 });
 
 // witness: packages/shared/src/conversationKind.ts | if (stands === undefined || !isRefusedAttempt(row.latestRun?.end)) return stands; → if (stands !== undefined || true) return stands;
-it("W14.1-REFUSED: a message refused over whose login the agent runs on leaves the Mate idle in every reader's row, while a sign-in that lapsed fails it; breaks: one colleague's refused message shows the Mate broken to everyone", () => {
+it("PJ-STANDS-REFUSED: a message refused over whose login the agent runs on leaves the Mate idle in every reader's row, while a sign-in that lapsed fails it; breaks: one colleague's refused message shows the Mate broken to everyone", () => {
   const read = (word: string, reason: string) => {
     const row = {
       ...engineRow,
@@ -733,7 +733,7 @@ it("W14.1-REFUSED: a message refused over whose login the agent runs on leaves t
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return othersWork ? "working" : unread ? "done" : "idle"; → return unread ? "done" : "idle";
-it("W14.3: a Mate whose own conversation is idle, one beside it running and an older one paused is at work, offers no Stop of the idle one, and only the pause that goes on holds its Draft; breaks: wrong jump destination or a false Accept hold", () => {
+it("PJ-STANDS-BESIDE: a Mate whose own conversation is idle, one beside it running and an older one paused is at work, offers no Stop of the idle one, and only the pause that goes on holds its Draft; breaks: wrong jump destination or a false Accept hold", () => {
   const draft = { appId: "app", number: 7 };
   const idle = {
     ...engineRow,
@@ -774,7 +774,7 @@ it("W14.3: a Mate whose own conversation is idle, one beside it running and an o
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | !(told !== null && item.threadId === read.threadId) && →
-it("W14.2-HQ: HQ's word of a conversation that lags its own record brings back neither the run a Stop ended nor the ask it settled, and once the page follows no more HQ's row is read whole; breaks: the earlier run regains its control", () => {
+it("PJ-STANDS-HQ: HQ's word of a conversation that lags its own record brings back neither the run a Stop ended nor the ask it settled, and once the page follows no more HQ's row is read whole; breaks: the earlier run regains its control", () => {
   const done = {
     ...engineRow,
     ...overRun({ kind: "stopped", by: { kind: "person", subject: "someone" } }),

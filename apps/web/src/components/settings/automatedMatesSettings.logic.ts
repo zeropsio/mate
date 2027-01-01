@@ -4,7 +4,7 @@
  */
 import { clockWords, dayWords, type HourClock } from "@t3tools/shared/dateWords";
 import type { Says } from "@t3tools/shared/says";
-import type { HqAiKeyView, HqIntakeView, HqSourceHealth } from "@t3tools/shared/hqIntake";
+import type { HqAiKeyView, HqIntakeView } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
 import { type NameOf, sealedWords } from "./automationSettings.logic";
@@ -25,8 +25,10 @@ export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "
   return intake.public === true ? `${line}, a public repository` : line;
 }
 
+type SourceHealth = NonNullable<HqNavigationIntake["health"]>;
+
 /** Why a source is down; one place for every source's causes. */
-const HEALTH_CAUSE: Record<Extract<HqSourceHealth["cause"], string>, string> = {
+const HEALTH_CAUSE: Record<Extract<SourceHealth["cause"], string>, string> = {
   "access-lost": "Mate lost access to the repository.",
   "token-revoked": "Mate's token was revoked.",
   unreachable: "It was not reachable.",
@@ -78,7 +80,7 @@ export function readingWords(
 }
 
 export function sourceReading(
-  source: Pick<HqIntakeView, "approval" | "stands"> & { readonly health?: HqSourceHealth | null },
+  source: Pick<HqIntakeView, "approval" | "stands"> & { readonly health?: SourceHealth | null },
   kind: "webhook" | "channel" | "github" = "github",
   refusal?: Pick<Says, "label" | "line" | "tone">,
 ): SourceStanding {

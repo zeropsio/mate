@@ -1324,6 +1324,8 @@ export interface SendAgainFrom {
   readonly inBox: ReadonlyArray<string> | null;
 }
 
+export type SendAgainPress = (message: ChatMessage) => void;
+
 /**
  * How Send again on a message its agent did not get, or may not have, sends it: the one answer its
  * button and its press both read. The Mate says who has the words. Free there, they go the offer's

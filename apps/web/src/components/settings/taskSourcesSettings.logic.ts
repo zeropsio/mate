@@ -3,7 +3,12 @@
  * organization's Slack app and Discord application, an application's channel on each, its
  * webhooks and schedules, the limits on each task — and what its forms take.
  */
-import type { AutomationAction, SettingValue, TaskSourceWrite } from "@t3tools/client-runtime/data";
+import type {
+  AutomationAction,
+  SettingHeld,
+  SettingValue,
+  TaskSourceWrite,
+} from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
 import { listWords } from "@t3tools/shared/listWords";
 import { scheduleDays } from "@t3tools/shared/scheduleWords";
@@ -12,7 +17,6 @@ import type { SourceStanding } from "./automatedMatesSettings.logic";
 import type {
   HqScheduleRule,
   HqScheduleRequest,
-  HqScheduleView,
   HqSlackChannels,
   HqSlackView,
   HqTaskLimitsView,
@@ -102,7 +106,7 @@ export function scheduleFormRequest(
   return { ...fields, card: initial?.card ?? null };
 }
 
-export function scheduleReading(schedule: HqScheduleView): SourceStanding {
+export function scheduleReading(schedule: SettingHeld<"hqAppSchedules">[number]): SourceStanding {
   const status = schedule.stands?.line.trim()
     ? schedule.stands
     : {

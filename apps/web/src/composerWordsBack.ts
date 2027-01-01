@@ -12,7 +12,7 @@
  * @module composerWordsBack
  */
 import { ForwardCompatibleRecord, type EnvironmentId } from "@t3tools/contracts";
-import type { MateImageRead } from "@t3tools/client-runtime/data";
+import type { MateImageRead, SentMessageEnd } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import {
   fileLabel,
@@ -467,6 +467,23 @@ export function resumeReturnedBatch(
     held = held.slice(0, -part.length - 2);
   }
 }
+
+/** Why words that came back did not go, where their Mate can tell it. */
+export const sendEndWords = (end: SentMessageEnd): string | undefined =>
+  end === "never-arrived"
+    ? "It never arrived. Send it again."
+    : end === "other-words"
+      ? "This message changed on its way. Send it again."
+      : undefined;
+
+export const promptIn = (target: ComposerThreadTarget): string =>
+  useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
+
+const NO_IDS: ReadonlyArray<string> = [];
+
+/** The messages that came back into `target`'s box and stand there still. */
+export const useWordsInBox = (target: ComposerThreadTarget): ReadonlyArray<string> =>
+  useComposerDraftStore((store) => store.getComposerDraft(target)?.wordsBack ?? NO_IDS);
 
 /** Try again removes only the messages it sends from an unchanged draft. */
 export function takeWordsOut(

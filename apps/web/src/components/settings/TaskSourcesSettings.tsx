@@ -33,7 +33,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { SourceReading } from "./SourceReading";
 import { sourceReading } from "./automatedMatesSettings.logic";
-import { HeldRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
+import { HeldRoom, pressWords, settingDay, WITHHELD, writeUnderWay } from "./automationParts";
 import { connectedByLine, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import {
   AppChannelView,
@@ -286,7 +286,7 @@ export function SlackSettingsView({
         <ManagePanel
           disconnect={
             <InlineButton
-              disabled={working(read.action)}
+              disabled={writeUnderWay(read.action)}
               onClick={() => {
                 write({ kind: "slack-disconnect", seen: view.connectedAt ?? "" });
               }}
@@ -368,7 +368,7 @@ function SlackReplaceKeys({
   const [signingSecret, setSigningSecret] = useState("");
   const own = useOwnWrite(controls.read.action);
   const ready = replaceKeysReady(botToken, signingSecret);
-  const busy = working(controls.read.action);
+  const busy = writeUnderWay(controls.read.action);
   const secret = (
     <KeyField
       autoFocus={secretFirst}
@@ -457,7 +457,7 @@ function SlackSteps({
   ]);
   return (
     <ConnectCard
-      busy={working(controls.read.action)}
+      busy={writeUnderWay(controls.read.action)}
       note="Both keys are kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
@@ -585,7 +585,7 @@ export function DiscordSettingsView({
         <ManagePanel
           disconnect={
             <InlineButton
-              disabled={working(read.action)}
+              disabled={writeUnderWay(read.action)}
               onClick={() => {
                 write({ kind: "discord-disconnect", seen: view.connectedAt ?? "" });
               }}
@@ -632,7 +632,7 @@ function DiscordSteps({
   ]);
   return (
     <ConnectCard
-      busy={working(controls.read.action)}
+      busy={writeUnderWay(controls.read.action)}
       note="The bot token is kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
@@ -877,7 +877,7 @@ function TaskLimitSetting({
   }
 
   // One save at a time: HQ's answer or refusal belongs to the one field that was sent.
-  const readOnly = save.sent || working(read.action);
+  const readOnly = save.sent || writeUnderWay(read.action);
   function commit(field: TaskLimitField, value: string) {
     if (held === null || readOnly) return;
     const change = taskLimitWrite(held, field, value);
@@ -1058,7 +1058,7 @@ export function AutomatedModelView({
       </Text>
       <RadioGroup
         aria-labelledby={groupId}
-        disabled={save.sent || working(read.action)}
+        disabled={save.sent || writeUnderWay(read.action)}
         onValueChange={(value) => {
           if (held === null || typeof value !== "string" || value === shown) return;
           setRefusal(null);

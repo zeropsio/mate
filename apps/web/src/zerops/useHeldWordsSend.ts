@@ -11,8 +11,7 @@ import * as Schedule from "effect/Schedule";
 import { useEffect, useState } from "react";
 
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
-import { sendEndWords } from "~/components/chat/savedSendRecovery";
-import { sentIn } from "~/composerWordsBack";
+import { sendEndWords, sentIn } from "~/composerWordsBack";
 import { useAccountOrgId } from "./accountData";
 import { mateDecision } from "./mateDecision.logic";
 import { endHeldWords, heldWordsFailure } from "./heldWordsEnd";

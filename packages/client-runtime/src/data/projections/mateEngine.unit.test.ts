@@ -541,7 +541,7 @@ it("PJ-WORDSBACK-ADMITTED: A message stopped as it was let in goes back to its a
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? { stoppedBy: back.by.subject } → ? {}
-it("E4.1-KEPT: A message its Mate keeps says whose it is and what brought it back: who stopped it, or why it was refused, by its own delivery or its run's end; breaks: the line on the author's phone cannot say why the words came back", () => {
+it("PJ-WORDSBACK-KEPT: A message its Mate keeps says whose it is and what brought it back: who stopped it, or why it was refused, by its own delivery or its run's end; breaks: the line on the author's phone cannot say why the words came back", () => {
   const ana = { kind: "person" as const, principal: { kind: "person", subject: "user-ana" } };
   const kept = (back: object, delivery: object = {}) =>
     engineWordsBack.derive(
@@ -1472,7 +1472,7 @@ const standingOf = (state: AccountState, text: string) =>
     []) as ReadonlyArray<Standing>;
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |     const wait = waits.get(runId) ?? waits.get(turnRun); →     const wait = waits.get(runId);
-it("E12.4-WAITS: A message its agent does not have carries what the header says it waits for, one folded into another's turn that turn's reason, one the header names no reason for only that none is said; one whose run began carries none, and an older engine's says nothing; breaks: a message waiting on a limit reads as behind the work, or one already with its agent as waiting", () => {
+it("PJ-LINE-WAITS: A message its agent does not have carries what the header says it waits for, one folded into another's turn that turn's reason, one the header names no reason for only that none is said; one whose run began carries none, and an older engine's says nothing; breaks: a message waiting on a limit reads as behind the work, or one already with its agent as waiting", () => {
   const waiting = (n: number, more: object = {}) =>
     engineRun("thread-ada", n, {
       state: "queued",
@@ -1512,7 +1512,7 @@ it("E12.4-WAITS: A message its agent does not have carries what the header says 
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         item.delivery.state === "queued" && item.delivery.inTurn !== true && started !== null →         item.delivery.state === "queued" && started !== null
-it("E12.4: A message sent into a turn is with its agent only once the agent reports taking it: untold, an agent that reports is waited on and one that does not is never; one whose words wait to enter the agent's own turn is not delivered though that turn began; a Stop's unread one stays unread; one moved behind its turn is one queued message beside its mark, with no second reading of it; breaks: a page says read or promises a read nobody reports, or offers a moved message to be sent twice", () => {
+it("PJ-LINE-TAKEN: A message sent into a turn is with its agent only once the agent reports taking it: untold, an agent that reports is waited on and one that does not is never; one whose words wait to enter the agent's own turn is not delivered though that turn began; a Stop's unread one stays unread; one moved behind its turn is one queued message beside its mark, with no second reading of it; breaks: a page says read or promises a read nobody reports, or offers a moved message to be sent twice", () => {
   const live = { state: "running", turnState: "running", endedAt: null, end: null } as const;
   const sentWith = (delivery: object, more: object = {}) =>
     personItem(run1, 2, "And the docs", { delivery: delivery as never, ...more });
@@ -2266,7 +2266,7 @@ it("PJ-HELDAPART: A new turn in one held conversation leaves the turn of another
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = late ? held.stands : rowStands(row); → const stands = row.stands ?? held?.stands;
-it("W14.2: Where a conversation stands comes whole from the one record that names its newer turn: the open conversation's over a row still a turn behind, the row over records left from before a reconnect or a new epoch, and a Mate that says none keeps its row's state; breaks: the earlier run regains its control", () => {
+it("PJ-STANDS-NEWER: Where a conversation stands comes whole from the one record that names its newer turn: the open conversation's over a row still a turn behind, the row over records left from before a reconnect or a new epoch, and a Mate that says none keeps its row's state; breaks: the earlier run regains its control", () => {
   const stand = (word: string, runId: string | null): ConversationStands => ({
     says: { word, label: word, line: "", tone: "neutral", moving: true, since: null, seen: null },
     by: null,
@@ -2337,7 +2337,7 @@ it("W14.2: Where a conversation stands comes whole from the one record that name
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = rowStands({ ...header, latestRun: latestRun ?? null }); → const stands = header.stands;
-it("W14.2-REFUSED: The open conversation is at rest after a message refused over whose login the agent runs on, as its menu row is, and still says that a sign-in lapsed; breaks: the row turns broken for everyone while the conversation is open", () => {
+it("PJ-STANDS-OPENREFUSED: The open conversation is at rest after a message refused over whose login the agent runs on, as its menu row is, and still says that a sign-in lapsed; breaks: the row turns broken for everyone while the conversation is open", () => {
   const wordOf = (word: string, reason: string) => {
     const end = { kind: "failed", reason: "no", next: null, admission: { loginId: "x", reason } };
     const stands: ConversationStands = {

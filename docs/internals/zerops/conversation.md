@@ -25,7 +25,7 @@ where a test sentence names that row, and updates the row in the same commit.
   overrides it, and HQ adds only the Mate's other conversations. A Mate too old to give it keeps the
   older reading. _Why:_ after a Stop the menu went on offering one, for a run already over.
   A message refused over whose login the agent runs on leaves the row at rest: only its card says it.
-  _Held by:_ W14.1, W14.1-REFUSED, W14.2, W14.2-HQ, W14.3.
+  _Held by:_ PJ-STANDS, PJ-STANDS-REFUSED, PJ-STANDS-NEWER, PJ-STANDS-HQ, W14.3.
 - What a person drew on a picture goes with it: an upload belongs to the file it was made of, so a
   picture edited in another tab uploads again; one edited after Send, or back in the composer after
   a refusal, stays there; one left before its copy was made gets it from the next composer.
@@ -281,8 +281,8 @@ where a test sentence names that row, and updates the row in the same commit.
   Queued says who queued it: the person, or the Mate as another task. Take it back is its author's
   alone, and so is Send again on one not read. _Why:_ Every person who may write was offered it, and
   a colleague's press moved another person's words into the colleague's composer. _Held by:_
-  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY, WR-OWNTAKEBACK, E12.1, E12.1-WAITS,
-  E12.1-RECEIPT, E12.4-WAITS
+  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY, WR-OWNTAKEBACK, CS-LINE-STATES, CS-LINE-WAITS,
+  CS-LINE-RECEIPT, PJ-LINE-WAITS
 - The line of a run a person stopped names who pressed Stop, whoever reads it: "stopped by you", by
   their name, or by "a colleague" where no name is known. _Why:_ It read "stopped by you" to
   everybody who may write. _Held by:_ CS-ENDED-ONCE
@@ -320,7 +320,7 @@ where a test sentence names that row, and updates the row in the same commit.
   lifecycle on the message's own uuid); under every other agent the line says "Sent during work" at
   once, never that it will be read. Hover or tap gives the line's reason in a sentence naming the Mate (#1042).
   _Why:_ "Sent" read as done while the message waited 40 s behind a step; the times had no who.
-  _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, E12.4, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
+  _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, PJ-LINE-TAKEN, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
 - A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. Its author may Send again: a new message with the same words and pictures; the first stays
@@ -329,7 +329,7 @@ where a test sentence names that row, and updates the row in the same commit.
   Send again; only words no Mate keeps are copied. Until the page has read who has them, it waits. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. The same holds once its turn has ended, for a message Claude itself refuses, and for one
   that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
-  TB-SILENT, TB-TOGETHER, E4.6, E4.7, E4.8, E4.9, E4.10, PJ-STEER-WORDS,
+  RP-TAKE-SILENT, RP-TAKE-TOGETHER, RPB-AGAIN-OFFER, RPB-AGAIN-TAKEN, RPB-AGAIN-ARCHIVED, RPB-AGAIN-UNREAD, RPB-AGAIN-COPY, PJ-STEER-WORDS,
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
   ED-STEER-DROPPED, ED-STEER-STOPPED
 - A message that meets a turn the agent opened itself enters it once its admission settles. Refused
@@ -359,8 +359,8 @@ where a test sentence names that row, and updates the row in the same commit.
   or thrown away. A Mate that is silent for ten seconds leaves the message and its buttons in place,
   says so, and its late yes brings the words without sending them. _Why:_ Three marks in the
   browser each told a part, and a reload between two of them lost the words or brought them twice.
-  _Held by:_ E4.1, E4.1-KEPT, E4.4, TB-RELOAD, TB-LATE, TB-REFUSED, TB-TWO-WINDOWS, TB-UNSTORED,
-  TB-PICTURE, TB-TWO-DEVICES, TB-SENT, TB-SENT-ASLEEP, TB-SILENT, TB-TYPED, TB-TOGETHER, TB-NO-ROOM,
+  _Held by:_ RPB-OFFER, PJ-WORDSBACK-KEPT, RP-TAKE-AGAIN, RP-TAKE-RELOAD, RP-TAKE-LATE, RP-TAKE-REFUSED, RP-TAKE-TWO-WINDOWS, RP-TAKE-UNSTORED,
+  RP-TAKE-PICTURE, RP-TAKE-TWO-DEVICES, RP-TAKE-SENT, RP-TAKE-SENT-ASLEEP, RP-TAKE-SILENT, RP-TAKE-TYPED, RP-TAKE-TOGETHER, RP-TAKE-NO-ROOM,
   CDS-OTHERTAB-RETURNED, ED-WORDS-REFUSED, EW-RETURNED
 - A Mate that does not keep them: every other message it refuses comes back whole to the composer of
   the browser that sent it, once that composer is empty; several come back together, in their order.

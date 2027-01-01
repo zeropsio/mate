@@ -21,7 +21,7 @@ import {
   type ComposerThreadDraftState,
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
-import { sentIn } from "../../composerWordsBack";
+import { sendEndWords, sentIn } from "../../composerWordsBack";
 import { tellSendOutcome } from "../../hooks/useComposerSendRequests";
 import { releaseAttachmentUploads } from "../../lib/attachmentUploadQueue";
 import {
@@ -49,14 +49,6 @@ export function useChecksSend(threadKey: string | undefined): boolean {
     return thread !== null && checksSend(store.getComposerDraft(thread)?.pendingSends);
   });
 }
-
-/** Why words that came back did not go, where their Mate can tell it. */
-export const sendEndWords = (end: SentMessageEnd): string | undefined =>
-  end === "never-arrived"
-    ? "It never arrived. Send it again."
-    : end === "other-words"
-      ? "This message changed on its way. Send it again."
-      : undefined;
 
 /**
  * Settles a conversation's saved messages, oldest first, by what became of each. One about a Draft

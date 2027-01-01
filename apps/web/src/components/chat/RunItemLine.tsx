@@ -27,7 +27,7 @@ import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { useSendAgain } from "./SendAgain";
 import { mayTakeBack } from "./timelineRows/words.logic";
-import type { ChatMessage } from "../../types";
+import type { SendAgainPress } from "../ChatView.logic";
 import { MateFace } from "../zerops/primitives";
 import type { PersonInto, RecordItem } from "./timelineRows/row";
 import { TimelineRowCtx } from "./timelineContext";
@@ -69,7 +69,7 @@ function ReadYourMessage({
   readonly into?: SentInto;
   readonly moved?: boolean;
   /** The message sent into the run: its author may send one its agent did not get again. */
-  readonly message?: ChatMessage;
+  readonly message?: Parameters<SendAgainPress>[0];
 }) {
   const { asker, speaker, timestampFormat } = use(TimelineRowCtx);
   const author = useRecordedPerson(message?.by ?? null);
@@ -116,7 +116,7 @@ function SentIntoRun({
   fromCall,
   message,
 }: {
-  readonly message: ChatMessage;
+  readonly message: Parameters<SendAgainPress>[0];
   readonly text: string;
   readonly files: Parameters<typeof AnswerFiles>[0]["attachments"];
   readonly into: SentInto;

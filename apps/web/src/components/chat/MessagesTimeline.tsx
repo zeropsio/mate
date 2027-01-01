@@ -144,8 +144,7 @@ import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
 import type { MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
-import type { ChatMessage } from "../../types";
-import type { SendAgainFrom } from "../ChatView.logic";
+import type { SendAgainFrom, SendAgainPress } from "../ChatView.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import type { BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { useBoardPutsHere } from "~/zerops/useComposerTask";
@@ -343,7 +342,7 @@ interface MessagesTimelineProps {
     | ((messageId: string, runId: string, itemId: string, again: boolean) => void)
     | null;
   /** `TimelineRowSharedState.onSendAgain`. */
-  onSendAgain?: ((message: ChatMessage) => void) | null;
+  onSendAgain?: SendAgainPress | null;
   /** `TimelineRowSharedState.sendAgainFrom`. */
   sendAgainFrom?: SendAgainFrom | null;
   /** `TimelineRowSharedState.onRestore`. */

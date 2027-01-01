@@ -1,11 +1,11 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
 import {
-  type AskMate,
+  type AskForWords,
   PRESS_ANSWER_MS,
   type PressedAs,
   takeBackPresses,
@@ -43,10 +43,10 @@ beforeEach(() => {
       },
     }),
   });
+  timers = [];
   openAccountLifetime("take-back");
 });
 afterEach(async () => {
-  vi.useRealTimers();
   await closeAccountLifetime();
   if (windowBefore) Object.defineProperty(globalThis, "window", windowBefore);
   else Reflect.deleteProperty(globalThis, "window");
@@ -56,7 +56,26 @@ const reload = async () => {
   await closeAccountLifetime();
   openAccountLifetime("take-back");
 };
-const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** Everything already answered has been heard. */
+const turn = async () => {
+  for (let step = 0; step < 50; step += 1) await Promise.resolve();
+};
+
+/** The page's timers, run by hand. */
+let now = 0;
+let timers: ReadonlyArray<{ readonly at: number; readonly run: () => void }> = [];
+const later = (run: () => void, ms: number) => {
+  const timer = { at: now + ms, run };
+  timers = [...timers, timer];
+  return () => void (timers = timers.filter((other) => other !== timer));
+};
+const pass = async (ms: number) => {
+  now += ms;
+  const due = timers.filter(({ at }) => at <= now);
+  timers = timers.filter(({ at }) => at > now);
+  for (const { run } of due) run();
+  await turn();
+};
 
 /** The browser's locks: a name is one page's at a time. */
 const held = new Map<string, Promise<unknown>>();
@@ -93,7 +112,7 @@ const look = message("m1", "Look\n[Picture 1]", "t-a");
 const openPage = (device = "here") => {
   const key = `mate:${device}`;
   const target = scopeThreadRef(environmentId, ThreadId.make(device));
-  const takes = takeBackPresses(() => locks);
+  const takes = takeBackPresses(() => locks, later);
   const box = () => useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
   return {
     target,
@@ -101,7 +120,7 @@ const openPage = (device = "here") => {
     type: (words: string) => useComposerDraftStore.getState().setPrompt(target, words),
     silent: () => takes.silent(key),
     saved: takes.saved,
-    press: (back: ReadonlyArray<EngineWordsBack>, ask: AskMate, as?: PressedAs) =>
+    press: (back: ReadonlyArray<EngineWordsBack>, ask: AskForWords, as?: PressedAs) =>
       takes.press(
         key,
         back.map(({ messageId, runId, itemId }) => ({
@@ -113,7 +132,7 @@ const openPage = (device = "here") => {
         as,
       ),
     /** The conversation is read: what it asks, and what then comes to the box. */
-    read: async (back: ReadonlyArray<EngineWordsBack>, ask: AskMate | null) => {
+    read: async (back: ReadonlyArray<EngineWordsBack>, ask: AskForWords | null) => {
       const bring = () =>
         takes.bring({
           key,
@@ -153,14 +172,13 @@ const mate = () => {
   };
 };
 const landPicture = async () => {
-  const [read, ...others] = useWordsBackReadStore.getState().reads;
-  if (read === undefined) throw new Error("the picture is not read");
-  expect(others).toEqual([]);
-  await landWordsBack(read, new File(["png"], "t-a.png", { type: "image/png" }), null);
+  const { reads } = useWordsBackReadStore.getState();
+  expect(reads).toHaveLength(1);
+  await landWordsBack(reads[0]!, new File(["png"], "t-a.png", { type: "image/png" }), null);
 };
 
 // witness: apps/web/src/composerTakeBack.ts | if (!remember(key, press) && asks) → if (false)
-it("TB-RELOAD: A page reloaded before the Mate's answer asks under the same id what became of the message and brings its words once; breaks: the Mate gave the words away and they vanish with the page", async () => {
+it("RP-TAKE-RELOAD: A page reloaded before the Mate's answer asks under the same id what became of the message and brings its words once; breaks: the Mate gave the words away and they vanish with the page", async () => {
   const { asked, mute, answers } = mate();
   const before = openPage();
   void before.press([footer], mute);
@@ -180,7 +198,7 @@ it("TB-RELOAD: A page reloaded before the Mate's answer asks under the same id w
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (!current()) return "unanswered"; → void current;
-it("TB-LATE: An answer that arrives after the page closed settles nothing, and the next page brings the words once; breaks: the closed page settles the take, and nobody has the words", async () => {
+it("RP-TAKE-LATE: An answer that arrives after the page closed settles nothing, and the next page brings the words once; breaks: the closed page settles the take, and nobody has the words", async () => {
   const { answers } = mate();
   let arrive = () => {};
   const late = openPage().press([footer], async (press) => {
@@ -198,7 +216,7 @@ it("TB-LATE: An answer that arrives after the page closed settles nothing, and t
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (said === "refused") forget(key, take); → if (said === "refused") take.state = "taken";
-it("TB-REFUSED: A take the Mate refuses brings nothing and is forgotten, also when a reload hears the refusal; breaks: another device's words come into this box too", async () => {
+it("RP-TAKE-REFUSED: A take the Mate refuses brings nothing and is forgotten, also when a reload hears the refusal; breaks: another device's words come into this box too", async () => {
   const { asked, answers, mute } = mate();
   await openPage("phone").press([footer], answers);
   const page = openPage();
@@ -216,7 +234,7 @@ it("TB-REFUSED: A take the Mate refuses brings nothing and is forgotten, also wh
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (now.page !== press.page) return takeOver(key, target, now); →
-it("TB-TWO-WINDOWS: Of two windows that find the take of a closed page only one asks and brings the words, and a window open beside the one that pressed never does; breaks: the same words stand in the box twice", async () => {
+it("RP-TAKE-TWO-WINDOWS: Of two windows that find the take of a closed page only one asks and brings the words, and a window open beside the one that pressed never does; breaks: the same words stand in the box twice", async () => {
   const { asked, answers, mute } = mate();
   void openPage().press([footer], mute);
   const beside = openPage();
@@ -231,7 +249,7 @@ it("TB-TWO-WINDOWS: Of two windows that find the take of a closed page only one 
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (landed) for (const { key, take } of ready) forget(key, take); → for (const { key, take } of ready) forget(key, take);
-it("TB-UNSTORED: Words in the box that the browser's storage has no room for come again after a reload, once; breaks: the storage is full, the page reloads, and the message is nowhere", async () => {
+it("RP-TAKE-UNSTORED: Words in the box that the browser's storage has no room for come again after a reload, once; breaks: the storage is full, the page reloads, and the message is nowhere", async () => {
   const { answers } = mate();
   const page = openPage();
   full = "drafts";
@@ -247,7 +265,7 @@ it("TB-UNSTORED: Words in the box that the browser's storage has no room for com
 });
 
 // witness: apps/web/src/composerTakeBack.ts | const ready = inBoxes().filter(({ target }) => storable(target)); → const ready = inBoxes();
-it("TB-PICTURE: A picture that came back is read again into its place after a reload, whether it was still read or had landed and the browser did not have it yet; breaks: the words stand in the box without their picture, and the Mate gave it away", async () => {
+it("RP-TAKE-PICTURE: A picture that came back is read again into its place after a reload, whether it was still read or had landed and the browser did not have it yet; breaks: the words stand in the box without their picture, and the Mate gave it away", async () => {
   const { asked, answers } = mate();
   const page = openPage();
   await page.press([look], answers);
@@ -291,7 +309,7 @@ it("TB-PICTURE: A picture that came back is read again into its place after a re
 });
 
 // witness: apps/web/src/composerTakeBack.ts | let labels = labelsIn(target); → let labels = NO_LABELS;
-it("TB-TWO-DEVICES: Two devices press for the same words while one box holds other words and a picture still loading: one has them, and the other's box stays as it was; breaks: both keep them, or the box loses what it held", async () => {
+it("RP-TAKE-TWO-DEVICES: Two devices press for the same words while one box holds other words and a picture still loading: one has them, and the other's box stays as it was; breaks: both keep them, or the box loses what it held", async () => {
   const { answers } = mate();
   const [desk, phone] = [openPage("desk"), openPage("phone")];
   const other = message("m0", "Mine\n[Picture 1]", "t-b");
@@ -316,7 +334,7 @@ it("TB-TWO-DEVICES: Two devices press for the same words while one box holds oth
 });
 
 // witness: apps/web/src/composerTakeBack.ts | take.press = { ...take.press, labels }; →
-it("TB-PARTIAL: After one of three returned messages was sent again and the page reloaded, each picture still missing is read for its own message; breaks: the second message shows the third one's picture", async () => {
+it("RP-TAKE-PARTIAL: After one of three returned messages was sent again and the page reloaded, each picture still missing is read for its own message; breaks: the second message shows the third one's picture", async () => {
   const { answers } = mate();
   const page = openPage();
   const three = ["first", "second", "third"].map((id) => message(id, `${id}\n[Picture 1]`, id));
@@ -335,8 +353,8 @@ it("TB-PARTIAL: After one of three returned messages was sent again and the page
   expect(draft?.images.map(({ name }) => name)).toEqual(["second.png", "third.png"]);
 });
 
-// witness: apps/web/src/composerTakeBack.ts | if (!standsIn(target, take.press.messageId)) forget(key, take); →
-it("TB-SENT: Words sent or thrown away from a box a full storage never kept do not come back after a reload; breaks: the message is sent twice", async () => {
+// witness: apps/web/src/composerTakeBack.ts | if (!standsIn(target, take.press.messageId)) forget(key, take); → void [key, target];
+it("RP-TAKE-SENT: Words sent or thrown away from a box a full storage never kept do not come back after a reload; breaks: the message is sent twice", async () => {
   const { asked, answers } = mate();
   const page = openPage();
   full = "drafts";
@@ -351,7 +369,7 @@ it("TB-SENT: Words sent or thrown away from a box a full storage never kept do n
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (inBox) watch(); → if (inBox) return;
-it("TB-SENT-ASLEEP: Words in the box since before a reload and sent while the Mate sleeps do not come again once it wakes; breaks: the message is sent twice", async () => {
+it("RP-TAKE-SENT-ASLEEP: Words in the box since before a reload and sent while the Mate sleeps do not come again once it wakes; breaks: the message is sent twice", async () => {
   const { asked, answers } = mate();
   const page = openPage();
   await page.press([look], answers);
@@ -371,28 +389,26 @@ it("TB-SENT-ASLEEP: Words in the box since before a reload and sent while the Ma
 });
 
 // witness: apps/web/src/composerTakeBack.ts | }, PRESS_ANSWER_MS); → }, 1e9);
-it("TB-SILENT: A Mate that does not answer leaves the box empty and the page says so after a while; its late yes brings the words, and they are not sent unasked; breaks: the button works for ever, or a message goes long after its press", async () => {
-  vi.useFakeTimers();
+it("RP-TAKE-SILENT: A Mate that does not answer leaves the box empty and the page says so after a while; its late yes brings the words, and they are not sent unasked; breaks: the button works for ever, or a message goes long after its press", async () => {
   const page = openPage();
   let answer: (said: WordsTaken) => void = () => {};
   const end = page.press([footer], () => new Promise((resolve) => (answer = resolve)), {
     again: true,
   });
-  await vi.advanceTimersByTimeAsync(PRESS_ANSWER_MS - 1);
+  await pass(PRESS_ANSWER_MS - 1);
   expect(page.silent()).toBe(false);
-  await vi.advanceTimersByTimeAsync(1);
+  await pass(1);
   expect(page.silent()).toBe(true);
   expect(await end).toBe("unanswered");
   expect(page.box()).toBe("");
   answer("taken");
-  vi.useRealTimers();
   await turn();
   expect(page.silent()).toBe(false);
   expect(await page.read([footer], null)).toEqual({ prompt: "Fix the footer", again: false });
 });
 
 // witness: apps/web/src/composerTakeBack.ts | const again = !input.boxHolds && ready.every → const again = ready.every
-it("TB-TYPED: Words typed while the Mate answers stay, the returned ones join them once, and nothing is sent; breaks: what the person typed is lost or goes with the old message", async () => {
+it("RP-TAKE-TYPED: Words typed while the Mate answers stay, the returned ones join them once, and nothing is sent; breaks: what the person typed is lost or goes with the old message", async () => {
   const { answers } = mate();
   const page = openPage();
   const end = page.press([footer], answers, { again: true });
@@ -407,7 +423,7 @@ it("TB-TYPED: Words typed while the Mate answers stay, the returned ones join th
 });
 
 // witness: apps/web/src/composerTakeBack.ts | all.some((other) => other.batch === take.batch && other.state === "asking") → false
-it("TB-TOGETHER: Words sent again go from an empty box once the Mate gave them, and messages pressed together land together; breaks: the first goes alone and the second follows it into the box", async () => {
+it("RP-TAKE-TOGETHER: Words sent again go from an empty box once the Mate gave them, and messages pressed together land together; breaks: the first goes alone and the second follows it into the box", async () => {
   const { answers } = mate();
   const page = openPage();
   let later = () => {};
@@ -430,7 +446,7 @@ it("TB-TOGETHER: Words sent again go from an empty box once the Mate gave them, 
 });
 
 // witness: apps/web/src/composerTakeBack.ts | if (answer === undefined) void ask(key, take, askMate); → if (answer === undefined) continue;
-it("E4.4: A take with no answer stays remembered and is asked again under its own id, by the page or by the next press; breaks: a dropped connection loses the words, or a second press reads as another device's", async () => {
+it("RP-TAKE-AGAIN: A take with no answer stays remembered and is asked again under its own id, by the page or by the next press; breaks: a dropped connection loses the words, or a second press reads as another device's", async () => {
   const { asked, answers } = mate();
   const page = openPage();
   const dropped = async (press: TakeBackPress): Promise<WordsTaken> => {
@@ -448,7 +464,7 @@ it("E4.4: A take with no answer stays remembered and is asked again under its ow
 });
 
 // witness: apps/web/src/composerTakeBack.ts | return Promise.resolve("unstored"); → void 0;
-it("TB-NO-ROOM: With no room to remember the press the Mate is not asked and the words stay with it; breaks: it gives them away and a reload loses them", async () => {
+it("RP-TAKE-NO-ROOM: With no room to remember the press the Mate is not asked and the words stay with it; breaks: it gives them away and a reload loses them", async () => {
   const { asked, answers } = mate();
   const page = openPage();
   full = "anything";

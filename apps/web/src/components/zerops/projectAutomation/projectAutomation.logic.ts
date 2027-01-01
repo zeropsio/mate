@@ -3,16 +3,13 @@
  * on — and the sources its tasks come from, one row each, from what is read of them.
  */
 import { sourceReading, type SourceStanding } from "../../settings/automatedMatesSettings.logic";
-import type { SettingValue, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
-  HqChannelView,
-  HqWebhookView,
-  HqIntakeView,
-  HqScheduleRule,
-  HqScheduleView,
-  HqSlackChannels,
-} from "@t3tools/shared/hqIntake";
+  AppIntakeRead,
+  SettingValue,
+  TaskSourceSettingValue,
+} from "@t3tools/client-runtime/data";
+import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
+import type { HqChannelView, HqScheduleRule, HqSlackChannels } from "@t3tools/shared/hqIntake";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
@@ -124,11 +121,11 @@ export function webhookDisplay({
 
 export interface SourceReads {
   /** HQ's navigation's intake: `undefined` while not read, `null` where none. */
-  readonly intake: HqNavigationIntake | HqIntakeView | null | undefined;
+  readonly intake: HqNavigationIntake | AppIntakeRead["answer"] | undefined;
   readonly slack: SettingValue<{ readonly channel: HqChannelView | null }>;
   readonly discord: SettingValue<{ readonly channel: HqChannelView | null }>;
-  readonly webhooks: SettingValue<ReadonlyArray<HqWebhookView>>;
-  readonly schedules: SettingValue<ReadonlyArray<HqScheduleView>>;
+  readonly webhooks: TaskSourceSettingValue<"hqAppWebhooks">["setting"];
+  readonly schedules: TaskSourceSettingValue<"hqAppSchedules">["setting"];
   readonly refusal?: ReturnType<typeof slackRefusal>;
   /** Whether the organization has Slack / Discord connected; `undefined` while not known. */
   readonly slackConnected: boolean | undefined;

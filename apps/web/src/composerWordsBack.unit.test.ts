@@ -60,7 +60,7 @@ afterEach(() => {
   Reflect.set(globalThis, "createImageBitmap", realBitmap);
 });
 
-// witness: apps/web/src/composerWordsBack.ts |   lines[at] = placeholder; →   lines.splice(at, 1);
+// witness: apps/web/src/lib/composerPictures.ts |   lines[at] = placeholder; →   lines.splice(at, 1);
 it("RP-WORDS-ATTACH: A message a Stop took back comes back into its conversation's draft with each picture and file as its label, and each one read again takes its label's place; one that could not be read keeps its label; breaks: \"Replace [Picture 1] with [Picture 2]\" comes back with both pictures piled at the caret", async () => {
   const message = {
     text: "Replace\n[Picture 1]\nwith\n[Picture 2]\nsee\n[File 1]",
@@ -209,7 +209,7 @@ it("RP-WORDS-REQUEST: A send asked for while a taken-back picture is read waits 
   useComposerDraftStore.getState().takeSendRequest(target);
 });
 
-// witness: apps/web/src/composerWordsBack.ts |     pictures: highest("picture"), →     pictures: 0,
+// witness: apps/web/src/composerWordsBack.ts | pictures: highest(/^\[Picture (\d+)\]$/) → pictures: 0
 it("RP-WORDS-TWICE: A second Stop while the first one's pictures are still read puts its words after the first's, its picture numbered after theirs, and each picture lands in its own place, oldest first; breaks: the second Stop's [Picture 1] takes the first one's picture", async () => {
   const target = conversation();
   putWordsBack({

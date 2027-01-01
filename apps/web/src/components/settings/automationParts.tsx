@@ -217,7 +217,7 @@ export function pressWords(
     : words;
 }
 
-export const working = (action: TaskSourceSettingValue<"hqSlack">["action"]) =>
+export const writeUnderWay = (action: TaskSourceSettingValue<"hqSlack">["action"]) =>
   action.kind === "working";
 
 export function TextField({

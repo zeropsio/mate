@@ -60,7 +60,7 @@ it("CS-RELOAD-TAKEN: A message its Mate took before the reload is done with, and
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | sendEndWords(end), → undefined,
-it("E10.4: Words that never arrived, or changed on their way, come back after a reload saying so: beside a newer draft each on its own, alone into the composer; an older Mate's plain no says nothing; breaks: a message lost on its way stands there as if its person had never pressed Send", () => {
+it("CS-LOST-BACK: Words that never arrived, or changed on their way, come back after a reload saying so: beside a newer draft each on its own, alone into the composer; an older Mate's plain no says nothing; breaks: a message lost on its way stands there as if its person had never pressed Send", () => {
   const ends = ["never-arrived", "other-words", "refused"] as const;
   const page = reloaded("e10-beside", "Newer words", ["One", "Two", "Three"]);
   const said = settleRecoveredSends(
@@ -87,7 +87,7 @@ it("E10.4: Words that never arrived, or changed on their way, come back after a 
 });
 
 // witness: apps/web/src/composerDraftStore.ts | const { messageKey: _, ...words } = send; → const words = send;
-it("E10.4-KEYS: A saved message keeps the words it last left with under its id, and none under another id; breaks: a Mate is asked about words that never went under that id, and says they changed", () => {
+it("CS-LOST-KEYS: A saved message keeps the words it last left with under its id, and none under another id; breaks: a Mate is asked about words that never went under that id, and says they changed", () => {
   const page = reloaded("e10-keys", "", ["first"]);
   const drafts = useComposerDraftStore.getState();
   const keys = () =>

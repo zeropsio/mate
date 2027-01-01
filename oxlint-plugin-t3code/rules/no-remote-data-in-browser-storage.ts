@@ -63,6 +63,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The person turned notifications on in this browser, and the id this browser is kept under.
   "apps/web/src/zerops/bellDevice.ts",
   "apps/web/src/composerDraftStore.ts",
+  // Which messages the person pressed here to take back, by id: never their words.
+  "apps/web/src/composerTakeBack.ts",
   "apps/web/src/promptStashStore.ts",
   // Unsent notes on a change's pages on the canvas (its sent ones and their elements stay in memory).
   "apps/web/src/components/zerops/designs/review/reviewNotes.ts",

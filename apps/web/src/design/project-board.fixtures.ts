@@ -18,10 +18,7 @@ import type { ComponentProps } from "react";
 
 import type { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
-import {
-  sourceRows,
-  type SourceRow,
-} from "~/components/zerops/projectAutomation/projectAutomation.logic";
+import type { SourceRow } from "~/components/zerops/projectAutomation/projectAutomation.logic";
 import type { BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-board.states";
@@ -481,15 +478,17 @@ const readerBoard = {
     onReadAgain: ignore,
     onOpen: ignore,
   },
-  sources: sourceRows({
-    intake,
-    slack: { state: "withheld" },
-    discord: { state: "withheld" },
-    schedules: { state: "withheld" },
-    webhooks: { state: "withheld" },
-    slackConnected: undefined,
-    discordConnected: undefined,
-  }).rows,
+  sources: [
+    {
+      kind: "github",
+      key: "github",
+      title: "GitHub issues labelled",
+      label: intake.label,
+      detail: intake.repo,
+      meta: `${String(intake.waiting)} waiting`,
+      reading: { ...neverHeard, policy: null, nextAt: null },
+    },
+  ],
 } satisfies ReaderBoardProps;
 
 export const projectBoardFixtures = {

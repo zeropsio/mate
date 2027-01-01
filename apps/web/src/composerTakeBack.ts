@@ -57,7 +57,7 @@ export type TakenMessage = Pick<TakeBackPress, "messageId"> &
 export type WordsTaken = "taken" | "refused" | "unanswered";
 /** What a press came to. `unstored`: the browser has no room to remember it, so nobody was asked. */
 export type PressEnd = WordsTaken | "unstored";
-export type AskMate = (
+export type AskForWords = (
   press: TakeBackPress & { readonly runId: string; readonly itemId: string },
 ) => Promise<WordsTaken>;
 
@@ -115,24 +115,32 @@ function storable(target: ComposerThreadTarget): boolean {
   );
 }
 
+const pageTimer = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
 /** The takes of one window; the browser's windows share what is remembered. */
-export function takeBackPresses(locks: () => Pick<LockManager, "request"> | undefined = webLocks) {
+export function takeBackPresses(
+  locks: () => Pick<LockManager, "request"> | undefined = webLocks,
+  later: (run: () => void, ms: number) => () => void = pageTimer,
+) {
   const stored = storedValue(
     "mate:taking-back:v1",
     ForwardCompatibleRecord(Schema.Array(Press)),
     {},
   );
   const takes = new Map<string, Take[]>();
-  const askers = new Map<string, AskMate | null>();
+  const askers = new Map<string, AskForWords | null>();
   let saving = false;
   /** Another page's takes this one waits to take over. */
   const following = new Set<string>();
   let batches = 0;
   let page: { readonly id: string; readonly leave: () => void } | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: (() => void) | undefined;
   let unwatch: (() => void) | undefined;
   const stopWatching = () => {
-    clearTimeout(timer);
+    timer?.();
     timer = undefined;
     unwatch?.();
     unwatch = undefined;
@@ -182,7 +190,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
   };
 
   /** Asks the Mate, or hears the ask under way; `unanswered` after `PRESS_ANSWER_MS`. */
-  const ask = (key: string, take: Take, askMate: AskMate): Promise<WordsTaken> => {
+  const ask = (key: string, take: Take, askMate: AskForWords): Promise<WordsTaken> => {
     const { runId, itemId } = take.press;
     if (runId === undefined || itemId === undefined) return Promise.resolve("taken");
     const current = captureAccountLifetime();
@@ -202,7 +210,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
     take.state = "asking";
     moved();
     return new Promise((resolve) => {
-      const giveUp = setTimeout(() => {
+      const answered = later(() => {
         if (!current() || take.answer !== answer) return;
         take.state = "silent";
         take.again = false;
@@ -210,7 +218,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
         resolve("unanswered");
       }, PRESS_ANSWER_MS);
       void answer.then((said) => {
-        clearTimeout(giveUp);
+        answered();
         resolve(said);
       });
     });
@@ -288,7 +296,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
     if (inBoxes().length === 0) stopWatching();
   };
   const saveSoon = () => {
-    timer ??= setTimeout(() => {
+    timer ??= later(() => {
       timer = undefined;
       saved();
     }, SETTLE_AFTER_MS);
@@ -320,7 +328,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
     press: async (
       key: string,
       messages: ReadonlyArray<TakenMessage>,
-      askMate: AskMate,
+      askMate: AskForWords,
       { again = false, ...as }: PressedAs = {},
     ): Promise<PressEnd> => {
       batches += 1;
@@ -349,7 +357,7 @@ export function takeBackPresses(locks: () => Pick<LockManager, "request"> | unde
      * The conversation is open, and its Mate there to ask (`askMate`, null while it is not): asks
      * what became of the takes no answer came to, its own and those of pages that are gone.
      */
-    follow: (key: string, target: ComposerThreadTarget, askMate: AskMate | null): void => {
+    follow: (key: string, target: ComposerThreadTarget, askMate: AskForWords | null): void => {
       askers.set(key, askMate);
       askAgain(key);
       const own = new Set(takesIn(key).map(({ press }) => press.commandId));
