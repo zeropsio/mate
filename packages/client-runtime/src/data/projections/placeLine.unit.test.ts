@@ -517,6 +517,19 @@ it("PJ-STAGE-DOWN-KEY: A Stage that is down says so, also when its deploy key is
   ).toBe("down");
 });
 
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | state: "stopped", lacks: stop.lacks, → state: "stopped",
+it("PJ-STAGE-STOPPED-LACKS: A stopped Stage that misses a value says both; breaks: the value is asked for only after somebody starts it", () => {
+  const lacks = {
+    missing: [
+      { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+    ],
+    restarting: false,
+  };
+  const chip = stageOf([running], { lacks, status: serviceStatusOf("STOPPED") });
+  expect(chip).toMatchObject({ state: "stopped", lacks });
+  expect(placeWords(chip!).second).toBe("SMTP_KEY, read by web");
+});
+
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | return { label, state, lacks: stop.lacks }; → return { label, state };
 it("PJ-STAGE-KEY-LACKS: A Stage without its deploy key that also misses a value says both, the key as its word and the value beside it; breaks: the value is asked for only after the key is renewed", () => {
   const lacks = {

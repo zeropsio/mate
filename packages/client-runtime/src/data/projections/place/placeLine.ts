@@ -677,7 +677,8 @@ export function applicationPlaceFacts(input: {
               : undefined,
         };
       }
-      if (serving.kind === "stopped") return { ...base, state: "stopped", ...wait };
+      if (serving.kind === "stopped")
+        return { ...base, state: "stopped", lacks: stop.lacks, ...wait };
       const gap = env && stopKeyGap({ ...env, project: stop.name });
       // A value alone would bring it up; beside a key that holds deploys too, it is down.
       if (serving.kind === "down" && (stop.lacks === undefined || gap !== undefined))

@@ -277,7 +277,61 @@ it("ZV-KEY-BESIDE: A place that is down or stopped also says that its deploy key
   expect(says("down")).toEqual([undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | { ...failureBeside(input.notCreated, input.failed), ...keyBeside(input.keyGap) } → keyBeside(input.keyGap)
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | SAYS_BESIDE.has(chip.state) && chip.lacks !== undefined ? undefined : second → second
+it("ZV-LACKS-ONCE: A stopped place's own sentence leaves the values it misses to their row; breaks: the page names a missing value twice, once as what stopped the place", () => {
+  const detail = (lacks?: object) =>
+    stopVerdict({
+      place: {
+        chip: { state: "stopped", lacks },
+        state: { word: "Stopped", moving: false, tone: "muted" },
+        second: "SMTP_KEY, read by web",
+      },
+      tier: "stage",
+      view: { version: { label: "v0.1.3" } },
+      failed: [],
+    } as unknown as Parameters<typeof stopVerdict>[0]).detail;
+  expect(detail({ missing: [{ key: "SMTP_KEY" }], restarting: false })).toBeUndefined();
+  expect(detail()).toBe("SMTP_KEY, read by web");
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | !(deployMay(job)?.includes("renew-key") ?? false) → true
+it("ZV-KEY-ONCE: A place that is down or stopped names a refused deploy key once, and beside it only a deploy that failed of itself; breaks: the page says the key twice, as a deploy that failed and as the key", () => {
+  const failure = (service: string, act: string) => ({
+    service,
+    label: "v0.1.4",
+    message: act,
+    job: {
+      says: { word: "refused", label: "Not deployed", line: act },
+      turn: "administrator",
+      may: [{ act }],
+    },
+  });
+  const says = (failed: ReadonlyArray<object>, keyGap?: object) => {
+    const { deploy, key } = stopVerdict({
+      place: {
+        chip: { state: "stopped" },
+        state: { word: "Stopped", moving: false, tone: "muted" },
+        second: undefined,
+      },
+      tier: "stage",
+      view: { version: { label: "v0.1.3" } },
+      failed,
+      keyGap,
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    return [deploy, key];
+  };
+  const gap = { kind: "invalid", project: "shop-stage", mayRenew: true };
+  const key = "Its deploy key was refused: nothing new can be deployed here.";
+  const onKey = failure("app", "renew-key");
+  expect(says([onKey], gap)).toEqual([undefined, key]);
+  expect(says([onKey, failure("api", "run-again")], gap)).toEqual([
+    "The deploy of v0.1.4 failed on api.",
+    key,
+  ]);
+  expect(says([onKey])).toEqual(["The deploy of v0.1.4 failed on app.", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...failureBeside(input.notCreated, input.failed, input.keyGap), → ...{},
 it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that failed there and why, or the release that created nothing; breaks: a place down beside a failed deploy tells only that it does not answer", () => {
   const failure = (service: string) => ({
     service,

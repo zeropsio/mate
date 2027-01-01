@@ -17,7 +17,7 @@ import {
   type EnvironmentServiceState,
   type GroupRowTone,
 } from "../groupRows.ts";
-import { deployStand } from "../hq/deployEnd.ts";
+import { deployMay, deployStand } from "../hq/deployEnd.ts";
 import { type HqJob, jobMayRunAgain } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
@@ -185,7 +185,8 @@ function failedDeploysSaid(failed: ReadonlyArray<StopFailure>) {
 /** What failed there beside a worse sentence: a release that created nothing, else its deploys. */
 function failureBeside(
   notCreated: ReleaseNotCreated | undefined,
-  failed: ReadonlyArray<StopFailure>,
+  recorded: ReadonlyArray<StopFailure>,
+  keyGap: StopKeyGap | undefined,
 ): Partial<Pick<StopVerdict, "deploy" | "why" | "reviewNext">> {
   if (notCreated !== undefined)
     return notCreated.state === "not-known"
@@ -195,6 +196,13 @@ function failureBeside(
           why: notCreated.reason,
           reviewNext: true,
         };
+  // A deploy only the key refused is the key's own sentence (`keyBeside`).
+  const failed = recorded.filter(
+    ({ job }) =>
+      keyGap === undefined ||
+      job === undefined ||
+      !(deployMay(job)?.includes("renew-key") ?? false),
+  );
   const said = failedDeploysSaid(failed);
   // What still runs there is not said of a place that serves nothing.
   return said === undefined
@@ -300,10 +308,14 @@ export function stopVerdict(input: {
     return {
       tone: state.moving ? "busy" : state.tone === "warning" ? "attention" : "off",
       text,
-      detail: second,
+      // The values it misses stand in the place's own row for them.
+      detail: SAYS_BESIDE.has(chip.state) && chip.lacks !== undefined ? undefined : second,
       verb: null,
       ...(chip.git === undefined && SAYS_BESIDE.has(chip.state)
-        ? { ...failureBeside(input.notCreated, input.failed), ...keyBeside(input.keyGap) }
+        ? {
+            ...failureBeside(input.notCreated, input.failed, input.keyGap),
+            ...keyBeside(input.keyGap),
+          }
         : {}),
     };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
