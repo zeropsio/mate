@@ -224,7 +224,9 @@ export function mirrorAskState(input: {
   if (input.state === "open" && input.pending === "declined")
     return { kind: "working", words: "Not now…", pressed: "notNow" };
   const { copy } = input;
-  if (copy !== null && input.state !== "declined") {
+  // The Mate put the question away: a connection that stopped since is no answer to it.
+  const settled = input.state === "closed" && input.copy?.url === null;
+  if (copy !== null && input.state !== "declined" && !settled) {
     const { outcome, entry, now } = copy;
     const line = () =>
       ("line" in outcome ? outcome.line : null) ??

@@ -98,6 +98,39 @@ it("MN-MIRROR-OPEN: While GitHub refuses main the card explains the wait and kee
   }
 });
 
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | const settled = input.state === "closed" && input.copy?.url === null; → const settled = false;
+it("MN-MIRROR-CLOSED: A question the Mate put away says so beside a connection that stopped since; breaks: the card says Done over a repository GitHub no longer gets", () => {
+  const remote = { url: "https://github.com/acme/shop.git", via: "app", invalidSince: null };
+  const closed = (word: string) =>
+    mirrorAskState({
+      state: "closed",
+      pending: null,
+      refusal: null,
+      copy: mirrorCopy(
+        "shop",
+        [
+          {
+            name: "shop",
+            main: { branch: "main" },
+            remote,
+            mirror: { syncedAt: "2026-12-20T10:00:00Z", divergedSince: null },
+            connection: { stands: { word, label: "GitHub", line: word }, turn: "nobody" },
+          } as unknown as RepoListEntry,
+        ],
+        0,
+      ),
+      refused: null,
+      mateName: "Ezra",
+      by: null,
+      at: null,
+    });
+  expect(closed("suspended")).toEqual({
+    kind: "replaced",
+    words: "Ezra isn't waiting on this any more.",
+  });
+  expect(closed("in_step")).toMatchObject({ kind: "done", words: "On GitHub at acme/shop" });
+});
+
 // witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | (copy.url === null || outcome.kind === "copying" || → (copy.url === null ||
 it("MN-MIRROR-ANSWER: An open ask settles only once HQ says main is on GitHub or paused, and a refused or stopped connection keeps it open with the reason; breaks: the card says On GitHub before a line of code is there", () => {
   const url = "https://github.com/example/shop";

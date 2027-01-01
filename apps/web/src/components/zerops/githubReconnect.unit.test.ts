@@ -19,7 +19,11 @@ import {
   pickerRepository,
 } from "./github/githubConnect.logic";
 import { Dialog } from "../ui/dialog";
-import { GithubConnectPickerView, GithubRepositoryGone } from "./github/GithubConnectPicker";
+import {
+  GithubConnectPickerView,
+  GithubConnectReading,
+  GithubRepositoryGone,
+} from "./github/GithubConnectPicker";
 import { FixButton, StateWords } from "./github/RepositoryUpkeep";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -645,4 +649,12 @@ it("MN-PICKERREFUSED: Another repository picked after a refused connect offers i
     root.unmount();
     host.remove();
   }
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | density === "compact" ? said : <DialogPanel>{said}</DialogPanel> → said
+it("MN-PICKERPANEL: What the connect dialog says while it reads GitHub, or of a repository HQ no longer holds, stands in the dialog's panel, and bare in an ask card; breaks: the words stick to the dialog's edge", () => {
+  const drawn = (part: typeof GithubRepositoryGone, density: "full" | "compact") =>
+    renderToStaticMarkup(createElement(part, { density })).includes('data-slot="dialog-panel"');
+  for (const part of [GithubConnectReading, GithubRepositoryGone])
+    expect([drawn(part, "full"), drawn(part, "compact")]).toEqual([true, false]);
 });

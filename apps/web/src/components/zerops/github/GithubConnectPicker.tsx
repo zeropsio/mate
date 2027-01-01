@@ -204,8 +204,8 @@ export function GithubConnectPicker({
       repo,
       apps,
     );
-  if (found === "reading") return <GithubConnectReading footerEnd={footerEnd} />;
-  if (found === "gone") return <GithubRepositoryGone footerEnd={footerEnd} />;
+  if (found === "reading") return <GithubConnectReading density={density} footerEnd={footerEnd} />;
+  if (found === "gone") return <GithubRepositoryGone density={density} footerEnd={footerEnd} />;
   return (
     <GithubConnectPickerView
       recovery={
@@ -335,13 +335,27 @@ export function GithubConnectPicker({
   );
 }
 
+interface GithubConnectInsteadProps {
+  /** As the picker's: a dialog's panel, or bare in an ask card. */
+  readonly density?: "full" | "compact";
+  readonly footerEnd?: React.ReactNode;
+}
+
+/** What stands in the picker's place, in a dialog within its panel. */
+const inPickersPlace = (density: "full" | "compact", said: React.ReactElement) =>
+  density === "compact" ? said : <DialogPanel>{said}</DialogPanel>;
+
 /**
- * The picker while the organization's GitHub is still read, in an ask card: the card's one footer
+ * The picker while the organization's GitHub is still read: in an ask card, the card's one footer
  * row as it will stand — the main press's place held by what is going on, then what the card adds
  * (`footerEnd`: its *Not now*, pressable all along).
  */
-export function GithubConnectReading({ footerEnd }: { readonly footerEnd?: React.ReactNode }) {
-  return (
+export function GithubConnectReading({
+  density = "compact",
+  footerEnd,
+}: GithubConnectInsteadProps) {
+  return inPickersPlace(
+    density,
     <div
       aria-busy="true"
       className="flex flex-wrap items-center gap-2"
@@ -353,17 +367,23 @@ export function GithubConnectReading({ footerEnd }: { readonly footerEnd?: React
         Reading GitHub…
       </Button>
       {footerEnd}
-    </div>
+    </div>,
   );
 }
 
 /** HQ holds no repository of the name any more; in an ask card, what the card adds still ends it. */
-export function GithubRepositoryGone({ footerEnd }: { readonly footerEnd?: React.ReactNode }) {
-  return (
-    <div className="grid justify-items-start gap-2.5">
+export function GithubRepositoryGone({
+  density = "compact",
+  footerEnd,
+}: GithubConnectInsteadProps) {
+  return inPickersPlace(
+    density,
+    <>
       <Text variant="note">This repository is no longer available.</Text>
-      {footerEnd}
-    </div>
+      {footerEnd === undefined ? null : (
+        <div className="flex flex-wrap items-center gap-2">{footerEnd}</div>
+      )}
+    </>,
   );
 }
 
