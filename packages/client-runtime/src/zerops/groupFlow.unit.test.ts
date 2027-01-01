@@ -248,7 +248,7 @@ it("ZV-KEY-PAGE: A place without a working deploy key says what stopped and that
   expect(says(undefined, true)).toEqual(["Nothing can be deployed here.", "renew-key"]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | chip.git === undefined && (chip.state === "down" || chip.state === "stopped") → chip.git === undefined && chip.state === "never"
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | chip.git === undefined && SAYS_BESIDE.has(chip.state) → false
 it("ZV-KEY-BESIDE: A place that is down or stopped also says that its deploy key was refused or is missing and offers the renewal to who may; breaks: a place down with a refused key is brought back, and the next deploy fails on the key nobody named", () => {
   const says = (state: string, kind?: string, mayRenew = true) => {
     const { key, verb } = stopVerdict({
@@ -322,4 +322,46 @@ it("ZV-FAILED-BESIDE: A place that is down or stopped also names the deploy that
     true,
   ]);
   expect(says("down", [])).toEqual([undefined, undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts |   "changed", →   "ok",
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | chip.state === "lacking" ? failedDeploysSaid(input.failed) : undefined → undefined
+it("ZV-FAILED-KEPT: A deploy that failed is told with why and its Run again whatever word its place has: a version changed by hand, a value it waits for; breaks: a redeploy over a version changed by hand fails and the page offers it again without a word", () => {
+  const says = (state: string) => {
+    const { text, detail, deploy, why, verb } = stopVerdict({
+      place: {
+        chip: { state },
+        state: { word: "The place's word", moving: false, tone: "warning" },
+        second: undefined,
+      },
+      tier: "stage",
+      view: { version: { label: "v0.1.3" } },
+      failed: [
+        {
+          service: "worker",
+          label: "v0.1.4",
+          message: "port 3000 never opened",
+          running: undefined,
+          redeploy: { service: "worker", sha: "a", after: "1" },
+          mayRunAgain: true,
+        },
+      ],
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    return { text, detail, deploy, why, verb: verb?.kind };
+  };
+  const failed = "The deploy of v0.1.4 failed on worker.";
+  expect(says("changed")).toEqual({
+    text: "The place's word",
+    detail: undefined,
+    deploy: failed,
+    why: "port 3000 never opened",
+    verb: undefined,
+  });
+  expect(says("lacking")).toEqual({
+    text: failed,
+    detail: "port 3000 never opened",
+    deploy: undefined,
+    why: undefined,
+    verb: "run-again",
+  });
 });

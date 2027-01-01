@@ -488,3 +488,53 @@ it("ZV-SERVICE-GONE: A service removed from Zerops is in no row, so its old fail
   const never = stageCreation({ id: "2", services: ["api"] });
   expect(names([never, failed], ["api"])).toEqual(["api"]);
 });
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | Date.parse(creation.at) > Date.parse(held.at) → false
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | Date.parse(latest.at) > Date.parse(at); → false;
+it("ZV-SERVICE-GONE-PROD: A Production's service that a later release created or deployed is in no row once it is removed from Zerops, whatever older creations HQ still lists, and one no release created keeps its failure; breaks: an open project reads Not known over a Production that runs, and Live again once its page closes", () => {
+  const creation = (id: string, state: HqNavigationJob["state"], at: string) =>
+    stageCreation({ id, state, at, cause: "release", ref: `v${id}`, services: ["api"] });
+  const deploy = (id: string, state: HqNavigationJob["state"], at: string, ran: boolean) =>
+    stageCreation({
+      id,
+      kind: "deploy",
+      service: "api",
+      services: [],
+      sha: "a",
+      cause: "release",
+      ref: `v${id}`,
+      state,
+      at,
+      appVersionId: ran ? id : null,
+    });
+  const names = (jobs: ReadonlyArray<HqNavigationJob>) =>
+    canonicalEnvironmentRowInputsOf({
+      gone: { production: ["api"] },
+      environments: [
+        {
+          id: HqEnvironmentId.make("production"),
+          target: { kind: "zerops", projectId: ProjectId.make("project") },
+          tier: "production",
+          name: "production",
+          sources: ["release"],
+          order: 1,
+          keyHeld: true,
+          keyInvalid: false,
+          jobs,
+          release: null,
+          birth: null,
+        },
+      ],
+      projectNames: new Map(),
+      services: [],
+      versions: new Map(),
+    })[0]?.services.map(({ hostname }) => hostname);
+  const first = creation("1", "unresolved", "2026-12-23T10:00:00Z");
+  const refused = deploy("2", "refused", "2026-12-23T10:01:00Z", false);
+  const made = creation("3", "live", "2026-12-24T10:00:00Z");
+  const broke = deploy("4", "failed", "2026-12-24T10:01:00Z", true);
+  expect(names([broke])).toEqual([]);
+  expect(names([first, refused, made])).toEqual([]);
+  expect(names([first, broke])).toEqual([]);
+  expect(names([first, refused])).toEqual(["api"]);
+});

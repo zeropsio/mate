@@ -509,7 +509,7 @@ it("PJ-STAGE-PARTEMPTY: A Stage with one service running and one whose version i
   expect(stageOf([running, bare])?.state).not.toBe("empty");
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (stop.lacks === undefined && serving.kind === "down") → if (false)
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (serving.kind === "down" && (stop.lacks === undefined || gap !== undefined)) → if (false)
 it("PJ-STAGE-DOWN-KEY: A Stage that is down says so, also when its deploy key is missing; breaks: the row says No deploy key and nobody learns that the app does not answer", () => {
   expect(stageOf([running], { keyHeld: false })?.state).toBe("missing-key");
   expect(
@@ -528,5 +528,12 @@ it("PJ-STAGE-KEY-LACKS: A Stage without its deploy key that also misses a value 
   const chip = stageOf([running], { keyHeld: false, lacks });
   expect(chip).toMatchObject({ state: "missing-key", lacks });
   expect(placeWords(chip!).second).toBe("SMTP_KEY, read by web");
+  const down = stageOf([running], {
+    keyHeld: false,
+    lacks,
+    status: serviceStatusOf("ACTION_FAILED"),
+  });
+  expect(down).toMatchObject({ state: "down", lacks });
+  expect(placeWords(down!).second).toBe("SMTP_KEY, read by web");
   expect(stageOf([running], { keyHeld: false })?.lacks).toBeUndefined();
 });

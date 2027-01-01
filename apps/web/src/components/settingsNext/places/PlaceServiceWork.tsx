@@ -74,42 +74,27 @@ function serviceWork(
     };
   const code = row.code;
   const drift = code?.drift;
-  if (drift !== undefined) {
-    const again = drift.redeploy;
-    return {
-      line: told?.line ?? drift.line,
-      control:
-        deployAgain === undefined || again === undefined ? null : (
-          <Button
-            disabled={deployAgain.running(again.service)}
-            onClick={() => deployAgain.onDeployAgain(again)}
-            size="sm"
-            variant="secondary"
-          >
-            {deployAgain.running(again.service)
-              ? flowVerbLabel("redeploy", true)
-              : `Deploy ${shortCommit(again.sha)} again`}
-          </Button>
-        ),
-    };
-  }
   const job = code?.job;
-  if (job === undefined) return undefined;
-  const redeploy = job.redeploy;
+  if (drift === undefined && job === undefined) return undefined;
+  const redeploy = drift?.redeploy ?? job?.redeploy;
+  const running = redeploy !== undefined && deployAgain?.running(redeploy.service) === true;
+  const reason = job?.reason === said ? undefined : job?.reason;
   return {
-    log: code?.deployLog,
+    log: job === undefined ? undefined : code?.deployLog,
     line:
       told?.line ??
-      (job.reason === undefined || job.reason === said ? job.line : `${job.line} · ${job.reason}`),
+      [drift?.line, job?.line, reason].filter((part) => part !== undefined).join(" · "),
     control:
       redeploy === undefined || deployAgain === undefined ? null : (
         <Button
-          disabled={deployAgain.running(redeploy.service)}
+          disabled={running}
           onClick={() => deployAgain.onDeployAgain(redeploy)}
           size="sm"
           variant="secondary"
         >
-          {flowVerbLabel("redeploy", deployAgain.running(redeploy.service))}
+          {drift?.redeploy === undefined || running
+            ? flowVerbLabel("redeploy", running)
+            : `Deploy ${shortCommit(drift.redeploy.sha)} again`}
         </Button>
       ),
   };

@@ -662,16 +662,14 @@ function usePlaceWork({
   const actions = (
     <>
       {fixer === undefined ||
-      panel.tone !== "failed" ||
+      (panel.tone !== "failed" && verdict.deploy === undefined) ||
       wayOutPress("ask-to-fix") === undefined ? null : (
         <Button
           onClick={() => {
             askToFix(
               panel.text,
               sentences(
-                [panel.detail, ...(down ? [verdict.deploy, verdict.why] : [])].filter(
-                  (part) => part !== undefined,
-                ),
+                [panel.detail, verdict.deploy, verdict.why].filter((part) => part !== undefined),
               ),
               down,
             );
@@ -728,7 +726,8 @@ function usePlaceWork({
       key="verdict"
       line={sentences([panel.detail, ...notes].filter((part) => part !== undefined))}
       log={
-        panel.tone !== "failed" || failedLog?.deployLog === undefined
+        (panel.tone !== "failed" && verdict.deploy === undefined) ||
+        failedLog?.deployLog === undefined
           ? undefined
           : { projectId, service: failedLog.hostname, target: failedLog.deployLog }
       }
@@ -1144,7 +1143,7 @@ function usePlaceWork({
         deployAgain={deployAgain}
         projectId={projectId}
         rows={table}
-        said={verdict.detail}
+        said={verdict.why ?? verdict.detail}
         slots={slots}
         toldOf={toldOf}
       >

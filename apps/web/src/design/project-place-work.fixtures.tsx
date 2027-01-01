@@ -30,6 +30,7 @@ export type PlaceWorkKey =
   | "stage-running"
   | "stage-failed"
   | "stage-down"
+  | "by-hand-failed"
   | "inside"
   | "many-parts"
   | "no-key"
@@ -350,6 +351,53 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
         tone="failed"
       />,
     ],
+  }),
+  "by-hand-failed": calm({
+    top: [
+      <PlaceVerdictRow
+        key="verdict"
+        line="app runs v2, not what Mate last put there. The deploy of 4a1b2c3 failed on app. npm ci exited with code 1."
+        log={{ projectId: "flow", service: "app", target: { jobId: "2" } as never }}
+        presses={
+          <>
+            <Button size="sm">Ask Lark to fix it</Button>
+            <Button size="sm" variant="ghost">
+              Run again
+            </Button>
+          </>
+        }
+        refusals={[]}
+        text="Changed by hand"
+        tone="attention"
+      />,
+    ],
+    services: (
+      <PlaceServiceWork
+        absentVerb={none}
+        answered={NO_ANSWERS}
+        byRelease={false}
+        deployAgain={{ running: () => false, onDeployAgain: none }}
+        projectId="flow"
+        rows={[
+          {
+            hostname: "app",
+            code: {
+              drift: {
+                line: "app runs v2, not what Mate last put there",
+                redeploy: undefined,
+              },
+              job: {
+                state: "failed",
+                line: "4a1b2c3 failed 5 min ago",
+                reason: "npm ci exited with code 1",
+              },
+            },
+          } as never,
+        ]}
+        said="npm ci exited with code 1"
+        slots={[]}
+      />
+    ),
   }),
   inside: calm({}),
   "many-parts": calm({}),

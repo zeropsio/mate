@@ -14,8 +14,10 @@ import {
   releaseNotCreated,
   serviceRows,
   stopFailedDeploys,
+  rowsRunningAgain,
   stopRunAgain,
   type StopFailedDeploy,
+  type StopServiceRow,
 } from "./flow/stopDetail.ts";
 import type { HqJob } from "./hq/environments.ts";
 import type { FlowReleaseRow } from "./release.ts";
@@ -192,13 +194,13 @@ it("ZV-WAY-OUT-FACTS: A failed deploy's way out is decided over the same facts o
     expect([name, wayOutInputOf(facts)]).toEqual([name, expect.objectContaining(want)]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | keyGap !== undefined && facts.tag === undefined ? undefined → false ? undefined
-it("ZV-KEY-PRESS: On a place's page its key is the trouble, so its renewal is offered whatever an older failed deploy there offers; a release's step keeps its own job's presses; breaks: a refused key over an older failed build leaves the page without its one press", () => {
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts | input.keyGap.mayRenew ? [ → input.keyGap.mayRenew && (may?.includes("renew-key") ?? true) ? [
+it("ZV-KEY-PRESS: Where a place's key holds its deploys, its renewal is offered whatever an older failed deploy there offers, on its page and in a release's step; breaks: a refused key over an older failed build leaves the page without its one press", () => {
   const job = { id: "42", may: [{ act: "run-again" }] } as unknown as WayOutFacts["job"];
   const facts = { ...FACTS, job, key: { keyHeld: true, keyInvalid: true } };
   const presses = (tag: string | undefined) =>
     failedDeployWayOut(wayOutInputOf({ ...facts, tag })).presses.map(({ act }) => act);
-  expect([presses(undefined), presses("v1.4.0")]).toEqual([["renew-key"], []]);
+  expect([presses(undefined), presses("v1.4.0")]).toEqual([["renew-key"], ["renew-key"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | redeploys.length === 0) return undefined; → failed.length !== 1) return undefined;
@@ -599,10 +601,8 @@ it("ZV-WAY-RIGHTS: A remedy requires the reader's rights, an idle place and the 
     { act: "review-next", look: "quiet" },
   ]);
   const key = { ...FACTS.key, keyInvalid: true };
-  expect(ways(job, { key }).presses).toEqual([]);
-  const renew = { ...job, may: [{ act: "renew-key" }] };
-  expect(ways(renew, { key, mayRenewKey: false }).presses).toEqual([]);
-  expect(ways(renew, { key }).presses).toEqual([{ act: "renew-key", look: "primary" }]);
+  expect(ways(job, { key, mayRenewKey: false }).presses).toEqual([]);
+  expect(ways(job, { key }).presses).toEqual([{ act: "renew-key", look: "primary" }]);
 });
 
 // witness: packages/client-runtime/src/zerops/flow/wayOut.ts | after === facts.job?.id → after !== undefined
@@ -650,4 +650,15 @@ it("ZV-WAY-OUT-DOWN: A place that is down asks the person's own Mate first and k
   expect(out({}, false)).toEqual(["run-again primary"]);
   const up = failedDeployWayOut(CODE);
   expect(placeWayOut(up, { down: false, fixer: true })).toBe(up);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | row.drift.redeploy.after === first?.redeploy?.after → false
+it("ZV-AGAIN-ONCE: One failed deploy over a version changed by hand is asked again from the verdict alone, and a service changed by hand with no failed deploy keeps its own press; breaks: the page shows two presses that ask for the same deploy", () => {
+  const redeploy = { service: "web", sha: "6190a98", after: "42" };
+  const row = { hostname: "web", drift: { line: "web runs v2", redeploy } } as StopServiceRow;
+  const failed = { service: "web", redeploy } as StopFailedDeploy;
+  const offers = (rows: ReadonlyArray<StopFailedDeploy>) =>
+    rowsRunningAgain([row], rows).map(({ drift }) => drift);
+  expect(offers([failed])).toEqual([{ line: "web runs v2", redeploy: undefined }]);
+  expect(offers([])).toEqual([row.drift]);
 });

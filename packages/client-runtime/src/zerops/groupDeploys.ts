@@ -163,6 +163,25 @@ function stageNotCreatedOf(
   return notCreated;
 }
 
+/** What no release created: its newest creation failed, and no later deploy of it reached Zerops. */
+function neverCreatedOf(
+  creations: ReadonlyArray<ReleaseCreation>,
+  deploys: ReturnType<typeof standingJobs>,
+): ReadonlyArray<string> {
+  const newest = new Map<string, ReleaseCreation>();
+  for (const creation of creations)
+    for (const service of creation.services ?? []) {
+      const held = newest.get(service);
+      if (held === undefined || Date.parse(creation.at) > Date.parse(held.at))
+        newest.set(service, creation);
+    }
+  return [...newest].flatMap(([service, { state, at }]) => {
+    const latest = deploys.get(service)?.deploy?.latest;
+    const deployedSince = latest?.appVersionId != null && Date.parse(latest.at) > Date.parse(at);
+    return (state === "failed" || state === "not-known") && !deployedSince ? [service] : [];
+  });
+}
+
 /** A release whose creation failed or whose outcome HQ cannot confirm. */
 export interface ReleaseCreationFailure {
   readonly state: CreationEnd;
@@ -402,10 +421,11 @@ export function canonicalEnvironmentRowInputsOf(input: {
       const recipeHead = environment.stage?.selection.find(({ repo }) => repo === RECIPE_REPO)?.sha;
       const notCreated =
         environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];
-      const neverCreated = new Set([
-        ...notCreated.map(({ service }) => service),
-        ...creationFailures.flatMap(({ services }) => services),
-      ]);
+      const neverCreated = new Set(
+        environment.tier === "stage"
+          ? notCreated.map(({ service }) => service)
+          : neverCreatedOf(releaseCreations, deploys),
+      );
       const gone = new Set(
         (input.gone?.[environment.id] ?? []).filter((name) => !neverCreated.has(name)),
       );

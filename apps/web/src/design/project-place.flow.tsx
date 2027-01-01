@@ -73,6 +73,7 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     "p2red-place-production": fixture("p2red", "p2red-production", "deploy-failed"),
     "p2red-place-stage": fixture("p2red", "p2red-stage", "stage-failed"),
     "p2red-place-stage-down": fixture("p2red", "p2red-stage", "stage-down"),
+    "p2red-place-by-hand": fixture("p2red", "p2red-production", "by-hand-failed"),
     "teashop-place-no-key": fixture("teashop", "teashop-production", "no-key"),
     "xyz-place-inside": fixture("xyz", "xyz-production", "inside"),
     "nursery-place-many-parts": fixture("nursery", "nursery-production", "many-parts"),

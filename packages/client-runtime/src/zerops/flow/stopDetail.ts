@@ -202,6 +202,16 @@ function failureBeside(
     : { deploy: said.text, why: failed.length > 1 ? undefined : failed[0]?.message };
 }
 
+/** The states whose word leaves a failed deploy and the key unsaid: both stand beside it. */
+const SAYS_BESIDE: ReadonlySet<ProductionChipEvidence["state"]> = new Set([
+  "down",
+  "stopped",
+  "changed",
+  "recorded",
+  "unknown",
+  "behind",
+]);
+
 /** What a stop's page says first: the first state that holds, in the order a person needs them. */
 export function stopVerdict(input: {
   readonly place: {
@@ -283,13 +293,16 @@ export function stopVerdict(input: {
   }
   if (chip.releaseUnknown)
     return { tone: "off", text, detail: input.notCreated?.reason, verb: null, reviewNext: true };
+  // The place's values row says what it waits for, so the verdict is the deploy that failed.
+  const failedToo = chip.state === "lacking" ? failedDeploysSaid(input.failed) : undefined;
+  if (failedToo !== undefined) return { tone: "failed", ...failedToo };
   if (chip.git !== undefined || !["ok", "waiting", "failed", "empty"].includes(chip.state))
     return {
       tone: state.moving ? "busy" : state.tone === "warning" ? "attention" : "off",
       text,
       detail: second,
       verb: null,
-      ...(chip.git === undefined && (chip.state === "down" || chip.state === "stopped")
+      ...(chip.git === undefined && SAYS_BESIDE.has(chip.state)
         ? { ...failureBeside(input.notCreated, input.failed), ...keyBeside(input.keyGap) }
         : {}),
     };
@@ -971,7 +984,13 @@ export function rowsRunningAgain(
   rows: ReadonlyArray<StopServiceRow>,
   failed: ReadonlyArray<StopFailedDeploy>,
 ): ReadonlyArray<StopServiceRow> {
-  if (failed.length < 2) return rows;
+  const [first] = failed;
+  if (failed.length < 2)
+    return rows.map((row) =>
+      row.drift?.redeploy !== undefined && row.drift.redeploy.after === first?.redeploy?.after
+        ? { ...row, drift: { ...row.drift, redeploy: undefined } }
+        : row,
+    );
   return rows.map((row) => {
     const redeploy = failed.find((entry) => entry.service === row.hostname)?.redeploy;
     return redeploy === undefined || row.job === undefined

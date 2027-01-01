@@ -95,10 +95,7 @@ export function failedDeployWayOut(input: {
   const may = input.may;
   if (input.keyGap !== undefined)
     return {
-      presses:
-        input.keyGap.mayRenew && (may?.includes("renew-key") ?? true)
-          ? [{ act: "renew-key", look: "primary" }]
-          : [],
+      presses: input.keyGap.mayRenew ? [{ act: "renew-key", look: "primary" }] : [],
       heldBy: undefined,
     };
   if (input.notCreated) return NO_WAY_OUT;
@@ -210,9 +207,7 @@ export interface WayOutFacts {
  */
 export function wayOutInputOf(facts: WayOutFacts): Parameters<typeof failedDeployWayOut>[0] {
   const keyGap = stopKeyGap({ ...facts.key, project: "" });
-  // A place's page says the key itself, not the job: an older failure there decides nothing.
-  const may =
-    keyGap !== undefined && facts.tag === undefined ? undefined : facts.job && deployMay(facts.job);
+  const may = facts.job && deployMay(facts.job);
   const offered =
     facts.again !== undefined &&
     (may === undefined ||
