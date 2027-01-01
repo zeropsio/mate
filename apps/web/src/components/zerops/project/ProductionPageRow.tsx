@@ -56,7 +56,7 @@ export function ProductionPageRowView(props: ProductionRowViewProps) {
         end={opens ? <RowOpens /> : undefined}
         fix={
           view.end === null ? undefined : (
-            <span className="flex min-w-0 items-center gap-2">{view.end}</span>
+            <span className="flex min-w-0 items-center gap-3 sm:max-w-128">{view.end}</span>
           )
         }
         lead={<PlaceTile kind="production" />}

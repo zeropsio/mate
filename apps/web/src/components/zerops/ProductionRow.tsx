@@ -223,9 +223,10 @@ export function ProductionRowView(props: ProductionRowViewProps) {
     view.end === null ? null : (
       <span
         className={cn(
-          "relative -my-1 flex min-w-0 items-center gap-2",
-          // The press ends the row whether or not words stand before it.
-          reasoned && "grow [&>button]:ml-auto",
+          "relative flex min-w-0 items-center gap-2",
+          // The press ends the row whether or not words stand before it, and alone overhangs the line:
+          // a reason of two lines keeps its height.
+          reasoned ? "grow [&>button]:-my-1 [&>button]:ml-auto" : "-my-1",
         )}
       >
         {view.end}
