@@ -1252,7 +1252,7 @@ it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in revie
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         tone: mark?.rung ?? "unknown", →         tone: step.cell === "C8" ? "failed" : (mark?.rung ?? "unknown"),
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |           tone: mark.rung, →           tone: step.cell === "C8" ? "failed" : mark.rung,
 it("MN555: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
   const clash = changeDetailLiteral(
     navigationStandingLiteral(5, "Footer links", {
