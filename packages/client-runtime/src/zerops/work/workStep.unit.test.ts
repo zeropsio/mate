@@ -810,10 +810,6 @@ it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads 
     expect(stopped("refused", code)[1]).toBe(
       "It didn’t go live. Production changed meanwhile. Release it from Production.",
     );
-  for (const code of ["group_moved", "candidate_moved"])
-    expect(stopped("refused", code)[1]).toBe(
-      "It didn’t go live. What goes out changed meanwhile. Release it from Production.",
-    );
   expect(stopped("refused", "a_new_refusal")).toEqual(["M20", "It didn’t go live."]);
   expect(stopped("a_new_end")).toEqual(["M20", "It didn’t go live."]);
   expect(said({ step: "releasing" })[0]).toBe("M15");

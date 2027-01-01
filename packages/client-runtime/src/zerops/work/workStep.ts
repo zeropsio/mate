@@ -55,8 +55,6 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 const PUT_LIVE_MOVED: Readonly<Record<string, string>> = {
   production_moved: "Production changed meanwhile. Release it from Production.",
   release_plan_changed: "Production changed meanwhile. Release it from Production.",
-  group_moved: "What goes out changed meanwhile. Release it from Production.",
-  candidate_moved: "What goes out changed meanwhile. Release it from Production.",
 };
 
 /** A Draft its Mate pushed since Accept that stands ready, or whose Accept runs: the way on. */
