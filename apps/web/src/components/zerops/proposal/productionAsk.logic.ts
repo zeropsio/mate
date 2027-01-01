@@ -148,7 +148,8 @@ export function releaseOfferView(input: {
   const next = live?.next;
   const theirs = live?.mayRelease === true;
   const review = theirs && releaseAct(next, "review_release").allowed;
-  const first = theirs && !review && releaseAct(next, "put_live").allowed;
+  const first =
+    theirs && !review && next?.word !== "outside" && releaseAct(next, "put_live").allowed;
   // Until HQ answers, the card cannot know it ended: it says nothing rather than wait.
   if (!input.decisionKnown) return view({ kind: "reading" });
   // Said without the releases: the card stops reading them once the person put it off.

@@ -330,7 +330,8 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (review || first) return view({ kind: "waiting" }, { first }); →   if (review) return view({ kind: "waiting" }, { first });
-it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason", () => {
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | theirs && !review && next?.word !== "outside" && releaseAct → theirs && !review && releaseAct
+it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the first Put live included, and where HQ holds the release says HQ's own reason; breaks: the first release reads as somebody else's, and a held one names no reason, or a Production outside Mate is offered a second one", () => {
   const ask = (next: Partial<typeof readyNext> | object, mayRelease = true) =>
     releaseOfferView({
       params: { head: "f".repeat(40), suggestion: "v0.1.0" },
@@ -362,6 +363,11 @@ it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the fi
     ask(held, false),
     ask({ word: "nothing", may: [] }),
     ask({ word: "first_making", may: [{ act: "put_live", not: "first_running" }] }),
+    ask({
+      word: "outside",
+      line: "Mate can't say what Production runs.",
+      may: [{ act: "put_live" }],
+    }),
   ].map(({ state, first, blocked }) => [state.kind, first, blocked]);
   expect(seen).toEqual([
     ["waiting", false, undefined],
@@ -370,6 +376,7 @@ it("MN-ASK-DOOR: A release card opens the press HQ's next release allows, the fi
     ["othersToAnswer", false, undefined],
     ["replaced", false, undefined],
     ["working", false, undefined],
+    ["waiting", false, "Mate can't say what Production runs."],
   ]);
 });
 
