@@ -153,12 +153,12 @@ it("CA17: A proposal whose Draft refused to start its copies carries that refusa
   expect(standing.say).toBe(lateCopy.text);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = hasPieces ? "running" : "planning"; → phase = "running";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | else if (hasPieces) phase = "running"; → else if (!hasPieces || hasPieces) phase = "running";
 it("CA18: A running crew with no pieces yet is still planning", () => {
   expect(crewRunStanding(detail(crew()), run()).phase).toBe("planning");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = hasPieces ? "running" : "planning"; → phase = "planning";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | else if (hasPieces) phase = "running"; → else if (hasPieces) phase = "planning";
 it("CA19: A run with pieces is under way and counts the time since its last working reading", () => {
   const standing = crewRunStanding(
     detail(crew([task(12, "working")])),

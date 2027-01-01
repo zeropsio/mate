@@ -201,7 +201,7 @@ it("CM-STARTAGAIN: The Mate sends on a start that waited on it to clear a builde
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state)) →         .filter((dependency) => CREW_FINISHED_TASK_STATES.has(dependency.state))
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | .filter((dependency) => !crewPieceRead(dependency).finished) → .filter((dependency) => crewPieceRead(dependency).finished)
 it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), writer("frontend")));

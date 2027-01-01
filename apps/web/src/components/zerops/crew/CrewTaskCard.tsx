@@ -27,7 +27,6 @@ import {
   crewWentInOutcome,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
-  CrewCard as ContractCrewCard,
   CrewSeam,
   CrewTask,
   CrewTaskPage,
@@ -238,7 +237,11 @@ function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
 }
 
 /** What a person wrote that goes with what the crew says: the words, and what they sent beside them. */
-function SaidAlong({ said }: { readonly said: NonNullable<ContractCrewCard["said"]> }) {
+function SaidAlong({
+  said,
+}: {
+  readonly said: NonNullable<NonNullable<CrewCard["typed"]>["said"]>;
+}) {
   const sent = [
     ...(said.pictures === 0 ? [] : [countWords(said.pictures, "picture")]),
     ...(said.files === 0 ? [] : [countWords(said.files, "file")]),

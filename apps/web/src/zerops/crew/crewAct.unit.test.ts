@@ -44,7 +44,7 @@ it("CW-PLAN-ACCEPT-HELD: A plan's Accept stays under way from the press through 
   ]).toEqual(["working", "working", "ended", "ended"]);
 });
 
-// witness: apps/web/src/zerops/crew/crewAct.ts |       return starting?.run !== command.runId && !(run?.id === command.runId && crewRunActive(run)); →       return true;
+// witness: apps/web/src/zerops/crew/crewAct.ts | crewRunRead(snapshot).active?.id !== command.runId → true
 it("CW-STOP-HELD: A Stop stays under way from the press through the crew's answer until the crew's record shows that run stopped, one still starting alike, then ends; breaks: a stopped crew's card says it is at work again for the second between the answer and the feed", () => {
   const { starting: _none, ...rest } = FIXTURE;
   const run = FIXTURE.run!;

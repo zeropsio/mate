@@ -18,8 +18,8 @@ const press = (thread: ReturnType<typeof ref>, text: string, drawn: ReadonlyArra
     ...{ images: [], files: [] },
   });
 
-// witness: apps/web/src/components/chat/crewSending.ts | sends.filter((send) => !isDrawn(send, drawn)) → sends.filter(({ message }) => message.sending !== true)
-it("CD-SENDINGSHOWN: A message to a crewmate stands in the conversation as sending from its press until its answer, and as sent until the crew writes it there; breaks: its words are nowhere while a lost answer has it sent again for most of a minute", () => {
+// witness: apps/web/src/components/chat/crewSending.ts | .filter((send) => !isOver(send, drawn, pieces)) → .filter(({ message }) => message.sending !== true)
+it("CS-SENDINGSHOWN: A message to a crewmate stands in the conversation as sending from its press until its answer, and as sent until the crew writes it there; breaks: its words are nowhere while a lost answer has it sent again for most of a minute", () => {
   const thread = ref("shown");
   const before = [item("m1", "Fix the footer")];
   const send = press(thread, "Fix the footer", before);
@@ -41,7 +41,7 @@ it("CD-SENDINGSHOWN: A message to a crewmate stands in the conversation as sendi
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | .slice(last + 1) → .slice(0)
-it("CD-SENDINGHELD: Words the crew took stand until the crew's own copy of them is drawn: neither an older page of the conversation nor another device's message ends them; breaks: they vanish while a builder's copy is being made, and the person sends them again", () => {
+it("CS-SENDINGHELD: Words the crew took stand until the crew's own copy of them is drawn: neither an older page of the conversation nor another device's message ends them; breaks: they vanish while a builder's copy is being made, and the person sends them again", () => {
   const thread = ref("held");
   const before = [item("m1", "Hello"), item("m2", "Make it red")];
   const send = press(thread, "Fix the footer", before);
@@ -55,7 +55,7 @@ it("CD-SENDINGHELD: Words the crew took stand until the crew's own copy of them 
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | spaced(withoutAttachmentLabels(text)) → spaced(text)
-it("CD-SENDINGPICTURE: A message with a picture gives way to the crew's copy of it also where its picture has another number there; breaks: the same words stand twice until the page is reloaded", () => {
+it("CS-SENDINGPICTURE: A message with a picture gives way to the crew's copy of it also where its picture has another number there; breaks: the same words stand twice until the page is reloaded", () => {
   const thread = ref("picture");
   const send = press(thread, "Like this:\n[Picture 1]\nbut blue", []);
   send.taken();
@@ -65,7 +65,7 @@ it("CD-SENDINGPICTURE: A message with a picture gives way to the crew's copy of 
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | plain(message.text) === "" ? spaced : plain → plain
-it("CD-SENDINGWORDLESS: A message that is only a picture stands until the crew's copy of it is drawn, not until any other message is; breaks: a colleague's message takes the picture off the screen while it is sent again", () => {
+it("CS-SENDINGWORDLESS: A message that is only a picture stands until the crew's copy of it is drawn, not until any other message is; breaks: a colleague's message takes the picture off the screen while it is sent again", () => {
   const thread = ref("wordless");
   press(thread, "[Picture 1]", []);
   expect(crewSendingOf(thread, [item("m1", "Another device's words")])).toHaveLength(1);
@@ -73,7 +73,7 @@ it("CD-SENDINGWORDLESS: A message that is only a picture stands until the crew's
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | `${text}\n${crewCard?.why ?? ""}` → text
-it("CD-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
+it("CS-SENDINGONCE: While its answer is lost, the crew's own copy takes the sending one's place, alone, joined with other words or in a task's card, and nobody else's message does; breaks: the same words stand twice, or another message hides them", () => {
   const thread = ref("once");
   press(thread, "Fix the footer", []);
   const words = (drawn: ReadonlyArray<ChatMessage>) =>
@@ -86,7 +86,7 @@ it("CD-SENDINGONCE: While its answer is lost, the crew's own copy takes the send
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | message.id !== id || message.sending !== true → message.id !== id || true
-it("CD-SENDINGOVER: A send nobody took leaves the conversation with its end, where its words stand elsewhere, and a repeat under the same id stands once; breaks: refused words stand both as sending and in the composer", () => {
+it("CS-SENDINGOVER: A send nobody took leaves the conversation with its end, where its words stand elsewhere, and a repeat under the same id stands once; breaks: refused words stand both as sending and in the composer", () => {
   const thread = ref("over");
   press(thread, "Fix the footer", []);
   const again = press(thread, "Fix the footer", []);
@@ -96,7 +96,7 @@ it("CD-SENDINGOVER: A send nobody took leaves the conversation with its end, whe
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | crewPieceRead(piece).discarded && piece.attempts === 0 → false
-it("CD-SENDINGUNREAD: Words whose piece was taken off before its builder began it say in place that nobody read them, and words of another piece do not, nor of one its builder began; breaks: they stand as sent until the page is reloaded, and then they are gone", () => {
+it("CS-SENDINGUNREAD: Words whose piece was taken off before its builder began it say in place that nobody read them, and words of another piece do not, nor of one its builder began; breaks: they stand as sent until the page is reloaded, and then they are gone", () => {
   const thread = ref("unread");
   const texts = ["Fix the footer", "Make it red", "Say it shorter"];
   for (const text of texts) press(thread, text, []).taken();
@@ -130,7 +130,7 @@ it("CD-SENDINGUNREAD: Words whose piece was taken off before its builder began i
 });
 
 // witness: apps/web/src/components/chat/crewSending.ts | crewCard?.taskId === piece.id → false
-it("CD-SENDINGEDITED: A piece's card takes the place of the message that opened it also where its brief was rewritten meanwhile; breaks: the first words stand under the piece as still on their way", () => {
+it("CS-SENDINGEDITED: A piece's card takes the place of the message that opened it also where its brief was rewritten meanwhile; breaks: the first words stand under the piece as still on their way", () => {
   const thread = ref("edited");
   press(thread, "Fix the footer", []).taken();
   const card = { number: 1, title: "Footer", why: "Fix the header", doneWhen: null, links: [] };
