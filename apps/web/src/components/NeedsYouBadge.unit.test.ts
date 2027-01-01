@@ -59,8 +59,8 @@ describe("C11.1", () => {
           signInNeed: "sign-in-again",
         },
       },
-      { kind: "installation", key: "i", installationId: 1, unclear: true },
-      { kind: "installation", key: "j", installationId: 2, unclear: true },
+      { kind: "installation", key: "i", installationId: "1", unclear: true },
+      { kind: "installation", key: "j", installationId: "2", unclear: true },
     ];
     expect(show(needsYouList(rows).count)).toBe(3);
   });
