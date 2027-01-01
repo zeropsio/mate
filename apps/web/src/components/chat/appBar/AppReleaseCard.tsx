@@ -59,11 +59,15 @@ import {
   useReleaseSheetRead,
 } from "~/zerops/useReleaseSheet";
 
-/** The gates with no release to show: their words, and before Production its list, are the card. */
-const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
+/** The gates that offer no next release: their words are the card, unless a release was picked. */
+const NOTHING_NEXT: ReadonlySet<MergedGateState["g"]> = new Set([
   "nothing",
   "held",
   "reading",
+  "released",
+]);
+/** The gates with no release to show: their words, and before Production its list, are the card. */
+const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
   "noProduction",
   "hidden",
   "outside",
@@ -218,7 +222,7 @@ export function ReleaseCardFor({
         : null;
   // Nothing waits and no release of its own is asked for: what Production runs, and no slide.
   const saidAlone =
-    !sent && (SAID_ALONE.has(gate.g) || (gate.g === "released" && tag === undefined));
+    !sent && (SAID_ALONE.has(gate.g) || (tag === undefined && NOTHING_NEXT.has(gate.g)));
   if (view !== null && saidAlone)
     return (
       <ReleaseLookContext value={look}>
