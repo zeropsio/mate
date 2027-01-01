@@ -1498,7 +1498,6 @@ const MIRROR_PICKS = [
   ["first", "First time for the organization"],
   ["member", "First time, not an Admin"],
   ["add", "Another account"],
-  ["token", "A token"],
 ] as const;
 type MirrorPick = (typeof MIRROR_PICKS)[number][0];
 
@@ -1573,9 +1572,7 @@ function Mirror() {
                   Not now
                 </Button>
               }
-              initial={
-                pick === "add" ? { step: "explain" } : pick === "token" ? { step: "token" } : {}
-              }
+              initial={pick === "add" ? { step: "explain" } : {}}
               key={pick}
               rules={undefined}
               line={undefined}

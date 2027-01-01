@@ -18,6 +18,7 @@ import {
   pickerRelationship,
   pickerRepository,
 } from "./github/githubConnect.logic";
+import { Dialog } from "../ui/dialog";
 import { GithubConnectPickerView, GithubRepositoryGone } from "./github/GithubConnectPicker";
 import { FixButton, StateWords } from "./github/RepositoryUpkeep";
 
@@ -267,6 +268,36 @@ it("MN-CONNECTARCHIVED: Connecting a repository archived on GitHub ends stopped,
   ]).toEqual(["stopped", "stopped"]);
 });
 
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: backPress, → card: start,
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: tryNow, → card: tokenLink,
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: connect, → card: tokenLink,
+it("MN-ASKNOTOKEN: The card asking to copy a repository to GitHub never offers a token, and the repository's own page does; breaks: a person connects by token, nothing is copied and the card goes on asking", () => {
+  const reach = { kind: "ready", apps: [app], installations: [] } as const;
+  const cases: Record<string, Partial<ComponentProps<typeof GithubConnectPickerView>>> = {
+    pick: {},
+    noAccount: { apps: reach },
+    notSetUp: { apps: { ...reach, apps: [] }, admin: false },
+    unread: { apps: { kind: "unknown" } },
+  };
+  for (const [name, options] of Object.entries(cases)) {
+    const drawn = (density: "compact" | "full") => {
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      const dialog = createElement(
+        Dialog,
+        { open: true, onOpenChange: () => {} },
+        pickerElement(imported, false, { ...options, density }),
+      );
+      act(() => root.render(dialog));
+      const text = host.textContent ?? "";
+      act(() => root.unmount());
+      return text;
+    };
+    expect(drawn("compact"), name).not.toMatch(/token/u);
+    expect(drawn("full"), name).toMatch(/token/u);
+  }
+});
+
 /** The picker's token step, whose every send HQ refuses; `sent`: each address and token it sent. */
 function tokenStep() {
   const host = document.createElement("div");
@@ -274,20 +305,25 @@ function tokenStep() {
   const sent: Array<readonly [url: string, token: string]> = [];
   act(() =>
     root.render(
-      pickerElement(imported, false, {
-        actions: {
-          connectToken: async (url, token) => {
-            sent.push([url, token]);
-            return "The remote refused the token.";
+      createElement(
+        Dialog,
+        { open: true, onOpenChange: () => {} },
+        pickerElement(imported, false, {
+          density: "full",
+          actions: {
+            connectToken: async (url, token) => {
+              sent.push([url, token]);
+              return "The remote refused the token.";
+            },
+            connectViaApp: async () => null,
+            install: async () => false,
+            again: () => {},
+            checking: false,
+            leaving: () => {},
+            dismiss: () => {},
           },
-          connectViaApp: async () => null,
-          install: async () => false,
-          again: () => {},
-          checking: false,
-          leaving: () => {},
-          dismiss: () => {},
-        },
-      }),
+        }),
+      ),
     ),
   );
   const press = (words: string) =>

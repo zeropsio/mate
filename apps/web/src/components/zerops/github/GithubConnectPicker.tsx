@@ -718,9 +718,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
       tokenAddressReady(url, props.projectName);
     body = (
       <>
-        {density === "compact" ? null : (
-          <ConnectWay onChange={(next) => setStep(next)} value="token" />
-        )}
+        <ConnectWay onChange={(next) => setStep(next)} value="token" />
         <GithubTokenFields
           onToken={setToken}
           onUrl={(typed) => setDraft((held) => addressTyped(held, typed))}
@@ -747,12 +745,8 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
         {verify}
       </>
     );
-    card = (
-      <>
-        {verify}
-        {back}
-      </>
-    );
+    // An ask card asks to copy the code to GitHub, which a token never does: it offers none.
+    card = null;
   } else {
     ({ body, foot, card } = pickStep({
       ...props,
@@ -924,12 +918,6 @@ function pickStep(
       </InlineButton>
     </div>
   );
-  // In a card the other way is a press beside the main one, as every ask's second way is.
-  const tokenPress = (
-    <Button onClick={input.onToken} size={size} variant="secondary">
-      Use a token
-    </Button>
-  );
   const tryNow = (
     <Button disabled={actions.checking} onClick={actions.again} size={size}>
       {actions.checking ? "Checking…" : "Try again"}
@@ -940,7 +928,8 @@ function pickStep(
       body: (
         <p className={cn(words, "text-muted-foreground")}>
           Mate couldn't read which GitHub accounts Mate works in for{" "}
-          {orgName ?? "your organization"}. Try again, or connect with a token.
+          {orgName ?? "your organization"}. Try again
+          {input.density === "compact" ? null : ", or connect with a token"}.
         </p>
       ),
       foot: (
@@ -949,12 +938,7 @@ function pickStep(
           {tryNow}
         </>
       ),
-      card: (
-        <>
-          {tryNow}
-          {tokenPress}
-        </>
-      ),
+      card: tryNow,
     };
   const waiting = waitingAccounts(apps);
   const unanswered = unansweredCount(apps);
@@ -1019,7 +1003,6 @@ function pickStep(
         <>
           {tryNow}
           {add}
-          {tokenPress}
         </>
       ),
     };
@@ -1181,12 +1164,7 @@ function pickStep(
         {connect}
       </>
     ),
-    card: (
-      <>
-        {connect}
-        {tokenPress}
-      </>
-    ),
+    card: connect,
   };
 }
 
@@ -1397,12 +1375,6 @@ function explainStep(
         Back
       </Button>
     );
-  // Where the picker opens here, the other way in stands where Back would.
-  const tokenPress = (
-    <Button onClick={input.onToken} size={size} variant="secondary">
-      Use a token
-    </Button>
-  );
   const start = opens ? (
     <div className="me-auto self-center text-body">
       <InlineButton onClick={input.onToken}>
@@ -1431,13 +1403,15 @@ function explainStep(
         <>
           {notes}
           <p className={words} data-github-connect-trip="ask">
-            Mate isn't set up on GitHub for {org} yet. An Owner or Admin does that once. Until then
-            you can connect {repo} with a token.
+            Mate isn't set up on GitHub for {org} yet. An Owner or Admin does that once.
+            {input.density === "compact"
+              ? null
+              : ` Until then you can connect ${repo} with a token.`}
           </p>
         </>
       ),
       foot: start,
-      card: opens ? tokenPress : backPress,
+      card: backPress,
     };
   const way = trip.kind === "install" ? installWay(trip.app) : null;
   const go =
@@ -1536,7 +1510,7 @@ function explainStep(
     card: (
       <>
         {go}
-        {opens ? tokenPress : backPress}
+        {backPress}
       </>
     ),
   };
