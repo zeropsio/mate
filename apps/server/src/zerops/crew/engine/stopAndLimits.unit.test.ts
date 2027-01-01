@@ -555,6 +555,40 @@ it("CD-WAITSERVICES: A builder that named the piece it waits for goes on once th
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | wakeWaiters(b, done, null, CLOSED_WAIT); → void wakeWaiters;
+it("CD-WAITCLOSED: A builder that named the piece it waits for goes on once that piece closes with no code to land, on that piece's service as on another, told so, but not once a person stopped it; breaks: nothing is left to land, and the builder waits for good", () => {
+  const waiting = (host: string, ended: "waits" | "stopped") => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend"), writer("frontend", { host })));
+    w.press(START, OTHER);
+    w.quiet();
+    for (const [handle, title] of [
+      ["backend", "Endpoint"],
+      ["frontend", "Page"],
+    ] as const) {
+      newTask(w, handle, title);
+      w.start(handle);
+    }
+    w.tool("frontend", {
+      tool: "report",
+      input: { status: "progress", summary: "Ready.", after: [1] },
+    });
+    w.end("frontend", ended === "waits" ? undefined : { kind: "stopped", by: OTHER });
+    w.checkpoint("frontend");
+    finish(w, "backend");
+    w.press({ _tag: "land", taskId: w.task(1).id });
+    w.settle("crew.land", "backend", { _tag: "nothing" });
+    const told = sends(w, "frontend").at(-1)?.text ?? "";
+    return [w.task(1).state, w.turns("frontend"), told.includes("closed with no code")];
+  };
+  const goesOn = ["answered", ["task", "continue"], true];
+  expect([
+    waiting("appdev", "waits"),
+    waiting("webdev", "waits"),
+    waiting("appdev", "stopped"),
+  ]).toEqual([goesOn, goesOn, ["answered", ["task"], false]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | .filter((task) => task.leftByStop === true) → .filter((task) => task.state === "queued")
 it("CD-RESTARTBRIEF: Starting again tells the lead which agreed pieces never started, without reviving discarded work or adding it to a new goal", () => {
   const again = (fresh: boolean) => {

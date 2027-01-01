@@ -76,6 +76,8 @@ const HELD_MEANWHILE =
 
 /** Why a crewmate that waited for another piece goes on. */
 const LANDED_WAIT = "A piece you may have waited for landed.";
+/** Why it goes on once the piece it named closed with nothing to land. */
+export const CLOSED_WAIT = "The piece you waited for closed with no code to land.";
 
 /** Why a task left `working` with no turn running goes on when a run starts. */
 export const STOPPED_MIDWAY =
@@ -694,24 +696,33 @@ export const tellLanded = (
  * Builders on that service hear of it by `tellLanded`; of two in the pool, the later one does once
  * its tree has the code.
  */
-export const wakeWaiters = (b: Builder, landed: TaskRecord, from: MemberRecord): void => {
+export const wakeWaiters = (
+  b: Builder,
+  landed: TaskRecord,
+  /** Whose landing it is; `null` where it closed with no code, which `tellLanded` says to nobody. */
+  from: MemberRecord | null,
+  why: string = LANDED_WAIT,
+): void => {
   for (const member of membersInOrder(b.state)) {
     const reached =
-      from.pool === null ? member.pool === null && member.host === from.host : member.pool !== null;
+      from !== null &&
+      (from.pool === null
+        ? member.pool === null && member.host === from.host
+        : member.pool !== null);
     const open = openTaskOf(b.state, member.handle);
     if (reached || open === undefined || !open.dependsOn.includes(landed.id)) continue;
     if (!waitsForLanding(open) || waitsForPiece(b.state, open) || member.carryOn !== null) continue;
     b.emit({
       _tag: "CrewmateUpdated",
       handle: member.handle,
-      set: { carryOn: { why: LANDED_WAIT, as: null } },
+      set: { carryOn: { why, as: null } },
     });
   }
 };
 
-/** A landing, and nothing else, starts the crewmate's next turn. */
+/** The end of the piece it waits for, and nothing else, starts the crewmate's next turn. */
 export const awaitsLanding = (member: Pick<MemberRecord, "carryOn"> | undefined): boolean =>
-  member?.carryOn?.why === LANDED_WAIT;
+  member?.carryOn?.why === LANDED_WAIT || member?.carryOn?.why === CLOSED_WAIT;
 
 /** A piece whose builder has more to say than that it waits, or was stopped, waits for no landing. */
 export const endWait = (b: Builder, handle: string): void => {

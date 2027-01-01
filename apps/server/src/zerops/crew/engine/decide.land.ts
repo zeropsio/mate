@@ -43,7 +43,7 @@ import {
   dispatchPrincipal,
   mixAsker,
 } from "./decide.step.ts";
-import { checkpoint, continueTask, deliver } from "./decide.turns.ts";
+import { checkpoint, CLOSED_WAIT, continueTask, deliver, wakeWaiters } from "./decide.turns.ts";
 import { draftHold } from "./decide.run.ts";
 import { continueCard } from "./cards.ts";
 
@@ -186,7 +186,9 @@ export const closeWithNothing = (b: Builder, task: TaskRecord, member: MemberRec
     { type: "nothing-to-land", reviewed: task.reviews !== undefined },
     { landedCommit: null, landedHost: null, landedAt: null, wait: null, pressedLand: null },
   );
-  if (done !== undefined) seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
+  if (done === undefined) return;
+  seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
+  wakeWaiters(b, done, null, CLOSED_WAIT);
 };
 
 /**
