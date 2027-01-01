@@ -7,7 +7,7 @@ const onPress = () => undefined;
 
 export default defineFlow(states, {
   view: ContainerPress,
-  frame: "toast",
+  frame: "popover",
   states: {
     offered: { label: "Restart", onPress },
     busy: { label: "Restarting…", busy: true, onPress },
