@@ -2,9 +2,11 @@
  * Edit photo: a picture of the design opened in the photo editor, which stands over the canvas
  * until Done. Its code comes only then (`photoEditorLazy`). While it is open the person's seat
  * says so (`here.photo`), so a colleague's press on the same photo waits with their name; Done
- * puts the photo's files in the design and points the page's picture at its new flat picture, one
- * step on the canvas.
+ * puts the photo's files in the design and points the page's picture, and the same one on the
+ * page's other sizes, at its new flat picture, one step on the canvas.
  */
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { desktopOf, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { use, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -17,6 +19,7 @@ import { NO_PHOTO_DRAWING, photoDraws } from "../photo/photoDraws";
 import { OpenPhotoEditor } from "../photo/photoEditorLazy";
 import { photoPlaceOf, type PhotoPlace } from "../photo/photoFile.logic";
 import type { PhotoInDesign } from "../photo/photoInDesign";
+import { sessionPages } from "../sessionPages";
 import { openedPhoto, setOpenedPhoto, watchPhotoEditing, type OpenedPhoto } from "./photoOpened";
 import { layOverApp } from "./photoOver";
 
@@ -40,6 +43,27 @@ export function photoPictureIn(
   const node = elementOfId(page, screen, element);
   if (node === null || page.tree(screen)?.nodes.get(node)?.tag !== "img") return null;
   return anyway || srcOf(page, screen, node) === src ? node : null;
+}
+
+/**
+ * The pictures on the other sizes of the page `screen` (its desktop page, its phone page) that
+ * show the same file: one photo drawn twice, so Done changes them with the one it was opened on.
+ * A size given a picture of its own keeps it, and so does every other page.
+ */
+export function photoOnOtherSizes(
+  page: Pick<DesignSession, "tree" | "screens">,
+  screen: string,
+  src: string,
+): ReadonlyArray<{ readonly screen: string; readonly nodes: ReadonlyArray<NodeId> }> {
+  const pages = sessionPages(page);
+  const home = (each: string) => desktopOf(each, pages) ?? each;
+  return page.screens.flatMap((other) => {
+    if (other === screen || home(other) !== home(screen)) return [];
+    const nodes = [...(page.tree(other)?.nodes.values() ?? [])].flatMap(({ id, tag }) =>
+      tag === "img" && srcOf(page, other, id) === src ? [id] : [],
+    );
+    return nodes.length === 0 ? [] : [{ screen: other, nodes }];
+  });
 }
 
 /**
@@ -107,7 +131,18 @@ function PhotoOver({ opened: o }: { readonly opened: OpenedPhoto }) {
         const session = o.store.getState();
         const node = photoPictureIn(session, o.screen, o.element, o.src, anyway);
         if (node === null) return false;
-        session.edit(o.screen, [{ kind: "attribute", nodes: [node], name: "src", value: flat }]);
+        const shows = (nodes: ReadonlyArray<NodeId>) =>
+          ({ kind: "attribute", nodes, name: "src", value: flat }) as const;
+        const theme = session.files.get(THEME_FILE)?.text ?? null;
+        session.changeDesign({
+          screen: { file: o.screen, edits: [shows([node])] },
+          files: photoOnOtherSizes(session, o.screen, o.src).map((other) => ({
+            file: other.screen,
+            apply: (text) =>
+              text === null ? undefined : applyEdit(text, shows(other.nodes), theme)?.text,
+            refused: "The page was changed meanwhile, so its photo stayed as it was.",
+          })),
+        });
         return true;
       },
       leave: () => setOpenedPhoto(null),

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 
-import { photoPictureIn } from "./PhotoEdit";
+import { photoOnOtherSizes, photoPictureIn } from "./PhotoEdit";
 
 /** A page of the canvas: its text and its elements' ids in their order. */
 const page = (...elements: ReadonlyArray<readonly [string, string]>) => {
@@ -30,4 +30,25 @@ it("PIC-DONEBYID: Ann's Done points the egret she opened at its new picture thou
   expect(at(shown, true)).toBe("n3");
   // Gone from the page: nothing is pointed, even when Put mine is pressed.
   expect(at(page(HEAD, MIRAS), true)).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/designs/pictures/PhotoEdit.tsx |     if (other === screen || home(other) !== home(screen)) return []; →     if (other === screen) return [];
+it("PIC-DONEBOTHSIZES: Done on Home's egret changes the egret on Home's phone page too, from either one, and not the egret on another page or a picture the phone page has of its own; breaks: the phone page keeps the old photo, or a page nobody opened gets the new one", () => {
+  const shown = (own: string) => {
+    const texts: Readonly<Record<string, string>> = {
+      "home.html": '<h1>Birds</h1>\n<img src="assets/egret.jpg">',
+      "home-phone.html": `<img src="./assets/egret.jpg">\n<img src="${own}">`,
+      "about.html": '<img src="assets/egret.jpg">',
+    };
+    return {
+      screens: Object.keys(texts),
+      tree: (file: string) =>
+        readScreen(`<title>${file}</title>\n<body>\n${texts[file]}\n</body>\n`),
+    };
+  };
+  const from = (screen: string, own = "assets/heron.jpg") =>
+    photoOnOtherSizes(shown(own), screen, "assets/egret.jpg");
+  expect(from("home.html")).toEqual([{ screen: "home-phone.html", nodes: ["n1"] }]);
+  expect(from("home-phone.html")).toEqual([{ screen: "home.html", nodes: ["n2"] }]);
+  expect(from("about.html")).toEqual([]);
 });
