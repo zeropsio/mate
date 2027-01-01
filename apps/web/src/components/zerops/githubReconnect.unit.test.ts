@@ -351,6 +351,10 @@ it("MN596: A typed token belongs to the host it was typed for, so another host i
   step.secret("no-scheme");
   step.address(elsewhere);
   expect(step.held()).toBe("");
+  step.address("git@github.com:acme/weather");
+  step.secret("ssh");
+  step.address(elsewhere);
+  expect(step.held()).toBe("");
   // Another port is another host; the same host typed in capitals is not.
   step.secret("for-example");
   step.address("https://GIT.example.com/acme/weather");

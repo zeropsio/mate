@@ -23,9 +23,9 @@ export interface TokenDraft {
 
 export const NO_TOKEN_DRAFT: TokenDraft = { url: "", token: "", host: null };
 
-/** The host typed, also before its `https://`. */
+/** The host typed, also before its `https://` and in git's own `git@host:path`. */
 const hostOf = (url: string) => {
-  const typed = url.trim();
+  const typed = url.trim().replace(/^[\w.-]+@([^:/\s]+):(?!\d+(?:\/|$))/u, "$1/");
   try {
     return new URL(typed.includes("://") ? typed : `https://${typed}`).host;
   } catch {
