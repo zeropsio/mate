@@ -215,10 +215,8 @@ export function makeOperations(options: {
         ? CHANGE_PRESS_WORDS.notSent
         : code === "revision_moved"
           ? CHANGE_PRESS_WORDS.moved
-          : code === "nothing_to_change"
-            ? CHANGE_PRESS_WORDS.runsAlready
-            : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
-              CHANGE_PRESS_WORDS.refused);
+          : (knownRefusalWords({ code: answer.code ?? "", reason: answer.reason }) ??
+            CHANGE_PRESS_WORDS.refused);
     options.onPress?.(press, { became: answer.became, message, code });
     if (record)
       store.dispatch({

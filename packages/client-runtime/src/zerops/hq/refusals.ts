@@ -411,6 +411,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "This Move needs a credential and job migration that can't be completed yet.",
   held_changed: "Somebody changed this project meanwhile. Try again.",
   changed_since_seen: CHANGED_SINCE_SEEN,
+  // A roll back to what Production runs (mate-hq internal/releases).
+  nothing_to_change: "Production runs these already.",
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
   not_owner_or_admin: "Only an owner or admin of the organization can hand this Mate over.",
   owner_not_member: "That person is not an active member of this organization.",

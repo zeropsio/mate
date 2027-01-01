@@ -14,8 +14,7 @@ import type {
   ReleaseReplaces,
   ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
-import { deployStand, type HqJob } from "@t3tools/client-runtime/zerops/hq";
+import { deployStand, knownRefusalWords, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import {
   releaseDoes,
@@ -498,21 +497,19 @@ export function rollbackEffectsSaid(read: RollbackPlanRead, entries?: ReadonlyAr
       read.state === "reading" || plan?.basis !== undefined
         ? undefined
         : rollbackRefusal({
-            ...(read.state === "failed"
-              ? { code: read.fault?.reason, problems: read.fault?.problems }
-              : {}),
-            reason: "Can't read what it would change.",
+            problems: read.state === "failed" ? read.fault?.problems : undefined,
+            reason:
+              (read.state === "failed" && read.fault?.reason !== undefined
+                ? knownRefusalWords({ code: "conflict", reason: read.fault.reason })
+                : undefined) ?? "Can't read what it would change.",
           }),
   };
 }
 
 export function rollbackRefusal(answer: {
-  readonly code?: string | undefined;
   readonly reason: string;
   readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
 }) {
-  if (answer.code === "changed_since_seen") return "Production changed since you read this.";
-  if (answer.code === "nothing_to_change") return CHANGE_PRESS_WORDS.runsAlready;
   const missing = answer.problems?.flatMap(({ code, where }) =>
     code === "release_rollback_service_missing" && where.service !== undefined
       ? [where.service]
