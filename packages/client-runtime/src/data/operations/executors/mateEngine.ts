@@ -757,6 +757,8 @@ export function makeMateEngineOperations(options: {
         readonly expectTurnId?: string;
         readonly waiting?: ReadonlyArray<string>;
         readonly work?: string;
+        /** Asked under this id before: the Mate answers again what it answered then. */
+        readonly commandId?: string;
       },
     ) =>
       execute(
@@ -778,6 +780,7 @@ export function makeMateEngineOperations(options: {
           ...(target.waiting === undefined ? {} : { waiting: target.waiting }),
           ...(target.work === undefined ? {} : { work: target.work }),
         }),
+        target.commandId,
       ),
     /** `on`: the work goes on on this agent and model, which the Mate picks in the same step. */
     continue: (

@@ -352,7 +352,13 @@ export const engineStopWork =
 export const engineWithdrawMessage =
   (
     environmentId: string,
-    input: { readonly threadId: string; readonly runId: string; readonly itemId?: string },
+    input: {
+      readonly threadId: string;
+      readonly runId: string;
+      readonly itemId?: string;
+      /** The press's own: asked again under it, the Mate says what became of that press. */
+      readonly commandId?: string;
+    },
   ) =>
   (host: MateEngineHost) =>
     host.operations.stop({
@@ -361,6 +367,7 @@ export const engineWithdrawMessage =
       runId: input.runId,
       withdraw: true,
       ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
+      ...(input.commandId !== undefined ? { commandId: input.commandId } : {}),
     });
 
 /**

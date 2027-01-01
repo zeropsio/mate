@@ -213,7 +213,7 @@ const boxOf = (target: ReturnType<typeof scopeThreadRef>) =>
   useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
 const answered = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-// witness: apps/web/src/composerWordsKept.ts |   else if (said === "refused") giveUp(one); → else if (said === "refused") return;
+// witness: apps/web/src/composerWordsKept.ts | } else if (said === "refused") giveUp(one); → } else if (said === "refused") return;
 it("E4.2: A composer has the words that came back only as the Mate gives them to it: ones the person took out again are not asked for though the box says the same, ones sent on at once are, and ones another device took first leave the box as they came and stay where the person wrote on; breaks: the Mate lets go of words no draft has, or the same words go from two devices", () =>
   inBrowser(async ({ target, taken, answers, put }) => {
     const drafts = useComposerDraftStore.getState();

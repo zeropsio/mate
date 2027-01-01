@@ -113,6 +113,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
+import { takeBacks } from "../composerTakeBack";
 import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
 import {
   followWordsInBox,
@@ -470,7 +471,6 @@ import {
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
   commonAim,
-  takeBackAnswered,
   wordsBackHere,
   sendAgainBy,
   wordsBackOffer,
@@ -522,11 +522,13 @@ import { ChangeCanvasHost } from "./zerops/designs/review/ChangeOnCanvas";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 
+/** Turned away before the engine saw the ask: no word of what became of the message. */
+const NOT_ASKED: ReadonlyArray<string | null> = [null, "authorization", "update", "not-on-engine"];
 /** What the Mate's answer to a take says of the words (`WordsTaken`). */
 const wordsTaken = (result: AtomCommandResult<unknown, unknown>): WordsTaken =>
   result._tag === "Success"
     ? "taken"
-    : engineRefusalCode(squashAtomCommandFailure(result)) === null
+    : NOT_ASKED.includes(engineRefusalCode(squashAtomCommandFailure(result)))
       ? "unanswered"
       : "refused";
 const NO_IDS: ReadonlyArray<string> = [];
@@ -2278,6 +2280,22 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeThreadRef, keepsWordsBack, withdrawMessage],
   );
+  // A take whose answer never came, before a reload or a lost connection: the Mate says what became
+  // of it, once it is there to ask and whenever the conversation's returned words move.
+  const mateHeard = activeEnvironment?.serverConfig != null && mateAwayWords === null;
+  useEffect(() => {
+    if (!mateHeard || activeThreadRef === null || conversationKey === null) return;
+    const { environmentId, threadId } = activeThreadRef;
+    takeBacks.settle(
+      conversationKey,
+      ({ runId, itemId, commandId }) =>
+        withdrawMessage({
+          environmentId,
+          input: { threadId, runId, itemId, commandId },
+        }).then(wordsTaken),
+      setNewestTaken,
+    );
+  }, [activeThreadRef, conversationKey, mateHeard, withdrawMessage, wordsBack]);
   const wordsBackSeen = useRef({ conversationKey, wordsBack });
   /** Words another composer has left this one's draft again. */
   const wordsLeftBox = useCallback(
@@ -2637,25 +2655,24 @@ function ConversationView(props: ChatViewProps) {
     again: boolean,
   ) => {
     if (!activeThread) return;
-    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
-    const result = await withdrawMessage({
-      environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id, runId, itemId },
-    });
-    takeBackAnswered({
-      messageId,
-      again,
-      answer: wordsTaken(result),
-      takenBackHere: takenBack,
-      sendAgain: sendAgainRef.current,
-    });
+    const { environmentId, id: threadId } = activeThread;
+    const said = await takeBacks.press(
+      `${environmentId}:${threadId}`,
+      { messageId, runId, itemId },
+      async ({ commandId }) => {
+        const result = await withdrawMessage({
+          environmentId,
+          input: { threadId, runId, itemId, commandId },
+        });
+        if (result._tag === "Failure")
+          setThreadError(threadId, again ? "Sending it again failed." : "Taking it back failed.");
+        return wordsTaken(result);
+      },
+    );
+    if (said !== "taken") return;
+    // With no answer heard they come where the Mate says so, and are never sent unasked.
+    if (again) sendAgainRef.current.add(messageId);
     setNewestTaken(messageId);
-    if (result._tag === "Failure") {
-      setThreadError(
-        activeThread.id,
-        again ? "Sending it again failed." : "Taking it back failed.",
-      );
-    }
   };
   /**
    * Sends again a message its agent did not get, or may not have: a new message with its words,

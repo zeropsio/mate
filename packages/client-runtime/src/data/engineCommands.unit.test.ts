@@ -22,6 +22,7 @@ import {
   engineRespondToUserInput,
   engineStartTurn,
   engineStopWork,
+  engineWithdrawMessage,
   engineUpdateMetadata,
   viaEngine,
 } from "./engineCommands.ts";
@@ -831,6 +832,24 @@ it.effect(
         ),
       );
       expect(r.calls).toMatchObject([{ kind: "stop", runId: null, work: "thread-ada/r/1/i/4" }]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | ...(input.commandId !== undefined ? { commandId: input.commandId } : {}), →
+it.effect(
+  "ST-TAKE-ASKED-AGAIN: A take asked again under its press's id reaches the Mate as that same command; breaks: the Mate refuses the second ask, and the words it gave the first are lost",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      r.runs([engineRun("thread-ada", 1)], SESSION(true));
+      const take = {
+        threadId: "thread-ada",
+        runId: "thread-ada/r/1",
+        itemId: "thread-ada/r/1/i/1",
+        commandId: "press-1",
+      };
+      yield* r.run(viaEngine(r.registry, ENV, engineWithdrawMessage(ENV, take)));
+      expect(r.calls).toMatchObject([{ kind: "stop", commandId: "press-1", itemId: take.itemId }]);
     }),
 );
 

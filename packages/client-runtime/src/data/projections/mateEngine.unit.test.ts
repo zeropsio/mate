@@ -628,7 +628,7 @@ it("PJ-WORDSBACK-CREW: A crewmate's message whose session could not resume, or l
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.takenBack === true && item.back === undefined) return [entry(true)]; → if (item.takenBack === true) return [entry(true)];
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.takenBack === true && item.back === undefined) → if (item.takenBack === true)
 it("PJ-WORDSBACK-TAKEN: A message whose words came back names its run and item, and says when a composer took them, still refused or cancelled by another as before; one from a Mate that keeps none of that names neither; breaks: a page asks an older Mate for what it refuses, or a refused message taken in one window reads as withdrawn in the next", () => {
   const back = (patch: object) =>
     engineWordsBack.derive(
@@ -1434,7 +1434,7 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
   });
   expect(of(back)).toBeUndefined();
   expect(engineWordsBack.derive(readsOfState(back), key)).toMatchObject([
-    { text: asked, withdrawn: true },
+    { text: asked, withdrawn: true, pressed: true },
   ]);
   // Sent to be put on the Board: its words go back as the person wrote them, `/board` first.
   const boardBack = held({

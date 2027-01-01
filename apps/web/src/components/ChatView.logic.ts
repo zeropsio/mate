@@ -6,7 +6,6 @@ import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/m
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
 import type { MessageMarks } from "../composerWordsBack";
-import type { WordsTaken } from "../composerWordsKept";
 import { continueTooLate, sendUnanswered } from "../zerops/sendRefusal";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -1350,23 +1349,6 @@ export function sendAgainBy(
 }
 
 /**
- * The Mate's answer to a take of a message its agent never read. Its words come to this composer
- * only once they are its own: another device may have taken them first, and a Send again that lost
- * sends nothing. With no answer they may be: they come where the Mate says so, never sent unasked.
- */
-export function takeBackAnswered(input: {
-  readonly messageId: string;
-  readonly again: boolean;
-  readonly answer: WordsTaken;
-  readonly takenBackHere: Pick<MessageMarks, "add">;
-  readonly sendAgain: Pick<Set<string>, "add">;
-}): void {
-  if (input.answer === "refused") return;
-  input.takenBackHere.add(input.messageId);
-  if (input.again && input.answer === "taken") input.sendAgain.add(input.messageId);
-}
-
-/**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
  * one taken back from here, and the sends from here that admission refused or a Stop pressed
  * elsewhere cancelled, together, only while the composer holds nothing. The marks say which
@@ -1419,7 +1401,13 @@ export function wordsBackHere(input: {
   if (input.composerHolds) return null;
   const sent = open.filter((back) => {
     const id = back.sentId ?? back.messageId;
-    return back.saidAgain !== true && comes(back, input.sentHere, id) && input.sentHere.delete(id);
+    return (
+      back.saidAgain !== true &&
+      // Its press has a mark of its own: a send's would bring it beside the box that took it.
+      back.pressed !== true &&
+      comes(back, input.sentHere, id) &&
+      input.sentHere.delete(id)
+    );
   });
   if (sent.length === 0) return null;
   const aim = input.composerAimed ? undefined : commonAim(sent);

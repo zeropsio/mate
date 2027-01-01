@@ -204,7 +204,7 @@ it("AK-SOURCEPOLICY: A source's form alone says whose asks start at once, only a
   ).toContain("Every ask starts at once.");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts | ...(connected === false → ...(connected === undefined
+// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts | disconnected: connected === false, → disconnected: connected === undefined,
 it("AK-SOURCEOFF: A channel whose app is not connected says only that; breaks: a source that takes nothing also says it was never heard", () => {
   const row = list({
     discord: known({

@@ -2492,7 +2492,8 @@ export function wordsBackOf(
           : {}),
       });
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
-      if (item.takenBack === true && item.back === undefined) return [entry(true)];
+      if (item.takenBack === true && item.back === undefined)
+        return [{ ...entry(true), pressed: true }];
       // Its crew's to send again, never its author's (`delivery.crew`).
       if (item.delivery.state !== "refused" || item.delivery.crew === true) return [];
       // Its turn is older than the window: the message says itself who may have it.

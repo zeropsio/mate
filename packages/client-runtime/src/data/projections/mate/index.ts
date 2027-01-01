@@ -1171,6 +1171,8 @@ export interface EngineWordsBack {
   readonly saidAgain?: true;
   /** A composer took them already: they go in no other. */
   readonly taken?: true;
+  /** Taken back where a Stop left it unread: only the page that pressed gets it (`composerTakeBack`). */
+  readonly pressed?: true;
   /** Its run and item, where the Mate keeps whose words came back (`back`): a TakeBack names them. */
   readonly runId?: string;
   readonly itemId?: string;

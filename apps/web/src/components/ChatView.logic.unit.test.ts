@@ -21,7 +21,6 @@ import {
   resolveDraftHeroState,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
-  takeBackAnswered,
   sendAgainBy,
   wordsBackHere,
   wordsBackOffer,
@@ -397,28 +396,6 @@ it("E4.1: A message a Mate keeps for its author fills only the empty box of the 
   expect(offer([old])).toBeNull();
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   if (input.answer === "refused") return; →
-it("E4.4: Send again on a message the agent never read sends it only where the Mate gave it to this page: lost to another device it brings and sends nothing, and with no answer its words may come but nothing goes unasked; breaks: the same words go to the agent from two devices", () => {
-  const press = (again: boolean, answer: "taken" | "refused" | "unanswered") => {
-    const takenBackHere = new Set<string>();
-    const sendAgain = new Set<string>();
-    takeBackAnswered({
-      messageId: "m1",
-      again,
-      answer,
-      takenBackHere,
-      sendAgain,
-    });
-    return [takenBackHere.size, sendAgain.size];
-  };
-  expect([press(true, "taken"), press(false, "taken")]).toEqual([
-    [1, 1],
-    [1, 0],
-  ]);
-  expect(press(true, "refused")).toEqual([0, 0]);
-  expect(press(true, "unanswered")).toEqual([1, 0]);
-});
-
 /** A focused button, drawn with a keyboard focus ring or without one. */
 const button = (focusRing: boolean) => ({
   tagName: "BUTTON",
@@ -524,7 +501,7 @@ it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's can
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | back.saidAgain !== true && comes(back, input.sentHere, id) → comes(back, input.sentHere, id)
+// witness: apps/web/src/components/ChatView.logic.ts | back.saidAgain !== true && →
 it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no composer and keeps its mark, so it comes back when that try is refused too; it is taken up once, as the try begins, never when it was already said again as the conversation was read; breaks: a message Try again sent returns to the composer and goes twice", () => {
   const refused: EngineWordsBack = {
     messageId: "m1",
@@ -547,6 +524,27 @@ it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no comp
   expect(takenUpSince([refused], [again])).toEqual([again]);
   expect(takenUpSince([again], [again])).toEqual([]);
   expect(takenUpSince([], [again])).toEqual([]);
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | back.pressed !== true && →
+it("RPB-PRESSED: Words a press took back come to the composer whose press it was, never to the one that sent them; breaks: one message stands in the box of two devices, or comes back to one a second time", () => {
+  const back: EngineWordsBack = {
+    messageId: "m1",
+    text: "Fix the footer",
+    withdrawn: true,
+    attachments: [],
+    pressed: true,
+  };
+  const here = (takenBackHere: ReadonlyArray<string>) =>
+    wordsBackHere({
+      composerHolds: false,
+      composerAimed: false,
+      back: [back],
+      takenBackHere: new Set(takenBackHere),
+      sentHere: new Set(["m1"]),
+    });
+  expect(here([])).toBeNull();
+  expect(wordsOf(here(["m1"])?.items ?? [])).toBe("Fix the footer");
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |     !input.hasQueuedMessages && →
@@ -588,7 +586,7 @@ it("E4.7: Words another composer took, or a Try again said, have no Send again; 
   expect(againBy({ back: [{ ...ownWords, saidAgain: true }] })).toEqual({ by: "none" });
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   if (from.inBox === null) return { by: "none" }; →
+// witness: apps/web/src/components/ChatView.logic.ts | if (from.inBox === null) return { by: "none" }; → if (from.inBox === null) return { by: "waits" };
 it("E4.8: In an archived conversation no message has a Send again, kept by its Mate or not; breaks: the press puts a copy into a composer that is not there, and it goes by itself after Restore", () => {
   expect(againBy({ inBox: null })).toEqual({ by: "none" });
   expect(againBy({ inBox: null, back: [] }, null)).toEqual({ by: "none" });

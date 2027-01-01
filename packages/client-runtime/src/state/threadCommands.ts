@@ -145,11 +145,8 @@ export function createThreadEnvironmentAtoms<R, E>(
     /** Take it back: a message still waiting goes back to its person; refused once an agent has it. */
     withdrawMessage: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:withdraw-message",
-      execute: (
-        input: { readonly threadId: string; readonly runId: string; readonly itemId?: string },
-        registry,
-        environmentId,
-      ) => viaEngine(registry, environmentId, engineWithdrawMessage(environmentId, input)),
+      execute: (input: Parameters<typeof engineWithdrawMessage>[1], registry, environmentId) =>
+        viaEngine(registry, environmentId, engineWithdrawMessage(environmentId, input)),
       scheduler,
       concurrency,
     }),
