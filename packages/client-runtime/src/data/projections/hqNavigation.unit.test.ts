@@ -36,7 +36,6 @@ import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { pressOn } from "./projectPress.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
-import { boardOffers } from "./boardOffers.ts";
 import { appLinks } from "./hqArtifacts.ts";
 import { projectOperator } from "./permissionFacts.ts";
 import { platformCapabilities, platformMembership } from "./platformCapabilities.ts";
@@ -601,7 +600,7 @@ it("PJ-PLACED-REACH: A Guest who works only in the newly placed Mate sees why Ad
 });
 
 // witness: packages/client-runtime/src/data/projections/permissionFacts.ts | return row.kind === "denied" || → return
-it("PJ-PLACED-APP: A Guest who works in a new Mate can put tasks, publish links and comment before search lists it", () => {
+it("PJ-PLACED-APP: A Guest who works in a new Mate can publish links and comment before search lists it", () => {
   const reads = readsOfState(
     apply(guest, [
       ...liveProjects(ORG, [stage]),
@@ -609,7 +608,6 @@ it("PJ-PLACED-APP: A Guest who works in a new Mate can put tasks, publish links 
       ...ownProject(),
     ]),
   );
-  expect(boardOffers.derive(reads, appKey)?.put).toBe(true);
   expect(appLinks.derive(reads, appKey).writes).toBe(true);
   expect(offersOfProject.derive(reads, appKey).app?.comment_change?.allow).toBe(true);
 });

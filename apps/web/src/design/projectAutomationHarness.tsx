@@ -75,11 +75,8 @@ import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, monthSpend, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import {
-  putTaskPermission,
-  type BoardMate,
-  type PermissionFacts,
-} from "@t3tools/shared/zeropsPermissions";
+import type { BoardMate, TaskReader } from "@t3tools/shared/zeropsPermissions";
+import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import {
   connectionMissing,
   sourceRows,
@@ -390,9 +387,10 @@ const MATES: ReadonlyArray<BoardMate> = [
     boardProtocol: 2,
   })),
 ];
-const facts = (roleCode: string): PermissionFacts => ({
+/** Mara as HQ answers of her role: an owner or admin may act on any task. */
+const reader = (roleCode: string): TaskReader => ({
   member: { userId: ME, roleCode, canCreateProjects: true },
-  project: () => ({}),
+  anyTask: roleAtLeast(roleCode, "ADMIN"),
 });
 /** Each task's verbs as the rules offer them to Mara in `roleCode`, her Mates `mates`. */
 function offers(
@@ -401,9 +399,9 @@ function offers(
   mates: ReadonlyArray<BoardMate> = MATES,
 ) {
   const byId = new Map(tasks.map((each) => [each.id, boardTaskOf(each)] as const));
-  const who = facts(roleCode);
+  const who = reader(roleCode);
   // A New task's own rule, as the Board's head press reads it: wherever she develops.
-  const put = putTaskPermission(who, []).allow;
+  const put = roleAtLeast(roleCode, "BASIC_USER");
   return (taskId: string): BoardTaskOffer | undefined => {
     const board = byId.get(taskId);
     return board === undefined ? undefined : boardTaskOffer(who, board, mates, put);

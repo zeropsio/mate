@@ -1,12 +1,14 @@
 /**
  * What the person may do on an application's Board, by the verb rules
- * (`@t3tools/shared/zeropsPermissions`) over their own live read of Zerops, HQ's tasks of the
+ * (`@t3tools/shared/zeropsPermissions`) over what HQ says they may do (`any_task` of the
+ * organization, `push_repo` of the application), who they are in Zerops, HQ's tasks of the
  * application and its Mates (whose each is, and which are automated): whether a New task may be
  * put on the Board itself, where a Put on board may come from — only a Mate whose server takes the
  * Board — and each task's Take (which of their own Mates it may open in: only one whose server
  * reads the task's source), Release, Done, Stop, Drop the need, Edit and Put back in line. Surfaces draw these
  * offers. HQ decides again at the press.
- * `undefined` until Zerops is read: nothing is offered or refused on a guess.
+ * `undefined` until HQ places the application and Zerops says who reads it; a right HQ has not said
+ * offers nothing, never a guess from a role.
  *
  * @module data/projections/boardOffers
  */
@@ -14,23 +16,24 @@ import { boardTaskOf } from "@t3tools/shared/hqIntake";
 import {
   doneTaskPermission,
   dropNeedPermission,
-  putTaskPermission,
   releaseTaskPermission,
   stopTaskPermission,
   takeTaskPermission,
   taskEditable,
   type BoardMate,
   type BoardTask,
-  type PermissionFacts,
+  type TaskReader,
   type TaskWords,
 } from "@t3tools/shared/zeropsPermissions";
 
-import { hqAppsScope, knownStructure, placementsScope } from "../families/hqNavigation.ts";
+import { rightDecision } from "../../zerops/hq/projectPress.ts";
+import { hqAppsScope, knownStructure } from "../families/hqNavigation.ts";
 import { settingId } from "../families/hqTaskSources.ts";
 import type { Projection } from "../store.ts";
 import { mateTakers } from "./mate/index.ts";
 import { sameValue } from "./equal.ts";
-import { decided, livePermissionFacts } from "./permissionFacts.ts";
+import { lastOrganizationMay, mayOf } from "./hqRights.ts";
+import { projectPermissionFacts } from "./permissionFacts.ts";
 
 /** A task's verbs, each offered or not. */
 export interface BoardTaskOffer {
@@ -45,7 +48,7 @@ export interface BoardTaskOffer {
   readonly release: boolean;
   readonly done: boolean;
   readonly stop: boolean;
-  /** Drop one of its needs: it is held, and the reader put it or is an owner or admin. */
+  /** Drop one of its needs: it is held, and the reader put it or may act on any task. */
   readonly dropNeed: boolean;
   /** Whether its title and brief can be edited in place (`taskEditable`). */
   readonly words: TaskWords;
@@ -63,28 +66,31 @@ export interface BoardTaskOffer {
  * `put`, whether they may put a New task on its Board.
  */
 export function boardTaskOffer(
-  facts: PermissionFacts,
+  reader: TaskReader,
   task: BoardTask,
   mates: ReadonlyArray<BoardMate>,
   put: boolean,
 ): BoardTaskOffer {
   return {
     takeInto: mates
-      .filter((mate) => takeTaskPermission(facts, task, [mate], mate.projectId).allow)
+      .filter((mate) => takeTaskPermission(reader, task, [mate], mate.projectId).allow)
       .map((mate) => mate.projectId),
-    release: releaseTaskPermission(facts, task).allow,
-    done: doneTaskPermission(facts, task).allow,
-    stop: stopTaskPermission(facts, task).allow,
-    dropNeed: dropNeedPermission(facts, task).allow,
-    words: taskEditable(facts, task),
+    release: releaseTaskPermission(reader, task).allow,
+    done: doneTaskPermission(reader, task).allow,
+    stop: stopTaskPermission(reader, task).allow,
+    dropNeed: dropNeedPermission(reader, task).allow,
+    words: taskEditable(reader, task),
     putBack: put && (task.dropped || task.stored === "stopped" || task.stored === "dropped"),
   };
 }
 
 export interface BoardOffers {
-  /** Whether a New task may be put on the Board directly: wherever the person develops in the application (never a Reader). */
-  readonly put: boolean;
-  /** The application's Mates a Put on board may come from: all of them, where the person develops in it. */
+  /**
+   * Whether a New task may be put on the Board directly: wherever HQ lets the person push to the
+   * application (never a Reader); `undefined` while HQ has not said.
+   */
+  readonly put: boolean | undefined;
+  /** The application's Mates a Put on board may come from: all of them, where the person may put. */
   readonly putFrom: ReadonlyArray<string>;
   /** Each task HQ answered, by its id; `undefined` while the Board is not read. */
   readonly tasks: Readonly<Record<string, BoardTaskOffer>> | undefined;
@@ -100,45 +106,39 @@ export const boardOffers: Projection<
     const app = read.fact("hqApp", appId);
     if (app.kind !== "known" || !read.members(hqAppsScope(orgId)).ids.includes(appId))
       return undefined;
-    // Its offers wait for its `structure:<appId>`: the projects it holds decide them.
+    // Its offers wait for its `structure:<appId>`: the reader's rights there decide them.
     const structure = knownStructure(read, appId);
-    if (structure === undefined) return undefined;
-    const projectIds =
-      structure.projectIds ??
-      read.members(placementsScope(orgId)).ids.filter((projectId) => {
-        const placement = read.fact("placement", projectId);
-        return placement.kind === "known" && placement.value.appId === appId;
-      });
+    const facts = projectPermissionFacts(read, orgId);
+    if (structure === undefined || facts === undefined) return undefined;
+    const org = lastOrganizationMay(read, orgId);
+    const put = rightDecision(mayOf(org, structure.may), "push_repo")?.allow;
+    const reader: TaskReader = {
+      member: facts.member,
+      anyTask: rightDecision(org, "any_task")?.allow === true,
+    };
     const mates = read.derived(mateTakers, { orgId, appId });
     const tasks = read.fact("hqAppTasks", settingId({ orgId, appId }));
-    const known = tasks.kind === "known";
-    return decided(livePermissionFacts(read, orgId), projectIds, (facts) => {
-      const put = putTaskPermission(facts, projectIds).allow;
-      return {
-        put,
-        // Its agent proposes the work and its card puts it: only a Mate whose server draws that card.
-        putFrom: mates
-          .filter(
-            (mate) =>
-              mate.boardProtocol >= 1 && putTaskPermission(facts, projectIds, mate.projectId).allow,
-          )
-          .map((mate) => mate.projectId),
-        tasks: !known
+    return {
+      put,
+      // Its agent proposes the work and its card puts it: only a Mate whose server draws that card.
+      putFrom:
+        put === true
+          ? mates.filter((mate) => mate.boardProtocol >= 1).map((mate) => mate.projectId)
+          : [],
+      tasks:
+        tasks.kind !== "known"
           ? undefined
           : Object.fromEntries(
-              tasks.value.tasks.map((task) => {
-                return [
-                  task.id,
-                  {
-                    ...boardTaskOffer(facts, boardTaskOf(task), mates, put),
-                    basis: task.basis,
-                    wordsMark: task.wordsMark,
-                  },
-                ];
-              }),
+              tasks.value.tasks.map((task) => [
+                task.id,
+                {
+                  ...boardTaskOffer(reader, boardTaskOf(task), mates, put === true),
+                  basis: task.basis,
+                  wordsMark: task.wordsMark,
+                },
+              ]),
             ),
-      };
-    });
+    };
   },
   equals: sameValue,
 };

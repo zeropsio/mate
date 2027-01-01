@@ -42,7 +42,7 @@ export interface TaskSessionInput {
    * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
    */
   readonly released: ReleaseStanding | undefined;
-  /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
+  /** The person may stop it: whoever may act on any task, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
   readonly stop?: TaskWriteAction | undefined;

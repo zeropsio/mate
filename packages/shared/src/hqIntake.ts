@@ -587,6 +587,11 @@ export const HqAppTask = Schema.Struct({
    * or a limit of Settings › Automation. Absent once it is, and on a task that did not fail.
    */
   repair: Schema.optionalKey(openLiterals(["key", "limit"])),
+  /**
+   * While a Try again on it waits for its Mate to begin: the Zerops user id of who pressed it, who
+   * may take it back (mate-hq `spec/automation.md`). Absent otherwise.
+   */
+  retriedBy: Schema.optionalKey(Schema.String),
   /** That its Mate refused the latest message a person sent it, in HQ's words. Absent: it did not. */
   messageRefusal: Schema.optionalKey(Schema.String),
   /** That message: who sent it where HQ knows a name, and its words to whom HQ shows them. */
@@ -673,7 +678,7 @@ export const waitsToRetry = (task: Pick<HqAppTask, "state" | "stands">): boolean
 
 /**
  * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
- * its putter, its taker.
+ * its putter, its taker, and who asked to try it again.
  */
 export const boardTaskOf = (task: HqAppTask): BoardTask => {
   const stored = storedState(task);
@@ -690,6 +695,7 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => {
     taker: task.taker ?? null,
     forMate: task.forMate ?? null,
     retrying: waitsToRetry(task),
+    retriedBy: task.retriedBy,
   };
 };
 

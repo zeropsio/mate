@@ -374,6 +374,17 @@ export interface BoardTask {
   readonly forMate: string | null;
   /** It failed, and a Try again of it waits to begin: Stop withdraws it. */
   readonly retrying?: boolean;
+  /** While that Try again waits: the Zerops user id of who pressed it, where HQ names them. */
+  readonly retriedBy?: string | undefined;
+}
+
+/**
+ * The reader of a Board, as its verbs read them: who they are in the organization, from Zerops, and
+ * whether HQ lets them act on every task of it (`any_task`; `false` while HQ has not said so).
+ */
+export interface TaskReader {
+  readonly member: MembershipFacts | undefined;
+  readonly anyTask: boolean;
 }
 
 /**
@@ -407,22 +418,9 @@ const takes = (member: Member, task: BoardTask) =>
 const puts = (member: Member, task: BoardTask) =>
   task.putBy !== null && member.userId !== undefined && task.putBy === member.userId;
 
-/**
- * Putting work on an application's Board (`put_task`): whoever develops in the application (as a
- * push to its repositories; never a Reader), directly on its Board (`mateProjectId` absent) or
- * from a conversation of one of its Mates.
- */
-export function putTaskPermission(
-  facts: PermissionFacts,
-  projectIds: ReadonlyArray<string>,
-  mateProjectId?: string,
-): Decision {
-  const develops = appPermission(facts, "push_repo", projectIds);
-  if (!develops.allow) return develops;
-  return mateProjectId === undefined || projectIds.includes(mateProjectId)
-    ? ALLOW
-    : refuse("mate_not_in_app");
-}
+/** Who pressed the Try again that waits on it: theirs to take back until its Mate begins. */
+const retries = (member: Member, task: BoardTask) =>
+  task.retrying === true && member.userId !== undefined && task.retriedBy === member.userId;
 
 /**
  * Taking a queued task (`take_task`) for one of the person's own Mates in the application — one HQ
@@ -431,12 +429,12 @@ export function putTaskPermission(
  * the Mate, absent: any of theirs (whether the Board offers Take at all).
  */
 export function takeTaskPermission(
-  facts: PermissionFacts,
+  reader: TaskReader,
   task: BoardTask,
   mates: ReadonlyArray<BoardMate>,
   mateProjectId?: string,
 ): Decision {
-  const member = activeMember(facts.member);
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
   const own = mates.filter(
     (mate) =>
@@ -452,17 +450,17 @@ export function takeTaskPermission(
   return task.stored === "queued" ? ALLOW : refuse("task_not_queued");
 }
 
-/** Giving a taken task back to the queue (`release_task`): its taker, or an owner or admin. */
-export function releaseTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
+/** Giving a taken task back to the queue (`release_task`): its taker, or whoever may act on any task. */
+export function releaseTaskPermission(reader: TaskReader, task: BoardTask): Decision {
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!takes(member, task) && !writer(member)) return refuse("not_task_taker");
+  if (!takes(member, task) && !reader.anyTask) return refuse("not_task_taker");
   return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
 }
 
 /** Marking a taken task done (`done_task`): its taker alone. */
-export function doneTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
+export function doneTaskPermission(reader: TaskReader, task: BoardTask): Decision {
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
   if (!takes(member, task)) return refuse("not_task_taker");
   return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
@@ -470,37 +468,38 @@ export function doneTaskPermission(facts: PermissionFacts, task: BoardTask): Dec
 
 /**
  * Stopping a task still on the Board, or withdrawing a failed one's Try again that has not begun
- * (`stop_task`): an owner or admin, its putter, or its taker.
+ * (`stop_task`): whoever may act on any task, its putter, or its taker; that Try again, also who
+ * pressed it.
  */
-export function stopTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
+export function stopTaskPermission(reader: TaskReader, task: BoardTask): Decision {
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!writer(member) && !puts(member, task) && !takes(member, task))
+  if (!reader.anyTask && !puts(member, task) && !takes(member, task) && !retries(member, task))
     return refuse("not_task_stopper");
   return LIVE_TASK.has(task.stored) || task.retrying === true ? ALLOW : refuse("task_not_live");
 }
 
 /**
- * Dropping one of a held task's needs (`drop_need`): its putter, or an owner or admin. A need
+ * Dropping one of a held task's needs (`drop_need`): its putter, or whoever may act on any task. A need
  * dropped no longer holds it; the last, and it is queued.
  */
-export function dropNeedPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
+export function dropNeedPermission(reader: TaskReader, task: BoardTask): Decision {
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!writer(member) && !puts(member, task)) return refuse("not_need_dropper");
+  if (!reader.anyTask && !puts(member, task)) return refuse("not_need_dropper");
   return task.stored === "held" ? ALLOW : refuse("task_not_held");
 }
 
 /**
- * Editing a person's put's title and brief (`edit_task`): its putter, or an owner or admin, and
+ * Editing a person's put's title and brief (`edit_task`): its putter, or whoever may act on any task, and
  * only while no Mate works on it — held, or queued with no Mate that may still hold it — so the
  * words never change under a Mate's work. Another source's task is nobody's: its words are its
  * source's.
  */
-export function editTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
+export function editTaskPermission(reader: TaskReader, task: BoardTask): Decision {
+  const member = activeMember(reader.member);
   if (member === undefined) return refuse("not_active_member");
-  if (task.putBy === null || (!writer(member) && !puts(member, task))) return refuse("not_editor");
+  if (task.putBy === null || (!reader.anyTask && !puts(member, task))) return refuse("not_editor");
   return task.stored === "held" || (task.stored === "queued" && !task.givenBack)
     ? ALLOW
     : refuse("task_started");
@@ -509,6 +508,6 @@ export function editTaskPermission(facts: PermissionFacts, task: BoardTask): Dec
 /** Whether a task's panel offers to edit its title and brief in place. */
 export type TaskWords = "edit" | "none";
 
-export function taskEditable(facts: PermissionFacts, task: BoardTask): TaskWords {
-  return editTaskPermission(facts, task).allow ? "edit" : "none";
+export function taskEditable(reader: TaskReader, task: BoardTask): TaskWords {
+  return editTaskPermission(reader, task).allow ? "edit" : "none";
 }

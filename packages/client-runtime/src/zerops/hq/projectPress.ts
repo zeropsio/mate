@@ -28,6 +28,7 @@ type Act =
 
 /** HQ's acts that are a right alone: no operation of theirs holds them. */
 type Right =
+  | "any_task"
   | "structure"
   | "access"
   | "hand_over"

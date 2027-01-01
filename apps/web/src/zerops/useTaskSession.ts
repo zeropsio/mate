@@ -100,7 +100,7 @@ export function useTaskSession(
   const appId = placement?.appId ?? null;
   const { record, listed, boardKnown } = useTaskRecord(appId, taskId);
   const released = useReleaseStanding(appId);
-  // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
+  // The one Stop rule (`stopTaskPermission`): whoever may act on any task, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId], announce ? "every" : null);
   const stop = taskId === null ? undefined : stops.stops[taskId];

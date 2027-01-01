@@ -51,7 +51,6 @@ import {
   doneTaskPermission,
   dropNeedPermission,
   mateRecordPermission,
-  putTaskPermission,
   taskEditable,
   operateMatePermission,
   releaseTaskPermission,
@@ -61,6 +60,7 @@ import {
   type BoardTask,
   type Decision,
   type PermissionFacts,
+  type TaskReader,
 } from "./zeropsPermissions.ts";
 import {
   PROJECT_COLUMNS,
@@ -1032,13 +1032,13 @@ it("SH51: A crewmate of the Mate read from crewmates.yaml carries its persona, i
   ]);
 });
 
-/** A member active in the organization with `roleCode`, as Zerops user `userId`. */
-const boardMember = (userId: string, roleCode: string): PermissionFacts => ({
+/** A member active in the organization with `roleCode`, whom HQ lets act on any task as its owner or admin. */
+const boardMember = (userId: string, roleCode: string): TaskReader => ({
   member: { userId, roleCode, status: "ACTIVE" },
-  project: () => undefined,
+  anyTask: roleCode === "OWNER" || roleCode === "ADMIN",
 });
 
-// witness: packages/shared/src/zeropsPermissions.ts | if (!writer(member) && !puts(member, task) && !takes(member, task)) → if (!writer(member) && !takes(member, task))
+// witness: packages/shared/src/zeropsPermissions.ts | !puts(member, task) && → true &&
 it("SH16: A task still on the Board is offered Stop by an owner or admin, by the person who put it and by the person who took it, and by no other member, and no task off the Board is; breaks: a putter cannot stop their own task, or any member stops another's", () => {
   const task = (state: string): BoardTask => ({
     stored: state,
@@ -1102,7 +1102,7 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
     dropped: false,
     forMate: null,
   };
-  const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
+  const answer = (facts: TaskReader, task: BoardTask, mateProjectId?: string) => {
     const decision = takeTaskPermission(facts, task, mates, mateProjectId);
     return decision.allow ? "allow" : decision.reason;
   };
@@ -1290,7 +1290,7 @@ it("SH22: A New task on the Board names one request per draft, the same on every
   }).toEqual({ again: true, otherDraft: false, card: false, uuid: true });
 });
 
-// witness: packages/shared/src/zeropsPermissions.ts | if (!writer(member) && !puts(member, task)) return refuse("not_need_dropper"); → if (!writer(member)) return refuse("not_need_dropper");
+// witness: packages/shared/src/zeropsPermissions.ts | if (!reader.anyTask && !puts(member, task)) return refuse("not_need_dropper"); → if (!reader.anyTask) return refuse("not_need_dropper");
 it("SH23: A held task's need is dropped by the person who put it or by an owner or admin, by no other member and on no task that is not held; breaks: a putter cannot free their own task from a need that broke, or any member drops what another's task waits for", () => {
   const task = (state: string): BoardTask => ({
     stored: state,
@@ -1573,7 +1573,7 @@ it("SH55: Take of a task its put named a Mate for is offered only into that Mate
     dropped: false,
     forMate,
   });
-  const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
+  const answer = (facts: TaskReader, task: BoardTask, mateProjectId?: string) => {
     const decision = takeTaskPermission(facts, task, mates, mateProjectId);
     return decision.allow ? "allow" : decision.reason;
   };
@@ -1590,29 +1590,6 @@ it("SH55: Take of a task its put named a Mate for is offered only into that Mate
     forMossAny: "allow",
     forBensAny: "task_for_other_mate",
     forAnyIntoWren: "allow",
-  });
-});
-
-// witness: packages/shared/src/zeropsPermissions.ts | const develops = appPermission(facts, "push_repo", projectIds); → const develops = appPermission(facts, "read_app", projectIds);
-it("SH56: A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer", () => {
-  const onProject = (roleCode: string): PermissionFacts => ({
-    member: { userId: "ana", roleCode, status: "ACTIVE" },
-    project: (projectId) => (projectId === "p-app" ? {} : undefined),
-  });
-  const answer = (facts: PermissionFacts, mateProjectId?: string) => {
-    const decision = putTaskPermission(facts, ["p-app", "mate-moss"], mateProjectId);
-    return decision.allow ? "allow" : decision.reason;
-  };
-  expect({
-    readerDirect: answer(onProject("READ_ONLY")),
-    readerFromChat: answer(onProject("READ_ONLY"), "mate-moss"),
-    basicDirect: answer(onProject("BASIC_USER")),
-    basicFromChat: answer(onProject("BASIC_USER"), "mate-moss"),
-  }).toEqual({
-    readerDirect: "not_app_developer",
-    readerFromChat: "not_app_developer",
-    basicDirect: "allow",
-    basicFromChat: "allow",
   });
 });
 
