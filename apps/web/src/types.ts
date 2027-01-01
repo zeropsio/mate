@@ -1,6 +1,5 @@
 import type {
   ChatAttachment as ContractChatAttachment,
-  ChatFileAttachment,
   ChatImageAttachment as ContractChatImageAttachment,
   CrewCard as ContractCrewCard,
   MateMessageFrom,
@@ -51,13 +50,6 @@ export type ChatAttachment =
 // not narrow. Use this guard wherever image-only fields are read.
 export function isImageAttachment(attachment: ChatAttachment): attachment is ChatImageAttachment {
   return attachment.type === "image";
-}
-
-/** A picture or a file whose bytes can be read again; never one of a type this build does not know. */
-export function isStoredAttachment(
-  attachment: ChatAttachment,
-): attachment is ChatImageAttachment | ChatFileAttachment {
-  return attachment.type === "image" || attachment.type === "file";
 }
 
 /** A picture's size in pixels, by the target the text that shows it names. */
@@ -128,8 +120,6 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly movedByAgent?: true | undefined;
   /** On an engine conversation, steered into a running turn: when the agent's model took it (ISO). */
   readonly takenAt?: string | undefined;
-  /** What its author wrote, where its crew sent something along (`EngineMessage.own`). */
-  readonly own?: Pick<OrchestrationMessage, "text" | "attachments"> | undefined;
   /** When it was sent, where it stands later in the conversation (`EngineMessage.sentAt`). */
   readonly sentAt?: string | undefined;
   /** On an engine conversation, refused by its agent, or of unknown arrival. */
@@ -137,8 +127,6 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
     | {
         readonly state: "refused" | "unknown" | "crew";
         readonly why?: string | undefined;
-        /** Who has its words (`EngineMessage.notDelivered`). */
-        readonly words?: "kept" | "part" | undefined;
       }
     | undefined;
   /** On an engine conversation, what a message its agent does not have waits for; absent, unsaid. */

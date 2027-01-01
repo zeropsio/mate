@@ -3931,13 +3931,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/SendAgain.tsx`,
       `${WEB}/types.ts`,
     ],
-    answer: [
-      "wordsBackOffer",
-      "sendAgainBy",
-      "SendAgainPress",
-      "useSendAgain",
-      "isStoredAttachment",
-    ],
+    answer: ["wordsBackOffer", "wordsToSendAgain", "SendAgainPress", "useSendAgain"],
     derive: [],
   },
   {

@@ -695,10 +695,6 @@ it("PJ-WORDSBACK-OWN: A message its crew sent something along with goes back to 
       key,
     ),
   ).toMatchObject([{ text: "Blue", attachments: [{ id: "mine" }] }]);
-  // Copied from there, it goes to the author's box as they wrote it.
-  expect(thread(state({}))?.messages.find(({ text }) => text === whole)).toMatchObject({
-    own: { text: "Blue", attachments: [{ id: "mine" }] },
-  });
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;
@@ -1143,29 +1139,6 @@ it("PJ-STEER-REFUSED: A message whose steer never reached its agent carries refu
   expect(of("Use pnpm")).toEqual({ state: "refused", why: "The session ended." });
   expect(of("And the uptime")).toEqual({ state: "unknown" });
   expect(of("How long?")).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | : item.back !== undefined → : item.back === null
-it("PJ-STEER-WORDS: A message that did not reach its agent says where its Mate keeps its words for their author, and where only the start of them is here; breaks: the page takes them for words nobody keeps and sends a copy", () => {
-  const wordsOf = (more: object) =>
-    (
-      thread(
-        held({
-          runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
-          items: [
-            personItem(run1, 1, "Use pnpm", {
-              delivery: { state: "refused", at: 2 },
-              ...more,
-            }),
-          ],
-        }),
-      )?.messages[0] as { readonly notDelivered?: { readonly words?: string } } | undefined
-    )?.notDelivered?.words;
-  const back = { why: "refused", by: null, at: 2 };
-  expect(wordsOf({ back })).toBe("kept");
-  expect(wordsOf({ back, takenBack: true })).toBe("kept");
-  expect(wordsOf({ cut: { part: "text", total: 20_000 } })).toBe("part");
-  expect(wordsOf({})).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";

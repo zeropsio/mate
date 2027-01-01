@@ -1315,52 +1315,29 @@ export function wordsBackOffer(input: {
   };
 }
 
-/** What the Mate's list of returned words says for a page's Send again (`sendAgainBy`). */
+/** What a page's Send again goes by (`wordsToSendAgain`). */
 export interface SendAgainFrom {
+  /** The Mate's list of returned words (`engineWordsBack`). */
   readonly back: ReadonlyArray<EngineWordsBack>;
-  /** `mateKeepsSends`. */
-  readonly keeps: boolean | undefined;
   /** The messages whose words stand in this composer, null where none stands (archived). */
   readonly inBox: ReadonlyArray<string> | null;
-}
-
-/**
- * Whether the Mate takes a message's words back and sends each message once (`sendInto` came with
- * both); undefined while its page has not read that. An older one that only says `wordsBack` leaves
- * some messages that no list names, so a page cannot know it sent them again.
- */
-export function mateKeepsSends(
-  capabilities: { readonly sendInto?: boolean | undefined } | undefined,
-): boolean | undefined {
-  return capabilities === undefined ? undefined : capabilities.sendInto === true;
 }
 
 export type SendAgainPress = (message: ChatMessage) => void;
 
 /**
- * How Send again on a message its agent did not get, or may not have, sends it: the one answer its
- * button and its press both read. The Mate says who has the words. Free there, they go the offer's
- * way; with another composer, or said by a Try again, there is no press; only words its Mate does
- * not keep are copied. Under an older Mate there is none (`mateKeepsSends`). `waits`: not read yet
- * who has them, so nothing is sent.
+ * The words Send again takes for a message its agent did not get, or may not have: the one answer
+ * its button and its press both read. It stands only while the Mate holds them and hands them back
+ * (`itemId`), which it does once, so a press uses it up. Anywhere else a second press would send
+ * the message twice. Archived, no composer stands to send from: Restore comes first.
  */
-export function sendAgainBy(
-  message: Pick<ChatMessage, "id" | "notDelivered">,
+export function wordsToSendAgain(
+  message: Pick<ChatMessage, "id">,
   from: SendAgainFrom,
-): { readonly by: "box" | "offer" | "copy" | "waits" | "none"; readonly back?: EngineWordsBack } {
-  const words = message.notDelivered?.words;
-  // Archived, no composer stands to send from: Restore comes first.
-  if (from.inBox === null) return { by: "none" };
-  // Nothing there would say it went again, and every press would send it once more.
-  if (from.keeps === false) return { by: "none" };
-  if (from.inBox.includes(message.id)) return { by: "box" };
-  if (from.keeps === undefined || words === "part") return { by: "waits" };
+): EngineWordsBack | null {
   const back = from.back.find(({ messageId }) => messageId === message.id);
-  // Its Mate does not keep them: this page's own copy is all there is to send.
-  if (words === undefined && back?.itemId === undefined) return { by: "copy" };
-  // The Mate keeps them, and its list here does not name them yet.
-  if (back?.itemId === undefined) return { by: "waits" };
-  return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back };
+  if (back?.itemId === undefined || back.taken === true || back.saidAgain === true) return null;
+  return from.inBox === null || from.inBox.includes(message.id) ? null : back;
 }
 
 /**

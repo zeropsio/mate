@@ -144,7 +144,7 @@ export interface TimelineRowSharedState {
     | null;
   /** Puts a message its agent did not get, or may not have, back in the composer and sends it. */
   onSendAgain?: SendAgainPress | null;
-  /** What says who has such a message's words, so whether it has a Send again (`sendAgainBy`). */
+  /** What says who has such a message's words, so whether it has a Send again (`wordsToSendAgain`). */
   sendAgainFrom?: SendAgainFrom | null;
   /** Restores the archived conversation. */
   onRestore?: (() => void) | null;

@@ -124,14 +124,7 @@ import {
   useTakeBackMoves,
   type WordsTaken,
 } from "../composerTakeBack";
-import {
-  promptIn,
-  putWordsBack,
-  sentIn,
-  takenBackIn,
-  takeWordsOut,
-  useWordsInBox,
-} from "../composerWordsBack";
+import { promptIn, sentIn, takenBackIn, takeWordsOut, useWordsInBox } from "../composerWordsBack";
 import { waitOfPress } from "../lib/pressWait";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
@@ -171,7 +164,6 @@ import {
   MAX_TERMINALS_PER_GROUP,
   type ChatMessage,
   isImageAttachment,
-  isStoredAttachment,
 } from "../types";
 import { useTheme } from "../hooks/useTheme";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -482,10 +474,9 @@ import {
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
   wordsBackHere,
-  mateKeepsSends,
-  sendAgainBy,
   type SendAgainPress,
   wordsBackOffer,
+  wordsToSendAgain,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -2655,42 +2646,18 @@ function ConversationView(props: ChatViewProps) {
     );
   };
   /**
-   * Sends again a message its agent did not get, or may not have: a new message with its words,
-   * pictures and aim, sent as the composer's own. With other words in the box it only joins them,
-   * and the person sends them all. The one it repeats stays where it is, with what is known of it.
-   * Words their Mate keeps go the offer's way, and are sent once it gave them to this box
-   * (`sendAgainBy`, as the button reads it).
+   * Sends again a message its agent did not get, or may not have, whose words the Mate hands back
+   * (`wordsToSendAgain`, as the button reads it): they go the offer's way, and are sent as the composer's
+   * own once it gave them to this box. With other words in the box they only join them, and the
+   * person sends them all. The one it repeats stays where it is, with what is known of it.
    */
   const onSendMessageAgain: SendAgainPress = (message) => {
-    if (activeThreadRef === null) return;
-    const { by, back } = sendAgainBy(message, sendAgainFrom);
-    if (by === "none" || by === "waits") return;
-    if (by === "box") return focusComposer();
-    // What its crew sent along is the crew's to say again.
-    const { text, attachments } = message.own ?? message;
+    const back = wordsToSendAgain(message, sendAgainFrom);
+    if (back === null) return;
     const composerHeld =
       composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
-    if (back !== undefined) {
-      putOfferInBox([back], !composerHeld);
-      if (composerHeld) focusComposer();
-      return;
-    }
-    const prompt = putWordsBack({
-      target: composerDraftTarget,
-      environmentId: activeThreadRef.environmentId,
-      messages: [
-        {
-          messageId: message.id,
-          text,
-          attachments: (attachments ?? []).filter(isStoredAttachment),
-          ...(message.forBoard === true ? { forBoard: true as const } : {}),
-        },
-      ],
-      ...(composerHeld ? {} : { aim: message.about ?? null }),
-    });
-    showPrompt(prompt);
+    putOfferInBox([back], !composerHeld);
     if (composerHeld) focusComposer();
-    else composerDrafts().requestSend(activeThreadRef, prompt);
   };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
@@ -4622,15 +4589,13 @@ function ConversationView(props: ChatViewProps) {
   const sendCheckNotice = useMemo(() => checkingSendNotice(shownSendCheck), [shownSendCheck]);
   // What came back to its author and no composer has: one line on every device of theirs.
   const inBoxIds = useWordsInBox(composerDraftTarget);
-  const keepsSends = mateKeepsSends(activeEnvironment?.serverConfig?.environment.capabilities);
   // Who has the words of a message its agent did not get: the rows' Send again and its press read it.
   const sendAgainFrom = useMemo(
     () => ({
       back: wordsBack,
-      keeps: keepsSends,
       inBox: composerPlace === null ? inBoxIds : null,
     }),
-    [composerPlace, inBoxIds, keepsSends, wordsBack],
+    [composerPlace, inBoxIds, wordsBack],
   );
   const onTheirWay =
     conversationKey === null ? "" : takeBacks.onTheirWay(conversationKey).join(" ");

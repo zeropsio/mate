@@ -128,7 +128,7 @@ function waits(
           onWithdrawHeldMessage: ignore,
           onTakeBackStopped: ignore,
           onSendAgain: ignore,
-          sendAgainFrom: { back: [], keeps: true, inBox: [] },
+          sendAgainFrom: { back: [], inBox: [] },
           onRestore: ignore,
         },
       },
@@ -214,7 +214,16 @@ const brief = [
   0,
 ] as const;
 
-/** Where the page stands on who has an unsent message's words (`sendAgainBy`). */
+/** `notDelivered`'s message as the Mate hands its words back. */
+const handedBack = {
+  messageId: `send-${r(1)}-4`,
+  text: next,
+  withdrawn: false,
+  attachments: [],
+  runId: r(1),
+  itemId: `${r(1)}/i/4`,
+};
+/** Where the page stands on who has an unsent message's words (`wordsToSendAgain`). */
 const again = (
   fixture: EvidenceFixture<WaitsProps>,
   sendAgainFrom: NonNullable<WaitsProps["timeline"]["timeline"]["sendAgainFrom"]>,
@@ -304,14 +313,12 @@ export const waitsStates = {
   ),
   refused: notDelivered({ state: "refused", why: "the turn had just ended" }),
   unknown: notDelivered({ state: "unknown" }),
-  "refused-list-unread": again(notDelivered({ state: "refused", why: "the turn had just ended" }), {
-    back: [],
-    keeps: undefined,
+  "refused-handed-back": again(notDelivered({ state: "refused", why: "the turn had just ended" }), {
+    back: [handedBack],
     inBox: [],
   }),
   "refused-archived": again(notDelivered({ state: "refused", why: "the turn had just ended" }), {
-    back: [],
-    keeps: true,
+    back: [handedBack],
     inBox: null,
   }),
   "stopped-archived": again(
@@ -325,7 +332,7 @@ export const waitsStates = {
       ]),
       header: { waits: [] },
     }),
-    { back: [], keeps: true, inBox: null },
+    { back: [], inBox: null },
   ),
   "crew-sends": notDelivered({ state: "refused", crew: true }),
   "sign-in-expired": waits({ runs: [briefRefused], items: inOrder(brief), header: { waits: [] } }),

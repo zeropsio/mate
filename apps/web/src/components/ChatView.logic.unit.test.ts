@@ -21,10 +21,9 @@ import {
   resolveDraftHeroState,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
-  mateKeepsSends,
-  sendAgainBy,
   wordsBackHere,
   wordsBackOffer,
+  wordsToSendAgain,
 } from "./ChatView.logic";
 import { draftWordsBack } from "../composerWordsBack";
 import type { Thread } from "../types";
@@ -562,59 +561,30 @@ it("RPB-FIRSTWAITS: A new conversation whose first message waits to go again sta
 });
 
 const ownWords = cameBack("own", { why: "Claude is signed out." });
-/** How Send again on `ownWords`' message goes, as the Mate's list has it. */
-const againBy = (
-  from: Partial<Parameters<typeof sendAgainBy>[1]> = {},
-  words: "kept" | "part" | null = "kept",
-) =>
-  sendAgainBy(
-    {
-      id: MessageId.make("own"),
-      notDelivered: { state: "refused", ...(words === null ? {} : { words }) },
-    },
-    { back: [ownWords], keeps: true, inBox: [], ...from },
-  );
+/** The words Send again takes for `ownWords`' message, as the Mate's list has it. */
+const toSendAgain = (from: Partial<Parameters<typeof wordsToSendAgain>[1]> = {}) =>
+  wordsToSendAgain({ id: MessageId.make("own") }, { back: [ownWords], inBox: [], ...from });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "copy" };
-it("RPB-AGAIN-OFFER: Send again on words their Mate keeps and no composer has goes the offer's way, and in the box that has them already it only shows them; breaks: a copy is sent, the offer stays and the words go twice", () => {
-  expect(againBy()).toEqual({ by: "offer", back: ownWords });
-  expect(againBy({ inBox: ["own"], back: [{ ...ownWords, taken: true }] })).toEqual({ by: "box" });
+// witness: apps/web/src/components/ChatView.logic.ts |   return from.inBox === null || from.inBox.includes(message.id) ? null : back; →   return from.inBox === null ? null : back;
+it("RPB-AGAIN-OFFER: Send again takes the words their Mate hands back, and words that stand in this box already have none; breaks: the button under them does nothing, or the box has them twice", () => {
+  expect(toSendAgain()).toEqual(ownWords);
+  expect(toSendAgain({ inBox: ["own"] })).toBeNull();
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   return back.taken === true || back.saidAgain === true ? { by: "none" } : { by: "offer", back }; →   return { by: "offer", back };
-it("RPB-AGAIN-TAKEN: Words another composer took, or a Try again said, have no Send again; breaks: Ana's phone has the words and her laptop sends a copy of them too", () => {
-  expect(againBy({ back: [{ ...ownWords, taken: true }] })).toEqual({ by: "none" });
-  expect(againBy({ back: [{ ...ownWords, saidAgain: true }] })).toEqual({ by: "none" });
+// witness: apps/web/src/components/ChatView.logic.ts |   if (back?.itemId === undefined || back.taken === true || back.saidAgain === true) return null; →   if (back?.itemId === undefined) return null;
+it("RPB-AGAIN-TAKEN: Words a composer took, or a Try again said, have no Send again; breaks: Ana's phone has the words and her laptop sends them too", () => {
+  expect(toSendAgain({ back: [{ ...ownWords, taken: true }] })).toBeNull();
+  expect(toSendAgain({ back: [{ ...ownWords, saidAgain: true }] })).toBeNull();
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | if (from.inBox === null) return { by: "none" }; → if (from.inBox === null) return { by: "waits" };
-it("RPB-AGAIN-ARCHIVED: In an archived conversation no message has a Send again, kept by its Mate or not; breaks: the press puts a copy into a composer that is not there, and it goes by itself after Restore", () => {
-  expect(againBy({ inBox: null })).toEqual({ by: "none" });
-  expect(againBy({ inBox: null, back: [] }, null)).toEqual({ by: "none" });
+// witness: apps/web/src/components/ChatView.logic.ts |   return from.inBox === null || from.inBox.includes(message.id) ? null : back; →   return from.inBox?.includes(message.id) ? null : back;
+it("RPB-AGAIN-ARCHIVED: In an archived conversation no message has a Send again; breaks: the press puts the words into a composer that is not there, and they go by themselves after Restore", () => {
+  expect(toSendAgain({ inBox: null })).toBeNull();
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === undefined || words === "part") return { by: "waits" }; →
-it("RPB-AGAIN-UNREAD: While the page cannot read who holds the words, Send again waits and makes no copy: the Mate's abilities unread, its list without a message it keeps, or only the start of the words here; breaks: a press in the first second after a reload sends a copy of words the Mate offers, or the first 16 KB of a long message", () => {
-  expect(againBy({ keeps: undefined, back: [] })).toEqual({ by: "waits" });
-  expect(againBy({ keeps: undefined, back: [] }, null)).toEqual({ by: "waits" });
-  expect(againBy({ back: [] })).toEqual({ by: "waits" });
-  expect(againBy({ back: [] }, "part")).toEqual({ by: "waits" });
-});
-
-// witness: apps/web/src/components/ChatView.logic.ts |   if (words === undefined && back?.itemId === undefined) return { by: "copy" }; →
-it("RPB-AGAIN-COPY: Only words its Mate does not keep are copied: a message sent into a run that its agent refused or may not have; breaks: Send again under such a message never wakes", () => {
-  expect(againBy({ back: [] }, null)).toEqual({ by: "copy" });
-});
-
-// witness: apps/web/src/components/ChatView.logic.ts |   if (from.keeps === false) return { by: "none" }; →
-it("RPB-AGAIN-OLDMATE: Under a Mate older than the sends that go once, a message its agent did not get has no Send again, as before it; breaks: the button stays after its press, and the next press sends the message a second time", () => {
-  const older: { wordsBack: boolean; sendInto?: boolean } = { wordsBack: true };
-  const keeps = mateKeepsSends(older);
-  expect(keeps).toBe(false);
-  const { kept: _kept, runId: _runId, itemId: _itemId, ...old } = ownWords;
-  expect(againBy({ keeps, back: [] }, null)).toEqual({ by: "none" });
-  expect(againBy({ keeps, back: [old] }, null)).toEqual({ by: "none" });
-  expect(againBy({ keeps, back: [] }, "part")).toEqual({ by: "none" });
-  expect(mateKeepsSends({ ...older, sendInto: true })).toBe(true);
-  expect(mateKeepsSends(undefined)).toBeUndefined();
+// witness: apps/web/src/components/ChatView.logic.ts |   if (back?.itemId === undefined || back.taken === true || back.saidAgain === true) return null; →   if (back === undefined || back.taken === true || back.saidAgain === true) return null;
+it("RPB-AGAIN-HELD: Send again stands only where the Mate hands the words back, so a press uses it up: a message it does not name, one an older Mate only names and one the page has not read have none; breaks: the button stays after its press, and the next press sends the message a second time", () => {
+  const { kept: _kept, runId: _runId, itemId: _itemId, ...older } = ownWords;
+  expect(toSendAgain({ back: [] })).toBeNull();
+  expect(toSendAgain({ back: [older] })).toBeNull();
 });
