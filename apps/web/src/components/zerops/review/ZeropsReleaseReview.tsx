@@ -1404,12 +1404,15 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     ...releasePlanned(plan, services),
     ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
   ]);
-  // While it releases, a service it redeploys is deploying — its step says so — and what it ran
-  // is no fact to be unable to tell.
-  const untold =
-    outcome.kind === "releasing"
-      ? props.untold.filter((service) => !deployed.has(service))
-      : props.untold;
+  // The plan's own lines say what becomes of a version put there by hand. While it releases, a
+  // service it redeploys is deploying — its step says so — and what it ran is no fact to be unable
+  // to tell.
+  const told = new Set([
+    ...(plan?.byHand ?? []).map(({ service }) => service),
+    ...(plan?.leftByHand ?? []),
+    ...(outcome.kind === "releasing" ? deployed : []),
+  ]);
+  const untold = unread ? [] : props.untold.filter((service) => !told.has(service));
   const listsOut =
     rows.length > 0 ||
     props.outside !== undefined ||

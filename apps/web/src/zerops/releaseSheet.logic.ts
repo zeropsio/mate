@@ -125,7 +125,7 @@ type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 /** What HQ's plan of a release or a rollback says it does to Production, as far as a sheet says it. */
 type EffectsPlan = Pick<
   ReleaseSheetServicePlan,
-  "operations" | "containers" | "notCarried" | "byHand"
+  "operations" | "containers" | "notCarried" | "byHand" | "leftByHand"
 > & {
   readonly vault?: Pick<ReleaseSheetServicePlan["vault"], "state" | "buildMisses">;
 };
@@ -387,10 +387,15 @@ export function releaseEffectsSaid(
   });
   const tag = "tag" in input ? input.tag : undefined;
   const replacements = tag === undefined ? [] : (plan?.byHand ?? []);
+  const left = tag === undefined ? [] : (plan?.leftByHand ?? []);
   const lines = [
     ...replacements.map(({ service, serviceId }) => ({
       key: `replace-${serviceId}`,
       words: `${service} runs a version put there by hand. This release replaces it with ${tag}.`,
+    })),
+    ...left.map((service) => ({
+      key: `kept-${service}`,
+      words: `This release leaves ${service} on the version put there by hand.`,
     })),
     ...(effects ?? []).flatMap((effect): ReadonlyArray<SettingLine> => {
       if (effect.kind !== "settings" || effect.changes === undefined) return [];

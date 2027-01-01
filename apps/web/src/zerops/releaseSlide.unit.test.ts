@@ -70,9 +70,15 @@ function reviewOf({
   activeVersionId,
   basis,
   onRelease,
+  untold = [],
+  services = ["api"],
+  leftByHand,
 }: {
   activeVersionId: string;
   basis?: string;
+  untold?: string[];
+  services?: string[];
+  leftByHand?: string[];
   onRelease: () => void;
 }) {
   return createElement(ReleaseReviewView, {
@@ -82,9 +88,9 @@ function reviewOf({
     gate: { allowed: true },
     permission: { allowed: true },
     rows: [],
-    untold: [],
+    untold,
     hasStage: false,
-    services: ["api"],
+    services,
     replaces: { kind: "unnamed" },
     outcome: { kind: "offered" },
     press: { kind: "idle" },
@@ -99,6 +105,7 @@ function reviewOf({
       operations: [{ kind: "deploy", service: "api", sha: "b".repeat(40) }],
       tags: [],
       byHand: [{ service: "api", serviceId: "a", activeVersionId }],
+      ...(leftByHand === undefined ? {} : { leftByHand }),
     },
     onRelease,
     onFix() {},
@@ -125,6 +132,36 @@ it("CDS-HAND-TURN: A different version put there by hand during a slide needs a 
   drag();
   release();
   expect(sent).toBe(1);
+  act(() => drawn.unmount());
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.leftByHand ?? []), →
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ...(plan?.byHand ?? []).map(({ service }) => service), →
+it("RV-HAND-ONCE: A release's sheet says what it does to a version put there by hand once, and never that it puts the merged code on a service HQ leaves as it is; breaks: the sheet promises new code on a service the release does not touch", () => {
+  // witness: apps/web/src/zerops/releaseSheet.logic.ts | const left = tag === undefined ? [] : (plan?.leftByHand ?? []); → const left: string[] = [];
+  let drawn!: ReactTestRenderer;
+  act(() => {
+    drawn = create(
+      reviewOf({
+        activeVersionId: "first",
+        services: ["api", "web", "worker"],
+        untold: ["api", "web", "worker"],
+        leftByHand: ["web"],
+        onRelease() {},
+      }),
+    );
+  });
+  const said = drawn.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => {
+      const words = node.children.filter((child) => typeof child === "string").join("");
+      return /by hand|no release made/u.test(words) ? [words] : [];
+    });
+  expect(said).toEqual([
+    "worker runs a version no release made: this release puts the merged code on it.",
+    "api runs a version put there by hand. This release replaces it with v1.0.0.",
+    "This release leaves web on the version put there by hand.",
+  ]);
   act(() => drawn.unmount());
 });
 

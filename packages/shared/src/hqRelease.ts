@@ -505,6 +505,8 @@ export const ReleaseServicePlan = Schema.Struct({
       }),
     ),
   ),
+  /** The services it leaves on the version somebody put there by hand. */
+  leftByHand: Schema.optionalKey(Schema.Array(Schema.String)),
   readAt: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
