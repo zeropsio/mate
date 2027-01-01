@@ -247,6 +247,12 @@ const requireBetweenTurns = (b: Builder, member: MemberRecord): void => {
     throw wrongState(`${member.displayName}'s turn is running`);
 };
 
+/** A piece on its way into the Mate's tree is not taken back: its crewmate leaves once it is in. */
+const requireNotLanding = (b: Builder, member: MemberRecord): void => {
+  if (tasksOf(b.state, member.handle).some((task) => task.state === "landing"))
+    throw wrongState(`${member.displayName}'s piece is landing`);
+};
+
 export const requireRemovable = (
   b: Builder,
   member: MemberRecord,
@@ -439,7 +445,10 @@ export const applyHome = (
     const old = before[handle]!;
     // A save takes only a pool's copy with the crewmate; every crewmate's chat is archived.
     if (old.pool != null) requireRemovable(b, old);
-    else requireBetweenTurns(b, old);
+    else {
+      requireBetweenTurns(b, old);
+      requireNotLanding(b, old);
+    }
     discardUnfinishedTasks(b, handle);
     if (old.pool != null || old.kind !== "writer" || old.host === null) continue;
     if (old.lane?.state === "missing") continue;

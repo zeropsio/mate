@@ -2473,7 +2473,7 @@ it("CD-APPLYPLAN: Apply discards a departing builder's proposals and keeps the r
   expect([w.task(1).state, w.task(2).state]).toEqual(["discarded", "proposed"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.home.ts |     else requireBetweenTurns(b, old); →     else void old;
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |       requireBetweenTurns(b, old); →       void old;
 it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refused whole, on a dev service as on a pool, and nothing changes; breaks: the save applies and the crewmate's chat, still at work, is not archived", () => {
   const w = new CrewWorld().apply(home(writer("ada"), writer("bob")));
   newTask(w, "bob", "Edit the board");
@@ -2483,6 +2483,20 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
   expect(w.rejection()).toBe("wrong-state");
   expect(w.state).toBe(working);
   expect(w.controls("bob")).not.toContain("Archive");
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |       requireNotLanding(b, old); →       void old;
+it("CD-SAVELANDING: A save that drops a crewmate whose piece is landing is refused whole, and the piece lands; breaks: the piece reads as dropped while its code goes into the Mate's tree", () => {
+  const w = new CrewWorld().apply(home(writer("ada"), writer("bob")));
+  newTask(w, "bob", "Edit the board");
+  w.start("bob");
+  finish(w, "bob");
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  const landing = w.task(1).state;
+  w.press({ _tag: "apply" }, PERSON, home(writer("ada")));
+  const refused = w.rejection();
+  w.settle("crew.land", "bob", LANDED);
+  expect([landing, refused, w.task(1).state]).toEqual(["landing", "wrong-state", "landed"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : [answer.unsaved?.names, answer.unsaved?.commits]; → : [undefined, undefined];
