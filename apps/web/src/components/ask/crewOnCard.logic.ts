@@ -5,13 +5,11 @@
  *
  * A crew stands and takes many tasks; the card is the task's. Before anyone has the task the card
  * proposes a crew for it: the crew's name and line-up, what this task may use, and the one press
- * that starts it. From the press on the crew is the card's worker, and until its lead has a plan
- * the card keeps its places: the same line-up, a ring on whoever works, and in the press's seat what
- * runs (`progress`) or what it waits for (`rests`). With a plan the crew is one line under the path,
- * which says who works and how many pieces are done (the meter, which opens them). While the
- * crew's run is alive, or something of it waits on the reader, the crew leads the card: its words
- * and presses stand where the change's would. Once it is over the change leads, and the crew's
- * line stays, at rest.
+ * that starts it. Once the crew has the task it is the card's worker, one body under the path in
+ * every place that draws it (`crewBodyRows`): its people on one line with how far its pieces are, and
+ * a row for whoever works or asks. While the crew's run is alive, or something of it waits on the
+ * reader, the crew leads the card: its words and presses stand where the change's would. Once it is
+ * over the change leads, and the crew's line stays, at rest.
  *
  * What waits on the reader is one answer (`waits`), drawn one way in every state: the task's stop
  * and the reader's own seat on the crew's line wear their mark, never a crewmate's face, and the
@@ -298,7 +296,7 @@ export function withCrewPress(
   };
 }
 
-/** The crew's Stop under way, in its count's place at the end of its line, or in the presses' seat. */
+/** The crew's Stop under way, in its count's place at the end of its line, or as what it is at. */
 const stopping = (crew: CrewOnCard, word: string): Partial<CrewOnCard> => ({
   end:
     crew.end?.kind === "meter"
@@ -394,8 +392,8 @@ export interface CrewOnCard {
   /** Nobody has the task yet: no stop of its path is lit. */
   readonly offered: boolean;
   /**
-   * The crew as a crew is drawn everywhere (its line-up at 44, names under faces), from its proposal
-   * until its lead has a plan; `null` from then on, the crew's one line (`seats`) in its place.
+   * The crew as a crew is drawn everywhere (its line-up at 44, names under faces), while it is only
+   * offered or its start waits; `null` once the crew has the task, its one line (`seats`) in its place.
    */
   readonly lineUp: {
     readonly seats: ReadonlyArray<CrewLineUpSeat>;
@@ -424,7 +422,7 @@ export interface CrewOnCard {
   readonly noticeOf: string | null;
   /** A second, quiet line: where its work goes, why this reader only reads, an agent signed out. */
   readonly notes: ReadonlyArray<string>;
-  /** What runs, in the presses' seat: the press on its way, the copies being made, the lead's plan. */
+  /** What runs before there is a plan: the press on its way, the copies being made, the lead's plan. */
   readonly progress: ChangeCardRun | null;
   /** What the card waits for, in the same seat, while nobody presses and nothing runs. */
   readonly rests: string | null;
@@ -438,6 +436,8 @@ export interface CrewOnCard {
   readonly pieces: ReadonlyArray<CrewRunPiece>;
   /** Each crewmate's face, for a piece's builder. */
   readonly roster: ReadonlyArray<CrewRunFace>;
+  /** What each crewmate at work does this moment, by handle. */
+  readonly doing: CrewRunCard["doing"];
   /** The pieces stand open unasked: its run is on, or something of it waits on the reader. */
   readonly unfolds: boolean;
   /** How a run only its report tells ended, in place of its pieces. */
@@ -508,25 +508,6 @@ function seatsOfProposal(seats: ReadonlyArray<CrewLineUpSeat>): ReadonlyArray<Cr
     .filter((seat) => seat.faces.length > 0);
 }
 
-/** A run the card's seats draw, at what each is at, as the line-up its proposal stood in. */
-const lineUpOfRun = (
-  seats: ReadonlyArray<CrewRunSeat>,
-  roster: ReadonlyArray<CrewRunFace>,
-): ReadonlyArray<CrewLineUpSeat> =>
-  seats.flatMap((seat) =>
-    seat.faces.map((face) => {
-      const note = roster.find((each) => each.handle === face.handle)?.runsOn?.note;
-      return {
-        handle: face.handle,
-        name: face.name,
-        tint: face.tint,
-        kind: seat.kind,
-        state: face.corner ?? ("idle" as const),
-        ...(note === undefined ? {} : { note }),
-      };
-    }),
-  );
-
 /**
  * A run at its pieces, held or over: a builder's copy made, made again or given back is then the
  * run's own, never the card setting up.
@@ -560,6 +541,7 @@ const base = (name: string): CrewOnCard => ({
   menu: [],
   pieces: [],
   roster: [],
+  doing: {},
   unfolds: false,
   report: null,
   word: null,
@@ -590,7 +572,7 @@ function copiesProgress(copies: NonNullable<CrewOnCardInput["copies"]>): ChangeC
   };
 }
 
-/** What the crew is at before it has a plan, as the presses' seat says it. */
+/** What the crew is at before it has a plan. */
 const inSeat = (words: string, startedAt?: string | null): ChangeCardRun => ({
   label: words,
   steps: [words],
@@ -750,8 +732,6 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
     : {
         ...card,
         you: seat,
-        // Its line-up seats the same reader; a crew only offered leaves them unmarked.
-        lineUp: card.lineUp === null || card.offered ? card.lineUp : { ...card.lineUp, you: seat },
       };
   const { task } = input;
   if (task === undefined) return seated;
@@ -937,18 +917,6 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     : run === null || run.seats.length === 0
       ? seatsOfProposal(proposal?.seats ?? [])
       : run.seats;
-  /** The crew as its proposal drew it, for as long as it has no plan to list. */
-  const peopled = (at: ReadonlyArray<CrewRunSeat>): CrewOnCard["lineUp"] =>
-    at.length === 0
-      ? null
-      : {
-          seats:
-            run === null || run.seats.length === 0
-              ? (proposal?.seats ?? [])
-              : lineUpOfRun(at, run.roster),
-          you: input.you ?? proposal?.you ?? null,
-          jobs: null,
-        };
   // A copy that could not be made or set up holds the crew before its run: its cause, in the words
   // that name whose code it held, and Try again, which sets it up again where it stands (a copy made
   // and gone since is made again). A cause Try again cannot clear is the Mate's: behind ···.
@@ -964,7 +932,6 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     }));
     return {
       ...base(name),
-      lineUp: peopled(failed),
       seats: failed,
       notes: where,
       failed: true,
@@ -1017,7 +984,6 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits && !plans) {
     return {
       ...base(name),
-      lineUp: peopled(seats),
       seats,
       notes: where,
       pulse: true,
@@ -1029,7 +995,6 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (run === null)
     return {
       ...base(name),
-      lineUp: peopled(seats),
       seats,
       notes: where,
       pulse: true,
@@ -1039,12 +1004,12 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
 
   const over = run.phase === "stopped" || run.phase === "ended";
   const waits = run.waits !== null || run.reply !== null;
-  // Until its lead has a plan the crew stands in its line-up, and what it is at in the presses' seat.
-  const lineUp = over || run.pieces.length > 0 ? null : peopled(seats);
+  // Until its lead has a plan, what the crew is at is its one row (`progress`).
+  const planless = !over && run.pieces.length === 0;
   const starts = run.phase === "starting" && !plans;
-  // Said in the seat, or at the end of the crew's line, it is no line of its own.
+  // Said in its row, or at the end of the crew's line, it is no line of its own.
   const wraps = run.wraps && !waits && run.near === null;
-  const notice = wraps || (lineUp !== null && starts) ? null : crewRunNotice(run);
+  const notice = wraps || (planless && starts) ? null : crewRunNotice(run);
   const end: CrewLineEnd | null =
     run.meter !== null
       ? {
@@ -1062,15 +1027,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
               }
             : {}),
         }
-      : lineUp !== null
-        ? null
-        : wraps
-          ? { kind: "word", word: CREW_WRAPPING_UP }
-          : run.phase === "planning"
-            ? { kind: "word", word: CREW_TASK_WORDS.planning }
-            : run.phase === "starting" || run.phase === "late"
-              ? { kind: "word", word: CREW_TASK_WORDS.settingUp }
-              : null;
+      : null;
   // No crew can take it now (none stands, crews are off, the crew is at another task, the person
   // has yet to say which): the card says why, and offers the crews to pick among.
   const idle = run.phase === "unavailable" || run.phase === "elsewhere";
@@ -1079,13 +1036,18 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     // A start that was refused, or that no crew can take, left the task with nobody: no stop is
     // lit until it starts.
     offered: run.phase === "refused" || idle,
-    lineUp,
+    // The offer again: the crew stands as it was offered.
+    lineUp:
+      run.phase !== "refused" || proposal === null
+        ? null
+        : { seats: proposal.seats, you: input.you ?? proposal.you, jobs: null },
     seats,
     end,
     pieces: run.pieces,
     roster: run.roster,
+    doing: run.doing,
     report: run.fold === "report" ? run.end : null,
-    notes: [...(lineUp === null ? [] : where), ...(run.watch === null ? [] : [run.watch])],
+    notes: [...(planless ? where : []), ...(run.watch === null ? [] : [run.watch])],
   };
   // Nobody works and nothing is asked: its lead's own last words, and the reader's ways on.
   if (input.short !== null && !over) {
@@ -1168,7 +1130,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     notice: ended === null ? notice : said,
     noticeOf: run.waits?.taskId ?? null,
     progress:
-      lineUp === null || waits
+      !planless || waits
         ? null
         : plans
           ? inSeat(CREW_TASK_WORDS.planning, run.startedAt)

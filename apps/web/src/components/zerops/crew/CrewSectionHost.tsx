@@ -21,8 +21,7 @@
  */
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
-import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
-import { useCrewRunMeter } from "./crewPulseReads";
+import { useCrewRunSheet } from "~/components/ask/useCrewRunSheet";
 import { useHourClock } from "../../../hooks/useHourClock";
 import {
   crewCardKind,
@@ -46,7 +45,6 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewAsking,
-  crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
   crewStartOptions,
@@ -125,7 +123,7 @@ import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
 import { useCrewGiving } from "../../../zerops/crew/useCrewGiving";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { useCrewOpenLogins } from "./useCrewLimit";
-import { CrewSection, type CrewSectionPiece, NeedPress } from "./CrewSection";
+import { type CrewPlanned, CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
@@ -200,14 +198,14 @@ interface CrewSectionHostProps {
   readonly inView: boolean;
   /** A Needs you row of this crew's asked for its task's card (`CrewTabAsk` `task`). */
   readonly showsTask: boolean;
-  /** Its run as the crews card lists it: its pieces under way (`useCrewCardRuns`). */
-  readonly run?: CrewCardRun | undefined;
   /** How the tab stepped to what this host draws; `null` where it opened on it. */
   readonly moved: CrewTabStep;
 }
 
 /** A step of the Crew tab between its crews and a crewmate's page, which slides it in. */
 export type CrewTabStep = "forward" | "back" | null;
+
+const NOTHING_TO_CLOSE = () => {};
 
 export function CrewSectionHost({
   environmentId,
@@ -239,7 +237,6 @@ export function CrewSectionHost({
   onGone,
   inView,
   showsTask,
-  run: runNow,
   moved,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
@@ -256,8 +253,8 @@ export function CrewSectionHost({
   const [puttingBack, setPuttingBack] = useState(false);
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
-  // Its run's one meter, as the menu and its card in the chat draw it.
-  const runMeter = useCrewRunMeter(environmentId, crewId);
+  // At its task it stands here as its card in the chat draws it.
+  const atTask = useCrewRunSheet({ environmentId, crewId }, NOTHING_TO_CLOSE);
   // What a crewmate held by its agent's usage limit can go on with: whether its run waits on you.
   const openLogins = useCrewOpenLogins(environmentId);
   const [failure, setFailure] = useState<string | null>(null);
@@ -737,7 +734,6 @@ export function CrewSectionHost({
           run,
         )
       : null;
-  const progress = runStanding?.progress ?? null;
   const lastError =
     failure ??
     commands.errorAt(CREW_ORIGIN.run) ??
@@ -745,7 +741,7 @@ export function CrewSectionHost({
     editorCommands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
   /** A crewmate's face beside its piece; `null` for one gone from the crew. */
-  const faceOf = (handle: string): CrewSectionPiece["face"] | null => {
+  const faceOf = (handle: string): CrewPlanned["pieces"][number]["face"] | null => {
     const crewmate = snapshot?.crewmates.find((each) => each.handle === handle);
     if (crewmate === undefined) return null;
     const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
@@ -809,11 +805,7 @@ export function CrewSectionHost({
         ghostMenu={locked ? undefined : seatMenu}
         line={line}
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
-        pieces={(runNow?.pieces ?? []).flatMap((piece) => {
-          const face = faceOf(piece.handle);
-          const since = piece.moves ? (runNow?.now[piece.handle]?.since ?? null) : null;
-          return face === null ? [] : [{ piece, since, face }];
-        })}
+        atTask={atTask.read}
         planned={
           planned.length === 0
             ? null
@@ -883,17 +875,8 @@ export function CrewSectionHost({
             line.kind === "work"
               ? {
                   title: firstLineWords(runTask?.title ?? snapshot?.crew?.briefTitle ?? "") ?? "",
-                  count:
-                    progress == null
-                      ? null
-                      : crewPiecesCounted(
-                          progress.inCode,
-                          progress.total,
-                          snapshot?.progress?.review,
-                        ),
-                  meter: runMeter,
                   need: runStanding?.waits == null ? null : crewWaitLine(runStanding.waits),
-                  // What a start waits on its Mate for, where the count will stand.
+                  // What a start waits on its Mate for.
                   waits:
                     starting?.held?.[0] === undefined
                       ? null
@@ -944,6 +927,7 @@ export function CrewSectionHost({
         }}
       />
       {newTask === null ? null : <NewBoardTaskDialog {...newTask} />}
+      {atTask.dialog}
     </div>
   );
   return alone ? (

@@ -265,27 +265,26 @@ export default defineFlow(states, {
       ],
     }),
     "tab-planning": scene(CARD.planning, {
-      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: null })],
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK })],
     }),
     "tab-plan": scene(CARD.plan, {
       tab: [
         GUESTBOOK,
         onTab(WORKING, {
           title: TASK,
-          count: { done: 0, total: 17 },
           need: { words: "Accept Nell's plan", more: 0 },
         }),
       ],
     }),
     "tab-building": scene(CARD.building, {
-      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 2, total: 17 } })],
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK })],
     }),
     "tab-shown": scene(CARD.building, {
       shown: true,
-      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 2, total: 17 } })],
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK })],
     }),
     "tab-review": scene(CARD.review, {
-      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 3, total: 17 } })],
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK })],
     }),
     "tab-stopped": scene(CARD.stopped, { tab: [GUESTBOOK, onTab(FREE)] }),
   },

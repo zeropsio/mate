@@ -292,13 +292,12 @@ function MateCrewAtTask({
   row,
   environmentId,
   onClose,
-  ...rest
 }: Pick<Parameters<typeof useCrewWaits>[0], "environmentId"> & {
   readonly crew: MateBarCrew;
   readonly row: MatePopoverRow;
   /** Closes the card: the conversation a press opens takes its place. */
   readonly onClose: () => void;
-} & Pick<ComponentProps<typeof CrewAtTask>, "still" | "also" | "picked">) {
+}) {
   const { read, dialog } = useCrewRunSheet({ environmentId, crewId: crew.id }, onClose);
   return (
     <>
@@ -307,7 +306,6 @@ function MateCrewAtTask({
           actions={read.actions}
           crew={read.crew}
           refused={read.refused}
-          {...rest}
           task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: row.onOpen }}
         />
       )}
@@ -347,16 +345,13 @@ function MateCrewsCard({
               press();
             };
       }}
-      atTask={(crew, row, also) => (
+      atTask={(crew, row) => (
         <MateCrewAtTask
-          also={also}
           crew={crew}
           environmentId={environmentId}
           key={crew.id}
           onClose={onClose}
-          picked={card.crewmate?.crewId === crew.id ? card.crewmate.handle : null}
           row={row}
-          still={runs[crew.id]?.still ?? null}
         />
       )}
       resting={(crew) => (

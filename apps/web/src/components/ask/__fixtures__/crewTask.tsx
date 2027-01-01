@@ -114,6 +114,24 @@ const begun = (tasks: ReadonlyArray<CrewTask>): ReadonlyArray<CrewTask> =>
     return { ...task, begunAt, landedAt };
   });
 
+/** What crewmates at work do this moment, as their conversations say it (`liveStepWords`). */
+const STEPS = [
+  "Editing ProductGrid.tsx",
+  "Running the filter's tests",
+  "Reading stock.service.ts",
+  "Thinking",
+  "Checking the page on a phone's width",
+  "Searching for the price formatter",
+];
+const doingOf = (input: CrewRunCardInput): NonNullable<CrewRunCardInput["doing"]> =>
+  Object.fromEntries(
+    (input.crew?.crewmates ?? []).flatMap(({ handle }, index) =>
+      input.working.has(handle)
+        ? [[handle, { words: STEPS[index % STEPS.length]!, since: minutesAgo(2 + index) }] as const]
+        : [],
+    ),
+  );
+
 /** The fixtures' run under the crew's own name, its pieces begun. */
 function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | null {
   const crew =
@@ -133,6 +151,7 @@ function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | nul
   const card = crewRunCard({
     ...input,
     crew,
+    doing: input.doing ?? doingOf(input),
     runsOn: Object.fromEntries(
       Object.entries(crewRunsOnMarks(crew?.crewmates ?? [], [])).map(([handle, mark]) => [
         handle,
@@ -269,11 +288,10 @@ export interface CrewTaskTabCrew {
   readonly seats?: ReadonlyArray<CrewLineUpSeat>;
   /** The reader reviews: nobody sits in Reviews. */
   readonly you?: boolean;
-  /** The task it works and how far its pieces are. */
+  /** The task it works. */
   readonly work?: {
     readonly title: string;
-    readonly count: { readonly done: number; readonly total: number } | null;
-    /** What its run waits on the reader for, in the count's place. */
+    /** What its run waits on the reader for, at the line's end. */
     readonly need?: { readonly words: string; readonly more: number };
   };
 }
@@ -395,6 +413,16 @@ const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   asksFirst: { on: false, offered: true, onChange: () => {} },
 };
 
+const stillActions = (frame: CrewTaskFrame): CrewCardActions => ({
+  onPress: () => {},
+  onReply: () => {},
+  onMenu: () => {},
+  onPiece: () => {},
+  faces: frame.faces,
+  onOpenChat: () => {},
+  faceOpens: () => () => {},
+});
+
 /** The Crew tab: each of the Mate's crews as its card, then New crew. */
 function CrewTab({
   crews,
@@ -432,6 +460,7 @@ function CrewTab({
               editing: row.line.kind === "create" || row.line.kind === "edit",
               size: 44,
             })}
+            atTask={crew === null ? null : { crew, actions: stillActions(frame), refused: null }}
             lock={null}
             name={row.name}
             onFace={() => {}}
@@ -445,7 +474,6 @@ function CrewTab({
                   ? null
                   : {
                       ...row.work,
-                      meter: null,
                       need: row.work.need ?? null,
                       onOpen: onShow,
                       onAnswer: onShow,
@@ -480,15 +508,7 @@ function Panel({
   return (
     <WorkSheetCard label={title} onClose={() => {}} wide={wide}>
       <CrewChangeSheet
-        actions={{
-          onPress: () => {},
-          onReply: () => {},
-          onMenu: () => {},
-          onPiece: () => {},
-          faces: frame.faces,
-          onOpenChat: () => {},
-          faceOpens: () => () => {},
-        }}
+        actions={stillActions(frame)}
         brief={frame.brief}
         app={frame.app}
         change={card.change}

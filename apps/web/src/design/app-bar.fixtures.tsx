@@ -778,7 +778,7 @@ const crewPopoverOf = (
     ? null
     : () => (
         <CrewsCard
-          atTask={(_, row) => <CrewAtTaskStill picked={crewmate?.handle ?? null} row={row} />}
+          atTask={(_, row) => <CrewAtTaskStill row={row} />}
           you={{ name: "Dana" }}
           crewmate={crewmate}
           crews={crews}

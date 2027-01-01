@@ -30,6 +30,7 @@ import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn"
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
+import { useCrewmatesNow } from "~/zerops/crew/crewmatesNow";
 import { useCrew, useCrewFramesOfMate, useCrewTaskHold } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -364,6 +365,7 @@ function useCrewRunSurface({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? MATE_WORD;
   const { snapshot, view, current, relayed = null } = useCrew(environmentId, crewId);
+  const doing = useCrewmatesNow(environmentId, { snapshot, view, current, relayed });
   // The crew the feed answered for (by default the one at work): every press names it, since the
   // Mate takes a press that names no crew for its first.
   const shownCrewId = snapshot?.crewId ?? crewId;
@@ -431,6 +433,7 @@ function useCrewRunSurface({
       meter: cost.meter,
       plan: cost.plan,
       ...(runsOn === undefined ? {} : { runsOn }),
+      doing,
       nowMs,
       clock,
       opensChanges: appId !== null,

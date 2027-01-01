@@ -96,16 +96,10 @@ import {
 } from "@t3tools/client-runtime/zerops/changeSites";
 import { OpenApp } from "../addresses/OpenApp";
 import { ON_CANVAS_WORD, useOnCanvas } from "../designs/review/ChangeOnCanvas";
-import {
-  type CrewCardAct,
-  type CrewCardActions,
-  type CrewOnCard,
-  crewHoldsPieces,
-} from "../../ask/crewOnCard.logic";
+import type { CrewCardAct, CrewCardActions, CrewOnCard } from "../../ask/crewOnCard.logic";
 import { PiecesMeter } from "../../ask/EndedRunRow";
+import { CrewBody } from "../../ask/CrewBody";
 import {
-  CrewLine,
-  CrewPieces,
   CrewPresses,
   CrewProposed,
   CrewTurn,
@@ -1206,8 +1200,6 @@ function OpenCard({
 }) {
   // The press hovered or focused: the path's line fills up to where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
-  // The crew's pieces: a hand's choice stands; until one, open while its run is on (`unfolds`).
-  const [pieces, setPieces] = useState<boolean | null>(piecesOpen ? true : null);
   const draftState = useReplyDraft();
   const shown = pressing ? undefined : hovered;
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
@@ -1217,26 +1209,21 @@ function OpenCard({
   const movePresses = presses.filter(
     ({ act }) => act !== "ask-to-change" && act !== "take-back-ask",
   );
-  const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
   const turn = leads && crew.waits;
   // Held, its why stands beside its presses in place of what it waits for, said once.
   const held = leads ? undefined : heldWhy(presses, standingOf);
   const pressSaid = said?.line === held ? undefined : said;
-  // The crew's one line stands on the card: its pieces open under it.
+  // The crew has the task: its body stands on the card (`CrewBody`).
   const lined =
     crew !== undefined && crew.lineUp === null && (crew.seats.length > 0 || crew.end !== null);
+  // Who has it, named after the title: a piece's builder, or the crew.
+  const doneBy = builder ?? (lined && crew.name !== "" ? crew.name : undefined);
   // What happens now is read before the pieces, as in the crew's own window.
   const saysFirst = leads && lined && crewSaysFirst(crew);
   const yours = !turn ? null : (
-    <CrewTurn
-      draftState={draftState}
-      actions={crewActions}
-      crew={crew}
-      listed={piecesShown && lined}
-      tucks
-    >
+    <CrewTurn draftState={draftState} actions={crewActions} crew={crew} listed={lined} tucks>
       {said === undefined ? null : <PressAnswer said={said} />}
     </CrewTurn>
   );
@@ -1247,7 +1234,8 @@ function OpenCard({
   const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
   const { mergeNow } = model;
-  const crewSeat = leads && (crew.progress !== null || crew.rests !== null);
+  // Before the crew has the task, what its press started stands where the press stood; after, its row.
+  const crewSeat = leads && (crew.rests !== null || (!lined && crew.progress !== null));
   const crewNext =
     leads &&
     (crewSeat ||
@@ -1288,10 +1276,16 @@ function OpenCard({
                 size="card"
                 title={title}
               />
-              {builder === undefined ? null : (
+              {doneBy === undefined ? null : (
                 <>
                   {" "}
-                  <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${builder}`}</span>
+                  <span
+                    className={cn(
+                      "font-normal whitespace-nowrap text-muted-foreground",
+                      // A narrow head is the title's: the crew's people stand right under it.
+                      builder === undefined && "@max-md:hidden",
+                    )}
+                  >{`· ${doneBy}`}</span>
                 </>
               )}
             </span>
@@ -1355,19 +1349,12 @@ function OpenCard({
           {model.status.reason}
         </Text>
       )}
-      {/* Who does it, where solo work shows its Mate: the crew's one line, its pieces under it. */}
+      {/* Who does it, where solo work shows its Mate: the crew as every place draws it. */}
       {!lined ? null : (
         <div className="mt-2.5 min-w-0">
-          <CrewLineBlock
-            actions={crewActions}
-            crew={crew}
-            onFold={() => setPieces(!piecesShown)}
-            open={piecesShown}
-            says={
-              saysFirst ? <CrewSays actions={crewActions} crew={crew} listed={piecesShown} /> : null
-            }
-            yours={yours}
-          />
+          <CrewBody actions={crewActions} crew={crew} open={piecesOpen}>
+            {saysFirst ? <CrewSays actions={crewActions} crew={crew} listed /> : yours}
+          </CrewBody>
         </div>
       )}
       {/* Who would do it, while it is proposed: the crew as a crew is drawn everywhere. */}
@@ -1500,55 +1487,6 @@ function HeadEnd({
           ]}
         />
       </span>
-    </div>
-  );
-}
-
-/**
- * The crew's one line under the path and its pieces opened under it, with the reader's part
- * (`yours`) between them where something of the crew waits on them: the card's and its sheet's.
- */
-export function CrewLineBlock({
-  crew,
-  actions,
-  open,
-  onFold,
-  yours,
-  says = null,
-  named,
-  whole,
-}: {
-  readonly crew: CrewOnCard;
-  readonly actions: CrewCardActions;
-  readonly open: boolean;
-  readonly onFold: () => void;
-  readonly yours: ReactNode | null;
-  /** What the run says of itself now (`crewSaysFirst`), read before the pieces. */
-  readonly says?: ReactNode | null;
-  /** Off where the crew's name already stands beside the line (`CrewLine`). */
-  readonly named?: boolean | undefined;
-  /** In the work's own sheet, which cuts nothing of what comes next (`CrewPieceList`). */
-  readonly whole?: boolean | undefined;
-}) {
-  return (
-    <div className="grid min-w-0">
-      <CrewLine
-        crew={crew}
-        faceOpens={actions.faceOpens}
-        named={named}
-        onFold={crewHoldsPieces(crew) ? onFold : null}
-        open={open}
-      />
-      {/* A group of its own, twice the head's own step from the crew's line. */}
-      {yours === null ? null : <div className="pt-5 empty:hidden">{yours}</div>}
-      {says === null ? null : <div className="pt-4 empty:hidden">{says}</div>}
-      <CrewPieces
-        actions={actions}
-        crew={crew}
-        open={open}
-        ruled={yours === null && says === null}
-        whole={whole}
-      />
     </div>
   );
 }

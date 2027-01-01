@@ -7,7 +7,6 @@ import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { BuilderTurn } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
   crewAtWorkNow,
-  crewFacesAtWork,
   crewPulsePieces,
   snapshotCrewPulse,
 } from "@t3tools/client-runtime/zerops/crew/crewPulse";
@@ -27,6 +26,7 @@ import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn"
 import { useHourClock } from "~/hooks/useHourClock";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewView } from "~/zerops/crew/crewTab";
+import { crewmatesNow } from "~/zerops/crew/crewmatesNow";
 import { type CrewOfMate, useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
 import { useMateProviders } from "~/zerops/crew/useMateProviders";
@@ -220,29 +220,9 @@ function cardRuns(
       if (snapshot === null) return [];
       const read = crewPulsePieces({ ...crew, snapshot, mateName });
       const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
-      const atWork = crewFacesAtWork(crew);
-      const now = Object.fromEntries(
-        snapshot.crewmates.flatMap(({ handle, currentThreadId }) => {
-          const activity =
-            currentThreadId !== null && atWork.has(handle)
-              ? activities.get(currentThreadId)
-              : undefined;
-          return activity === undefined
-            ? []
-            : [
-                [
-                  handle,
-                  {
-                    words: activity.liveStep?.words ?? null,
-                    since: activity.runSince ?? activity.at,
-                  },
-                ] as const,
-              ];
-        }),
-      );
       const run: CrewCardRun = {
         pieces: read ?? [],
-        now,
+        now: crewmatesNow(crew, activities),
         // The last frame's working crewmates, reached or not: its line would only name them again.
         still:
           line === null || line.upNext || crewAtWorkNow({ ...crew, current: true }).size > 0
@@ -267,12 +247,4 @@ export function useBuilderTurn(
   const read = useCrew(environmentId, crewId);
   if (!read.current && read.relayed == null) return "unseen";
   return handle !== null && crewAtWorkNow(read).has(handle) ? "runs" : "none";
-}
-
-/**
- * A crew's run as its card in the Crew visit counts it: the one meter the menu and its card in
- * the chat draw (`useCrewRunNow`); `null` before a plan.
- */
-export function useCrewRunMeter(environmentId: EnvironmentId, crewId: string) {
-  return useCrewRunNow({ environmentId, crewId }).card?.meter ?? null;
 }

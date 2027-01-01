@@ -2790,15 +2790,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // these answers and works nothing out.
     concept: "a Mate's crews in its conversation",
     owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
-    answer: [
-      "useCrewCardRuns",
-      "useCrewWaits",
-      "useCrewsWaitFor",
-      "useCrewRunMeter",
-      "useBuilderTurn",
-    ],
+    answer: ["useCrewCardRuns", "useCrewWaits", "useCrewsWaitFor", "useBuilderTurn"],
     derive: [],
-    read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWaits` for everything of the crews that waits on the reader, each with its press, `useCrewRunMeter` for a crew's card on the Crew page, `useBuilderTurn` for whether a builder is at its own piece now",
+    read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWaits` for everything of the crews that waits on the reader, each with its press, `useBuilderTurn` for whether a builder is at its own piece now",
+  },
+  {
+    // The crews' card, the task's card, the work's sheets and the Crew tab draw one crew alike.
+    concept: "the rows of a crew at its task",
+    owner: [`${WEB}/components/ask/crewBody.logic.ts`],
+    answer: ["CrewBodyRows", "CrewRow", "crewBodyRows", "crewRestWords"],
+    derive: [],
+    read: "`CrewBody` from `components/ask/CrewBody.tsx` draws them, and `CrewRowLine` one row: who works or asks, on what, and what they do now; `crewBodyRows` keeps their places",
+  },
+  {
+    // Every place that draws a crewmate at work says what they do from one reading.
+    concept: "what a crewmate does at this moment",
+    owner: [`${WEB}/zerops/crew/crewmatesNow.ts`],
+    answer: ["CrewmateNow", "CrewmatesNow", "crewmatesNow", "useCrewmatesNow"],
+    derive: [],
+    read: "`useCrewmatesNow` for one crew by handle, which its run's card carries as `doing`; `crewmatesNow` over a Mate's crews read at once",
   },
   {
     // Each of a Mate's crews with its crewmates in their seats, as the top bar and the card it

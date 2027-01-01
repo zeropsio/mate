@@ -166,7 +166,7 @@ export const SMALL = runWith(
   { working: new Set(["frontend"]) },
 );
 
-const ACTIONS: CrewCardActions = {
+export const STILL_CREW_ACTIONS: CrewCardActions = {
   onPress: nothing,
   onReply: nothing,
   onMenu: nothing,
@@ -180,18 +180,15 @@ const ACTIONS: CrewCardActions = {
 export function CrewAtTaskStill({
   card = { run: AT_WORK },
   row,
-  picked = null,
 }: {
   readonly card?: CrewTaskCardState;
   readonly row: MatePopoverRow;
-  readonly picked?: string | null;
 }) {
   const crew = stillCrew(card, FRAME);
   return crew === null ? null : (
     <CrewAtTask
-      actions={ACTIONS}
+      actions={STILL_CREW_ACTIONS}
       crew={crew}
-      picked={picked}
       refused={null}
       task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: nothing }}
     />

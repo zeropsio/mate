@@ -43,8 +43,6 @@ import {
   CREW_WORDS,
   crewCreateOff,
   crewDefaultName,
-  crewFarWords,
-  crewInReviewWords,
   crewRemoveAsk,
   crewSeatRemoveTip,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -53,7 +51,7 @@ import {
   WORK_PHASE_WORDS,
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { CrewMemberKind, CrewProgress } from "@t3tools/contracts";
+import type { CrewMemberKind } from "@t3tools/contracts";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -62,7 +60,6 @@ import { cn } from "~/lib/utils";
 import { PanelGroup, PanelRowEnd } from "../../sidePanel/PanelPageParts";
 import type { CrewGiving } from "~/zerops/crew/useCrewGiving";
 import { TaskSlot } from "./TaskSlot";
-import { TurnClock } from "./TurnClock";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
@@ -76,12 +73,11 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
-import { FACE_GREY } from "../menuFace";
 import { NobodyRing } from "../primitives/PersonAvatar";
 import { RunsOnMark } from "./RunsOnMark";
-import type { CrewCardPiece } from "~/components/chat/appBar/CrewsCard";
-import { PiecesMeter } from "~/components/ask/EndedRunRow";
-import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
+import { pressRefused } from "../process/ChangeCard";
+import { CrewBody } from "~/components/ask/CrewBody";
+import type { CrewCardActions, CrewOnCard } from "~/components/ask/crewOnCard.logic";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 /** Why this viewer may not run or change the crew, and the one way out where there is one. */
@@ -97,18 +93,15 @@ export interface CrewCardPresses {
   readonly busy: boolean;
   /** *Give it a task* (`TaskSlot`). */
   readonly give: CrewGiving;
-  /** The task the crew works and how far its pieces are, where its run counts them. */
+  /** The task the crew works; how far it is stands with its people (`atTask`). */
   readonly work: {
     readonly title: string;
-    readonly count: CrewProgress | null;
-    /** Its run's one meter, as the menu and its card in the chat draw it; `null` before a plan. */
-    readonly meter: CrewRunMeter | null;
     /**
-     * What its run waits on the reader for, in the count's place (`crewWaitLine`): its words and how
+     * What its run waits on the reader for, at the line's end (`crewWaitLine`): its words and how
      * many more wait; `null` while nothing does.
      */
     readonly need: { readonly words: string; readonly more: number } | null;
-    /** What its start waits on the Mate for, in words, where the count stands once it runs. */
+    /** What its start waits on the Mate for, in words. */
     readonly waits?: string | null;
     /** Opens the work over the page (`crewRunOpen`); `null` while the crew has no run. */
     readonly onOpen: (() => void) | null;
@@ -151,22 +144,13 @@ export interface CrewCardPresses {
   };
 }
 
-/** A piece of its run under way, with the face of the crewmate on it. */
-export interface CrewSectionPiece {
-  readonly piece: CrewCardPiece;
-  /** When its crewmate's turn began, while one runs. */
-  readonly since: string | null;
-  readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId; readonly name: string };
-}
-
 /** A state only a face's corner says: it waits on the reader, or its copy could not be made. */
 const CORNER_TONE = { asks: "warning", failed: "danger" } as const;
 
 /**
- * The crew's people, one row each in the order its work flows, the same rows whatever the crew is
- * at: the face as the mark, in the ring everyone at work wears (`WorkRing`), the name, and under it,
- * after the mark of the agent it runs on, the piece in hand or else its seat and its model. At the
- * end, how long its turn runs or why it waits. A row opens its crewmate (`onFace`), and says so.
+ * The crew's people while it is at no task, one row each in the order its work flows: the face as
+ * the mark, in the ring everyone at work wears (`WorkRing`), the name, and under it, after the mark
+ * of the agent it runs on, its seat and its model. A row opens its crewmate (`onFace`), and says so.
  *
  * Who reviews while no crewmate does stands last. A seat nobody holds is a row too: while the crew
  * is edited or made each seat ends in one, a press that seats someone, and each crewmate's row ends
@@ -174,37 +158,25 @@ const CORNER_TONE = { asks: "warning", failed: "danger" } as const;
  */
 function CrewPeople({
   lineUp,
-  pieces,
   runsOn,
-  atWork,
   onFace,
   ghostMenu,
   onRemove,
 }: {
   readonly lineUp: CrewLineUpModel;
-  readonly pieces: ReadonlyArray<CrewSectionPiece>;
   readonly runsOn: CrewRunsOnMarks;
-  /** The crew works its task: whoever neither works nor asks stands back, as in the top bar. */
-  readonly atWork: boolean;
   readonly onFace: ((handle: string) => void) | undefined;
   readonly ghostMenu: SeatMenu | undefined;
   readonly onRemove: ((handle: string) => void) | undefined;
 }) {
-  const onIt = (handle: string) => {
-    const theirs = pieces.filter(({ piece }) => piece.handle === handle);
-    return theirs.find(({ piece }) => piece.moves) ?? theirs[0];
-  };
   const removes = lineUp.editing ? onRemove : undefined;
   return (
     <div className="flex min-w-0 flex-col" data-crew-people="">
       {lineUp.groups.flatMap(({ kind, caption, faces, you, ghost }) => [
         ...faces.map((face) => {
-          const on = onIt(face.handle);
-          const piece = on?.piece;
-          const works = piece?.moves === true || face.corner === "working";
+          const works = face.corner === "working";
           const agent = runsOn[face.handle];
           const model = agent?.model ?? null;
-          const rests = atWork && !works && face.corner === null;
           return (
             <Row
               control={
@@ -231,19 +203,16 @@ function CrewPeople({
               }
               controlStays
               data-crew-face={face.handle}
-              data-crew-piece={piece?.taskId}
               key={face.handle}
               lead={
                 <span className={cn("relative flex shrink-0", face.leaving && "opacity-40")}>
-                  <span className={cn("flex", rests && FACE_GREY)}>
-                    <MateFace
-                      ring={works}
-                      shape={face.shape}
-                      size={32}
-                      state={works ? "working" : face.mood}
-                      tint={face.tint}
-                    />
-                  </span>
+                  <MateFace
+                    ring={works}
+                    shape={face.shape}
+                    size={32}
+                    state={works ? "working" : face.mood}
+                    tint={face.tint}
+                  />
                   {face.corner === null || face.corner === "working" ? null : (
                     <Dot aria-label={face.tip} corner="top-end" tone={CORNER_TONE[face.corner]} />
                   )}
@@ -251,29 +220,16 @@ function CrewPeople({
               }
               line={
                 <span className="flex min-w-0 items-center gap-1.5">
-                  {agent === undefined ? null : <RunsOnMark quiet={rests} runsOn={agent} />}
+                  {agent === undefined ? null : <RunsOnMark runsOn={agent} />}
                   <span className="min-w-0 truncate">
-                    {piece?.title ?? (model === null ? caption : `${caption} \u00b7 ${model}`)}
+                    {model === null ? caption : `${caption} \u00b7 ${model}`}
                   </span>
                 </span>
-              }
-              meta={
-                piece === undefined ? null : piece.moves ? (
-                  on?.since == null ? null : (
-                    <Text render={<span />} variant="meta">
-                      <TurnClock since={on.since} />
-                    </Text>
-                  )
-                ) : piece.why === null ? null : (
-                  <Text render={<span />} variant="meta">
-                    {piece.why}
-                  </Text>
-                )
               }
               {...(onFace === undefined ? {} : { onPress: () => onFace(face.handle) })}
               pressable={onFace !== undefined}
               size="md"
-              title={rests ? <span className="text-muted-foreground">{face.name}</span> : face.name}
+              title={face.name}
             />
           );
         }),
@@ -349,7 +305,6 @@ function EmptySeat({
 }
 
 const NO_MARKS: CrewRunsOnMarks = {};
-const NO_PIECES: ReadonlyArray<CrewSectionPiece> = [];
 
 /** Pieces planned and not started, and what starts them: this viewer's press, or `words` say who. */
 export interface CrewPlanned {
@@ -359,7 +314,11 @@ export interface CrewPlanned {
   readonly pieces: ReadonlyArray<{
     readonly taskId: string;
     readonly title: string;
-    readonly face: CrewSectionPiece["face"];
+    readonly face: {
+      readonly tint: MateTintId;
+      readonly shape: MateShapeId;
+      readonly name: string;
+    };
   }>;
 }
 
@@ -459,7 +418,7 @@ export function CrewSection({
   name,
   line,
   lineUp,
-  pieces = [],
+  atTask = null,
   runsOn = NO_MARKS,
   planned = null,
   left = null,
@@ -476,8 +435,13 @@ export function CrewSection({
   /** `crewTabLine`'s answer. */
   readonly line: CrewTabLine;
   readonly lineUp: CrewLineUpModel;
-  /** Its run's pieces under way: with any, its people stand as rows of what each is on. */
-  readonly pieces?: ReadonlyArray<CrewSectionPiece>;
+  /** The crew at its task, as its card draws it (`CrewBody`), in its people's place while it works. */
+  readonly atTask?: {
+    readonly crew: CrewOnCard;
+    readonly actions: CrewCardActions;
+    /** Why the last press on it did not take, until the next one. */
+    readonly refused: string | null;
+  } | null;
   /** What each of its crewmates runs on, by handle. */
   readonly runsOn?: CrewRunsOnMarks;
   /** What its lead planned that waits for its next task; `null` for nothing. */
@@ -555,15 +519,27 @@ export function CrewSection({
             </div>
           ) : null}
           {named ? null : own}
-          <CrewPeople
-            atWork={line.kind === "work"}
-            ghostMenu={ghostMenu}
-            lineUp={lineUp}
-            onFace={onFace}
-            onRemove={onRemoveFace}
-            pieces={line.kind === "work" ? pieces : NO_PIECES}
-            runsOn={runsOn}
-          />
+          {line.kind === "work" && atTask !== null ? (
+            <div className="px-2.5 pt-1.5 pb-2.5">
+              <CrewBody
+                actions={{
+                  ...atTask.actions,
+                  // Here a crewmate's page is the tab's own.
+                  faceOpens: (handle) => (onFace === undefined ? null : () => onFace(handle)),
+                }}
+                crew={atTask.crew}
+              />
+              {pressRefused(atTask.refused)}
+            </div>
+          ) : (
+            <CrewPeople
+              ghostMenu={ghostMenu}
+              lineUp={lineUp}
+              onFace={onFace}
+              onRemove={onRemoveFace}
+              runsOn={runsOn}
+            />
+          )}
           {named ? own : null}
           {left === null || named || asking || line.kind === "work" ? null : (
             <CrewLeftRows left={left} />
@@ -644,7 +620,7 @@ function Line({
       return (
         <div className="@container min-w-0 flex-1">
           <Row
-            // What waits on the reader stands where the count stood: the task's card answers it.
+            // What waits on the reader stands at its end: the task's card answers it.
             control={
               work?.need != null ? (
                 <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
@@ -658,16 +634,6 @@ function Line({
             // What its start waits on the Mate for, whole: nothing of it is the reader's to press.
             line={waits}
             lineWraps
-            meta={
-              work?.need != null || waits !== null ? null : work?.meter != null ? (
-                // How far its pieces are, in the one meter its card draws.
-                <PiecesMeter meter={work.meter} />
-              ) : work?.count == null ? null : (
-                [crewFarWords(work.count), crewInReviewWords(work.count)]
-                  .filter((words) => words !== null)
-                  .join(" · ")
-              )
-            }
             {...(onOpen === null ? {} : { onPress: onOpen })}
             pressable={onOpen !== null}
             size="md"

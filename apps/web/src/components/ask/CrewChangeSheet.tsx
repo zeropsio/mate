@@ -1,9 +1,8 @@
 /**
  * A crew's task in its side panel: its lifecycle card in the expanded mode (`WorkCardSheet`), the
  * same answer the card draws (`crewOnCard`). Its head is the card's at the sheet's scale — its
- * seat's mark until a Draft numbers it, its title — with the card's path under it; then the crew's
- * one line, the reader's part and every piece under it, the very block the card holds
- * (`CrewLineBlock`); then what else the card says and offers, word for word and press for press; and
+ * seat's mark until a Draft numbers it, its title — with the card's path under it; then the reader's
+ * part and the crew, the very body the card holds (`CrewBody`), its whole plan unfolded; then what else the card says and offers, word for word and press for press; and
  * under a rule the folds: Used, what the task used of what it may use, and Brief, the task as its
  * Mate wrote it for the crew. Its ··· holds the
  * card's own quiet ways (Stop, Finish, Not now, the Mate alone). Once a Draft holds the
@@ -14,16 +13,10 @@ import {
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Text } from "../ui/text";
-import {
-  ChangeCardExpanded,
-  CrewLineBlock,
-  HeadSeat,
-  WorkPath,
-  pressRefused,
-} from "../zerops/process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, WorkPath, pressRefused } from "../zerops/process/ChangeCard";
 import { RunSeat } from "../zerops/process/ChangeSeat";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
@@ -31,7 +24,8 @@ import { WorkSheetAsk, WorkSheetNow } from "../zerops/review/workSheetDock";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
-import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "./crewOnCard.logic";
+import { CrewBody } from "./CrewBody";
+import type { CrewCardActions, CrewOnCard } from "./crewOnCard.logic";
 import {
   crewHasWords,
   CrewPresses,
@@ -79,14 +73,12 @@ export function CrewChangeSheet({
   /** The caller's clock, for a still picture of its progress. */
   readonly nowMs?: number | undefined;
 }) {
-  // Its pieces stand open while its crew is at them; once a Draft leads, behind its line.
-  const [piecesOpen, setPiecesOpen] = useState(crew.leads && crewHoldsPieces(crew));
   const draftState = useReplyDraft();
   const usedFold = useReviewFold(false);
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
   const run = crew.progress;
-  const seated = run !== null || crew.rests !== null;
+  const seated = crew.rests !== null || (run !== null && crew.lineUp !== null);
   const saysFirst = change === undefined && crew.lineUp === null && crewSaysFirst(crew);
   // Who does it, as the card draws it: the crew's one line and its pieces.
   const who: ReactNode =
@@ -96,16 +88,10 @@ export function CrewChangeSheet({
         <Text render={<h4 />} truncate variant="heading">
           {crew.name}
         </Text>
-        <CrewLineBlock
-          actions={actions}
-          crew={crew}
-          named={false}
-          whole
-          onFold={() => setPiecesOpen(!piecesOpen)}
-          open={piecesOpen}
-          says={saysFirst ? <CrewSays actions={actions} crew={crew} listed={piecesOpen} /> : null}
-          yours={null}
-        />
+        {/* Opened to read all of it: the whole plan stands unfolded while its crew is at it. */}
+        <CrewBody actions={actions} crew={crew} open={crew.leads}>
+          {saysFirst ? <CrewSays actions={actions} crew={crew} listed /> : null}
+        </CrewBody>
       </div>
     ) : (
       <CrewProposed crew={crew} />
@@ -118,7 +104,7 @@ export function CrewChangeSheet({
           actions={actions}
           crew={crew}
           draftState={draftState}
-          listed={crew.lineUp === null && piecesOpen}
+          listed={crew.lineUp === null}
         >
           {pressRefused(refused)}
         </CrewTurn>

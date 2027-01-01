@@ -375,64 +375,6 @@ it("AK-SETUPONCE: A crew's card says its builders' copies are being made only un
   ]).toEqual([true, false, false, false, false]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const lineUp = over || run.pieces.length > 0 ? null : peopled(seats); →   const lineUp = null as CrewOnCard["lineUp"];
-it("AK-KEEPSPEOPLE: From its offer until its lead has a plan a task's card seats its crew in the same line-up and says what runs in the place its press stood, with no line of words added; from its first piece on the crew is one line over its pieces; breaks: the card folds its crew to a line at the press and grows again with the plan, so it jumps at every step of its start", () => {
-  const places = (card: ReturnType<typeof crewOnCard>) => ({
-    people: card?.lineUp?.seats.map((seat) => seat.handle) ?? null,
-    seat: card?.progress !== null || card.presses.length > 0,
-    words: card?.notice?.words ?? null,
-  });
-  const base = crewSnapshotFixture();
-  const offer: CrewProposal = {
-    name: "Catalogue crew",
-    kind: "use",
-    atWork: false,
-    behind: null,
-    seats: (["lead", "writer", "reader"] as const).flatMap((kind) =>
-      base.crewmates
-        .filter((crewmate) => crewmate.kind === kind)
-        .map(({ handle, displayName, tint }) => ({
-          handle,
-          name: displayName,
-          tint,
-          kind,
-          state: "idle" as const,
-        })),
-    ),
-    you: null,
-    jobs: null,
-    held: null,
-    where: null,
-    missing: [],
-    signIns: [],
-    mateName: "Fen",
-    acts: true,
-  };
-  const offered = (pressed: boolean) =>
-    crewOnCard({
-      proposal: offer,
-      pressed,
-      copies: null,
-      run: null,
-      short: null,
-      removed: false,
-      endedWhen: null,
-      mateName: "Fen",
-    });
-  const people = offer.seats.map((seat) => seat.handle);
-  expect([
-    places(offered(false)),
-    places(offered(true)),
-    places(withCopyComing("running", [])),
-    withCopyComing("running", LANDED)?.lineUp ?? null,
-  ]).toEqual([
-    { people, seat: true, words: null },
-    { people, seat: true, words: null },
-    { people, seat: true, words: null },
-    null,
-  ]);
-});
-
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(stop === undefined ? [] : [stop]), →         ...[],
 it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and start or Start with it, Edit crew beside it for a new and a standing crew alike, and the ways to put it off, Not now or the Mate alone, behind ···; a run whose crew stopped short keeps the field for its lead, with Finish and Stop behind ···; breaks: the card counts several start verbs side by side, or Stop stands beside the field as a press", () => {
   const proposal = (kind: "create" | "use"): CrewProposal => ({

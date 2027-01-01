@@ -17,6 +17,7 @@ import { CrewSection } from "~/components/zerops/crew/CrewSection";
 
 import { crewsOf, harnessAppBar, QUIET_BAR } from "./app-bar.fixtures";
 import {
+  STILL_CREW_ACTIONS,
   ALL_IN,
   CrewAtTaskStill,
   made,
@@ -191,6 +192,7 @@ export function CrewHowFarScene({ run: drawn, words, state = "works" }: Far) {
           <CrewSection
             error={null}
             ghostMenu={undefined}
+            atTask={{ crew, actions: STILL_CREW_ACTIONS, refused: null }}
             line={{ kind: "work" }}
             lineUp={stillTabLineUp(seats)}
             lock={null}
@@ -204,8 +206,6 @@ export function CrewHowFarScene({ run: drawn, words, state = "works" }: Far) {
               give: { tasks: [], giving: null, onGive: nothing, onNewTask: nothing, held: null },
               work: {
                 title: FRAME.task,
-                count: null,
-                meter: progress !== undefined && crew.end?.kind === "meter" ? crew.end.meter : null,
                 need: null,
                 onOpen: nothing,
                 onAnswer: nothing,

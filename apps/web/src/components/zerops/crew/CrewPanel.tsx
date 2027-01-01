@@ -49,7 +49,6 @@ import { PlusIcon, UsersIcon } from "lucide-react";
 import { PanelEmpty, PanelPageBody, PanelReading } from "~/components/sidePanel/PanelPageParts";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -69,9 +68,7 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
-import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 import { CrewSectionHost, type CrewTabStep } from "./CrewSectionHost";
-import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
 
 /** The Crew tab beside one conversation. */
@@ -112,11 +109,6 @@ export function CrewPanel({
   );
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
-  );
-  // Each crew's pieces under way, as the crews card lists them, drawn on its card.
-  const runs = useCrewCardRuns(
-    environmentId,
-    whoLivesHere.kind === "mate" ? whoLivesHere.mate.name : MATE_WORD,
   );
   if (whoLivesHere.kind === "mate" && mateSignInNeeded(signIn)) {
     return (
@@ -172,7 +164,6 @@ export function CrewPanel({
       // when it is a person chat, else the main one.
       onAskMate={askMate}
       onSignIn={(lock) => onSignIn(lock.agentId)}
-      runs={runs}
       providers={providers}
       reader={reader}
     />
@@ -202,8 +193,6 @@ interface CrewPanelBodyProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** What a crew's run costs, by its snapshot (`useCrewMeterOf`). */
   readonly costOf: (snapshot: CrewSnapshot | null) => CrewMeterRead;
-  /** Each crew's run as the crews card lists it, by crew: its pieces under way on its card. */
-  readonly runs?: Readonly<Record<string, CrewCardRun>> | undefined;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
   readonly opened?: {
     readonly editing?: string;
@@ -241,7 +230,6 @@ export function CrewPanelBody({
   onSignIn,
   costOf,
   opened,
-  runs,
 }: CrewPanelBodyProps) {
   const [asked, setView] = useCrewView(environmentId);
   // The one card being edited or asked to be removed: a crew's id and what is asked of it.
@@ -346,7 +334,6 @@ export function CrewPanelBody({
       onSignIn={onSignIn}
       providers={providers}
       reader={reader}
-      run={runs?.[crewId]}
       setView={setView}
       several={several}
       snapshot={crew?.snapshot ?? null}

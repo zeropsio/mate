@@ -42,6 +42,7 @@ import { createSharer } from "@t3tools/shared/structuralSharing";
 
 import { crewNeedActions, crewNeedFixable } from "../zerops/crew/CrewRows.logic";
 import type { CrewOpenLogin } from "../zerops/crew/crewLimit.logic";
+import type { CrewmatesNow } from "~/zerops/crew/crewmatesNow";
 import type {
   CrewRunsOnMark,
   CrewRunsOnMarks,
@@ -110,6 +111,8 @@ export interface CrewRunCardInput {
   readonly plan: string;
   /** What each crewmate runs on (`crewRunsOnMarks`); absent while the Mate's logins are not read. */
   readonly runsOn?: CrewRunsOnMarks;
+  /** What each crewmate at work does this moment (`useCrewmatesNow`). */
+  readonly doing?: CrewmatesNow;
   /** Now, for how long a wait has stood and the run's clock. */
   readonly nowMs: number;
   /** The reader's hour clock, which a time of day on the run is said on. */
@@ -393,7 +396,11 @@ export interface CrewRunCard {
   readonly draft: number | null;
   /** A limit the run under way nears (`crewLimitNearWords`); `null` while every one is far. */
   readonly near: string | null;
+  /** What each crewmate at work does this moment, by handle. */
+  readonly doing: CrewmatesNow;
 }
+
+const NOBODY_DOES: CrewmatesNow = {};
 
 type Placed = CrewDetailedStanding["pieces"][number];
 
@@ -477,7 +484,9 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       ? input
       : { ...input, crew: null };
   const card = crewRunStandingCard(own);
-  return card === null ? null : { ...card, ...crewRunLook(card, own.crew) };
+  return card === null
+    ? null
+    : { ...card, ...crewRunLook(card, own.crew), doing: own.doing ?? NOBODY_DOES };
 }
 
 /** What the card draws over its standing: its seats, its meter, and whether it is a row. */
@@ -567,7 +576,7 @@ function crewRunLook(
 }
 
 /** The card as its standing says it, before its look (`crewRunLook`). */
-type StandingCard = Omit<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft"> & {
+type StandingCard = Omit<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft" | "doing"> & {
   /** The Draft its run works in, by number; `null` for a run in none. */
   readonly draftNumber: number | null;
 };

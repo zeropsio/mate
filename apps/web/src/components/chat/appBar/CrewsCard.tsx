@@ -1,7 +1,6 @@
 /**
- * The Mate's crews under the top bar's faces, each from its own side. The crew at its task stands
- * whole (`CrewAtTask`): its people, what of it waits on the reader and every piece, led by who has
- * it. A Mate's one crew with no task keeps the same head, with the place a task goes. The Mate's
+ * The Mate's crews under the top bar's faces. The crew at its task stands whole, as its card in the
+ * conversation draws it (`CrewAtTask`). A Mate's one crew with no task has the place a task goes. The Mate's
  * other crews follow by name, a line each; they take turns, so one is at its task at most.
  */
 import { crewLights, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -22,6 +21,7 @@ import type { ReactNode } from "react";
 
 import { AnimatedHeight } from "~/components/AnimatedHeight";
 import { CrewHead } from "~/components/ask/CrewAtTask";
+import { CrewRowLine } from "~/components/ask/CrewBody";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
@@ -30,9 +30,6 @@ import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { PieceClock } from "~/components/zerops/crew/PieceClock";
-import { RunsOnMark } from "~/components/zerops/crew/RunsOnMark";
-import { TurnClock } from "~/components/zerops/crew/TurnClock";
 import { FACE_GREY } from "~/components/zerops/menuFace";
 import { FaceCluster, MateFace } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
@@ -40,6 +37,8 @@ import type {
   CrewRunsOnMark,
   CrewRunsOnMarks,
 } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+
+import type { CrewmateNow, CrewmatesNow } from "~/zerops/crew/crewmatesNow";
 
 import type { MatePopoverRow } from "./AppBarPopovers";
 
@@ -61,9 +60,7 @@ export interface CrewCardPiece {
 export interface CrewCardRun {
   readonly pieces: ReadonlyArray<CrewCardPiece>;
   /** Everyone whose turn runs now, by handle: what they do this moment and since when. */
-  readonly now: Readonly<
-    Record<string, { readonly words: string | null; readonly since: string | null }>
-  >;
+  readonly now: CrewmatesNow;
   /**
    * While no crewmate works: what the crew does by itself (`moves`: it gets the copies ready, checks
    * or adds the finished work), or what it stands for; `null` else.
@@ -165,50 +162,25 @@ function Mark({
 
 const SEP = " \u00b7 ";
 
-/**
- * What a row says: the work whole, two lines at most, then who is on it, their agent's mark before
- * their name, and what they do now.
- */
-function WorkWords({
-  title,
-  quiet = false,
-  runsOn,
-  who,
-  doing,
-}: {
-  readonly title: string;
-  readonly runsOn?: CrewRunsOnMark | undefined;
-  /** Nobody moves it now. */
-  readonly quiet?: boolean;
-  /** Left out where the title is already their name. */
-  readonly who: string | null;
-  readonly doing: string | null;
-}) {
+/** A crew with nothing in hand: its name, and what it has next or that it is free. */
+function WorkWords({ title, doing }: { readonly title: string; readonly doing: string }) {
   return (
     <span className="grid min-w-0">
-      <span
-        className={cn(
-          "line-clamp-2 text-body leading-5",
-          quiet ? "text-muted-foreground" : "text-foreground",
-        )}
-      >
-        {title}
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-caption leading-4.5 text-muted-foreground">
-        {runsOn === undefined ? null : <RunsOnMark quiet={quiet} runsOn={runsOn} />}
-        <span className="truncate">{[who, doing].filter((part) => part !== null).join(SEP)}</span>
-      </span>
+      <span className="line-clamp-2 text-body leading-5 text-foreground">{title}</span>
+      <span className="truncate text-caption leading-4.5 text-muted-foreground">{doing}</span>
     </span>
   );
 }
 
-/** Someone with work in hand, or who asks the reader something: the row opens their conversation. */
+/**
+ * Someone of a crew at no task with work in hand, or who asks the reader something, on the row every
+ * crew's work stands on (`CrewRowLine`): it opens their conversation.
+ */
 function CrewmateAtWork({
   seat,
   piece,
   now,
   runsOn,
-  picked,
   onOpen,
   of = null,
 }: {
@@ -216,45 +188,34 @@ function CrewmateAtWork({
   /** Its crew by name, where the row stands outside its crew's own block. */
   readonly of?: string | null;
   readonly piece: CrewCardPiece | undefined;
-  readonly now: { readonly words: string | null; readonly since: string | null } | undefined;
+  readonly now: CrewmateNow | undefined;
   readonly runsOn: CrewRunsOnMark | undefined;
-  readonly picked: boolean;
   readonly onOpen: (() => void) | null;
 }) {
-  // Its step changes with every tool it uses, so it is never the row's title: that would move the
-  // rows under it each time.
-  const doing = seat.working ? (now?.words ?? null) : seat.asks ? CREW_WAITING_ON_YOU : null;
-  const who = of === null ? seat.name : `${seat.name} \u00b7 ${of}`;
+  const since = seat.working ? (now?.since ?? null) : null;
   return (
-    <Line className="items-start py-1.5" onOpen={onOpen} picked={picked}>
-      <Mark face={seat} state={seat.asks ? "asks" : seat.working ? "working" : "rest"} />
-      {piece === undefined ? (
-        <WorkWords
-          doing={[CREW_WORDS.seats[seat.kind], doing].filter((part) => part !== null).join(SEP)}
-          runsOn={runsOn}
-          title={seat.name}
-          who={of}
-        />
-      ) : (
-        <WorkWords
-          doing={doing ?? piece.why}
-          quiet={!seat.working && !seat.asks}
-          runsOn={runsOn}
-          title={piece.title}
-          who={who}
-        />
-      )}
-      {/* The piece's own time; one with no piece in hand, a lead above all, has its turn's. */}
-      <Text className="justify-self-end leading-5" render={<span />} variant="meta">
-        {piece !== undefined ? (
-          piece.time === null ? null : (
-            <PieceClock time={piece.time} />
-          )
-        ) : seat.working && now?.since != null ? (
-          <TurnClock since={now.since} />
-        ) : null}
-      </Text>
-    </Line>
+    <div className="@container col-span-full min-w-0 px-4">
+      <CrewRowLine
+        person={{ name: seat.name, tint: seat.tint, runsOn }}
+        press={onOpen}
+        row={{
+          id: seat.handle,
+          title: piece?.title ?? (of === null ? seat.name : `${seat.name}${SEP}${of}`),
+          piece: null,
+          who: seat.handle,
+          works: seat.working,
+          asks: seat.asks,
+          rests: !seat.working && !seat.asks,
+          says: seat.working
+            ? (now?.words ?? CREW_WORDS.seats[seat.kind])
+            : seat.asks
+              ? CREW_WAITING_ON_YOU
+              : (piece?.why ?? null),
+          // The piece's own time; one with no piece in hand, a lead above all, has its turn's.
+          time: piece !== undefined ? piece.time : since === null ? null : { since },
+        }}
+      />
+    </div>
   );
 }
 
@@ -348,27 +309,6 @@ function WaitsForReader({
 }
 
 /**
- * Whoever else of the crew at its task asks the reader: the first wait is the crew's own part, one
- * about a piece stands on that piece's row, and the rest, a lead's question above all, stand here.
- */
-function AlsoWaits({ crew, waits, onFace }: CrewPartProps) {
-  const rest = waits.slice(1).filter((wait) => wait.about === null);
-  return rest.length === 0 ? null : (
-    <div className={cn(GRID, "-mx-2")}>
-      {rest.map((wait) => (
-        <WaitsForReader
-          crew={crew}
-          first={false}
-          key={wait.who.join(" ")}
-          onFace={onFace}
-          wait={wait}
-        />
-      ))}
-    </div>
-  );
-}
-
-/**
  * Who of a crew with no task stands on a row all the same: whoever works, has a piece in hand or
  * asks the reader something. Whom the wait on the reader is about already stands with it. While the
  * crew only gets its copies ready, that is its one line, not a row for each builder.
@@ -435,9 +375,8 @@ function CrewHands({
   crew,
   run,
   waits,
-  picked,
   onFace,
-}: Omit<CrewPartProps, "row" | "onOpen"> & { readonly of?: string | null }) {
+}: Omit<CrewPartProps, "row" | "onOpen" | "picked"> & { readonly of?: string | null }) {
   const { atWork, pieceOf } = handsOf(crew, run, waits);
   // A pause is what the crew stands for, whoever in it asks: it stands first, with its Resume.
   // Anything else that waits on the reader is said with them, and a piece that says why it stands
@@ -484,7 +423,6 @@ function CrewHands({
               runsOn={run?.runsOn[seat.handle]}
               of={of}
               onOpen={onFace(crew, seat.handle)}
-              picked={picked === seat.handle}
               piece={pieceOf(seat)}
               seat={seat}
             />
@@ -525,7 +463,6 @@ function CrewAlone({
           }}
           picked={picked}
           task={slot}
-          rests
           runsOn={(handle) => run?.runsOn[handle]}
         />
       </div>
@@ -566,7 +503,6 @@ function CrewWaiting({ quiet, ...part }: CrewPartProps & { readonly quiet: boole
             <WorkWords
               doing={row.word === undefined ? row.title : `${row.word}: ${row.title}`}
               title={crew.name}
-              who={null}
             />
           </span>
         </Line>
@@ -574,7 +510,7 @@ function CrewWaiting({ quiet, ...part }: CrewPartProps & { readonly quiet: boole
         <Line className="items-start py-1.5" onOpen={onOpen}>
           {lead}
           <span className="col-span-2 grid min-w-0">
-            <WorkWords doing={restWords(crew.doing)} title={crew.name} who={null} />
+            <WorkWords doing={restWords(crew.doing)} title={crew.name} />
           </span>
         </Line>
       )}
@@ -627,11 +563,8 @@ export function CrewsCard({
   readonly onCrewTab: (() => void) | null;
   /** A crew's task as the Mate's work list draws it, and where its press goes. */
   readonly rowOf: (row: MateBarRow) => MatePopoverRow;
-  /**
-   * The crew at its task, whole (`CrewAtTask`): the row of the work it is on, and whoever else of
-   * it asks the reader about no piece of its list.
-   */
-  readonly atTask: (crew: MateBarCrew, row: MatePopoverRow, also: ReactNode) => ReactNode;
+  /** The crew at its task, whole (`CrewAtTask`), with the row of the work it is on. */
+  readonly atTask: (crew: MateBarCrew, row: MatePopoverRow) => ReactNode;
   /**
    * What stands where the task of the Mate's one crew will, while it has none (`CrewRestingTask`):
    * *Give it a task*, its set-up, or its name.
@@ -660,7 +593,6 @@ export function CrewsCard({
   const asking = several ? others.filter(asksOf) : [];
   const rest = others.filter((crew) => !asking.includes(crew));
   const quiet = main !== undefined || crews.some((crew) => crew.seats.some((seat) => seat.working));
-  const task = main === undefined ? null : partOf(main);
   return (
     <div
       aria-label={MATE_BAR_WORDS.crews(mateName)}
@@ -679,9 +611,7 @@ export function CrewsCard({
               {main === undefined && rest.length === 0 ? null : <Separator />}
             </>
           )}
-          {main === undefined || task?.row == null
-            ? null
-            : atTask(main, task.row, <AlsoWaits {...task} />)}
+          {main === undefined || main.work === null ? null : atTask(main, rowOf(main.work))}
           {rest.length === 0 ? null : several ? (
             <>
               {main === undefined ? null : <Separator />}

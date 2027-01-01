@@ -78,7 +78,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { LockIcon } from "lucide-react";
-import { StrictMode, useEffect, type ComponentProps } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -1853,22 +1853,6 @@ function Harness() {
 /** The reader's avatar stands in Reviews while no crewmate does. */
 const DANA = { id: "dana", name: "Dana Novak", picture: null };
 
-/** What a colleague's crew has under way, as the card lists it for a reader. */
-const READ_ALONG_PIECES: NonNullable<ComponentProps<typeof CrewSection>["pieces"]> = [
-  {
-    piece: {
-      taskId: "piece-2",
-      title: "Find an entry by its words",
-      handle: "theo",
-      moves: true,
-      why: null,
-      time: null,
-    },
-    since: new Date(Date.now() - 1_165_000).toISOString(),
-    face: { tint: "amber", shape: MATE_SHAPE_OF_TINT.amber, name: "Theo" },
-  },
-];
-
 /**
  * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
  * every press a no-op; on `give`, Give it a task offers the Board's backlog, on `give-held` why the
@@ -1916,7 +1900,6 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
     needs: snapshot.attention,
     crewmates: snapshot.crewmates,
   });
-  const pieces = snapshot.board.tasks;
   return (
     <div data-crew-id={snapshot.crewId}>
       <CrewSection
@@ -1933,7 +1916,6 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
               }
             : null
         }
-        pieces={crew.reads === true ? READ_ALONG_PIECES : []}
         name={snapshot.crew?.name ?? ""}
         removable={line.kind === "create" ? null : line.kind !== "work"}
         onFace={noop}
@@ -1959,20 +1941,6 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           work: atWork
             ? {
                 title: snapshot.crew?.briefTitle ?? "",
-                count: {
-                  done: pieces.filter((piece) => piece.state === "landed").length,
-                  total: pieces.length,
-                },
-                // The run card's meter: a segment per piece, the landed ones first.
-                meter: {
-                  segments: pieces
-                    .map((piece) =>
-                      piece.state === "landed" ? ("done" as const) : ("left" as const),
-                    )
-                    .toSorted((a, b) => (a === b ? 0 : a === "done" ? -1 : 1)),
-                  done: pieces.filter((piece) => piece.state === "landed").length,
-                  total: pieces.length,
-                },
                 need: waits === null ? null : crewWaitLine(waits),
                 onOpen: noop,
                 onAnswer: noop,
