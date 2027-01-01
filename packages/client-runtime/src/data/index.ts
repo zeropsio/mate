@@ -234,6 +234,7 @@ export {
   type SpendParts,
   type SpendSeries,
   type SpendState,
+  type TaskLimits,
 } from "./projections/projectSpend.ts";
 export type { ProjectServices } from "../zerops/projectServices.ts";
 export type {

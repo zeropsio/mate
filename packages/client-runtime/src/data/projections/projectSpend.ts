@@ -611,6 +611,9 @@ export interface MonthSpend {
   readonly reached: boolean;
 }
 
+/** What one task may take and the month's budget, as HQ tells its reader: in prices, or as facts alone. */
+export type TaskLimits = HqTaskLimitsRead;
+
 export const MONTHLY_BUDGET_STOP =
   "Monthly budget reached. No task starts until next month or a higher budget.";
 
@@ -625,7 +628,7 @@ const WHOLE_DOLLARS = new Intl.NumberFormat("en-US", {
  * nothing, so none set is the only way to have none.
  */
 export function monthSpend(
-  limits: HqTaskLimitsRead | Pick<HqTaskLimitsView, "spentThisMonthUsd" | "monthlyBudgetUsd">,
+  limits: TaskLimits | Pick<HqTaskLimitsView, "spentThisMonthUsd" | "monthlyBudgetUsd">,
 ): MonthSpend {
   if ("budgetReached" in limits)
     return { spent: null, budget: null, share: undefined, reached: limits.budgetReached };

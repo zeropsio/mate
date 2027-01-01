@@ -138,6 +138,34 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What the month's automated spend came to against its budget, in money words, or only that the
+    // budget is spent where HQ keeps the prices from its reader.
+    concept: "the month's automated spend against its budget",
+    owner: [`${PROJECTIONS}/projectSpend.ts`],
+    answer: ["monthSpend", "MONTHLY_BUDGET_STOP", "TaskLimits"],
+    derive: [],
+  },
+  {
+    // A model gone from the report shown now closes its dialog, so no older price stays open.
+    concept: "the model whose usage is open",
+    owner: [`${WEB}/components/usage/useOpenModel.ts`],
+    answer: ["useOpenModel"],
+    derive: [],
+  },
+  {
+    // HQ keeps nothing of a start it refused, so the next press goes under a new id.
+    concept: "whether a start's request id is free again",
+    owner: [`${WEB}/zerops/pressAttempt.ts`],
+    answer: ["refusedStart", "forgetRemoval", "removalKey"],
+    derive: [],
+  },
+  {
+    concept: "what a person is told of a write Zerops did not take",
+    owner: [`${WEB}/zerops/zeropsWrite.ts`],
+    answer: ["writeTrouble"],
+    derive: [],
+  },
+  {
     // A title or a brief is never cut to HQ's limits: each form that takes one says how far past it is.
     concept: "whether a Board task's words fit",
     owner: [`${WEB}/components/zerops/board/boardAsk.logic.ts`],

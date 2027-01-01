@@ -1,4 +1,3 @@
-import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import {
   actState,
   operationEnd,
@@ -40,6 +39,7 @@ import { useAccountDataOptional, useProjection } from "./accountData";
 import {
   HQ_UNFOLLOWED,
   useAccountOperationsOptional,
+  type AccountOperations,
   type ChangePressed,
 } from "./accountOperations";
 import { sendBackAnswer } from "./sendBack";
@@ -78,7 +78,7 @@ export interface ChangePressesDrawn {
  * is read again (`changePressAwaited`), held it says why.
  */
 export function useChangeReviewPress(
-  link: ChangeLink,
+  link: Parameters<AccountOperations["lastChangePressOf"]>[0]["link"],
   read: HqChangeMetadata,
   drawn?: ChangePressesDrawn,
 ) {

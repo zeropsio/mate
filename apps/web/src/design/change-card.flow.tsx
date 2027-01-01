@@ -15,8 +15,7 @@ import {
   ChangeOnCanvas,
 } from "~/components/zerops/designs/review/ChangeOnCanvas";
 import { ReviewCanvas } from "~/components/zerops/designs/review/ReviewCanvas";
-import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
-import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
+import { PRESS_SAID } from "~/components/zerops/process/__fixtures__/pressSaid";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
@@ -520,11 +519,11 @@ export default defineFlow(states, {
     },
     "press-checking": {
       process: ready,
-      said: { line: CHANGE_PRESS_WORDS.checking, failed: false },
+      said: PRESS_SAID.checking,
     },
     "press-unanswered": {
       process: ready,
-      said: { line: HQ_UNFOLLOWED, failed: true, onAskAgain: nothing },
+      said: PRESS_SAID.unanswered,
     },
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": {

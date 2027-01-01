@@ -26,7 +26,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { HeldTaskPress } from "~/components/chat/appBar/__fixtures__/heldTaskPress";
-import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
+import { UnansweredTaskPress } from "~/components/chat/appBar/__fixtures__/unansweredTaskPress";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
@@ -1318,17 +1318,7 @@ const HELD_TASKS: TasksPanelContent = {
 /** Every press lost its answer: its row says so and can ask again. */
 const UNANSWERED_TASKS: TasksPanelContent = {
   ...DEMO_TASKS,
-  press: (row) =>
-    row.act === undefined ? null : (
-      <TaskPress
-        busyLabel="Accepting…"
-        held={undefined}
-        label={row.act.word}
-        onPress={nothing}
-        pending
-        said={{ line: HQ_UNFOLLOWED, failed: true, onAskAgain: nothing }}
-      />
-    ),
+  press: (row) => (row.act === undefined ? null : <UnansweredTaskPress label={row.act.word} />),
 };
 
 const WIDE_FIXTURES = {
