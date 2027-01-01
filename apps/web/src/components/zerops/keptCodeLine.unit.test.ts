@@ -8,17 +8,27 @@ it("MN80: The menu says how many kept-code questions are open in one line and no
   expect(keptCodeLine(3)).toBe("3 questions about kept code");
 });
 
-// witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | repos.length === 0 → false
-it("MN-KEPT-NAMES: Delete code names every repository it deletes and what of the project goes with them and what stays; breaks: a person deletes code without knowing it", () => {
+// witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | parts.length === 0 → false
+// witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | ...(setup ? ["the setup repository"] : []) →
+it("MN-KEPT-NAMES: Delete code names every repository it deletes, the setup repository too, and what of the project goes with them and what stays; breaks: a person deletes code without knowing it", () => {
   const says = (what: string) =>
     `Delete code permanently deletes ${what}the project's tasks, changes and releases in Mate. Repositories on GitHub and sites outside Zerops stay.`;
-  expect(keptCodeConfirm({ repos: ["site"], environments: [] })).toBe(
+  expect(keptCodeConfirm({ repos: ["site"], setup: false, environments: [] })).toBe(
     says("the repository site with its history, and "),
   );
-  expect(keptCodeConfirm({ repos: ["admin", "api", "web"], environments: [] })).toBe(
+  expect(keptCodeConfirm({ repos: ["site"], setup: true, environments: [] })).toBe(
+    says("the repository site and the setup repository with their history, and "),
+  );
+  expect(keptCodeConfirm({ repos: ["admin", "api", "web"], setup: false, environments: [] })).toBe(
     says("the repositories admin, api and web with their history, and "),
   );
-  expect(keptCodeConfirm({ repos: [], environments: [] })).toBe(says(""));
+  expect(keptCodeConfirm({ repos: ["api", "web"], setup: true, environments: [] })).toBe(
+    says("the repositories api and web and the setup repository with their history, and "),
+  );
+  expect(keptCodeConfirm({ repos: [], setup: true, environments: [] })).toBe(
+    says("the setup repository with its history, and "),
+  );
+  expect(keptCodeConfirm({ repos: [], setup: false, environments: [] })).toBe(says(""));
 });
 
 // witness: apps/web/src/components/zerops/KeptGitQuestions.logic.ts | target !== "zerops" → target === "git"
@@ -26,6 +36,7 @@ it("MN-KEPT-OUTSIDE: Where a Stage or Production outside Zerops is still there, 
   const asked = (...targets: ReadonlyArray<"git" | "outside" | "zerops">) => ({
     appName: "Shop",
     repos: ["site"],
+    setup: false,
     environments: targets.map(
       (target) => ({ id: target, name: target, tier: "stage", target }) as const,
     ),

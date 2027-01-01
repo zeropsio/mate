@@ -24,16 +24,20 @@ export function keptCodeAsk(question: Pick<KeptGitQuestion, "appName" | "environ
 }
 
 /** What Delete code deletes for good and what stays, said before the second press. */
-export function keptCodeConfirm(question: Pick<KeptGitQuestion, "repos" | "environments">): string {
-  const { repos } = question;
+export function keptCodeConfirm(
+  question: Pick<KeptGitQuestion, "repos" | "setup" | "environments">,
+): string {
+  const { repos, setup } = question;
+  const parts = [
+    ...(repos.length === 0
+      ? []
+      : [oneOrMany(repos.length, "the repository ", "the repositories ") + listWords(repos)]),
+    ...(setup ? ["the setup repository"] : []),
+  ];
   const code =
-    repos.length === 0
+    parts.length === 0
       ? ""
-      : oneOrMany(
-          repos.length,
-          `the repository ${listWords(repos)} with its history, and `,
-          `the repositories ${listWords(repos)} with their history, and `,
-        );
+      : `${listWords(parts)} with ${oneOrMany(repos.length + (setup ? 1 : 0), "its", "their")} history, and `;
   const rest = outsideZerops(question)
     ? "tasks, changes, releases and environments"
     : "tasks, changes and releases";
