@@ -476,6 +476,8 @@ export const CARD = {
   stoppedInDraft: { run: run("stopped"), endedWhen: "11:42 AM" },
   setup: { proposal: PROPOSALS.fresh, copies: COPIES.coming },
   setupFailed: { proposal: PROPOSALS.fresh, copies: COPIES.failed },
+  /** The same set-up as the crew's own feed tells it, which the top bar reads too. */
+  making: { run: run("making"), copies: COPIES.coming },
   /** Every piece in and its run over: what the Draft's stops stand on. */
   built: { run: run("added") },
 } as const satisfies Record<string, CrewTaskCardState>;

@@ -251,24 +251,36 @@ export function CrewPeople({
 }
 
 /**
- * The crew a card proposes, as a crew is drawn everywhere: its name, then its line-up at 44. A face
- * opens that crewmate's job under the line-up, one at a time.
+ * A crew with no plan yet, as a crew is drawn everywhere: its name, unless its place says it
+ * already (`named`), then its line-up at 44. Offered, a face opens that crewmate's job under the
+ * line-up, one at a time; at its task it opens the crewmate (`faceOpens`).
  */
-export function CrewProposed({ crew }: { readonly crew: CrewOnCard }) {
+export function CrewProposed({
+  crew,
+  faceOpens,
+  named = true,
+}: {
+  readonly crew: CrewOnCard;
+  readonly faceOpens?: CrewCardActions["faceOpens"];
+  readonly named?: boolean;
+}) {
   const [opened, setOpened] = useState<string | null>(null);
   const { lineUp } = crew;
   const jobs = lineUp?.jobs ?? null;
   const job = jobs === null || opened === null ? null : (jobs.get(opened) ?? null);
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-proposed="">
-      <Text render={<h4 />} truncate variant="heading">
-        {crew.name}
-      </Text>
+      {named ? (
+        <Text render={<h4 />} truncate variant="heading">
+          {crew.name}
+        </Text>
+      ) : null}
       <div className="grid min-w-0">
         <CrewPeople
-          onFace={
-            jobs === null ? undefined : (handle) => setOpened(opened === handle ? null : handle)
+          onFace={(handle) =>
+            jobs === null ? faceOpens?.(handle)?.() : setOpened(opened === handle ? null : handle)
           }
+          pressable={(handle) => jobs !== null || (faceOpens?.(handle) ?? null) !== null}
           open={job === null ? null : opened}
           seats={lineUp?.seats ?? []}
           size={44}

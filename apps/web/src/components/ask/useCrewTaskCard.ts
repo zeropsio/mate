@@ -46,7 +46,7 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { useMateAppId } from "~/zerops/useTaskSession";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { crewProcessReader } from "../zerops/crew/CrewSetupProcess.logic";
+import { crewProcessReader } from "../zerops/crew/crewProcessReader";
 import { TimelineRowActivityCtx } from "../chat/timelineContext";
 import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
 import type { CrewDraftLine } from "./crewAsk.logic";

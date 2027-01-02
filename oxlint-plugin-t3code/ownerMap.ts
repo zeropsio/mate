@@ -2201,6 +2201,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewCardPress",
       "CrewCardReply",
       "CrewCopy",
+      "crewCopiesMade",
       "CrewLineEnd",
       "CrewOfferAct",
       "CrewOnCard",

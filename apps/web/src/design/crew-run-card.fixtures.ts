@@ -50,6 +50,21 @@ const CREWMATES: ReadonlyArray<Crewmate> = [
   },
 ];
 
+/** The crew as its start makes its builders' copies: Theo's stands, the others' are on their way. */
+const MAKING: ReadonlyArray<Crewmate> = CREWMATES.map((crewmate) =>
+  crewmate.lane === null
+    ? crewmate
+    : {
+        ...crewmate,
+        lane: {
+          ...crewmate.lane,
+          state: crewmate.handle === "backend" ? ("ready" as const) : ("creating" as const),
+          startedAt: "2026-09-27T09:59:28.000Z",
+          ...(crewmate.handle === "backend" ? { stoodAt: "2026-09-27T09:59:50.000Z" } : {}),
+        },
+      },
+);
+
 /** The catalogue's pieces, in their plan's order, each with whose it is. */
 const PIECES: ReadonlyArray<readonly [string, string]> = [
   ["Catalogue API: list, filter and page the products", "backend"],
@@ -257,6 +272,15 @@ export const CREW_RUN_CARD_STATES = {
       },
     }),
   ),
+  making: state(
+    "Starting: one builder's copy is made, two are on their way",
+    crew({
+      run: null,
+      starting: { run: "run-4", ask: CREW_RUN_CARD_KEY, draft: { number: 11 }, waiting: 2 },
+      crewmates: MAKING,
+      board: { tasks: [] },
+    }),
+  ),
   late: state(
     "A copy is late",
     crew({
@@ -305,6 +329,11 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   planning: state("Planning: a ring on the lead", crew({}), { working: new Set(["lead"]) }),
+  planningNear: state(
+    "Planning, near a limit: the limit under what the crew is at",
+    crew({ run: { ...RUN, usagePercent: 74 } }),
+    { working: new Set(["lead"]) },
+  ),
   leadAsks: state(
     "The lead asks you, planning",
     crew({

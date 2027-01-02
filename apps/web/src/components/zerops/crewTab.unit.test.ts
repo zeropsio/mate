@@ -11,74 +11,20 @@ import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { CrewTabView } from "~/zerops/crew/crewTab";
 import { useCrewPageNeed } from "./crew/useCrewPageNeed";
 import { crewDeliveryFix, crewNeedActions } from "./crew/CrewRows.logic";
-import { crewSetupProcess } from "./crew/CrewSetupProcess.logic";
+import { crewCopiesMade } from "../ask/crewOnCard.logic";
 
-// witness: apps/web/src/components/zerops/crew/CrewSetupProcess.logic.ts | Date.parse(lane.stoodAt) - Date.parse(lane.startedAt) → Date.parse(lane.startedAt) - Date.parse(lane.stoodAt)
-it("MN477: A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time", () => {
-  const [lead, backend, frontend] = crewSnapshotFixture().crewmates;
-  const timed = (row: typeof backend, startedAt: string, stoodAt?: string) => ({
-    ...row!,
-    lane: {
-      ...row!.lane!,
-      state: stoodAt === undefined ? ("creating" as const) : ("ready" as const),
-      startedAt,
-      ...(stoodAt === undefined ? {} : { stoodAt }),
-    },
-  });
-  const setUp = (createdAt: string | undefined, crewmates: ReadonlyArray<typeof backend>) =>
-    crewSetupProcess({
-      name: "Feature crew",
-      createdAt,
-      crewmates: crewmates.map((row) => row!),
-      mate: { id: "env-1", name: "Lark", tint: "violet" },
-      by: undefined,
-      next: "task",
-    });
-  const making = setUp("2026-12-06T14:01:00.000Z", [
-    lead,
-    timed(backend, "2026-12-06T14:01:00.000Z", "2026-12-06T14:01:38.000Z"),
-    timed(frontend, "2026-12-06T14:01:00.000Z"),
-  ]);
-  const stood = setUp("2026-12-06T14:01:00.000Z", [
-    lead,
-    timed(backend, "2026-12-06T14:01:00.000Z", "2026-12-06T14:01:38.000Z"),
-    timed(frontend, "2026-12-06T14:01:00.000Z", "2026-12-06T14:02:35.000Z"),
-  ]);
-  const old = setUp(undefined, [lead, backend, frontend]);
-  expect([
-    making.builders.map(({ state, tookMs }) => [state, tookMs]),
-    stood.created.at,
-    stood.builders.map(({ tookMs }) => tookMs),
-    old.created.at,
-    old.builders.map(({ tookMs }) => tookMs),
-  ]).toEqual([
-    [
-      ["done", 38_000],
-      ["running", undefined],
-    ],
-    "2026-12-06T14:01:00.000Z",
-    [38_000, 95_000],
-    undefined,
-    [undefined, undefined],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/crew/CrewSetupProcess.logic.ts |   if (row.lane?.state === "missing") return crewBrokenCopyWord(row.lane, mateName) ?? undefined; →   if (row.lane?.state === "missing") return undefined;
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (row.lane?.state === "missing") return crewBrokenCopyWord(row.lane, mateName) ?? undefined; →   if (row.lane?.state === "missing") return undefined;
 it("MN478: A builder's failed copy says why in its set-up: the engine's words for a copy that could not be made, and for a copy made before and gone since, that it is missing; breaks: Theo's failed copy opens an empty red box with only Ask to fix it", () => {
   const [lead, backend, frontend] = crewSnapshotFixture().crewmates;
   const lane = (row: typeof backend, state: "failed" | "missing", detail: string | null) => ({
     ...row!,
     lane: { ...row!.lane!, state, detail },
   });
-  const setup = crewSetupProcess({
-    name: "Feature crew",
-    createdAt: undefined,
-    crewmates: [lead!, lane(backend, "failed", "npm ci exited 1"), lane(frontend, "missing", null)],
-    mate: { id: "env-1", name: "Lark", tint: "violet" },
-    by: undefined,
-    next: "task",
-  });
-  expect(setup.builders.map(({ state, reason }) => [state, reason])).toEqual([
+  const copies = crewCopiesMade(
+    [lead!, lane(backend, "failed", "npm ci exited 1"), lane(frontend, "missing", null)],
+    "Lark",
+  );
+  expect(copies?.rows.map(({ state, reason }) => [state, reason])).toEqual([
     ["failed", "npm ci exited 1"],
     ["failed", "Its copy of Lark's code is missing"],
   ]);

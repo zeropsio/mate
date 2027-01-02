@@ -20,7 +20,12 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3tools/shared/hqWork";
 
-import { mateCrews, type CrewFaceState, type MateCrewsSeat } from "./crew/crewLineUp.ts";
+import {
+  crewFaceMoves,
+  mateCrews,
+  type CrewFaceState,
+  type MateCrewsSeat,
+} from "./crew/crewLineUp.ts";
 import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
 import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
 import { GIT_MISS_WORDS, GIT_PUSHED } from "./release.ts";
@@ -552,7 +557,7 @@ export function mateBarSeats(
       name: crewmate.displayName,
       tint: crewmate.tint,
       kind: crewmate.kind,
-      working: mood === "working" || mood === "coming",
+      working: crewFaceMoves(mood),
       asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)),
       chat: crewmate.currentThreadId,
     };

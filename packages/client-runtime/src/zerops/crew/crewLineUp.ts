@@ -19,6 +19,13 @@ export type CrewFaceState = "idle" | "rests" | "working" | "asks" | "failed" | "
  */
 export type CrewFaceCorner = "working" | "asks" | "failed";
 
+/**
+ * Whether a crewmate's face moves by what its crew's roster says it is at: it works, or its copy of
+ * the code is on its way. Every place that draws the crew's faces reads this one answer.
+ */
+export const crewFaceMoves = (state: string | undefined): boolean =>
+  state === "working" || state === "coming";
+
 /** One crewmate in its seat, as its crew's snapshot or proposal has it. */
 export interface CrewLineUpSeat {
   readonly handle: string;

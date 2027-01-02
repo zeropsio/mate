@@ -94,7 +94,7 @@ export function CrewChangeSheet({
         </CrewBody>
       </div>
     ) : (
-      <CrewProposed crew={crew} />
+      <CrewProposed crew={crew} faceOpens={actions.faceOpens} />
     );
   // What it asks the reader stands over all of that.
   const asks =

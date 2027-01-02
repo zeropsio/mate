@@ -1,6 +1,7 @@
 import { crewRunsIn, crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewRun, CrewRunEndReceipt, CrewSnapshot } from "@t3tools/contracts";
+import { mateBarSeats } from "@t3tools/client-runtime/zerops/mateBar";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -373,6 +374,114 @@ it("AK-SETUPONCE: A crew's card says its builders' copies are being made only un
     sets("finished", LANDED),
     sets("stopped", LANDED),
   ]).toEqual([true, false, false, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts | state === "working" || state === "coming"; → state === "working";
+it("AK-SAMEFACES: A builder whose copy is being made as its crew starts wears the ring on the task's card and in the app bar alike, and whoever is at nothing wears none in either; breaks: the bar shows two builders at work over a card on which the whole crew is grey", () => {
+  const base = crewSnapshotFixture();
+  const { run: _run, ...rest } = base;
+  const crew: CrewSnapshot = {
+    ...rest,
+    run: null,
+    attention: [],
+    starting: { run: "run-1", ask: "card-a", waiting: 1 },
+    board: { tasks: [] },
+    crewmates: base.crewmates.map((crewmate) =>
+      crewmate.lane === null
+        ? crewmate
+        : { ...crewmate, lane: { ...crewmate.lane, state: "creating" } },
+    ),
+  };
+  const run = crewRunCard({
+    key: "card-a",
+    proposal: null,
+    crew,
+    report: null,
+    answered: new Set(),
+    working: new Set(),
+    mateName: "Fen",
+    viewer: { kind: "runs" },
+    ready: true,
+    stops: true,
+    draftHeld: null,
+    meter: "plan",
+    plan: "your Claude plan",
+    nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+    clock: "24-hour",
+    opensChanges: true,
+    openLogins: [],
+  });
+  const onCard = run?.seats.flatMap((seat) =>
+    seat.faces.flatMap((face) => (face.corner === "working" ? [face.handle] : [])),
+  );
+  const inBar = mateBarSeats(crew.crewmates, run?.roster ?? [], null).flatMap((seat) =>
+    seat.working ? [seat.handle] : [],
+  );
+  const builders = base.crewmates.flatMap(({ handle, lane }) => (lane === null ? [] : [handle]));
+  expect({ onCard, inBar }).toEqual({ onCard: builders, inBar: builders });
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     lineUp: !planless →     lineUp: planless
+it("AK-KEEPSPEOPLE: From its offer until its lead has a plan a task's card seats its crew in the same line-up, whoever is at it in their ring, its builders from the press on, and says what runs in the place its press stood; from its first piece on the crew is one line over its pieces; breaks: the card folds its crew to a small grey line between the press and the plan, so it is another card at every step of its start and looks as if nobody is at it", () => {
+  const base = crewSnapshotFixture();
+  const offer: CrewProposal = {
+    name: "Catalogue crew",
+    kind: "use",
+    atWork: false,
+    behind: null,
+    seats: (["lead", "writer", "reader"] as const).flatMap((kind) =>
+      base.crewmates
+        .filter((crewmate) => crewmate.kind === kind)
+        .map(({ handle, displayName, tint }) => ({
+          handle,
+          name: displayName,
+          tint,
+          kind,
+          state: "idle" as const,
+        })),
+    ),
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+  };
+  const card = (more: Partial<CrewOnCardInput>) =>
+    crewOnCard({
+      proposal: offer,
+      pressed: false,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+      ...more,
+    });
+  const places = (drawn: ReturnType<typeof crewOnCard>) => ({
+    people: drawn?.lineUp?.seats.map((seat) => seat.handle) ?? null,
+    moves: drawn?.lineUp?.seats.flatMap((seat) => (seat.state === "working" ? [seat.kind] : [])),
+    runs: drawn?.progress !== null,
+  });
+  const people = offer.seats.map((seat) => seat.handle);
+  const builders = offer.seats.flatMap(({ kind }) => (kind === "writer" ? [kind] : []));
+  const coming = { rows: [{ handle: "backend", name: "Theo", state: "running" as const }] };
+  expect([
+    places(card({})),
+    places(card({ pressed: true })),
+    places(card({ copies: coming })),
+    { people: places(withCopyComing("running", [])).people },
+    { people: places(withCopyComing("running", LANDED)).people },
+  ]).toEqual([
+    { people, moves: [], runs: false },
+    { people, moves: builders, runs: true },
+    { people, moves: builders, runs: true },
+    { people },
+    { people: null },
+  ]);
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(stop === undefined ? [] : [stop]), →         ...[],

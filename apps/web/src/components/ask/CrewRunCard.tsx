@@ -67,7 +67,6 @@ import { pressDraft } from "../chat/pressDraft";
 import {
   type CrewCardAct,
   type CrewCardActions,
-  type CrewCopy,
   type CrewOfferAct,
   type CrewOnCardInput,
   type CrewProposal,
@@ -164,7 +163,7 @@ export function CrewRunChangeCard({
   readonly proposal?: CrewProposal | null | undefined;
   /** The proposal's press is under way (`useCrewCardStart`). */
   readonly pressed?: boolean | undefined;
-  readonly copies?: { readonly rows: ReadonlyArray<CrewCopy>; readonly since?: string } | null;
+  readonly copies?: CrewOnCardInput["copies"] | undefined;
   /** The crew was removed, while the task was its or since. */
   readonly removed?: boolean | undefined;
   /** Its start waits up next for another crew's turn, behind that crew where the Mate names it. */

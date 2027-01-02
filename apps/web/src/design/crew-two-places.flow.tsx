@@ -16,7 +16,7 @@ export default defineFlow(states, {
   view: CrewTwoPlacesScene,
   frame: "page",
   states: {
-    "two-setup": { card: CARD.setup, now: FRAME.reader.now },
+    "two-setup": { card: CARD.making, now: FRAME.reader.now },
     "two-planning": { card: CARD.planning, now: FRAME.reader.now },
     "two-plan": { card: { run: run("plan") } },
     "two-begun": { card: { run: BEGUN } },

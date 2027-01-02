@@ -16,7 +16,12 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { crewCardActions } from "./CrewChangeCard";
 import { useCrewReportFaces } from "./CrewReport";
 import { useCrewRunNow } from "./CrewRunCard";
-import { crewOnCard, type CrewPressUnderWay, withCrewPress } from "./crewOnCard.logic";
+import {
+  crewCopiesMade,
+  crewOnCard,
+  type CrewPressUnderWay,
+  withCrewPress,
+} from "./crewOnCard.logic";
 import type { CrewTaskPanelRead } from "./crewTaskPanel";
 import { endedWhen } from "./EndedRunRow";
 import { useCrewTaskFrame } from "./useCrewTaskCard";
@@ -59,7 +64,11 @@ export function useCrewRunSheet(
     const standing = crewOnCard({
       proposal: null,
       pressed: false,
-      copies: null,
+      // Only for a task: a crew's copies with none are its own, never a card's.
+      copies:
+        card === null || snapshot === null
+          ? null
+          : crewCopiesMade(snapshot.crewmates, frame.mate.name),
       run: card,
       short: null,
       you: frame.you,

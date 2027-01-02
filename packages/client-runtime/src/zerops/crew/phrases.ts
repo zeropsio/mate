@@ -1256,11 +1256,12 @@ export const CREW_TASK_WORDS = {
   mateAtIt: (mateName: string) => `${mateName} is on it`,
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
-  copyStep: (builder: string, index: number, total: number) =>
+  /** All of them are made at once, so the line names a builder only where there is no other. */
+  copyStep: (builder: string, ready: number, total: number) =>
     oneOrMany(
       total,
       `Setting up ${builder}`,
-      `Setting up ${builder} · ${String(index + 1)} of ${String(total)}`,
+      `Setting up builders · ${String(ready)} of ${String(total)} ready`,
     ),
   planning: "Planning",
   /** A crew nobody builds in: its lead plans and builds nothing, so it is offered no task. */

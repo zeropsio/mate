@@ -6,10 +6,12 @@
  * A crew stands and takes many tasks; the card is the task's. Before anyone has the task the card
  * proposes a crew for it: the crew's name and line-up, what this task may use, and the one press
  * that starts it. Once the crew has the task it is the card's worker, one body under the path in
- * every place that draws it (`crewBodyRows`): its people on one line with how far its pieces are, and
- * a row for whoever works or asks. While the crew's run is alive, or something of it waits on the
- * reader, the crew leads the card: its words and presses stand where the change's would. Once it is
- * over the change leads, and the crew's line stays, at rest.
+ * every place that draws it (`CrewBody`). Until its lead has a plan that body is the crew as it was
+ * offered, whoever is at it in their ring, and in the press's seat what runs (`progress`) or what it
+ * waits for (`rests`). With a plan it is the crew's people on one line with how far its pieces are,
+ * and a row for whoever works or asks (`crewBodyRows`). While the crew's run is alive, or something
+ * of it waits on the reader, the crew leads the card: its words and presses stand where the change's
+ * would. Once it is over the change leads, and the crew's line stays, at rest.
  *
  * What waits on the reader is one answer (`waits`), drawn one way in every state: the task's stop
  * and the reader's own seat on the crew's line wear their mark, never a crewmate's face, and the
@@ -21,6 +23,7 @@ import type {
   CrewLineUpSeat,
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
+  crewBrokenCopyWord,
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
   CREW_ROW_VERBS,
@@ -40,7 +43,7 @@ import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunS
 import { PROCESS_PRESS_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { type WorkTitleRow, workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
-import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
+import type { CrewLaneState, Crewmate, ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
 import { TAKEN_TASK_PRESSES } from "../zerops/projectAutomation/taskBoard.logic";
@@ -396,8 +399,8 @@ export interface CrewOnCard {
   /** Nobody has the task yet: no stop of its path is lit. */
   readonly offered: boolean;
   /**
-   * The crew as a crew is drawn everywhere (its line-up at 44, names under faces), while it is only
-   * offered or its start waits; `null` once the crew has the task, its one line (`seats`) in its place.
+   * The crew as a crew is drawn everywhere (its line-up at 44, names under faces), from its offer
+   * until its lead has a plan; `null` from then on, its one line (`seats`) in its place.
    */
   readonly lineUp: {
     readonly seats: ReadonlyArray<CrewLineUpSeat>;
@@ -513,6 +516,47 @@ function seatsOfProposal(seats: ReadonlyArray<CrewLineUpSeat>): ReadonlyArray<Cr
 }
 
 /**
+ * The crew its press just took, before the crew says who is at what: its builders' copies are made
+ * first, so those still to come are the faces that move.
+ */
+const takenSeats = (
+  seats: ReadonlyArray<CrewLineUpSeat>,
+  copies: CrewOnCardInput["copies"],
+): ReadonlyArray<CrewLineUpSeat> =>
+  seats.map((seat) => {
+    const copy = copies?.rows.find(({ handle }) => handle === seat.handle)?.state;
+    return {
+      ...seat,
+      state:
+        copy === "failed"
+          ? "failed"
+          : seat.kind !== "writer" || copy === "done"
+            ? "rests"
+            : "working",
+    };
+  });
+
+/** A crew's seats as the line-up its proposal stood in, each at what it is at, or `otherwise`. */
+const lineUpOf = (
+  seats: ReadonlyArray<CrewRunSeat>,
+  notes: ReadonlyMap<string, string | undefined>,
+  otherwise: "rests" | "idle",
+): ReadonlyArray<CrewLineUpSeat> =>
+  seats.flatMap((seat) =>
+    seat.faces.map((face) => {
+      const note = notes.get(face.handle);
+      return {
+        handle: face.handle,
+        name: face.name,
+        tint: face.tint,
+        kind: seat.kind,
+        state: face.corner ?? otherwise,
+        ...(note === undefined ? {} : { note }),
+      };
+    }),
+  );
+
+/**
  * A run at its pieces, held or over: a builder's copy made, made again or given back is then the
  * run's own, never the card setting up.
  */
@@ -556,20 +600,65 @@ const base = (name: string): CrewOnCard => ({
   draft: null,
 });
 
+const making = (state: CrewLaneState | undefined): boolean =>
+  state === "creating" || state === "setting-up";
+
+/** A builder's copy of the code: being made, made, or failed. */
+const builderCopy = (row: Crewmate): "running" | "done" | "failed" => {
+  const state = row.lane?.state;
+  return state === "failed" || state === "missing"
+    ? "failed"
+    : state === undefined || making(state)
+      ? "running"
+      : "done";
+};
+
+/** Why a builder's copy failed: the engine's words, or that a copy made before is gone. */
+const copyReason = (row: Crewmate, mateName: string): string | undefined => {
+  if (row.lane?.state === "failed") return row.lane.detail ?? undefined;
+  if (row.lane?.state === "missing") return crewBrokenCopyWord(row.lane, mateName) ?? undefined;
+  return undefined;
+};
+
+/**
+ * The builders' copies of a crew on its way to its task, for its card wherever it is drawn: each
+ * builder's, and since when the first of those still being made is; `null` while none is.
+ */
+export function crewCopiesMade(
+  crewmates: ReadonlyArray<Crewmate>,
+  mateName: string,
+): CrewOnCardInput["copies"] {
+  const builders = crewmates.filter((row) => row.kind === "writer");
+  if (builders.every((row) => builderCopy(row) === "done")) return null;
+  const since = builders
+    .flatMap((row) => (row.lane?.stoodAt === undefined ? (row.lane?.startedAt ?? []) : []))
+    .toSorted()[0];
+  return {
+    rows: builders.map((row) => ({
+      handle: row.handle,
+      name: row.displayName,
+      state: builderCopy(row),
+      reason: copyReason(row, mateName),
+      gone: row.lane?.state === "missing",
+    })),
+    ...(since === undefined ? {} : { since }),
+  };
+}
+
 /** How long a crew's copies usually take, as Create crew's own tip says: about a minute. */
 const COPIES_USUAL_MS = 60_000;
 
-/** The copies as the card's progress: one step per builder, at the first not made yet. */
+/** The copies as the card's progress: a step per builder, each saying how many stand before it. */
 function copiesProgress(copies: NonNullable<CrewOnCardInput["copies"]>): ChangeCardRun | null {
   if (copies.rows.length === 0) return null;
   const steps = copies.rows.map((copy, index) =>
     CREW_TASK_WORDS.copyStep(copy.name, index, copies.rows.length),
   );
-  const at = copies.rows.findIndex((copy) => copy.state !== "done");
+  const made = copies.rows.filter((copy) => copy.state === "done").length;
   return {
     label: CREW_TASK_WORDS.settingUp,
     steps,
-    at: at === -1 ? steps.length - 1 : at,
+    at: Math.min(made, steps.length - 1),
     ...(copies.since === undefined ? {} : { startedAt: copies.since }),
     usualMs: COPIES_USUAL_MS,
     meter: true,
@@ -639,7 +728,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     offered: !pressed,
     pulse: pressed,
     lineUp: {
-      seats: proposal.seats,
+      seats: pressed ? takenSeats(proposal.seats, null) : proposal.seats,
       you: proposal.you,
       jobs: pressed ? null : proposal.jobs,
     },
@@ -736,6 +825,8 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
     : {
         ...card,
         you: seat,
+        // Its line-up seats the same reader; a crew only offered leaves them unmarked.
+        lineUp: card.lineUp === null || card.offered ? card.lineUp : { ...card.lineUp, you: seat },
       };
   const { task } = input;
   if (task === undefined || input.takenAgain === true) return seated;
@@ -923,6 +1014,28 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     : run === null || run.seats.length === 0
       ? seatsOfProposal(proposal?.seats ?? [])
       : run.seats;
+  const notes = new Map([
+    ...(proposal?.seats ?? []).map(({ handle, note }) => [handle, note] as const),
+    ...(run?.roster ?? []).flatMap(({ handle, runsOn }) =>
+      runsOn === undefined ? [] : [[handle, runsOn.note] as const],
+    ),
+  ]);
+  // No crew can take it now (none stands, crews are off, the crew is at another task, the person
+  // has yet to say which): the card says why, and offers the crews to pick among.
+  const idle = run?.phase === "unavailable" || run?.phase === "elsewhere";
+  /** The crew as its proposal drew it, for as long as it has no plan to list. */
+  const peopled = (at: ReadonlyArray<CrewRunSeat>): CrewOnCard["lineUp"] =>
+    at.length === 0
+      ? null
+      : {
+          seats:
+            run === null || run.seats.length === 0
+              ? takenSeats(proposal?.seats ?? [], copies)
+              : // Nobody has the task while no crew can take it: they stand in their colours.
+                lineUpOf(at, notes, idle ? "idle" : "rests"),
+          you: input.you ?? proposal?.you ?? null,
+          jobs: null,
+        };
   // A copy that could not be made or set up holds the crew before its run: its cause, in the words
   // that name whose code it held, and Try again, which sets it up again where it stands (a copy made
   // and gone since is made again). A cause Try again cannot clear is the Mate's: behind ···.
@@ -938,6 +1051,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     }));
     return {
       ...base(name),
+      lineUp: peopled(failed),
       seats: failed,
       notes: where,
       failed: true,
@@ -990,6 +1104,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits && !plans) {
     return {
       ...base(name),
+      lineUp: peopled(seats),
       seats,
       notes: where,
       pulse: true,
@@ -1001,6 +1116,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (run === null)
     return {
       ...base(name),
+      lineUp: peopled(seats),
       seats,
       notes: where,
       pulse: true,
@@ -1010,7 +1126,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
 
   const over = run.phase === "stopped" || run.phase === "ended";
   const waits = run.waits !== null || run.reply !== null;
-  // Until its lead has a plan, what the crew is at is its one row (`progress`).
+  // Until its lead has a plan the crew stands as it was offered, what it is at in the press's seat.
   const planless = !over && run.pieces.length === 0;
   const starts = run.phase === "starting" && !plans;
   // Said in its row, or at the end of the crew's line, it is no line of its own.
@@ -1034,19 +1150,17 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
             : {}),
         }
       : null;
-  // No crew can take it now (none stands, crews are off, the crew is at another task, the person
-  // has yet to say which): the card says why, and offers the crews to pick among.
-  const idle = run.phase === "unavailable" || run.phase === "elsewhere";
   const drawn: CrewOnCard = {
     ...base(name),
     draftScope: run.draftScope,
     // A start that was refused, or that no crew can take, left the task with nobody: no stop is
     // lit until it starts.
     offered: run.phase === "refused" || idle,
-    // The offer again: the crew stands as it was offered.
-    lineUp:
-      run.phase !== "refused" || proposal === null
-        ? null
+    // Refused, it is the offer again, in its colours.
+    lineUp: !planless
+      ? null
+      : run.phase !== "refused" || proposal === null
+        ? peopled(seats)
         : { seats: proposal.seats, you: input.you ?? proposal.you, jobs: null },
     seats,
     end,

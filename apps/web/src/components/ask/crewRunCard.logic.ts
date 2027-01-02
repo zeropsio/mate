@@ -1,6 +1,7 @@
 /** The card's presentation and local presses, over shared Crew run standing. */
 import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewFaceMoves } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewPieceRead } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
@@ -278,6 +279,8 @@ export interface CrewRunSeatFace {
    * at rest, as a builder is whose piece is ready.
    */
   readonly corner: "working" | "asks" | "failed" | null;
+  /** What moves is its copy of the code, on its way: it works on nothing yet. */
+  readonly readies?: true;
   /** Its name, its seat and what it is at: its tooltip. */
   readonly words: string;
 }
@@ -516,9 +519,10 @@ function crewRunLook(
             ? ("asks" as const)
             : face.state === "broke"
               ? ("failed" as const)
-              : face.state === "working"
+              : crewFaceMoves(face.state)
                 ? ("working" as const)
                 : null,
+        ...(face.state === "coming" ? { readies: true as const } : {}),
         words: face.words,
       })),
   })).filter((seat) => seat.faces.length > 0);

@@ -105,6 +105,8 @@ export default {
         "Refused on the merged code, the crew's last work in no Draft: Ask the Mate to ship it",
     },
     { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
+    { id: "planning-near", group: "At work", label: "The lead plans near a limit" },
+    { id: "planning-asks", group: "At work", label: "The lead asks before it has a plan" },
     { id: "plan", group: "At work", label: "The plan waits on you: Accept over its open pieces" },
     {
       id: "plan-accepted",

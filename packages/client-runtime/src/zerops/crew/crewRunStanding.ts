@@ -1336,6 +1336,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         (allIn ? lead?.handle : undefined))
       : null) ??
     null;
+  // A start says whose copy it waits for where it is making one; else it waits for all of them.
+  const startsAll =
+    phase === "starting" &&
+    rows.every(({ copy }) => copy.readying === null && copy.broken === null && copy.waits === null);
   const roster = crew.map((mate, index) => {
     const { handle } = mate;
     const row = rows[index]!;
@@ -1374,7 +1378,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (leadAsks?.handle === handle) return at(acts ? "asks" : "idle", "Asks you");
     if (ownStart?.held?.some((each) => each.handle === handle) === true)
       return at("idle", crewCopyWithMate(mateName));
-    if (mate.kind === "writer" && (phase === "starting" || row.copy.readying !== null))
+    if (mate.kind === "writer" && (startsAll || row.copy.readying !== null))
       return at("coming", "Getting its copy of the code");
     // Its turn runs, yet its piece waits its turn and it is at none: its row says Up next, so its
     // face does not work (a turn still ending holds the next piece back, `lane-busy`). A run just

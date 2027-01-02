@@ -171,7 +171,7 @@ export function crewBodyRows(crew: CrewOnCard): CrewBodyRows {
       const said = crew.doing[face.handle];
       return {
         id: `who:${face.handle}`,
-        title: crewSeatAt(face.seat.kind),
+        title: face.readies === true ? CREW_TASK_WORDS.settingUp : crewSeatAt(face.seat.kind),
         piece: null,
         who: face.handle,
         works: !asks,

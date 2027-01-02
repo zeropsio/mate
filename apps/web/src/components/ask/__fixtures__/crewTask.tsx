@@ -15,6 +15,7 @@ import {
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { mateBarSeats, type MateBarCrew } from "@t3tools/client-runtime/zerops/mateBar";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { CrewCommand, CrewTask } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
@@ -35,7 +36,6 @@ import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
   type CrewCardAct,
   type CrewCardActions,
-  type CrewCopy,
   type CrewOnCard,
   type CrewOnCardInput,
   type CrewProposal,
@@ -70,7 +70,7 @@ export interface CrewTaskCardState {
   /** The crew the card proposes. */
   readonly proposal?: CrewProposal;
   readonly pressed?: boolean;
-  readonly copies?: { readonly rows: ReadonlyArray<CrewCopy>; readonly since?: string };
+  readonly copies?: NonNullable<CrewOnCardInput["copies"]>;
   /** The crew's run, as `crewRunCard` reads it from the crew's snapshot. */
   readonly run?: CrewRunCardInput;
   /** A run its host already read, in place of `run`. */
@@ -203,6 +203,27 @@ export function stillCrew(state: CrewTaskCardState, frame: CrewTaskFrame): CrewO
     mateName: frame.mate.name,
     task: state.task,
   });
+}
+
+/**
+ * That crew as the top bar's faces read it: from the run itself, as the app's bar does, never from
+ * the task's card. None for a state no run tells.
+ */
+export function stillBarCrews(
+  state: CrewTaskCardState,
+  frame: CrewTaskFrame,
+): ReadonlyArray<MateBarCrew> {
+  if (state.run?.crew == null) return [];
+  const roster = runOf(state.run, frame)?.roster ?? [];
+  return [
+    {
+      id: "crew",
+      name: frame.crewName,
+      doing: { kind: "at-work", task: { id: null, title: frame.task }, draft: null },
+      seats: mateBarSeats(state.run.crew.crewmates, roster, null),
+      work: null,
+    },
+  ];
 }
 
 /** What a still's running clocks count to, where its made-up run is dated; absent, the page's own. */

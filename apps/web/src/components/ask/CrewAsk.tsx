@@ -58,7 +58,6 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
-import { crewSetupProcess } from "../zerops/crew/CrewSetupProcess.logic";
 import {
   crewAskMissing,
   crewAskMissingWords,
@@ -89,7 +88,7 @@ import {
 } from "./CrewRunCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
 import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
-import type { CrewProposal } from "./crewOnCard.logic";
+import { crewCopiesMade, type CrewProposal } from "./crewOnCard.logic";
 import {
   editStandingCrew,
   useCrewCardAsk,
@@ -263,22 +262,9 @@ function CrewAskCard({
       mateTint: mate?.tint,
     });
   const ours = standing?.from === "mate" && standing.status === "applied" && standing.ours;
-  // Its set-up: the crew was made for this task, so its lead's plan comes next.
-  const setup = crewSetupProcess({
-    name: snapshot?.crew?.name ?? definition.name,
-    createdAt: ours ? snapshot?.crew?.createdAt : undefined,
-    crewmates: ours && snapshot !== null ? snapshot.crewmates : [],
-    mate: {
-      id: environmentId,
-      name: mateName,
-      tint: mate?.tint ?? "slate",
-      shape: mate?.shape,
-    },
-    by: undefined,
-    next: "plan",
-  });
-  const copiesStand =
-    snapshot?.starting === undefined && setup.builders.every((copy) => copy.state === "done");
+  // Its builders' copies, while the crew made for this task is set up.
+  const copies = ours && snapshot !== null ? crewCopiesMade(snapshot.crewmates, mateName) : null;
+  const copiesStand = snapshot?.starting === undefined && copies === null;
   // Edit's crew stands in the Crew tab while that tab is the one shown beside this conversation.
   const crewTabShown = useRightPanelStore((state) => {
     const panel = selectThreadRightPanelState(state.byThreadKey, threadRef);
@@ -501,22 +487,7 @@ function CrewAskCard({
       {...runActions}
       taskWays={taskWays}
       card={fresh ? null : run}
-      copies={
-        step.kind === "setup" && hold.kind !== "ended" && snapshot !== null
-          ? {
-              rows: setup.builders.map((copy) => ({
-                handle:
-                  snapshot.crewmates.find((row) => row.displayName === copy.mate.name)?.handle ??
-                  copy.mate.id,
-                name: copy.mate.name,
-                state: copy.state,
-                reason: copy.reason,
-                gone: copy.gone,
-              })),
-              ...(snapshot.crew?.createdAt === undefined ? {} : { since: snapshot.crew.createdAt }),
-            }
-          : null
-      }
+      copies={step.kind === "setup" && hold.kind !== "ended" ? copies : null}
       endedAt={endedAt}
       frame={frame}
       onPropose={(act) => {

@@ -147,8 +147,8 @@ function useRunAt(
 /**
  * What runs, or what is waited for, where the reader's own step stood (`CrewTurn`): the same box
  * and height on the quiet ground, so nothing under it moves as a press is taken and what it started
- * steps on. While it runs, its line runs along its foot and its clock stands at its end; what only
- * waits has neither.
+ * steps on. While it runs a ring turns before its words, its clock stands at its end and, where
+ * something says how far it is, its line runs along its foot; what only waits has none of them.
  */
 export function RunSeat({
   run,
@@ -179,6 +179,7 @@ export function RunSeat({
       </span>
       {/* As tall as the presses it stands in for, under a finger too. */}
       <div className="flex min-h-8 min-w-0 items-center gap-3 text-body pointer-coarse:min-h-11 pointer-coarse:text-prose">
+        {run === null ? null : <Spinner aria-hidden="true" size="md" tone="busy" />}
         <Swap className="flex min-w-0 flex-1" value={words}>
           <span className="block min-w-0 text-pretty pointer-coarse:leading-5.5">{words}</span>
         </Swap>

@@ -23,6 +23,7 @@ import { useRowsGlide } from "../useRowsGlide";
 import { PieceClock } from "../zerops/crew/PieceClock";
 import { FACE_GREY } from "../zerops/menuFace";
 import { MateFace } from "../zerops/primitives";
+import { RunSeat } from "../zerops/process/ChangeSeat";
 import {
   crewBodyRows,
   crewFoldWords,
@@ -38,7 +39,13 @@ import {
   type CrewOnCard,
 } from "./crewOnCard.logic";
 import type { CrewRunMeter } from "./crewRunCard.logic";
-import { CrewSeated, CrewPiecesFold, CrewPressButton, pressesInRows } from "./CrewWorker";
+import {
+  CrewPiecesFold,
+  CrewPressButton,
+  CrewProposed,
+  CrewSeated,
+  pressesInRows,
+} from "./CrewWorker";
 import { PiecesMeter } from "./EndedRunRow";
 
 /**
@@ -428,19 +435,39 @@ function CrewPlan({
   );
 }
 
-export function CrewBody({
-  crew,
-  actions,
-  open: opens = false,
-  children,
-}: {
+interface CrewBodyProps {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
   /** The rest of the plan stands unfolded from the first frame: a place opened to read all of it. */
   readonly open?: boolean | undefined;
   /** What stands between its people and its rows. */
   readonly children?: ReactNode;
-}) {
+}
+
+export function CrewBody(props: CrewBodyProps) {
+  return props.crew.lineUp === null ? <CrewListed {...props} /> : <CrewUnplanned {...props} />;
+}
+
+/** Until its lead has a plan: the crew as it was offered, and in its press's seat what it is at. */
+function CrewUnplanned({ crew, actions, children }: CrewBodyProps) {
+  const seat =
+    crew.progress === null && crew.rests === null ? null : (
+      <RunSeat nowMs={undefined} rests={crew.rests} run={crew.progress} />
+    );
+  return (
+    <div className="@container grid min-w-0 gap-5 pt-2" data-crew-body="">
+      <CrewProposed crew={crew} faceOpens={actions.faceOpens} named={false} />
+      {seat === null && children == null ? null : (
+        <div className="grid min-w-0 gap-2.5 empty:hidden">
+          {seat}
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CrewListed({ crew, actions, open: opens = false, children }: CrewBodyProps) {
   const [pressed, setPressed] = useKeptOpen<boolean | null>("pieces", null);
   const open = pressed ?? opens;
   const onFold = () => setPressed(!open);

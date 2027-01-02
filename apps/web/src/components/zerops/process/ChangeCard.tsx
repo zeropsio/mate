@@ -1386,7 +1386,7 @@ function OpenCard({
       {/* Who would do it, while it is proposed: the crew as a crew is drawn everywhere. */}
       {crew === undefined || crew.lineUp === null ? null : (
         <div className="mt-5 min-w-0">
-          <CrewProposed crew={crew} />
+          <CrewProposed crew={crew} faceOpens={crewActions.faceOpens} />
         </div>
       )}
       {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}

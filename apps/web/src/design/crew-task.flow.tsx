@@ -138,6 +138,8 @@ export default defineFlow(states, {
       { said: SAID.standing },
     ),
     planning: scene(CARD.planning),
+    "planning-near": scene({ run: run("planningNear") }),
+    "planning-asks": scene({ run: run("leadAsks") }),
     plan: scene(CARD.plan),
     // Press Accept: the crew answered 770 ms after the press, its record showed the plan taken at
     // 850 ms and the builders' first pieces at 3.65 s (a live Mate, 12-14).
