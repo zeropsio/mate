@@ -157,7 +157,7 @@ export function CrewsCardScene({
               onCrew={nothing}
               onCrewTab={nothing}
               onFace={() => nothing}
-              resting={() => (
+              resting={
                 <TaskSlot
                   busy={false}
                   head
@@ -170,7 +170,7 @@ export function CrewsCardScene({
                   }}
                   off={false}
                 />
-              )}
+              }
               rowOf={(row) => ({ ...row, said: null, onOpen: nothing })}
               runs={runs}
               you={FRAME.you}

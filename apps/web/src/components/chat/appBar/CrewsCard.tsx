@@ -576,10 +576,10 @@ export function CrewsCard({
   /** The crew at its task, whole (`CrewAtTask`), with the row of the work it is on. */
   readonly atTask: (crew: MateBarCrew, row: MatePopoverRow) => ReactNode;
   /**
-   * What stands where the task of the Mate's one crew will, while it has none (`CrewRestingTask`):
+   * What stands where the task of the Mate's one crew will, while it has none (`CrewRestingOver`):
    * *Give it a task*, its set-up, or its name.
    */
-  readonly resting?: ((crew: MateBarCrew) => ReactNode) | undefined;
+  readonly resting?: ReactNode;
   /** Who reviews in a crew where no crewmate does: the Mate's own person. */
   readonly you: CrewLineUpReader | null;
 }) {
@@ -633,7 +633,7 @@ export function CrewsCard({
             </>
           ) : (
             rest.map((crew) => (
-              <CrewAlone key={crew.id} slot={resting?.(crew) ?? null} you={you} {...partOf(crew)} />
+              <CrewAlone key={crew.id} slot={resting ?? null} you={you} {...partOf(crew)} />
             ))
           )}
         </AnimatedHeight>

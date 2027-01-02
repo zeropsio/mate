@@ -791,7 +791,7 @@ const crewPopoverOf = (
           onFace={() => nothing}
           rowOf={listRowOf()}
           waits={waits}
-          resting={() => <TaskSlot busy={false} give={BACKLOG_GIVING} head off={false} />}
+          resting={<TaskSlot busy={false} give={BACKLOG_GIVING} head off={false} />}
         />
       );
 };

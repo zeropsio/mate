@@ -1,6 +1,6 @@
 /**
  * What a crew with no task says where its task will stand, in the crews' card under the top bar
- * (`CrewRestingTask`): what its card in the Crew tab says there (`crewTabLine`), with the same give
+ * (`CrewRestingOver`): what its card in the Crew tab says there (`crewTabLine`), with the same give
  * (`useCrewGiving`). `named` where it says its name alone: before it is read, and for a reader who may
  * not run it.
  */
@@ -31,7 +31,6 @@ export type CrewResting =
       readonly giving: CrewGiving;
       /** Why the last give gave nothing. */
       readonly failure: string | null;
-      readonly newTask: CrewNewTask | null;
     };
 
 export function useCrewResting({
@@ -45,7 +44,11 @@ export function useCrewResting({
   readonly mateName: string;
   /** The conversation an ask to the Mate goes to; its main one off a conversation. */
   readonly threadRef: ScopedThreadRef | null;
-}): CrewResting {
+}): {
+  readonly resting: CrewResting;
+  /** Stands whatever the crew says at rest: a task may be being written in it. */
+  readonly newTask: CrewNewTask | null;
+} {
   const read = useCrewsOfMate(environmentId).find((row) => row.crewId === crew.id)?.crew;
   const snapshot = read?.snapshot ?? null;
   const access = useCrewAccess(environmentId, snapshot);
@@ -67,7 +70,8 @@ export function useCrewResting({
     },
     onFailure: setFailure,
   });
-  if (snapshot === null || access.crew !== null) return { kind: "named" };
+  const at = (resting: CrewResting) => ({ resting, newTask });
+  if (snapshot === null || access.crew !== null) return at({ kind: "named" });
   const line = crewTabLine({
     mode: "shown",
     seats: crew.seats,
@@ -80,19 +84,18 @@ export function useCrewResting({
   });
   switch (line.kind) {
     case "setup":
-      return { kind: "setup" };
+      return at({ kind: "setup" });
     case "setup-failed":
-      return { kind: "setup-failed", said: line.said };
+      return at({ kind: "setup-failed", said: line.said });
     case "give":
-      return {
+      return at({
         kind: "give",
         off: line.off !== null,
         busy: read?.current !== true || access.reading || giving.giving !== null,
         giving,
         failure,
-        newTask,
-      };
+      });
     default:
-      return { kind: "named" };
+      return at({ kind: "named" });
   }
 }

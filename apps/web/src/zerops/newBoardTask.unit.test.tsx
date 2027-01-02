@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { BoardOffers, TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { MateBarRow } from "@t3tools/client-runtime/zerops/mateBar";
+import type { MateBarCrew, MateBarRow } from "@t3tools/client-runtime/zerops/mateBar";
 import { EnvironmentId } from "@t3tools/contracts";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,6 +11,22 @@ const reads = vi.hoisted(() => ({
   put: undefined as boolean | undefined,
   draft: "",
   sent: { kind: "idle" } as TaskWriteAction,
+  /** What the crew's card says where its task will stand. */
+  rests: "give",
+}));
+vi.mock("~/zerops/crew/useCrew", async (original) => ({
+  ...(await original<object>()),
+  useCrewsOfMate: () => [
+    { crewId: "crew", crew: { current: true, snapshot: { attention: [], crewmates: [] } } },
+  ],
+}));
+vi.mock("~/zerops/useAskMate", () => ({ useAskMate: () => () => {} }));
+vi.mock("~/zerops/crew/useCrewAccess", () => ({
+  useCrewAccess: () => ({ crew: null, reading: false }),
+}));
+vi.mock("@t3tools/client-runtime/zerops/crew/crewTabLine", async (original) => ({
+  ...(await original<object>()),
+  crewTabLine: () => ({ kind: reads.rests, off: null }),
 }));
 vi.mock("~/zerops/useBoardTasks", async (original) => ({
   ...(await original<object>()),
@@ -52,6 +68,7 @@ import { useCrewGiving } from "~/zerops/crew/useCrewGiving";
 
 import { TasksPanel } from "~/components/chat/appBar/TasksPanel";
 import { tasksPanelView } from "~/components/chat/appBar/tasksPanel.logic";
+import { CrewRestingOver } from "~/components/zerops/crew/CrewRestingTask";
 import {
   NewBoardTaskDialog,
   NewBoardTaskOver,
@@ -130,6 +147,23 @@ function CrewPlace() {
       {giving.onNewTask === null ? null : <button onClick={giving.onNewTask}>New task</button>}
       {newTask === null ? null : <NewBoardTaskDialog {...newTask} />}
     </>
+  );
+}
+
+const AT_REST = { id: "crew", name: "Crew", seats: [] } as unknown as MateBarCrew;
+
+/** The crews' card: the crew's slot while it rests, and its task's line once it has one. */
+function CrewsCardPlace() {
+  return (
+    <CrewRestingOver
+      crew={AT_REST}
+      environmentId={EnvironmentId.make("mate")}
+      mateName="Mate"
+      onCrew={null}
+      threadRef={null}
+    >
+      {(slot) => (reads.rests === "at-work" ? <p>At its task</p> : slot)}
+    </CrewRestingOver>
   );
 }
 
@@ -318,6 +352,21 @@ it.each(BACKLOGS)(
     expect(stands()).toEqual(draft);
   },
 );
+
+// witness: apps/web/src/zerops/crew/useCrewResting.ts | const at = (resting: CrewResting) => ({ resting, newTask }); → const at = (resting: CrewResting) => ({ resting, newTask: resting.kind === "give" ? newTask : null });
+it("PJ-PUTCREW: A task being written for a crew in the crews' card stays, words and picture, when the crew gets a task or is set up under it; breaks: the crew starts on another task and the dialog goes with what the person wrote", async () => {
+  const read = await opened(() => <CrewsCardPlace />);
+  onTestFinished(() => void Object.assign(reads, { rests: "give" }));
+  await read(true);
+  await act(async () => pressOf("Give it a task")?.click());
+  await act(async () => pressOf("New task…")?.click());
+  await written();
+  for (const rests of ["setup", "at-work", "give"]) {
+    reads.rests = rests;
+    await read(true);
+    expect([rests, titleOf()?.value, pictures()]).toEqual([rests, "Mend the door", ["shot"]]);
+  }
+});
 
 // witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | if (openOver !== null && appId !== null && openOver !== appId) setOpenOver(null); →
 it("PJ-PUTOTHER: New task left open on one application is closed and empty once the reader comes back from another; breaks: the way back to a Board opens an empty dialog nobody asked for", async () => {

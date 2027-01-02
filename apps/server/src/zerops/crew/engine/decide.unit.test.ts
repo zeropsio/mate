@@ -6499,9 +6499,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | startedIn !== undefined && word.state === "stopped" → false
+// witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | if (start.outcome !== "kept") return yield* result(start); →
 it.effect(
-  "CD-STOPWORD: A start stopped before its run began tells HQ its start, a word at work and then the stop, each numbered above the last, and nothing after a word HQ refused; breaks: HQ takes the stop of a task taken again on the same Mate for the earlier take's, and the task stays at work for good",
+  "CD-STOPWORD: A start stopped before its run began tells HQ its start and then the stop under the take's number, and nothing after a word HQ refused; breaks: a task given back hears of a crew's stop as its own, or stays at work for good",
   () =>
     Effect.gen(function* () {
       for (const take of [41, undefined]) {
@@ -6533,7 +6533,7 @@ it.effect(
           outcome: null,
           settleAttempt: 0,
         };
-        const told: Array<readonly [string, number]> = [];
+        const told: Array<string> = [];
         const takes: Array<number | undefined> = [];
         const refusal = hqConflict("not_taken_here");
         const run = (silentOn?: string, refusedOn?: string, answer = refusal) =>
@@ -6545,16 +6545,16 @@ it.effect(
                   started: ({ take }) =>
                     Effect.sync(() => {
                       takes.push(take);
-                      told.push(["started", 0]);
+                      told.push("started");
                       return refusedOn === "started" ? answer : { outcome: "kept" };
                     }),
                   picture: () => Effect.die("not read"),
                   stillTaken: () => Effect.die("not read"),
-                  progress: ({ state, seq, take, ...fields }) =>
+                  progress: ({ state, seq: _seq, take, ...fields }) =>
                     Effect.sync(() => {
                       expect(fields).toEqual({ taskId: FOR_TASK.task, done: 0, total: 0 });
                       takes.push(take);
-                      told.push([state, seq]);
+                      told.push(state);
                       if (state === refusedOn) return answer;
                       return state === silentOn
                         ? { outcome: "unreachable", why: "timed out" }
@@ -6565,31 +6565,30 @@ it.effect(
             ),
             (handler) => handler.run({ ...row, payload: progressWords(w)[0] }),
           );
-        const silent = yield* run("working");
-        const unheard = told.splice(0).map(([word]) => word);
+        const silent = yield* run("stopped");
+        const unheard = told.splice(0);
         const heard = yield* run();
-        expect([silent._tag, unheard, heard._tag, told.map(([word]) => word)]).toEqual([
+        expect([silent._tag, unheard, heard._tag, told]).toEqual([
           "Retry",
-          ["started", "working"],
+          ["started", "stopped"],
           "Done",
-          ["started", "working", "stopped"],
+          ["started", "stopped"],
         ]);
-        expect(told[2]![1]).toBeGreaterThan(told[1]![1]);
         // A word HQ refuses is the last one told: the task is not taken here.
         const words: Array<ReadonlyArray<string>> = [];
-        for (const refusedOn of ["started", "working"]) {
+        for (const refusedOn of ["started", "stopped"]) {
           told.splice(0);
           expect((yield* run(undefined, refusedOn))._tag).toBe("Done");
-          words.push(told.map(([word]) => word));
+          words.push([...told]);
         }
-        expect(words).toEqual([["started"], ["started", "working"]]);
+        expect(words).toEqual([["started"], ["started", "stopped"]]);
         expect(new Set(takes)).toEqual(new Set([take]));
         if (take !== undefined) {
           const busy = { outcome: "refused", status: 429, reason: null } as const;
           expect((yield* run(undefined, "started", busy))._tag).toBe("Retry");
           w.fail("crew.taskProgress", undefined, "timed out");
           w.advance(300_000).fire("task-word", w.armed("task-word")[0]!.key);
-          for (const part of ["started", "working", "stopped"]) {
+          for (const part of ["started", "stopped"]) {
             expect(yield* run(undefined, part, busy)).toMatchObject({
               _tag: "Done",
               outcome: { kind: "failed" },

@@ -114,7 +114,7 @@ import {
   type MatePopoverRow,
   WorkLead,
 } from "./AppBarPopovers";
-import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
+import { CrewRestingOver } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
 import { useStandingGate, useProjectName } from "~/zerops/projectDoor";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
@@ -329,10 +329,11 @@ function MateCrewsCard({
     readonly onClose: () => void;
   }) {
   const owner = useCrewsWaitFor(projectId, watching);
+  const first = card.crews[0];
   const runs = useCrewCardRuns(environmentId, card.mateName, owner);
   const waits = useCrewWaits({ environmentId, threadRef, mateName: card.mateName, run, watching });
   const { you } = useCrewTaskFrame(environmentId);
-  return (
+  const cardOf = (resting: ReactNode) => (
     <CrewsCard
       {...card}
       // A crewmate's conversation takes the card's place, whichever face or row opened it.
@@ -354,19 +355,25 @@ function MateCrewsCard({
           row={row}
         />
       )}
-      resting={(crew) => (
-        <CrewRestingTask
-          crew={crew}
-          environmentId={environmentId}
-          mateName={card.mateName}
-          onCrew={card.onCrew}
-          threadRef={threadRef}
-        />
-      )}
+      resting={resting}
       runs={runs}
       waits={waits}
       you={you}
     />
+  );
+  return first === undefined ? (
+    cardOf(null)
+  ) : (
+    <CrewRestingOver
+      crew={first}
+      environmentId={environmentId}
+      key={first.id}
+      mateName={card.mateName}
+      onCrew={card.onCrew}
+      threadRef={threadRef}
+    >
+      {cardOf}
+    </CrewRestingOver>
   );
 }
 
