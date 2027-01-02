@@ -189,13 +189,13 @@ One word for each thing:
   beside it**; a reply's is **From this reply**, then its Mate's app under that app's name. How an app stands is said on
   its line, what is wrong by the row or card the button is on, never by the button. Draft, Preview and Stage are never its
   word. The signpost is domains' (**Manage domains**), the globe never is.
-  On the project page a place's row has **Manage domains**, **Vault** and Open at its end, a Mate's row Vault and Open,
-  and no press to its conversation, which the menu has; both stand in straight columns, their room kept where one has
-  nothing to open, and on a phone on one line under the row's words. A place's row is its mark, its name and one line:
+  On the project page a place's row and a Mate's row alike have **Vault** and Open at their end, a place that runs with no
+  address **Add an address** in Open's place, and neither has a press to its conversation, which the menu has; both stand
+  in straight columns, their room kept where one has nothing to open, and on a phone on one line under the row's words. A place's row is its mark, its name and one line:
   what it runs and since when, or what is wrong or under way. A place, a release and a Mate's app that run carry no dot
   of their own; a mark stands before a row's line only where that line says something is wrong or under way. A place's
   own page opens its app from the page's top, once. On the overview's card a place's line has its Vault's icon and Open,
-  whose list ends with **Manage domains**, as does any whose surface does not lead there itself.
+  whose list ends with **Manage domains**, as does any place's but on its own page, which leads there itself.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (**Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for; the project page's row says it itself), and no row of the project page's places stands for a release nothing runs: the

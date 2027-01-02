@@ -116,6 +116,17 @@ it("SNP6: A Mate's page stands under the project's pill, and its pages below it 
   });
 });
 
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | {automated.length === 0 ? null : ( → {automated.length === 0 && addMateHidden ? null : (
+it("SNP-AUTOMATED-NONE: Automated Mates have a card on the project page only once the project has one; until then the Mates' list ends with the line that adds the first; breaks: a project without any looks as if they already work there.", async () => {
+  const automated = (page: HTMLElement) => ({
+    card: page.querySelectorAll('[data-zerops-surface="automated-mates"]').length,
+    first: page.querySelectorAll('[aria-label="Mates"] [data-zerops-surface="add-automated-mate"]')
+      .length,
+  });
+  expect(await drawn("overview-kettle", automated)).toEqual({ card: 0, first: 1 });
+  expect(await drawn("overview-harbor", automated)).toEqual({ card: 1, first: 0 });
+});
+
 // witness: apps/web/src/components/settingsNext/code/SettingsRepositoryPage.tsx | const { all: repos } = useProjection( → const { shown: repos } = useProjection(
 it("SNP-SETUP-FILES: The head of the project page's Code leads to the project's setup files, which open under the project as its code does; breaks: their page says they were deleted or the person's access was removed.", async () => {
   const links = await drawn("overview-kettle", (page) =>

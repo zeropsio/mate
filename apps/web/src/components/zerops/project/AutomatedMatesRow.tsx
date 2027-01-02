@@ -1,30 +1,29 @@
 /**
- * What heads the card of the project's automated Mates, under its Mates: what they do, and the presses
- * that are theirs alone — where this project's tasks come from, what the organization lets them
- * run on and spend (`settings`, for who may set it), and adding them. A project with none keeps the
- * row, as a project with no Stage keeps Stage's, with the one press that adds the first.
+ * The project's automated Mates on its page. With some, they have a card of their own under its
+ * Mates, headed by what they do and the presses that are theirs alone: where this project's tasks
+ * come from, what the organization lets them run on and spend (`settings`, for who may set it), and
+ * adding another. With none there is no card, whose mark and name would say they are there: the
+ * Mates' own list ends with one quiet line that adds the first (`FirstAutomatedMate`).
  */
 import { Link } from "@tanstack/react-router";
 import { BotIcon, PlusIcon, Settings2Icon, WalletIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { PageRow } from "~/components/settingsNext/pageRows";
+import { PageRow, RowSeat } from "~/components/settingsNext/pageRows";
 import { Button } from "~/components/ui/button";
 import { LogoTile } from "~/components/ui/logo-tile";
+import { Text } from "~/components/ui/text";
 
 import { SOURCES_WORDS } from "../projectAutomation/projectAutomation.logic";
 
 export function AutomatedMatesRow({
   groupId,
-  some,
   onAdd,
   held,
   settings,
 }: {
   readonly groupId: string;
-  /** The project has an automated Mate, or one on its way. */
-  readonly some: boolean;
-  /** Adds them; absent for a reader who can add no Mate. */
+  /** Adds another; absent for a reader who can add no Mate. */
   readonly onAdd: (() => void) | undefined;
   /** The project takes no Mate now: the press stands off, as *Add a Mate* over it says why. */
   readonly held: boolean;
@@ -41,42 +40,34 @@ export function AutomatedMatesRow({
         variant="secondary"
       >
         <PlusIcon aria-hidden="true" />
-        {some ? "Add another" : "Add an automated Mate"}
+        Add another
       </Button>
     );
   return (
     <PageRow
       fix={
-        !some ? (
-          add
-        ) : (
-          <span className="flex min-w-0 flex-wrap items-center gap-1">
-            {/* Under the words on a phone, their first letter stands on the words' edge. */}
-            <span className="flex items-center gap-1 max-sm:-ms-2.5">
-              <Button
-                render={
-                  <Link
-                    params={{ groupId }}
-                    search={{ sub: "sources" }}
-                    to="/group/$groupId/board"
-                  />
-                }
-                size="sm"
-                variant="ghost"
-              >
-                <Settings2Icon aria-hidden="true" />
-                {SOURCES_WORDS.name}
+        <span className="flex min-w-0 flex-wrap items-center gap-1">
+          {/* Under the words on a phone, their first letter stands on the words' edge. */}
+          <span className="flex items-center gap-1 max-sm:-ms-2.5">
+            <Button
+              render={
+                <Link params={{ groupId }} search={{ sub: "sources" }} to="/group/$groupId/board" />
+              }
+              size="sm"
+              variant="ghost"
+            >
+              <Settings2Icon aria-hidden="true" />
+              {SOURCES_WORDS.name}
+            </Button>
+            {settings === undefined ? null : (
+              <Button render={settings} size="sm" variant="ghost">
+                <WalletIcon aria-hidden="true" />
+                Model and budget
               </Button>
-              {settings === undefined ? null : (
-                <Button render={settings} size="sm" variant="ghost">
-                  <WalletIcon aria-hidden="true" />
-                  Model and budget
-                </Button>
-              )}
-            </span>
-            {add}
+            )}
           </span>
-        )
+          {add}
+        </span>
       }
       lead={
         <LogoTile>
@@ -86,5 +77,27 @@ export function AutomatedMatesRow({
       line="Take tasks from the Board by themselves"
       title="Automated Mates"
     />
+  );
+}
+
+/** The last line of the Mates' list while none of them is automated: the whole of it adds the first. */
+export function FirstAutomatedMate({ onAdd }: { readonly onAdd: () => void }) {
+  return (
+    <div data-zerops-surface="add-automated-mate">
+      <PageRow
+        badges={
+          <Text className="ms-1.5" render={<span />} variant="meta">
+            Takes tasks from the Board by itself
+          </Text>
+        }
+        lead={
+          <RowSeat>
+            <PlusIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          </RowSeat>
+        }
+        onPress={onAdd}
+        title={<span className="font-normal text-muted-foreground">Add an automated Mate</span>}
+      />
+    </div>
   );
 }

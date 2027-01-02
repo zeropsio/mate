@@ -51,7 +51,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
 import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
-import { AutomatedMatesRow } from "./AutomatedMatesRow";
+import { AutomatedMatesRow, FirstAutomatedMate } from "./AutomatedMatesRow";
 import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -216,8 +216,8 @@ export function ProjectPageBody<T>({
 /**
  * Production and stage, one card of rows, the same for a project not live yet and a live one, so
  * the page keeps its shape from the first press to live: one row per place, production first, its
- * dot, its name, what it runs and when, its app's tiles under it, and at its end Manage domains,
- * Vault (each place's own page) and the arrow to its page. A place that is not well says why in
+ * mark, its name, what it runs and when, and at its end its Vault, the button that opens its app
+ * and the arrow to its page. A place that is not well says why in
  * red with the person's Mate to ask; a Stage behind what it builds from is amber with its Update;
  * under production a release on its way or refused, whoever started it. Production not live yet,
  * or under a Put live, is its one row with its one press (`ProductionRow`); said to run outside
@@ -394,8 +394,8 @@ function ProjectPlaces<T>({
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
   /**
-   * A place row's doors at its end, by its HQ environment (`environmentId`): Manage domains and its
-   * app's button where it has sites (`sited`), and its Vault, each its own page.
+   * A place row's doors at its end, by its HQ environment (`environmentId`): its Vault's own page,
+   * and its app's button where it has sites (`sited`), whose list ends with its domains.
    */
   const placeDoors = (line: PlaceLineData, environmentId: string | undefined) => {
     if (environmentId === undefined || placeVaultOf(line) === undefined) return undefined;
@@ -731,7 +731,8 @@ const FOLDED_FACES = 5;
  * need something of them first, and every colleague's quiet one behind one row, "N more" with
  * their faces, which unfolds. The heading says how many people work with and adds one more
  * (*Add a Mate*). The automated ones are another kind: a card of their own under it, headed by what
- * they do and what is theirs alone (`AutomatedMatesRow`).
+ * they do and what is theirs alone (`AutomatedMatesRow`); with none, the list's last line adds the
+ * first while the project takes a Mate.
  */
 function ProjectMates<T>({
   entry,
@@ -839,15 +840,17 @@ function ProjectMates<T>({
         {mates.length + setUps.length === 0 ? (
           <PageRow lead={<RowSeat />} line={ADD_MATE_GIVES} title="No Mate yet" />
         ) : null}
+        {automated.length > 0 || addMateHidden || addMateWhy !== null ? null : (
+          <FirstAutomatedMate onAdd={onAddAutomated} />
+        )}
       </PageRows>
-      {automated.length === 0 && addMateHidden ? null : (
+      {automated.length === 0 ? null : (
         <PageRows aria-label="Automated Mates" data-zerops-surface="automated-mates">
           <AutomatedMatesRow
             groupId={entry.group.groupId}
             held={addMateWhy !== null}
             onAdd={addMateHidden ? undefined : onAddAutomated}
             settings={automation}
-            some={automated.length > 0}
           />
           {automated.map(draw)}
         </PageRows>

@@ -1,17 +1,16 @@
 /**
- * What is reached from a place wherever it is named, in one order at the end of its line: on the
- * project page's rows **Manage domains** ("Domains" on a phone) and **Vault**, each the quiet way
- * to its own page, then the one button that opens its app (`OpenApp`). A place that runs with no
- * address to open is offered its first one where Manage domains stands. A Mate's row has its Vault
+ * What is reached from a place wherever it is named, the same two in one order at the end of its
+ * line: **Vault**, the quiet way to its own page, then the one button that opens its app
+ * (`OpenApp`), whose list of addresses ends with Manage domains. A project page's row that runs with
+ * no address to open is offered its first one where that button stands. A Mate's row has its Vault
  * and its app's button, never domains.
  *
  * On the overview's card (`look="line"`) the room is a card's: the Vault is its icon and opens the
- * page's one vault drawer, and the app's list ends with Manage domains. The line's box is named
+ * page's one vault drawer. The line's box is named
  * `@container/place` by whoever draws it, so a wide one says the Vault's word. On a phone's row the
- * doors are words without icons, on a line of their own under the row's words (`PageRow.below`).
+ * doors stand on a line of their own under the row's words (`PageRow.below`).
  */
-import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
-import { KeyRound, PlusIcon, SignpostIcon } from "lucide-react";
+import { KeyRound, PlusIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
@@ -38,8 +37,6 @@ export type VaultDoor =
   | { readonly link: ReactElement };
 
 export const PLACE_DOOR_WORDS = {
-  /** Manage domains on a phone's row, where one line holds every door. */
-  domainsShort: "Domains",
   vault: "Vault",
   add: "Add an address",
 } as const;
@@ -49,15 +46,10 @@ const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
   row: "",
 };
-/** A door's icon: none on a phone's row, where the doors are words. */
-const ICON: Record<Look, string | undefined> = {
-  line: undefined,
-  row: "max-sm:hidden",
-};
 /** Its row's height is the line's: the buttons' extra height overhangs it. */
 const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center gap-1",
-  // Under a phone's row its first word stands on the words' edge, its app's button on the arrows'.
+  // Under a phone's row its first sign stands on the words' edge, its app's button on the arrows'.
   row: "-my-1.5 flex shrink-0 items-center gap-2 max-sm:-ms-3.5 max-sm:my-0 max-sm:pe-2.5",
 };
 
@@ -88,27 +80,21 @@ export function PlaceDoors({
   if (place === undefined && vault === undefined && opens === undefined) return null;
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
-      {place === undefined && vault === undefined ? null : (
-        <span className="flex items-center">
-          {place === undefined || look === "line" ? null : (
-            <DomainsDoor name={name} place={place} />
-          )}
-          {vault === undefined ? null : (
-            <span className={cn("flex", vaultHidden && "invisible max-sm:hidden")}>
-              <Vault look={look} name={name} tight={tight} vault={vault} />
-            </span>
-          )}
+      {vault === undefined ? null : (
+        <span className={cn("flex", vaultHidden && "invisible max-sm:hidden")}>
+          <Vault look={look} name={name} tight={tight} vault={vault} />
         </span>
       )}
       <span className="flex max-sm:ms-auto">
         {opens ??
-          (place === undefined ? null : (
+          (place === undefined ? null : look === "row" ? (
+            <RowOpensApp name={name} place={place} />
+          ) : (
+            // On a card nothing stands in a column under it: with nothing to open, no room is kept.
             <PlaceOpens
               environmentId={place.environmentId}
               groupId={place.groupId}
-              // On a card nothing stands in a column under it: with nothing to open, no room is kept.
-              keeps={look === "row"}
-              manage={look === "line"}
+              manage
               size={tight ? "tight" : "row"}
             />
           ))}
@@ -155,7 +141,7 @@ function Vault({
           )
         }
       >
-        <KeyRound aria-hidden="true" className={ICON[look]} />
+        <KeyRound aria-hidden="true" />
         <span className={WORD[look]}>{PLACE_DOOR_WORDS.vault}</span>
       </TooltipTrigger>
       <TooltipPopup side="top">{label}</TooltipPopup>
@@ -163,45 +149,22 @@ function Vault({
   );
 }
 
-/**
- * The way to a place's domains, always in one spot however many they are. With no address to open,
- * a place that runs is offered its first one here; any other has no such door.
- */
-function DomainsDoor({ name, place }: { readonly name: string; readonly place: PlaceSitesDoor }) {
+/** A row's place opens its app; one that runs with no address to open is offered its first there. */
+function RowOpensApp({ name, place }: { readonly name: string; readonly place: PlaceSitesDoor }) {
   const sites = usePlaceSites(place.groupId, place.environmentId);
   const none = sites === undefined || sites.changed.length === 0;
-  if (none && place.addressable !== true) return null;
-  const label = `${none ? PLACE_DOOR_WORDS.add : CHANGE_SITES_WORDS.addressesHome} · ${name}`;
+  if (!none || place.addressable !== true)
+    return <PlaceOpens environmentId={place.environmentId} groupId={place.groupId} keeps manage />;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={label}
-            data-zerops-place-door="domains"
-            render={
-              <PlacePageLink groupId={place.groupId} place={place.environmentId} sub="addresses" />
-            }
-            size="sm"
-            variant="ghost"
-          />
-        }
-      >
-        {none ? (
-          <PlusIcon aria-hidden="true" className={ICON.row} />
-        ) : (
-          <SignpostIcon aria-hidden="true" className={ICON.row} />
-        )}
-        {none ? (
-          PLACE_DOOR_WORDS.add
-        ) : (
-          <>
-            <span className="max-sm:hidden">{CHANGE_SITES_WORDS.manage}</span>
-            <span className="hidden max-sm:inline">{PLACE_DOOR_WORDS.domainsShort}</span>
-          </>
-        )}
-      </TooltipTrigger>
-      <TooltipPopup side="top">{label}</TooltipPopup>
-    </Tooltip>
+    <Button
+      aria-label={`${PLACE_DOOR_WORDS.add} · ${name}`}
+      data-zerops-place-door="address"
+      render={<PlacePageLink groupId={place.groupId} place={place.environmentId} sub="addresses" />}
+      size="sm"
+      variant="secondary"
+    >
+      <PlusIcon aria-hidden="true" />
+      {PLACE_DOOR_WORDS.add}
+    </Button>
   );
 }

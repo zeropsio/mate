@@ -29,7 +29,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { formatElapsed } from "~/components/ui/progress.logic";
 import { RealName } from "~/components/ui/real-name";
 import { ScrollArea } from "~/components/ui/scroll-area";
-import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
@@ -61,9 +60,9 @@ export const OPEN_APP_WORDS = {
  * card, whose line holds the place's name, its version and its Vault too.
  */
 const SIZE = {
-  tight: { seat: "w-26", press: "xs" },
-  row: { seat: "w-27 pointer-coarse:w-31", press: "sm" },
-  card: { seat: "w-28 pointer-coarse:w-31", press: "seat" },
+  tight: { seat: "w-22", press: "xs" },
+  row: { seat: "w-24 pointer-coarse:w-26.5", press: "sm" },
+  card: { seat: "w-25 pointer-coarse:w-28", press: "seat" },
 } as const;
 export type OpenAppSize = keyof typeof SIZE;
 
@@ -246,28 +245,27 @@ export function AppsList({
         </ScrollArea>
       </div>
       {manage === undefined ? null : (
-        <>
-          <Separator className="my-1.5" />
-          <div className="-mx-1.5 flex">
-            <Button
-              className="flex-1 justify-start"
-              onClick={() => leave?.()}
-              render={
-                <PlacePageLink
-                  groupId={manage.groupId}
-                  place={manage.environmentId}
-                  sub="addresses"
-                />
-              }
-              size="sm"
-              variant="ghost"
-            >
-              <SignpostIcon aria-hidden="true" />
-              {CHANGE_SITES_WORDS.manage}
-              <ChevronRightIcon aria-hidden="true" className="ms-auto" />
-            </Button>
-          </div>
-        </>
+        // Ruled off across the list, as its head is: no address, the way to them all. Its sign stands
+        // on the names' edge, its arrow under the lines' own.
+        <div className="-mx-3 mt-1.5 flex border-t border-rule px-0.75 pt-1.5 max-sm:ps-0.25 max-sm:pe-2.75">
+          <Button
+            className="min-h-9 flex-1 justify-start"
+            onClick={() => leave?.()}
+            render={
+              <PlacePageLink
+                groupId={manage.groupId}
+                place={manage.environmentId}
+                sub="addresses"
+              />
+            }
+            size="sm"
+            variant="ghost"
+          >
+            <SignpostIcon aria-hidden="true" />
+            {CHANGE_SITES_WORDS.manage}
+            <ChevronRightIcon aria-hidden="true" className="-me-0.5 ms-auto" />
+          </Button>
+        </div>
       )}
     </div>
   );
