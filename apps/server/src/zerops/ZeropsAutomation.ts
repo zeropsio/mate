@@ -26,6 +26,7 @@ import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ModelSelection,
+  type ServerSettings,
 } from "@t3tools/contracts";
 import {
   automatedModelOf,
@@ -142,22 +143,40 @@ export const make = Effect.gen(function* () {
   // The last keys HQ handed over: set once the Mate is known to be automated.
   const heldKeys = yield* Ref.make<ProviderKeys | undefined>(undefined);
 
+  /** What the default OpenCode instance lacks to hold exactly `keys`. */
+  const changesTo = (current: ServerSettings, keys: ProviderKeys) => {
+    const instance = defaultOpenCodeInstance(current);
+    return OPENCODE_KEY_PROVIDERS.flatMap((provider) => {
+      const value = keys.findLast((key) => key.env === provider.variable)?.value.trim() ?? "";
+      if (value === "")
+        return openCodeKeyIsSet(instance, provider) ? [openCodeKeyChange(provider, null)] : [];
+      return openCodeKeyValue(instance, provider) !== value || instance.enabled !== true
+        ? [openCodeKeyChange(provider, value)]
+        : [];
+    });
+  };
+
+  /**
+   * Settings kept from a file that does not parse hold no key HQ took back or replaced: the file
+   * refuses the write, so they go instead.
+   */
+  const letGoOfOtherKeys = (keys: ProviderKeys) =>
+    settings.getSettings.pipe(
+      Effect.flatMap((current) =>
+        changesTo(current, keys).length === 0 ? Effect.void : settings.forgetUnparsed,
+      ),
+      Effect.catchTags({
+        ServerSettingsError: ({ operation }) =>
+          Effect.logWarning("zerops automation: the key kept could not be let go", { operation }),
+      }),
+    );
+
   /** The default OpenCode instance holding exactly `keys`; nothing written when it already does. */
   const apply = (keys: ProviderKeys) =>
     settings
       .updateSettingsFrom((held) =>
         Effect.gen(function* () {
-          const instance = defaultOpenCodeInstance(yield* held);
-          const changes = OPENCODE_KEY_PROVIDERS.flatMap((provider) => {
-            const value = keys.findLast((key) => key.env === provider.variable)?.value.trim() ?? "";
-            if (value === "")
-              return openCodeKeyIsSet(instance, provider)
-                ? [openCodeKeyChange(provider, null)]
-                : [];
-            return openCodeKeyValue(instance, provider) !== value || instance.enabled !== true
-              ? [openCodeKeyChange(provider, value)]
-              : [];
-          });
+          const changes = changesTo(yield* held, keys);
           if (changes.length === 0) return [null, undefined] as const;
           const change = {
             ...Object.assign({}, ...changes),
@@ -172,7 +191,7 @@ export const make = Effect.gen(function* () {
           ServerSettingsError: (error) =>
             Effect.logWarning("zerops automation: the organization's key could not be set", {
               operation: error.operation,
-            }),
+            }).pipe(Effect.andThen(letGoOfOtherKeys(keys))),
           ServerSettingsEditRefused: (error) =>
             Effect.logWarning("zerops automation: the organization's key could not be set", {
               reason: error.detail,

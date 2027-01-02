@@ -1,12 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+import type { LinkedMate } from "@t3tools/shared/mateLink";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerConfig from "./config.ts";
+import { layer as automationLayer, ZeropsAutomation } from "./zerops/ZeropsAutomation.ts";
 import { layer as serverSettingsLayer, ServerSettingsService } from "./serverSettings.ts";
 
 const mateFiles = ServerSecretStore.layer.pipe(
@@ -70,5 +73,30 @@ it.effect(
         yield* fs.writeFileString(settingsPath, held.slice(0, -1));
         expect({ parses, broken: yield* moved }).toEqual({ parses: ["codex_work"], broken: [] });
       }).pipe(Effect.provide(serverSettingsLayer));
+    }).pipe(Effect.provide(mateFiles)),
+);
+
+// witness: apps/server/src/zerops/ZeropsAutomation.ts | .pipe(Effect.andThen(letGoOfOtherKeys(keys))) → .pipe(Effect.asVoid)
+it.effect(
+  "AW-BROKENKEY: While the settings file does not parse, an automated Mate keeps the organization's key HQ tells it again and lets go of the one HQ takes back; breaks: a syntax error keeps an automated Mate spending a key its organization removed",
+  () =>
+    Effect.gen(function* () {
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.gen(function* () {
+        const automation = yield* ZeropsAutomation;
+        const keys = [{ env: OPENCODE_KEY_PROVIDERS[0]!.variable, value: "fixture" }];
+        yield* automation.heard({ automated: true } as LinkedMate);
+        yield* automation.keysHeard(keys);
+        const written = yield* fs.readFileString(settingsPath);
+        yield* fs.writeFileString(settingsPath, written.trimEnd().slice(0, -1));
+        yield* automation.keysHeard(keys);
+        const toldAgain = yield* automation.keySet;
+        yield* automation.keysHeard([]);
+        expect({ toldAgain, takenBack: yield* automation.keySet }).toEqual({
+          toldAgain: true,
+          takenBack: false,
+        });
+      }).pipe(Effect.provide(automationLayer.pipe(Layer.provideMerge(serverSettingsLayer))));
     }).pipe(Effect.provide(mateFiles)),
 );

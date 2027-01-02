@@ -217,3 +217,20 @@ it.effect(
       expect((yield* drop(1)).outcome).toEqual({ _tag: "removed" });
     }),
 );
+
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | commits: asked.letGoCommits ?? 0, → commits: 0,
+it.effect(
+  "CE-COMMITSSTAND: A dropped copy that stays for a file nobody let go still tells of the commits its Drop named; breaks: its row says the copy holds no commits while it does",
+  () =>
+    Effect.gen(function* () {
+      const kept = yield* givingBack({ outcome: "released" }, true, true, ["a.ts"], {
+        onService: true,
+        letGo: null,
+        letGoCommits: 2,
+      });
+      expect(kept.outcome).toMatchObject({
+        _tag: "lease-kept",
+        unsaved: { files: 1, names: ["a.ts"], commits: 2 },
+      });
+    }),
+);

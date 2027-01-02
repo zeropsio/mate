@@ -85,7 +85,11 @@ export const makeCopyGiveBack = Effect.gen(function* () {
                 _tag: "lease-kept",
                 reason: "files nobody let go",
                 copyStands: true,
-                unsaved: { files: held.length, names: held, commits: 0 },
+                unsaved: {
+                  files: held.length,
+                  names: held,
+                  commits: asked.letGoCommits ?? 0,
+                },
               });
           }
           const cleaned = yield* workspace.cleanup(seat, {
