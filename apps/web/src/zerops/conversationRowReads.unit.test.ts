@@ -52,8 +52,8 @@ function relayed(rows: ReadonlyArray<NavigationConversationRow>, mainConversatio
   return registry;
 }
 
-// witness: apps/web/src/zerops/mateActivityAtoms.ts | row.subject ?? undefined, → undefined,
-it("WA-RUNTITLES: A running conversation is named by what it was asked, whichever of the Mate's it is; breaks: the list of running work names a conversation wrongly or leaves one out", () => {
+// witness: apps/web/src/zerops/mateActivityAtoms.ts | title?.trim() || activity.task → title?.trim()
+it("CDS-RUNTITLES: A running conversation is named by what it was asked, whichever of the Mate's it is; breaks: the list of running work names a conversation wrongly or leaves one out", () => {
   const registry = relayed(
     [
       row("main", "Add a login page", true),
@@ -71,7 +71,7 @@ it("WA-RUNTITLES: A running conversation is named by what it was asked, whicheve
 });
 
 // witness: apps/web/src/zerops/aheadConversation.ts | title: row.subject ?? "New thread", → title: "New thread",
-it("WA-AHEADROW: A Mate's own conversation opens under what it was asked before the Mate answers, and no other conversation does; breaks: the header is empty until the Mate wakes", () => {
+it("CDS-AHEADROW: A Mate's own conversation opens under what it was asked before the Mate answers, and no other conversation does; breaks: the header is empty until the Mate wakes", () => {
   const rows = [row("main", "Add a login page", false), row("other", "Fix the footer", false)];
   const shellOf = (main: string | null, id: string) => {
     const registry = relayed(rows, main);

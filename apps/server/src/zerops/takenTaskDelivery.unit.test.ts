@@ -944,22 +944,48 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (task.take !== undefined && task.take !== held.take) → if (false)
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!older && task.take !== undefined && task.take !== held.take) → if (false)
 it.effect(
-  "RH-TAKE-HOLD: A different giving waits for the original hold without repeating its start or borrowing a legacy hold",
+  "RH-TAKE-HOLD: A different giving waits for the original hold without repeating its start",
   () =>
     Effect.gen(function* () {
-      const { world, engine, receive, starts, stop } = yield* inMate;
+      const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      for (const original of [task, { ...task, take: 41 }]) {
-        yield* receive(original, noCrews);
-        yield* world.settle;
-        const before = yield* starts;
-        const reply = yield* receive({ ...task, take: 42 }, noCrews);
-        expect([reply.heard, yield* starts]).toEqual(["not-now", before]);
-        yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
-        yield* world.settle;
-      }
+      yield* receive({ ...task, take: 41 }, noCrews);
+      yield* world.settle;
+      const before = yield* starts;
+      const reply = yield* receive({ ...task, take: 42 }, noCrews);
+      expect([reply.heard, yield* starts]).toEqual(["not-now", before]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | const older = held?.take === undefined && task.take !== undefined; → const older = false;
+it.effect(
+  "RH-TAKE-OLDER: A numbered brief is a task's own where the conversation holds it from before HQ numbered them: one whose login had run out goes again with its number and starts after the sign-in, one the agent has is told started under the number and not sent twice; breaks: a task taken before the numbers never starts, and nobody can start it",
+  () =>
+    Effect.gen(function* () {
+      const numbered = { ...task, take: 41 };
+      const waiting = yield* inMate;
+      yield* waiting.engine.assignAgent(mate, agent);
+      waiting.login.signedOut = true;
+      yield* waiting.receive(task, noCrews);
+      yield* waiting.world.settle;
+      expect(yield* waiting.starts).toEqual([]);
+      waiting.login.signedOut = false;
+      expect((yield* waiting.receive(numbered, noCrews)).heard).toBe("sent");
+      yield* waiting.world.settle;
+      expect((yield* waiting.receive(numbered, noCrews)).heard).toBe("held");
+      expect([...new Set((yield* waiting.starts).map((start) => start.take))]).toEqual([41]);
+
+      const working = yield* inMate;
+      yield* working.engine.assignAgent(mate, agent);
+      yield* working.receive(task, noCrews);
+      yield* working.world.settle;
+      const sends = working.world.provider.sends.length;
+      expect((yield* working.receive(numbered, noCrews)).heard).toBe("held");
+      yield* working.world.settle;
+      expect((yield* working.starts).at(-1)?.take).toBe(41);
+      expect(working.world.provider.sends.length).toBe(sends);
     }),
 );
 

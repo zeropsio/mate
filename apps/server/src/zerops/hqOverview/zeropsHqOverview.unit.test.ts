@@ -11,7 +11,6 @@ import {
 } from "@t3tools/contracts";
 import {
   KeyLinkUp,
-  linkFrameBytes,
   MATE_LINK_TEXT_MAX,
   MateOperator,
   MateOverview,
@@ -90,7 +89,6 @@ const chat = (
 
 const APPROVAL = { kind: "waiting", on: "approval", words: null } satisfies EngineChat["state"];
 const QUESTION = { kind: "waiting", on: "question", words: null } satisfies EngineChat["state"];
-const WORKING = { kind: "working", waitsOnHelpers: false, since: 1 } satisfies EngineChat["state"];
 const FAILED = { kind: "failed", errorLine: "boom" } satisfies EngineChat["state"];
 
 const IDENTITY: OverviewIdentity = Schema.decodeUnknownSync(MateOverview.fields.identity)({
@@ -1098,7 +1096,7 @@ it("HO10: An overview over the link's frame bound gives up the live steps of the
   ]);
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | conversations: conversationsOf(input.conversations, primary?.id), → ...(input.conversations.length === 0 ? {} : { conversations: conversationsOf(input.conversations, primary?.id) }),
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ ...overview, conversations: rows }) → ({ ...overview, ...(rows.length === 0 ? {} : { conversations: rows }) })
 it("HO46: A Mate whose engine has no conversation rows sends an empty list in its overview, so HQ can tell the engine answered", () => {
   const overview = mateOverviewOf({
     identity: { ...IDENTITY, engine: { protocol: 1 } },

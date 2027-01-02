@@ -326,14 +326,17 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   ): Effect.Effect<TakenHeard> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
-      if (held !== undefined) {
-        if (task.take !== undefined && task.take !== held.take)
+      // A hold from before HQ numbered its takes is this brief's own: HQ sends no later take's
+      // before the Mate has acknowledged the earlier one's stop.
+      const older = held?.take === undefined && task.take !== undefined;
+      if (held !== undefined && (held.started || !older)) {
+        if (!older && task.take !== undefined && task.take !== held.take)
           return notNow("another take holds the conversation");
         if (held.started && hq !== undefined) {
           yield* hq.started({
             taskId: task.id,
             conversationId: held.conversationId,
-            ...takeNamed(held.take),
+            ...takeNamed(held.take ?? task.take),
           });
         }
         return { heard: "held" } as const;
@@ -351,6 +354,9 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       });
       const ended = yield* ends;
       if (ended !== undefined) return ended;
+      // Never begun, and without its number nothing could begin it: it goes again with it.
+      if (held !== undefined && !(yield* release(task.id, held)))
+        return notNow("the older hold was not let go");
 
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),

@@ -86,7 +86,7 @@ settle an outcome. Store the context given to the agent without storing vault se
   keep the last observation. Only a successful empty read establishes that no work has begun.
   A disconnected reader shows when it heard the answer and withholds live actions.
 - The overview carries `mainConversation` with its row, even when newer conversations fill the list.
-  A null primary means none. If an extension is absent, use the existing row or shell fields.
+  A null primary means none. A conversation's state, subject, live step and pause stand in its row alone.
   A changed section replaces its previous value. An absent section leaves the previous value in place.
 - For a vault or secret request, the engine records how the value was supplied in `RequestAnswered.ended`.
   The card reads `answer.ended` and uses the summary only when the outcome is absent.

@@ -707,6 +707,28 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsTasks.ts | const take = takeOf(run.principal) ?? number; → const take = takeOf(run.principal);
+it.effect(
+  "RH-UNNUMBEREDANSWER: A run from before HQ numbered its givings answers a follow-up and a stop with the number they came with, also after a restart; breaks: HQ never learns what became of a person's message, and must go on taking words that name no giving",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(undefined, 5));
+      const first = yield* tasks(undefined, engineAt(desk));
+      yield* first.link.message("task-1", comment("7"), change, 41);
+      const answered = { take: 41, messages: [{ id: "comment:7", outcome: "worked" as const }] };
+      assert.deepInclude(first.rig.reports.at(-1), answered);
+      const again = yield* tasks(undefined, engineAt(desk), first.baseDir);
+      yield* again.link.message("task-1", comment("7"), change, 41);
+      assert.deepInclude(again.rig.reports.at(-1), answered);
+      const stopped = yield* tasks(undefined, engineAt(desk));
+      yield* stopped.link.stop(
+        { type: "task-stop", taskId: "task-1", reason: "Stopped", take: 41 },
+        () => Effect.succeed(true),
+      );
+      assert.deepInclude(stopped.rig.reports.at(-1), { state: "stopped", take: 41 });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsTasks.ts | : crewsLetGo(frame.taskId, frame.take); → : Effect.succeed(true);
 it.effect(
   "RH-STOP-CREW: A numbered stop of an automated task has the Mate's crews let go of that giving, and stays owed until they did; breaks: the Board says stopped while a crew works on and spends",
