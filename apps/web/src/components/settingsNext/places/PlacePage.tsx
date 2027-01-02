@@ -25,6 +25,7 @@ import { backToProject, PageTop } from "../PageTop";
 import { PageDoors, PageRow, type PageDoor } from "../pageRows";
 import { PlacePageLink } from "../SettingsSubPage";
 import { vaultCount } from "../values/values.logic";
+import { GitProductionWork } from "./GitProductionWork";
 import { PlaceRuns, FailedWords, RunMark } from "./PlaceRuns";
 import { PlaceServiceList, type ServiceRowAction } from "./PlaceServiceList";
 import {
@@ -44,8 +45,8 @@ const NO_CONTAINERS = Atom.make(undefined);
 /**
  * A place's own page (`?tab=places&place=<key>`): its name over the pages it has (Domains, Vault,
  * Settings), then one list, Releases or Deploys (`PlaceRuns`), then its services. It reads
- * `placeRows`, `placeServices`, `placeSpend`, `vault`, its addresses and, on a Zerops place, its
- * work (`PlaceWork`). A key that names the place's HQ environment (every link that knows only that)
+ * `placeRows`, `placeServices`, `placeSpend`, `vault`, its addresses and its work (`PlaceWork`,
+ * `GitProductionWork`). A key that names the place's HQ environment (every link that knows only that)
  * opens the page at its own key; a place that is not there, or was removed from here, leads to the
  * project's page.
  */
@@ -80,6 +81,14 @@ export function PlacePage({
   // One another organization has now is read by nobody here.
   const projectId =
     row !== undefined && row.git === undefined && row.movedAway !== true ? place : undefined;
+  if (row?.git !== undefined && row.kind === "production")
+    return (
+      <GitProductionWork environmentId={place} groupId={groupId} key={place}>
+        {(work) => (
+          <PlaceFacts groupId={groupId} place={place} projectId={undefined} row={row} work={work} />
+        )}
+      </GitProductionWork>
+    );
   return projectId === undefined ? (
     <PlaceFacts groupId={groupId} place={place} projectId={undefined} row={row} />
   ) : (
@@ -242,7 +251,7 @@ export function PlacePageView({
     | undefined;
   /** The values a Stage misses, filled in here (`StageValues`): its list's first row. */
   readonly values?: ReactElement | undefined;
-  /** What a Zerops place does (`usePlaceWork`); none on a Git Stage, or while its flow is read. */
+  /** What a Zerops place (`PlaceWork`) or a Git Production does; none on a Git Stage, or while its flow is read. */
   readonly work?: PlaceWorkParts | undefined;
 }) {
   const top =

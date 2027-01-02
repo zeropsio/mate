@@ -602,6 +602,19 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
   ]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const bare = lane.id === "merged" && releases; → const bare = false;
+it("ZV-BOARD-BARE-RELEASE: A release of commits that came in without a change stands under Merged, whose heading offers it and says why no row does; breaks: what waits for production is offered nowhere on the Board", () => {
+  const read = { state: "known", board: boardOf([], 0, {}) } as const;
+  const stand = (releases: boolean) =>
+    boardLanes(read, undefined, new Set(), 0, undefined, undefined, undefined, undefined, releases);
+  expect(
+    stand(true).lanes.map(({ id, items, placeholders, more }) => [id, items, placeholders, more]),
+  ).toEqual([["merged", [], 0, false]]);
+  expect(stand(true).lanes[0]).toHaveProperty("note");
+  expect(stand(true).standing.kind).toBe("read");
+  expect(stand(false).standing.kind).toBe("none");
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (work.change.lane !== "merged" && work.change.lane !== "stopped") return []; → if (work.change.lane !== "merged") return [];
 it("MN574: A change dropped from chat stands in Stopped by when it was dropped, among the tasks that stopped, saying it was dropped, while a dropped change a task on the Board carries is that task's one row; breaks: a change dropped from chat vanishes from the Board once dropped, or a task's dropped change stands beside its task as a second row", () => {
   const [, change] = literals.author;

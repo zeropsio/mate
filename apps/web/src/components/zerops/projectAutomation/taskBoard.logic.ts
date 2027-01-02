@@ -998,6 +998,8 @@ export function boardLanes(
     readonly unread: number | undefined;
     readonly brought?: ReadonlyMap<string, number> | undefined;
   },
+  /** A release is offered or on its way: its heading is the one place the Board offers it. */
+  releases = false,
 ) {
   // What a lane holds is decided only once the tasks and the changes have both answered.
   const known = read.state !== "reading" && changeRead?.state !== "reading";
@@ -1140,7 +1142,9 @@ export function boardLanes(
     );
     // Live work HQ holds that no read here holds yet: it waits behind Live's fold.
     const unread = lane.id === "live" && picked === undefined ? (history?.unread ?? 0) : 0;
-    if (items.length === 0 && picked === undefined && unread === 0) return [];
+    // Commits can come to main without a change: the heading alone then holds their release.
+    const bare = lane.id === "merged" && releases;
+    if (items.length === 0 && picked === undefined && unread === 0 && !bare) return [];
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
     // nothing this week still shows its last, never a heading over a Show more; what it folds is
@@ -1166,7 +1170,9 @@ export function boardLanes(
         more,
         ...(picked !== undefined && items.length === 0
           ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
-          : {}),
+          : bare && items.length === 0
+            ? { note: WORK_EMPTY_WORDS.noChange }
+            : {}),
       },
     ];
   });

@@ -1411,6 +1411,7 @@ export function BoardLanes({
     version,
     changes?.failure,
     history,
+    board.release?.offered === true || board.release?.releasing === true,
   );
   // On its first stand the Board waits whole: while a read is still out and none failed, its rows
   // stand in under the head rather than lanes of placeholders that grow as the rows arrive. Once its

@@ -142,6 +142,8 @@ export const WORK_EMPTY_WORDS = {
   production: "Nothing live yet",
   /** Live with a version picked that brought live no change the Board lists (`stands.since`). */
   offBoard: (tag: string) => `Nothing on the Board went live with ${tag}`,
+  /** Merged, a release waiting on it, where no change holds what it carries. */
+  noChange: "Only commits that came in without a change",
 } as const;
 
 export const WORK_PLACE_WORDS = {
